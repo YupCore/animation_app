@@ -96,7 +96,7 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
             if (!tile.framebuffer.isValid()) {
                 continue;
             }
-            const Texture2D* tile_texture = tile.framebuffer.getColorTexture();
+            const Texture* tile_texture = tile.framebuffer.getColorTexture();
             const GLuint tile_texture_id =
                 tile_texture ? tile_texture->getID() : 0u;
             if (tile_texture_id == 0u) {
@@ -223,7 +223,7 @@ bool ThumbnailRenderer::renderFromFramebuffer(
         crop_bounds = padded_alpha_bounds(bounds, source_width, source_height);
     }
 
-    const Texture2D* source_texture = source_framebuffer.getColorTexture();
+    const Texture* source_texture = source_framebuffer.getColorTexture();
     if (!source_texture || !source_texture->isValid()) {
         return false;
     }
@@ -292,3 +292,5 @@ bool ThumbnailRenderer::readFramebufferPixels(
 }
 
 }  // namespace AnimationAPP
+
+

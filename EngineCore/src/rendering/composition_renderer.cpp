@@ -604,7 +604,7 @@ bool assemble_tiled_layer_source(
         if (!tile.framebuffer.isValid()) {
             continue;
         }
-        const Texture2D* tile_texture = tile.framebuffer.getColorTexture();
+        const Texture* tile_texture = tile.framebuffer.getColorTexture();
         const GLuint tile_texture_id = tile_texture ? tile_texture->getID() : 0u;
         if (tile_texture_id == 0u) {
             continue;
@@ -1202,7 +1202,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
 
-        const Texture2D* source_texture = effect_source->getColorTexture();
+        const Texture* source_texture = effect_source->getColorTexture();
         const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
         if (layer_texture == 0u) {
             return false;
@@ -1304,7 +1304,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 static_cast<std::uint32_t>(effect_source->getWidth());
             composite_state.source_texture_height =
                 static_cast<std::uint32_t>(effect_source->getHeight());
-            const Texture2D* source_texture = effect_source->getColorTexture();
+            const Texture* source_texture = effect_source->getColorTexture();
             const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
             if (layer_texture == 0u) {
                 ENGINE_LOG_ERROR(
@@ -1359,7 +1359,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
 
             auto composite_overlay_source = [&](const Framebuffer& overlay_source) -> bool {
-                const Texture2D* overlay_texture = overlay_source.getColorTexture();
+                const Texture* overlay_texture = overlay_source.getColorTexture();
                 const GLuint overlay_texture_id =
                     overlay_texture ? overlay_texture->getID() : 0u;
                 if (overlay_texture_id == 0u) {
@@ -1463,7 +1463,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                 "composition=%u after-layer=%u output",
                 composition.id,
                 source.identity.layer_id);
-            const Texture2D* output_texture =
+            const Texture* output_texture =
                 composite_cursor.current_target->getColorTexture();
             render_debug_log_texture_summary(
                 label,
@@ -1520,3 +1520,4 @@ const Framebuffer* CompositionRenderer::currentOutput() const {
 }
 
 } // namespace AnimationAPP
+

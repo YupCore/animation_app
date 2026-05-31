@@ -43,7 +43,7 @@ Primary files:
 - `EngineCore/include/rendering/gl/framebuffer_desc.h`
 - `EngineCore/include/rendering/gl/texture.h`
 - `EngineCore/include/rendering/gl/framebuffer.h`
-- `EngineCore/include/rendering/gl/texture_array.h`
+- `EngineCore/include/rendering/gl/texture.h`
 - `EngineCore/include/rendering/gl/uniform_buffer.h`
 - `EngineCore/include/rendering/gl/mesh.h`
 

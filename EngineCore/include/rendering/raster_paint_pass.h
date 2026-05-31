@@ -43,7 +43,7 @@ public:
         BrushDrawCache* draw_cache,
         UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
         const BrushRuntimeResources* brush_runtime_resources,
-        Texture2D* noise_map,
+        Texture* noise_map,
         Mesh* quad_mesh,
         Mesh* color_quad_mesh,
         Mesh* color_mix_quad_mesh,
@@ -115,7 +115,7 @@ private:
     BrushDrawCache* m_draw_cache = nullptr;
     UniformBuffer<BrushSettingsLayout>* m_brush_settings_ubo = nullptr;
     const BrushRuntimeResources* m_brush_runtime_resources = nullptr;
-    Texture2D* m_noise_map = nullptr;
+    Texture* m_noise_map = nullptr;
     Mesh* m_quad_mesh = nullptr;
     Mesh* m_color_quad_mesh = nullptr;
     Mesh* m_color_mix_quad_mesh = nullptr;
@@ -131,3 +131,4 @@ private:
 };
 
 } // namespace AnimationAPP
+

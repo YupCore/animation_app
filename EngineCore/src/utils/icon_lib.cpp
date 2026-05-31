@@ -6,7 +6,7 @@
 
 namespace AnimationAPP
 {
-    std::unordered_map<std::string, std::pair<Texture2D, std::string>> IconLib::s_Icons;
+    std::unordered_map<std::string, std::pair<Texture, std::string>> IconLib::s_Icons;
 
     void IconLib::Shutdown()
     {
@@ -114,7 +114,7 @@ namespace AnimationAPP
 
     void IconLib::Icon(const std::string& name, const ImVec2& size)
     {
-        Texture2D* icon = GetIcon(name);
+        Texture* icon = GetIcon(name);
         if (!icon || !icon->isValid())
         {
             // Render placeholder if icon not found
@@ -140,7 +140,7 @@ namespace AnimationAPP
     bool IconLib::IconButton(const std::string& id, const std::string& iconName,
         const ImVec2& size, const ImVec4& bgColor, float padding)
     {
-        Texture2D* icon = GetIcon(iconName);
+        Texture* icon = GetIcon(iconName);
 
         ImGui::PushID(id.c_str());
         ImGui::PushStyleColor(ImGuiCol_Button, bgColor);
@@ -175,7 +175,7 @@ namespace AnimationAPP
         return clicked;
     }
 
-    Texture2D* IconLib::GetIcon(const std::string& name)
+    Texture* IconLib::GetIcon(const std::string& name)
     {
         auto it = s_Icons.find(name);
         if (it != s_Icons.end())

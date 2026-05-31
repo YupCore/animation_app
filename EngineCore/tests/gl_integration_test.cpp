@@ -293,7 +293,7 @@ void expectFramebufferPixelNear(
     std::uint8_t g,
     std::uint8_t b,
     std::uint8_t tolerance = 20u) {
-    const AnimationAPP::Texture2D* texture = framebuffer.getColorTexture();
+    const AnimationAPP::Texture* texture = framebuffer.getColorTexture();
     ASSERT_NE(texture, nullptr);
     const std::vector<unsigned char> pixel =
         readTexturePixel(texture->getID(), x, y);
@@ -724,7 +724,7 @@ TEST_F(WglOpenGLFixture, TextureClearAndReadbackMatchesExpectedColor) {
         GTEST_SKIP() << "Framebuffer API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Texture2D texture;
+    AnimationAPP::Texture texture;
     ASSERT_TRUE(texture.create("clear_readback_test", 4, 4, nullptr, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     texture.clear(1.0f, 0.0f, 0.0f, 1.0f);
@@ -742,7 +742,7 @@ TEST_F(WglOpenGLFixture, TextureSubRegionUpdateRoundTrips) {
         GTEST_SKIP() << "Framebuffer API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Texture2D texture;
+    AnimationAPP::Texture texture;
     ASSERT_TRUE(texture.create("sub_update_test", 2, 2, nullptr, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
     texture.clear(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -1288,11 +1288,11 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
     const std::array<float, 4> scratchBlack = {0.0f, 0.0f, 0.0f, 1.0f};
     const std::array<unsigned char, 4> noiseWhite = {255, 255, 255, 255};
 
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("canvas_white", 1, 1, white.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
-    AnimationAPP::Texture2D scratchTex;
+    AnimationAPP::Texture scratchTex;
     ASSERT_TRUE(scratchTex.create("scratch_black", 1, 1, scratchBlack.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
-    AnimationAPP::Texture2D noiseTex;
+    AnimationAPP::Texture noiseTex;
     ASSERT_TRUE(noiseTex.create("noise_white", 1, 1, noiseWhite.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1365,11 +1365,11 @@ TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
     const float halfCoverage = 0.5f;
     const std::array<unsigned char, 4> noiseWhite = {255, 255, 255, 255};
 
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("eraser_canvas_red", 1, 1, red.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
-    AnimationAPP::Texture2D scratchTex;
+    AnimationAPP::Texture scratchTex;
     ASSERT_TRUE(scratchTex.create("eraser_scratch_half", 1, 1, &halfCoverage, GL_R16F, GL_RED, GL_FLOAT));
-    AnimationAPP::Texture2D noiseTex;
+    AnimationAPP::Texture noiseTex;
     ASSERT_TRUE(noiseTex.create("eraser_noise_white", 1, 1, noiseWhite.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1437,11 +1437,11 @@ TEST_F(WglOpenGLFixture, FilterApplyIgnoresInvalidMask) {
     const std::array<float, 4> transparentBlack = {0.0f, 0.0f, 0.0f, 0.0f};
     const float invalidMask = 0.0f;
 
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("filter_apply_invalid_canvas_white", 1, 1, white.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
-    AnimationAPP::Texture2D resultTex;
+    AnimationAPP::Texture resultTex;
     ASSERT_TRUE(resultTex.create("filter_apply_invalid_result", 1, 1, transparentBlack.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
-    AnimationAPP::Texture2D maskTex;
+    AnimationAPP::Texture maskTex;
     ASSERT_TRUE(maskTex.create("filter_apply_invalid_mask", 1, 1, &invalidMask, GL_R16F, GL_RED, GL_FLOAT));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1511,11 +1511,11 @@ TEST_F(WglOpenGLFixture, CompositeShaderStoresStraightColorOverTransparentDestin
     const std::array<float, 4> scratchHalfWhitePremul = {0.5f, 0.5f, 0.5f, 0.5f};
     const std::array<unsigned char, 4> noiseWhite = {255, 255, 255, 255};
 
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("straight_alpha_canvas_transparent", 1, 1, transparent.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
-    AnimationAPP::Texture2D scratchTex;
+    AnimationAPP::Texture scratchTex;
     ASSERT_TRUE(scratchTex.create("straight_alpha_scratch_white", 1, 1, scratchHalfWhitePremul.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
-    AnimationAPP::Texture2D noiseTex;
+    AnimationAPP::Texture noiseTex;
     ASSERT_TRUE(noiseTex.create("straight_alpha_noise_white", 1, 1, noiseWhite.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1571,11 +1571,11 @@ TEST_F(WglOpenGLFixture, FilterApplyCanReduceDestinationAlpha) {
     const std::array<float, 4> filterResultQuarterAlpha = {0.0f, 0.0f, 0.0f, 0.25f};
     const float validMask = 1.0f;
 
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("filter_result_canvas_green", 1, 1, opaqueGreen.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
-    AnimationAPP::Texture2D resultTex;
+    AnimationAPP::Texture resultTex;
     ASSERT_TRUE(resultTex.create("filter_result_straight", 1, 1, filterResultQuarterAlpha.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
-    AnimationAPP::Texture2D maskTex;
+    AnimationAPP::Texture maskTex;
     ASSERT_TRUE(maskTex.create("filter_result_mask", 1, 1, &validMask, GL_R16F, GL_RED, GL_FLOAT));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1647,7 +1647,7 @@ TEST_F(WglOpenGLFixture, BrushShaderMaskOpacityFlowReduceCoverage) {
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
 
     const std::array<unsigned char, 4> whiteMask{255u, 255u, 255u, 255u};
-    AnimationAPP::Texture2D maskTex;
+    AnimationAPP::Texture maskTex;
     ASSERT_TRUE(maskTex.create("mask_white", 1, 1, whiteMask.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer outFbo;
@@ -1754,7 +1754,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
         blueCanvas[i + 2] = 255u;
         blueCanvas[i + 3] = 255u;
     }
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("canvas_blue", 8, 8, blueCanvas.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer scratchFbo;
@@ -1869,7 +1869,7 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
             greenCanvas[i + 3] = x < 4 ? 255u : 0u;
         }
     }
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("canvas_green", 8, 8, greenCanvas.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer scratchFbo;
@@ -2088,7 +2088,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     brushShader.setInt("uMaskLayerCount", 0);
     brushShader.setInt("uMaskCompositeOp", 0);
 
-    auto renderPixel = [&](AnimationAPP::Texture2D& canvasTex, int x, int y) {
+    auto renderPixel = [&](AnimationAPP::Texture& canvasTex, int x, int y) {
         scratchFbo.clear(0.0f, 0.0f, 0.0f, 0.0f);
         scratchFbo.bind();
         glViewport(0, 0, 8, 8);
@@ -2101,7 +2101,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
         EXPECT_EQ(pixels.size(), 4u);
         return pixels;
     };
-    auto renderCenter = [&](AnimationAPP::Texture2D& canvasTex) {
+    auto renderCenter = [&](AnimationAPP::Texture& canvasTex) {
         return renderPixel(canvasTex, 4, 4);
     };
 
@@ -2113,7 +2113,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
             redGreen[i + 3] = 1.0f;
         }
     }
-    AnimationAPP::Texture2D redGreenTex;
+    AnimationAPP::Texture redGreenTex;
     ASSERT_TRUE(redGreenTex.create("blur_red_green", 8, 8, redGreen.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> edgePixel = renderCenter(redGreenTex);
@@ -2134,7 +2134,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
         green[i + 1] = 1.0f;
         green[i + 3] = 1.0f;
     }
-    AnimationAPP::Texture2D greenTex;
+    AnimationAPP::Texture greenTex;
     ASSERT_TRUE(greenTex.create("blur_green", 8, 8, green.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> greenPixel = renderCenter(greenTex);
@@ -2152,7 +2152,7 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
         hiddenTransparent[i + 2] = 0.0f;
         hiddenTransparent[i + 3] = 0.0f;
     }
-    AnimationAPP::Texture2D hiddenTex;
+    AnimationAPP::Texture hiddenTex;
     ASSERT_TRUE(hiddenTex.create("blur_hidden_transparent", 8, 8, hiddenTransparent.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     const std::vector<unsigned char> hiddenPixel = renderCenter(hiddenTex);
@@ -2183,7 +2183,7 @@ TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
     ASSERT_TRUE(shader.loadFromSource(compositeVert, presentFrag));
 
     const float linearPixel[4] = {0.25f, 0.5f, 1.0f, 1.0f};
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("present_linear_canvas", 1, 1, linearPixel, GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     AnimationAPP::Framebuffer output;
@@ -2548,7 +2548,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
         GTEST_SKIP() << "Framebuffer/shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::Texture2D outline;
+    AnimationAPP::Texture outline;
     const unsigned char pixels[] = {
         0u, 255u, 255u, 0u,
         0u, 0u, 0u, 0u,
@@ -3402,7 +3402,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer)
 
     const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
     ASSERT_NE(output, nullptr);
-    const AnimationAPP::Texture2D* output_texture = output->getColorTexture();
+    const AnimationAPP::Texture* output_texture = output->getColorTexture();
     ASSERT_NE(output_texture, nullptr);
 
     const std::vector<unsigned char> first =
@@ -6520,7 +6520,7 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
             gradient[i + 3] = 255u;
         }
     }
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("canvas_gradient", 8, 8, gradient.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer scratchFbo;
@@ -6668,7 +6668,7 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
             topRedBottomGreen[i + 3u] = 1.0f;
         }
     }
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("app_smudge_vertical_canvas", 8, 8, topRedBottomGreen.data(), GL_RGBA16F, GL_RGBA, GL_FLOAT));
 
     AnimationAPP::Framebuffer scratchFbo;
@@ -6802,7 +6802,7 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
             canvas[i + 3] = 255u;
         }
     }
-    AnimationAPP::Texture2D canvasTex;
+    AnimationAPP::Texture canvasTex;
     ASSERT_TRUE(canvasTex.create("smudge_source_canvas", 8, 8, canvas.data(), GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE));
 
     AnimationAPP::Framebuffer scratchFbo;
@@ -6888,7 +6888,7 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     }
 
     std::vector<unsigned char> transparentCanvas(8u * 8u * 4u, 0u);
-    AnimationAPP::Texture2D transparentCanvasTex;
+    AnimationAPP::Texture transparentCanvasTex;
     ASSERT_TRUE(transparentCanvasTex.create(
         "smudge_transparent_source_canvas",
         8,
@@ -6906,7 +6906,7 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     }
 
     std::vector<unsigned char> whiteCanvas(8u * 8u * 4u, 255u);
-    AnimationAPP::Texture2D whiteCanvasTex;
+    AnimationAPP::Texture whiteCanvasTex;
     ASSERT_TRUE(whiteCanvasTex.create(
         "smudge_uniform_white_source_canvas",
         8,
@@ -9182,3 +9182,5 @@ TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRer
 }
 
 #endif
+
+

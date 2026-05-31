@@ -411,7 +411,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         request.sourceTextureId() == 0u) {
         return false;
     }
-    const Texture2D* destination_texture = nullptr;
+    const Texture* destination_texture = nullptr;
     if (use_destination) {
         if (!request.destinationFramebuffer() ||
             !request.destinationFramebuffer()->isValid()) {
@@ -559,3 +559,5 @@ bool LayerCompositePass::loadShader() {
 }
 
 } // namespace AnimationAPP
+
+

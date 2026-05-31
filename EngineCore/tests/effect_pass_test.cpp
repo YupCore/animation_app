@@ -60,7 +60,7 @@ bool WglEffectFixture::s_context_ready = false;
 
 std::vector<unsigned char> read_single_pixel(
     const AnimationAPP::Framebuffer& framebuffer) {
-    const AnimationAPP::Texture2D* texture = framebuffer.getColorTexture();
+    const AnimationAPP::Texture* texture = framebuffer.getColorTexture();
     if (!texture || !texture->isValid()) {
         return {};
     }
@@ -162,3 +162,4 @@ TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
 }
 
 #endif
+

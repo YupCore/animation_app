@@ -152,7 +152,7 @@ public:
         if (!m_paintTargets.clean_source || !m_paintTargets.work_dest) return 0;
         const Framebuffer* displayFBO =
             m_isDrawing ? m_paintTargets.work_dest : m_paintTargets.clean_source;
-        const Texture2D* texture = displayFBO->getColorTexture();
+        const Texture* texture = displayFBO->getColorTexture();
         assert(texture && texture->isValid());
         return texture && texture->isValid() ? texture->getID() : 0;
     }
@@ -220,7 +220,7 @@ private:
 
     std::unique_ptr<UniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
-    std::unique_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
+    std::unique_ptr<Texture> m_noiseMap; // For dissolve blend mode
 
     std::unique_ptr<BrushToolState> m_ownedBrushToolState;
     BrushToolState* m_brushToolState = nullptr;
@@ -316,3 +316,4 @@ private:
 };
 
 } // namespace AnimationAPP
+

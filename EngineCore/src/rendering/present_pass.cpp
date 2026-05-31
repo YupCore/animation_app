@@ -71,7 +71,7 @@ bool PresentPass::presentToOutput(
         return false;
     }
 
-    const Texture2D* source_texture = composition_output.getColorTexture();
+    const Texture* source_texture = composition_output.getColorTexture();
     if (!source_texture || !source_texture->isValid()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR("[render.debug] PresentPass::present invalid source texture");
@@ -171,3 +171,5 @@ bool PresentPass::refreshUniformLocations(const char* context) {
 }
 
 } // namespace AnimationAPP
+
+

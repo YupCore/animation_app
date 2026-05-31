@@ -2,7 +2,6 @@
 
 #include "brush_engine/brush.h"
 #include "rendering/gl/texture.h"
-#include "rendering/gl/texture_array.h"
 
 #include <memory>
 #include <string>
@@ -18,22 +17,22 @@ struct BrushTextureLayout {
 
 struct BrushRuntimeResources {
     // Derived GPU resources. Rebuild from BrushSettings URIs on context restore.
-    std::shared_ptr<Texture2D> brushTexture;
-    std::shared_ptr<Texture2DArray> brushTextureArray;
-    std::shared_ptr<Texture2D> brushTipOutlineTexture;
-    std::shared_ptr<Texture2DArray> brushTipOutlineTextureArray;
+    std::shared_ptr<Texture> brushTexture;
+    std::shared_ptr<Texture> brushTextureArray;
+    std::shared_ptr<Texture> brushTipOutlineTexture;
+    std::shared_ptr<Texture> brushTipOutlineTextureArray;
     LayerSelectionMode layerSelection = LayerSelectionMode::Random;
     int stampCounter = 0;
     std::vector<GIHDimensionInfo> gihDimensions;
     std::vector<int> dimensionCounters;
     BrushTextureLayout textureLayout;
 
-    std::shared_ptr<Texture2D> maskTexture;
-    std::shared_ptr<Texture2DArray> maskTextureArray;
+    std::shared_ptr<Texture> maskTexture;
+    std::shared_ptr<Texture> maskTextureArray;
     LayerSelectionMode maskLayerSelection = LayerSelectionMode::Random;
 };
 
-std::shared_ptr<Texture2D> load_brush_texture_2d(const std::string& resolved_path);
+std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path);
 void clear_main_brush_runtime_resources(BrushRuntimeResources& runtime);
 void clear_mask_brush_runtime_resources(BrushRuntimeResources& runtime);
 bool load_main_brush_runtime_resources(const BrushSettings& settings,
@@ -42,3 +41,4 @@ bool load_mask_brush_runtime_resources(const BrushSettings& settings,
                                        BrushRuntimeResources& runtime);
 
 } // namespace AnimationAPP
+

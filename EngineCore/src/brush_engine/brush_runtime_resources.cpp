@@ -37,7 +37,7 @@ bool resolve_uri_path(const std::string& uri_string, std::string& out_path) {
 }
 
 bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
-                                       std::shared_ptr<Texture2DArray>& out_texture_array) {
+                                       std::shared_ptr<Texture>& out_texture_array) {
     if (decoded.empty() || decoded.cellCount <= 0) {
         return false;
     }
@@ -55,16 +55,20 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
         return false;
     }
 
-    auto texture_array = std::make_shared<Texture2DArray>();
-    TextureArrayDesc texture_array_desc;
+    auto texture_array = std::make_shared<Texture>();
+    TextureDesc texture_array_desc;
+    texture_array_desc.target = GL_TEXTURE_2D_ARRAY;
     texture_array_desc.width = decoded.cellWidth;
     texture_array_desc.height = decoded.cellHeight;
     texture_array_desc.layer_count = decoded.cellCount;
     texture_array_desc.internal_format = internal_format;
     texture_array_desc.format = format;
     texture_array_desc.type = GL_UNSIGNED_BYTE;
-    texture_array->setName(decoded.name);
-    if (!texture_array->create(texture_array_desc, decoded.layerPixels.data())) {
+    if (!texture_array->create(
+            decoded.name,
+            texture_array_desc,
+            decoded.layerPixels.data(),
+            true)) {
         return false;
     }
 
@@ -75,7 +79,7 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
 
 } // namespace
 
-std::shared_ptr<Texture2D> load_brush_texture_2d(const std::string& resolved_path) {
+std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path) {
     if (resolved_path.empty()) {
         return nullptr;
     }
@@ -111,7 +115,7 @@ std::shared_ptr<Texture2D> load_brush_texture_2d(const std::string& resolved_pat
         internal_format = GL_RGBA8;
     }
 
-    auto texture = std::make_shared<Texture2D>();
+    auto texture = std::make_shared<Texture>();
     const bool created = texture->create(
         std::filesystem::path(resolved_path).stem().generic_string(),
         width,
@@ -165,7 +169,7 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
     const std::string extension = lowercase_extension(resolved_path);
     if (extension == ".gih" || extension == ".abtt") {
         const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
-        std::shared_ptr<Texture2DArray> texture_array;
+        std::shared_ptr<Texture> texture_array;
         if (!animated_tip ||
             !create_texture_array_from_decoded(*animated_tip, texture_array) ||
             !texture_array || !texture_array->isValid()) {
@@ -220,7 +224,7 @@ bool load_mask_brush_runtime_resources(const BrushSettings& settings,
     const std::string extension = lowercase_extension(resolved_path);
     if (extension == ".gih" || extension == ".abtt") {
         const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
-        std::shared_ptr<Texture2DArray> texture_array;
+        std::shared_ptr<Texture> texture_array;
         if (!animated_tip ||
             !create_texture_array_from_decoded(*animated_tip, texture_array) ||
             !texture_array || !texture_array->isValid()) {

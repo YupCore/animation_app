@@ -120,7 +120,7 @@ TEST_F(GlLifecycleFixture, TextureDescriptorRecreateRestoresKeptData) {
         0, 255, 0, 255,
     };
 
-    AnimationAPP::Texture2D texture;
+    AnimationAPP::Texture texture;
     ASSERT_TRUE(texture.create("LifecycleTexture", desc, pixels, true));
     ASSERT_TRUE(texture.recreate());
 
@@ -148,9 +148,9 @@ TEST_F(GlLifecycleFixture, TextureMovePreservesDescriptorAndRecreateData) {
         40, 50, 60, 255,
     };
 
-    AnimationAPP::Texture2D source;
+    AnimationAPP::Texture source;
     ASSERT_TRUE(source.create("MovedTextureSource", desc, pixels, true));
-    AnimationAPP::Texture2D moved = std::move(source);
+    AnimationAPP::Texture moved = std::move(source);
     EXPECT_FALSE(source.isValid());
     ASSERT_TRUE(moved.isValid());
     EXPECT_EQ(moved.getWidth(), 2);
@@ -181,7 +181,7 @@ TEST_F(GlLifecycleFixture, TextureUploadUsesTightUnpackRowsForOddWidthRgb) {
         10, 11, 12, 13, 14, 15, 16, 17, 18,
     };
 
-    AnimationAPP::Texture2D texture;
+    AnimationAPP::Texture texture;
     ASSERT_TRUE(texture.create("OddWidthRgbTexture", desc, pixels, true));
 
     const std::vector<unsigned char> readback = texture.read(0, 0, 3, 2);
@@ -417,3 +417,4 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
 }
 
 #endif // _WIN32
+

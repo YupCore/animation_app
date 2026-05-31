@@ -36,7 +36,7 @@ Low-ceremony rule:
 
 Existing wrappers:
 
-- `Texture2D`, `Framebuffer`, `Texture2DArray`, `Shader`, `Mesh`, `UniformBuffer<T>`, `FullscreenTriangle`.
+- `Texture`, `Framebuffer`, `Shader`, `Mesh`, `UniformBuffer<T>`, `FullscreenTriangle`.
 - Descriptors exist only in thin form: `TextureDesc`, `FramebufferDesc`.
 
 Current problems:
@@ -45,6 +45,7 @@ Current problems:
 - `gl_pass` is only a small state helper, not a real state authority.
 - Readback, blits, uniform setup, and scissor/blend control still happen in many non-backend files.
 - Some wrappers recreate from descriptors; others still depend on live GPU state or ad hoc CPU backup.
+- Descriptor vocabulary is already visible outside `rendering/gl/`. That is acceptable for resource creation and pooling, but not as an excuse for passes to keep owning allocation policy.
 
 Concrete pressure points:
 
@@ -54,6 +55,20 @@ Concrete pressure points:
 - [EngineCore/src/rendering/raster_paint_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/raster_paint_pass.cpp:256)
 - [EngineCore/src/rendering/paint_layer_runtime.cpp](/D:/source/animation_app/EngineCore/src/rendering/paint_layer_runtime.cpp:1751)
 - [EngineCore/src/rendering/renderer_presentation.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer_presentation.cpp:120)
+
+Current `rendering/gl/` leakage inventory:
+
+- `FramebufferDesc` is used directly in composition/output allocation, render-target helpers, alpha-bounds reduction, and tests.
+- `TextureDesc` is still created by brush runtime and paint runtime when decoding animated brush tips and outline arrays.
+- `gl_pass` is imported by `RasterPaintPass`, `LayerCompositePass`, `EffectPass`, `PresentPass`, `BrushTipPreviewPass`, `CompositionRenderer`, `ThumbnailRenderer`, `AlphaBoundsGpuReducer`, and `PaintLayerRuntime`.
+- `FullscreenTriangle` is owned independently by several pass-like classes: `LayerCompositePass`, `EffectPass`, `PresentPass`, `BrushTipPreviewPass`, `ThumbnailRenderer`, `AlphaBoundsGpuReducer`, and `RasterPaintPass`.
+- `Framebuffer` is included by many render owners because it is both the resource wrapper and the de facto render-target handle.
+
+Implication:
+
+- descriptor structs may remain public value types, but render passes should receive already-owned targets or pooled target handles, not construct targets directly
+- `gl_pass` and `FullscreenTriangle` should be absorbed by the backend state/draw authority in Phase 2, not folded into random pass classes
+- target allocation sites that currently touch `FramebufferDesc` belong in Phase 3 target-pool migration, not in pass APIs
 
 ### 2. Composition rendering is still immediate and composition-driven
 
@@ -321,6 +336,7 @@ Concrete work:
    - evolve `TextureDesc` and `FramebufferDesc`
    - add missing descriptor types for buffers and multi-attachment targets
    - stop burying quasi-descriptors in private members like `Mesh::BufferConfig`
+   - keep descriptor definitions close to the resource wrapper when that reduces file sprawl, but do not hide them from render-target pooling code
 2. Split resource description from resource lifetime.
    - wrappers keep owning handles
    - descriptors become reusable value types
@@ -339,17 +355,20 @@ Breaking cleanup allowed:
 - delete or rename wrapper methods that hide missing descriptor data
 - replace fake generic UBO layers with typed uniform buffers that own CPU restore payloads
 - replace overlapping ad hoc texture-array and two-attachment creation paths instead of wrapping both
+- collapse one-resource wrapper files when they only split one GL concept across extra headers/cpps
 
 Must not do yet:
 
 - no layer contract refactor
 - no render graph work yet
+- no pass-owned allocation cleanup beyond obvious wrapper duplication
 
 Exit criteria:
 
 - every long-lived GPU object used by renderer has a concrete CPU descriptor owner
 - descriptors are sufficient to compare compatibility for pooling
 - no new resource type is introduced without descriptor coverage
+- pass code may still mention descriptors only where it is still an allocation owner scheduled for Phase 3
 
 ### Phase 2: Establish One GL State Authority
 
@@ -372,7 +391,7 @@ Concrete work:
    - viewport/scissor
    - blend/depth/cull/color-mask
    - texture binds
-   - draw fullscreen triangle
+   - fullscreen triangle setup/draw
    - clear
    - debug groups/labels
 3. Convert first-wave call sites:
@@ -387,6 +406,7 @@ Breaking cleanup allowed:
 - remove direct pass-local state helpers
 - break old assumptions about shared texture unit constants
 - ban direct `glUniform*` from code paths that can be served by backend/program binding helpers
+- delete pass-owned `FullscreenTriangle` members once the backend can draw a fullscreen triangle itself
 
 Why now:
 
@@ -417,6 +437,8 @@ Concrete work:
    - `CompositionRenderer`
    - effect ping-pong setup
    - present/readback helpers where sensible
+   - alpha-bounds reduction scratch targets
+   - thumbnail render scratch targets
 3. Separate persistent from transient:
    - persistent: layer source caches, composition preview cache, workspace/runtime surfaces
    - transient: effect scratch, composite scratch, per-pass intermediates
@@ -431,6 +453,7 @@ Breaking cleanup allowed:
 
 - remove pass-owned scratch FBO members where pooling replaces them
 - delete duplicated “ensure framebuffer” helpers that become thin wrappers over the pool
+- remove `FramebufferDesc` construction from pass-like classes once target requests route through the pool
 
 Must preserve:
 
@@ -441,6 +464,7 @@ Exit criteria:
 - composition/effect/present code request targets by descriptor instead of constructing them ad hoc
 - transient targets have one reuse policy
 - readback code no longer hardcodes pack/bind cleanup in many separate places
+- render passes consume target handles and operation params; they do not own target allocation policy
 
 ### Phase 4: Add Minimal Render Graph Core
 
@@ -763,3 +787,4 @@ Failure means:
 - composition traversal remains the only place that understands source/effect/cache behavior
 - resource wrappers still cannot answer recreate/compatibility ownership
 - plan stops halfway with “temporary” adapters left as permanent structure
+

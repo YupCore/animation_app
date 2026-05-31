@@ -71,7 +71,7 @@ bool EffectPass::applyColorMultiply(
     return false;
   }
 
-  const Texture2D* src_texture = src.getColorTexture();
+  const Texture* src_texture = src.getColorTexture();
   if (!src_texture || !src_texture->isValid()) {
     return false;
   }
@@ -131,3 +131,5 @@ bool EffectPass::loadShader() {
 }
 
 }  // namespace AnimationAPP
+
+

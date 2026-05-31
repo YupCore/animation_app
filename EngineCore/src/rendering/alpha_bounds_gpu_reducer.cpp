@@ -163,7 +163,7 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
         m_boundsFBOs.empty()) {
         return false;
     }
-    const Texture2D* source_texture = source_framebuffer.getColorTexture();
+    const Texture* source_texture = source_framebuffer.getColorTexture();
     if (!source_texture || !source_texture->isValid()) {
         return false;
     }
@@ -183,7 +183,7 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
     for (std::size_t index = 1; index < m_boundsFBOs.size(); ++index) {
         Framebuffer& previous = m_boundsFBOs[index - 1u];
         Framebuffer& current = m_boundsFBOs[index];
-        const Texture2D* previous_texture = previous.getColorTexture();
+        const Texture* previous_texture = previous.getColorTexture();
         if (!previous_texture || !previous_texture->isValid()) {
             return false;
         }
@@ -241,3 +241,5 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
 }
 
 } // namespace AnimationAPP
+
+

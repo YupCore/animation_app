@@ -102,7 +102,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     m_additionalColorTextures.clear();
     m_additionalColorTextures.reserve(desc.additional_color_attachments.size());
     for (size_t i = 0; i < desc.additional_color_attachments.size(); ++i) {
-        Texture2D attachment;
+        Texture attachment;
         const TextureDesc& attachment_desc = desc.additional_color_attachments[i];
         const std::string attachment_name =
             debugName + "_color" + std::to_string(i + 1);
@@ -255,7 +255,7 @@ void Framebuffer::destroy()
     }
 
     m_colorTexture.destroy();
-    for (Texture2D& texture : m_additionalColorTextures) {
+    for (Texture& texture : m_additionalColorTextures) {
         texture.destroy();
     }
     m_additionalColorTextures.clear();
@@ -312,13 +312,13 @@ bool Framebuffer::checkStatus() const
     return true;
 }
 
-Texture2D* Framebuffer::getColorTexture(size_t attachmentIndex)
+Texture* Framebuffer::getColorTexture(size_t attachmentIndex)
 {
-    return const_cast<Texture2D*>(
+    return const_cast<Texture*>(
         const_cast<const Framebuffer*>(this)->getColorTexture(attachmentIndex));
 }
 
-const Texture2D* Framebuffer::getColorTexture(size_t attachmentIndex) const
+const Texture* Framebuffer::getColorTexture(size_t attachmentIndex) const
 {
     if (attachmentIndex == 0) {
         return &m_colorTexture;
@@ -335,7 +335,7 @@ bool Framebuffer::isValid() const
     if (m_fboID == 0 || !m_colorTexture.isValid()) {
         return false;
     }
-    for (const Texture2D& texture : m_additionalColorTextures) {
+    for (const Texture& texture : m_additionalColorTextures) {
         if (!texture.isValid()) {
             return false;
         }

@@ -74,10 +74,10 @@ public:
 
     // Getters
     GLuint getID() const { return m_fboID; }
-    Texture2D* getColorTexture() { return &m_colorTexture; }
-    const Texture2D* getColorTexture() const { return &m_colorTexture; }
-    Texture2D* getColorTexture(size_t attachmentIndex);
-    const Texture2D* getColorTexture(size_t attachmentIndex) const;
+    Texture* getColorTexture() { return &m_colorTexture; }
+    const Texture* getColorTexture() const { return &m_colorTexture; }
+    Texture* getColorTexture(size_t attachmentIndex);
+    const Texture* getColorTexture(size_t attachmentIndex) const;
     size_t getColorAttachmentCount() const { return 1 + m_additionalColorTextures.size(); }
     int getWidth() const { return m_desc.color.width; }
     int getHeight() const { return m_desc.color.height; }
@@ -88,8 +88,8 @@ public:
 private:
     GLuint m_fboID;
     GLuint m_depthRBO;
-    Texture2D m_colorTexture;
-    std::vector<Texture2D> m_additionalColorTextures;
+    Texture m_colorTexture;
+    std::vector<Texture> m_additionalColorTextures;
     bool m_created;
 
     FramebufferDesc m_desc;
@@ -100,3 +100,4 @@ private:
 };
 
 } // namespace AnimationAPP
+

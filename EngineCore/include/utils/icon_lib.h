@@ -30,10 +30,10 @@ namespace AnimationAPP
             float padding = 3.0f);
 
         // Get icon texture (for custom rendering)
-        static Texture2D* GetIcon(const std::string& name);
+        static Texture* GetIcon(const std::string& name);
 
     private:
-		// First is the icon name, second is pair of Texture2D and original filepath
-        static std::unordered_map<std::string, std::pair<Texture2D, std::string>> s_Icons;
+		// First is the icon name, second is pair of Texture and original filepath
+        static std::unordered_map<std::string, std::pair<Texture, std::string>> s_Icons;
     };
 }

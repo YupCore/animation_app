@@ -108,8 +108,8 @@ Ownership:
 
 Primary files:
 
-- `EngineCore/include/rendering/gl/texture_array.h`
-- `EngineCore/src/rendering/gl/texture_array.cpp`
+- `EngineCore/include/rendering/gl/texture.h`
+- `EngineCore/src/rendering/gl/texture.cpp`
 - `EngineCore/include/rendering/gl/two_attachment_framebuffer.h`
 - `EngineCore/src/rendering/gl/two_attachment_framebuffer.cpp`
 - `EngineCore/include/rendering/gl/shader.h`

@@ -302,7 +302,7 @@ bool TiledRasterRuntime::importSrgbRgba8Rect(
 
         const int tile_width = tile->framebuffer.getWidth();
         const int tile_height = tile->framebuffer.getHeight();
-        Texture2D* texture = tile->framebuffer.getColorTexture();
+        Texture* texture = tile->framebuffer.getColorTexture();
         if (!texture) {
             return false;
         }
@@ -447,7 +447,7 @@ bool TiledRasterRuntime::importSrgbRgba8Subrect(
 
         const int tile_width = tile->framebuffer.getWidth();
         const int tile_height = tile->framebuffer.getHeight();
-        Texture2D* texture = tile->framebuffer.getColorTexture();
+        Texture* texture = tile->framebuffer.getColorTexture();
         if (!texture) {
             return false;
         }
@@ -941,7 +941,7 @@ bool TiledRasterRuntime::importTileSrgbRgba8(
         }
     }
 
-    Texture2D* texture = tile->framebuffer.getColorTexture();
+    Texture* texture = tile->framebuffer.getColorTexture();
     if (!texture) {
         return false;
     }
@@ -979,3 +979,4 @@ bool TiledRasterRuntime::recreateGpuResourcesForContextRestore() {
 }
 
 } // namespace AnimationAPP
+

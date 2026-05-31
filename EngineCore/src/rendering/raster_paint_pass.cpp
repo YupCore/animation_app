@@ -27,16 +27,16 @@ struct BrushMaterialState {
     bool use_texture = false;
     bool use_texture_array = false;
     int layer_count = 0;
-    Texture2D* brush_texture = nullptr;
-    Texture2DArray* brush_texture_array = nullptr;
+    Texture* brush_texture = nullptr;
+    Texture* brush_texture_array = nullptr;
 
     bool masking_enabled = false;
     bool mask_use_texture = false;
     bool mask_use_texture_array = false;
     int mask_layer_count = 0;
     int mask_composite_op = 0;
-    Texture2D* mask_texture = nullptr;
-    Texture2DArray* mask_texture_array = nullptr;
+    Texture* mask_texture = nullptr;
+    Texture* mask_texture_array = nullptr;
 };
 
 BrushMaterialState resolve_brush_material_state(const BrushSettings& settings,
@@ -99,13 +99,13 @@ void set_cached_uniform_vec2(
 }
 
 GLuint texture_id(const Framebuffer* framebuffer) {
-    const Texture2D* texture =
+    const Texture* texture =
         framebuffer ? framebuffer->getColorTexture() : nullptr;
     return texture ? texture->getID() : 0;
 }
 
 GLuint texture_id(const Framebuffer* framebuffer, int attachment) {
-    const Texture2D* texture = framebuffer ? framebuffer->getColorTexture(attachment) : nullptr;
+    const Texture* texture = framebuffer ? framebuffer->getColorTexture(attachment) : nullptr;
     return texture ? texture->getID() : 0;
 }
 
@@ -152,7 +152,7 @@ bool RasterPaintPass::initialize(
     BrushDrawCache* draw_cache,
     UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
     const BrushRuntimeResources* brush_runtime_resources,
-    Texture2D* noise_map,
+    Texture* noise_map,
     Mesh* quad_mesh,
     Mesh* color_quad_mesh,
     Mesh* color_mix_quad_mesh,
@@ -658,7 +658,7 @@ void RasterPaintPass::composeCanvasSampleRect(
     m_programs->source_over_shader.use();
     const bool has_underlay = underlay && underlay->isValid() &&
         underlay->getColorTexture() != nullptr;
-    const Texture2D* underlay_texture = has_underlay ? underlay->getColorTexture() : nullptr;
+    const Texture* underlay_texture = has_underlay ? underlay->getColorTexture() : nullptr;
     gl_pass::bindTexture2D(
         gl_pass::kSourceTextureUnit,
         underlay_texture ? underlay_texture->getID() : m_targets->work_dest->getColorTexture()->getID());
@@ -756,10 +756,10 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
     gl_pass::bindTexture2D(
         gl_pass::kSourceTextureUnit,
         m_targets->work_dest->getColorTexture()->getID());
-    if (const Texture2D* result = m_targets->filter_scratch_storage.getColorTexture(0)) {
+    if (const Texture* result = m_targets->filter_scratch_storage.getColorTexture(0)) {
         gl_pass::bindTexture2D(gl_pass::kScratchTextureUnit, result->getID());
     }
-    if (const Texture2D* mask = m_targets->filter_scratch_storage.getColorTexture(1)) {
+    if (const Texture* mask = m_targets->filter_scratch_storage.getColorTexture(1)) {
         gl_pass::bindTexture2D(gl_pass::kNoiseTextureUnit, mask->getID());
     }
 
@@ -861,3 +861,5 @@ void RasterPaintPass::setupBrushBlendState() {
 }
 
 } // namespace AnimationAPP
+
+

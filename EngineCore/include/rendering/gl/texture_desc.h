@@ -31,6 +31,7 @@ struct TextureDesc {
     GLenum target = GL_TEXTURE_2D;
     int width = 0;
     int height = 0;
+    int layer_count = 1;
     GLenum internal_format = GL_RGBA8;
     GLenum format = GL_RGBA;
     GLenum type = GL_UNSIGNED_BYTE;
@@ -39,7 +40,13 @@ struct TextureDesc {
 
     [[nodiscard]] bool isValid() const
     {
-        return target == GL_TEXTURE_2D && width > 0 && height > 0;
+        if (target == GL_TEXTURE_2D) {
+            return width > 0 && height > 0 && layer_count == 1;
+        }
+        if (target == GL_TEXTURE_2D_ARRAY) {
+            return width > 0 && height > 0 && layer_count > 0;
+        }
+        return false;
     }
 
     [[nodiscard]] bool isStorageCompatibleWith(const TextureDesc& other) const
@@ -47,6 +54,7 @@ struct TextureDesc {
         return target == other.target &&
             width == other.width &&
             height == other.height &&
+            layer_count == other.layer_count &&
             internal_format == other.internal_format &&
             format == other.format &&
             type == other.type;

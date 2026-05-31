@@ -446,9 +446,9 @@ namespace AnimationAPP {
             int width,
             int height,
             const std::vector<std::uint8_t>& outline,
-            std::shared_ptr<Texture2D>& out_texture)
+            std::shared_ptr<Texture>& out_texture)
         {
-            auto texture = std::make_shared<Texture2D>();
+            auto texture = std::make_shared<Texture>();
             if (!texture->create(
                     name,
                     width,
@@ -471,18 +471,18 @@ namespace AnimationAPP {
             int height,
             int layers,
             const std::vector<std::uint8_t>& outline,
-            std::shared_ptr<Texture2DArray>& out_texture_array)
+            std::shared_ptr<Texture>& out_texture_array)
         {
-            auto texture_array = std::make_shared<Texture2DArray>();
-            texture_array->setName(name);
-            TextureArrayDesc desc;
+            auto texture_array = std::make_shared<Texture>();
+            TextureDesc desc;
+            desc.target = GL_TEXTURE_2D_ARRAY;
             desc.width = width;
             desc.height = height;
             desc.layer_count = layers;
             desc.internal_format = GL_R8;
             desc.format = GL_RED;
             desc.type = GL_UNSIGNED_BYTE;
-            if (!texture_array->create(desc, outline.data())) {
+            if (!texture_array->create(name, desc, outline.data(), true)) {
                 return false;
             }
             texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
@@ -1168,7 +1168,7 @@ namespace AnimationAPP {
             return false;
         }
 
-        auto noise_map = std::make_unique<Texture2D>();
+        auto noise_map = std::make_unique<Texture>();
         const bool created = noise_map->create(
             "NoiseMap",
             width,
@@ -1668,7 +1668,7 @@ namespace AnimationAPP {
         m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
         m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, 1);
 
-        Texture2D* coverage_texture = coverage_target.getColorTexture();
+        Texture* coverage_texture = coverage_target.getColorTexture();
         *out_coverage = coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
         Framebuffer::bindDefault();
         m_brushDrawCache.invalidate();
@@ -3444,7 +3444,7 @@ namespace AnimationAPP {
             return;
         }
 
-        const Texture2D* texture = m_paintTargets.clean_source->getColorTexture();
+        const Texture* texture = m_paintTargets.clean_source->getColorTexture();
         if (!texture || !texture->isValid()) {
             ENGINE_LOG("PaintLayerRuntime::backup - No valid PaintLayerRuntime texture to read");
             return;
@@ -3460,3 +3460,4 @@ namespace AnimationAPP {
         ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
     }
 } // namespace AnimationAPP
+

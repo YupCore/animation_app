@@ -2,6 +2,7 @@
 
 #include "core/gl_includes.h"
 #include "rendering/gl/texture_desc.h"
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -11,17 +12,19 @@ namespace AnimationAPP {
     /**
      * @brief Move-only texture wrapper.
      * Stores its allocation descriptor for explicit owner-driven recreation.
+     * Supports the texture targets used by the renderer: GL_TEXTURE_2D and
+     * GL_TEXTURE_2D_ARRAY.
      */
-    class Texture2D {
+    class Texture {
     public:
-        Texture2D();
-        ~Texture2D();
+        Texture();
+        ~Texture();
 
         // Non-copyable but movable
-        Texture2D(const Texture2D&) = delete;
-        Texture2D& operator=(const Texture2D&) = delete;
-        Texture2D(Texture2D&& other) noexcept;
-        Texture2D& operator=(Texture2D&& other) noexcept;
+        Texture(const Texture&) = delete;
+        Texture& operator=(const Texture&) = delete;
+        Texture(Texture&& other) noexcept;
+        Texture& operator=(Texture&& other) noexcept;
 
         /**
          * @brief Create texture with specified dimensions and format
@@ -84,6 +87,8 @@ namespace AnimationAPP {
         GLuint getID() const { return m_textureID; }
         int getWidth() const { return m_desc.width; }
         int getHeight() const { return m_desc.height; }
+        int getLayerCount() const { return m_desc.layer_count; }
+        GLenum getTarget() const { return m_desc.target; }
         const TextureDesc& getDesc() const { return m_desc; }
         int getChannelCount() const;
         [[nodiscard]] bool isValid() const { return m_textureID != 0; }

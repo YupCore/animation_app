@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (255): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (253): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (151): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `docs/` (52): repo guidance and generated project index
@@ -35,10 +35,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (255)
-  - `include/` (74)
-    - `rendering/` (41)
-      - `gl/` (10)
+- `EngineCore/` (253)
+  - `include/` (73)
+    - `rendering/` (40)
+      - `gl/` (9)
         - `framebuffer.h`
         - `framebuffer_desc.h`
         - `fullscreen_triangle.h`
@@ -46,7 +46,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `pass_state.h`
         - `shader.h`
         - `texture.h`
-        - `texture_array.h`
         - `texture_desc.h`
         - `uniform_buffer.h`
       - `alpha_bounds_gpu_reducer.h`
@@ -103,16 +102,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (60)
-    - `rendering/` (35)
-      - `gl/` (7)
+  - `src/` (59)
+    - `rendering/` (34)
+      - `gl/` (6)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
         - `mesh.cpp`
         - `pass_state.cpp`
         - `shader.cpp`
         - `texture.cpp`
-        - `texture_array.cpp`
       - `alpha_bounds_gpu_reducer.cpp`
       - `brush_program_set.cpp`
       - `brush_tip_preview_pass.cpp`

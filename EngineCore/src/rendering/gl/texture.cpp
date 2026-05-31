@@ -1,6 +1,7 @@
 #include "rendering/gl/texture.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,20 @@ int channel_count(GLenum format) {
     }
 }
 
+std::size_t texture_byte_count(const TextureDesc& desc)
+{
+    const int component_bytes = bytes_per_component(desc.type);
+    const int channels = channel_count(desc.format);
+    if (component_bytes <= 0 || channels <= 0 || !desc.isValid()) {
+        return 0;
+    }
+    return static_cast<std::size_t>(desc.width) *
+        static_cast<std::size_t>(desc.height) *
+        static_cast<std::size_t>(desc.layer_count) *
+        static_cast<std::size_t>(channels) *
+        static_cast<std::size_t>(component_bytes);
+}
+
 class ScopedUnpackAlignment {
 public:
     explicit ScopedUnpackAlignment(GLint alignment)
@@ -62,19 +77,19 @@ private:
 
 } // namespace
 
-Texture2D::Texture2D()
+Texture::Texture()
     : m_textureID(0)
     , m_created(false)
     , m_keepData(false)
 {
 }
 
-Texture2D::~Texture2D()
+Texture::~Texture()
 {
     destroy();
 }
 
-Texture2D::Texture2D(Texture2D&& other) noexcept
+Texture::Texture(Texture&& other) noexcept
     : m_textureID(std::exchange(other.m_textureID, 0))
     , m_desc(other.m_desc)
     , m_created(std::exchange(other.m_created, false))
@@ -85,7 +100,7 @@ Texture2D::Texture2D(Texture2D&& other) noexcept
     other.m_desc = TextureDesc{};
 }
 
-Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
+Texture& Texture::operator=(Texture&& other) noexcept
 {
     if (this != &other) {
         destroy();
@@ -101,8 +116,15 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     return *this;
 }
 
-    [[nodiscard]] bool Texture2D::create(const std::string& debugName, int width, int height, const void* data, GLenum internalFormat,
-                       GLenum format, GLenum type, bool keepData)
+bool Texture::create(
+    const std::string& debugName,
+    int width,
+    int height,
+    const void* data,
+    GLenum internalFormat,
+    GLenum format,
+    GLenum type,
+    bool keepData)
 {
     TextureDesc desc;
     desc.width = width;
@@ -114,7 +136,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
     return create(debugName, desc, data, keepData);
 }
 
-[[nodiscard]] bool Texture2D::create(
+bool Texture::create(
     const std::string& debugName,
     const TextureDesc& desc,
     const void* data,
@@ -122,7 +144,7 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
 {
     if (!desc.isValid()) {
         ENGINE_LOG(
-            "Texture2D::create - Invalid descriptor target=0x%x size=%dx%d",
+            "Texture::create - Invalid descriptor target=0x%x size=%dx%d",
             desc.target,
             desc.width,
             desc.height);
@@ -137,71 +159,103 @@ Texture2D& Texture2D::operator=(Texture2D&& other) noexcept
 
     glGenTextures(1, &m_textureID);
     if (m_textureID == 0) {
-        ENGINE_LOG("Texture2D::create - Failed to generate texture");
+        ENGINE_LOG("Texture::create - Failed to generate texture");
         return false;
     }
 
-    glBindTexture(GL_TEXTURE_2D, m_textureID);
+    glBindTexture(m_desc.target, m_textureID);
 
     // Set parameters
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
+    glTexParameteri(m_desc.target, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
+    glTexParameteri(m_desc.target, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
+    glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
+    glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
 
     // Uploads use tightly packed CPU rows. RGB/R textures with odd widths are
     // otherwise misread by OpenGL's default 4-byte unpack alignment.
     {
         const ScopedUnpackAlignment unpack_alignment(1);
-        glTexImage2D(GL_TEXTURE_2D, 0, m_desc.internal_format, m_desc.width, m_desc.height,
-                     0, m_desc.format, m_desc.type, data);
+        if (m_desc.target == GL_TEXTURE_2D_ARRAY) {
+            glTexImage3D(
+                m_desc.target,
+                0,
+                m_desc.internal_format,
+                m_desc.width,
+                m_desc.height,
+                m_desc.layer_count,
+                0,
+                m_desc.format,
+                m_desc.type,
+                data);
+        } else {
+            glTexImage2D(
+                m_desc.target,
+                0,
+                m_desc.internal_format,
+                m_desc.width,
+                m_desc.height,
+                0,
+                m_desc.format,
+                m_desc.type,
+                data);
+        }
     }
     render_debug_label_gl_object(GL_TEXTURE, m_textureID, m_name.c_str());
 
-    checkGLError("Texture2D::create");
+    checkGLError("Texture::create");
 
     m_created = true;
 
     m_backupData.clear();
-    if (m_keepData && data) {
-        const int component_bytes = bytes_per_component(m_desc.type);
-        const int channels = channel_count(m_desc.format);
-        if (component_bytes > 0 && channels > 0) {
-            const std::size_t byte_count =
-                static_cast<std::size_t>(m_desc.width) *
-                static_cast<std::size_t>(m_desc.height) *
-                static_cast<std::size_t>(channels) *
-                static_cast<std::size_t>(component_bytes);
+    if (m_keepData) {
+        const std::size_t byte_count = texture_byte_count(m_desc);
+        if (byte_count == 0) {
+            ENGINE_LOG("Texture::create - Unsupported data type");
+            destroy();
+            return false;
+        }
+        m_backupData.resize(byte_count);
+        if (data) {
             const auto* bytes = static_cast<const unsigned char*>(data);
-            m_backupData.assign(bytes, bytes + byte_count);
+            std::copy(bytes, bytes + byte_count, m_backupData.begin());
+        } else {
+            std::fill(m_backupData.begin(), m_backupData.end(), 0u);
         }
     }
 
     return true;
 }
 
-void Texture2D::update(const void* data, int x, int y, int width, int height)
+void Texture::update(const void* data, int x, int y, int width, int height)
 {
     if (!m_created || m_textureID == 0) {
-        ENGINE_LOG("Texture2D::update - Texture not created");
+        ENGINE_LOG("Texture::update - Texture not created");
+        return;
+    }
+    if (m_desc.target != GL_TEXTURE_2D) {
+        ENGINE_LOG("Texture::update - Region update is only supported for GL_TEXTURE_2D");
         return;
     }
 
     if (width < 0) width = m_desc.width;
     if (height < 0) height = m_desc.height;
 
-    glBindTexture(GL_TEXTURE_2D, m_textureID);
+    glBindTexture(m_desc.target, m_textureID);
     {
         const ScopedUnpackAlignment unpack_alignment(1);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, m_desc.format, m_desc.type, data);
+        glTexSubImage2D(m_desc.target, 0, x, y, width, height, m_desc.format, m_desc.type, data);
     }
 
-    checkGLError("Texture2D::update");
+    checkGLError("Texture::update");
 }
 
-void Texture2D::clear(float r, float g, float b, float a)
+void Texture::clear(float r, float g, float b, float a)
 {
     if (!m_created || m_textureID == 0) {
+        return;
+    }
+    if (m_desc.target != GL_TEXTURE_2D) {
+        ENGINE_LOG("Texture::clear - Clear is only supported for GL_TEXTURE_2D");
         return;
     }
 
@@ -209,7 +263,7 @@ void Texture2D::clear(float r, float g, float b, float a)
     GLuint tempFBO;
     glGenFramebuffers(1, &tempFBO);
     glBindFramebuffer(GL_FRAMEBUFFER, tempFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textureID, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_desc.target, m_textureID, 0);
     
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -217,13 +271,20 @@ void Texture2D::clear(float r, float g, float b, float a)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &tempFBO);
 
-    checkGLError("Texture2D::clear");
+    checkGLError("Texture::clear");
 }
 
-std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) const
+std::vector<unsigned char> Texture::read(int x, int y, int width, int height) const
 {
     if (!m_created || m_textureID == 0) {
-        ENGINE_LOG("Texture2D::read - Texture not created");
+        ENGINE_LOG("Texture::read - Texture not created");
+        return {};
+    }
+    if (m_desc.target == GL_TEXTURE_2D_ARRAY) {
+        return m_backupData;
+    }
+    if (m_desc.target != GL_TEXTURE_2D) {
+        ENGINE_LOG("Texture::read - Unsupported texture target: 0x%x", m_desc.target);
         return {};
     }
 
@@ -233,7 +294,7 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
 
     // Validate bounds
     if (x < 0 || y < 0 || x + width > m_desc.width || y + height > m_desc.height) {
-        ENGINE_LOG("Texture2D::read - Invalid region: x=%d y=%d w=%d h=%d (texture: %dx%d)",
+        ENGINE_LOG("Texture::read - Invalid region: x=%d y=%d w=%d h=%d (texture: %dx%d)",
                 x, y, width, height, m_desc.width, m_desc.height);
         return {};
     }
@@ -244,7 +305,7 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
     GLuint tempFBO;
     glGenFramebuffers(1, &tempFBO);
     glBindFramebuffer(GL_FRAMEBUFFER, tempFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_textureID, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_desc.target, m_textureID, 0);
 
     std::vector<unsigned char> result;
     
@@ -263,11 +324,11 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
 
         GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
-            ENGINE_LOG("Texture2D::read - glReadPixels failed: 0x%x (format: 0x%x)", error, m_desc.format);
+            ENGINE_LOG("Texture::read - glReadPixels failed: 0x%x (format: 0x%x)", error, m_desc.format);
             result.clear();
         }
     } else {
-        ENGINE_LOG("Texture2D::read - FBO incomplete");
+        ENGINE_LOG("Texture::read - FBO incomplete");
     }
 
     // Cleanup
@@ -277,15 +338,15 @@ std::vector<unsigned char> Texture2D::read(int x, int y, int width, int height) 
     return result;
 }
 
-void Texture2D::bind(int unit) const
+void Texture::bind(int unit) const
 {
     if (m_textureID == 0) return;
 
     glActiveTexture(GL_TEXTURE0 + unit);
-    glBindTexture(GL_TEXTURE_2D, m_textureID);
+    glBindTexture(m_desc.target, m_textureID);
 }
 
-void Texture2D::destroy()
+void Texture::destroy()
 {
     if (m_textureID != 0) {
         glDeleteTextures(1, &m_textureID);
@@ -294,7 +355,7 @@ void Texture2D::destroy()
     m_created = false;
 }
 
-bool Texture2D::recreate()
+bool Texture::recreate()
 {
     const bool keep_data = m_keepData && !m_backupData.empty();
     const TextureDesc desc = m_desc;
@@ -311,12 +372,12 @@ bool Texture2D::recreate()
         m_keepData = keep_data_flag;
         m_name = name;
         m_backupData = std::move(backup);
-        ENGINE_LOG("Texture2D::recreate - Failed to recreate texture [%s]", m_name.c_str());
+        ENGINE_LOG("Texture::recreate - Failed to recreate texture [%s]", m_name.c_str());
     }
     return recreated;
 }
 
-void Texture2D::setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT)
+void Texture::setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT)
 {
     m_desc.sampler.min_filter = minFilter;
     m_desc.sampler.mag_filter = magFilter;
@@ -325,20 +386,20 @@ void Texture2D::setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, 
 
     if (m_textureID == 0) return;
 
-    glBindTexture(GL_TEXTURE_2D, m_textureID);
+    glBindTexture(m_desc.target, m_textureID);
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
+    glTexParameteri(m_desc.target, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
+    glTexParameteri(m_desc.target, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
+    glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
+    glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
 }
 
-int Texture2D::getChannelCount() const
+int Texture::getChannelCount() const
 {
     return channel_count(m_desc.format);
 }
 
-uint64_t Texture2D::getMemorySize() const
+uint64_t Texture::getMemorySize() const
 {
     int bytesPerPixel = 4; // Default to 4 (e.g., GL_RGBA8)
     switch (m_desc.internal_format) {
@@ -378,7 +439,11 @@ uint64_t Texture2D::getMemorySize() const
         bytesPerPixel = 4; // Fallback
         break;
     }
-    size_t gpuSize = static_cast<size_t>(m_desc.width) * static_cast<size_t>(m_desc.height) * static_cast<size_t>(bytesPerPixel);
+    size_t gpuSize =
+        static_cast<size_t>(m_desc.width) *
+        static_cast<size_t>(m_desc.height) *
+        static_cast<size_t>(m_desc.layer_count) *
+        static_cast<size_t>(bytesPerPixel);
     return gpuSize;
 }
 

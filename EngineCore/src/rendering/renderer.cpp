@@ -345,7 +345,7 @@ bool Renderer::renderActiveCompositionFrame()
     }
 
     if (render_debug_enabled()) {
-        const Texture2D* composition_texture = composition_output->getColorTexture();
+        const Texture* composition_texture = composition_output->getColorTexture();
         render_debug_log_texture_summary(
             "composition output before present",
             composition_texture ? composition_texture->getID() : 0u,
@@ -359,7 +359,7 @@ bool Renderer::renderActiveCompositionFrame()
         return false;
     }
     if (render_debug_enabled()) {
-        const Texture2D* render_texture = output_framebuffer.getColorTexture();
+        const Texture* render_texture = output_framebuffer.getColorTexture();
         render_debug_log_texture_summary(
             "renderer output after present",
             render_texture ? render_texture->getID() : 0u,
@@ -757,3 +757,4 @@ bool Renderer::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
+
