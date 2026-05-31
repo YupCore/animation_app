@@ -20,7 +20,7 @@ constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
 
 Renderer::Renderer()
     : m_compositionRenderer(
-          &m_layerCompositePass, &m_onionSkinPass, &m_effectPass) {}
+          &m_layerCompositePass, &m_effectPass) {}
 
 Renderer::~Renderer()
 {

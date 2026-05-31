@@ -15,8 +15,6 @@
 
 namespace AnimationAPP {
 
-class OnionSkinPass;
-
 struct CompositionRenderRequest {
     const ProjectDocument* document = nullptr;
     std::uint32_t composition_id = 0u;
@@ -40,7 +38,6 @@ class CompositionRenderer {
 public:
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
-        OnionSkinPass* onion_skin_pass,
         EffectPass* effect_pass = nullptr);
 
     bool initialize();

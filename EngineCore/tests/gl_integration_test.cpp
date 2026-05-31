@@ -3194,9 +3194,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererFailsOnMissingVisibleRuntime) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
@@ -3243,9 +3241,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererSkipsInvisibleLayersWithoutRuntime) 
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
@@ -3336,9 +3332,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer)
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -3427,9 +3421,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecre
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -3533,9 +3525,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));
@@ -3646,9 +3636,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -3751,9 +3739,7 @@ TEST_F(WglOpenGLFixture, SameCompositionCanPresentExplicitFramesToSeparateOutput
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     AnimationAPP::PresentPass present_pass;
     ASSERT_TRUE(present_pass.initialize());
@@ -3860,9 +3846,7 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -3929,9 +3913,7 @@ TEST_F(WglOpenGLFixture, CompositionLayerRendersChildPixels) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -3989,9 +3971,7 @@ TEST_F(WglOpenGLFixture, CompositionLayerWithUninitializedChildDrawingRendersAsE
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -4063,9 +4043,7 @@ TEST_F(WglOpenGLFixture, NestedCompositionLayerRendersGrandchildPixels) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -4152,9 +4130,7 @@ TEST_F(WglOpenGLFixture, SiblingCompositionLayersWithDifferentSizesKeepTheirPixe
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition_renderer.renderComposition(
@@ -4230,9 +4206,7 @@ TEST_F(WglOpenGLFixture, RuntimeCompositionCycleFailsThenRendererCanRenderAgain)
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     EXPECT_FALSE(composition_renderer.renderComposition(
@@ -4315,9 +4289,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));
@@ -4407,9 +4379,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));
@@ -4537,9 +4507,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -4642,9 +4610,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -4752,9 +4718,7 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -4843,9 +4807,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     ASSERT_TRUE(composition->set_active_frame(AnimationAPP::FrameTime{0}));
@@ -4945,9 +4907,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -5064,9 +5024,7 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
 
     AnimationAPP::LayerCompositePass compositePass;
     ASSERT_TRUE(compositePass.initialize());
-    AnimationAPP::OnionSkinPass onionSkinPass;
-    ASSERT_TRUE(onionSkinPass.initialize());
-    AnimationAPP::CompositionRenderer compositionRenderer(&compositePass, &onionSkinPass);
+    AnimationAPP::CompositionRenderer compositionRenderer(&compositePass);
     ASSERT_TRUE(compositionRenderer.initialize());
     ASSERT_TRUE(compositionRenderer.renderComposition(
         document,
@@ -6343,9 +6301,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
-    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass, &onion_skin_pass);
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
     ASSERT_TRUE(composition_renderer.initialize());
     ASSERT_TRUE(composition_renderer.renderComposition(
         loaded_document,
@@ -8754,12 +8710,10 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
     AnimationAPP::EffectPass effect_pass;
     ASSERT_TRUE(effect_pass.initialize());
     AnimationAPP::CompositionRenderer composition_renderer(
-        &composite_pass, &onion_skin_pass, &effect_pass);
+        &composite_pass, &effect_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
@@ -8829,12 +8783,10 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
     AnimationAPP::EffectPass effect_pass;
     ASSERT_TRUE(effect_pass.initialize());
     AnimationAPP::CompositionRenderer composition_renderer(
-        &composite_pass, &onion_skin_pass, &effect_pass);
+        &composite_pass, &effect_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::FrameCache cache;
@@ -8930,12 +8882,10 @@ TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRer
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::OnionSkinPass onion_skin_pass;
-    ASSERT_TRUE(onion_skin_pass.initialize());
     AnimationAPP::EffectPass effect_pass;
     ASSERT_TRUE(effect_pass.initialize());
     AnimationAPP::CompositionRenderer composition_renderer(
-        &composite_pass, &onion_skin_pass, &effect_pass);
+        &composite_pass, &effect_pass);
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::FrameCache cache;

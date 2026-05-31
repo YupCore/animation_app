@@ -833,7 +833,6 @@ bool build_composition_layer_composite_state(
 
 CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
-    OnionSkinPass* /*onion_skin_pass*/,
     EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
       m_effect_pass(effect_pass) {}
