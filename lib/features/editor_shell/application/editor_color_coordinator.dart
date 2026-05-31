@@ -5,6 +5,7 @@ import 'package:animation_app/features/right_panel/application/right_panel_brush
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/color_state.dart';
 import 'package:animation_app/features/toolbar/domain/editor_color.dart';
+import 'package:animation_app/shared/engine/bridge_transport_metrics.dart';
 import 'package:animation_app/shared/engine/brush_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -75,13 +76,19 @@ class EditorColorCoordinator {
   }
 
   Future<EditorColor?> pickGlobalPrimaryColor() async {
+    _debugLog('primary pick start');
     final color = await _ref
         .read(globalColorPickerClientProvider)
         .pickGlobalColor();
     if (color == null) {
+      _debugLog('primary pick returned null/cancelled');
       return null;
     }
+    _debugLog(
+      'primary pick returned argb=0x${color.argb.toRadixString(16).padLeft(8, '0')}',
+    );
     await commitGlobalPickedPrimaryColor(color);
+    _debugLog('primary pick committed toolbar/brush');
     return color;
   }
 
@@ -179,5 +186,11 @@ class EditorColorCoordinator {
     final g = toByte(color.g);
     final b = toByte(color.b);
     return EditorColor((a << 24) | (r << 16) | (g << 8) | b);
+  }
+
+  void _debugLog(String message) {
+    BridgeTransportMetrics.instance.recordDebug(
+      'global_color_picker.color $message',
+    );
   }
 }

@@ -45,6 +45,13 @@ class BridgeTransportMetrics {
     _flushIfWindowElapsed();
   }
 
+  void recordDebug(String message) {
+    if (!_enabled) {
+      return;
+    }
+    _log(message);
+  }
+
   void recordStateCommandBytes(int bytes) {
     if (!_enabled) {
       return;

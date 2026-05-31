@@ -33,6 +33,7 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
     cancelled,
     error,
   };
+  static const char* CompletionKindName(CompletionKind kind);
 
   static constexpr UINT kCompleteMessage = WM_APP + 0x375;
 
@@ -48,6 +49,9 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
   void StartPicker();
   void PickerThreadMain();
   void StopPickerThread();
+  HWND RefreshCompletionWindow();
+  HWND ResolvePostTarget() const;
+  bool PostCompletionMessage(const char* reason);
   bool IsPickerActive();
   bool CancelPicker();
   void CompleteFromWorker(CompletionKind kind,
@@ -61,6 +65,7 @@ class GlobalColorPickerPlugin : public flutter::Plugin {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   int window_proc_id_ = -1;
   HWND completion_hwnd_ = nullptr;
+  HWND flutter_view_hwnd_ = nullptr;
 
   std::mutex state_mutex_;
   bool picker_active_ = false;

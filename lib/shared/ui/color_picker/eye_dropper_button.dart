@@ -1,3 +1,4 @@
+import 'package:animation_app/shared/engine/bridge_transport_metrics.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class EyeDropperButton extends StatefulWidget {
@@ -20,17 +21,29 @@ class _EyeDropperButtonState extends State<EyeDropperButton> {
   Future<void> _pick() async {
     final pickColor = widget.pickColor;
     if (_isPicking || pickColor == null) {
+      _debugLog(
+        'button ignored isPicking=$_isPicking hasPickColor=${pickColor != null}',
+      );
       return;
     }
 
+    _debugLog('button pressed; setting pending');
     setState(() => _isPicking = true);
     try {
       final result = await pickColor();
       if (!mounted || result == null) {
+        _debugLog(
+          'button pick completed mounted=$mounted resultNull=${result == null}',
+        );
         return;
       }
+      _debugLog(
+        'button pick completed color=0x${result.toARGB32().toRadixString(16).padLeft(8, '0')}',
+      );
       widget.onPicked(result);
+      _debugLog('button onPicked invoked');
     } catch (error, stackTrace) {
+      _debugLog('button pick error type=${error.runtimeType} value=$error');
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -42,6 +55,7 @@ class _EyeDropperButtonState extends State<EyeDropperButton> {
     } finally {
       if (mounted) {
         setState(() => _isPicking = false);
+        _debugLog('button pending cleared');
       }
     }
   }
@@ -54,6 +68,12 @@ class _EyeDropperButtonState extends State<EyeDropperButton> {
         icon: Icon(_isPicking ? Icons.hourglass_empty : Icons.colorize),
         onPressed: widget.pickColor == null || _isPicking ? null : _pick,
       ),
+    );
+  }
+
+  void _debugLog(String message) {
+    BridgeTransportMetrics.instance.recordDebug(
+      'global_color_picker.button $message',
     );
   }
 }
