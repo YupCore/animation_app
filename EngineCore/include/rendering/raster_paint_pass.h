@@ -6,7 +6,7 @@
 #include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/mesh.h"
 #include "rendering/gl/texture.h"
-#include "rendering/gl/typed_uniform_buffer.h"
+#include "rendering/gl/uniform_buffer.h"
 #include "rendering/raster_paint_targets.h"
 
 #include <cstddef>
@@ -41,7 +41,7 @@ public:
         BrushProgramSet* programs,
         RasterPaintTargets* targets,
         BrushDrawCache* draw_cache,
-        TypedUniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
+        UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
         const BrushRuntimeResources* brush_runtime_resources,
         Texture2D* noise_map,
         Mesh* quad_mesh,
@@ -113,7 +113,7 @@ private:
     BrushProgramSet* m_programs = nullptr;
     RasterPaintTargets* m_targets = nullptr;
     BrushDrawCache* m_draw_cache = nullptr;
-    TypedUniformBuffer<BrushSettingsLayout>* m_brush_settings_ubo = nullptr;
+    UniformBuffer<BrushSettingsLayout>* m_brush_settings_ubo = nullptr;
     const BrushRuntimeResources* m_brush_runtime_resources = nullptr;
     Texture2D* m_noise_map = nullptr;
     Mesh* m_quad_mesh = nullptr;

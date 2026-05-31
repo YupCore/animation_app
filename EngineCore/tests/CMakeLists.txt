@@ -88,7 +88,6 @@ if(WIN32)
         ../src/rendering/gl/fullscreen_triangle.cpp
         ../src/rendering/gl/mesh.cpp
         ../src/rendering/gl/pass_state.cpp
-        ../src/rendering/gl/uniform_buffer.cpp
         ../src/rendering/gl/texture_array.cpp
         ../src/rendering/composition_renderer.cpp
         ../src/rendering/effect_pass.cpp

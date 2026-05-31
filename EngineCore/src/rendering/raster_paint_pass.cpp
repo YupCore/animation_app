@@ -150,7 +150,7 @@ bool RasterPaintPass::initialize(
     BrushProgramSet* programs,
     RasterPaintTargets* targets,
     BrushDrawCache* draw_cache,
-    TypedUniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
+    UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
     const BrushRuntimeResources* brush_runtime_resources,
     Texture2D* noise_map,
     Mesh* quad_mesh,

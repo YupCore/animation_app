@@ -36,7 +36,7 @@ Low-ceremony rule:
 
 Existing wrappers:
 
-- `Texture2D`, `Framebuffer`, `Texture2DArray`, `Shader`, `Mesh`, `UniformBufferObject`, `TypedUniformBuffer<T>`, `FullscreenTriangle`.
+- `Texture2D`, `Framebuffer`, `Texture2DArray`, `Shader`, `Mesh`, `UniformBuffer<T>`, `FullscreenTriangle`.
 - Descriptors exist only in thin form: `TextureDesc`, `FramebufferDesc`.
 
 Current problems:
@@ -337,7 +337,7 @@ Concrete work:
 Breaking cleanup allowed:
 
 - delete or rename wrapper methods that hide missing descriptor data
-- stop pretending generic `UniformBufferObject` is fully recreatable if it is not
+- replace fake generic UBO layers with typed uniform buffers that own CPU restore payloads
 - replace overlapping ad hoc texture-array and two-attachment creation paths instead of wrapping both
 
 Must not do yet:

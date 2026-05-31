@@ -2051,7 +2051,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::createBrushUBO()
     {
-        m_brushSettingsUBO = std::make_unique<TypedUniformBuffer<BrushSettingsLayout>>();
+        m_brushSettingsUBO = std::make_unique<UniformBuffer<BrushSettingsLayout>>();
         m_brushSettingsUBO->setName("BrushSettingsUBO");
     }
 

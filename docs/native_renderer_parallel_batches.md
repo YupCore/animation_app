@@ -92,14 +92,12 @@ Ownership:
 Primary files:
 
 - `EngineCore/include/rendering/gl/uniform_buffer.h`
-- `EngineCore/src/rendering/gl/uniform_buffer.cpp`
-- `EngineCore/include/rendering/gl/typed_uniform_buffer.h`
 - `EngineCore/include/rendering/gl/mesh.h`
 - `EngineCore/src/rendering/gl/mesh.cpp`
 
 Expected outcome:
 
-- explicit buffer-desc vocabulary
+- explicit templated uniform-buffer vocabulary
 - stop burying quasi-descriptor data in private one-off structs where possible
 
 ### Agent A3

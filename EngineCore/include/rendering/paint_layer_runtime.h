@@ -2,7 +2,7 @@
 
 #include "engine_api.h"
 #include "rendering/gl/mesh.h"
-#include "rendering/gl/typed_uniform_buffer.h"
+#include "rendering/gl/uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stroke_pipeline.h"
 #include "rendering/brush_tool_state.h"
@@ -218,7 +218,7 @@ private:
     BrushDrawCache m_brushDrawCache;
     RasterPaintPass m_rasterPaintPass;
 
-    std::unique_ptr<TypedUniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
+    std::unique_ptr<UniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
     std::unique_ptr<Texture2D> m_noiseMap; // For dissolve blend mode
 

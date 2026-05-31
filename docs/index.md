@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (257): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (255): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (151): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
+- `docs/` (52): repo guidance and generated project index
 - `test/` (52): Flutter widget and controller tests
-- `docs/` (49): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (20): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,10 +35,10 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (257)
-  - `include/` (75)
-    - `rendering/` (42)
-      - `gl/` (12)
+- `EngineCore/` (255)
+  - `include/` (74)
+    - `rendering/` (41)
+      - `gl/` (10)
         - `framebuffer.h`
         - `framebuffer_desc.h`
         - `fullscreen_triangle.h`
@@ -48,22 +48,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture.h`
         - `texture_array.h`
         - `texture_desc.h`
-        - `two_attachment_framebuffer.h`
-        - `typed_uniform_buffer.h`
         - `uniform_buffer.h`
       - `alpha_bounds_gpu_reducer.h`
       - `brush_program_set.h`
       - `brush_tip_preview.h`
       - `brush_tip_preview_pass.h`
       - `brush_tool_state.h`
+      - `color_space.h`
       - `composition_renderer.h`
       - `effect_pass.h`
       - `frame_cache.h`
       - `gizmo_overlay.h`
       - `layer_composite_pass.h`
       - `layer_transform_math.h`
-      - `paint_edit_session.h`
-      - `...` (+0 dirs, +18 files)
+      - `...` (+0 dirs, +19 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -105,9 +103,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (62)
-    - `rendering/` (37)
-      - `gl/` (9)
+  - `src/` (60)
+    - `rendering/` (35)
+      - `gl/` (7)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
         - `mesh.cpp`
@@ -115,8 +113,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `shader.cpp`
         - `texture.cpp`
         - `texture_array.cpp`
-        - `two_attachment_framebuffer.cpp`
-        - `uniform_buffer.cpp`
       - `alpha_bounds_gpu_reducer.cpp`
       - `brush_program_set.cpp`
       - `brush_tip_preview_pass.cpp`
@@ -162,13 +158,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `third_party/` (1)
       - `stb_impl.cpp`
     - `engine_api.cpp`
-  - `assets/` (52)
+  - `assets/` (53)
     - `brush_resources/` (37)
-    - `shaders/` (14)
+    - `shaders/` (15)
       - `alpha_common.glsl`
       - `brush.frag`
       - `brush.vert`
       - `brush_tip_preview.frag`
+      - `color_space.glsl`
       - `composite.vert`
       - `effect_color_multiply.frag`
       - `filter_apply.frag`
@@ -176,8 +173,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `present.frag`
       - `source_over.frag`
       - `stroke_composite.frag`
-      - `thumbnail.frag`
-      - `...` (+0 dirs, +2 files)
+      - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
   - `tests/` (37)
@@ -447,6 +443,49 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
+- `docs/` (52)
+  - `TabbedView/` (23)
+    - `classic_theme.dart.txt`
+    - `close_button_tooltip.dart.txt`
+    - `declarative_mode.dart.txt`
+    - `draggable.md`
+    - `folder_theme.dart.txt`
+    - `get_started.dart.txt`
+    - `icon_data.dart.txt`
+    - `icon_path.dart.txt`
+    - `individual_tab_theming.dart.txt`
+    - `keep_alive.dart.txt`
+    - `leading.dart.txt`
+    - `max_tab_size.dart.txt`
+    - `...` (+0 dirs, +11 files)
+  - `MultiSplitView/` (16)
+    - `anti_aliasing_workaround.md`
+    - `area_flex.md`
+    - `area_size.md`
+    - `area_widget.md`
+    - `axis.md`
+    - `divider_customization.md`
+    - `divider_listener.dart.txt`
+    - `divider_push_mode.dart.txt`
+    - `divider_tap_gestures.dart.txt`
+    - `inconsistency_fix_size_overflow.md`
+    - `inconsistency_fix_size_underflow.md`
+    - `inconsistency_fix_zero_flex.md`
+    - `...` (+0 dirs, +4 files)
+  - `flutter_docking/` (1)
+    - `flutter_docking.md`
+  - `cpp_flutter_bridge.md`
+  - `feature_checklist.md`
+  - `flutter_guidance.md`
+  - `index.md`
+  - `layer_transform_gizmo_plan.md`
+  - `layer_transform_gizmo_review_pass_plan.md`
+  - `native_core.md`
+  - `native_global_color_picker_overlay_plan.md`
+  - `native_renderer_parallel_batches.md`
+  - `native_renderer_parallel_batches_tracker.md`
+  - `native_renderer_refactor_plan.md`
+  - `native_renderer_refactor_tracker.md`
 - `test/` (52)
   - `features/` (39)
     - `editor_shell/` (17)
@@ -525,46 +564,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (49)
-  - `TabbedView/` (23)
-    - `classic_theme.dart.txt`
-    - `close_button_tooltip.dart.txt`
-    - `declarative_mode.dart.txt`
-    - `draggable.md`
-    - `folder_theme.dart.txt`
-    - `get_started.dart.txt`
-    - `icon_data.dart.txt`
-    - `icon_path.dart.txt`
-    - `individual_tab_theming.dart.txt`
-    - `keep_alive.dart.txt`
-    - `leading.dart.txt`
-    - `max_tab_size.dart.txt`
-    - `...` (+0 dirs, +11 files)
-  - `MultiSplitView/` (16)
-    - `anti_aliasing_workaround.md`
-    - `area_flex.md`
-    - `area_size.md`
-    - `area_widget.md`
-    - `axis.md`
-    - `divider_customization.md`
-    - `divider_listener.dart.txt`
-    - `divider_push_mode.dart.txt`
-    - `divider_tap_gestures.dart.txt`
-    - `inconsistency_fix_size_overflow.md`
-    - `inconsistency_fix_size_underflow.md`
-    - `inconsistency_fix_zero_flex.md`
-    - `...` (+0 dirs, +4 files)
-  - `flutter_docking/` (1)
-    - `flutter_docking.md`
-  - `cpp_flutter_bridge.md`
-  - `feature_checklist.md`
-  - `flutter_guidance.md`
-  - `global_color_picker_fix_plan.md`
-  - `index.md`
-  - `layer_transform_gizmo_plan.md`
-  - `layer_transform_gizmo_review_pass_plan.md`
-  - `native_core.md`
-  - `native_global_color_picker_overlay_plan.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (20)
