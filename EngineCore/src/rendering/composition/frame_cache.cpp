@@ -115,9 +115,6 @@ Framebuffer* FrameCache::acquireWriteTarget(
     FrameCacheEntry* selected = nullptr;
 
     for (FrameCacheEntry& entry : m_entries) {
-        if (!entry.valid && !selected) {
-            selected = &entry;
-        }
         if (entry.key == key) {
             selected = &entry;
             break;
@@ -125,11 +122,32 @@ Framebuffer* FrameCache::acquireWriteTarget(
     }
 
     if (!selected) {
-        selected = &m_entries.front();
         for (FrameCacheEntry& entry : m_entries) {
-            if (entry.last_use_tick < selected->last_use_tick) {
+            // An invalid entry last touched on this tick is an in-flight reservation
+            // for another cache key. Reusing it here can stomp an outer render target
+            // before the owner has a chance to mark it filled.
+            if (!entry.valid && entry.last_use_tick != m_current_tick) {
+                selected = &entry;
+                break;
+            }
+        }
+    }
+
+    if (!selected) {
+        selected = &m_entries.front();
+        if (!selected->valid) {
+            selected = nullptr;
+        }
+        for (FrameCacheEntry& entry : m_entries) {
+            if (!entry.valid) {
+                continue;
+            }
+            if (!selected || entry.last_use_tick < selected->last_use_tick) {
                 selected = &entry;
             }
+        }
+        if (!selected) {
+            return nullptr;
         }
         if (selected->valid) {
             ++m_stats.evictions;

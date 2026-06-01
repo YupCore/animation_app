@@ -2,17 +2,18 @@
 
 #include "engine_api.h"
 #include "project/renderer_project_session.h"
-#include "rendering/passes/alpha_bounds_gpu_reducer.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/renderer_brush_input.h"
 #include "rendering/renderer_frame_plan.h"
 #include "rendering/presentation/renderer_presentation.h"
 #include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
+#include "rendering/overlays/transform_overlay_controller.h"
 #include "rendering/overlays/viewport_overlay.h"
 #include "rendering/raster/raster_tile.h"
 
@@ -83,7 +84,7 @@ struct RenderFrameResult {
     Value value = kUnchanged;
 };
 
-class Renderer {
+class Renderer : public RendererBrushInputHost, public TransformOverlayHost {
 public:
     Renderer();
     ~Renderer();
@@ -130,7 +131,6 @@ public:
 
 private:
     friend class RendererProjectSession;
-    friend class RendererBrushInput;
     friend class EngineInstance;
 
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -203,19 +203,58 @@ private:
     EffectPass m_effectPass;
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
+    FrameCacheInvalidator m_frameCacheInvalidator;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     ThumbnailRenderer m_thumbnailRenderer;
     RendererFramePlan m_lastFramePlan;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
-    EngineTransformOverlaySettings m_transformOverlaySettings =
-        engine_transform_overlay_settings_defaults_v1();
+    TransformOverlayController m_transformOverlayController;
 
     RendererBrushInput m_brushInput;
     bool  m_contentDirty        = false;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
+    ProjectDocument& transformProjectDocument() override;
+    const ProjectDocument& transformProjectDocument() const override;
+    RasterLayerRuntimeTable& transformRasterLayerRuntimes() override;
+    CompositionRenderer& transformCompositionRenderer() override;
+    ThumbnailRenderer& transformThumbnailRenderer() override;
+    LayerCompositePass& transformLayerCompositePass() override;
+    ViewportCameraController& transformCameraController() override;
+    const ViewportCameraController& transformCameraController() const override;
+    ViewportOverlay& transformViewportOverlay() override;
+    RendererBrushInput& transformBrushInput() override;
+    RendererBrushInputHost& transformBrushInputHost() override;
+    bool transformOutputValid() const override;
+    int transformOutputWidth() const override;
+    int transformOutputHeight() const override;
+    Framebuffer& transformOutputFramebuffer() override;
+    FrameCacheInvalidator& transformFrameCacheInvalidator() override;
+    void transformRequestFrame() override;
+    ProjectDocument& brushInputProjectDocument() override;
+    const ProjectDocument& brushInputProjectDocument() const override;
+    RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() override;
+    const RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() const override;
+    CompositionRenderer& brushInputCompositionRenderer() override;
+    const ViewportCameraController& brushInputCameraController() const override;
+    ViewportOverlay& brushInputViewportOverlay() override;
+    int brushInputViewportWidth() const override;
+    int brushInputViewportHeight() const override;
+    int brushInputOutputWidth() const override;
+    int brushInputOutputHeight() const override;
+    bool brushInputFrameTimerStarted() const override;
+    std::chrono::steady_clock::time_point brushInputLastFrameTime() const override;
+    bool brushInputEnsureActivePaintLayerRuntimeForEdit() override;
+    bool brushInputMapOutputPointerToComposition(
+        const EnginePointerEvent& output_event,
+        bool require_inside,
+        bool clamp_to_bounds,
+        EnginePointerEvent* out_composition_event) const override;
+    bool brushInputFinalizeCommittedBrushStroke(
+        PaintLayerRuntime& active_runtime) override;
+    void brushInputResetEditPreviewState() override;
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
@@ -246,137 +285,9 @@ private:
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
-    bool handleTransformOverlayInteraction(
-        const TransformOverlayRectInteraction& interaction);
-    bool handleTransformGizmoInteraction(
-        const TransformOverlayGizmoInteraction& interaction);
-    bool beginRectTransformDrag(const TransformOverlayRectInteraction& interaction);
-    bool updateRectTransformDrag(const TransformOverlayRectInteraction& interaction);
-    bool endRectTransformDrag();
-    bool cancelRectTransformDrag();
-    bool beginGizmoTransformDrag();
-    bool updateGizmoTransformDrag(
-        const TransformOverlayGizmoInteraction& interaction);
-    bool endGizmoTransformDrag();
-    bool cancelGizmoTransformDrag();
-    bool mapOutputPointToComposition(
-        float output_x,
-        float output_y,
-        bool clamp_to_bounds,
-        float* out_composition_x,
-        float* out_composition_y) const;
-    bool buildCompositionOutputMatrix(
-        const Composition& composition,
-        glm::mat3* out_composition_to_output,
-        glm::mat3* out_output_to_composition) const;
-    static bool resolveRectHandleLocalPoint(
-        TransformOverlayRectTarget target,
-        const RasterIntRect& source_bounds,
-        float* out_local_x,
-        float* out_local_y);
-    bool resolveTransformOverlaySourceBounds(
-        const Composition& composition,
-        const Layer& layer,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        RasterIntRect* out_source_bounds);
-    bool snapTransformPointToCompositionBounds(
-        const Composition& composition,
-        bool snap_x,
-        bool snap_y,
-        float* composition_x,
-        float* composition_y) const;
-    bool snapRectMoveToCompositionBounds(
-        const Composition& composition,
-        const LayerTransform& transform,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        const RasterIntRect& source_bounds,
-        LayerTransform* in_out_transform) const;
-    bool resolveActiveTransformLayer(
-        Composition** out_composition,
-        Layer** out_layer,
-        std::uint32_t* out_source_width,
-        std::uint32_t* out_source_height,
-        RasterIntRect* out_source_bounds = nullptr);
-    static bool buildLayerToCompositionMatrixForSource(
-        const Layer& layer,
-        const Composition& composition,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        glm::mat3* out_matrix);
-    static bool decomposeLayerToCompositionMatrix(
-        const glm::mat3& layer_to_composition,
-        const LayerTransform& reference_transform,
-        const Composition& composition,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        LayerTransform* out_transform);
-    static bool applyLayerTransformWithCacheInvalidation(
-        Renderer& renderer,
-        Composition& composition,
-        Layer& layer,
-        const LayerTransform& transform);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
     void invalidateLayerAndParents(std::uint32_t composition_id, std::uint32_t layer_id);
     void resetEditPreviewState();
-
-    struct RectTransformDragState {
-        bool active = false;
-        std::uint32_t composition_id = 0u;
-        std::uint32_t layer_id = 0u;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
-        RasterIntRect source_bounds = {0, 0, 0, 0};
-        TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
-        LayerTransform start_transform = {};
-        float start_output_x = 0.0f;
-        float start_output_y = 0.0f;
-        float start_composition_x = 0.0f;
-        float start_composition_y = 0.0f;
-        float fixed_local_x = 0.0f;
-        float fixed_local_y = 0.0f;
-        float dragged_local_x = 0.0f;
-        float dragged_local_y = 0.0f;
-        float fixed_composition_x = 0.0f;
-        float fixed_composition_y = 0.0f;
-    };
-    RectTransformDragState m_rectTransformDragState;
-
-    struct GizmoTransformDragState {
-        bool active = false;
-        std::uint32_t composition_id = 0u;
-        std::uint32_t layer_id = 0u;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
-        LayerTransform start_transform = {};
-    };
-    GizmoTransformDragState m_gizmoTransformDragState;
-
-    struct TransformContentBoundsCacheKey {
-        std::uintptr_t layer_identity = 0u;
-        std::uint32_t composition_id = 0u;
-        std::uint32_t layer_id = 0u;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
-        std::uint32_t source_kind = 0u;
-        std::uint64_t source_id = 0u;
-        std::int64_t source_frame_index = 0;
-        std::uint64_t source_revision = 0u;
-        std::uint64_t layer_content_revision = 0u;
-        std::uint64_t layer_effect_revision = 0u;
-        std::uint64_t layer_mask_revision = 0u;
-    };
-
-    struct TransformContentBoundsCacheEntry {
-        bool valid = false;
-        TransformContentBoundsCacheKey key = {};
-        RasterIntRect bounds = {0, 0, 0, 0};
-        bool has_content_pixels = false;
-    };
-
-    AlphaBoundsGpuReducer m_transformBoundsReducer;
-    TransformContentBoundsCacheEntry m_transformContentBoundsCache;
 };
 
 } // namespace AnimationAPP

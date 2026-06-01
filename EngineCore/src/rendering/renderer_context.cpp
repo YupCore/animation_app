@@ -25,8 +25,7 @@ bool Renderer::initializeGLFunctions()
 
 void Renderer::shutdown()
 {
-    m_transformBoundsReducer.shutdown();
-    m_transformContentBoundsCache = TransformContentBoundsCacheEntry{};
+    m_transformOverlayController.shutdown();
     m_projectSession.clearBrushStrokeHistory();
     m_projectSession.clearNativeUndoStore();
     m_projectSession.m_rasterLayerRuntimes.shutdown();
@@ -64,15 +63,14 @@ void Renderer::onContextLost()
 #else
     ENGINE_LOG_ERROR(
         "Renderer::onContextLost - unexpected non-Android context loss; skipping raster readback backups");
-    m_transformContentBoundsCache = TransformContentBoundsCacheEntry{};
+    m_transformOverlayController.releaseContextResources();
     return;
 #endif
 
     ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
     m_presentation.releaseContextResources();
     m_brushInput.releaseContextResources();
-    m_transformBoundsReducer.shutdown();
-    m_transformContentBoundsCache = TransformContentBoundsCacheEntry{};
+    m_transformOverlayController.releaseContextResources();
     m_thumbnailRenderer.shutdown();
     m_compositionRenderer.shutdown();
     ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
