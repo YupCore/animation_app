@@ -1,0 +1,163 @@
+#pragma once
+
+#include "project/project_document.h"
+#include "rendering/raster/brush_tool_state.h"
+#include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/tiled_raster_runtime.h"
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace AnimationAPP {
+
+struct RasterLayerRuntimeState {
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::unique_ptr<TiledRasterRuntime> tiled_runtime;
+    std::unique_ptr<PaintLayerRuntime> paint_workspace;
+};
+
+struct RasterLayerBinding {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::uint32_t runtime_index = 0u;
+};
+
+struct RasterLayerRuntimeKey {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    DrawingId drawing_id = kInvalidDrawingId;
+};
+
+struct RasterLayerRuntimeLookup {
+    const std::vector<RasterLayerBinding>* bindings = nullptr;
+    const std::vector<RasterLayerRuntimeState>* runtime_states = nullptr;
+
+    const RasterLayerRuntimeState* find(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id) const {
+        if (!bindings || !runtime_states) {
+            return nullptr;
+        }
+        for (const RasterLayerBinding& binding : *bindings) {
+            if (binding.composition_id != composition_id ||
+                binding.layer_id != layer_id) {
+                continue;
+            }
+            if (binding.runtime_index >= runtime_states->size()) {
+                return nullptr;
+            }
+            return &(*runtime_states)[binding.runtime_index];
+        }
+        return nullptr;
+    }
+
+    const RasterLayerRuntimeState* find(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id) const {
+        if (!bindings || !runtime_states) {
+            return nullptr;
+        }
+        for (const RasterLayerBinding& binding : *bindings) {
+            if (binding.composition_id != composition_id ||
+                binding.layer_id != layer_id ||
+                binding.drawing_id != drawing_id) {
+                continue;
+            }
+            if (binding.runtime_index >= runtime_states->size()) {
+                return nullptr;
+            }
+            return &(*runtime_states)[binding.runtime_index];
+        }
+        return nullptr;
+    }
+
+    const RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id) const {
+        if (!runtime_states || drawing_id == kInvalidDrawingId) {
+            return nullptr;
+        }
+        for (const RasterLayerRuntimeState& state : *runtime_states) {
+            if (state.drawing_id == drawing_id) {
+                return &state;
+            }
+        }
+        return nullptr;
+    }
+};
+
+class RasterLayerRuntimeTable {
+public:
+    RasterLayerRuntimeTable() = default;
+    RasterLayerRuntimeTable(RasterLayerRuntimeTable&&) noexcept = default;
+    RasterLayerRuntimeTable& operator=(RasterLayerRuntimeTable&&) noexcept = default;
+    RasterLayerRuntimeTable(const RasterLayerRuntimeTable&) = delete;
+    RasterLayerRuntimeTable& operator=(const RasterLayerRuntimeTable&) = delete;
+
+    void clear();
+    void shutdown();
+    void backupAndReleaseGpuResourcesForPlatformBackup();
+    void recreateGpuResourcesForContextRestore();
+
+    bool rebuild(ProjectDocument& document);
+    bool ensureActive(ProjectDocument& document);
+    bool ensureActive(ProjectDocument& document, BrushToolState* brush_tool_state);
+    bool ensureDrawingRuntime(
+        const RasterLayerRuntimeKey& key,
+        std::uint32_t width,
+        std::uint32_t height);
+    bool ensureDrawingRuntime(
+        const RasterLayerRuntimeKey& key,
+        std::uint32_t width,
+        std::uint32_t height,
+        BrushToolState* brush_tool_state);
+    bool ensurePayloadRuntime(
+        DrawingId drawing_id,
+        std::uint32_t width,
+        std::uint32_t height);
+
+    PaintLayerRuntime* active(ProjectDocument& document);
+    const PaintLayerRuntime* active(const ProjectDocument& document) const;
+    RasterLayerRuntimeState* activeState(ProjectDocument& document);
+    const RasterLayerRuntimeState* activeState(const ProjectDocument& document) const;
+    RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key);
+    const RasterLayerRuntimeState* find(const RasterLayerRuntimeKey& key) const;
+    RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id);
+    const RasterLayerRuntimeState* findByDrawingId(DrawingId drawing_id) const;
+    bool transferRuntimeFrom(
+        RasterLayerRuntimeTable& source,
+        const RasterLayerRuntimeKey& source_key,
+        const RasterLayerRuntimeKey& destination_key);
+    void transferMatchingRuntimesFrom(RasterLayerRuntimeTable& source);
+
+    RasterLayerRuntimeLookup lookup() const;
+    std::size_t bindingCount() const { return m_bindings.size(); }
+    std::size_t stateCount() const { return m_runtimeStates.size(); }
+
+private:
+    std::vector<RasterLayerRuntimeState> m_runtimeStates;
+    std::vector<RasterLayerBinding> m_bindings;
+};
+
+bool resolve_active_raster_drawing_id(
+    const ProjectDocument& document,
+    DrawingId* out_drawing_id);
+
+std::size_t count_raster_runtime_entries(const ProjectDocument& document);
+
+bool export_raster_runtime_srgb_rgba8(
+    const RasterLayerRuntimeState& runtime,
+    std::vector<std::uint8_t>* out_pixels);
+bool import_raster_runtime_srgb_rgba8(
+    RasterLayerRuntimeState& runtime,
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom);
+bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime);
+bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime);
+
+} // namespace AnimationAPP

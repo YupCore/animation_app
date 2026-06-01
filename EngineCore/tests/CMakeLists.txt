@@ -1,30 +1,10 @@
 set(IMGUIZMO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imguizmo/src")
 
-add_executable(engine_core_tests
-    asset_uri_test.cpp
-    bridge_serialization_test.cpp
-    brush_preset_store_test.cpp
-    brush_stamp_packing_test.cpp
-    brush_stroke_sampler_test.cpp
-    composition_renderer_test.cpp
-    compression_test.cpp
-    engine_input_batch_test.cpp
-    effect_stack_test.cpp
-    engine_project_create_test.cpp
-    engine_project_document_test.cpp
-    engine_status_test.cpp
-    frame_time_test.cpp
-    onion_skin_test.cpp
-    paint_exposure_resolver_test.cpp
-    parameter_curve_test.cpp
-    project_io_test.cpp
-    raster_tile_test.cpp
-    readback_buffer_test.cpp
-    render_target_desc_test.cpp
-    renderer_raster_layer_test.cpp
-    viewport_camera_controller_test.cpp
-    viewport_camera_math_test.cpp
-    utilities_test.cpp
+file(GLOB_RECURSE ALL_TEST_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+)
+
+set(CORE_SUPPORT_SOURCES
     ../src/io/png_io.cpp
     ../src/io/project_io.cpp
     ../src/brush_engine/parameter_curve.cpp
@@ -32,9 +12,17 @@ add_executable(engine_core_tests
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
-    ../src/rendering/readback_buffer.cpp
+    ../src/rendering/presentation/readback_buffer.cpp
     ../src/rendering/viewport_camera_controller.cpp
     ../src/rendering/viewport_camera_math.cpp
+)
+
+set(CORE_TEST_SOURCES ${ALL_TEST_SOURCES})
+list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(animated_brush_tip_loader_test|engine_command_test|effect_pass_test|frame_cache_test|gl_integration_test|gl_resource_lifecycle_test|image_import_test|raster_layer_runtime_test|tiled_raster_runtime_test|wgl_test_context)\\.cpp$")
+
+add_executable(engine_core_tests
+    ${CORE_TEST_SOURCES}
+    ${CORE_SUPPORT_SOURCES}
 )
 
 target_include_directories(engine_core_tests
@@ -44,14 +32,19 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/stb
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
         ${CMAKE_BINARY_DIR}/vendor/lpng1653
+        ${CMAKE_BINARY_DIR}/vendor/libzip
 )
 
 target_link_libraries(engine_core_tests
     PRIVATE
         GTest::gtest_main
+        glad
         png_static
         zlibstatic
 )
@@ -60,76 +53,15 @@ include(GoogleTest)
 gtest_discover_tests(engine_core_tests)
 
 if(WIN32)
+    file(GLOB_RECURSE GL_SUPPORT_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/../src/*.cpp"
+    )
+    set(GL_TEST_SOURCES ${ALL_TEST_SOURCES})
+    list(FILTER GL_TEST_SOURCES EXCLUDE REGEX "gl_error_stub\\.cpp$")
+
     add_executable(engine_gl_tests
-        animated_brush_tip_loader_test.cpp
-        engine_command_test.cpp
-        effect_pass_test.cpp
-        frame_cache_test.cpp
-        gl_integration_test.cpp
-        gl_resource_lifecycle_test.cpp
-        image_import_test.cpp
-        raster_layer_runtime_test.cpp
-        tiled_raster_runtime_test.cpp
-        wgl_test_context.cpp
-        ../src/engine_api.cpp
-        ../src/engine/engine_api_validation.cpp
-        ../src/engine/engine_command_handler.cpp
-        ../src/engine/engine_instance.cpp
-        ../src/rendering/renderer_brush_input.cpp
-        ../src/rendering/renderer_camera.cpp
-        ../src/rendering/renderer_context.cpp
-        ../src/rendering/renderer_presentation.cpp
-        ../src/rendering/renderer_thumbnail.cpp
-        ../src/rendering/alpha_bounds_gpu_reducer.cpp
-        ../src/rendering/renderer.cpp
-        ../src/rendering/gl/texture.cpp
-        ../src/rendering/gl/framebuffer.cpp
-        ../src/rendering/gl/shader.cpp
-        ../src/rendering/gl/fullscreen_triangle.cpp
-        ../src/rendering/gl/mesh.cpp
-        ../src/rendering/gl/gl_render_device.cpp
-        ../src/rendering/composition_renderer.cpp
-        ../src/rendering/effect_pass.cpp
-        ../src/rendering/frame_cache.cpp
-        ../src/rendering/layer_composite_pass.cpp
-        ../src/rendering/paint_edit_session.cpp
-        ../src/rendering/brush_tool_state.cpp
-        ../src/rendering/brush_tip_preview_pass.cpp
-        ../src/rendering/present_pass.cpp
-        ../src/rendering/gizmo_overlay.cpp
-        ../src/rendering/viewport_overlay.cpp
-        ../src/rendering/raster_layer_runtime.cpp
-        ../src/rendering/render_debug.cpp
-        ../src/rendering/readback_buffer.cpp
-        ../src/rendering/viewport_camera_controller.cpp
-        ../src/rendering/viewport_camera_math.cpp
-        ../src/rendering/thumbnail_renderer.cpp
-        ../src/rendering/tiled_raster_runtime.cpp
-        ../src/project/project_document.cpp
-        ../src/project/renderer_project_session_brush_history.cpp
-        ../src/project/renderer_project_session_commands.cpp
-        ../src/project/renderer_project_session_io_payloads.cpp
-        ../src/project/renderer_project_session_project.cpp
-        ../src/project/renderer_project_session_snapshot.cpp
-        ../src/project/renderer_project_session_timeline.cpp
-        ../src/project/renderer_project_session.cpp
-        ../src/brush_engine/parameter_curve.cpp
-        ../src/brush_engine/stamp_packing.cpp
-        ../src/brush_engine/stroke_pipeline.cpp
-        ../src/brush_engine/brush_runtime_resources.cpp
-        ../src/brush_engine/brush_preset_store.cpp
-        ../src/assets/asset_resolver.cpp
-        ../src/io/animated_brush_tip_loader.cpp
-        ../src/io/png_io.cpp
-        ../src/io/project_io.cpp
-        ../src/io/project_runtime_payload_io.cpp
-        ../src/rendering/raster_paint_targets.cpp
-        ../src/rendering/raster_paint_pass.cpp
-        ../src/rendering/brush_program_set.cpp
-        ../src/rendering/paint_layer_runtime.cpp
-        ../src/utils/icon_lib.cpp
-        ../src/utils/zip_util.cpp
-        ../src/third_party/stb_impl.cpp
+        ${GL_TEST_SOURCES}
+        ${GL_SUPPORT_SOURCES}
         ../vendor/imgui/imgui.cpp
         ../vendor/imgui/imgui_draw.cpp
         ../vendor/imgui/imgui_tables.cpp
@@ -151,6 +83,7 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lpng1653
             ${CMAKE_BINARY_DIR}/vendor/lpng1653
+            ${CMAKE_BINARY_DIR}/vendor/libzip
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${IMGUIZMO_DIR}

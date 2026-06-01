@@ -1,7 +1,7 @@
 #include "io/project_runtime_payload_io.h"
 
 #include "io/project_io.h"
-#include "rendering/paint_layer_runtime.h"
+#include "rendering/raster/paint_layer_runtime.h"
 
 #include <limits>
 #include <utility>

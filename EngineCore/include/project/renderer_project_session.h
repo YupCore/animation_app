@@ -2,9 +2,9 @@
 
 #include "engine_api.h"
 #include "project/project_document.h"
-#include "rendering/brush_tool_state.h"
-#include "rendering/paint_edit_session.h"
-#include "rendering/raster_layer_runtime.h"
+#include "rendering/raster/brush_tool_state.h"
+#include "rendering/raster/paint_edit_session.h"
+#include "rendering/raster/raster_layer_runtime.h"
 
 #include <cstdint>
 #include <string>

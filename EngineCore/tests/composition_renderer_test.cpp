@@ -1,4 +1,4 @@
-#include "rendering/composition_renderer.h"
+#include "rendering/composition/composition_renderer.h"
 
 #include <gtest/gtest.h>
 

@@ -3,7 +3,7 @@
 #include "wgl_test_context.h"
 
 #include "project/effect.h"
-#include "rendering/effect_pass.h"
+#include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/gl/gl_helpers.h"
 #include "utils/utilities.h"

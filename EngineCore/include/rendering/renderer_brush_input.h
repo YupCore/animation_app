@@ -1,9 +1,9 @@
 #pragma once
 
 #include "engine_api.h"
-#include "rendering/brush_tip_preview.h"
+#include "rendering/overlays/brush_tip_preview.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/paint_edit_session.h"
+#include "rendering/raster/paint_edit_session.h"
 
 namespace AnimationAPP
 {

@@ -1,4 +1,4 @@
-#include "rendering/raster_tile.h"
+#include "rendering/raster/raster_tile.h"
 
 #include <gtest/gtest.h>
 

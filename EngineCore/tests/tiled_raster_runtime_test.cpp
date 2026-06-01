@@ -1,6 +1,6 @@
-#include "rendering/tiled_raster_runtime.h"
+#include "rendering/raster/tiled_raster_runtime.h"
 
-#include "rendering/layer_composite_pass.h"
+#include "rendering/composition/layer_composite_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/gl/gl_helpers.h"
 #include "utils/utilities.h"

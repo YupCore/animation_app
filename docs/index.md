@@ -49,19 +49,42 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture.h`
         - `texture_desc.h`
         - `uniform_buffer.h`
-      - `alpha_bounds_gpu_reducer.h`
-      - `brush_program_set.h`
-      - `brush_tip_preview.h`
-      - `brush_tip_preview_pass.h`
-      - `brush_tool_state.h`
+      - `raster/` (9)
+        - `brush_program_set.h`
+        - `brush_tool_state.h`
+        - `paint_edit_session.h`
+        - `paint_layer_runtime.h`
+        - `raster_layer_runtime.h`
+        - `raster_paint_pass.h`
+        - `raster_paint_targets.h`
+        - `raster_tile.h`
+        - `tiled_raster_runtime.h`
+      - `overlays/` (4)
+        - `brush_tip_preview.h`
+        - `brush_tip_preview_pass.h`
+        - `gizmo_overlay.h`
+        - `viewport_overlay.h`
+      - `composition/` (3)
+        - `composition_renderer.h`
+        - `frame_cache.h`
+        - `layer_composite_pass.h`
+      - `passes/` (3)
+        - `alpha_bounds_gpu_reducer.h`
+        - `effect_pass.h`
+        - `present_pass.h`
+      - `presentation/` (3)
+        - `readback_buffer.h`
+        - `renderer_presentation.h`
+        - `thumbnail_renderer.h`
       - `color_space.h`
-      - `composition_renderer.h`
-      - `effect_pass.h`
-      - `frame_cache.h`
-      - `gizmo_overlay.h`
-      - `layer_composite_pass.h`
       - `layer_transform_math.h`
-      - `...` (+0 dirs, +19 files)
+      - `render_debug.h`
+      - `render_target_desc.h`
+      - `render_target_utils.h`
+      - `renderer.h`
+      - `renderer_brush_input.h`
+      - `viewport_camera_controller.h`
+      - `viewport_camera_math.h`
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -105,26 +128,46 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `engine_api.h`
   - `src/` (59)
     - `rendering/` (34)
+      - `raster/` (8)
+        - `brush_program_set.cpp`
+        - `brush_tool_state.cpp`
+        - `paint_edit_session.cpp`
+        - `paint_layer_runtime.cpp`
+        - `raster_layer_runtime.cpp`
+        - `raster_paint_pass.cpp`
+        - `raster_paint_targets.cpp`
+        - `tiled_raster_runtime.cpp`
       - `gl/` (6)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
-        - `gl_render_device.cpp`
+        - `gl_helpers.cpp`
         - `mesh.cpp`
         - `shader.cpp`
         - `texture.cpp`
-      - `alpha_bounds_gpu_reducer.cpp`
-      - `brush_program_set.cpp`
-      - `brush_tip_preview_pass.cpp`
-      - `brush_tool_state.cpp`
-      - `composition_renderer.cpp`
-      - `effect_pass.cpp`
-      - `frame_cache.cpp`
-      - `gizmo_overlay.cpp`
-      - `layer_composite_pass.cpp`
-      - `paint_edit_session.cpp`
-      - `paint_layer_runtime.cpp`
-      - `present_pass.cpp`
-      - `...` (+0 dirs, +16 files)
+      - `composition/` (3)
+        - `composition_renderer.cpp`
+        - `frame_cache.cpp`
+        - `layer_composite_pass.cpp`
+      - `overlays/` (3)
+        - `brush_tip_preview_pass.cpp`
+        - `gizmo_overlay.cpp`
+        - `viewport_overlay.cpp`
+      - `passes/` (3)
+        - `alpha_bounds_gpu_reducer.cpp`
+        - `effect_pass.cpp`
+        - `present_pass.cpp`
+      - `presentation/` (3)
+        - `readback_buffer.cpp`
+        - `renderer_presentation.cpp`
+        - `thumbnail_renderer.cpp`
+      - `render_debug.cpp`
+      - `renderer.cpp`
+      - `renderer_brush_input.cpp`
+      - `renderer_camera.cpp`
+      - `renderer_context.cpp`
+      - `renderer_thumbnail.cpp`
+      - `viewport_camera_controller.cpp`
+      - `viewport_camera_math.cpp`
     - `project/` (8)
       - `project_document.cpp`
       - `renderer_project_session.cpp`

@@ -2,18 +2,18 @@
 
 #include "engine_api.h"
 #include "project/renderer_project_session.h"
-#include "rendering/alpha_bounds_gpu_reducer.h"
-#include "rendering/paint_layer_runtime.h"
-#include "rendering/composition_renderer.h"
-#include "rendering/effect_pass.h"
-#include "rendering/frame_cache.h"
-#include "rendering/layer_composite_pass.h"
+#include "rendering/passes/alpha_bounds_gpu_reducer.h"
+#include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/composition/composition_renderer.h"
+#include "rendering/passes/effect_pass.h"
+#include "rendering/composition/frame_cache.h"
+#include "rendering/composition/layer_composite_pass.h"
 #include "rendering/renderer_brush_input.h"
-#include "rendering/renderer_presentation.h"
-#include "rendering/thumbnail_renderer.h"
+#include "rendering/presentation/renderer_presentation.h"
+#include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
-#include "rendering/viewport_overlay.h"
-#include "rendering/raster_tile.h"
+#include "rendering/overlays/viewport_overlay.h"
+#include "rendering/raster/raster_tile.h"
 
 #include <chrono>
 #include <cmath>

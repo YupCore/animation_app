@@ -1,0 +1,42 @@
+#pragma once
+
+#include "rendering/overlays/brush_tip_preview.h"
+#include "rendering/gl/framebuffer.h"
+#include "rendering/gl/shader.h"
+
+namespace AnimationAPP {
+
+class BrushTipPreviewPass {
+public:
+    bool initialize();
+    bool recreate();
+    void shutdown();
+
+    bool render(
+        Framebuffer& output_target,
+        const BrushTipPreview& preview,
+        const Framebuffer* underlay_target = nullptr);
+
+private:
+    bool loadShader();
+    bool ensureUnderlaySnapshot(int width, int height);
+    bool copyOutputToUnderlaySnapshot(const Framebuffer& output_target);
+
+    Shader m_shader;
+    bool m_device_acquired = false;
+    Framebuffer m_underlaySnapshot;
+
+    GLint m_uTipTexture = -1;
+    GLint m_uTipTextureArray = -1;
+    GLint m_uUnderlay = -1;
+    GLint m_uUnderlaySize = -1;
+    GLint m_uUseUnderlay = -1;
+    GLint m_uCenter = -1;
+    GLint m_uSize = -1;
+    GLint m_uAspect = -1;
+    GLint m_uRotation = -1;
+    GLint m_uTipMode = -1;
+    GLint m_uLayerIndex = -1;
+};
+
+} // namespace AnimationAPP

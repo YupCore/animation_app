@@ -2,7 +2,7 @@
 
 #include "io/png_io.h"
 #include "project/project_document.h"
-#include "rendering/raster_layer_runtime.h"
+#include "rendering/raster/raster_layer_runtime.h"
 
 #include <cstdint>
 #include <string>

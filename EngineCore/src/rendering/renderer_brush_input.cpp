@@ -4,14 +4,14 @@
 #include "rendering/renderer.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include "rendering/composition_renderer.h"
+#include "rendering/composition/composition_renderer.h"
 #include "rendering/layer_transform_math.h"
-#include "rendering/paint_layer_runtime.h"
-#include "rendering/raster_layer_runtime.h"
+#include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
-#include "rendering/viewport_overlay.h"
+#include "rendering/overlays/viewport_overlay.h"
 
 #include <algorithm>
 #include <cmath>

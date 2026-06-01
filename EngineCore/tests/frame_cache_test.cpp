@@ -2,7 +2,7 @@
 
 #include "wgl_test_context.h"
 
-#include "rendering/frame_cache.h"
+#include "rendering/composition/frame_cache.h"
 
 #include <gtest/gtest.h>
 
