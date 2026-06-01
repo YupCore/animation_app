@@ -15,6 +15,29 @@ namespace {
 
 constexpr std::uint32_t kRootCompositionId = 1u;
 
+template <typename ItemContainer>
+auto find_by_id(ItemContainer& items, std::uint32_t id) -> decltype(&items.front()) {
+  for (auto& item : items) {
+    if (item.id == id) {
+      return &item;
+    }
+  }
+  return nullptr;
+}
+
+template <typename ItemContainer>
+std::uint32_t next_id_after_max(
+    const ItemContainer& items,
+    std::uint32_t first_id) {
+  std::uint32_t next_id = first_id;
+  for (const auto& item : items) {
+    if (item.id >= next_id) {
+      next_id = item.id + 1u;
+    }
+  }
+  return next_id;
+}
+
 bool composition_params_valid(const CompositionCreateParams& params) {
   return params.width > 0u &&
          params.height > 0u &&
@@ -590,23 +613,13 @@ ProjectDocument make_default_project_document() {
 }
 
 Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id) {
-  for (Composition& composition : document.compositions) {
-    if (composition.id == id) {
-      return &composition;
-    }
-  }
-  return nullptr;
+  return find_by_id(document.compositions, id);
 }
 
 const Composition* find_composition_by_id(
     const ProjectDocument& document,
     std::uint32_t id) {
-  for (const Composition& composition : document.compositions) {
-    if (composition.id == id) {
-      return &composition;
-    }
-  }
-  return nullptr;
+  return find_by_id(document.compositions, id);
 }
 
 Composition* find_default_composition(ProjectDocument& document) {
@@ -618,21 +631,11 @@ const Composition* find_default_composition(const ProjectDocument& document) {
 }
 
 Layer* find_layer_by_id(Composition& composition, std::uint32_t id) {
-  for (Layer& layer : composition.layers) {
-    if (layer.id == id) {
-      return &layer;
-    }
-  }
-  return nullptr;
+  return find_by_id(composition.layers, id);
 }
 
 const Layer* find_layer_by_id(const Composition& composition, std::uint32_t id) {
-  for (const Layer& layer : composition.layers) {
-    if (layer.id == id) {
-      return &layer;
-    }
-  }
-  return nullptr;
+  return find_by_id(composition.layers, id);
 }
 
 RasterLayer* find_raster_layer_by_layer_id(
@@ -687,23 +690,11 @@ RasterLayer* find_editable_raster_layer(
 }
 
 std::uint32_t next_composition_id(const ProjectDocument& document) {
-  std::uint32_t next_id = 0u;
-  for (const Composition& composition : document.compositions) {
-    if (composition.id >= next_id) {
-      next_id = composition.id + 1u;
-    }
-  }
-  return next_id;
+  return next_id_after_max(document.compositions, 0u);
 }
 
 std::uint32_t next_layer_id(const Composition& composition) {
-  std::uint32_t next_id = 1u;
-  for (const Layer& layer : composition.layers) {
-    if (layer.id >= next_id) {
-      next_id = layer.id + 1u;
-    }
-  }
-  return next_id;
+  return next_id_after_max(composition.layers, 1u);
 }
 
 DrawingId next_raster_drawing_id(

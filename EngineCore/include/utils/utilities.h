@@ -146,10 +146,13 @@ namespace AnimationAPP
             return static_cast<uint16_t>(packed & 0xFFFF);
         }
 
+        inline uint32_t packU16Pair(uint16_t high, uint16_t low) {
+            return (static_cast<uint32_t>(high) << 16) |
+                   static_cast<uint32_t>(low);
+        }
+
         inline uint32_t packRotations(float mainRot, float maskRot) {
-            uint32_t high = static_cast<uint32_t>(packRotation(mainRot)) << 16;
-            uint32_t low  = static_cast<uint32_t>(packRotation(maskRot));
-            return high | low;
+            return packU16Pair(packRotation(mainRot), packRotation(maskRot));
         }
 
         inline uint16_t packUnorm16(float value) {
@@ -158,8 +161,7 @@ namespace AnimationAPP
         }
 
         inline uint32_t packUnorms(float high, float low) {
-            return (static_cast<uint32_t>(packUnorm16(high)) << 16) |
-                    static_cast<uint32_t>(packUnorm16(low));
+            return packU16Pair(packUnorm16(high), packUnorm16(low));
         }
 
         inline uint32_t packRgba8(float r, float g, float b, float a) {
@@ -181,9 +183,7 @@ namespace AnimationAPP
                     static_cast<int32_t>(std::round(clamped * 32767.0f));
                 return static_cast<uint16_t>(packed & 0xFFFF);
             };
-            const uint32_t high = static_cast<uint32_t>(packSnorm16(x)) << 16;
-            const uint32_t low = static_cast<uint32_t>(packSnorm16(y));
-            return high | low;
+            return packU16Pair(packSnorm16(x), packSnorm16(y));
         }
 
         inline uint16_t packFixed13_3(float value) {
@@ -192,8 +192,7 @@ namespace AnimationAPP
         }
 
         inline uint32_t packFixed13_3s(float high, float low) {
-            return (static_cast<uint32_t>(packFixed13_3(high)) << 16) |
-                   static_cast<uint32_t>(packFixed13_3(low));
+            return packU16Pair(packFixed13_3(high), packFixed13_3(low));
         }
 
         inline glm::vec2 unpackFixed13_3s(uint32_t packed) {
@@ -210,8 +209,7 @@ namespace AnimationAPP
         }
 
         inline uint32_t packFixed4_12s(float high, float low) {
-            return (static_cast<uint32_t>(packFixed4_12(high)) << 16) |
-                    static_cast<uint32_t>(packFixed4_12(low));
+            return packU16Pair(packFixed4_12(high), packFixed4_12(low));
         }
 
         inline uint32_t packFlags(

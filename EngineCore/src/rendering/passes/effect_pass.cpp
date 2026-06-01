@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
+#include "rendering/gl/shared_pass_lifecycle.h"
 #include "utils/utilities.h"
 
 #include <gtc/type_ptr.hpp>
@@ -11,17 +12,10 @@
 namespace AnimationAPP {
 
 bool EffectPass::initialize() {
-  if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
-    ENGINE_LOG_ERROR("EffectPass::initialize - failed to allocate shared fullscreen VAO");
-    return false;
-  }
-  m_device_acquired = true;
-  if (loadShader()) {
-    return true;
-  }
-  GlHelpers::releaseSharedState();
-  m_device_acquired = false;
-  return false;
+  return initialize_shared_gl_pass(
+      m_device_acquired,
+      "EffectPass::initialize - failed to allocate shared fullscreen VAO",
+      [this]() { return loadShader(); });
 }
 
 void EffectPass::shutdown() {
@@ -36,30 +30,25 @@ void EffectPass::shutdown() {
 }
 
 bool EffectPass::recreate() {
-  if (!m_device_acquired) {
-    if (!GlHelpers::acquireSharedState()) {
-      ENGINE_LOG_ERROR("EffectPass::recreate - failed to allocate shared fullscreen VAO");
-      return false;
-    }
-    m_device_acquired = true;
-  } else if (!GlHelpers::recreateSharedState()) {
-    ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shared fullscreen VAO");
-    return false;
-  }
-  if (m_shader.isValid()) {
-    if (!m_shader.recreate()) {
-      ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shader");
-      return false;
-    }
-    m_u_source_texture =
-        glGetUniformLocation(m_shader.getProgram(), "uSourceTexture");
-    m_u_multiply = glGetUniformLocation(m_shader.getProgram(), "uMultiply");
-    m_u_uv_transform =
-        glGetUniformLocation(m_shader.getProgram(), "uUvTransform");
-    return m_u_source_texture >= 0 && m_u_multiply >= 0 &&
-           m_u_uv_transform >= 0;
-  }
-  return loadShader();
+  return recreate_shared_gl_pass(
+      m_device_acquired,
+      m_shader.isValid(),
+      "EffectPass::recreate - failed to allocate shared fullscreen VAO",
+      "EffectPass::recreate - failed to recreate shared fullscreen VAO",
+      [this]() {
+        if (!m_shader.recreate()) {
+          ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shader");
+          return false;
+        }
+        m_u_source_texture =
+            glGetUniformLocation(m_shader.getProgram(), "uSourceTexture");
+        m_u_multiply = glGetUniformLocation(m_shader.getProgram(), "uMultiply");
+        m_u_uv_transform =
+            glGetUniformLocation(m_shader.getProgram(), "uUvTransform");
+        return m_u_source_texture >= 0 && m_u_multiply >= 0 &&
+               m_u_uv_transform >= 0;
+      },
+      [this]() { return loadShader(); });
 }
 
 bool EffectPass::applyColorMultiply(
@@ -147,5 +136,4 @@ bool EffectPass::loadShader() {
 }
 
 }  // namespace AnimationAPP
-
 

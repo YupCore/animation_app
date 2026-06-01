@@ -28,10 +28,17 @@ inline TextureDesc make_texture_desc(
     return desc;
 }
 
-inline FramebufferDesc make_output_rgba8_desc(int width, int height) {
+inline FramebufferDesc make_framebuffer_desc(
+    const TextureDesc& color,
+    bool with_depth = false) {
     FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
+    desc.with_depth = with_depth;
+    desc.color = color;
+    return desc;
+}
+
+inline FramebufferDesc make_output_rgba8_desc(int width, int height) {
+    return make_framebuffer_desc(make_texture_desc(
         width,
         height,
         GL_RGBA8,
@@ -39,14 +46,11 @@ inline FramebufferDesc make_output_rgba8_desc(int width, int height) {
         GL_UNSIGNED_BYTE,
         GL_LINEAR,
         GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::ReadbackTarget);
-    return desc;
+        ResourceUsageIntent::ReadbackTarget));
 }
 
 inline FramebufferDesc make_composition_output_desc(int width, int height) {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
+    return make_framebuffer_desc(make_texture_desc(
         width,
         height,
         GL_RGBA16F,
@@ -54,14 +58,11 @@ inline FramebufferDesc make_composition_output_desc(int width, int height) {
         GL_FLOAT,
         GL_LINEAR,
         GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::TransientRenderTarget);
-    return desc;
+        ResourceUsageIntent::TransientRenderTarget));
 }
 
 inline FramebufferDesc make_linear_canvas_desc(int width, int height) {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
+    return make_framebuffer_desc(make_texture_desc(
         width,
         height,
         GL_RGBA16F,
@@ -69,14 +70,11 @@ inline FramebufferDesc make_linear_canvas_desc(int width, int height) {
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::WorkspaceScratch);
-    return desc;
+        ResourceUsageIntent::WorkspaceScratch));
 }
 
 inline FramebufferDesc make_scratch_desc(int width, int height, bool stores_color) {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
+    return make_framebuffer_desc(make_texture_desc(
         width,
         height,
         stores_color ? GL_RGBA16F : GL_R16F,
@@ -84,14 +82,11 @@ inline FramebufferDesc make_scratch_desc(int width, int height, bool stores_colo
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::WorkspaceScratch);
-    return desc;
+        ResourceUsageIntent::WorkspaceScratch));
 }
 
 inline FramebufferDesc make_filter_scratch_desc(int width, int height) {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_texture_desc(
+    FramebufferDesc desc = make_framebuffer_desc(make_texture_desc(
         width,
         height,
         GL_RGBA16F,
@@ -99,7 +94,7 @@ inline FramebufferDesc make_filter_scratch_desc(int width, int height) {
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::TransientRenderTarget);
+        ResourceUsageIntent::TransientRenderTarget));
     desc.additional_color_attachments.push_back(
         make_texture_desc(
             width,

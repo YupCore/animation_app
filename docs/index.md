@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (277): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (281): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (153): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
@@ -35,8 +35,8 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (277)
-  - `include/` (85)
+- `EngineCore/` (281)
+  - `include/` (89)
     - `rendering/` (52)
       - `raster/` (12)
         - `brush_program_set.h`
@@ -104,6 +104,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `parameter_curve.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
+    - `core/` (7)
+      - `brush_settings_utils.h`
+      - `byte_io.h`
+      - `constants.h`
+      - `engine_defaults.h`
+      - `gl_includes.h`
+      - `numeric_utils.h`
+      - `undo_transport.h`
     - `project/` (7)
       - `composition.h`
       - `effect.h`
@@ -122,10 +130,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `icon_lib.h`
       - `utilities.h`
       - `zip_util.h`
-    - `core/` (3)
-      - `constants.h`
-      - `engine_defaults.h`
-      - `gl_includes.h`
     - `engine/` (3)
       - `engine_api_validation.h`
       - `engine_command_handler.h`

@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
+#include "rendering/gl/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -191,80 +192,65 @@ SourceScissorMode apply_source_scissor(const LayerCompositeState& state, const F
 }
 
 bool LayerCompositePass::initialize() {
-    if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
-        ENGINE_LOG_ERROR("LayerCompositePass::initialize - failed to allocate shared VAO");
-        return false;
-    }
-    m_device_acquired = true;
-
-    if (loadShader()) {
-        return true;
-    }
-    GlHelpers::releaseSharedState();
-    m_device_acquired = false;
-    return false;
+    return initialize_shared_gl_pass(
+        m_device_acquired,
+        "LayerCompositePass::initialize - failed to allocate shared VAO",
+        [this]() { return loadShader(); });
 }
 
 bool LayerCompositePass::recreate() {
-    if (!m_device_acquired) {
-        if (!GlHelpers::acquireSharedState()) {
-            ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to allocate shared VAO");
-            return false;
-        }
-        m_device_acquired = true;
-    } else if (!GlHelpers::recreateSharedState()) {
-        ENGINE_LOG_ERROR("LayerCompositePass::recreate - failed to recreate shared VAO");
-        return false;
-    }
-
-    if (m_shader.isValid()) {
-        if (!m_shader.recreate()) {
-            return false;
-        }
-        m_uLayerTexture = glGetUniformLocation(m_shader.getProgram(), "uLayerTexture");
-        m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
-        m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
-        m_uTargetSize = glGetUniformLocation(m_shader.getProgram(), "uTargetSize");
-        m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
-        m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
-        m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
-        m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
-        m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
-        m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
-        m_uTintMode = glGetUniformLocation(m_shader.getProgram(), "uTintMode");
-        m_uTint = glGetUniformLocation(m_shader.getProgram(), "uTint");
-        if (m_uLayerTexture < 0 ||
-            m_uDestinationTexture < 0 ||
-            m_uCompositionToLayer < 0 ||
-            m_uTargetSize < 0 ||
-            m_uLayerSize < 0 ||
-            m_uSourceOrigin < 0 ||
-            m_uSourceTextureSize < 0 ||
-            m_uOpacity < 0 ||
-            m_uUseDestination < 0 ||
-            m_uDestinationColor < 0 ||
-            m_uTintMode < 0 ||
-            m_uTint < 0) {
-            ENGINE_LOG_ERROR(
-                "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
-                m_uLayerTexture,
-                m_uDestinationTexture,
-                m_uCompositionToLayer,
-                m_uTargetSize,
-                m_uLayerSize,
-                m_uSourceOrigin,
-                m_uSourceTextureSize,
-                m_uOpacity,
-                m_uUseDestination,
-                m_uDestinationColor,
-                m_uTintMode,
-                m_uTint);
-            return false;
-        }
-        return true;
-    }
-
-    return loadShader();
+    return recreate_shared_gl_pass(
+        m_device_acquired,
+        m_shader.isValid(),
+        "LayerCompositePass::recreate - failed to allocate shared VAO",
+        "LayerCompositePass::recreate - failed to recreate shared VAO",
+        [this]() {
+            if (!m_shader.recreate()) {
+                return false;
+            }
+            m_uLayerTexture = glGetUniformLocation(m_shader.getProgram(), "uLayerTexture");
+            m_uDestinationTexture = glGetUniformLocation(m_shader.getProgram(), "uDestinationTexture");
+            m_uCompositionToLayer = glGetUniformLocation(m_shader.getProgram(), "uCompositionToLayer");
+            m_uTargetSize = glGetUniformLocation(m_shader.getProgram(), "uTargetSize");
+            m_uLayerSize = glGetUniformLocation(m_shader.getProgram(), "uLayerSize");
+            m_uSourceOrigin = glGetUniformLocation(m_shader.getProgram(), "uSourceOrigin");
+            m_uSourceTextureSize = glGetUniformLocation(m_shader.getProgram(), "uSourceTextureSize");
+            m_uOpacity = glGetUniformLocation(m_shader.getProgram(), "uOpacity");
+            m_uUseDestination = glGetUniformLocation(m_shader.getProgram(), "uUseDestination");
+            m_uDestinationColor = glGetUniformLocation(m_shader.getProgram(), "uDestinationColor");
+            m_uTintMode = glGetUniformLocation(m_shader.getProgram(), "uTintMode");
+            m_uTint = glGetUniformLocation(m_shader.getProgram(), "uTint");
+            if (m_uLayerTexture < 0 ||
+                m_uDestinationTexture < 0 ||
+                m_uCompositionToLayer < 0 ||
+                m_uTargetSize < 0 ||
+                m_uLayerSize < 0 ||
+                m_uSourceOrigin < 0 ||
+                m_uSourceTextureSize < 0 ||
+                m_uOpacity < 0 ||
+                m_uUseDestination < 0 ||
+                m_uDestinationColor < 0 ||
+                m_uTintMode < 0 ||
+                m_uTint < 0) {
+                ENGINE_LOG_ERROR(
+                    "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+                    m_uLayerTexture,
+                    m_uDestinationTexture,
+                    m_uCompositionToLayer,
+                    m_uTargetSize,
+                    m_uLayerSize,
+                    m_uSourceOrigin,
+                    m_uSourceTextureSize,
+                    m_uOpacity,
+                    m_uUseDestination,
+                    m_uDestinationColor,
+                    m_uTintMode,
+                    m_uTint);
+                return false;
+            }
+            return true;
+        },
+        [this]() { return loadShader(); });
 }
 
 void LayerCompositePass::shutdown() {

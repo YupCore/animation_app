@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
+#include "rendering/gl/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -10,45 +11,30 @@
 namespace AnimationAPP {
 
 bool PresentPass::initialize() {
-    if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
-        ENGINE_LOG_ERROR("PresentPass::initialize - failed to allocate shared VAO");
-        return false;
-    }
-    m_device_acquired = true;
-
-    if (loadShader()) {
-        return true;
-    }
-    GlHelpers::releaseSharedState();
-    m_device_acquired = false;
-    return false;
+    return initialize_shared_gl_pass(
+        m_device_acquired,
+        "PresentPass::initialize - failed to allocate shared VAO",
+        [this]() { return loadShader(); });
 }
 
 bool PresentPass::recreate() {
-    if (!m_device_acquired) {
-        if (!GlHelpers::acquireSharedState()) {
-            ENGINE_LOG_ERROR("PresentPass::recreate - failed to allocate shared VAO");
-            return false;
-        }
-        m_device_acquired = true;
-    } else if (!GlHelpers::recreateSharedState()) {
-        ENGINE_LOG_ERROR("PresentPass::recreate - failed to recreate shared VAO");
-        return false;
-    }
-
-    if (m_shader.isValid()) {
-        if (!m_shader.recreate()) {
-            return false;
-        }
-        if (!refreshUniformLocations("PresentPass::recreate")) {
-            return false;
-        }
-        m_shader.use();
-        glUniform1i(m_uCanvas, 0);
-        return true;
-    }
-
-    return loadShader();
+    return recreate_shared_gl_pass(
+        m_device_acquired,
+        m_shader.isValid(),
+        "PresentPass::recreate - failed to allocate shared VAO",
+        "PresentPass::recreate - failed to recreate shared VAO",
+        [this]() {
+            if (!m_shader.recreate()) {
+                return false;
+            }
+            if (!refreshUniformLocations("PresentPass::recreate")) {
+                return false;
+            }
+            m_shader.use();
+            glUniform1i(m_uCanvas, 0);
+            return true;
+        },
+        [this]() { return loadShader(); });
 }
 
 void PresentPass::shutdown() {

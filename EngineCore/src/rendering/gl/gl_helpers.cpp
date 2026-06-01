@@ -36,6 +36,20 @@ void apply_common_draw_state(bool framebuffer_srgb) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
+void apply_blend_state(
+    bool framebuffer_srgb,
+    GLenum src_rgb,
+    GLenum dst_rgb,
+    GLenum src_alpha,
+    GLenum dst_alpha,
+    GLenum rgb_equation,
+    GLenum alpha_equation) {
+    set_capability(GL_BLEND, true);
+    glBlendFuncSeparate(src_rgb, dst_rgb, src_alpha, dst_alpha);
+    glBlendEquationSeparate(rgb_equation, alpha_equation);
+    apply_common_draw_state(framebuffer_srgb);
+}
+
 [[nodiscard]] bool ensure_fullscreen_triangle() {
     GlHelpersSharedState& state = shared_state();
     if (state.fullscreen_triangle_vao != 0) {
@@ -168,39 +182,47 @@ void GlHelpers::setOverwriteState(bool framebuffer_srgb) {
 }
 
 void GlHelpers::setAlphaOverBlendState(bool framebuffer_srgb) {
-    set_capability(GL_BLEND, true);
-    glBlendFuncSeparate(
+    apply_blend_state(
+        framebuffer_srgb,
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,
         GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-    apply_common_draw_state(framebuffer_srgb);
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
 }
 
 void GlHelpers::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) {
-    set_capability(GL_BLEND, true);
-    glBlendFuncSeparate(
+    apply_blend_state(
+        framebuffer_srgb,
         GL_ONE,
         GL_ONE_MINUS_SRC_ALPHA,
         GL_ONE,
-        GL_ONE_MINUS_SRC_ALPHA);
-    glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-    apply_common_draw_state(framebuffer_srgb);
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
 }
 
 void GlHelpers::setAdditiveBlendState(bool framebuffer_srgb) {
-    set_capability(GL_BLEND, true);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBlendEquation(GL_FUNC_ADD);
-    apply_common_draw_state(framebuffer_srgb);
+    apply_blend_state(
+        framebuffer_srgb,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
 }
 
 void GlHelpers::setMaxBlendState(bool framebuffer_srgb) {
-    set_capability(GL_BLEND, true);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBlendEquation(GL_MAX);
-    apply_common_draw_state(framebuffer_srgb);
+    apply_blend_state(
+        framebuffer_srgb,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_MAX,
+        GL_MAX);
 }
 
 void GlHelpers::bindTexture2D(GLuint unit, GLuint texture_id) {

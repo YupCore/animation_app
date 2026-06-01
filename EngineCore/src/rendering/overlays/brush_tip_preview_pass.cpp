@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
+#include "rendering/gl/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -68,37 +69,25 @@ bool computePreviewBounds(
 } // namespace
 
 bool BrushTipPreviewPass::initialize() {
-    if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
-        ENGINE_LOG_ERROR("BrushTipPreviewPass::initialize - failed to allocate shared VAO");
-        return false;
-    }
-    m_device_acquired = true;
-    if (loadShader()) {
-        return true;
-    }
-    GlHelpers::releaseSharedState();
-    m_device_acquired = false;
-    return false;
+    return initialize_shared_gl_pass(
+        m_device_acquired,
+        "BrushTipPreviewPass::initialize - failed to allocate shared VAO",
+        [this]() { return loadShader(); });
 }
 
 bool BrushTipPreviewPass::recreate() {
-    if (!m_device_acquired) {
-        if (!GlHelpers::acquireSharedState()) {
-            ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to allocate shared VAO");
-            return false;
-        }
-        m_device_acquired = true;
-    } else if (!GlHelpers::recreateSharedState()) {
-        ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to recreate shared VAO");
-        return false;
-    }
-    if (m_shader.isValid()) {
-        if (!m_shader.recreate()) {
-            return false;
-        }
-        return loadShader();
-    }
-    return loadShader();
+    return recreate_shared_gl_pass(
+        m_device_acquired,
+        m_shader.isValid(),
+        "BrushTipPreviewPass::recreate - failed to allocate shared VAO",
+        "BrushTipPreviewPass::recreate - failed to recreate shared VAO",
+        [this]() {
+            if (!m_shader.recreate()) {
+                return false;
+            }
+            return loadShader();
+        },
+        [this]() { return loadShader(); });
 }
 
 void BrushTipPreviewPass::shutdown() {
