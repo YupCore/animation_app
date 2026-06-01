@@ -262,6 +262,70 @@ TEST_F(TiledLayerAssemblerFixture, ReusesAssemblySlotWhenRevisionIsUnchanged) {
     EXPECT_LT(pixel[2], 16u);
 }
 
+TEST_F(TiledLayerAssemblerFixture, KeepsDistinctDrawingSourcesInSeparateFramebuffers) {
+    constexpr std::uint32_t kSize = 64u;
+
+    AnimationAPP::RasterLayerRuntimeState previous_runtime;
+    previous_runtime.width = kSize;
+    previous_runtime.height = kSize;
+    previous_runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(previous_runtime.tiled_runtime->initialize(
+        static_cast<int>(kSize),
+        static_cast<int>(kSize)));
+    ASSERT_TRUE(restoreSolidTile(
+        *previous_runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+
+    AnimationAPP::RasterLayerRuntimeState current_runtime;
+    current_runtime.width = kSize;
+    current_runtime.height = kSize;
+    current_runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(current_runtime.tiled_runtime->initialize(
+        static_cast<int>(kSize),
+        static_cast<int>(kSize)));
+    ASSERT_TRUE(restoreSolidTile(
+        *current_runtime.tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
+
+    AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
+    const AnimationAPP::Framebuffer* previous_output = nullptr;
+    ASSERT_TRUE(assembler.assembleSource(
+        0u,
+        previous_runtime,
+        9u,
+        100u,
+        &previous_output));
+    ASSERT_NE(previous_output, nullptr);
+
+    const AnimationAPP::Framebuffer* current_output = nullptr;
+    ASSERT_TRUE(assembler.assembleSource(
+        0u,
+        current_runtime,
+        9u,
+        200u,
+        &current_output));
+    ASSERT_NE(current_output, nullptr);
+    ASSERT_NE(current_output, previous_output);
+
+    const std::vector<unsigned char> previous_pixel = readTexturePixelTopLeft(
+        previous_output->getColorTexture()->getID(),
+        static_cast<int>(kSize),
+        kSize / 2,
+        kSize / 2);
+    ASSERT_EQ(previous_pixel.size(), 4u);
+    EXPECT_GT(previous_pixel[0], 240u);
+    EXPECT_LT(previous_pixel[1], 16u);
+    EXPECT_LT(previous_pixel[2], 16u);
+
+    const std::vector<unsigned char> current_pixel = readTexturePixelTopLeft(
+        current_output->getColorTexture()->getID(),
+        static_cast<int>(kSize),
+        kSize / 2,
+        kSize / 2);
+    ASSERT_EQ(current_pixel.size(), 4u);
+    EXPECT_LT(current_pixel[0], 16u);
+    EXPECT_GT(current_pixel[1], 240u);
+    EXPECT_LT(current_pixel[2], 16u);
+}
+
 TEST_F(TiledLayerAssemblerFixture, IncrementalTileUpdatePreservesUntouchedTiles) {
     constexpr std::uint32_t kWidth = 300u;
     constexpr std::uint32_t kHeight = 300u;

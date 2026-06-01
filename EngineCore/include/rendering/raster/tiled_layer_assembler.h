@@ -7,8 +7,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
-#include <vector>
 
 namespace AnimationAPP {
 
@@ -28,6 +28,7 @@ struct TiledLayerAssemblyStamp {
 };
 
 struct TiledLayerAssemblySlot {
+    std::size_t render_depth = 0u;
     Framebuffer target;
     std::optional<TiledLayerAssemblyStamp> assembled_source;
 };
@@ -48,11 +49,12 @@ public:
 private:
     TiledLayerAssemblySlot* ensureAssemblySlot(
         std::size_t render_depth,
+        const TiledLayerSourceKey& source_key,
         std::uint32_t width,
         std::uint32_t height);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
-    std::vector<TiledLayerAssemblySlot> m_assembly_slots_by_depth;
+    std::deque<TiledLayerAssemblySlot> m_assembly_slots;
 };
 
 } // namespace AnimationAPP

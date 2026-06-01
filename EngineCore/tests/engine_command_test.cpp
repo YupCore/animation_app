@@ -4658,7 +4658,7 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
 
     auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
     AnimationAPP::RendererProjectSession& session =
-        instance->renderer().projectSession();
+        instance->projectSession();
     AnimationAPP::FrameTime frame;
     frame.frame_index = 0;
     AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;

@@ -92,13 +92,13 @@ bool TiledLayerAssembler::assembleSource(
         return false;
     }
 
+    const TiledLayerSourceKey next_key = make_source_key(runtime, layer_id, drawing_id);
     TiledLayerAssemblySlot* slot =
-        ensureAssemblySlot(render_depth, runtime.width, runtime.height);
+        ensureAssemblySlot(render_depth, next_key, runtime.width, runtime.height);
     if (!slot || !slot->target.isValid()) {
         return false;
     }
 
-    const TiledLayerSourceKey next_key = make_source_key(runtime, layer_id, drawing_id);
     const bool full_rebuild = requires_full_rebuild(slot->assembled_source, next_key);
     if (full_rebuild) {
         m_layer_composite_pass->beginCompositionTarget(slot->target, glm::vec4(0.0f));
@@ -155,39 +155,59 @@ bool TiledLayerAssembler::assembleSource(
 }
 
 void TiledLayerAssembler::shutdown() {
-    for (TiledLayerAssemblySlot& slot : m_assembly_slots_by_depth) {
+    for (TiledLayerAssemblySlot& slot : m_assembly_slots) {
         slot.target.destroy();
         slot.assembled_source.reset();
     }
-    m_assembly_slots_by_depth.clear();
+    m_assembly_slots.clear();
 }
 
 TiledLayerAssemblySlot* TiledLayerAssembler::ensureAssemblySlot(
     std::size_t render_depth,
+    const TiledLayerSourceKey& source_key,
     std::uint32_t width,
     std::uint32_t height) {
     if (width == 0u || height == 0u) {
         return nullptr;
     }
-    if (render_depth >= m_assembly_slots_by_depth.size()) {
-        m_assembly_slots_by_depth.resize(render_depth + 1u);
+    auto matches_source = [&](const TiledLayerAssemblySlot& slot) {
+        if (slot.render_depth != render_depth || !slot.assembled_source.has_value()) {
+            return false;
+        }
+        const TiledLayerSourceKey& current = slot.assembled_source->source_key;
+        return current.layer_id == source_key.layer_id &&
+               current.drawing_id == source_key.drawing_id &&
+               current.width == source_key.width &&
+               current.height == source_key.height;
+    };
+
+    TiledLayerAssemblySlot* selected = nullptr;
+    for (TiledLayerAssemblySlot& slot : m_assembly_slots) {
+        if (matches_source(slot)) {
+            selected = &slot;
+            break;
+        }
+    }
+    if (!selected) {
+        m_assembly_slots.push_back(TiledLayerAssemblySlot{});
+        selected = &m_assembly_slots.back();
+        selected->render_depth = render_depth;
     }
 
-    TiledLayerAssemblySlot& slot = m_assembly_slots_by_depth[render_depth];
     const bool size_changed =
-        !slot.target.isValid() ||
-        slot.target.getWidth() != static_cast<int>(width) ||
-        slot.target.getHeight() != static_cast<int>(height);
+        !selected->target.isValid() ||
+        selected->target.getWidth() != static_cast<int>(width) ||
+        selected->target.getHeight() != static_cast<int>(height);
     if (!ensure_framebuffer_target(
-            slot.target,
+            selected->target,
             "TiledLayerSource",
             make_linear_canvas_desc(static_cast<int>(width), static_cast<int>(height)))) {
         return nullptr;
     }
     if (size_changed) {
-        slot.assembled_source.reset();
+        selected->assembled_source.reset();
     }
-    return &slot;
+    return selected;
 }
 
 } // namespace AnimationAPP

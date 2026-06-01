@@ -42,7 +42,7 @@ AnimationAPP::Composition make_composition_with_active_raster() {
     return composition;
 }
 
-TEST(OverlayPlannerTest, EmitsOrderedAroundLayerOnionInserts) {
+TEST(OverlayPlannerTest, EmitsOrderedBeforeLayerOnionInserts) {
     AnimationAPP::Composition composition = make_composition_with_active_raster();
     const AnimationAPP::Layer& layer = composition.layers.front();
     AnimationAPP::OverlayPlanner planner;
@@ -55,7 +55,7 @@ TEST(OverlayPlannerTest, EmitsOrderedAroundLayerOnionInserts) {
         true,
         &plan));
 
-    ASSERT_EQ(plan.inserts.size(), 6u);
+    ASSERT_EQ(plan.inserts.size(), 3u);
     EXPECT_EQ(
         plan.inserts[0].placement,
         AnimationAPP::LayerOverlayPlacement::BeforeLayer);
@@ -68,15 +68,6 @@ TEST(OverlayPlannerTest, EmitsOrderedAroundLayerOnionInserts) {
     EXPECT_EQ(
         plan.inserts[2].tint_mode,
         AnimationAPP::LayerCompositeTintMode::Color);
-    EXPECT_EQ(
-        plan.inserts[3].placement,
-        AnimationAPP::LayerOverlayPlacement::AfterLayer);
-    EXPECT_EQ(plan.inserts[3].drawing_id, 10u);
-    EXPECT_FLOAT_EQ(plan.inserts[3].opacity, 0.5f);
-    EXPECT_EQ(plan.inserts[4].drawing_id, 20u);
-    EXPECT_FLOAT_EQ(plan.inserts[4].opacity, 0.7f);
-    EXPECT_EQ(plan.inserts[5].drawing_id, 40u);
-    EXPECT_FLOAT_EQ(plan.inserts[5].opacity, 0.7f);
 }
 
 TEST(OverlayPlannerTest, SkipsNonActiveOrDisabledOnionLayers) {

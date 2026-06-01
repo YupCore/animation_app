@@ -104,14 +104,6 @@ bool OverlayPlanner::buildRasterLayerPlan(
         LayerOverlayPlacement::BeforeLayer,
         next_drawings,
         next_tint);
-    append_layer_inserts(
-        LayerOverlayPlacement::AfterLayer,
-        previous_drawings,
-        previous_tint);
-    append_layer_inserts(
-        LayerOverlayPlacement::AfterLayer,
-        next_drawings,
-        next_tint);
     return true;
 }
 

@@ -30,6 +30,8 @@ public:
 
     Renderer& renderer();
     const Renderer& renderer() const;
+    RendererProjectSession& projectSession() { return m_projectSession; }
+    const RendererProjectSession& projectSession() const { return m_projectSession; }
 
     void setViewport(int x, int y, int width, int height);
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
