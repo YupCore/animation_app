@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (292): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (291): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (154): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
-- `docs/` (50): repo guidance and generated project index
+- `docs/` (51): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (22): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (292)
-  - `include/` (94)
-    - `rendering/` (57)
+- `EngineCore/` (291)
+  - `include/` (93)
+    - `rendering/` (56)
       - `raster/` (12)
         - `brush_program_set.h`
         - `brush_tool_state.h`
@@ -98,9 +98,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `renderer.h`
       - `renderer_brush_input.h`
       - `renderer_frame_plan.h`
-      - `shared_pass_lifecycle.h`
       - `viewport_camera_controller.h`
-      - `...` (+0 dirs, +1 files)
+      - `viewport_camera_math.h`
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
@@ -597,7 +596,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (50)
+- `docs/` (51)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -626,9 +625,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `legacy_docs/` (4)
+  - `legacy_docs/` (5)
     - `layer_transform_gizmo_plan.md`
     - `layer_transform_gizmo_review_pass_plan.md`
+    - `native_gl_refactor_plan.md`
     - `native_global_color_picker_overlay_plan.md`
     - `native_renderer_refactor_plan.md`
   - `flutter_docking/` (1)
@@ -636,9 +636,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
+  - `gl_state_refactor_plan.md`
   - `index.md`
   - `native_core.md`
-  - `native_gl_refactor_plan.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (22)
