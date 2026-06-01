@@ -1943,10 +1943,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             } else {
                 std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
-                if (!engine->renderer().projectSession().applyNativeUndoToken(
-                        engine->renderer(),
-                        snapshot,
-                        true)) {
+                if (!engine->applyNativeUndoToken(snapshot, true)) {
                     SetLastError(std::string(context) + ": renderer failed to restore snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
@@ -2032,14 +2029,8 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     payload,
                     payload + payload_size);
                 const bool restored = type == ENGINE_COMMAND_UNDO_FRAME_CREATION
-                    ? engine->renderer().projectSession().applyNativeUndoToken(
-                        engine->renderer(),
-                        snapshot_pair,
-                        true)
-                    : engine->renderer().projectSession().applyNativeUndoToken(
-                        engine->renderer(),
-                        snapshot_pair,
-                        false);
+                    ? engine->applyNativeUndoToken(snapshot_pair, true)
+                    : engine->applyNativeUndoToken(snapshot_pair, false);
                 if (!restored) {
                     SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;

@@ -35,10 +35,11 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     composite.source_texture_id = 41u;
     composite.target_fbo_id = 99u;
 
-    AnimationAPP::RenderNode& present =
-        plan.append(AnimationAPP::RenderNodeKind::Present);
-    present.composition_id = 7u;
-    present.preserve_output_target = true;
+    AnimationAPP::RenderNode& apply_effects =
+        plan.append(AnimationAPP::RenderNodeKind::ApplyEffects);
+    apply_effects.composition_id = 7u;
+    apply_effects.layer_id = 31u;
+    apply_effects.layer_index = 0u;
 
     const std::string dump = plan.debugDump();
     EXPECT_NE(dump.find("RenderPlan comp=7 frame=120 output=1920x1080 nodes=3"), std::string::npos);
@@ -46,7 +47,7 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     EXPECT_NE(dump.find("[1] kind=CompositeItem"), std::string::npos);
     EXPECT_NE(dump.find("placement=OverlayAfterLayer"), std::string::npos);
     EXPECT_NE(dump.find("cached=1"), std::string::npos);
-    EXPECT_NE(dump.find("[2] kind=Present"), std::string::npos);
+    EXPECT_NE(dump.find("[2] kind=ApplyEffects"), std::string::npos);
 }
 
 TEST(RenderPlanTest, MutableNodesAllowsExecutionMetadataWriteback) {

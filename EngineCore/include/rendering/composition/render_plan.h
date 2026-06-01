@@ -16,8 +16,6 @@ enum class RenderNodeKind : std::uint8_t {
     ApplyEffects = 2u,
     ApplyAdjustments = 3u,
     CompositeItem = 4u,
-    Present = 5u,
-    Readback = 6u,
 };
 
 struct RenderPlanInfo {

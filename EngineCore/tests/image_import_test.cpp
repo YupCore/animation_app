@@ -163,7 +163,7 @@ TEST_F(WglRendererFixture, ImportImageUpdatesActiveRasterAndRevisions) {
     ASSERT_TRUE(load_project_with_payloads(before_project, &before_data));
 
     const AnimationAPP::ImageRgba8 import_image = make_import_image();
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(import_image, import_png.string().c_str()));
+    ASSERT_TRUE(AnimationAPP::write_png_rgba8(import_png.string().c_str(), import_image));
     ASSERT_TRUE(
         renderer.importImageToActiveRasterLayer(import_png.string().c_str(), true));
 

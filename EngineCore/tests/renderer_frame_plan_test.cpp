@@ -1,0 +1,62 @@
+#include "rendering/renderer_frame_plan.h"
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+namespace {
+
+TEST(RendererFramePlanTest, DebugDumpContainsOrderedOuterNodes) {
+    AnimationAPP::RendererFramePlan plan;
+    plan.clear(AnimationAPP::RendererFramePlanInfo{
+        3u,
+        42,
+        1280u,
+        720u,
+    });
+
+    AnimationAPP::RendererFrameNode& present =
+        plan.append(AnimationAPP::RendererFrameNodeKind::PresentComposition);
+    present.composition_id = 3u;
+    present.source_fbo_id = 12u;
+    present.source_texture_id = 88u;
+    present.target_fbo_id = 21u;
+
+    AnimationAPP::RendererFrameNode& overlay =
+        plan.append(AnimationAPP::RendererFrameNodeKind::RenderOverlay);
+    overlay.composition_id = 3u;
+    overlay.target_fbo_id = 21u;
+    overlay.executed = true;
+
+    AnimationAPP::RendererFrameNode& readback =
+        plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
+    readback.composition_id = 3u;
+    readback.readback_stride = 4096;
+
+    const std::string dump = plan.debugDump();
+    EXPECT_NE(
+        dump.find("RendererFramePlan comp=3 frame=42 output=1280x720 nodes=3"),
+        std::string::npos);
+    EXPECT_NE(dump.find("[0] kind=PresentComposition"), std::string::npos);
+    EXPECT_NE(dump.find("[1] kind=RenderOverlay"), std::string::npos);
+    EXPECT_NE(dump.find("[2] kind=ReadbackOutput"), std::string::npos);
+    EXPECT_NE(dump.find("stride=4096"), std::string::npos);
+    EXPECT_NE(dump.find("executed=1"), std::string::npos);
+}
+
+TEST(RendererFramePlanTest, MutableNodesAllowsExecutionMetadataWriteback) {
+    AnimationAPP::RendererFramePlan plan;
+    plan.clear(AnimationAPP::RendererFramePlanInfo{});
+    plan.append(AnimationAPP::RendererFrameNodeKind::RenderOverlay);
+
+    std::vector<AnimationAPP::RendererFrameNode>& nodes = plan.mutableNodes();
+    ASSERT_EQ(nodes.size(), 1u);
+    nodes[0].target_fbo_id = 44u;
+    nodes[0].executed = true;
+
+    EXPECT_EQ(plan.nodes()[0].target_fbo_id, 44u);
+    EXPECT_TRUE(plan.nodes()[0].executed);
+}
+
+} // namespace

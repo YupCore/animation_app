@@ -27,7 +27,7 @@ public:
         const Framebuffer& composition_output,
         const PresentOutputRect* output_rect);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
-    void readPixels(void* dst, int stride);
+    bool readPixels(void* dst, int stride);
 
     Framebuffer& outputFramebuffer() { return m_outputFBO; }
     const Framebuffer& outputFramebuffer() const { return m_outputFBO; }

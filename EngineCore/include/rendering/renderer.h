@@ -9,6 +9,7 @@
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/renderer_brush_input.h"
+#include "rendering/renderer_frame_plan.h"
 #include "rendering/presentation/renderer_presentation.h"
 #include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
@@ -121,6 +122,7 @@ public:
     int getViewportHeight() const { return m_viewportHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
+    const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
     RendererProjectSession& projectSession() { return m_projectSession; }
     const RendererProjectSession& projectSession() const { return m_projectSession; }
 
@@ -203,6 +205,7 @@ private:
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     ThumbnailRenderer m_thumbnailRenderer;
+    RendererFramePlan m_lastFramePlan;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
     EngineTransformOverlaySettings m_transformOverlaySettings =
@@ -232,7 +235,14 @@ private:
         bool force_present,
         bool paint_content_dirty) const;
     void clearDirtyState(const DirtyState& dirty_state);
+    bool executeRendererFramePlan(
+        RendererFramePlan* plan,
+        const Framebuffer* composition_output,
+        const PresentOutputRect* present_rect,
+        void* readback_dst,
+        int readback_stride);
     bool presentCompositionWithOverlay(const Framebuffer* composition_output);
+    bool readbackOutputPixelsWithPlan(void* dst, int stride);
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

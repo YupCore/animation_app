@@ -122,9 +122,9 @@ bool RendererPresentation::presentOutputToCurrentSurface(
         surface_height);
 }
 
-void RendererPresentation::readPixels(void* dst, int stride)
+bool RendererPresentation::readPixels(void* dst, int stride)
 {
-    readOutputFramebufferPixels(dst, stride);
+    return readOutputFramebufferPixels(dst, stride);
 }
 
 bool RendererPresentation::readOutputFramebufferPixels(void* dst, int stride)
@@ -163,7 +163,9 @@ bool RendererPresentation::readOutputFramebufferPixels(void* dst, int stride)
 
 void Renderer::readPixels(void* dst, int stride)
 {
-    m_presentation.readPixels(dst, stride);
+    if (!readbackOutputPixelsWithPlan(dst, stride)) {
+        ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
+    }
 }
 
 } // namespace AnimationAPP

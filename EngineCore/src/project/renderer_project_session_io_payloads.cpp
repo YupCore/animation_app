@@ -180,7 +180,7 @@ namespace AnimationAPP
         if (!export_raster_runtime_srgb_rgba8(*active_state, &image.pixels)) {
             return false;
         }
-        return write_png_rgba8(image, path.c_str());
+        return write_png_rgba8(path.c_str(), image);
     }
 
     bool RendererProjectSession::loadActiveRasterLayerFromFile(Renderer& renderer, const std::string& path)

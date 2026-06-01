@@ -490,6 +490,16 @@ bool EngineInstance::releaseBrushStrokeUndoSnapshot(
     return m_renderer->projectSession().releaseBrushStrokeUndoSnapshot(snapshot);
 }
 
+bool EngineInstance::applyNativeUndoToken(
+    const std::vector<std::uint8_t>& token_payload,
+    bool restore_before_state)
+{
+    return m_renderer->projectSession().applyNativeUndoToken(
+        *m_renderer,
+        token_payload,
+        restore_before_state);
+}
+
 bool EngineInstance::releaseNativeUndoToken(
     const std::vector<std::uint8_t>& token_payload)
 {

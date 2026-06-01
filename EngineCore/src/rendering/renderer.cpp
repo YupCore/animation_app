@@ -16,6 +16,30 @@ namespace {
 constexpr std::uint32_t kTransformBoundsSourceRaster = 1u;
 constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
 
+void write_source_metadata(
+    const Framebuffer* framebuffer,
+    RendererFrameNode* node) {
+    if (!node || !framebuffer || !framebuffer->isValid()) {
+        return;
+    }
+    node->source_fbo_id = framebuffer->getID();
+    node->source_width = static_cast<std::uint32_t>(framebuffer->getWidth());
+    node->source_height = static_cast<std::uint32_t>(framebuffer->getHeight());
+    const Texture* source_texture = framebuffer->getColorTexture();
+    node->source_texture_id = source_texture ? source_texture->getID() : 0u;
+}
+
+void write_target_metadata(
+    const Framebuffer* framebuffer,
+    RendererFrameNode* node) {
+    if (!node || !framebuffer || !framebuffer->isValid()) {
+        return;
+    }
+    node->target_fbo_id = framebuffer->getID();
+    node->target_width = static_cast<std::uint32_t>(framebuffer->getWidth());
+    node->target_height = static_cast<std::uint32_t>(framebuffer->getHeight());
+}
+
 } // namespace
 
 Renderer::Renderer()
@@ -429,15 +453,129 @@ bool Renderer::renderActiveCompositionFrame()
     return true;
 }
 
+bool Renderer::executeRendererFramePlan(
+    RendererFramePlan* plan,
+    const Framebuffer* composition_output,
+    const PresentOutputRect* present_rect,
+    void* readback_dst,
+    int readback_stride)
+{
+    if (!plan) {
+        return false;
+    }
+
+    std::vector<RendererFrameNode>& nodes = plan->mutableNodes();
+    for (RendererFrameNode& node : nodes) {
+        switch (node.kind) {
+        case RendererFrameNodeKind::PresentComposition:
+            if (!composition_output || !composition_output->isValid()) {
+                return false;
+            }
+            if (!m_presentation.presentComposition(*composition_output, present_rect)) {
+                return false;
+            }
+            break;
+        case RendererFrameNodeKind::RenderOverlay:
+            if (!renderViewportOverlayFrame()) {
+                return false;
+            }
+            break;
+        case RendererFrameNodeKind::ReadbackOutput:
+            if (!m_presentation.readPixels(readback_dst, readback_stride)) {
+                return false;
+            }
+            break;
+        }
+        node.executed = true;
+    }
+    return true;
+}
+
 bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_output)
 {
-    if (composition_output && composition_output->isValid()) {
-        const PresentOutputRect present_rect = resolvePresentOutputRect();
-        if (!m_presentation.presentComposition(*composition_output, &present_rect)) {
-            return false;
-        }
+    const Composition* active_composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_projectSession.m_projectDocument.active_composition_id);
+    const FrameTime active_frame =
+        active_composition ? active_composition->active_frame : FrameTime{};
+    RendererFramePlan outer_plan;
+    outer_plan.clear(RendererFramePlanInfo{
+        m_projectSession.m_projectDocument.active_composition_id,
+        active_frame.frame_index,
+        static_cast<std::uint32_t>(std::max(0, m_presentation.outputWidth())),
+        static_cast<std::uint32_t>(std::max(0, m_presentation.outputHeight())),
+    });
+
+    PresentOutputRect present_rect = {};
+    const bool has_present = composition_output && composition_output->isValid();
+    if (has_present) {
+        RendererFrameNode& present_node =
+            outer_plan.append(RendererFrameNodeKind::PresentComposition);
+        present_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
+        write_source_metadata(composition_output, &present_node);
+        write_target_metadata(&m_presentation.outputFramebuffer(), &present_node);
+        present_rect = resolvePresentOutputRect();
     }
-    return renderViewportOverlayFrame();
+
+    RendererFrameNode& overlay_node =
+        outer_plan.append(RendererFrameNodeKind::RenderOverlay);
+    overlay_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
+    write_target_metadata(&m_presentation.outputFramebuffer(), &overlay_node);
+
+    if (!executeRendererFramePlan(
+            &outer_plan,
+            composition_output,
+            has_present ? &present_rect : nullptr,
+            nullptr,
+            0)) {
+        return false;
+    }
+
+    m_lastFramePlan = outer_plan;
+    if (render_debug_enabled()) {
+        const std::string frame_plan_dump = m_lastFramePlan.debugDump();
+        ENGINE_LOG("[render.debug] executed %s", frame_plan_dump.c_str());
+    }
+    return true;
+}
+
+bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
+{
+    const Composition* active_composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_projectSession.m_projectDocument.active_composition_id);
+    const FrameTime active_frame =
+        active_composition ? active_composition->active_frame : FrameTime{};
+    RendererFramePlan outer_plan;
+    outer_plan.clear(RendererFramePlanInfo{
+        m_projectSession.m_projectDocument.active_composition_id,
+        active_frame.frame_index,
+        static_cast<std::uint32_t>(std::max(0, m_presentation.outputWidth())),
+        static_cast<std::uint32_t>(std::max(0, m_presentation.outputHeight())),
+    });
+
+    RendererFrameNode& readback_node =
+        outer_plan.append(RendererFrameNodeKind::ReadbackOutput);
+    readback_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
+    readback_node.readback_stride = stride;
+    write_source_metadata(&m_presentation.outputFramebuffer(), &readback_node);
+    write_target_metadata(&m_presentation.outputFramebuffer(), &readback_node);
+
+    if (!executeRendererFramePlan(
+            &outer_plan,
+            nullptr,
+            nullptr,
+            dst,
+            stride)) {
+        return false;
+    }
+
+    m_lastFramePlan = outer_plan;
+    if (render_debug_enabled()) {
+        const std::string frame_plan_dump = m_lastFramePlan.debugDump();
+        ENGINE_LOG("[render.debug] executed %s", frame_plan_dump.c_str());
+    }
+    return true;
 }
 
 bool Renderer::renderViewportOverlayFrame()

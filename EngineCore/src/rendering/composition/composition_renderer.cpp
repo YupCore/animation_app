@@ -695,10 +695,6 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
     }
 
-    RenderNode& present_node = execution.frame_plan.append(RenderNodeKind::Present);
-    present_node.composition_id = composition.id;
-    present_node.preserve_output_target = preserve_output_target;
-    write_target_metadata(&output_target, &present_node);
     m_compositor.finalize(
         preserve_output_target,
         output_target,
@@ -707,14 +703,6 @@ bool CompositionRenderer::renderCompositionToTarget(
     if (out_final_output) {
         *out_final_output = execution.final_output;
     }
-
-    RenderNode& readback_node = execution.frame_plan.append(RenderNodeKind::Readback);
-    readback_node.composition_id = composition.id;
-    readback_node.preserve_output_target = preserve_output_target;
-    const Framebuffer* final_output =
-        execution.final_output ? execution.final_output : m_compositor.currentOutput();
-    write_source_metadata(final_output, &readback_node);
-    write_target_metadata(&output_target, &readback_node);
 
     if (render_debug_enabled()) {
         const std::string executed_plan_dump = execution.frame_plan.debugDump();

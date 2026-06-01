@@ -18,10 +18,6 @@ const char* node_kind_name(RenderNodeKind kind) {
         return "ApplyAdjustments";
     case RenderNodeKind::CompositeItem:
         return "CompositeItem";
-    case RenderNodeKind::Present:
-        return "Present";
-    case RenderNodeKind::Readback:
-        return "Readback";
     }
     return "Unknown";
 }
