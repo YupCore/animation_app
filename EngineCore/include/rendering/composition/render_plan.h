@@ -14,9 +14,10 @@ enum class RenderNodeKind : std::uint8_t {
     RenderLayer = 0u,
     ApplyMask = 1u,
     ApplyEffects = 2u,
-    CompositeItem = 3u,
-    Present = 4u,
-    Readback = 5u,
+    ApplyAdjustments = 3u,
+    CompositeItem = 4u,
+    Present = 5u,
+    Readback = 6u,
 };
 
 struct RenderPlanInfo {
@@ -34,10 +35,8 @@ struct RenderNode {
     LayerKind layer_kind = LayerKind::Raster;
     LayerRenderOutputPlacement output_placement =
         LayerRenderOutputPlacement::LayerContent;
-    bool include_mask_step = false;
-    bool include_effect_step = false;
-    bool include_onion_skin = false;
     bool preserve_output_target = false;
+    bool from_cache = false;
     std::uint32_t source_width = 0u;
     std::uint32_t source_height = 0u;
     std::uint32_t source_texture_id = 0u;

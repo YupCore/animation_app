@@ -18,6 +18,23 @@ enum class LayerRenderOutputPlacement : std::uint8_t {
     OverlayAfterLayer = 2u,
 };
 
+enum class LayerStepKind : std::uint8_t {
+    RenderLayer = 0u,
+    ApplyMask = 1u,
+    ApplyEffects = 2u,
+    ApplyAdjustments = 3u,
+    CompositeItem = 4u,
+};
+
+struct LayerStepResult {
+    LayerStepKind kind = LayerStepKind::RenderLayer;
+    LayerRenderOutputPlacement output_placement =
+        LayerRenderOutputPlacement::LayerContent;
+    const Framebuffer* input_framebuffer = nullptr;
+    const Framebuffer* output_framebuffer = nullptr;
+    bool from_cache = false;
+};
+
 struct LayerRenderOutput {
     const Framebuffer* source_framebuffer = nullptr;
     LayerCompositeState composite_state;

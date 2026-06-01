@@ -27,7 +27,7 @@ struct CompositionRenderRequest {
     std::uint32_t quality_tier = 0u;
 };
 
-class CompositionRenderer {
+class CompositionRenderer : public CompositionChildRenderExecutor {
 public:
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
@@ -58,18 +58,16 @@ public:
     std::string debugDescribeLastRenderPlan() const;
 
 private:
-    bool buildRenderPlan(
-        const Composition& composition,
-        FrameTime frame,
-        std::size_t layer_end_exclusive,
-        bool include_onion_skin,
-        bool preserve_output_target,
-        const Framebuffer& output_target,
-        RenderPlan* out_plan) const;
+    bool renderChildComposition(
+        const CompositionChildRenderRequest& request,
+        Framebuffer& output_target,
+        const Framebuffer** out_final_output) override;
     bool renderCompositionToTarget(
         const ProjectDocument& document,
         const Composition& composition,
         const RasterLayerRuntimeLookup& runtime_lookup,
+        FrameCache* layer_cache,
+        std::uint32_t layer_cache_quality_tier,
         FrameTime frame,
         Framebuffer& output_target,
         std::size_t layer_end_exclusive,
@@ -86,8 +84,6 @@ private:
     OverlayPlanner m_overlay_planner;
     RasterLayerRenderer m_raster_layer_renderer;
     CompositionLayerRenderer m_composition_layer_renderer;
-    FrameCache* m_layer_cache = nullptr;
-    std::uint32_t m_layer_cache_quality_tier = 0u;
     RenderPlan m_render_plan;
 };
 

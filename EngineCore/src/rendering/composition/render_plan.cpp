@@ -14,6 +14,8 @@ const char* node_kind_name(RenderNodeKind kind) {
         return "ApplyMask";
     case RenderNodeKind::ApplyEffects:
         return "ApplyEffects";
+    case RenderNodeKind::ApplyAdjustments:
+        return "ApplyAdjustments";
     case RenderNodeKind::CompositeItem:
         return "CompositeItem";
     case RenderNodeKind::Present:
@@ -90,7 +92,7 @@ std::string RenderPlan::debugDump() const {
         std::snprintf(
             line,
             sizeof(line),
-            "\n  [%zu] kind=%s comp=%u layer=%u layer_index=%zu layer_kind=%s placement=%s mask=%u effects=%u onion=%u src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u preserve=%u",
+            "\n  [%zu] kind=%s comp=%u layer=%u layer_index=%zu layer_kind=%s placement=%s src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u cached=%u preserve=%u",
             i,
             node_kind_name(node.kind),
             node.composition_id,
@@ -98,9 +100,6 @@ std::string RenderPlan::debugDump() const {
             node.layer_index,
             layer_kind_name(node.layer_kind),
             output_placement_name(node.output_placement),
-            node.include_mask_step ? 1u : 0u,
-            node.include_effect_step ? 1u : 0u,
-            node.include_onion_skin ? 1u : 0u,
             node.source_texture_id,
             node.source_fbo_id,
             node.source_width,
@@ -108,6 +107,7 @@ std::string RenderPlan::debugDump() const {
             node.target_fbo_id,
             node.target_width,
             node.target_height,
+            node.from_cache ? 1u : 0u,
             node.preserve_output_target ? 1u : 0u);
         dump += line;
     }

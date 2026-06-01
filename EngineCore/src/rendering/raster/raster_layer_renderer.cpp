@@ -76,7 +76,8 @@ RasterLayerRenderer::RasterLayerRenderer(
 
 bool RasterLayerRenderer::renderLayer(
     const Request& request,
-    std::vector<LayerRenderOutput>* out_outputs) {
+    std::vector<LayerRenderOutput>* out_outputs,
+    std::vector<LayerStepResult>* out_steps) {
     if (!request.composition ||
         !request.layer ||
         !request.runtime_lookup ||
@@ -88,6 +89,9 @@ bool RasterLayerRenderer::renderLayer(
     }
 
     out_outputs->clear();
+    if (out_steps) {
+        out_steps->clear();
+    }
 
     RasterLayerSourceResult source;
     if (!m_source_resolver->resolveLayer(
@@ -134,6 +138,15 @@ bool RasterLayerRenderer::renderLayer(
         }
         if (output.source_framebuffer && output.source_framebuffer->isValid()) {
             out_outputs->push_back(output);
+            if (out_steps) {
+                out_steps->push_back(LayerStepResult{
+                    LayerStepKind::CompositeItem,
+                    output.placement,
+                    output.source_framebuffer,
+                    nullptr,
+                    false,
+                });
+            }
         }
     }
 
@@ -147,6 +160,7 @@ bool RasterLayerRenderer::renderLayer(
     }
     if (resolved_source && resolved_source->isValid()) {
         const Framebuffer* source_for_layer = resolved_source;
+        bool source_from_cache = false;
         if (request.cache) {
             const FrameCacheKey layer_source_key = make_layer_source_key(
                 source,
@@ -155,6 +169,7 @@ bool RasterLayerRenderer::renderLayer(
                 request.quality_tier);
             if (Framebuffer* source_cached = request.cache->find(layer_source_key)) {
                 source_for_layer = source_cached;
+                source_from_cache = true;
             } else {
                 Framebuffer* source_write_target = request.cache->acquireWriteTarget(
                     layer_source_key,
@@ -168,6 +183,16 @@ bool RasterLayerRenderer::renderLayer(
             }
         }
 
+        if (out_steps) {
+            out_steps->push_back(LayerStepResult{
+                LayerStepKind::RenderLayer,
+                LayerRenderOutputPlacement::LayerContent,
+                nullptr,
+                source_for_layer,
+                source_from_cache,
+            });
+        }
+
         LayerRenderOutput output;
         if (!buildLayerOutput(
                 source,
@@ -175,10 +200,20 @@ bool RasterLayerRenderer::renderLayer(
                 request.frame,
                 request.cache,
                 request.quality_tier,
-                &output)) {
+                &output,
+                out_steps)) {
             return false;
         }
         out_outputs->push_back(output);
+        if (out_steps) {
+            out_steps->push_back(LayerStepResult{
+                LayerStepKind::CompositeItem,
+                LayerRenderOutputPlacement::LayerContent,
+                output.source_framebuffer,
+                nullptr,
+                false,
+            });
+        }
     }
 
     for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
@@ -196,6 +231,15 @@ bool RasterLayerRenderer::renderLayer(
         }
         if (output.source_framebuffer && output.source_framebuffer->isValid()) {
             out_outputs->push_back(output);
+            if (out_steps) {
+                out_steps->push_back(LayerStepResult{
+                    LayerStepKind::CompositeItem,
+                    output.placement,
+                    output.source_framebuffer,
+                    nullptr,
+                    false,
+                });
+            }
         }
     }
 
@@ -208,7 +252,8 @@ bool RasterLayerRenderer::buildLayerOutput(
     FrameTime frame,
     FrameCache* cache,
     std::uint32_t quality_tier,
-    LayerRenderOutput* out_output) const {
+    LayerRenderOutput* out_output,
+    std::vector<LayerStepResult>* out_steps) const {
     if (!out_output || !m_post_processor) {
         return false;
     }
@@ -223,11 +268,12 @@ bool RasterLayerRenderer::buildLayerOutput(
             LayerPostProcessRequest{
                 source.layer,
                 &source,
-                &source_framebuffer,
-                cache,
-                &post_effect_key,
-            },
-            &processed_source)) {
+            &source_framebuffer,
+            cache,
+            &post_effect_key,
+        },
+        &processed_source,
+        out_steps)) {
         ENGINE_LOG_ERROR(
             "RasterLayerRenderer::buildLayerOutput - post-process failed for layer %u",
             source.identity.layer_id);

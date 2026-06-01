@@ -8,12 +8,48 @@
 
 namespace AnimationAPP {
 
+namespace {
+
+void append_stage_step(
+    std::vector<LayerStepResult>* steps,
+    const LayerPostProcessStageResult& stage) {
+    if (!steps || !stage.executed) {
+        return;
+    }
+    steps->push_back(LayerStepResult{
+        stage.kind,
+        LayerRenderOutputPlacement::LayerContent,
+        stage.input_framebuffer,
+        stage.output_framebuffer,
+        stage.from_cache,
+    });
+}
+
+bool has_mask_stage(const LayerPostProcessRequest& request) {
+    return request.layer &&
+           request.raster_source &&
+           request.layer->mask_stack_revision != 0u;
+}
+
+bool has_effect_stage(const LayerPostProcessRequest& request) {
+    return request.layer &&
+           request.layer->effect_stack.has_enabled_effects();
+}
+
+bool has_adjustment_stage(const LayerPostProcessRequest& request) {
+    (void)request;
+    return false;
+}
+
+} // namespace
+
 LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
     : m_effect_pass(effect_pass) {}
 
 bool LayerPostProcessor::process(
     const LayerPostProcessRequest& request,
-    const Framebuffer** out_result_framebuffer) {
+    const Framebuffer** out_result_framebuffer,
+    std::vector<LayerStepResult>* out_steps) {
     if (!out_result_framebuffer) {
         return false;
     }
@@ -25,55 +61,35 @@ bool LayerPostProcessor::process(
         return false;
     }
 
-    const bool can_use_post_effect_cache =
-        request.cache &&
-        request.cache_key &&
-        request.layer->effect_stack.has_enabled_effects();
-    if (can_use_post_effect_cache) {
-        Framebuffer* cached = request.cache->find(*request.cache_key);
-        if (cached) {
-            *out_result_framebuffer = cached;
-            return true;
-        }
-    }
-
     const Framebuffer* current_source = request.source_framebuffer;
-    if (request.raster_source) {
-        if (!applyMaskHook(*request.raster_source, &current_source)) {
-            return false;
-        }
-    }
-
-    const Framebuffer* effect_result = nullptr;
-    if (!executeEffectChain(
-            *request.layer,
-            *current_source,
-            &effect_result)) {
+    LayerPostProcessStageResult stage;
+    if (!executeMaskStage(request, current_source, &stage)) {
         return false;
     }
-    if (!effect_result || !effect_result->isValid()) {
+    append_stage_step(out_steps, stage);
+    if (stage.executed) {
+        current_source = stage.output_framebuffer;
+    }
+
+    stage = {};
+    if (!executeEffectStage(request, current_source, &stage)) {
         return false;
     }
+    append_stage_step(out_steps, stage);
+    if (stage.executed) {
+        current_source = stage.output_framebuffer;
+    }
 
-    if (request.raster_source &&
-        !applyAdjustmentHook(*request.raster_source, *effect_result)) {
+    stage = {};
+    if (!executeAdjustmentStage(request, current_source, &stage)) {
         return false;
     }
-
-    if (can_use_post_effect_cache) {
-        Framebuffer* write_target = request.cache->acquireWriteTarget(
-            *request.cache_key,
-            effect_result->getWidth(),
-            effect_result->getHeight());
-        if (write_target &&
-            copy_framebuffer_color(*effect_result, *write_target)) {
-            request.cache->markFilled(*request.cache_key);
-            *out_result_framebuffer = write_target;
-            return true;
-        }
+    append_stage_step(out_steps, stage);
+    if (stage.executed) {
+        current_source = stage.output_framebuffer;
     }
 
-    *out_result_framebuffer = effect_result;
+    *out_result_framebuffer = current_source;
     return true;
 }
 
@@ -82,25 +98,99 @@ void LayerPostProcessor::shutdown() {
     m_effect_scratch.destroy();
 }
 
-bool LayerPostProcessor::applyMaskHook(
-    const RasterLayerSourceResult& source,
-    const Framebuffer** in_out_framebuffer) const {
-    if (!in_out_framebuffer || !*in_out_framebuffer || !(*in_out_framebuffer)->isValid()) {
+bool LayerPostProcessor::executeMaskStage(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    LayerPostProcessStageResult* out_stage) const {
+    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
         return false;
     }
-    (void)source;
+    *out_stage = {};
+    if (!has_mask_stage(request)) {
+        return true;
+    }
+
+    out_stage->kind = LayerStepKind::ApplyMask;
+    out_stage->input_framebuffer = input_framebuffer;
+    out_stage->output_framebuffer = input_framebuffer;
+    out_stage->executed = true;
+
+    (void)request;
     // Phase 04 seam only. Real mask pass wiring deferred.
     return true;
 }
 
-bool LayerPostProcessor::applyAdjustmentHook(
-    const RasterLayerSourceResult& source,
-    const Framebuffer& source_framebuffer) const {
-    if (!source_framebuffer.isValid()) {
+bool LayerPostProcessor::executeEffectStage(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    LayerPostProcessStageResult* out_stage) {
+    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
         return false;
     }
-    (void)source;
-    // Phase 04 seam only. Adjustment layer behavior deferred.
+    *out_stage = {};
+    if (!has_effect_stage(request)) {
+        return true;
+    }
+
+    out_stage->kind = LayerStepKind::ApplyEffects;
+    out_stage->input_framebuffer = input_framebuffer;
+    out_stage->executed = true;
+
+    if (request.cache && request.cache_key) {
+        if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
+            out_stage->output_framebuffer = cached;
+            out_stage->from_cache = true;
+            return true;
+        }
+    }
+
+    const Framebuffer* effect_result = nullptr;
+    if (!executeEffectChain(
+            *request.layer,
+            *input_framebuffer,
+            &effect_result)) {
+        return false;
+    }
+    if (!effect_result || !effect_result->isValid()) {
+        return false;
+    }
+
+    const Framebuffer* stage_output = effect_result;
+    if (request.cache && request.cache_key) {
+        Framebuffer* write_target = request.cache->acquireWriteTarget(
+            *request.cache_key,
+            effect_result->getWidth(),
+            effect_result->getHeight());
+        if (write_target &&
+            copy_framebuffer_color(*effect_result, *write_target)) {
+            request.cache->markFilled(*request.cache_key);
+            stage_output = write_target;
+        }
+    }
+
+    out_stage->output_framebuffer = stage_output;
+    return true;
+}
+
+bool LayerPostProcessor::executeAdjustmentStage(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    LayerPostProcessStageResult* out_stage) const {
+    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
+        return false;
+    }
+    *out_stage = {};
+    if (!has_adjustment_stage(request)) {
+        return true;
+    }
+
+    out_stage->kind = LayerStepKind::ApplyAdjustments;
+    out_stage->input_framebuffer = input_framebuffer;
+    out_stage->output_framebuffer = input_framebuffer;
+    out_stage->executed = true;
+
+    (void)request;
+    // Adjustment-stage owner reserved until a concrete adjustment layer path exists.
     return true;
 }
 

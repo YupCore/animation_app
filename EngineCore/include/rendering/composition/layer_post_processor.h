@@ -3,8 +3,11 @@
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/layer_render_output.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
+
+#include <vector>
 
 namespace AnimationAPP {
 
@@ -16,22 +19,37 @@ struct LayerPostProcessRequest {
     const FrameCacheKey* cache_key = nullptr;
 };
 
+struct LayerPostProcessStageResult {
+    LayerStepKind kind = LayerStepKind::RenderLayer;
+    const Framebuffer* input_framebuffer = nullptr;
+    const Framebuffer* output_framebuffer = nullptr;
+    bool from_cache = false;
+    bool executed = false;
+};
+
 class LayerPostProcessor {
 public:
     explicit LayerPostProcessor(EffectPass* effect_pass = nullptr);
 
     bool process(
         const LayerPostProcessRequest& request,
-        const Framebuffer** out_result_framebuffer);
+        const Framebuffer** out_result_framebuffer,
+        std::vector<LayerStepResult>* out_steps);
     void shutdown();
 
 private:
-    bool applyMaskHook(
-        const RasterLayerSourceResult& source,
-        const Framebuffer** in_out_framebuffer) const;
-    bool applyAdjustmentHook(
-        const RasterLayerSourceResult& source,
-        const Framebuffer& source_framebuffer) const;
+    bool executeMaskStage(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        LayerPostProcessStageResult* out_stage) const;
+    bool executeEffectStage(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        LayerPostProcessStageResult* out_stage);
+    bool executeAdjustmentStage(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        LayerPostProcessStageResult* out_stage) const;
     bool ensureEffectChainTargets(int width, int height);
     bool executeEffectChain(
         const Layer& layer,

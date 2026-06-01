@@ -22,7 +22,8 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     render_layer.layer_id = 31u;
     render_layer.layer_index = 0u;
     render_layer.layer_kind = AnimationAPP::LayerKind::Raster;
-    render_layer.include_effect_step = true;
+    render_layer.target_fbo_id = 11u;
+    render_layer.from_cache = true;
 
     AnimationAPP::RenderNode& composite =
         plan.append(AnimationAPP::RenderNodeKind::CompositeItem);
@@ -44,6 +45,7 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     EXPECT_NE(dump.find("[0] kind=RenderLayer"), std::string::npos);
     EXPECT_NE(dump.find("[1] kind=CompositeItem"), std::string::npos);
     EXPECT_NE(dump.find("placement=OverlayAfterLayer"), std::string::npos);
+    EXPECT_NE(dump.find("cached=1"), std::string::npos);
     EXPECT_NE(dump.find("[2] kind=Present"), std::string::npos);
 }
 

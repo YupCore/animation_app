@@ -78,17 +78,6 @@ bool take_next_output_with_placement(
     return true;
 }
 
-const LayerRenderOutput* find_output_with_placement(
-    const std::vector<LayerRenderOutput>& outputs,
-    LayerRenderOutputPlacement placement) {
-    for (const LayerRenderOutput& output : outputs) {
-        if (output.placement == placement) {
-            return &output;
-        }
-    }
-    return nullptr;
-}
-
 std::uint64_t build_layer_stack_revision(
     const ProjectDocument& document,
     const Composition& composition,
@@ -204,6 +193,80 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     return hash;
 }
 
+RenderNodeKind render_node_kind_from_step(LayerStepKind kind) {
+    switch (kind) {
+    case LayerStepKind::RenderLayer:
+        return RenderNodeKind::RenderLayer;
+    case LayerStepKind::ApplyMask:
+        return RenderNodeKind::ApplyMask;
+    case LayerStepKind::ApplyEffects:
+        return RenderNodeKind::ApplyEffects;
+    case LayerStepKind::ApplyAdjustments:
+        return RenderNodeKind::ApplyAdjustments;
+    case LayerStepKind::CompositeItem:
+        return RenderNodeKind::CompositeItem;
+    }
+    return RenderNodeKind::RenderLayer;
+}
+
+void write_source_metadata(
+    const Framebuffer* framebuffer,
+    RenderNode* node) {
+    if (!node || !framebuffer || !framebuffer->isValid()) {
+        return;
+    }
+    node->source_fbo_id = framebuffer->getID();
+    node->source_width = static_cast<std::uint32_t>(framebuffer->getWidth());
+    node->source_height = static_cast<std::uint32_t>(framebuffer->getHeight());
+    const Texture* source_texture = framebuffer->getColorTexture();
+    node->source_texture_id = source_texture ? source_texture->getID() : 0u;
+}
+
+void write_target_metadata(
+    const Framebuffer* framebuffer,
+    RenderNode* node) {
+    if (!node || !framebuffer || !framebuffer->isValid()) {
+        return;
+    }
+    node->target_fbo_id = framebuffer->getID();
+    node->target_width = static_cast<std::uint32_t>(framebuffer->getWidth());
+    node->target_height = static_cast<std::uint32_t>(framebuffer->getHeight());
+}
+
+struct LayerExecutionState {
+    std::vector<LayerRenderOutput> outputs;
+    std::vector<LayerStepResult> steps;
+    std::size_t output_cursor = 0u;
+    std::size_t step_cursor = 0u;
+};
+
+struct RenderPlanExecutionContext {
+    RenderPlanExecutionContext(
+        const Composition& composition,
+        FrameCache* cache,
+        std::uint32_t quality_tier,
+        FrameTime frame,
+        const Framebuffer& output_target,
+        std::size_t layer_count)
+        : layer_cache(cache),
+          layer_cache_quality_tier(quality_tier),
+          layers(layer_count) {
+        frame_plan.clear(RenderPlanInfo{
+            composition.id,
+            frame.frame_index,
+            static_cast<std::uint32_t>(output_target.getWidth()),
+            static_cast<std::uint32_t>(output_target.getHeight()),
+        });
+    }
+
+    RenderPlan frame_plan;
+    CompositionCompositor::Session composite_session;
+    FrameCache* layer_cache = nullptr;
+    std::uint32_t layer_cache_quality_tier = 0u;
+    std::vector<LayerExecutionState> layers;
+    const Framebuffer* final_output = nullptr;
+};
+
 } // namespace
 
 CompositionRenderer::CompositionRenderer(
@@ -266,13 +329,13 @@ bool CompositionRenderer::renderComposition(
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
-    m_layer_cache = nullptr;
-    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             document,
             *composition,
             runtime_lookup,
+            nullptr,
+            0u,
             frame,
             *output_target,
             composition->layers.size(),
@@ -372,13 +435,13 @@ bool CompositionRenderer::renderWithCache(
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
-    m_layer_cache = nullptr;
-    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             *request.document,
             *composition,
             *request.runtime_lookup,
+            cache,
+            request.quality_tier,
             request.frame,
             *write_target,
             composition->layers.size(),
@@ -386,12 +449,8 @@ bool CompositionRenderer::renderWithCache(
             true,
             nullptr,
             recursion_stack)) {
-        m_layer_cache = nullptr;
-        m_layer_cache_quality_tier = 0u;
         return false;
     }
-    m_layer_cache = nullptr;
-    m_layer_cache_quality_tier = 0u;
     cache->markFilled(key);
     return true;
 }
@@ -410,8 +469,6 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
             composition_id);
         return false;
     }
-    m_layer_cache = nullptr;
-    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
@@ -420,6 +477,8 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         document,
         *composition,
         runtime_lookup,
+        nullptr,
+        0u,
         frame,
         output_target,
         std::min(layer_end_exclusive, composition->layers.size()),
@@ -429,123 +488,37 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         recursion_stack);
 }
 
-bool CompositionRenderer::buildRenderPlan(
-    const Composition& composition,
-    FrameTime frame,
-    std::size_t layer_end_exclusive,
-    bool include_onion_skin,
-    bool preserve_output_target,
-    const Framebuffer& output_target,
-    RenderPlan* out_plan) const {
-    if (!out_plan) {
+bool CompositionRenderer::renderChildComposition(
+    const CompositionChildRenderRequest& request,
+    Framebuffer& output_target,
+    const Framebuffer** out_final_output) {
+    if (!request.document ||
+        !request.composition ||
+        !request.runtime_lookup ||
+        !request.recursion_stack) {
         return false;
     }
-
-    out_plan->clear(RenderPlanInfo{
-        composition.id,
-        frame.frame_index,
-        static_cast<std::uint32_t>(output_target.getWidth()),
-        static_cast<std::uint32_t>(output_target.getHeight()),
-    });
-
-    const std::size_t layer_count =
-        std::min(layer_end_exclusive, composition.layers.size());
-    for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
-        const Layer& layer = composition.layers[layer_index];
-        if (!is_renderable_layer(layer)) {
-            continue;
-        }
-
-        RenderNode& render_layer_node = out_plan->append(RenderNodeKind::RenderLayer);
-        render_layer_node.layer_index = layer_index;
-        render_layer_node.composition_id = composition.id;
-        render_layer_node.layer_id = layer.id;
-        render_layer_node.layer_kind = layer.kind;
-        render_layer_node.include_onion_skin = include_onion_skin;
-        render_layer_node.include_mask_step = layer.mask_stack_revision != 0u;
-        render_layer_node.include_effect_step = layer.effect_stack.has_enabled_effects();
-
-        if (render_layer_node.include_mask_step) {
-            RenderNode& mask_node = out_plan->append(RenderNodeKind::ApplyMask);
-            mask_node.layer_index = layer_index;
-            mask_node.composition_id = composition.id;
-            mask_node.layer_id = layer.id;
-            mask_node.layer_kind = layer.kind;
-        }
-        if (render_layer_node.include_effect_step) {
-            RenderNode& effect_node = out_plan->append(RenderNodeKind::ApplyEffects);
-            effect_node.layer_index = layer_index;
-            effect_node.composition_id = composition.id;
-            effect_node.layer_id = layer.id;
-            effect_node.layer_kind = layer.kind;
-        }
-
-        RasterLayerOverlayPlan overlay_plan;
-        if (layer.kind == LayerKind::Raster) {
-            if (!m_overlay_planner.buildRasterLayerPlan(
-                    composition,
-                    layer,
-                    frame,
-                    include_onion_skin,
-                    &overlay_plan)) {
-                return false;
-            }
-            for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
-                if (overlay.placement != LayerOverlayPlacement::BeforeLayer) {
-                    continue;
-                }
-                RenderNode& composite_node = out_plan->append(RenderNodeKind::CompositeItem);
-                composite_node.layer_index = layer_index;
-                composite_node.composition_id = composition.id;
-                composite_node.layer_id = layer.id;
-                composite_node.layer_kind = layer.kind;
-                composite_node.output_placement = LayerRenderOutputPlacement::OverlayBeforeLayer;
-            }
-        }
-
-        RenderNode& layer_composite_node = out_plan->append(RenderNodeKind::CompositeItem);
-        layer_composite_node.layer_index = layer_index;
-        layer_composite_node.composition_id = composition.id;
-        layer_composite_node.layer_id = layer.id;
-        layer_composite_node.layer_kind = layer.kind;
-        layer_composite_node.output_placement = LayerRenderOutputPlacement::LayerContent;
-
-        if (layer.kind == LayerKind::Raster) {
-            for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
-                if (overlay.placement != LayerOverlayPlacement::AfterLayer) {
-                    continue;
-                }
-                RenderNode& composite_node = out_plan->append(RenderNodeKind::CompositeItem);
-                composite_node.layer_index = layer_index;
-                composite_node.composition_id = composition.id;
-                composite_node.layer_id = layer.id;
-                composite_node.layer_kind = layer.kind;
-                composite_node.output_placement = LayerRenderOutputPlacement::OverlayAfterLayer;
-            }
-        }
-    }
-
-    RenderNode& present_node = out_plan->append(RenderNodeKind::Present);
-    present_node.composition_id = composition.id;
-    present_node.preserve_output_target = preserve_output_target;
-    present_node.target_fbo_id = output_target.getID();
-    present_node.target_width = static_cast<std::uint32_t>(output_target.getWidth());
-    present_node.target_height = static_cast<std::uint32_t>(output_target.getHeight());
-
-    RenderNode& readback_node = out_plan->append(RenderNodeKind::Readback);
-    readback_node.composition_id = composition.id;
-    readback_node.target_fbo_id = output_target.getID();
-    readback_node.target_width = static_cast<std::uint32_t>(output_target.getWidth());
-    readback_node.target_height = static_cast<std::uint32_t>(output_target.getHeight());
-    readback_node.preserve_output_target = preserve_output_target;
-
-    return true;
+    return renderCompositionToTarget(
+        *request.document,
+        *request.composition,
+        *request.runtime_lookup,
+        request.cache,
+        request.quality_tier,
+        request.frame,
+        output_target,
+        request.layer_end_exclusive,
+        request.include_onion_skin,
+        request.preserve_output_target,
+        out_final_output,
+        *request.recursion_stack);
 }
 
 bool CompositionRenderer::renderCompositionToTarget(
     const ProjectDocument& document,
     const Composition& composition,
     const RasterLayerRuntimeLookup& runtime_lookup,
+    FrameCache* layer_cache,
+    std::uint32_t layer_cache_quality_tier,
     FrameTime frame,
     Framebuffer& output_target,
     std::size_t layer_end_exclusive,
@@ -592,168 +565,98 @@ bool CompositionRenderer::renderCompositionToTarget(
             bg[2],
             bg[3]);
     }
-    CompositionCompositor::Session composite_session;
+    const std::size_t layer_count =
+        std::min(layer_end_exclusive, composition.layers.size());
+    RenderPlanExecutionContext execution(
+        composition,
+        layer_cache,
+        layer_cache_quality_tier,
+        frame,
+        output_target,
+        layer_count);
     if (!m_compositor.begin(
             output_target,
             background,
             render_depth,
-            &composite_session)) {
+            &execution.composite_session)) {
         return false;
     }
 
-    RenderPlan frame_plan;
-    if (!buildRenderPlan(
-            composition,
-            frame,
-            layer_end_exclusive,
-            include_onion_skin,
-            preserve_output_target,
-            output_target,
-            &frame_plan)) {
-        ENGINE_LOG_ERROR(
-            "CompositionRenderer::renderComposition - failed to build render plan for composition %u",
-            composition.id);
-        return false;
-    }
-
-    if (render_debug_enabled()) {
-        const std::string plan_dump = frame_plan.debugDump();
-        ENGINE_LOG("[render.debug] %s", plan_dump.c_str());
-    }
-
-    struct LayerExecutionState {
-        std::vector<LayerRenderOutput> outputs;
-        std::size_t output_cursor = 0u;
-    };
-    const std::size_t layer_count =
-        std::min(layer_end_exclusive, composition.layers.size());
-    std::vector<LayerExecutionState> execution_layers(layer_count);
-
-    std::vector<RenderNode>& plan_nodes = frame_plan.mutableNodes();
-    for (RenderNode& node : plan_nodes) {
-        switch (node.kind) {
-        case RenderNodeKind::RenderLayer: {
-            if (node.layer_index >= layer_count) {
-                return false;
-            }
-            const Layer& layer = composition.layers[node.layer_index];
-            LayerExecutionState& layer_state = execution_layers[node.layer_index];
-            layer_state.outputs.clear();
-            layer_state.output_cursor = 0u;
-
-            if (layer.kind == LayerKind::Composition) {
-                LayerRenderOutput composition_output;
-                if (!m_composition_layer_renderer.renderLayer(
-                        CompositionLayerRenderer::Request{
-                            &document,
-                            &composition,
-                            &layer,
-                            frame,
-                            recursion_stack.size(),
-                            m_layer_cache,
-                            m_layer_cache_quality_tier,
-                            [&](const Composition& child_composition,
-                                Framebuffer& child_target,
-                                const Framebuffer** out_child_output) -> bool {
-                                return renderCompositionToTarget(
-                                    document,
-                                    child_composition,
-                                    runtime_lookup,
-                                    frame,
-                                    child_target,
-                                    child_composition.layers.size(),
-                                    false,
-                                    true,
-                                    out_child_output,
-                                    recursion_stack);
-                            },
-                        },
-                        &composition_output)) {
-                    return false;
-                }
-                if (composition_output.source_framebuffer) {
-                    layer_state.outputs.push_back(composition_output);
-                }
-            } else if (layer.kind == LayerKind::Raster) {
-                if (!m_raster_layer_renderer.renderLayer(
-                        RasterLayerRenderer::Request{
-                            &composition,
-                            &layer,
-                            &runtime_lookup,
-                            frame,
-                            render_depth,
-                            include_onion_skin,
-                            m_layer_cache,
-                            m_layer_cache_quality_tier,
-                        },
-                        &layer_state.outputs)) {
-                    return false;
-                }
-            }
-            if (const LayerRenderOutput* layer_content_output =
-                    find_output_with_placement(
-                        layer_state.outputs,
-                        LayerRenderOutputPlacement::LayerContent)) {
-                if (layer_content_output->source_framebuffer &&
-                    layer_content_output->source_framebuffer->isValid()) {
-                    node.source_fbo_id = layer_content_output->source_framebuffer->getID();
-                    node.source_width = static_cast<std::uint32_t>(
-                        layer_content_output->source_framebuffer->getWidth());
-                    node.source_height = static_cast<std::uint32_t>(
-                        layer_content_output->source_framebuffer->getHeight());
-                    const Texture* source_texture =
-                        layer_content_output->source_framebuffer->getColorTexture();
-                    node.source_texture_id = source_texture ? source_texture->getID() : 0u;
-                }
-            }
-            break;
+    for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
+        const Layer& layer = composition.layers[layer_index];
+        if (!is_renderable_layer(layer)) {
+            continue;
         }
-        case RenderNodeKind::ApplyMask:
-        case RenderNodeKind::ApplyEffects: {
-            if (node.layer_index >= layer_count) {
+
+        LayerExecutionState& layer_state = execution.layers[layer_index];
+        layer_state.outputs.clear();
+        layer_state.steps.clear();
+        layer_state.output_cursor = 0u;
+        layer_state.step_cursor = 0u;
+
+        if (layer.kind == LayerKind::Composition) {
+            LayerRenderOutput composition_output;
+            if (!m_composition_layer_renderer.renderLayer(
+                    CompositionLayerRenderer::Request{
+                        &document,
+                        &composition,
+                        &layer,
+                        frame,
+                        recursion_stack.size(),
+                        &runtime_lookup,
+                        execution.layer_cache,
+                        execution.layer_cache_quality_tier,
+                        &recursion_stack,
+                        this,
+                    },
+                    &composition_output,
+                    &layer_state.steps)) {
                 return false;
             }
-            const LayerExecutionState& layer_state = execution_layers[node.layer_index];
-            const LayerRenderOutput* layer_content_output = find_output_with_placement(
-                layer_state.outputs,
-                LayerRenderOutputPlacement::LayerContent);
-            if (layer_content_output &&
-                layer_content_output->source_framebuffer &&
-                layer_content_output->source_framebuffer->isValid()) {
-                node.source_fbo_id = layer_content_output->source_framebuffer->getID();
-                node.source_width = static_cast<std::uint32_t>(
-                    layer_content_output->source_framebuffer->getWidth());
-                node.source_height = static_cast<std::uint32_t>(
-                    layer_content_output->source_framebuffer->getHeight());
-                const Texture* source_texture =
-                    layer_content_output->source_framebuffer->getColorTexture();
-                node.source_texture_id = source_texture ? source_texture->getID() : 0u;
+            if (composition_output.source_framebuffer) {
+                layer_state.outputs.push_back(composition_output);
             }
-            node.target_fbo_id =
-                composite_session.current_target
-                ? composite_session.current_target->getID()
-                : 0u;
-            node.target_width =
-                composite_session.current_target
-                ? static_cast<std::uint32_t>(composite_session.current_target->getWidth())
-                : 0u;
-            node.target_height =
-                composite_session.current_target
-                ? static_cast<std::uint32_t>(composite_session.current_target->getHeight())
-                : 0u;
-            break;
+        } else if (layer.kind == LayerKind::Raster) {
+            if (!m_raster_layer_renderer.renderLayer(
+                    RasterLayerRenderer::Request{
+                        &composition,
+                        &layer,
+                        &runtime_lookup,
+                        frame,
+                        render_depth,
+                        include_onion_skin,
+                        execution.layer_cache,
+                        execution.layer_cache_quality_tier,
+                    },
+                    &layer_state.outputs,
+                    &layer_state.steps)) {
+                return false;
+            }
         }
-        case RenderNodeKind::CompositeItem: {
-            if (node.layer_index >= layer_count) {
-                return false;
+
+        for (; layer_state.step_cursor < layer_state.steps.size(); ++layer_state.step_cursor) {
+            const LayerStepResult& step = layer_state.steps[layer_state.step_cursor];
+            RenderNode& node = execution.frame_plan.append(
+                render_node_kind_from_step(step.kind));
+            node.layer_index = layer_index;
+            node.composition_id = composition.id;
+            node.layer_id = layer.id;
+            node.layer_kind = layer.kind;
+            node.output_placement = step.output_placement;
+            node.from_cache = step.from_cache;
+
+            write_source_metadata(step.input_framebuffer, &node);
+
+            if (step.kind != LayerStepKind::CompositeItem) {
+                write_target_metadata(step.output_framebuffer, &node);
+                continue;
             }
-            const Layer& layer = composition.layers[node.layer_index];
-            LayerExecutionState& layer_state = execution_layers[node.layer_index];
+
             const LayerRenderOutput* output = nullptr;
             if (!take_next_output_with_placement(
                     layer_state.outputs,
                     &layer_state.output_cursor,
-                    node.output_placement,
+                    step.output_placement,
                     &output)) {
                 return false;
             }
@@ -775,69 +678,51 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
 
-            node.source_texture_id = layer_texture;
-            node.source_fbo_id = output->source_framebuffer->getID();
-            node.source_width =
-                static_cast<std::uint32_t>(output->source_framebuffer->getWidth());
-            node.source_height =
-                static_cast<std::uint32_t>(output->source_framebuffer->getHeight());
-            node.target_fbo_id =
-                composite_session.current_target
-                ? composite_session.current_target->getID()
-                : 0u;
-            node.target_width =
-                composite_session.current_target
-                ? static_cast<std::uint32_t>(composite_session.current_target->getWidth())
-                : 0u;
-            node.target_height =
-                composite_session.current_target
-                ? static_cast<std::uint32_t>(composite_session.current_target->getHeight())
-                : 0u;
+            write_source_metadata(output->source_framebuffer, &node);
+            write_target_metadata(execution.composite_session.current_target, &node);
 
             if (!m_compositor.compositeTexture(
                     output->composite_state,
                     layer_texture,
                     output->tint_mode,
                     output->tint,
-                    &composite_session)) {
+                    &execution.composite_session)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - composite failed for layer %u",
                     layer.id);
                 return false;
             }
-            break;
-        }
-        case RenderNodeKind::Present:
-            m_compositor.finalize(
-                node.preserve_output_target,
-                output_target,
-                &composite_session,
-                out_final_output);
-            break;
-        case RenderNodeKind::Readback: {
-            const Framebuffer* final_output = out_final_output ? *out_final_output : nullptr;
-            if (!final_output) {
-                final_output = m_compositor.currentOutput();
-            }
-            if (final_output && final_output->isValid()) {
-                node.source_fbo_id = final_output->getID();
-                node.source_width = static_cast<std::uint32_t>(final_output->getWidth());
-                node.source_height = static_cast<std::uint32_t>(final_output->getHeight());
-                const Texture* source_texture = final_output->getColorTexture();
-                node.source_texture_id = source_texture ? source_texture->getID() : 0u;
-            }
-            break;
-        }
         }
     }
 
+    RenderNode& present_node = execution.frame_plan.append(RenderNodeKind::Present);
+    present_node.composition_id = composition.id;
+    present_node.preserve_output_target = preserve_output_target;
+    write_target_metadata(&output_target, &present_node);
+    m_compositor.finalize(
+        preserve_output_target,
+        output_target,
+        &execution.composite_session,
+        &execution.final_output);
+    if (out_final_output) {
+        *out_final_output = execution.final_output;
+    }
+
+    RenderNode& readback_node = execution.frame_plan.append(RenderNodeKind::Readback);
+    readback_node.composition_id = composition.id;
+    readback_node.preserve_output_target = preserve_output_target;
+    const Framebuffer* final_output =
+        execution.final_output ? execution.final_output : m_compositor.currentOutput();
+    write_source_metadata(final_output, &readback_node);
+    write_target_metadata(&output_target, &readback_node);
+
     if (render_debug_enabled()) {
-        const std::string executed_plan_dump = frame_plan.debugDump();
+        const std::string executed_plan_dump = execution.frame_plan.debugDump();
         ENGINE_LOG("[render.debug] executed %s", executed_plan_dump.c_str());
     }
 
     if (render_depth == 0u) {
-        m_render_plan = frame_plan;
+        m_render_plan = execution.frame_plan;
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
