@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (271): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (277): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (153): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
@@ -35,14 +35,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (271)
-  - `include/` (81)
-    - `rendering/` (48)
-      - `raster/` (11)
+- `EngineCore/` (277)
+  - `include/` (85)
+    - `rendering/` (52)
+      - `raster/` (12)
         - `brush_program_set.h`
         - `brush_tool_state.h`
         - `paint_edit_session.h`
         - `paint_layer_runtime.h`
+        - `raster_layer_renderer.h`
         - `raster_layer_runtime.h`
         - `raster_layer_source_resolver.h`
         - `raster_paint_pass.h`
@@ -61,8 +62,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture.h`
         - `texture_desc.h`
         - `uniform_buffer.h`
-      - `composition/` (7)
+      - `composition/` (8)
         - `composition_compositor.h`
+        - `composition_layer_renderer.h`
         - `composition_layer_source_resolver.h`
         - `composition_renderer.h`
         - `frame_cache.h`
@@ -84,6 +86,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `renderer_presentation.h`
         - `thumbnail_renderer.h`
       - `color_space.h`
+      - `layer_composite_types.h`
+      - `layer_render_output.h`
       - `layer_transform_math.h`
       - `render_debug.h`
       - `render_target_desc.h`
@@ -133,21 +137,23 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (65)
-    - `rendering/` (40)
-      - `raster/` (10)
+  - `src/` (67)
+    - `rendering/` (42)
+      - `raster/` (11)
         - `brush_program_set.cpp`
         - `brush_tool_state.cpp`
         - `paint_edit_session.cpp`
         - `paint_layer_runtime.cpp`
+        - `raster_layer_renderer.cpp`
         - `raster_layer_runtime.cpp`
         - `raster_layer_source_resolver.cpp`
         - `raster_paint_pass.cpp`
         - `raster_paint_targets.cpp`
         - `tiled_layer_assembler.cpp`
         - `tiled_raster_runtime.cpp`
-      - `composition/` (6)
+      - `composition/` (7)
         - `composition_compositor.cpp`
+        - `composition_layer_renderer.cpp`
         - `composition_layer_source_resolver.cpp`
         - `composition_renderer.cpp`
         - `frame_cache.cpp`
