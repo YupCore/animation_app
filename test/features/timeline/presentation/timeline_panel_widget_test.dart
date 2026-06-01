@@ -249,6 +249,49 @@ void main() {
     );
   });
 
+  testWidgets('timeline culls offscreen exposure widgets horizontally', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      rasterTimelines: {
+        21: _rasterTimeline(
+          layerId: 21,
+          exposures: [
+            _exposure(layerId: 21, start: 0, length: 8, drawingId: 0),
+            _exposure(layerId: 21, start: 500, length: 8, drawingId: 1),
+          ],
+        ),
+      },
+    );
+
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-21-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-21-500')),
+      findsNothing,
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('timeline-horizontal-scroll')),
+      const Offset(-6000, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-21-0')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-exposure-21-500')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('timeline renders long held exposure at full close-zoom width', (
     WidgetTester tester,
   ) async {
@@ -1308,6 +1351,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
     expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-track-row-21')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-track-row-22')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('timeline-layer-search-field')),
@@ -1317,6 +1362,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsNothing);
     expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-track-row-21')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-track-row-22')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('timeline-layer-search-empty')),
       findsNothing,
@@ -1329,6 +1376,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('timeline-layer-row-22')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-track-row-22')), findsNothing);
     expect(
       find.byKey(const ValueKey('timeline-layer-search-empty')),
       findsOneWidget,
@@ -1385,16 +1433,51 @@ void main() {
 
     final layerRow = find.byKey(const ValueKey('timeline-layer-row-51'));
     final trackRow = find.byKey(const ValueKey('timeline-track-row-51'));
-    final initialLayerTop = tester.getTopLeft(layerRow).dy;
+    expect(layerRow, findsNothing);
+    expect(trackRow, findsNothing);
 
-    await tester.ensureVisible(trackRow);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-name-v-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    scrollable.position.jumpTo(132);
     await tester.pumpAndSettle();
 
-    expect(tester.getTopLeft(layerRow).dy, lessThan(initialLayerTop));
+    expect(layerRow, findsOneWidget);
+    expect(trackRow, findsOneWidget);
     expect(
       tester.getTopLeft(layerRow).dy,
       closeTo(tester.getTopLeft(trackRow).dy, 0.5),
     );
+  });
+
+  testWidgets('timeline only builds the visible row window', (
+    WidgetTester tester,
+  ) async {
+    final layers = [
+      for (var index = 0; index < 80; index += 1)
+        _layer(id: 40 + index, name: 'Paint ${40 + index}', order: index),
+    ];
+    await pumpAnimationApp(tester, initialized: true, timelineLayers: layers);
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-40')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-track-row-40')), findsNothing);
+    expect(find.byKey(const ValueKey('timeline-layer-row-119')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-track-row-119')), findsOneWidget);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-name-v-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-40')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-track-row-40')), findsOneWidget);
   });
 
   testWidgets('dragging name column resize changes width and keeps minimum', (

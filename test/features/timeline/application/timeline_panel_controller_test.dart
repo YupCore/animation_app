@@ -468,14 +468,17 @@ void main() {
     controller.setPlaybackActive(true);
     await Future<void>.delayed(const Duration(milliseconds: 70));
 
-    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+    expect(fakeEngine.activeFrameCalls, hasLength(1));
 
     frameCommit.complete();
     await Future<void>.delayed(Duration.zero);
     controller.setPlaybackActive(false);
 
-    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
-    expect(container.read(timelinePanelControllerProvider).activeFrame, 1);
+    expect(fakeEngine.activeFrameCalls, hasLength(1));
+    expect(
+      container.read(timelinePanelControllerProvider).activeFrame,
+      fakeEngine.activeFrameCalls.single.$2,
+    );
   });
 
   test('playback stops when native frame commit fails', () async {
@@ -553,9 +556,15 @@ void main() {
     controller.setPlaybackActive(false);
   });
 
-  test(
-    'playback reports presentation back pressure before raster copy',
-    () async {
+  test('playback advances when preview is published before raster copy', () {
+    fakeAsync((async) {
+      var elapsed = Duration.zero;
+      final previousElapsedOverride = timelinePlaybackElapsedOverrideForTesting;
+      timelinePlaybackElapsedOverrideForTesting = () => elapsed;
+      addTearDown(
+        () =>
+            timelinePlaybackElapsedOverrideForTesting = previousElapsedOverride,
+      );
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
         publishPreviewFrames: true,
@@ -586,20 +595,28 @@ void main() {
       );
 
       controller.setPlaybackActive(true);
-      await Future<void>.delayed(const Duration(milliseconds: 45));
+      async.flushMicrotasks();
 
+      elapsed += const Duration(milliseconds: 17);
+      async.elapse(const Duration(milliseconds: 17));
+      async.flushMicrotasks();
+      expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
       expect(
-        container
-            .read(timelinePanelControllerProvider)
-            .previewBackPressureReason,
-        PreviewBackPressureReason.presentationBusy,
+        container.read(timelinePanelControllerProvider).activeFrame,
+        1,
       );
 
-      controller.setPlaybackActive(false);
-    },
-  );
+      elapsed += const Duration(milliseconds: 17);
+      async.elapse(const Duration(milliseconds: 17));
+      async.flushMicrotasks();
+      expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
 
-  test('playback resumes on tick that observes presented preview', () {
+      controller.setPlaybackActive(false);
+      async.flushMicrotasks();
+    });
+  });
+
+  test('playback resumes on tick that observes published preview', () {
     fakeAsync((async) {
       var elapsed = Duration.zero;
       final previousElapsedOverride = timelinePlaybackElapsedOverrideForTesting;

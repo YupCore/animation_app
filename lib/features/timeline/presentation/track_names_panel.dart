@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -31,14 +34,12 @@ const double _timelineNameColumnMinWidth = 72;
 const double _timelineFxColumnMinWidth = 24;
 const double _timelineModeColumnMinWidth = 64;
 const double _timelineParentColumnMinWidth = 72;
-const double _timelineLayerDropSlotHeight = 4;
 const double _timelineVerticalScrollbarGutterWidth = 14;
 const double _timelineLayerIconButtonGap = 3;
 const double _timelineLayerHeaderSeparatorInset = 3;
 const double _timelineColumnResizeHandleWidth = 10;
 const double _timelineLayerSearchHeight = 20;
 const Color _timelineReorderAccent = Color(0xFF2F8CFF);
-const double _timelineLayerPropertiesExpandedHeight = 132;
 
 double get _timelineLayerHeaderSeparatorHeight =>
     AppDims.timelineTrackHeaderHeight -
@@ -88,11 +89,19 @@ class _TimelineLayerColumnWidths {
 class TrackNamesPanel extends widgets.StatefulWidget {
   const TrackNamesPanel({
     this.verticalScrollController,
+    this.searchController,
+    this.searchQueryListenable,
+    this.onSearchChanged,
+    this.onClearSearch,
     this.onPointerSignal,
     super.key,
   });
 
   final ScrollController? verticalScrollController;
+  final widgets.TextEditingController? searchController;
+  final ValueListenable<String>? searchQueryListenable;
+  final ValueChanged<String>? onSearchChanged;
+  final VoidCallback? onClearSearch;
   final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
@@ -100,20 +109,14 @@ class TrackNamesPanel extends widgets.StatefulWidget {
 }
 
 class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
-  late final widgets.TextEditingController _searchController;
-  String _searchQuery = '';
+  widgets.TextEditingController? _fallbackSearchController;
+  ValueNotifier<String>? _fallbackSearchQuery;
 
-  @override
-  void initState() {
-    super.initState();
-    _searchController = widgets.TextEditingController();
-  }
+  widgets.TextEditingController get _searchController =>
+      widget.searchController ?? (_fallbackSearchController ??= widgets.TextEditingController());
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  ValueListenable<String> get _searchQueryListenable =>
+      widget.searchQueryListenable ?? (_fallbackSearchQuery ??= ValueNotifier<String>(''));
 
   @override
   Widget build(BuildContext context) {
@@ -127,14 +130,14 @@ class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TimelineLayerTopBar(
-            searchController: _searchController,
-            searchQuery: _searchQuery,
-            onSearchChanged: (value) => setState(() => _searchQuery = value),
-            onClearSearch: () {
-              _searchController.clear();
-              setState(() => _searchQuery = '');
-            },
+          ValueListenableBuilder<String>(
+            valueListenable: _searchQueryListenable,
+            builder: (context, searchQuery, _) => _TimelineLayerTopBar(
+              searchController: _searchController,
+              searchQuery: searchQuery,
+              onSearchChanged: widget.onSearchChanged ?? _handleSearchChanged,
+              onClearSearch: widget.onClearSearch ?? _clearSearch,
+            ),
           ),
           const SizedBox(
             key: ValueKey('timeline-layer-ruler-spacer'),
@@ -143,15 +146,42 @@ class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
                 AppDims.timelineTimecodeHeight,
           ),
           Expanded(
-            child: _TimelineLayerTable(
-              verticalScrollController: widget.verticalScrollController,
-              searchQuery: _searchQuery,
-              onPointerSignal: widget.onPointerSignal,
+            child: ValueListenableBuilder<String>(
+              valueListenable: _searchQueryListenable,
+              builder: (context, searchQuery, _) => _TimelineLayerTable(
+                verticalScrollController: widget.verticalScrollController,
+                searchQuery: searchQuery,
+                onPointerSignal: widget.onPointerSignal,
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _fallbackSearchController?.dispose();
+    _fallbackSearchQuery?.dispose();
+    super.dispose();
+  }
+
+  void _handleSearchChanged(String value) {
+    final query = _fallbackSearchQuery;
+    if (query == null || query.value == value) {
+      return;
+    }
+    query.value = value;
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    final query = _fallbackSearchQuery;
+    if (query == null || query.value.isEmpty) {
+      return;
+    }
+    query.value = '';
   }
 }
 
@@ -338,14 +368,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
-    final visualLayers = _visualLayerStack(layers);
-    final visibleRows = _visibleLayerRows(
-      visualLayers: visualLayers,
+    final visibleRows = timelineVisibleRows(
+      layers: layers,
+      expandedLayerIds: expandedLayerIds,
       searchQuery: widget.searchQuery,
     );
-    final expandedVisibleCount = visibleRows
-        .where((row) => expandedLayerIds.contains(row.layer.id))
-        .length;
     final searchActive = widget.searchQuery.trim().isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -362,273 +389,241 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
           trailingFill: 0,
           scrollbarGutter: 0,
         );
-        final needsVerticalScroll = _needsTimelineLayerVerticalScroll(
-          layerCount: visibleRows.length,
-          expandedCount: expandedVisibleCount,
-          viewportHeight:
-              constraints.maxHeight - AppDims.timelineTrackHeaderHeight,
-        );
-        final scrollbarGutter = needsVerticalScroll
-            ? _timelineVerticalScrollbarGutterWidth
-            : 0.0;
-        final minimumTableWidth = baseWidths.total + scrollbarGutter;
-        final trailingFill = constraints.maxWidth > minimumTableWidth
-            ? constraints.maxWidth - minimumTableWidth
-            : 0.0;
-        final tableWidth = minimumTableWidth + trailingFill;
-        final widths = _TimelineLayerColumnWidths(
-          visibility: baseWidths.visibility,
-          sound: baseWidths.sound,
-          lock: baseWidths.lock,
-          label: baseWidths.label,
-          order: baseWidths.order,
-          name: baseWidths.name,
-          fx: baseWidths.fx,
-          mode: baseWidths.mode,
-          parent: baseWidths.parent,
-          trailingFill: trailingFill,
-          scrollbarGutter: scrollbarGutter,
-        );
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerSignal: widget.onPointerSignal,
-            child: SizedBox(
-              width: tableWidth,
-              height: constraints.maxHeight,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _TimelineLayerHeaderRow(
-                    widths: widths,
-                    onResizeVisibility: (delta) {
-                      setState(() {
-                        _visibilityWidth = (_visibilityWidth + delta).clamp(
-                          _timelineVisibilityColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeLabel: (delta) {
-                      setState(() {
-                        _labelWidth = (_labelWidth + delta).clamp(
-                          _timelineLabelColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeOrder: (delta) {
-                      setState(() {
-                        _orderWidth = (_orderWidth + delta).clamp(
-                          _timelineOrderColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeName: (delta) {
-                      setState(() {
-                        _nameWidth = (_nameWidth + delta).clamp(
-                          _timelineNameColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeFx: (delta) {
-                      setState(() {
-                        _fxWidth = (_fxWidth + delta).clamp(
-                          _timelineFxColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeMode: (delta) {
-                      setState(() {
-                        _modeWidth = (_modeWidth + delta).clamp(
-                          _timelineModeColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                    onResizeParent: (delta) {
-                      setState(() {
-                        _parentWidth = (_parentWidth + delta).clamp(
-                          _timelineParentColumnMinWidth,
-                          _timelineColumnMaxWidth,
-                        );
-                      });
-                    },
-                  ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, bodyConstraints) {
-                        final layerScrollView = widgets.ScrollConfiguration(
-                          behavior: widgets.ScrollConfiguration.of(
+        return LayoutBuilder(
+          builder: (context, outerConstraints) {
+            final minimumTableWidth = baseWidths.total;
+            final trailingFill = outerConstraints.maxWidth > minimumTableWidth
+                ? outerConstraints.maxWidth - minimumTableWidth
+                : 0.0;
+            return LayoutBuilder(
+              builder: (context, innerConstraints) {
+                final viewportHeight =
+                    innerConstraints.maxHeight -
+                    AppDims.timelineTrackHeaderHeight;
+                final needsVerticalScroll =
+                    timelineProjectedListHeight(visibleRows) > viewportHeight;
+                final scrollbarGutter = needsVerticalScroll
+                    ? _timelineVerticalScrollbarGutterWidth
+                    : 0.0;
+                final tableWidth =
+                    minimumTableWidth + trailingFill + scrollbarGutter;
+                final widths = _TimelineLayerColumnWidths(
+                  visibility: baseWidths.visibility,
+                  sound: baseWidths.sound,
+                  lock: baseWidths.lock,
+                  label: baseWidths.label,
+                  order: baseWidths.order,
+                  name: baseWidths.name,
+                  fx: baseWidths.fx,
+                  mode: baseWidths.mode,
+                  parent: baseWidths.parent,
+                  trailingFill: trailingFill,
+                  scrollbarGutter: scrollbarGutter,
+                );
+                final layerScrollView = widgets.ScrollConfiguration(
+                  behavior: widgets.ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: widgets.CustomScrollView(
+                    key: const ValueKey('timeline-layer-name-v-scroll'),
+                    controller: _verticalScrollController,
+                    scrollCacheExtent: ScrollCacheExtent.pixels(
+                      (AppDims.timelineTrackRowHeight +
+                              timelineExpandedLayerPropertiesHeight +
+                              timelineLayerDropSlotHeight) *
+                          timelineVerticalOverscanRows,
+                    ),
+                    slivers: [
+                      if (layers.isEmpty)
+                        const widgets.SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _TimelineCompositionDropTarget(
+                            child: _TimelineEmptyLayerArea(),
+                          ),
+                        )
+                      else if (visibleRows.isEmpty)
+                        widgets.SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _TimelineNoLayerSearchResults(
+                            query: widget.searchQuery,
+                          ),
+                        )
+                      else ...[
+                        widgets.SliverList(
+                          delegate: widgets.SliverChildBuilderDelegate((
                             context,
-                          ).copyWith(scrollbars: false),
-                          child: SingleChildScrollView(
-                            key: const ValueKey('timeline-layer-name-v-scroll'),
-                            controller: _verticalScrollController,
+                            index,
+                          ) {
+                            final row = visibleRows[index];
+                            final rowWidget = _TimelineLayerTableRow(
+                              key: ValueKey(
+                                'timeline-layer-table-row-${row.layer.compositionId}-${row.layer.id}',
+                              ),
+                              layer: row.layer,
+                              displayOrder: row.displayOrder,
+                              widths: widths,
+                              tableWidth: tableWidth,
+                            );
+                            return Column(
+                              key: ValueKey<int>(row.layer.id),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (searchActive)
+                                  rowWidget
+                                else
+                                  _TimelineLayerDropTarget(
+                                    key: ValueKey(
+                                      'timeline-layer-drop-target-${row.layer.compositionId}-${row.layer.id}',
+                                    ),
+                                    visualIndex: row.visualIndex,
+                                    targetIndexBefore: row.targetIndexBefore,
+                                    targetIndexAfter: row.targetIndexAfter,
+                                    child: rowWidget,
+                                  ),
+                                if (!searchActive &&
+                                    index != visibleRows.length - 1)
+                                  _TimelineLayerDropSlot(
+                                    targetIndex:
+                                        timelineNativeInsertionIndexForVisualDrop(
+                                          row.visualIndex + 1,
+                                          layers.length,
+                                        ),
+                                  ),
+                              ],
+                            );
+                          },
+                            childCount: visibleRows.length,
+                            findChildIndexCallback: (key) {
+                              if (key is! ValueKey<int>) {
+                                return null;
+                              }
+                              for (
+                                var index = 0;
+                                index < visibleRows.length;
+                                index += 1
+                              ) {
+                                if (visibleRows[index].layer.id == key.value) {
+                                  return index;
+                                }
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        widgets.SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: searchActive
+                              ? const _TimelineEmptyLayerArea()
+                              : _TimelineLayerTailDropTarget(
+                                  targetIndex:
+                                      timelineNativeInsertionIndexForVisualDrop(
+                                        visibleRows.length,
+                                        layers.length,
+                                      ),
+                                  child: const _TimelineEmptyLayerArea(),
+                                ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerSignal: widget.onPointerSignal,
+                    child: SizedBox(
+                      width: tableWidth,
+                      height: constraints.maxHeight,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _TimelineLayerHeaderRow(
+                            widths: widths,
+                            onResizeVisibility: (delta) {
+                              setState(() {
+                                _visibilityWidth =
+                                    (_visibilityWidth + delta).clamp(
+                                      _timelineVisibilityColumnMinWidth,
+                                      _timelineColumnMaxWidth,
+                                    );
+                              });
+                            },
+                            onResizeLabel: (delta) {
+                              setState(() {
+                                _labelWidth = (_labelWidth + delta).clamp(
+                                  _timelineLabelColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                            onResizeOrder: (delta) {
+                              setState(() {
+                                _orderWidth = (_orderWidth + delta).clamp(
+                                  _timelineOrderColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                            onResizeName: (delta) {
+                              setState(() {
+                                _nameWidth = (_nameWidth + delta).clamp(
+                                  _timelineNameColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                            onResizeFx: (delta) {
+                              setState(() {
+                                _fxWidth = (_fxWidth + delta).clamp(
+                                  _timelineFxColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                            onResizeMode: (delta) {
+                              setState(() {
+                                _modeWidth = (_modeWidth + delta).clamp(
+                                  _timelineModeColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                            onResizeParent: (delta) {
+                              setState(() {
+                                _parentWidth = (_parentWidth + delta).clamp(
+                                  _timelineParentColumnMinWidth,
+                                  _timelineColumnMaxWidth,
+                                );
+                              });
+                            },
+                          ),
+                          Expanded(
                             child: Listener(
                               behavior: HitTestBehavior.translucent,
                               onPointerSignal: widget.onPointerSignal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: bodyConstraints.maxHeight,
-                                ),
-                                child: layers.isEmpty
-                                    ? const _TimelineCompositionDropTarget(
-                                        child: SizedBox(
-                                          height: 1,
-                                          child: _TimelineEmptyLayerArea(),
-                                        ),
-                                      )
-                                    : visibleRows.isEmpty
-                                    ? _TimelineNoLayerSearchResults(
-                                        query: widget.searchQuery,
-                                      )
-                                    : _TimelineCompositionDropTarget(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            for (
-                                              var index = 0;
-                                              index < visibleRows.length;
-                                              index += 1
-                                            ) ...[
-                                              if (searchActive)
-                                                _TimelineLayerTableRow(
-                                                  key: ValueKey(
-                                                    'timeline-layer-table-row-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
-                                                  ),
-                                                  layer:
-                                                      visibleRows[index].layer,
-                                                  displayOrder:
-                                                      visibleRows[index]
-                                                          .displayOrder,
-                                                  widths: widths,
-                                                  tableWidth: tableWidth,
-                                                )
-                                              else
-                                                _TimelineLayerDropTarget(
-                                                  key: ValueKey(
-                                                    'timeline-layer-drop-target-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
-                                                  ),
-                                                  visualIndex:
-                                                      visibleRows[index]
-                                                          .visualIndex,
-                                                  targetIndexBefore:
-                                                      _nativeInsertionIndexForVisualDrop(
-                                                        visibleRows[index]
-                                                            .visualIndex,
-                                                        layers.length,
-                                                      ),
-                                                  targetIndexAfter:
-                                                      _nativeInsertionIndexForVisualDrop(
-                                                        visibleRows[index]
-                                                            .visualIndex,
-                                                        layers.length,
-                                                      ) -
-                                                      1,
-                                                  child: _TimelineLayerTableRow(
-                                                    key: ValueKey(
-                                                      'timeline-layer-table-row-${visibleRows[index].layer.compositionId}-${visibleRows[index].layer.id}',
-                                                    ),
-                                                    layer: visibleRows[index]
-                                                        .layer,
-                                                    displayOrder:
-                                                        visibleRows[index]
-                                                            .displayOrder,
-                                                    widths: widths,
-                                                    tableWidth: tableWidth,
-                                                  ),
-                                                ),
-                                              if (!searchActive &&
-                                                  index !=
-                                                      visibleRows.length - 1)
-                                                _TimelineLayerDropSlot(
-                                                  targetIndex:
-                                                      _nativeInsertionIndexForVisualDrop(
-                                                        visibleRows[index]
-                                                                .visualIndex +
-                                                            1,
-                                                        layers.length,
-                                                      ),
-                                                ),
-                                            ],
-                                            if (!searchActive) ...[
-                                              _TimelineLayerDropSlot(
-                                                targetIndex:
-                                                    _nativeInsertionIndexForVisualDrop(
-                                                      visibleRows.length,
-                                                      layers.length,
-                                                    ),
-                                              ),
-                                              _TimelineLayerTailDropTarget(
-                                                targetIndex:
-                                                    _nativeInsertionIndexForVisualDrop(
-                                                      visibleRows.length,
-                                                      layers.length,
-                                                    ),
-                                                child: SizedBox(
-                                                  height:
-                                                      _timelineLayerTailHeight(
-                                                        layerCount:
-                                                            visibleRows.length,
-                                                        expandedCount:
-                                                            expandedVisibleCount,
-                                                        viewportHeight:
-                                                            bodyConstraints
-                                                                .maxHeight,
-                                                      ),
-                                                  child:
-                                                      const _TimelineEmptyLayerArea(),
-                                                ),
-                                              ),
-                                            ] else
-                                              SizedBox(
-                                                height:
-                                                    _timelineLayerTailHeight(
-                                                      layerCount:
-                                                          visibleRows.length,
-                                                      expandedCount:
-                                                          expandedVisibleCount,
-                                                      viewportHeight:
-                                                          bodyConstraints
-                                                              .maxHeight,
-                                                    ),
-                                                child:
-                                                    const _TimelineEmptyLayerArea(),
-                                              ),
-                                          ],
-                                        ),
+                              child: needsVerticalScroll
+                                  ? widgets.RawScrollbar(
+                                      key: const ValueKey(
+                                        'timeline-layer-name-v-scrollbar',
                                       ),
-                              ),
+                                      controller: _verticalScrollController,
+                                      thumbVisibility: true,
+                                      thickness: 6,
+                                      radius: const Radius.circular(3),
+                                      child: layerScrollView,
+                                    )
+                                  : layerScrollView,
                             ),
                           ),
-                        );
-                        if (!needsVerticalScroll) {
-                          return layerScrollView;
-                        }
-                        return widgets.RawScrollbar(
-                          key: const ValueKey(
-                            'timeline-layer-name-v-scrollbar',
-                          ),
-                          controller: _verticalScrollController,
-                          thumbVisibility: true,
-                          thickness: 6,
-                          radius: const Radius.circular(3),
-                          child: layerScrollView,
-                        );
-                      },
+                        ],
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
+                );
+              },
+            );
+          },
         );
       },
     );
@@ -2008,7 +2003,7 @@ class _TimelineLayerDropSlotState
       builder: (context, candidates, rejects) {
         return SizedBox(
           key: ValueKey('timeline-layer-drop-slot-${widget.targetIndex}'),
-          height: _timelineLayerDropSlotHeight,
+          height: timelineLayerDropSlotHeight,
           child: _hovered
               ? const _TimelineReorderSlotLine()
               : const SizedBox.shrink(),
@@ -2252,52 +2247,6 @@ bool _canDropLayerAtIndex(
   return boundedTargetIndex != oldIndex && boundedTargetIndex != oldIndex + 1;
 }
 
-List<EngineLayerSnapshot> _visualLayerStack(List<EngineLayerSnapshot> layers) {
-  return layers.reversed.toList(growable: false);
-}
-
-class _VisibleTimelineLayer {
-  const _VisibleTimelineLayer({
-    required this.layer,
-    required this.visualIndex,
-    required this.displayOrder,
-  });
-
-  final EngineLayerSnapshot layer;
-  final int visualIndex;
-  final int displayOrder;
-}
-
-List<_VisibleTimelineLayer> _visibleLayerRows({
-  required List<EngineLayerSnapshot> visualLayers,
-  required String searchQuery,
-}) {
-  final normalizedQuery = searchQuery.trim().toLowerCase();
-  final rows = <_VisibleTimelineLayer>[];
-  for (var visualIndex = 0; visualIndex < visualLayers.length; visualIndex++) {
-    final layer = visualLayers[visualIndex];
-    final displayOrder = visualIndex + 1;
-    if (normalizedQuery.isNotEmpty &&
-        !layer.name.toLowerCase().contains(normalizedQuery) &&
-        !layer.id.toString().contains(normalizedQuery) &&
-        !displayOrder.toString().contains(normalizedQuery)) {
-      continue;
-    }
-    rows.add(
-      _VisibleTimelineLayer(
-        layer: layer,
-        visualIndex: visualIndex,
-        displayOrder: displayOrder,
-      ),
-    );
-  }
-  return rows;
-}
-
-int _nativeInsertionIndexForVisualDrop(int visualIndex, int layerCount) {
-  return (layerCount - visualIndex).clamp(0, layerCount);
-}
-
 Color _colorFromArgb(int argb) {
   return Color(argb);
 }
@@ -2313,32 +2262,4 @@ String _layerKindLabel(EngineLayerKind kind) {
     EngineLayerKind.audio => 'Audio',
     EngineLayerKind.composition => 'Comp',
   };
-}
-
-double _timelineLayerOccupiedHeight(int layerCount, int expandedCount) {
-  if (layerCount <= 0) {
-    return 1;
-  }
-  return layerCount *
-          (AppDims.timelineTrackRowHeight + _timelineLayerDropSlotHeight) +
-      (expandedCount * _timelineLayerPropertiesExpandedHeight);
-}
-
-double _timelineLayerTailHeight({
-  required int layerCount,
-  required int expandedCount,
-  required double viewportHeight,
-}) {
-  final remainingHeight =
-      viewportHeight - _timelineLayerOccupiedHeight(layerCount, expandedCount);
-  return remainingHeight > 0 ? remainingHeight : 0;
-}
-
-bool _needsTimelineLayerVerticalScroll({
-  required int layerCount,
-  required int expandedCount,
-  required double viewportHeight,
-}) {
-  return _timelineLayerOccupiedHeight(layerCount, expandedCount) >
-      viewportHeight;
 }

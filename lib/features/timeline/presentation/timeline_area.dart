@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_area_drop_target.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_strip.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_scroller.dart';
@@ -11,12 +12,14 @@ class TimelineArea extends StatelessWidget {
   const TimelineArea({
     required this.verticalScrollController,
     required this.horizontalScrollController,
+    required this.searchQueryListenable,
     this.onPointerSignal,
     super.key,
   });
 
   final widgets.ScrollController verticalScrollController;
   final widgets.ScrollController horizontalScrollController;
+  final ValueListenable<String> searchQueryListenable;
   final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
@@ -36,10 +39,14 @@ class TimelineArea extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: TimelineScroller(
-                verticalScrollController: verticalScrollController,
-                horizontalScrollController: horizontalScrollController,
-                onPointerSignal: onPointerSignal,
+              child: ValueListenableBuilder<String>(
+                valueListenable: searchQueryListenable,
+                builder: (context, searchQuery, _) => TimelineScroller(
+                  verticalScrollController: verticalScrollController,
+                  horizontalScrollController: horizontalScrollController,
+                  searchQuery: searchQuery,
+                  onPointerSignal: onPointerSignal,
+                ),
               ),
             ),
           ],

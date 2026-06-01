@@ -4,6 +4,7 @@ import 'package:animation_app/features/editor_shell/application/editor_preferenc
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
@@ -12,17 +13,23 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
-const double _timelineLayerPropertiesExpandedHeight = 148;
-
 class TimelineTrackViewport extends StatelessWidget {
-  const TimelineTrackViewport({required this.controller, super.key});
+  const TimelineTrackViewport({
+    required this.controller,
+    required this.searchQuery,
+    required this.visibleFrameWindow,
+    super.key,
+  });
 
   final widgets.ScrollController controller;
+  final String searchQuery;
+  final TimelineVisibleFrameWindow visibleFrameWindow;
 
   @override
   Widget build(BuildContext context) {
@@ -37,13 +44,22 @@ class TimelineTrackViewport extends StatelessWidget {
       trackColor: colors.scrollbarBg,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          return SingleChildScrollView(
+          return widgets.CustomScrollView(
             key: const ValueKey('timeline-tracks-v-scroll'),
             controller: controller,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: TimelineTracks(minHeight: constraints.maxHeight),
+            scrollCacheExtent: ScrollCacheExtent.pixels(
+              (AppDims.timelineTrackRowHeight +
+                      timelineExpandedLayerPropertiesHeight +
+                      timelineLayerDropSlotHeight) *
+                  timelineVerticalOverscanRows,
             ),
+            slivers: [
+              TimelineTracks(
+                minHeight: constraints.maxHeight,
+                searchQuery: searchQuery,
+                visibleFrameWindow: visibleFrameWindow,
+              ),
+            ],
           );
         },
       ),
@@ -52,9 +68,16 @@ class TimelineTrackViewport extends StatelessWidget {
 }
 
 class TimelineTracks extends ConsumerWidget {
-  const TimelineTracks({required this.minHeight, super.key});
+  const TimelineTracks({
+    required this.minHeight,
+    required this.searchQuery,
+    required this.visibleFrameWindow,
+    super.key,
+  });
 
   final double minHeight;
+  final String searchQuery;
+  final TimelineVisibleFrameWindow visibleFrameWindow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -70,49 +93,85 @@ class TimelineTracks extends ConsumerWidget {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
-    final visualLayers = layers.reversed.toList(growable: false);
-    if (visualLayers.isEmpty) {
-      return GestureDetector(
-        key: const ValueKey('timeline-tracks-empty-area'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .clearActiveLayer(),
-          );
-        },
-        child: SizedBox(width: double.infinity, height: minHeight),
+    final visibleRows = timelineVisibleRows(
+      layers: layers,
+      expandedLayerIds: expandedLayerIds,
+      searchQuery: searchQuery,
+    );
+    if (visibleRows.isEmpty) {
+      return widgets.SliverFillRemaining(
+        hasScrollBody: false,
+        child: GestureDetector(
+          key: const ValueKey('timeline-tracks-empty-area'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .clearActiveLayer(),
+            );
+          },
+          child: SizedBox(width: double.infinity, height: minHeight),
+        ),
       );
     }
-    return GestureDetector(
-      key: const ValueKey('timeline-tracks-empty-tail'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        unawaited(
-          ref.read(timelinePanelControllerProvider.notifier).clearActiveLayer(),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < visualLayers.length; index += 1) ...[
-            TimelineTrackRow(
-              layer: visualLayers[index],
-              durationFrames: durationFrames,
-              pixelsPerFrame: pixelsPerFrame,
-            ),
-            if (expandedLayerIds.contains(visualLayers[index].id))
-              SizedBox(
-                key: ValueKey(
-                  'timeline-track-properties-spacer-${visualLayers[index].id}',
+    return widgets.SliverMainAxisGroup(
+      slivers: [
+        widgets.SliverList(
+          delegate: widgets.SliverChildBuilderDelegate((context, index) {
+            final row = visibleRows[index];
+            return Column(
+              key: ValueKey<int>(row.layer.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TimelineTrackRow(
+                  layer: row.layer,
+                  durationFrames: durationFrames,
+                  pixelsPerFrame: pixelsPerFrame,
+                  visibleFrameWindow: visibleFrameWindow,
                 ),
-                height: _timelineLayerPropertiesExpandedHeight,
-              ),
-            if (index != visualLayers.length - 1) const SizedBox(height: 4),
-          ],
-        ],
-      ),
+                if (row.expanded)
+                  SizedBox(
+                    key: ValueKey(
+                      'timeline-track-properties-spacer-${row.layer.id}',
+                    ),
+                    height: timelineExpandedLayerPropertiesHeight,
+                  ),
+                if (index != visibleRows.length - 1)
+                  const SizedBox(height: timelineLayerDropSlotHeight),
+              ],
+            );
+          },
+            childCount: visibleRows.length,
+            findChildIndexCallback: (key) {
+              if (key is! ValueKey<int>) {
+                return null;
+              }
+              for (var index = 0; index < visibleRows.length; index += 1) {
+                if (visibleRows[index].layer.id == key.value) {
+                  return index;
+                }
+              }
+              return null;
+            },
+          ),
+        ),
+        widgets.SliverFillRemaining(
+          hasScrollBody: false,
+          child: GestureDetector(
+            key: const ValueKey('timeline-tracks-empty-tail'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .clearActiveLayer(),
+              );
+            },
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -122,12 +181,14 @@ class TimelineTrackRow extends ConsumerWidget {
     required this.layer,
     required this.durationFrames,
     required this.pixelsPerFrame,
+    required this.visibleFrameWindow,
     super.key,
   });
 
   final EngineLayerSnapshot layer;
   final int durationFrames;
   final double pixelsPerFrame;
+  final TimelineVisibleFrameWindow visibleFrameWindow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -170,6 +231,11 @@ class TimelineTrackRow extends ConsumerWidget {
     final layerEnd = layer.endFrameExclusive
         .clamp(layerStart + 1, durationFrames)
         .toInt();
+    final layerVisible = timelineFrameRangeIntersects(
+      startFrame: layerStart,
+      endFrameExclusive: layerEnd,
+      window: visibleFrameWindow,
+    );
     TimelineFrameRange resizeBoundsForExposure(
       EngineExposureSpanSnapshot exposure,
     ) {
@@ -180,6 +246,18 @@ class TimelineTrackRow extends ConsumerWidget {
         layerEnd: layerEnd,
       );
     }
+    final visibleExposures = rasterTimeline == null
+        ? const <EngineExposureSpanSnapshot>[]
+        : rasterTimeline.exposures.where((exposure) {
+            final start = _clippedExposureStart(exposure, layerStart, layerEnd);
+            final length = _clippedExposureLength(exposure, layerStart, layerEnd);
+            return length > 0 &&
+                timelineFrameRangeIntersects(
+                  startFrame: start,
+                  endFrameExclusive: start + length,
+                  window: visibleFrameWindow,
+                );
+          }).toList(growable: false);
 
     final row = Listener(
       onPointerDown: (event) {
@@ -229,7 +307,7 @@ class TimelineTrackRow extends ConsumerWidget {
                 ),
           child: Stack(
             children: [
-              if (rasterTimeline != null)
+              if (rasterTimeline != null && layerVisible)
                 TimelineLayerRangeBlock(
                   key: ValueKey('timeline-layer-range-${layer.id}'),
                   layer: layer,
@@ -243,7 +321,7 @@ class TimelineTrackRow extends ConsumerWidget {
                   labelColor: labelColor,
                 ),
               if (rasterTimeline != null) ...[
-                for (final exposure in rasterTimeline.exposures)
+                for (final exposure in visibleExposures)
                   if (_clippedExposureLength(exposure, layerStart, layerEnd) >
                       0)
                     TimelineExposureBlock(
@@ -278,21 +356,22 @@ class TimelineTrackRow extends ConsumerWidget {
                       ),
                       labelColor: labelColor,
                     ),
-                TimelineLayerRangeBlock(
-                  key: ValueKey('timeline-layer-range-handles-${layer.id}'),
-                  layer: layer,
-                  layerStart: layerStart,
-                  layerEnd: layerEnd,
-                  durationFrames: durationFrames,
-                  pixelsPerFrame: pixelsPerFrame,
-                  active: active,
-                  bodyInteractive: false,
-                  maxStartFrame: exposureBounds?.startFrame,
-                  minEndFrame: exposureBounds?.endFrameExclusive,
-                  showBody: false,
-                  labelColor: labelColor,
-                ),
-              ] else
+                if (layerVisible)
+                  TimelineLayerRangeBlock(
+                    key: ValueKey('timeline-layer-range-handles-${layer.id}'),
+                    layer: layer,
+                    layerStart: layerStart,
+                    layerEnd: layerEnd,
+                    durationFrames: durationFrames,
+                    pixelsPerFrame: pixelsPerFrame,
+                    active: active,
+                    bodyInteractive: false,
+                    maxStartFrame: exposureBounds?.startFrame,
+                    minEndFrame: exposureBounds?.endFrameExclusive,
+                    showBody: false,
+                    labelColor: labelColor,
+                  ),
+              ] else if (layerVisible)
                 Positioned(
                   left:
                       AppDims.timelineFrameStartGutter +
@@ -308,7 +387,7 @@ class TimelineTrackRow extends ConsumerWidget {
                     ),
                   ),
                 ),
-              if (rasterTimeline == null)
+              if (rasterTimeline == null && layerVisible)
                 TimelineLayerRangeBlock(
                   key: ValueKey('timeline-layer-range-${layer.id}'),
                   layer: layer,

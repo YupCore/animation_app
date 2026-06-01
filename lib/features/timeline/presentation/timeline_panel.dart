@@ -31,6 +31,8 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
   late final ScrollController _trackNamesVerticalController;
   late final ScrollController _tracksVerticalController;
   late final ScrollController _timelineHorizontalController;
+  late final TextEditingController _layerSearchController;
+  late final ValueNotifier<String> _layerSearchQuery;
   final GlobalKey _panelKey = GlobalKey(debugLabel: 'timeline-panel-root');
   bool _syncingVerticalScroll = false;
   double _trackNamesWidth = AppDims.timelineTrackNamesWidth;
@@ -41,6 +43,8 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     _trackNamesVerticalController = ScrollController();
     _tracksVerticalController = ScrollController();
     _timelineHorizontalController = ScrollController();
+    _layerSearchController = TextEditingController();
+    _layerSearchQuery = ValueNotifier<String>('');
     _trackNamesVerticalController.addListener(_syncTrackNamesScroll);
     _tracksVerticalController.addListener(_syncTracksScroll);
   }
@@ -52,6 +56,8 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     _trackNamesVerticalController.dispose();
     _tracksVerticalController.dispose();
     _timelineHorizontalController.dispose();
+    _layerSearchController.dispose();
+    _layerSearchQuery.dispose();
     super.dispose();
   }
 
@@ -76,6 +82,10 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
                           child: TrackNamesPanel(
                             verticalScrollController:
                                 _trackNamesVerticalController,
+                            searchController: _layerSearchController,
+                            searchQueryListenable: _layerSearchQuery,
+                            onSearchChanged: _handleLayerSearchChanged,
+                            onClearSearch: _clearLayerSearch,
                             onPointerSignal: _registerCtrlWheelZoomSignal,
                           ),
                         ),
@@ -96,6 +106,7 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
                             verticalScrollController: _tracksVerticalController,
                             horizontalScrollController:
                                 _timelineHorizontalController,
+                            searchQueryListenable: _layerSearchQuery,
                             onPointerSignal: _registerCtrlWheelZoomSignal,
                           ),
                         ),
@@ -254,6 +265,21 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     _syncingVerticalScroll = true;
     target.jumpTo(nextOffset);
     _syncingVerticalScroll = false;
+  }
+
+  void _handleLayerSearchChanged(String value) {
+    if (_layerSearchQuery.value == value) {
+      return;
+    }
+    _layerSearchQuery.value = value;
+  }
+
+  void _clearLayerSearch() {
+    if (_layerSearchController.text.isEmpty && _layerSearchQuery.value.isEmpty) {
+      return;
+    }
+    _layerSearchController.clear();
+    _layerSearchQuery.value = '';
   }
 }
 

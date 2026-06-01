@@ -2772,16 +2772,18 @@ class TimelinePanelController extends _$TimelinePanelController {
         nextPolicy.tickInterval != _previewRefreshPolicy.tickInterval;
     _previewRefreshPolicy = nextPolicy;
     final pending = _pendingPresentationRequest;
+    final pendingPublished =
+        pending != null && status.hasPublishedRequest(pending);
     final shouldResumeAfterPendingStatus =
         _resumePlaybackAfterPendingStatus &&
         pending != null &&
-        status.hasPresentedRequest(pending);
+        pendingPublished;
     _resumePlaybackAfterPendingStatus = false;
     final reason = _playbackTickInFlight
         ? PreviewBackPressureReason.commitBusy
         : pending == null
         ? PreviewBackPressureReason.idle
-        : status.hasPresentedRequest(pending)
+        : pendingPublished
         ? PreviewBackPressureReason.idle
         : status.hasPublishedRequest(pending)
         ? PreviewBackPressureReason.presentationBusy
@@ -2804,7 +2806,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
     }
 
-    if (pending != null && status.hasPresentedRequest(pending)) {
+    if (pendingPublished) {
       _pendingPresentationRequest = null;
       _playbackClock?.markFrameCommitted(pending.frameIndex);
       if (state.activeCompositionId == pending.compositionId) {
