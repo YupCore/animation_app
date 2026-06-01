@@ -1430,7 +1430,8 @@ bool BuildBrushAssetPreview(
         request.max_preview_frames == 0u) {
         return false;
     }
-    const std::string path = AnimationAPP::AssetResolver::instance().resolve(request.uri);
+    const std::string path = AnimationAPP::AssetResolver::instance().resolve(
+        AnimationAPP::AssetURI::parse(request.uri));
     if (path.empty()) {
         return false;
     }
@@ -1942,7 +1943,10 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                 status = ENGINE_STATUS_INVALID_ARGUMENT;
             } else {
                 std::vector<std::uint8_t> snapshot(payload, payload + payload_size);
-                if (!engine->restoreUndoSnapshot(snapshot)) {
+                if (!engine->renderer().projectSession().applyNativeUndoToken(
+                        engine->renderer(),
+                        snapshot,
+                        true)) {
                     SetLastError(std::string(context) + ": renderer failed to restore snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
@@ -2028,8 +2032,14 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     payload,
                     payload + payload_size);
                 const bool restored = type == ENGINE_COMMAND_UNDO_FRAME_CREATION
-                    ? engine->restoreUndoSnapshotPairBefore(snapshot_pair)
-                    : engine->restoreUndoSnapshotPairAfter(snapshot_pair);
+                    ? engine->renderer().projectSession().applyNativeUndoToken(
+                        engine->renderer(),
+                        snapshot_pair,
+                        true)
+                    : engine->renderer().projectSession().applyNativeUndoToken(
+                        engine->renderer(),
+                        snapshot_pair,
+                        false);
                 if (!restored) {
                     SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;

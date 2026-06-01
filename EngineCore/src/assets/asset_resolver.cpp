@@ -80,10 +80,6 @@ std::string AssetResolver::resolve(const AssetURI& uri) {
     }
 }
 
-std::string AssetResolver::resolve(const std::string& uriString) {
-    return resolve(AssetURI::parse(uriString));
-}
-
 bool AssetResolver::isCached(const AssetURI& uri) const {
     if (uri.scheme != AssetScheme::UID) {
         // assets:// and file:// are always "cached" locally

@@ -261,10 +261,6 @@ bool read_png_rgba8(const char* path, ImageRgba8* out_image) {
     return decode_png_rgba8_memory(file_bytes.data(), file_bytes.size(), out_image);
 }
 
-bool read_png_rgba8(ImageRgba8& out_image, const char* path) {
-    return read_png_rgba8(path, &out_image);
-}
-
 bool read_png_rgba8(
     const std::uint8_t* png_bytes,
     std::size_t png_size,
@@ -289,10 +285,6 @@ bool write_png_rgba8(const char* path, const ImageRgba8& image) {
         std::fwrite(png_bytes.data(), 1u, png_bytes.size(), file) == png_bytes.size();
     std::fclose(file);
     return write_ok;
-}
-
-bool write_png_rgba8(const ImageRgba8& image, const char* path) {
-    return write_png_rgba8(path, image);
 }
 
 bool write_png_rgba8(std::vector<std::uint8_t>* out_png_bytes, const ImageRgba8& image) {

@@ -187,15 +187,6 @@ private:
         Renderer& renderer,
         std::uint32_t composition_id,
         std::vector<std::uint8_t>* out_snapshot);
-    bool restoreUndoSnapshot(
-        Renderer& renderer,
-        const std::vector<std::uint8_t>& snapshot);
-    bool restoreUndoSnapshotPairBefore(
-        Renderer& renderer,
-        const std::vector<std::uint8_t>& snapshot_pair);
-    bool restoreUndoSnapshotPairAfter(
-        Renderer& renderer,
-        const std::vector<std::uint8_t>& snapshot_pair);
     bool consumeBrushStrokeUndoSnapshot(std::vector<std::uint8_t>* out_snapshot);
     bool undoBrushStroke(
         Renderer& renderer,
@@ -329,11 +320,13 @@ private:
         const ProjectDocument& before_document,
         std::vector<NativeUndoPayloadPixels> after_payloads,
         std::vector<std::uint8_t>* out_token);
+public:
     bool applyProjectDocumentForUndo(
         Renderer& renderer,
         const ProjectDocument& document,
         const std::vector<NativeUndoPayloadPixels>* payloads = nullptr);
 
+private:
     RasterLayerRuntimeTable m_rasterLayerRuntimes;
     ProjectDocument m_projectDocument;
     BrushToolState m_brushToolState;

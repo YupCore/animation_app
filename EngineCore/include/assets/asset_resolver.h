@@ -43,11 +43,6 @@ public:
     std::string resolve(const AssetURI& uri);
 
     /**
-     * @brief Convenience overload that parses URI string first
-     */
-    std::string resolve(const std::string& uriString);
-
-    /**
      * @brief Check if an asset is cached locally (for uid:// scheme)
      * @param uri Parsed asset URI
      * @return true if available without network access

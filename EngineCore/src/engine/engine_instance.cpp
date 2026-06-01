@@ -468,27 +468,6 @@ bool EngineInstance::deleteCompositionForUndo(
         out_snapshot);
 }
 
-bool EngineInstance::restoreUndoSnapshot(const std::vector<std::uint8_t>& snapshot)
-{
-    return m_renderer->projectSession().restoreUndoSnapshot(*m_renderer, snapshot);
-}
-
-bool EngineInstance::restoreUndoSnapshotPairBefore(
-    const std::vector<std::uint8_t>& snapshot_pair)
-{
-    return m_renderer->projectSession().restoreUndoSnapshotPairBefore(
-        *m_renderer,
-        snapshot_pair);
-}
-
-bool EngineInstance::restoreUndoSnapshotPairAfter(
-    const std::vector<std::uint8_t>& snapshot_pair)
-{
-    return m_renderer->projectSession().restoreUndoSnapshotPairAfter(
-        *m_renderer,
-        snapshot_pair);
-}
-
 bool EngineInstance::consumeBrushStrokeUndoSnapshot(
     std::vector<std::uint8_t>* out_snapshot)
 {

@@ -298,7 +298,7 @@ bool import_png_to_active_paint_payload(
         return false;
     }
     ImageRgba8 decoded;
-    if (!read_png_rgba8(decoded, path)) {
+    if (!read_png_rgba8(path, &decoded)) {
         return false;
     }
 

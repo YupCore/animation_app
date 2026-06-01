@@ -118,7 +118,7 @@ public:
             static_cast<std::uint32_t>(self.m_interpolation);
         archive(interpolation);
         if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
-            self.m_interpolation = normalizeInterpolation(interpolation);
+            self.m_interpolation = normalizeCurveInterpolation(interpolation);
         }
         archive(self.m_points);
     }
@@ -136,7 +136,6 @@ private:
 
     // Monotonic cubic Hermite interpolation between two points
     static float hermite(float t, float p0, float p1, float m0, float m1);
-    static CurveInterpolation normalizeInterpolation(std::uint32_t value);
     static float applyInterpolation(CurveInterpolation interpolation, float t);
 };
 

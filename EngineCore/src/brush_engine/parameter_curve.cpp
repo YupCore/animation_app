@@ -75,7 +75,7 @@ void ParameterCurve::setPoints(const std::vector<CurvePoint>& points) {
 }
 
 void ParameterCurve::setInterpolation(CurveInterpolation interpolation) {
-    m_interpolation = normalizeInterpolation(
+    m_interpolation = normalizeCurveInterpolation(
         static_cast<std::uint32_t>(interpolation));
     for (auto& pt : m_points) {
         pt.interpolation = m_interpolation;
@@ -169,10 +169,6 @@ float ParameterCurve::hermite(float t, float p0, float p1, float m0, float m1) {
     float h11 = t3 - t2;
 
     return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
-}
-
-CurveInterpolation ParameterCurve::normalizeInterpolation(std::uint32_t value) {
-    return normalizeCurveInterpolation(value);
 }
 
 float ParameterCurve::applyInterpolation(CurveInterpolation interpolation, float t) {

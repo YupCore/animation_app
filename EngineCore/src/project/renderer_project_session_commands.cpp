@@ -401,26 +401,6 @@ namespace AnimationAPP
         }
         return true;
     }
-    bool RendererProjectSession::restoreUndoSnapshot(Renderer& renderer, 
-        const std::vector<std::uint8_t>& snapshot_payload)
-    {
-        return applyNativeUndoToken(renderer, snapshot_payload, true);
-    }
-    bool RendererProjectSession::restoreUndoSnapshotPairBefore(Renderer& renderer, 
-        const std::vector<std::uint8_t>& snapshot_pair_payload)
-    {
-        return applyNativeUndoToken(renderer, snapshot_pair_payload, true);
-    }
-    bool RendererProjectSession::restoreUndoSnapshotPairAfter(Renderer& renderer, 
-        const std::vector<std::uint8_t>& snapshot_pair_payload)
-    {
-        return applyNativeUndoToken(renderer, snapshot_pair_payload, false);
-    }
-
-
-
-
-
     bool RendererProjectSession::applyNativeUndoToken(Renderer& renderer, 
         const std::vector<std::uint8_t>& token_payload,
         bool restore_before_state)

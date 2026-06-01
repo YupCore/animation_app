@@ -146,9 +146,6 @@ public:
     bool deleteCompositionForUndo(
         std::uint32_t composition_id,
         std::vector<std::uint8_t>* out_snapshot);
-    bool restoreUndoSnapshot(const std::vector<std::uint8_t>& snapshot);
-    bool restoreUndoSnapshotPairBefore(const std::vector<std::uint8_t>& snapshot_pair);
-    bool restoreUndoSnapshotPairAfter(const std::vector<std::uint8_t>& snapshot_pair);
     bool consumeBrushStrokeUndoSnapshot(std::vector<std::uint8_t>* out_snapshot);
     bool undoBrushStroke(const std::vector<std::uint8_t>& snapshot);
     bool redoBrushStroke(const std::vector<std::uint8_t>& snapshot);
