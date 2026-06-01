@@ -14,7 +14,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `lib/` (153): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
-- `docs/` (50): repo guidance and generated project index
+- `docs/` (49): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (22): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -38,6 +38,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `EngineCore/` (266)
   - `include/` (79)
     - `rendering/` (46)
+      - `raster/` (11)
+        - `brush_program_set.h`
+        - `brush_tool_state.h`
+        - `paint_edit_session.h`
+        - `paint_layer_runtime.h`
+        - `raster_layer_runtime.h`
+        - `raster_layer_source_resolver.h`
+        - `raster_paint_pass.h`
+        - `raster_paint_targets.h`
+        - `raster_tile.h`
+        - `tiled_layer_assembler.h`
+        - `tiled_raster_runtime.h`
       - `gl/` (10)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -49,25 +61,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `texture.h`
         - `texture_desc.h`
         - `uniform_buffer.h`
-      - `raster/` (9)
-        - `brush_program_set.h`
-        - `brush_tool_state.h`
-        - `paint_edit_session.h`
-        - `paint_layer_runtime.h`
-        - `raster_layer_runtime.h`
-        - `raster_paint_pass.h`
-        - `raster_paint_targets.h`
-        - `raster_tile.h`
-        - `tiled_raster_runtime.h`
-      - `composition/` (8)
+      - `composition/` (6)
         - `composition_compositor.h`
         - `composition_layer_source_resolver.h`
         - `composition_renderer.h`
         - `frame_cache.h`
         - `layer_composite_pass.h`
         - `layer_composite_state_builder.h`
-        - `raster_layer_source_resolver.h`
-        - `tiled_layer_assembler.h`
       - `overlays/` (4)
         - `brush_tip_preview.h`
         - `brush_tip_preview_pass.h`
@@ -133,23 +133,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `engine_api.h`
   - `src/` (63)
     - `rendering/` (38)
-      - `raster/` (8)
+      - `raster/` (10)
         - `brush_program_set.cpp`
         - `brush_tool_state.cpp`
         - `paint_edit_session.cpp`
         - `paint_layer_runtime.cpp`
         - `raster_layer_runtime.cpp`
+        - `raster_layer_source_resolver.cpp`
         - `raster_paint_pass.cpp`
         - `raster_paint_targets.cpp`
-        - `tiled_raster_runtime.cpp`
-      - `composition/` (7)
-        - `composition_compositor.cpp`
-        - `composition_layer_source_resolver.cpp`
-        - `composition_renderer.cpp`
-        - `frame_cache.cpp`
-        - `layer_composite_pass.cpp`
-        - `raster_layer_source_resolver.cpp`
         - `tiled_layer_assembler.cpp`
+        - `tiled_raster_runtime.cpp`
       - `gl/` (6)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -157,6 +151,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `mesh.cpp`
         - `shader.cpp`
         - `texture.cpp`
+      - `composition/` (5)
+        - `composition_compositor.cpp`
+        - `composition_layer_source_resolver.cpp`
+        - `composition_renderer.cpp`
+        - `frame_cache.cpp`
+        - `layer_composite_pass.cpp`
       - `overlays/` (3)
         - `brush_tip_preview_pass.cpp`
         - `gizmo_overlay.cpp`
@@ -573,7 +573,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (50)
+- `docs/` (49)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -602,18 +602,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
+  - `legacy_docs/` (3)
+    - `layer_transform_gizmo_plan.md`
+    - `layer_transform_gizmo_review_pass_plan.md`
+    - `native_global_color_picker_overlay_plan.md`
   - `flutter_docking/` (1)
     - `flutter_docking.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
   - `index.md`
-  - `layer_transform_gizmo_plan.md`
-  - `layer_transform_gizmo_review_pass_plan.md`
   - `native_core.md`
-  - `native_global_color_picker_overlay_plan.md`
   - `native_renderer_refactor_plan.md`
-  - `native_renderer_refactor_tracker.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (22)
