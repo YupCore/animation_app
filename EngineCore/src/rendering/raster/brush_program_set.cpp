@@ -24,25 +24,24 @@ bool cache_brush_uniforms(
         return false;
     }
     reset_uniform_locations(uniforms);
-    const GLuint program = shader.getID();
-    uniforms->u_projection = glGetUniformLocation(program, "uProjection");
-    uniforms->u_canvas_texel_size = glGetUniformLocation(program, "uCanvasTexelSize");
-    uniforms->u_instance_translation = glGetUniformLocation(program, "uInstanceTranslation");
+    uniforms->u_projection = shader.getUniformLocation("uProjection");
+    uniforms->u_canvas_texel_size = shader.getUniformLocation("uCanvasTexelSize");
+    uniforms->u_instance_translation = shader.getUniformLocation("uInstanceTranslation");
     uniforms->u_realtime_preview_fast =
-        glGetUniformLocation(program, "uRealtimePreviewFast");
-    uniforms->u_use_texture = glGetUniformLocation(program, "uUseTexture");
-    uniforms->u_use_texture_array = glGetUniformLocation(program, "uUseTextureArray");
-    uniforms->u_layer_count = glGetUniformLocation(program, "uLayerCount");
-    uniforms->u_tip_color_mode = glGetUniformLocation(program, "uTipColorMode");
-    uniforms->u_brush_tip_channels = glGetUniformLocation(program, "uBrushTipChannels");
-    uniforms->u_masking_enabled = glGetUniformLocation(program, "uMaskingEnabled");
-    uniforms->u_mask_use_texture = glGetUniformLocation(program, "uMaskUseTexture");
+        shader.getUniformLocation("uRealtimePreviewFast");
+    uniforms->u_use_texture = shader.getUniformLocation("uUseTexture");
+    uniforms->u_use_texture_array = shader.getUniformLocation("uUseTextureArray");
+    uniforms->u_layer_count = shader.getUniformLocation("uLayerCount");
+    uniforms->u_tip_color_mode = shader.getUniformLocation("uTipColorMode");
+    uniforms->u_brush_tip_channels = shader.getUniformLocation("uBrushTipChannels");
+    uniforms->u_masking_enabled = shader.getUniformLocation("uMaskingEnabled");
+    uniforms->u_mask_use_texture = shader.getUniformLocation("uMaskUseTexture");
     uniforms->u_mask_use_texture_array =
-        glGetUniformLocation(program, "uMaskUseTextureArray");
-    uniforms->u_mask_layer_count = glGetUniformLocation(program, "uMaskLayerCount");
-    uniforms->u_mask_composite_op = glGetUniformLocation(program, "uMaskCompositeOp");
+        shader.getUniformLocation("uMaskUseTextureArray");
+    uniforms->u_mask_layer_count = shader.getUniformLocation("uMaskLayerCount");
+    uniforms->u_mask_composite_op = shader.getUniformLocation("uMaskCompositeOp");
     uniforms->u_canvas_state_premul_linear =
-        glGetUniformLocation(program, "uCanvasStatePremulLinear");
+        shader.getUniformLocation("uCanvasStatePremulLinear");
     return true;
 }
 
@@ -53,12 +52,11 @@ bool cache_composite_uniforms(
         return false;
     }
     *uniforms = CompositeUniformLocations{};
-    const GLuint program = shader.getID();
-    uniforms->u_canvas = glGetUniformLocation(program, "uCanvas");
-    uniforms->u_scratch = glGetUniformLocation(program, "uScratch");
-    uniforms->u_noise_map = glGetUniformLocation(program, "uNoiseMap");
+    uniforms->u_canvas = shader.getUniformLocation("uCanvas");
+    uniforms->u_scratch = shader.getUniformLocation("uScratch");
+    uniforms->u_noise_map = shader.getUniformLocation("uNoiseMap");
     uniforms->u_scratch_stores_color =
-        glGetUniformLocation(program, "uScratchStoresColor");
+        shader.getUniformLocation("uScratchStoresColor");
     return true;
 }
 
@@ -69,10 +67,9 @@ bool cache_filter_apply_uniforms(
         return false;
     }
     *uniforms = FilterApplyUniformLocations{};
-    const GLuint program = shader.getID();
-    uniforms->u_canvas = glGetUniformLocation(program, "uCanvas");
-    uniforms->u_filter_result = glGetUniformLocation(program, "uFilterResult");
-    uniforms->u_filter_mask = glGetUniformLocation(program, "uFilterMask");
+    uniforms->u_canvas = shader.getUniformLocation("uCanvas");
+    uniforms->u_filter_result = shader.getUniformLocation("uFilterResult");
+    uniforms->u_filter_mask = shader.getUniformLocation("uFilterMask");
     return true;
 }
 
@@ -83,17 +80,16 @@ bool cache_source_over_uniforms(
         return false;
     }
     *uniforms = SourceOverUniformLocations{};
-    const GLuint program = shader.getID();
-    uniforms->u_source = glGetUniformLocation(program, "uSource");
-    uniforms->u_destination = glGetUniformLocation(program, "uDestination");
-    uniforms->u_dest_rect = glGetUniformLocation(program, "uDestRect");
-    uniforms->u_source_origin = glGetUniformLocation(program, "uSourceOrigin");
-    uniforms->u_canvas_size = glGetUniformLocation(program, "uCanvasSize");
-    uniforms->u_source_size = glGetUniformLocation(program, "uSourceSize");
+    uniforms->u_source = shader.getUniformLocation("uSource");
+    uniforms->u_destination = shader.getUniformLocation("uDestination");
+    uniforms->u_dest_rect = shader.getUniformLocation("uDestRect");
+    uniforms->u_source_origin = shader.getUniformLocation("uSourceOrigin");
+    uniforms->u_canvas_size = shader.getUniformLocation("uCanvasSize");
+    uniforms->u_source_size = shader.getUniformLocation("uSourceSize");
     uniforms->u_use_source_rect_mapping =
-        glGetUniformLocation(program, "uUseSourceRectMapping");
-    uniforms->u_has_destination = glGetUniformLocation(program, "uHasDestination");
-    uniforms->u_output_premul = glGetUniformLocation(program, "uOutputPremul");
+        shader.getUniformLocation("uUseSourceRectMapping");
+    uniforms->u_has_destination = shader.getUniformLocation("uHasDestination");
+    uniforms->u_output_premul = shader.getUniformLocation("uOutputPremul");
     return true;
 }
 
@@ -323,22 +319,12 @@ bool BrushProgramSet::initialize() {
     }
     cache_composite_uniforms(composite_shader, &composite_uniforms);
 
-    GLuint composite_block_index =
-        glGetUniformBlockIndex(composite_shader.getID(), "bufferBrushSettings");
-    if (composite_block_index != GL_INVALID_INDEX) {
-        glUniformBlockBinding(composite_shader.getID(), composite_block_index, 0);
-    }
+    composite_shader.bindUniformBlock("bufferBrushSettings", 0, "BrushProgramSet::initialize composite");
 
     composite_shader.use();
-    if (composite_uniforms.u_canvas >= 0) {
-        glUniform1i(composite_uniforms.u_canvas, 0);
-    }
-    if (composite_uniforms.u_scratch >= 0) {
-        glUniform1i(composite_uniforms.u_scratch, 1);
-    }
-    if (composite_uniforms.u_noise_map >= 0) {
-        glUniform1i(composite_uniforms.u_noise_map, 2);
-    }
+    composite_shader.bindSamplerUnit("uCanvas", 0);
+    composite_shader.bindSamplerUnit("uScratch", 1);
+    composite_shader.bindSamplerUnit("uNoiseMap", 2);
 
     if (!filter_apply_shader.loadFromSource(composite_vert_src, filter_apply_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile filter apply shader");
@@ -346,15 +332,9 @@ bool BrushProgramSet::initialize() {
     }
     cache_filter_apply_uniforms(filter_apply_shader, &filter_apply_uniforms);
     filter_apply_shader.use();
-    if (filter_apply_uniforms.u_canvas >= 0) {
-        glUniform1i(filter_apply_uniforms.u_canvas, 0);
-    }
-    if (filter_apply_uniforms.u_filter_result >= 0) {
-        glUniform1i(filter_apply_uniforms.u_filter_result, 1);
-    }
-    if (filter_apply_uniforms.u_filter_mask >= 0) {
-        glUniform1i(filter_apply_uniforms.u_filter_mask, 2);
-    }
+    filter_apply_shader.bindSamplerUnit("uCanvas", 0);
+    filter_apply_shader.bindSamplerUnit("uFilterResult", 1);
+    filter_apply_shader.bindSamplerUnit("uFilterMask", 2);
 
     if (!source_over_shader.loadFromSource(composite_vert_src, source_over_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile source-over shader");
@@ -362,21 +342,11 @@ bool BrushProgramSet::initialize() {
     }
     cache_source_over_uniforms(source_over_shader, &source_over_uniforms);
     source_over_shader.use();
-    if (source_over_uniforms.u_source >= 0) {
-        glUniform1i(source_over_uniforms.u_source, 1);
-    }
-    if (source_over_uniforms.u_destination >= 0) {
-        glUniform1i(source_over_uniforms.u_destination, 0);
-    }
-    if (source_over_uniforms.u_use_source_rect_mapping >= 0) {
-        glUniform1i(source_over_uniforms.u_use_source_rect_mapping, 0);
-    }
-    if (source_over_uniforms.u_has_destination >= 0) {
-        glUniform1i(source_over_uniforms.u_has_destination, 0);
-    }
-    if (source_over_uniforms.u_output_premul >= 0) {
-        glUniform1i(source_over_uniforms.u_output_premul, 0);
-    }
+    source_over_shader.bindSamplerUnit("uSource", 1);
+    source_over_shader.bindSamplerUnit("uDestination", 0);
+    source_over_shader.setInt("uUseSourceRectMapping", 0);
+    source_over_shader.setInt("uHasDestination", 0);
+    source_over_shader.setInt("uOutputPremul", 0);
 
     return true;
 }
@@ -450,23 +420,14 @@ const SourceOverUniformLocations& BrushProgramSet::sourceOverUniforms() const {
 }
 
 void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
-    GLuint block_index = glGetUniformBlockIndex(shader.getID(), "bufferBrushSettings");
-    if (block_index != GL_INVALID_INDEX) {
-        glUniformBlockBinding(shader.getID(), block_index, 0);
-    }
+    shader.bindUniformBlock("bufferBrushSettings", 0, "BrushProgramSet::bindBrushShaderStaticUniforms");
 
     shader.use();
-    auto set_sampler = [&](const char* name, int unit) {
-        const GLint location = glGetUniformLocation(shader.getID(), name);
-        if (location >= 0) {
-            glUniform1i(location, unit);
-        }
-    };
-    set_sampler("uBrushTip", 0);
-    set_sampler("uBrushTipArray", 1);
-    set_sampler("uMaskBrushTip", 2);
-    set_sampler("uMaskBrushTipArray", 3);
-    set_sampler("uCanvasState", 6);
+    shader.bindSamplerUnit("uBrushTip", 0);
+    shader.bindSamplerUnit("uBrushTipArray", 1);
+    shader.bindSamplerUnit("uMaskBrushTip", 2);
+    shader.bindSamplerUnit("uMaskBrushTipArray", 3);
+    shader.bindSamplerUnit("uCanvasState", 6);
 }
 
 BrushShaderVariant BrushProgramSet::selectBrushVariant(

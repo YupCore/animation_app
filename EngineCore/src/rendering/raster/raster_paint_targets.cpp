@@ -131,21 +131,12 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
         *resized_targets.buffer_b, 0.0f, 0.0f, 0.0f, 0.0f);
 
     if (old_display && old_display->isValid()) {
-        GlHelpers::bindFramebuffer(*old_display, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(
-            *resized_targets.buffer_a, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            0,
-            0,
-            old_width,
-            old_height,
-            0,
-            0,
-            target_width,
-            target_height,
-            GL_COLOR_BUFFER_BIT,
+        GlHelpers::blitFramebufferColor(
+            *old_display,
+            0, 0, old_width, old_height,
+            *resized_targets.buffer_a,
+            0, 0, target_width, target_height,
             GL_NEAREST);
-        GlHelpers::bindDefaultFramebuffer();
     }
 
     *this = std::move(resized_targets);

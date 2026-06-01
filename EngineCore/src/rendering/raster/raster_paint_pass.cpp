@@ -64,17 +64,18 @@ BrushMaterialState resolve_brush_material_state(const BrushSettings& settings,
     return state;
 }
 
-void set_cached_uniform_i(GLint location, int value, int* cached_value, bool force) {
+void set_cached_uniform_i(const Shader& shader, GLint location, int value, int* cached_value, bool force) {
     if (location < 0 || !cached_value) {
         return;
     }
     if (force || *cached_value != value) {
-        glUniform1i(location, value);
+        shader.setInt(location, value);
         *cached_value = value;
     }
 }
 
 void set_cached_uniform_vec2(
+    const Shader& shader,
     GLint location,
     const glm::vec2& value,
     float* cached_x,
@@ -86,7 +87,7 @@ void set_cached_uniform_vec2(
     if (force ||
         std::abs(*cached_x - value.x) > 0.001f ||
         std::abs(*cached_y - value.y) > 0.001f) {
-        glUniform2f(location, value.x, value.y);
+        shader.setVec2(location, value.x, value.y);
         *cached_x = value.x;
         *cached_y = value.y;
     }
@@ -229,23 +230,14 @@ void RasterPaintPass::renderBrushInstances(
     brush_shader->use();
     if (shader_changed || m_draw_cache->cached_brush_width != m_targets->width ||
         m_draw_cache->cached_brush_height != m_targets->height) {
-        glUniformMatrix4fv(
-            uniforms->u_projection,
-            1,
-            GL_FALSE,
-            glm::value_ptr(projection));
-        glUniform2f(
+        brush_shader->setMat4(uniforms->u_projection, glm::value_ptr(projection));
+        brush_shader->setVec2(
             uniforms->u_canvas_texel_size,
             m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
             m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
         m_draw_cache->cached_brush_width = m_targets->width;
         m_draw_cache->cached_brush_height = m_targets->height;
     }
-
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_SCISSOR_TEST);
     const bool writes_filter_result =
         settings.type == BrushType::Smudge ||
         settings.type == BrushType::Blur ||
@@ -373,15 +365,15 @@ void RasterPaintPass::renderBrushInstances(
         }
     }
 
-    set_cached_uniform_i(uniforms->u_use_texture,
+    set_cached_uniform_i(*brush_shader, uniforms->u_use_texture,
                          material_state.use_texture ? 1 : 0,
                          &m_draw_cache->cached_use_texture,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_use_texture_array,
+    set_cached_uniform_i(*brush_shader, uniforms->u_use_texture_array,
                          material_state.use_texture_array ? 1 : 0,
                          &m_draw_cache->cached_use_texture_array,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_layer_count,
+    set_cached_uniform_i(*brush_shader, uniforms->u_layer_count,
                          material_state.use_texture_array ? material_state.layer_count : 0,
                          &m_draw_cache->cached_layer_count,
                          shader_changed);
@@ -391,43 +383,44 @@ void RasterPaintPass::renderBrushInstances(
                                        : material_state.use_texture && material_state.brush_texture
                                            ? material_state.brush_texture->getChannelCount()
                                            : 0;
-    set_cached_uniform_i(uniforms->u_tip_color_mode,
+    set_cached_uniform_i(*brush_shader, uniforms->u_tip_color_mode,
                          uses_source_image_tip_color(settings) ? 1 : 0,
                          &m_draw_cache->cached_tip_color_mode,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_brush_tip_channels,
+    set_cached_uniform_i(*brush_shader, uniforms->u_brush_tip_channels,
                          brush_tip_channels,
                          &m_draw_cache->cached_brush_tip_channels,
                          shader_changed);
 
-    set_cached_uniform_i(uniforms->u_masking_enabled,
+    set_cached_uniform_i(*brush_shader, uniforms->u_masking_enabled,
                          material_state.masking_enabled ? 1 : 0,
                          &m_draw_cache->cached_masking_enabled,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_mask_use_texture,
+    set_cached_uniform_i(*brush_shader, uniforms->u_mask_use_texture,
                          material_state.mask_use_texture ? 1 : 0,
                          &m_draw_cache->cached_mask_use_texture,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_mask_use_texture_array,
+    set_cached_uniform_i(*brush_shader, uniforms->u_mask_use_texture_array,
                          material_state.mask_use_texture_array ? 1 : 0,
                          &m_draw_cache->cached_mask_use_texture_array,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_mask_layer_count,
+    set_cached_uniform_i(*brush_shader, uniforms->u_mask_layer_count,
                          material_state.mask_use_texture_array
                              ? material_state.mask_layer_count
                              : 0,
                          &m_draw_cache->cached_mask_layer_count,
                          shader_changed);
-    set_cached_uniform_i(uniforms->u_mask_composite_op,
+    set_cached_uniform_i(*brush_shader, uniforms->u_mask_composite_op,
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
     const int canvas_state_premul_linear = uses_canvas_sample_source ? 1 : 0;
-    set_cached_uniform_i(uniforms->u_canvas_state_premul_linear,
+    set_cached_uniform_i(*brush_shader, uniforms->u_canvas_state_premul_linear,
                          canvas_state_premul_linear,
                          &m_draw_cache->cached_canvas_state_premul_linear,
                          shader_changed);
     set_cached_uniform_vec2(
+        *brush_shader,
         uniforms->u_instance_translation,
         m_instance_translation,
         &m_draw_cache->cached_instance_translation_x,
@@ -436,7 +429,7 @@ void RasterPaintPass::renderBrushInstances(
     if (uniforms->u_realtime_preview_fast >= 0) {
         const float preview_quality =
             source_driven_filter ? m_source_driven_realtime_quality : 0.0f;
-        glUniform1f(uniforms->u_realtime_preview_fast, preview_quality);
+        brush_shader->setFloat(uniforms->u_realtime_preview_fast, preview_quality);
     }
 
     Mesh* mesh = m_quad_mesh;
@@ -502,12 +495,8 @@ void RasterPaintPass::renderSoftMaskSegments(
     brush_shader->use();
     if (shader_changed || m_draw_cache->cached_brush_width != m_targets->width ||
         m_draw_cache->cached_brush_height != m_targets->height) {
-        glUniformMatrix4fv(
-            uniforms->u_projection,
-            1,
-            GL_FALSE,
-            glm::value_ptr(projection));
-        glUniform2f(
+        brush_shader->setMat4(uniforms->u_projection, glm::value_ptr(projection));
+        brush_shader->setVec2(
             uniforms->u_canvas_texel_size,
             m_targets->width > 0 ? 1.0f / static_cast<float>(m_targets->width) : 0.0f,
             m_targets->height > 0 ? 1.0f / static_cast<float>(m_targets->height) : 0.0f);
@@ -515,16 +504,12 @@ void RasterPaintPass::renderSoftMaskSegments(
         m_draw_cache->cached_brush_height = m_targets->height;
     }
     set_cached_uniform_vec2(
+        *brush_shader,
         uniforms->u_instance_translation,
         m_instance_translation,
         &m_draw_cache->cached_instance_translation_x,
         &m_draw_cache->cached_instance_translation_y,
         shader_changed);
-
-    glDisable(GL_FRAMEBUFFER_SRGB);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_SCISSOR_TEST);
     GlHelpers::setMaxBlendState();
 
     if (m_soft_mask_segment_mesh) {
@@ -569,7 +554,7 @@ void RasterPaintPass::compositeToCanvas(
     m_brush_settings_ubo->bindBase(0);
 
     m_programs->composite_shader.use();
-    glUniform1i(
+    m_programs->composite_shader.setInt(
         m_programs->compositeUniforms().u_scratch_stores_color,
         m_targets->scratch_stores_color ? 1 : 0);
 
@@ -590,8 +575,6 @@ void RasterPaintPass::compositeToCanvas(
         GlHelpers::disableScissor();
     }
 
-    glBindVertexArray(0);
-    glDisable(GL_FRAMEBUFFER_SRGB);
     GlHelpers::popDebugGroup();
 }
 
@@ -641,7 +624,6 @@ void RasterPaintPass::composeCanvasSampleRect(
     }
 
     GlHelpers::bindFramebuffer(*m_targets->canvas_sample, true);
-    glDisable(GL_FRAMEBUFFER_SRGB);
     GlHelpers::setOverwriteState(false);
     GlHelpers::enableTopLeftScissor(
         m_targets->height,
@@ -650,40 +632,25 @@ void RasterPaintPass::composeCanvasSampleRect(
         sc_w,
         sc_h);
 
-    m_programs->source_over_shader.use();
+    Shader& source_over = m_programs->source_over_shader;
+    source_over.use();
+    const SourceOverUniformLocations& so_uniforms = m_programs->sourceOverUniforms();
     const bool has_underlay = underlay && underlay->isValid() &&
         underlay->getColorTexture() != nullptr;
     const Texture* underlay_texture = has_underlay ? underlay->getColorTexture() : nullptr;
     GlHelpers::bindTexture2D(
         GlHelpers::kSourceTextureUnit,
         underlay_texture ? underlay_texture->getID() : m_targets->work_dest->getColorTexture()->getID());
-    glUniform1i(m_programs->sourceOverUniforms().u_has_destination, has_underlay ? 1 : 0);
-    glUniform1i(m_programs->sourceOverUniforms().u_use_source_rect_mapping, 1);
-    glUniform1i(m_programs->sourceOverUniforms().u_output_premul, 1);
-    glUniform4i(
-        m_programs->sourceOverUniforms().u_dest_rect,
-        sc_x,
-        sc_y,
-        sc_w,
-        sc_h);
-    glUniform2i(
-        m_programs->sourceOverUniforms().u_source_origin,
-        source_x,
-        source_y);
-    glUniform2i(
-        m_programs->sourceOverUniforms().u_canvas_size,
-        m_targets->width,
-        m_targets->height);
+    source_over.setInt(so_uniforms.u_has_destination, has_underlay ? 1 : 0);
+    source_over.setInt(so_uniforms.u_use_source_rect_mapping, 1);
+    source_over.setInt(so_uniforms.u_output_premul, 1);
+    source_over.setIVec4(so_uniforms.u_dest_rect, sc_x, sc_y, sc_w, sc_h);
+    source_over.setIVec2(so_uniforms.u_source_origin, source_x, source_y);
+    source_over.setIVec2(so_uniforms.u_canvas_size, m_targets->width, m_targets->height);
     if (has_underlay) {
-        glUniform2i(
-            m_programs->sourceOverUniforms().u_source_size,
-            underlay->getWidth(),
-            underlay->getHeight());
+        source_over.setIVec2(so_uniforms.u_source_size, underlay->getWidth(), underlay->getHeight());
     } else {
-        glUniform2i(
-            m_programs->sourceOverUniforms().u_source_size,
-            m_targets->width,
-            m_targets->height);
+        source_over.setIVec2(so_uniforms.u_source_size, m_targets->width, m_targets->height);
     }
     GlHelpers::bindTexture2D(
         GlHelpers::kScratchTextureUnit,
@@ -692,8 +659,6 @@ void RasterPaintPass::composeCanvasSampleRect(
     m_fullscreen_triangle.draw();
 
     GlHelpers::disableScissor();
-    glBindVertexArray(0);
-    glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
@@ -770,24 +735,13 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
         sc_y,
         sc_w,
         sc_h);
-    GlHelpers::bindFramebuffer(
-        *m_targets->live_next, false, GL_READ_FRAMEBUFFER);
-    GlHelpers::bindFramebuffer(
-        *m_targets->work_dest, false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        gl_rect.x,
-        gl_rect.y,
-        gl_rect.x + gl_rect.width,
-        gl_rect.y + gl_rect.height,
-        gl_rect.x,
-        gl_rect.y,
-        gl_rect.x + gl_rect.width,
-        gl_rect.y + gl_rect.height,
-        GL_COLOR_BUFFER_BIT,
+    GlHelpers::blitFramebufferColor(
+        *m_targets->live_next,
+        gl_rect.x, gl_rect.y, gl_rect.width, gl_rect.height,
+        *m_targets->work_dest,
+        gl_rect.x, gl_rect.y, gl_rect.width, gl_rect.height,
         GL_NEAREST);
 
-    glBindVertexArray(0);
-    glDisable(GL_FRAMEBUFFER_SRGB);
     setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
@@ -809,8 +763,7 @@ void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
             sc_h);
     }
 
-    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    GlHelpers::clearColorBuffer(0.0f, 0.0f, 0.0f, 0.0f);
 
     if (sc_w > 0 && sc_h > 0) {
         GlHelpers::disableScissor();

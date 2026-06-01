@@ -59,23 +59,12 @@ bool linear_rgba_region_is_zero(const std::vector<float>& pixels) {
 }
 
 std::vector<float> read_linear_tile_pixels(const Framebuffer& source) {
-    std::vector<float> pixels(
+    const auto pixel_count =
         static_cast<std::size_t>(source.getWidth()) *
-        static_cast<std::size_t>(source.getHeight()) *
-        4u);
-    GlHelpers::bindFramebuffer(source, false, GL_READ_FRAMEBUFFER);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(
-        0,
-        0,
-        source.getWidth(),
-        source.getHeight(),
-        GL_RGBA,
-        GL_FLOAT,
-        pixels.data());
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    GlHelpers::bindDefaultFramebuffer();
-    if (glGetError() != GL_NO_ERROR) {
+        static_cast<std::size_t>(source.getHeight()) * 4u;
+    std::vector<float> pixels(pixel_count);
+    if (!GlHelpers::readFramebufferFloatRgbaRect(
+            source, 0, 0, source.getWidth(), source.getHeight(), pixels.data())) {
         pixels.clear();
     }
     return pixels;
@@ -730,18 +719,11 @@ bool TiledRasterRuntime::copyRectToFramebuffer(
         const int dst_y0 = target.getHeight() - dst_y_top - overlap.height;
         const int dst_y1 = target.getHeight() - dst_y_top;
 
-        GlHelpers::bindFramebuffer(tile.framebuffer, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(target, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            src_x0,
-            src_y0,
-            src_x0 + overlap.width,
-            src_y1,
-            dst_x,
-            dst_y0,
-            dst_x + overlap.width,
-            dst_y1,
-            GL_COLOR_BUFFER_BIT,
+        GlHelpers::blitFramebufferColor(
+            tile.framebuffer,
+            src_x0, src_y0, overlap.width, overlap.height,
+            target,
+            dst_x, dst_y0, overlap.width, overlap.height,
             GL_NEAREST);
     }
     GlHelpers::bindDefaultFramebuffer();
@@ -803,18 +785,11 @@ bool TiledRasterRuntime::copyFramebufferRectToTiles(
         const int dst_y0 = tile_bounds.height - dst_y_top - overlap.height;
         const int dst_y1 = tile_bounds.height - dst_y_top;
 
-        GlHelpers::bindFramebuffer(source, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(tile->framebuffer, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            src_x,
-            src_y0,
-            src_x + overlap.width,
-            src_y1,
-            dst_x,
-            dst_y0,
-            dst_x + overlap.width,
-            dst_y1,
-            GL_COLOR_BUFFER_BIT,
+        GlHelpers::blitFramebufferColor(
+            source,
+            src_x, src_y0, overlap.width, overlap.height,
+            tile->framebuffer,
+            dst_x, dst_y0, overlap.width, overlap.height,
             GL_NEAREST);
         markTileModified(*tile, overlap);
     }
@@ -839,18 +814,11 @@ bool TiledRasterRuntime::copyTileToFramebuffer(
         GlHelpers::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
         return true;
     }
-    GlHelpers::bindFramebuffer(tile->framebuffer, false, GL_READ_FRAMEBUFFER);
-    GlHelpers::bindFramebuffer(target, false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        0,
-        0,
-        bounds.width,
-        bounds.height,
-        0,
-        0,
-        bounds.width,
-        bounds.height,
-        GL_COLOR_BUFFER_BIT,
+    GlHelpers::blitFramebufferColor(
+        tile->framebuffer,
+        0, 0, bounds.width, bounds.height,
+        target,
+        0, 0, bounds.width, bounds.height,
         GL_NEAREST);
     GlHelpers::bindDefaultFramebuffer();
     return true;
@@ -878,18 +846,11 @@ bool TiledRasterRuntime::restoreTileFromFramebuffer(
     if (!tile || !tile->framebuffer.isValid()) {
         return false;
     }
-    GlHelpers::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
-    GlHelpers::bindFramebuffer(tile->framebuffer, false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        0,
-        0,
-        bounds.width,
-        bounds.height,
-        0,
-        0,
-        bounds.width,
-        bounds.height,
-        GL_COLOR_BUFFER_BIT,
+    GlHelpers::blitFramebufferColor(
+        *source,
+        0, 0, bounds.width, bounds.height,
+        tile->framebuffer,
+        0, 0, bounds.width, bounds.height,
         GL_NEAREST);
     GlHelpers::bindDefaultFramebuffer();
     markTileModified(*tile, bounds);

@@ -53,15 +53,10 @@ namespace AnimationAPP {
 
         std::vector<float> readLinearPaintLayerPixels(const Framebuffer* source, int width, int height)
         {
-            std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
-            GlHelpers::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            const auto pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u;
+            std::vector<float> pixels(pixel_count);
             ++g_paintLayerGpuReadbackCount;
-            glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data());
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            GlHelpers::bindDefaultFramebuffer();
-
-            if (glGetError() != GL_NO_ERROR) {
+            if (!GlHelpers::readFramebufferFloatRgbaRect(*source, 0, 0, width, height, pixels.data())) {
                 pixels.clear();
             }
             return pixels;
@@ -93,21 +88,12 @@ namespace AnimationAPP {
                 rect.y,
                 rect.width,
                 rect.height);
-            GlHelpers::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
             ++g_paintLayerGpuReadbackCount;
-            glReadPixels(
-                gl_rect.x,
-                gl_rect.y,
-                gl_rect.width,
-                gl_rect.height,
-                GL_RGBA,
-                GL_FLOAT,
-                pixels.data());
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            GlHelpers::bindDefaultFramebuffer();
-
-            if (glGetError() != GL_NO_ERROR) {
+            if (!GlHelpers::readFramebufferFloatRgbaRect(
+                    *source,
+                    gl_rect.x, gl_rect.y,
+                    gl_rect.width, gl_rect.height,
+                    pixels.data())) {
                 pixels.clear();
             }
             return pixels;
@@ -1349,22 +1335,12 @@ namespace AnimationAPP {
                 local_rect)) {
             return false;
         }
-        GlHelpers::bindFramebuffer(
-            *m_paintTargets.clean_source, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(
-            *m_paintTargets.work_dest, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            0,
-            0,
-            m_workspaceRect.width,
-            m_workspaceRect.height,
-            0,
-            0,
-            m_workspaceRect.width,
-            m_workspaceRect.height,
-            GL_COLOR_BUFFER_BIT,
+        GlHelpers::blitFramebufferColor(
+            *m_paintTargets.clean_source,
+            0, 0, m_workspaceRect.width, m_workspaceRect.height,
+            *m_paintTargets.work_dest,
+            0, 0, m_workspaceRect.width, m_workspaceRect.height,
             GL_NEAREST);
-        GlHelpers::bindDefaultFramebuffer();
         return true;
     }
 
@@ -1597,33 +1573,23 @@ namespace AnimationAPP {
         shader->use();
         const glm::mat4 projection =
             glm::ortho(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
-        if (uniforms->u_projection >= 0) {
-            glUniformMatrix4fv(uniforms->u_projection, 1, GL_FALSE, glm::value_ptr(projection));
-        }
-        if (uniforms->u_canvas_texel_size >= 0) {
-            glUniform2f(
-                uniforms->u_canvas_texel_size,
-                width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
-                height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
-        }
-        if (uniforms->u_instance_translation >= 0) {
-            glUniform2f(uniforms->u_instance_translation, 0.0f, 0.0f);
-        }
+        shader->setMat4(uniforms->u_projection, glm::value_ptr(projection));
+        shader->setVec2(
+            uniforms->u_canvas_texel_size,
+            width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
+            height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
+        shader->setVec2(uniforms->u_instance_translation, 0.0f, 0.0f);
+
         const bool use_texture_array =
             runtime.brushTextureArray && runtime.brushTextureArray->isValid();
         const bool use_texture =
             !use_texture_array && runtime.brushTexture && runtime.brushTexture->isValid();
-        if (uniforms->u_use_texture >= 0) {
-            glUniform1i(uniforms->u_use_texture, use_texture ? 1 : 0);
-        }
-        if (uniforms->u_use_texture_array >= 0) {
-            glUniform1i(uniforms->u_use_texture_array, use_texture_array ? 1 : 0);
-        }
-        if (uniforms->u_layer_count >= 0) {
-            glUniform1i(
-                uniforms->u_layer_count,
-                use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
-        }
+        shader->setInt(uniforms->u_use_texture, use_texture ? 1 : 0);
+        shader->setInt(uniforms->u_use_texture_array, use_texture_array ? 1 : 0);
+        shader->setInt(
+            uniforms->u_layer_count,
+            use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
+
         const int brush_tip_channels =
             use_texture_array && runtime.brushTextureArray
                 ? runtime.brushTextureArray->getChannelCount()
@@ -1631,29 +1597,15 @@ namespace AnimationAPP {
                     ? runtime.brushTexture->getChannelCount()
                     : 0);
         const bool bake_uses_alpha_coverage = brush_tip_channels >= 4;
-        if (uniforms->u_tip_color_mode >= 0) {
-            glUniform1i(
-                uniforms->u_tip_color_mode,
-                (bake_uses_alpha_coverage || uses_source_image_tip_color(bake_settings)) ? 1 : 0);
-        }
-        if (uniforms->u_brush_tip_channels >= 0) {
-            glUniform1i(uniforms->u_brush_tip_channels, brush_tip_channels);
-        }
-        if (uniforms->u_masking_enabled >= 0) {
-            glUniform1i(uniforms->u_masking_enabled, 0);
-        }
-        if (uniforms->u_mask_use_texture >= 0) {
-            glUniform1i(uniforms->u_mask_use_texture, 0);
-        }
-        if (uniforms->u_mask_use_texture_array >= 0) {
-            glUniform1i(uniforms->u_mask_use_texture_array, 0);
-        }
-        if (uniforms->u_mask_layer_count >= 0) {
-            glUniform1i(uniforms->u_mask_layer_count, 0);
-        }
-        if (uniforms->u_mask_composite_op >= 0) {
-            glUniform1i(uniforms->u_mask_composite_op, 0);
-        }
+        shader->setInt(
+            uniforms->u_tip_color_mode,
+            (bake_uses_alpha_coverage || uses_source_image_tip_color(bake_settings)) ? 1 : 0);
+        shader->setInt(uniforms->u_brush_tip_channels, brush_tip_channels);
+        shader->setInt(uniforms->u_masking_enabled, 0);
+        shader->setInt(uniforms->u_mask_use_texture, 0);
+        shader->setInt(uniforms->u_mask_use_texture_array, 0);
+        shader->setInt(uniforms->u_mask_layer_count, 0);
+        shader->setInt(uniforms->u_mask_composite_op, 0);
 
         if (use_texture_array) {
             runtime.brushTextureArray->bind(GlHelpers::kScratchTextureUnit);
@@ -1773,9 +1725,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::setupBrushBlendState()
     {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glBlendEquation(GL_FUNC_ADD);
+        GlHelpers::setAdditiveBlendState();
     }
 
     bool PaintLayerRuntime::usesColorScratch() const
@@ -2266,7 +2216,6 @@ namespace AnimationAPP {
         GlHelpers::clearFramebuffer(m_paintTargets.filter_scratch_storage, 0, 0, 0, 0);
         GlHelpers::clearFramebuffer(*m_paintTargets.buffer_a, r, g, b, a);
         GlHelpers::clearFramebuffer(*m_paintTargets.buffer_b, r, g, b, a);
-        glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
     void PaintLayerRuntime::resetStroke()
@@ -2335,13 +2284,12 @@ namespace AnimationAPP {
         m_strokeState.hasPreviousSmudgeDab = false;
         m_strokeState.previousSmudgeDabPos = point.position;
 
-        GlHelpers::bindFramebuffer(
-            *m_paintTargets.clean_source, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(
-            *m_paintTargets.work_dest, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(0, 0, m_width, m_height,
+        GlHelpers::blitFramebufferColor(
+            *m_paintTargets.clean_source,
             0, 0, m_width, m_height,
-            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            *m_paintTargets.work_dest,
+            0, 0, m_width, m_height,
+            GL_NEAREST);
         if (liveCanvasSampleBrush) {
             const int workspaceOffsetX =
                 m_usesBoundedWorkspace ? m_workspaceRect.x : 0;

@@ -245,9 +245,6 @@ GLint Shader::getUniformLocation(const char* name)
     }
     GLint location = glGetUniformLocation(m_program, name);
     m_uniformCache[name] = location;
-    if (location == -1) {
-        ENGINE_LOG("Warning: Uniform '%s' not found in shader '%s'", name, m_name.c_str());
-    }
     return location;
 }
 
@@ -323,6 +320,11 @@ void Shader::setIVec2(GLint location, int x, int y) const
     glUniform2i(location, x, y);
 }
 
+void Shader::setIVec4(GLint location, int x, int y, int z, int w) const
+{
+    glUniform4i(location, x, y, z, w);
+}
+
 void Shader::setMat3(GLint location, const float* matrix) const
 {
     glUniformMatrix3fv(location, 1, GL_FALSE, matrix);
@@ -339,6 +341,21 @@ void Shader::bindSamplerUnit(const char* name, GLuint unit, const char* context)
     if (loc >= 0) {
         glUniform1i(loc, static_cast<GLint>(unit));
     }
+}
+
+void Shader::bindUniformBlock(const char* name, GLuint binding, const char* context)
+{
+    if (m_program == 0) return;
+    const GLuint block_index = glGetUniformBlockIndex(m_program, name);
+    if (block_index == GL_INVALID_INDEX) {
+        if (context != nullptr) {
+            ENGINE_LOG_ERROR(
+                "Shader '%s': uniform block '%s' not found in %s",
+                m_name.c_str(), name, context);
+        }
+        return;
+    }
+    glUniformBlockBinding(m_program, block_index, binding);
 }
 
 bool Shader::recreate()
