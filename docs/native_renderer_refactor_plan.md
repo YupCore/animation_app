@@ -737,6 +737,37 @@ Minimum re-check focus:
 If either phase fails this stricter wording, the implementation should be corrected
 before proceeding deeper into later phases.
 
+## Cross-Phase Placement Cleanup Requirement
+
+Phases 2 and 3 may leave extracted owners in transitional file locations while
+behavioral ownership is being split. That is acceptable only as a temporary
+migration state.
+
+It is not acceptable as the final refactor end state for raster-specific owners
+to remain parked under composition-only paths just because that was the cheapest
+first extraction step.
+
+Strong rule:
+
+- `RasterLayerSourceResolver` must converge into a raster-layer subsystem path
+  and stop reading as a composition subsystem owner by file placement alone
+- `TiledLayerAssembler` must remain a raster-layer subsystem owner, not drift
+  back into composition-local placement
+- composition-specific source owners should remain grouped with composition work
+- by the time later ownership phases are considered complete, file placement and
+  subsystem grouping must match the actual ownership model, not merely the call
+  graph
+
+Practical interpretation:
+
+- leaving a raster resolver under `rendering/composition/` is a temporary
+  migration compromise, not a success state
+- if later phases add more raster-specific owners or layer renderers, they
+  should group with raster-layer code instead of extending a misleading
+  composition bucket
+- do not spend a whole headline phase on directory churn alone, but do require
+  the churn to be finished before the renderer refactor is declared done
+
 ## File Direction
 
 Likely touched or replaced areas:

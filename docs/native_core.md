@@ -796,6 +796,32 @@ cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCo
 cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"
 ```
 
+Windows targeted-test path:
+
+- Prefer `cmd /c` or `shell: cmd` for `ctest` filter commands on Windows.
+- Do not send `ctest -R "A|B|C"` through PowerShell unless you have escaped it for PowerShell parsing. Unescaped `|` is a pipeline operator there and the command can fail before `ctest` sees the regex.
+- Good pattern:
+
+```bash
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"MyFixture\\.MyCase|OtherFixture\\.OtherCase\" --output-on-failure"
+```
+
+- If `ctest -R` unexpectedly reports `No tests were found`, do not guess. First list discovered names:
+
+```bash
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -N | findstr /I TiledLayerAssembler"
+```
+
+- Then either:
+  - rerun with the exact discovered full test name, or
+  - use discovered numeric ids with `ctest -I first,last` when name filtering is acting strangely:
+
+```bash
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -I 571,575 --output-on-failure"
+```
+
+- Practical rule: for one test, prefer exact full discovered name. For several adjacent tests in one fixture, `ctest -N` then `ctest -I` is often the least fragile option in this repo's Windows setup.
+
 Integrated Windows path:
 
 ```bash

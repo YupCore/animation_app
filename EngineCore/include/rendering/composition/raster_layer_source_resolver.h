@@ -4,10 +4,10 @@
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/raster/raster_layer_runtime.h"
+#include "rendering/raster/tiled_layer_assembler.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 namespace AnimationAPP {
 
@@ -27,17 +27,6 @@ struct RasterLayerSourceResult {
 
 class RasterLayerSourceResolver {
 public:
-    struct TiledLayerSourceCache {
-        Framebuffer framebuffer;
-        std::uint32_t layer_id = 0u;
-        DrawingId drawing_id = kInvalidDrawingId;
-        const void* runtime_identity = nullptr;
-        std::uint64_t revision = 0u;
-        std::size_t tile_count = 0u;
-        std::uint64_t tile_coord_hash = 0u;
-        bool valid = false;
-    };
-
     explicit RasterLayerSourceResolver(LayerCompositePass* layer_composite_pass);
 
     bool resolveLayer(
@@ -75,8 +64,7 @@ private:
         bool allow_invalid_workspace_source,
         const Framebuffer** out_source_framebuffer);
 
-    LayerCompositePass* m_layer_composite_pass = nullptr;
-    std::vector<TiledLayerSourceCache> m_tiled_layer_source_by_depth;
+    TiledLayerAssembler m_tiled_layer_assembler;
 };
 
 } // namespace AnimationAPP

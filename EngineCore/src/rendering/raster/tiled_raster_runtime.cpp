@@ -6,6 +6,7 @@
 #include "rendering/render_target_desc.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -16,6 +17,11 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::size_t kMaxDirtyHistoryPerTile = 32u;
+std::atomic<std::uint64_t> g_next_tiled_runtime_instance_id{1u};
+
+std::uint64_t next_tiled_runtime_instance_id() {
+    return g_next_tiled_runtime_instance_id.fetch_add(1u, std::memory_order_relaxed);
+}
 
 std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
     return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
@@ -79,6 +85,9 @@ std::vector<float> read_linear_tile_pixels(const Framebuffer& source) {
 }
 
 } // namespace
+
+TiledRasterRuntime::TiledRasterRuntime()
+    : m_instance_id(next_tiled_runtime_instance_id()) {}
 
 bool TiledRasterRuntime::initialize(int width, int height) {
     if (width <= 0 || height <= 0) {
@@ -980,4 +989,3 @@ bool TiledRasterRuntime::recreateGpuResourcesForContextRestore() {
 }
 
 } // namespace AnimationAPP
-

@@ -23,7 +23,7 @@ struct RasterTileRuntime {
 
 class TiledRasterRuntime {
 public:
-    TiledRasterRuntime() = default;
+    TiledRasterRuntime();
     TiledRasterRuntime(TiledRasterRuntime&&) noexcept = default;
     TiledRasterRuntime& operator=(TiledRasterRuntime&&) noexcept = default;
     TiledRasterRuntime(const TiledRasterRuntime&) = delete;
@@ -36,6 +36,7 @@ public:
     bool isInitialized() const { return m_width > 0 && m_height > 0; }
     int width() const { return m_width; }
     int height() const { return m_height; }
+    std::uint64_t instanceId() const { return m_instance_id; }
     std::uint64_t revision() const { return m_revision; }
     std::uint64_t tileCoordHash() const { return m_tile_coord_hash; }
     const std::vector<RasterTileRuntime>& tiles() const { return m_tiles; }
@@ -105,6 +106,7 @@ public:
     bool recreateGpuResourcesForContextRestore();
 
 private:
+    std::uint64_t m_instance_id = 0u;
     int m_width = 0;
     int m_height = 0;
     std::uint64_t m_revision = 0u;

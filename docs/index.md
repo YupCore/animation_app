@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (254): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (266): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (153): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (254)
-  - `include/` (74)
-    - `rendering/` (41)
+- `EngineCore/` (266)
+  - `include/` (79)
+    - `rendering/` (46)
       - `gl/` (10)
         - `framebuffer.h`
         - `framebuffer_desc.h`
@@ -59,15 +59,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `raster_paint_targets.h`
         - `raster_tile.h`
         - `tiled_raster_runtime.h`
+      - `composition/` (8)
+        - `composition_compositor.h`
+        - `composition_layer_source_resolver.h`
+        - `composition_renderer.h`
+        - `frame_cache.h`
+        - `layer_composite_pass.h`
+        - `layer_composite_state_builder.h`
+        - `raster_layer_source_resolver.h`
+        - `tiled_layer_assembler.h`
       - `overlays/` (4)
         - `brush_tip_preview.h`
         - `brush_tip_preview_pass.h`
         - `gizmo_overlay.h`
         - `viewport_overlay.h`
-      - `composition/` (3)
-        - `composition_renderer.h`
-        - `frame_cache.h`
-        - `layer_composite_pass.h`
       - `passes/` (3)
         - `alpha_bounds_gpu_reducer.h`
         - `effect_pass.h`
@@ -126,8 +131,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `log.h`
       - `time.h`
     - `engine_api.h`
-  - `src/` (59)
-    - `rendering/` (34)
+  - `src/` (63)
+    - `rendering/` (38)
       - `raster/` (8)
         - `brush_program_set.cpp`
         - `brush_tool_state.cpp`
@@ -137,6 +142,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `raster_paint_pass.cpp`
         - `raster_paint_targets.cpp`
         - `tiled_raster_runtime.cpp`
+      - `composition/` (7)
+        - `composition_compositor.cpp`
+        - `composition_layer_source_resolver.cpp`
+        - `composition_renderer.cpp`
+        - `frame_cache.cpp`
+        - `layer_composite_pass.cpp`
+        - `raster_layer_source_resolver.cpp`
+        - `tiled_layer_assembler.cpp`
       - `gl/` (6)
         - `framebuffer.cpp`
         - `fullscreen_triangle.cpp`
@@ -144,10 +157,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `mesh.cpp`
         - `shader.cpp`
         - `texture.cpp`
-      - `composition/` (3)
-        - `composition_renderer.cpp`
-        - `frame_cache.cpp`
-        - `layer_composite_pass.cpp`
       - `overlays/` (3)
         - `brush_tip_preview_pass.cpp`
         - `gizmo_overlay.cpp`
@@ -218,7 +227,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `...` (+0 dirs, +3 files)
     - `textures/` (1)
       - `noise.png`
-  - `tests/` (37)
+  - `tests/` (40)
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
     - `asset_uri_test.cpp`
@@ -226,12 +235,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `brush_preset_store_test.cpp`
     - `brush_stamp_packing_test.cpp`
     - `brush_stroke_sampler_test.cpp`
+    - `composition_layer_source_resolver_test.cpp`
     - `composition_renderer_test.cpp`
     - `compression_test.cpp`
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
-    - `engine_command_test.cpp`
-    - `...` (+0 dirs, +25 files)
+    - `...` (+0 dirs, +28 files)
   - `vendor/` (17)
     - `stb/` (4)
       - `stb_image.h`

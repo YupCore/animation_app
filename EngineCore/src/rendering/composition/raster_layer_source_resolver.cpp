@@ -2,9 +2,6 @@
 #include "rendering/composition/raster_layer_source_resolver.h"
 
 #include "rendering/raster/paint_layer_runtime.h"
-#include "rendering/raster/tiled_raster_runtime.h"
-#include "rendering/render_target_desc.h"
-#include "rendering/render_target_utils.h"
 
 #include <utility>
 
@@ -53,141 +50,11 @@ WorkspaceFramebufferStatus resolve_workspace_framebuffer_source(
     return WorkspaceFramebufferStatus::kReady;
 }
 
-LayerCompositeState state_for_source_tile(
-    LayerCompositeState state,
-    RasterTileCoord coord,
-    int layer_width,
-    int layer_height) {
-    const RasterIntRect bounds = raster_tile_bounds(coord, layer_width, layer_height);
-    state.source_origin =
-        glm::vec2(static_cast<float>(bounds.x), static_cast<float>(bounds.y));
-    state.source_texture_width = static_cast<std::uint32_t>(bounds.width);
-    state.source_texture_height = static_cast<std::uint32_t>(bounds.height);
-    return state;
-}
-
-RasterLayerSourceResolver::TiledLayerSourceCache* ensure_tiled_layer_source_cache(
-    std::vector<RasterLayerSourceResolver::TiledLayerSourceCache>& caches,
-    std::size_t depth,
-    const RasterLayerRuntimeState& runtime) {
-    if (runtime.width == 0u || runtime.height == 0u) {
-        return nullptr;
-    }
-    if (depth >= caches.size()) {
-        caches.resize(depth + 1u);
-    }
-    RasterLayerSourceResolver::TiledLayerSourceCache& cache = caches[depth];
-    const bool size_changed =
-        !cache.framebuffer.isValid() ||
-        cache.framebuffer.getWidth() != static_cast<int>(runtime.width) ||
-        cache.framebuffer.getHeight() != static_cast<int>(runtime.height);
-    if (!ensure_framebuffer_target(
-            cache.framebuffer,
-            "TiledLayerSource",
-            make_linear_canvas_desc(
-                static_cast<int>(runtime.width),
-                static_cast<int>(runtime.height)))) {
-        return nullptr;
-    }
-    if (size_changed) {
-        cache.layer_id = 0u;
-        cache.drawing_id = kInvalidDrawingId;
-        cache.runtime_identity = nullptr;
-        cache.revision = 0u;
-        cache.tile_count = 0u;
-        cache.tile_coord_hash = 0u;
-        cache.valid = false;
-    }
-    return &cache;
-}
-
-bool assemble_tiled_layer_source(
-    LayerCompositePass& composite_pass,
-    const RasterLayerRuntimeState& runtime,
-    std::uint32_t layer_id,
-    DrawingId drawing_id,
-    RasterLayerSourceResolver::TiledLayerSourceCache& cache) {
-    if (!runtime.tiled_runtime ||
-        !runtime.tiled_runtime->isInitialized() ||
-        runtime.width == 0u ||
-        runtime.height == 0u ||
-        !cache.framebuffer.isValid()) {
-        return false;
-    }
-
-    const void* runtime_identity = runtime.tiled_runtime.get();
-    const bool full_rebuild =
-        !cache.valid ||
-        cache.layer_id != layer_id ||
-        cache.drawing_id != drawing_id ||
-        cache.runtime_identity != runtime_identity ||
-        cache.tile_count != runtime.tiled_runtime->tileCount() ||
-        cache.tile_coord_hash != runtime.tiled_runtime->tileCoordHash() ||
-        cache.revision > runtime.tiled_runtime->revision();
-    if (full_rebuild) {
-        composite_pass.beginCompositionTarget(cache.framebuffer, glm::vec4(0.0f));
-    } else if (cache.revision == runtime.tiled_runtime->revision()) {
-        return true;
-    }
-
-    LayerCompositeState tile_state;
-    tile_state.layer_id = layer_id;
-    tile_state.opacity = 1.0f;
-    tile_state.source_width = runtime.width;
-    tile_state.source_height = runtime.height;
-    tile_state.composition_to_layer = glm::mat3(1.0f);
-
-    for (const RasterTileRuntime& tile : runtime.tiled_runtime->tiles()) {
-        if (!full_rebuild && tile.revision <= cache.revision) {
-            continue;
-        }
-        RasterIntRect dirty_rect;
-        if (!full_rebuild &&
-            (!runtime.tiled_runtime->dirtyRectSince(tile, cache.revision, &dirty_rect) ||
-             raster_rect_empty(dirty_rect))) {
-            continue;
-        }
-        if (!tile.framebuffer.isValid()) {
-            continue;
-        }
-        const Texture* tile_texture = tile.framebuffer.getColorTexture();
-        const GLuint tile_texture_id = tile_texture ? tile_texture->getID() : 0u;
-        if (tile_texture_id == 0u) {
-            continue;
-        }
-
-        LayerCompositeState draw_state = state_for_source_tile(
-            tile_state,
-            tile.coord,
-            static_cast<int>(runtime.width),
-            static_cast<int>(runtime.height));
-        if (!full_rebuild) {
-            draw_state.source_clip_rect = dirty_rect;
-        }
-        if (!composite_pass.compositeRasterLayerOverColor(
-                draw_state,
-                tile_texture_id,
-                glm::vec4(0.0f),
-                cache.framebuffer)) {
-            return false;
-        }
-    }
-
-    cache.revision = runtime.tiled_runtime->revision();
-    cache.tile_count = runtime.tiled_runtime->tileCount();
-    cache.tile_coord_hash = runtime.tiled_runtime->tileCoordHash();
-    cache.layer_id = layer_id;
-    cache.drawing_id = drawing_id;
-    cache.runtime_identity = runtime_identity;
-    cache.valid = true;
-    return true;
-}
-
 } // namespace
 
 RasterLayerSourceResolver::RasterLayerSourceResolver(
     LayerCompositePass* layer_composite_pass)
-    : m_layer_composite_pass(layer_composite_pass) {}
+    : m_tiled_layer_assembler(layer_composite_pass) {}
 
 bool RasterLayerSourceResolver::resolveLayer(
     const Composition& composition,
@@ -321,23 +188,14 @@ bool RasterLayerSourceResolver::resolveRuntimeFramebuffer(
     }
 
     if (has_tiled_runtime_source(runtime)) {
-        if (!m_layer_composite_pass) {
-            return false;
-        }
-        TiledLayerSourceCache* tiled_layer_source = ensure_tiled_layer_source_cache(
-            m_tiled_layer_source_by_depth,
-            render_depth,
-            runtime);
-        if (!tiled_layer_source ||
-            !assemble_tiled_layer_source(
-                *m_layer_composite_pass,
+        if (!m_tiled_layer_assembler.assembleSource(
+                render_depth,
                 runtime,
                 layer_id,
                 drawing_id,
-                *tiled_layer_source)) {
+                out_source_framebuffer)) {
             return false;
         }
-        *out_source_framebuffer = &tiled_layer_source->framebuffer;
         return true;
     }
 
@@ -352,17 +210,7 @@ bool RasterLayerSourceResolver::resolveRuntimeFramebuffer(
 }
 
 void RasterLayerSourceResolver::shutdown() {
-    for (TiledLayerSourceCache& cache : m_tiled_layer_source_by_depth) {
-        cache.framebuffer.destroy();
-        cache.layer_id = 0u;
-        cache.drawing_id = kInvalidDrawingId;
-        cache.runtime_identity = nullptr;
-        cache.revision = 0u;
-        cache.tile_count = 0u;
-        cache.tile_coord_hash = 0u;
-        cache.valid = false;
-    }
-    m_tiled_layer_source_by_depth.clear();
+    m_tiled_layer_assembler.shutdown();
 }
 
 LayerCompositeState RasterLayerSourceResolver::compositeStateForFramebuffer(

@@ -1,5 +1,7 @@
 #include "rendering/composition/raster_layer_source_resolver.h"
+#include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/tiled_raster_runtime.h"
 #include "utils/utilities.h"
 #include "wgl_test_context.h"
 
@@ -214,6 +216,64 @@ TEST_F(RasterLayerSourceResolverFixture,
 
   EXPECT_EQ(source.layer, nullptr);
   EXPECT_EQ(source.runtime_state, nullptr);
+}
+
+TEST_F(RasterLayerSourceResolverFixture,
+       ResolveCurrentFramebufferAssemblesTiledRuntimeSource) {
+  constexpr AnimationAPP::DrawingId kDrawingId = 333u;
+
+  AnimationAPP::Composition composition;
+  composition.id = 12u;
+  composition.width = 64u;
+  composition.height = 64u;
+  composition.layers.push_back(makeRasterLayer(44u, 64u, 64u, kDrawingId));
+
+  AnimationAPP::RasterLayerRuntimeState runtime_state;
+  runtime_state.drawing_id = kDrawingId;
+  runtime_state.width = 64u;
+  runtime_state.height = 64u;
+  runtime_state.tiled_runtime =
+      std::make_unique<AnimationAPP::TiledRasterRuntime>();
+  ASSERT_TRUE(runtime_state.tiled_runtime->initialize(64, 64));
+  AnimationAPP::RasterTileRuntime* tile =
+      runtime_state.tiled_runtime->ensureTile({0, 0});
+  ASSERT_NE(tile, nullptr);
+  AnimationAPP::GlHelpers::clearFramebuffer(
+      tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+
+  std::vector<AnimationAPP::RasterLayerBinding> bindings = {
+      AnimationAPP::RasterLayerBinding{
+          composition.id,
+          composition.layers[0].id,
+          kDrawingId,
+          0u,
+      },
+  };
+  std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+  runtime_states.push_back(std::move(runtime_state));
+  const AnimationAPP::RasterLayerRuntimeLookup lookup{
+      &bindings,
+      &runtime_states,
+  };
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::RasterLayerSourceResolver resolver(&composite_pass);
+  AnimationAPP::RasterLayerSourceResult source;
+  ASSERT_TRUE(resolver.resolveLayer(
+      composition,
+      composition.layers[0],
+      lookup,
+      AnimationAPP::FrameTime{0},
+      &source));
+
+  const AnimationAPP::Framebuffer* framebuffer = nullptr;
+  ASSERT_TRUE(
+      resolver.resolveCurrentFramebuffer(0u, source, false, &framebuffer));
+  ASSERT_NE(framebuffer, nullptr);
+  EXPECT_TRUE(framebuffer->isValid());
+  EXPECT_EQ(framebuffer->getWidth(), 64);
+  EXPECT_EQ(framebuffer->getHeight(), 64);
 }
 
 }  // namespace
