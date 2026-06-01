@@ -1,11 +1,12 @@
 #pragma once
 
 #include "project/project_document.h"
-#include "rendering/passes/effect_pass.h"
+#include "rendering/composition/composition_compositor.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/composition/layer_composite_pass.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_transform_math.h"
-#include "rendering/composition/layer_composite_pass.h"
+#include "rendering/passes/effect_pass.h"
 #include "rendering/raster/raster_layer_runtime.h"
 
 #include <algorithm>
@@ -77,13 +78,11 @@ private:
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     EffectPass* m_effect_pass = nullptr;
-    Framebuffer m_output;
-    std::vector<Framebuffer> m_composite_scratch_by_depth;
+    CompositionCompositor m_compositor;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
     std::vector<TiledLayerSourceCache> m_tiled_layer_source_by_depth;
     std::vector<Framebuffer> m_composition_layer_output_by_depth;
-    const Framebuffer* m_current_output = nullptr;
 };
 
 inline bool buildLayerCompositeStateForPayload(

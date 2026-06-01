@@ -2,9 +2,15 @@
 
 #include "platform/log.h"
 
-// Undefine Windows macros that conflict with our code
+// Trim Windows headers and block min/max macros before any platform GL headers
+// or downstream native headers can pull them in.
 #ifdef _WIN32
-#define WIN_32_LEAN_AND_MEAN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #ifdef near
 #undef near
 #endif

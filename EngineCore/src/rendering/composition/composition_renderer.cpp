@@ -2,7 +2,6 @@
 
 #include "platform/log.h"
 #include "rendering/color_space.h"
-#include "rendering/gl/gl_helpers.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 #include "rendering/render_debug.h"
@@ -41,13 +40,6 @@ struct LayerRenderSourceResult {
     LayerCompositeState composite_state;
     std::vector<DrawingId> previous_onion_drawings;
     std::vector<DrawingId> next_onion_drawings;
-};
-
-struct LayerCompositeCursor {
-    glm::vec4 background = glm::vec4(0.0f);
-    Framebuffer* current_target = nullptr;
-    Framebuffer* next_target = nullptr;
-    bool has_composited_layer = false;
 };
 
 class RecursionStackScope {
@@ -689,83 +681,6 @@ bool resolve_runtime_framebuffer_source(
            allow_invalid_workspace_source;
 }
 
-bool composite_texture(
-    LayerCompositePass& composite_pass,
-    const LayerCompositeState& state,
-    GLuint texture_id,
-    LayerCompositeTintMode tint_mode,
-    const glm::vec4& tint,
-    LayerCompositeCursor* cursor) {
-    if (!cursor ||
-        texture_id == 0u ||
-        !cursor->current_target ||
-        !cursor->next_target) {
-        return false;
-    }
-
-    LayerCompositeRequest request = cursor->has_composited_layer
-        ? LayerCompositeRequest::overFramebuffer(
-              state,
-              texture_id,
-              *cursor->current_target,
-              *cursor->next_target,
-              tint,
-              tint_mode)
-        : LayerCompositeRequest::overColor(
-              state,
-              texture_id,
-              cursor->background,
-              *cursor->current_target,
-              tint,
-              tint_mode);
-    if (!composite_pass.composite(request)) {
-        return false;
-    }
-
-    if (cursor->has_composited_layer) {
-        std::swap(cursor->current_target, cursor->next_target);
-    } else {
-        cursor->has_composited_layer = true;
-    }
-    return true;
-}
-
-void finalize_output_target(
-    bool preserve_output_target,
-    Framebuffer& output_target,
-    LayerCompositeCursor* cursor,
-    const Framebuffer** out_final_output) {
-    if (!cursor || !cursor->current_target) {
-        if (out_final_output) {
-            *out_final_output = nullptr;
-        }
-        return;
-    }
-
-    if (preserve_output_target && cursor->current_target != &output_target) {
-        GlHelpers::setOverwriteState(false);
-        GlHelpers::bindFramebuffer(
-            *cursor->current_target, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(output_target, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            0,
-            0,
-            cursor->current_target->getWidth(),
-            cursor->current_target->getHeight(),
-            0,
-            0,
-            output_target.getWidth(),
-            output_target.getHeight(),
-            GL_COLOR_BUFFER_BIT,
-            GL_NEAREST);
-        cursor->current_target = &output_target;
-    }
-
-    if (out_final_output) {
-        *out_final_output = cursor->current_target;
-    }
-}
-
 bool build_composition_layer_composite_state(
     const Layer& layer,
     const Composition& parent,
@@ -837,23 +752,19 @@ CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
     EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
-      m_effect_pass(effect_pass) {}
+      m_effect_pass(effect_pass),
+      m_compositor(layer_composite_pass) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
         ENGINE_LOG_ERROR("CompositionRenderer::initialize - layer composite pass missing");
         return false;
     }
-    m_current_output = nullptr;
-    return true;
+    return m_compositor.initialize();
 }
 
 void CompositionRenderer::shutdown() {
-    m_output.destroy();
-    for (Framebuffer& target : m_composite_scratch_by_depth) {
-        target.destroy();
-    }
-    m_composite_scratch_by_depth.clear();
+    m_compositor.shutdown();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
     for (TiledLayerSourceCache& cache : m_tiled_layer_source_by_depth) {
@@ -871,24 +782,10 @@ void CompositionRenderer::shutdown() {
         target.destroy();
     }
     m_composition_layer_output_by_depth.clear();
-    m_current_output = nullptr;
 }
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
-
-    if (m_output.isValid() &&
-        m_output.getWidth() == width &&
-        m_output.getHeight() == height) {
-        return true;
-    }
-
-    return ensure_framebuffer_target(
-        m_output,
-        "CompositionOutput",
-        make_composition_output_desc(width, height));
+    return m_compositor.ensureOutputSize(width, height);
 }
 
 bool CompositionRenderer::renderComposition(
@@ -909,8 +806,13 @@ bool CompositionRenderer::renderComposition(
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
+    Framebuffer* output_target = m_compositor.outputTarget();
+    if (!output_target) {
+        ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - compositor output target unavailable");
+        return false;
+    }
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
-    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_compositor.reserveDepth(scratch_depth_count);
     m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
@@ -918,11 +820,11 @@ bool CompositionRenderer::renderComposition(
             *composition,
             runtime_lookup,
             frame,
-            m_output,
+            *output_target,
             composition->layers.size(),
             true,
             false,
-            &m_current_output,
+            nullptr,
             recursion_stack)) {
         return false;
     }
@@ -985,7 +887,7 @@ bool CompositionRenderer::renderWithCache(
                 static_cast<unsigned long long>(stats.stores),
                 static_cast<unsigned long long>(stats.invalidations));
         }
-        m_current_output = cached;
+        m_compositor.setCurrentOutput(cached);
         return true;
     }
 
@@ -1014,7 +916,7 @@ bool CompositionRenderer::renderWithCache(
     }
 
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
-    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_compositor.reserveDepth(scratch_depth_count);
     m_tiled_layer_source_by_depth.reserve(scratch_depth_count);
     m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     std::vector<std::uint32_t> recursion_stack;
@@ -1027,7 +929,7 @@ bool CompositionRenderer::renderWithCache(
             composition->layers.size(),
             true,
             true,
-            &m_current_output,
+            nullptr,
             recursion_stack)) {
         return false;
     }
@@ -1051,7 +953,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
     }
     std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
-    m_composite_scratch_by_depth.reserve(scratch_depth_count);
+    m_compositor.reserveDepth(scratch_depth_count);
     m_tiled_layer_source_by_depth.reserve(scratch_depth_count);
     m_composition_layer_output_by_depth.reserve(scratch_depth_count);
     return renderCompositionToTarget(
@@ -1117,19 +1019,14 @@ bool CompositionRenderer::renderCompositionToTarget(
             bg[2],
             bg[3]);
     }
-    m_layer_composite_pass->beginCompositionTarget(output_target, background);
-    Framebuffer* composite_scratch = ensure_depth_framebuffer(
-            m_composite_scratch_by_depth,
+    CompositionCompositor::Session composite_session;
+    if (!m_compositor.begin(
+            output_target,
+            background,
             render_depth,
-            "CompositionStraightScratch",
-            make_linear_canvas_desc(output_target.getWidth(), output_target.getHeight()));
-    if (!composite_scratch) {
+            &composite_session)) {
         return false;
     }
-    LayerCompositeCursor composite_cursor;
-    composite_cursor.background = background;
-    composite_cursor.current_target = &output_target;
-    composite_cursor.next_target = composite_scratch;
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
@@ -1209,13 +1106,12 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
 
-        return composite_texture(
-            *m_layer_composite_pass,
+        return m_compositor.compositeTexture(
             child_state,
             layer_texture,
             LayerCompositeTintMode::LinearColor,
             glm::vec4(1.0f),
-            &composite_cursor);
+            &composite_session);
     };
 
     auto composite_raster_layer = [&](const Layer& layer) -> bool {
@@ -1328,13 +1224,12 @@ bool CompositionRenderer::renderCompositionToTarget(
                     effect_source->getHeight());
             }
 
-            if (!composite_texture(
-                    *m_layer_composite_pass,
+            if (!m_compositor.compositeTexture(
                     composite_state,
                     layer_texture,
                     LayerCompositeTintMode::LinearColor,
                     glm::vec4(1.0f),
-                    &composite_cursor)) {
+                    &composite_session)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - composite failed for layer %u",
                     source.identity.layer_id);
@@ -1366,13 +1261,12 @@ bool CompositionRenderer::renderCompositionToTarget(
                 if (overlay_texture_id == 0u) {
                     return true;
                 }
-                return composite_texture(
-                    *m_layer_composite_pass,
+                return m_compositor.compositeTexture(
                     state_for_source_framebuffer(onion_state, overlay_source),
                     overlay_texture_id,
                     onion_tint_mode,
                     tint,
-                    &composite_cursor);
+                    &composite_session);
             };
 
             const Framebuffer* overlay_source = nullptr;
@@ -1465,12 +1359,12 @@ bool CompositionRenderer::renderCompositionToTarget(
                 composition.id,
                 source.identity.layer_id);
             const Texture* output_texture =
-                composite_cursor.current_target->getColorTexture();
+                composite_session.current_target->getColorTexture();
             render_debug_log_texture_summary(
                 label,
                 output_texture ? output_texture->getID() : 0u,
-                composite_cursor.current_target->getWidth(),
-                composite_cursor.current_target->getHeight());
+                composite_session.current_target->getWidth(),
+                composite_session.current_target->getHeight());
         }
         return true;
     };
@@ -1503,10 +1397,10 @@ bool CompositionRenderer::renderCompositionToTarget(
         }
     }
 
-    finalize_output_target(
+    m_compositor.finalize(
         preserve_output_target,
         output_target,
-        &composite_cursor,
+        &composite_session,
         out_final_output);
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
@@ -1514,11 +1408,7 @@ bool CompositionRenderer::renderCompositionToTarget(
 }
 
 const Framebuffer* CompositionRenderer::currentOutput() const {
-    if (!m_current_output || !m_current_output->isValid()) {
-        return nullptr;
-    }
-    return m_current_output;
+    return m_compositor.currentOutput();
 }
 
 } // namespace AnimationAPP
-

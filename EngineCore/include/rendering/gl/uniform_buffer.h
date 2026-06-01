@@ -150,8 +150,8 @@ public:
 
         for (size_t i = 0; i < sizeof(T); ++i) {
             if (newBytes[i] != oldBytes[i]) {
-                minDirty = (std::min)(minDirty, i);
-                maxDirty = (std::max)(maxDirty, i + 1);
+                minDirty = std::min(minDirty, i);
+                maxDirty = std::max(maxDirty, i + 1);
             }
         }
 

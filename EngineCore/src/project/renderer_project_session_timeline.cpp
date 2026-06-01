@@ -470,7 +470,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
 
         raster->creation_mode = creation_mode;
         raster->fixed_exposure_length =
-            (std::max)(1u, fixed_exposure_length);
+            std::max(1u, fixed_exposure_length);
         raster->pre_behavior = pre_behavior;
         raster->post_behavior = post_behavior;
         ++raster->drawing_token;

@@ -113,8 +113,8 @@ void GizmoOverlay::shutdown() {
 }
 
 void GizmoOverlay::setViewport(int width, int height) {
-    m_viewportWidth = (std::max)(0, width);
-    m_viewportHeight = (std::max)(0, height);
+    m_viewportWidth = std::max(0, width);
+    m_viewportHeight = std::max(0, height);
 }
 
 void GizmoOverlay::setEnabled(bool enabled) {
@@ -422,7 +422,7 @@ TransformOverlayRectTarget GizmoOverlay::hitTestRect(
         0.5f * (handles[6].y + handles[0].y));
 
     const float hit_radius =
-        (std::max)(2.0f, 0.5f * m_rectGeometry.handle_size_px + kRectHandleHitPaddingPx);
+        std::max(2.0f, 0.5f * m_rectGeometry.handle_size_px + kRectHandleHitPaddingPx);
     for (int i = 0; i < 8; ++i) {
         if (pointNear(
                 output_x,
@@ -500,7 +500,7 @@ void GizmoOverlay::drawRectOverlay() {
     handles[5] = ImVec2(0.5f * (br.x + bl.x), 0.5f * (br.y + bl.y));
     handles[7] = ImVec2(0.5f * (bl.x + tl.x), 0.5f * (bl.y + tl.y));
 
-    const float half_handle = (std::max)(2.0f, 0.5f * m_rectGeometry.handle_size_px);
+    const float half_handle = std::max(2.0f, 0.5f * m_rectGeometry.handle_size_px);
     for (int i = 0; i < 8; ++i) {
         const TransformOverlayRectTarget target = static_cast<TransformOverlayRectTarget>(
             static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) + i);

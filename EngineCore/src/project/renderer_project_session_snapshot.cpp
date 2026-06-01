@@ -53,7 +53,7 @@ namespace AnimationAPP
             summary.background_rgba[1] = composition.bg_rgba[1];
             summary.background_rgba[2] = composition.bg_rgba[2];
             summary.background_rgba[3] = composition.bg_rgba[3];
-            const std::size_t copy_size = (std::min)(
+            const std::size_t copy_size = std::min(
                 composition.name.size(),
                 static_cast<std::size_t>(
                     ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY - 1u));
@@ -128,7 +128,7 @@ namespace AnimationAPP
             summary.anchor_x = layer.transform.anchor[0];
             summary.anchor_y = layer.transform.anchor[1];
             summary.opacity = layer.opacity;
-            const std::size_t copy_size = (std::min)(
+            const std::size_t copy_size = std::min(
                 layer.name.size(),
                 static_cast<std::size_t>(
                     ENGINE_LAYER_SUMMARY_NAME_CAPACITY - 1u));

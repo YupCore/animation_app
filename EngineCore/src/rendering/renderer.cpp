@@ -557,11 +557,11 @@ bool Renderer::renderViewportOverlayFrame()
                         gizmo_geometry.snap_enabled =
                             m_transformOverlaySettings.snap_enabled != 0u;
                         gizmo_geometry.translate_snap =
-                            (std::max)(0.0f, m_transformOverlaySettings.translate_snap);
+                            std::max(0.0f, m_transformOverlaySettings.translate_snap);
                         gizmo_geometry.rotate_snap_degrees =
-                            (std::max)(0.0f, m_transformOverlaySettings.rotate_snap_degrees);
+                            std::max(0.0f, m_transformOverlaySettings.rotate_snap_degrees);
                         gizmo_geometry.scale_snap =
-                            (std::max)(0.0f, m_transformOverlaySettings.scale_snap);
+                            std::max(0.0f, m_transformOverlaySettings.scale_snap);
                     }
                 }
             }
@@ -776,4 +776,3 @@ bool Renderer::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
-

@@ -33,8 +33,8 @@ void ViewportOverlay::shutdown() {
 }
 
 void ViewportOverlay::setViewport(int width, int height) {
-    m_viewportWidth = (std::max)(0, width);
-    m_viewportHeight = (std::max)(0, height);
+    m_viewportWidth = std::max(0, width);
+    m_viewportHeight = std::max(0, height);
     m_gizmoOverlay.setViewport(m_viewportWidth, m_viewportHeight);
 }
 
