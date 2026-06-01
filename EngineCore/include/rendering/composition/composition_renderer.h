@@ -5,9 +5,9 @@
 #include "rendering/composition/composition_layer_source_resolver.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/composition/raster_layer_source_resolver.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/passes/effect_pass.h"
+#include "rendering/raster/raster_layer_source_resolver.h"
 
 #include <vector>
 

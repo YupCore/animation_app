@@ -1,5 +1,5 @@
 #include "rendering/composition/layer_composite_state_builder.h"
-#include "rendering/composition/raster_layer_source_resolver.h"
+#include "rendering/raster/raster_layer_source_resolver.h"
 
 #include "rendering/raster/paint_layer_runtime.h"
 

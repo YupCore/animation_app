@@ -1,4 +1,4 @@
-#include "rendering/composition/raster_layer_source_resolver.h"
+#include "rendering/raster/raster_layer_source_resolver.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
