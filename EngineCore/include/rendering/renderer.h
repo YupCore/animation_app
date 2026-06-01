@@ -30,7 +30,6 @@ namespace AnimationAPP
 {
 
 class EngineCommandHandler;
-class EngineInstance;
 
 struct RenderFrameResult {
     enum Value {
@@ -126,11 +125,6 @@ public:
     const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
-
-private:
-    friend class RendererProjectSession;
-    friend class EngineInstance;
-
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
     bool panViewportByOutput(double output_dx, double output_dy);
     bool zoomViewportAtOutput(
@@ -149,17 +143,18 @@ private:
         const EngineTransformOverlaySettings& settings);
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
-
     void setBrushSettings(const BrushSettings& settings);
     const BrushSettings* getBrushSettings() const;
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
-
     bool renderThumbnailRgba8(
         const EngineThumbnailRequest& request,
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes,
         EngineThumbnailResult* out_result);
+
+private:
+    friend class RendererProjectSession;
     void invalidateActiveCompositionFrameCache();
 
     int m_viewportWidth  = 0;
