@@ -2,807 +2,569 @@
 
 ## Purpose
 
-This plan turns the current renderer direction into a concrete repo-level refactor sequence for `EngineCore/`.
+This plan replaces the old "fix GL foundations first" sequence with the next plan the codebase actually needs.
 
-Target shape:
+`TextureDesc` / `FramebufferDesc` work and `GlHelpers` centralization already happened. Those changes were useful groundwork, but they did not solve the structural problem: rendering logic is still centered around large owners that know too many unrelated things.
 
-- Layer-centered renderer.
-- Explicit GPU resource descriptors and recreate contracts.
-- Minimal internal render graph / render plan IR.
-- Small GPU operations instead of fat pass/controller classes.
-- No compatibility shims kept alive just to protect temporary legacy call sites.
-- No full generic frame graph yet.
+This plan pushes `EngineCore/` toward a layer-centric renderer:
 
-This plan is intentionally bold. Some phases may break intermediate code while the new ownership model is being established. That is acceptable. Do not preserve legacy APIs or state paths just because a future phase will replace them anyway.
+- layer renderers produce layer outputs
+- post-processing modifies layer outputs
+- a compositor blends ordered outputs
+- overlay planning inserts non-layer items like onion skin
+- presentation maps the final composition output to the viewport/readback path
 
-Low-ceremony rule:
-
-- prefer a few dense practical files over taxonomy sprawl
-- do not split code into tiny type-per-file hierarchies just to look architectural
-- if one header/cpp pair can hold a focused subsystem clearly, keep it that way
-- only split files when responsibility is actually different or file size becomes a real maintenance problem
+The goal is simpler ownership, not a bigger architecture.
 
 ## Inputs Used
 
-- User-provided design direction from attached notes.
-- Repo shape from [docs/index.md](/D:/source/animation_app/docs/index.md).
-- Native guidance from [docs/native_core.md](/D:/source/animation_app/docs/native_core.md).
-- Local code inspection across `EngineCore/include/rendering`, `EngineCore/src/rendering`, and `EngineCore/include/project`.
-- Explorer findings on GL/resource ownership and composition/runtime/cache flow.
+- user-provided AI direction notes from the attached text file
+- current native guidance in `docs/native_core.md`
+- current repo structure in `docs/index.md`
+- direct inspection of current `EngineCore/` code, especially:
+  - `EngineCore/include/rendering/renderer.h`
+  - `EngineCore/include/rendering/composition/composition_renderer.h`
+  - `EngineCore/src/rendering/composition/composition_renderer.cpp`
+  - `EngineCore/include/rendering/composition/frame_cache.h`
+  - `EngineCore/src/rendering/composition/frame_cache.cpp`
+  - `EngineCore/include/rendering/presentation/renderer_presentation.h`
+  - `EngineCore/include/rendering/presentation/thumbnail_renderer.h`
+  - `EngineCore/include/rendering/composition/layer_composite_pass.h`
+  - `EngineCore/include/rendering/gl/gl_helpers.h`
 
-## Current Engine Facts
+## Current Code Reality
 
-### 1. GL ownership already exists, but authority is fragmented
+### 1. `Renderer` is still a god object
 
-Existing wrappers:
+`EngineCore/include/rendering/renderer.h` still owns or coordinates:
 
-- `Texture`, `Framebuffer`, `Shader`, `Mesh`, `UniformBuffer<T>`, `FullscreenTriangle`.
-- Descriptors exist only in thin form: `TextureDesc`, `FramebufferDesc`.
+- frame lifecycle and dirty-state policy
+- project/session access
+- composition rendering
+- layer composite/effect passes
+- frame cache
+- presentation
+- thumbnail rendering
+- viewport overlay rendering
+- brush input routing
+- transform overlay drag state
+- transform-content-bounds cache
+- camera mapping helpers
 
-Current problems:
+That is too many responsibilities for one type. The final state should leave `Renderer` as a facade/wiring owner, not the place where rendering policy accumulates.
 
-- Direct `gl*` calls remain spread through passes and runtime code, not just `rendering/gl/`.
-- `gl_pass` is only a small state helper, not a real state authority.
-- Readback, blits, uniform setup, and scissor/blend control still happen in many non-backend files.
-- Some wrappers recreate from descriptors; others still depend on live GPU state or ad hoc CPU backup.
-- Descriptor vocabulary is already visible outside `rendering/gl/`. That is acceptable for resource creation and pooling, but not as an excuse for passes to keep owning allocation policy.
+### 2. `CompositionRenderer` is still a second god object
 
-Concrete pressure points:
+`EngineCore/src/rendering/composition/composition_renderer.cpp` is still the center of too many decisions. It currently contains:
 
-- [EngineCore/src/rendering/layer_composite_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/layer_composite_pass.cpp:188)
-- [EngineCore/src/rendering/effect_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/effect_pass.cpp:40)
-- [EngineCore/src/rendering/present_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/present_pass.cpp:70)
-- [EngineCore/src/rendering/raster_paint_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/raster_paint_pass.cpp:256)
-- [EngineCore/src/rendering/paint_layer_runtime.cpp](/D:/source/animation_app/EngineCore/src/rendering/paint_layer_runtime.cpp:1751)
-- [EngineCore/src/rendering/renderer_presentation.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer_presentation.cpp:120)
+- layer source resolution
+- workspace/runtime framebuffer decisions
+- tiled raster assembly
+- onion drawing collection
+- effect-chain execution
+- mask/adjustment hooks
+- recursive composition rendering
+- scratch/output target management
+- final compositing and target finalization
 
-Current `rendering/gl/` leakage inventory:
+Concrete helpers currently welded into this file include:
 
-- `FramebufferDesc` is used directly in composition/output allocation, render-target helpers, alpha-bounds reduction, and tests.
-- `TextureDesc` is still created by brush runtime and paint runtime when decoding animated brush tips and outline arrays.
-- `gl_pass` is imported by `RasterPaintPass`, `LayerCompositePass`, `EffectPass`, `PresentPass`, `BrushTipPreviewPass`, `CompositionRenderer`, `ThumbnailRenderer`, `AlphaBoundsGpuReducer`, and `PaintLayerRuntime`.
-- `FullscreenTriangle` is owned independently by several pass-like classes: `LayerCompositePass`, `EffectPass`, `PresentPass`, `BrushTipPreviewPass`, `ThumbnailRenderer`, `AlphaBoundsGpuReducer`, and `RasterPaintPass`.
-- `Framebuffer` is included by many render owners because it is both the resource wrapper and the de facto render-target handle.
+- `resolve_layer_render_source`
+- `resolve_workspace_framebuffer_source`
+- `resolve_runtime_framebuffer_source`
+- `assemble_tiled_layer_source`
+- `execute_layer_effect_chain`
+- `apply_mask_hook`
+- `apply_adjustment_hook`
+- `composite_texture`
+- `finalize_output_target`
 
-Implication:
+That is exactly the shape this refactor must undo.
 
-- descriptor structs may remain public value types, but render passes should receive already-owned targets or pooled target handles, not construct targets directly
-- `gl_pass` and `FullscreenTriangle` should be absorbed by the backend state/draw authority in Phase 2, not folded into random pass classes
-- target allocation sites that currently touch `FramebufferDesc` belong in Phase 3 target-pool migration, not in pass APIs
+### 3. Tiled raster assembly lives in the wrong owner
 
-### 2. Composition rendering is still immediate and composition-driven
+`assemble_tiled_layer_source()` and its cache state live inside `CompositionRenderer`. That mixes:
 
-`Renderer` calls `CompositionRenderer`, which walks `composition.layers`, resolves raster exposure/runtime, recurses for composition layers, runs effects, then composites into scratch/output FBOs.
+- raster-runtime knowledge
+- layer-source cache identity
+- tile assembly policy
+- composition-stack orchestration
 
-Concrete flow:
+Tile assembly should build a raster layer's own source output. It should not be composition orchestration code.
 
-- [EngineCore/src/rendering/renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer.cpp:308)
-- [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:1069)
+### 4. Onion skin is embedded in composition rendering
 
-Current shape already hints at future seams:
+Current source resolution collects `previous_onion_drawings` and `next_onion_drawings`, and `renderCompositionToTarget()` composites them around the active raster layer.
 
-- per-layer source resolve
-- effect-chain execution seam
-- recursive composition-layer render
-- tiled raster source assembly cache
+That is the wrong ownership.
 
-But ownership still lives in one large traversal body instead of explicit layer render contracts.
+Onion skin is not part of "what this raster layer fundamentally is." It is an external render insert around a layer output.
 
-### 3. Cache/runtime model is useful but too coarse at the top
+### 5. Cache tier names exist, but tier behavior does not
 
-Good raw material already present:
+`FrameCacheTier` already reserves:
 
-- `Layer` and `Composition` revision fields.
-- `RasterLayerRuntimeTable` keyed by `(composition, layer, drawing)` with dedupe by `drawing_id`.
-- `TiledRasterRuntime` as canonical sparse payload storage.
-- `PaintLayerRuntime` as bounded edit workspace.
-- `FrameCache` vocabulary already reserves `LayerSource` and `PostEffectLayer` tiers.
+- `LayerSource`
+- `PostEffectLayer`
+- `CompositionPreview`
+- `CompositionExport`
 
-Current failure mode:
+But current cache behavior is still composition-preview-centric, and `FrameCache::invalidateLayer()` still falls back to composition-wide invalidation.
 
-- top-level frame cache is still composition-preview only
-- `FrameCache::invalidateLayer()` invalidates the whole composition
-- live painting bypasses composition cache entirely
-- runtime dirtiness is not first-class in cache keys
+The tier split stays in the plan. It just needs to become real in a layer-centric pipeline.
 
-Concrete references:
+### 6. GL foundation work is done, but not the destination
 
-- [EngineCore/include/rendering/frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/frame_cache.h:10)
-- [EngineCore/src/rendering/frame_cache.cpp](/D:/source/animation_app/EngineCore/src/rendering/frame_cache.cpp:179)
-- [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:931)
-- [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:558)
+`GlHelpers` already centralized a useful amount of state/bind/draw setup. Good. That work should not be reopened as the main plan.
 
-### 4. Pass topology is broad and overlapping
-
-Current major owners:
-
-- `CompositionRenderer`
-- `LayerCompositePass`
-- `EffectPass`
-- `PresentPass`
-- `RendererPresentation`
-- `BrushTipPreviewPass`
-- `ViewportOverlay`
-- `ThumbnailRenderer`
-- `AlphaBoundsGpuReducer`
-
-Important current overlaps:
-
-- onion skin is not its own pass; orchestration lives in `CompositionRenderer` while onion-specific entrypoints live in `LayerCompositePass`
-- tiled raster assembly logic is duplicated in spirit between `CompositionRenderer` and `ThumbnailRenderer`
-- readback logic is duplicated between `RendererPresentation` and `ThumbnailRenderer`
-- `BrushTipPreviewPass` mixes overlay draw with underlay snapshot ownership
-- `CompositionRenderer` still performs low-level blit/final target logic in addition to orchestration
-
-Concrete references:
-
-- [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:1395)
-- [EngineCore/src/rendering/layer_composite_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/layer_composite_pass.cpp:358)
-- [EngineCore/src/rendering/thumbnail_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/thumbnail_renderer.cpp:88)
-- [EngineCore/src/rendering/renderer_presentation.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer_presentation.cpp:108)
-- [EngineCore/src/rendering/brush_tip_preview_pass.cpp](/D:/source/animation_app/EngineCore/src/rendering/brush_tip_preview_pass.cpp:140)
-
-Implication:
-
-- this refactor must not just “clean up GL wrappers”
-- it must also separate orchestration, source assembly, GPU operations, and readback/presentation ownership in a strict order
+But the renderer still has many ownership problems above that GL layer. This plan starts there.
 
 ## Refactor Rules
 
 ### Hard rules
 
-1. New GL state authority lives in one backend layer. New code must not add fresh direct `gl*` calls in pass/composition logic.
-2. Resources must be describable and recreatable from CPU state. If a wrapper cannot answer that, it is incomplete.
-3. Resource descriptors come before layer/pass refactors.
-4. Render target pooling comes before layer render contracts.
-5. Layer traversal stays in `CompositionRenderer` until layer contracts exist.
-6. Do not build a generic frame graph in this refactor.
-7. Do not keep dual legacy/new paths longer than one migration phase.
-8. If a phase needs a breaking rename or temporary compile break to eliminate old assumptions, do it.
-9. The render graph in this plan is internal IR only, not a public framework.
-10. File count is not a success metric. Low ceremony beats taxonomy.
+1. Do not re-open descriptor normalization or GL-state-centralization as new headline phases. They are done enough for this refactor.
+2. Do not keep growing `Renderer` or `CompositionRenderer` while this plan is in flight.
+3. Layer rendering, compositing, overlay planning, and presentation must be separate responsibilities.
+4. Tiled raster assembly must become a layer-source subsystem, not more `CompositionRenderer` glue.
+5. Onion skin must move out of layer source resolution and out of composition rendering internals.
+6. Keep the frame-cache tier split in the plan.
+7. Keep the internal render-plan / frame-graph idea in the plan, but only as a small internal IR.
+8. Renaming, moving, folding, or deleting existing files is allowed.
+9. Simpler beats more "architectural." One focused file is better than five tiny wrappers.
+10. Do not invent a fake "render device" or generic framework to justify the split.
 
 ### Explicit non-goals
 
-- No full RHI abstraction.
-- No Vulkan-style pipeline object system.
-- No generic dependency graph DSL or builder-heavy graph authoring API.
-- No compatibility adapter that forwards old pass APIs to new resource/state APIs for multiple phases.
-- No attempt to solve every future layer type before raster/composition layers are clean.
-- No folder explosion like separate files for every tiny layer/resource/pass noun unless responsibility is genuinely distinct.
+- no full RHI
+- no public render-graph DSL
+- no virtual-class-per-node system
+- no manager/service/factory tree that mostly forwards calls
+- no attempt to solve every future layer kind before raster and composition layers are clean
+- no tile-level graph system in the first pass of this split
 
-## Target Architecture
+## Target Mental Model
 
-### Stable ownership
+Use this rule:
 
-- `Renderer`
-  - frame entrypoint
-  - viewport/presentation orchestration
-  - dirty scheduling
-- `CompositionRenderer`
-  - composition traversal
-  - layer ordering
-  - render-plan assembly for current composition frame
-- `RenderPlan`
-  - minimal internal IR
-  - named resource reads/writes
-  - topological pass order for one frame intent
-  - no public DSL, no backend abstraction theater
-- `LayerRenderSystem`
-  - dispatch by real layer kind
-  - raster first
-  - composition/precomp second
-- GPU operation units
-  - clear
-  - source resolve/copy
-  - effect
-  - blend/composite
-  - onion skin
-  - present
-  - readback
-- backend GL device/state layer
-  - framebuffer binding
-  - viewport/scissor
-  - blend/depth/cull/color-mask
-  - texture binding
-  - draw calls
-  - debug labels/groups
-- resource pools/caches
-  - transient render targets
-  - persistent layer-source surfaces
-  - post-effect surfaces
-
-### Minimal future data contracts
-
-Not first-phase code, but the refactor should converge toward contracts like:
-
-```cpp
-struct GpuTextureDesc;
-struct RenderTargetDesc;
-struct BufferDesc;
-struct SamplerDesc;
-
-struct LayerRenderRequirements;
-struct LayerRenderInputs;
-struct LayerRenderResult;
-
-class ILayerRenderer;
-class RenderTargetPool;
-class GlHelpers;
-
-struct RenderResourceDesc;
-struct RenderResourceRef;
-struct RenderNode;
-struct RenderPlan;
+```text
+Layer renderer produces pixels.
+Post processor modifies pixels.
+Compositor blends pixels.
+Overlay planner injects non-layer pixels.
+Presentation maps final pixels to viewport/output.
+GL helpers bind/draw/clear; they do not define render architecture.
 ```
 
-Keep names practical. If existing names are good enough, reuse them.
+## Target Ownership
 
-### Minimal render graph scope
+The direction should converge toward owners like these:
 
-The renderer should gain a small internal graph after descriptors/state/pooling are in place.
+```text
+Renderer
+  high-level facade only
+  owns frame entrypoints and wires major subsystems together
 
-What it is:
+CompositionRenderEngine
+  renders one composition at one frame
+  does not own tiled assembly internals
+  does not own onion policy
+  does not own viewport presentation
 
-- a frame-local IR built by `CompositionRenderer`
-- explicit node list with read/write resource edges
-- enough structure for masks, effect chains, preview resolution tiers, precomp cache, and export path reuse
-- executor stays simple and deterministic
+CompositionCompositor
+  owns accumulation/ping-pong targets
+  composites ordered outputs
 
-What it is not:
+LayerSourceResolver
+  resolves what a layer needs to render
 
-- not a generic engine framework
-- not a plugin API
-- not a data-driven graph editor
-- not a Vulkan-style pipeline system
-- not a universal scheduling optimizer
+TiledLayerAssembler
+  assembles full raster-layer source output from tiles/cache/runtime
 
-Allowed shape:
+LayerPostProcessor
+  effects
+  masks
+  adjustment hooks
+
+RasterLayerRenderer
+CompositionLayerRenderer
+  render one layer kind into a layer output
+
+OverlayPlanner
+  onion skin
+  brush preview
+  transform/debug overlay inserts
+
+RendererPresentation
+  maps composition output to viewport output
+  owns present/readback path
+```
+
+Important constraint: this does not require one file per noun on day one. Some of these can begin in combined files if the ownership is still clear.
+
+## Minimal Data Contracts
+
+The plan should converge toward plain data shapes like these:
 
 ```cpp
-enum class RenderNodeKind {
-    Clear,
-    ResolveRasterSource,
-    ResolveCompositionSource,
-    ApplyMask,
-    ApplyEffect,
-    CompositeLayer,
-    Present,
-    Readback,
+struct LayerRenderItem {
+    std::uint32_t composition_id = 0;
+    std::uint32_t layer_id = 0;
+    LayerKind kind = LayerKind::Raster;
+    FrameTime frame;
+    const Layer* layer = nullptr;
 };
 
-struct RenderNode {
-    RenderNodeKind kind;
-    SmallVector<RenderResourceRef> reads;
-    SmallVector<RenderResourceRef> writes;
-    bool cacheable = false;
-    // small typed params or compact variant payload
+struct LayerRenderOutput {
+    const Framebuffer* framebuffer = nullptr;
+    const Texture* texture = nullptr;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    RasterIntRect content_bounds;
+    std::uint64_t revision = 0;
 };
 
-struct RenderPlan {
-    SmallVector<RenderNode> nodes;
+struct OverlayRenderItem {
+    enum class Kind {
+        OnionSkinDrawing,
+        BrushTipPreview,
+        TransformGizmo,
+        DebugOverlay,
+    };
+
+    Kind kind;
+    std::uint32_t composition_id = 0;
+    std::uint32_t layer_id = 0;
 };
 ```
 
-The point is to capture:
-
-- pass order
-- resource lifetime
-- output intent
-- cacheable boundaries
-
-The point is not to invent a second architecture.
+These are intent/output contracts. They are not another framework.
 
 ## Phase Plan
 
-### Phase 0: Freeze Rules And Inventory
+### Phase 1: Extract `CompositionCompositor`
 
 Goal:
 
-- Establish single written source of truth before edits start.
+- remove accumulation-target and final-output ownership from `CompositionRenderer`
 
-Deliverables:
+Why first:
 
-- this plan
-- tracker doc
-- optional `gl_call_inventory.md` if implementation phase wants a machine-updated list
-
-Required decisions:
-
-- treat `rendering/gl/` as backend seed, not final design
-- treat `gl_pass` as migration material, not destination architecture
-- accept breaking cleanup of old helpers if they conflict with backend authority
-
-Exit criteria:
-
-- plan accepted
-- future agent work references this plan instead of ad hoc renderer ideas
-
-### Phase 1: Normalize GL Resource Descriptors
-
-Goal:
-
-- Make GPU resources explicit, reproducible, and comparable before touching layer semantics.
-
-Scope:
-
-- unify texture/fbo/buffer/sampler descriptor vocabulary
-- remove ad hoc per-class descriptor fragments
-- make recreate rules honest
+- it is the cleanest split already visible in current code
+- it reduces `CompositionRenderer` size without requiring a whole new layer system first
 
 Concrete work:
 
-1. Expand thin descriptor coverage.
-   - evolve `TextureDesc` and `FramebufferDesc`
-   - add missing descriptor types for buffers and multi-attachment targets
-   - stop burying quasi-descriptors in private members like `Mesh::BufferConfig`
-   - keep descriptor definitions close to the resource wrapper when that reduces file sprawl, but do not hide them from render-target pooling code
-2. Split resource description from resource lifetime.
-   - wrappers keep owning handles
-   - descriptors become reusable value types
-3. Audit recreate behavior.
-   - either a resource can recreate from descriptor plus owned CPU payload
-   - or it must explicitly declare itself non-restorable and be owned by a higher-level rebuilder
-4. Name usage intent.
-   - source texture
-   - transient render target
-   - readback target
-   - mask target
-   - workspace scratch
+1. Move composition accumulation ownership out of `composition_renderer.cpp`.
+   - `LayerCompositeCursor`
+   - ping-pong target selection
+   - output-target finalization
+2. Keep `LayerCompositePass` as a GPU primitive, not as the owner of stack policy.
+3. Let the new compositor own:
+   - begin target/background clear
+   - composite item into accumulator
+   - finalize current output target
+   - accumulator scratch reuse
+4. If naming helps clarity, rename `LayerCompositePass` toward a narrower compositing/pass name later. Do not block the split on the exact name.
 
-Breaking cleanup allowed:
+Likely moves:
 
-- delete or rename wrapper methods that hide missing descriptor data
-- replace fake generic UBO layers with typed uniform buffers that own CPU restore payloads
-- replace overlapping ad hoc texture-array and two-attachment creation paths instead of wrapping both
-- collapse one-resource wrapper files when they only split one GL concept across extra headers/cpps
-
-Must not do yet:
-
-- no layer contract refactor
-- no render graph work yet
-- no pass-owned allocation cleanup beyond obvious wrapper duplication
+- `composite_texture()`
+- `finalize_output_target()`
+- output/scratch framebuffer maps now hanging off `CompositionRenderer`
 
 Exit criteria:
 
-- every long-lived GPU object used by renderer has a concrete CPU descriptor owner
-- descriptors are sufficient to compare compatibility for pooling
-- no new resource type is introduced without descriptor coverage
-- pass code may still mention descriptors only where it is still an allocation owner scheduled for Phase 3
+- `CompositionRenderer` no longer directly owns composition accumulation mechanics
+- composition traversal asks a compositor to blend outputs instead of hand-managing ping-pong targets
 
-### Phase 2: Establish One GL State Authority
+### Phase 2: Split layer source resolution out of `CompositionRenderer`
 
 Goal:
 
-- stop adding new GL state mutations outside one backend authority
-
-Scope:
-
-- centralize bind/state/draw operations
-- delete `gl_pass`
+- make "what source does this layer render from?" explicit and separately owned
 
 Concrete work:
 
-1. Introduce or rename backend authority.
-   - likely `GlHelpers`
-   - can absorb `gl_pass`
-   - is central, cannot be duplicated - diverges state and complicates ownership and
-2. Backend owns:
-   - framebuffer bind
-   - viewport/scissor
-   - blend/depth/cull/color-mask
-   - texture binds
-   - fullscreen triangle setup/draw
-   - clear
-   - debug groups/labels
-3. Convert first-wave call sites:
-   - `LayerCompositePass`
-   - `EffectPass`
-   - `PresentPass`
-   - `BrushTipPreviewPass`
-4. Tag remaining raw GL as migration debt with a short list, not dozens of TODOs.
-5. Finish split-authority cleanup before leaving Phase 2.
-   - `Framebuffer` may temporarily forward `bind` / `bindDefault` / `clear` into
-     `GlHelpers` during migration
-   - Phase 2 is not complete until those public state-entry wrappers are removed or
-     reduced to pure resource-only helpers with no competing state authority
-   - do not defer that ownership cleanup to Phase 3+; later phases may depend on one
-     state authority, but they do not own this split-authority fix
+1. Extract layer-source resolution into a focused owner.
+2. Split raster and composition/precomp source logic.
+3. Move these helpers out of `composition_renderer.cpp`:
+   - `resolve_layer_render_source`
+   - `resolve_workspace_framebuffer_source`
+   - `resolve_runtime_framebuffer_source`
+4. Keep the first version narrow:
+   - raster layers
+   - composition layers
+   - no speculative future layer taxonomy yet
 
-Breaking cleanup allowed:
+Important tiled-rendering rule:
 
-- remove direct pass-local state helpers
-- break old assumptions about shared texture unit constants
-- ban direct `glUniform*` from code paths that can be served by backend/program binding helpers
-- delete pass-owned `FullscreenTriangle` members once the backend can draw a fullscreen triangle itself
-
-Why now:
-
-- if descriptor work lands without state authority, later agents will keep bolting new units onto split legacy state logic
+- this phase must not merely move tiled code into another helper inside `CompositionRenderer`
+- tile assembly becomes its own raster-source owner
 
 Exit criteria:
 
-- new simple passes use backend state APIs only
-- pass code no longer toggles random GL state directly
-- backend surface area is still small and concrete
-- GlHelpers is not duplicated per class or per pass, stays central orchestration framework 
-- 'gl_pass.' files are gone from the curernt worktree or renamed to proper gl_render_device to not keep confusion in naming
-- Phase 2 stays active while legacy `Framebuffer::bind` / `bindDefault` / `clear` wrappers still exist for migration compatibility, even if they only forward into `GlHelpers`
-- completion of Phase 2 requires eliminating split public state authority rather than carrying it into pooling, render-plan, or later layer phases
+- composition traversal can ask for a layer source/result without knowing how workspace/runtime/precomp resolution works internally
 
-Closure note:
-
-- Phase 2 closes once `GlHelpers` is the only public GL state authority for bind/default-bind/clear/draw state
-- `Framebuffer` now remains a resource wrapper only; it no longer exposes public GL state entrypoints
-- remaining specialized raw GL paths are follow-on cleanup for later phases, not a reason to reopen split-authority ownership
-
-### Phase 3: Create Render Target And Readback Pools
+### Phase 3: Extract `TiledLayerAssembler`
 
 Goal:
 
-- move transient FBO/texture lifetime out of composition/pass bodies
+- move tile assembly and tile-source cache policy into a raster-layer subsystem
 
-Scope:
+Why separate from Phase 2:
 
-- transient render targets first
-- readback surfaces second
-- no generic graph allocator
+- tiled rendering needs careful ownership; bundling it with every other source path makes the split muddy
 
 Concrete work:
 
-1. Build `RenderTargetPool` around descriptors.
-2. Move scratch/output allocation out of:
-   - `CompositionRenderer`
-   - effect ping-pong setup
-   - present/readback helpers where sensible
-   - alpha-bounds reduction scratch targets
-   - thumbnail render scratch targets
-3. Separate persistent from transient:
-   - persistent: layer source caches, composition preview cache, workspace/runtime surfaces
-   - transient: effect scratch, composite scratch, per-pass intermediates
-4. Normalize readback helpers.
-   - `renderer_presentation.cpp`
-   - `thumbnail_renderer.cpp`
-   - `alpha_bounds_gpu_reducer.cpp`
-   - `tiled_raster_runtime.cpp`
-   should stop hand-owning tiny readback state patterns independently
+1. Create a focused tiled-assembly owner for raster layers.
+2. Move out of `composition_renderer.cpp`:
+   - `assemble_tiled_layer_source`
+   - `state_for_source_tile`
+   - `state_for_source_framebuffer`
+   - `ensure_tiled_layer_source_cache`
+3. Let the assembler own:
+   - tile runtime inspection
+   - full-layer source target creation/reuse
+   - tile coordinate/revision identity
+   - tile-to-full-layer assembly
+4. Keep the first contract simple:
+   - input: raster runtime + drawing identity + target/cache access
+   - output: full layer source framebuffer/result
 
-Breaking cleanup allowed:
+Careful split rule:
 
-- remove pass-owned scratch FBO members where pooling replaces them
-- delete duplicated “ensure framebuffer” helpers that become thin wrappers over the pool
-- remove `FramebufferDesc` construction from pass-like classes once target requests route through the pool
-
-Must preserve:
-
-- current Windows texture/readback bridge behavior
+- do not turn each tile into a first-class render-plan node yet
+- do not make the compositor understand tiles
+- first make tiled rendering produce one coherent raster-layer output
 
 Exit criteria:
 
-- composition/effect/present code request targets by descriptor instead of constructing them ad hoc
-- transient targets have one reuse policy
-- readback code no longer hardcodes pack/bind cleanup in many separate places
-- render passes consume target handles and operation params; they do not own target allocation policy
+- no tiled layer assembly logic remains inside `CompositionRenderer`
+- tiled raster work produces a layer-source result, not direct composition output
 
-### Phase 4: Add Minimal Render Graph Core
+### Phase 4: Move effects, masks, and onion skin out of layer-source resolution
 
 Goal:
 
-- insert a small internal render-plan IR before masks/effects/preview tiers harden the current traversal shape
-
-Scope:
-
-- internal render graph only
-- one-frame plan assembly and execution
-- no generic framework
-- no public DSL
+- separate "render this layer" from "modify this layer" and from "insert extra non-layer visuals"
 
 Concrete work:
 
-1. Add a minimal `RenderPlan` / `RenderNode` model.
-   - node kind
-   - read resources
-   - write resources
-   - compact params
-   - cacheable boundary flag where needed
-2. Add a tiny executor.
-   - deterministic order
-   - no fancy reordering beyond dependency-safe sequence
-   - resource pool integration
-3. Make `CompositionRenderer` build a plan instead of directly owning every execution detail.
-4. Keep node vocabulary narrow and current-feature-driven.
-   - clear
-   - resolve raster source
-   - resolve composition source
-   - apply mask seam
-   - apply effect
-   - composite layer
-   - present
-   - readback
-5. Add debug visibility.
-   - textual dump/log of node order and resource refs is enough
+1. Extract a `LayerPostProcessor` or similarly small owner for:
+   - `execute_layer_effect_chain`
+   - `apply_mask_hook`
+   - `apply_adjustment_hook`
+2. Remove onion data from `LayerRenderSourceResult`-style contracts.
+   - delete `previous_onion_drawings`
+   - delete `next_onion_drawings`
+3. Move onion skin into an overlay-planning step.
+   - it emits ordered render inserts around the active layer
+   - it does not redefine raster-layer source ownership
 
-Strict anti-overengineering rules:
+Important simplification rule:
 
-- one subsystem, not twenty files
-- prefer one `render_plan.h/.cpp` pair over a folder full of node classes
-- no virtual class per node kind
-- no builder DSL
-- no generic “graph compiler” layer
-- no attempt to model backend barriers/synchronization
-
-Why now:
-
-- masks, preview tiers, precomp cache, export, and effect growth are near-term
-- if graph-like planning waits until after those land, they will likely weld into `CompositionRenderer` again
+- one focused overlay-planning file is fine at first
+- do not explode this into many overlay classes unless the code actually earns that split
 
 Exit criteria:
 
-- frame execution can be described as a plan with explicit resource reads/writes
-- preview/export/full-half-quarter resolution paths can reuse the same IR shape
-- the graph stays small enough that one agent can still understand it in one pass
+- `CompositionRenderer` no longer collects onion drawings during raster source resolution
+- layer effects/masks are not hard-wired inside the main composition traversal body
 
-### Phase 5: Split Source Surfaces From Operations
-
-Goal:
-
-- make layer source acquisition explicit before layer renderer refactor
-
-Scope:
-
-- raster source resolve
-- composition/precomp source resolve
-- no new layer taxonomy yet
-
-Concrete work:
-
-1. Extract layer-source resolution from `CompositionRenderer`.
-   - live paint workspace source
-   - tiled runtime assembly source
-   - composition-layer child output source
-2. Keep current raster/composition layer kinds only.
-3. Define small source result objects.
-   - source texture/target handle
-   - logical source bounds
-   - cache identity
-4. Promote the existing tiled source assembly cache into first-class “layer source cache” language.
-
-Why before layer renderers:
-
-- current composition traversal mixes source discovery, cache policy, effect policy, and blend execution in one body
-- source split lands better once the render plan exists as the place those operations are scheduled
-
-Exit criteria:
-
-- composition traversal can ask for a layer source without knowing how tiled/live/precomp assembly works internally
-- source acquisition is cache-aware and descriptor-aware
-
-### Phase 6: Introduce Layer Render Contracts
+### Phase 5: Introduce explicit layer renderers
 
 Goal:
 
-- make layer type behavior explicit without building a giant framework
-
-Scope:
-
-- raster layer renderer
-- composition/precomp layer renderer
-- adjustment/mask hooks only as seams if still not implemented
+- make per-layer-kind rendering explicit without building a giant framework
 
 Concrete work:
 
-1. Add minimal layer renderer interface.
-2. First implementations:
+1. Add real layer rendering owners for the kinds the engine already has to support cleanly:
    - `RasterLayerRenderer`
    - `CompositionLayerRenderer`
-3. Each renderer answers:
-   - output requirements
-   - source needs
-   - cacheability
-   - render result
-4. Do not pull project traversal into renderers.
-   - `CompositionRenderer` still owns stack order
-   - renderers stay layer-local
-
-Breaking cleanup allowed:
-
-- delete helper code that assumes “raster means composition knows every detail”
-- replace overloaded lambdas in `CompositionRenderer` with explicit small owners
+2. Each layer renderer should answer one question:
+   - given this layer at this frame, what output do I produce?
+3. `CompositionRenderer` should shrink into composition-stack orchestration.
+4. Rename `CompositionRenderer` to `CompositionRenderEngine` only when the file/class shape actually matches the new responsibility.
+5. A registry is optional.
+   - if there are still only two concrete kinds, a direct switch is acceptable
+   - add a registry only once it removes real branching clutter
 
 Exit criteria:
 
-- composition traversal dispatches per layer kind through render contracts
-- raster/composition layers stop embedding full render policy inside one monolithic traversal function
+- raster/composition layer behavior is no longer fused inside one giant composition traversal file
+- composition rendering becomes "iterate ordered layer items -> get outputs -> composite outputs"
 
-### Phase 7: Shrink Passes Into GPU Procedures
-
-Goal:
-
-- reduce pass classes to narrow GPU operations
-
-Scope:
-
-- `LayerCompositePass`
-- `EffectPass`
-- `PresentPass`
-- onion skin composite work
-- targeted brush-related passes where they intersect shared compositing behavior
-
-Concrete work:
-
-1. Recast passes as operation objects with explicit params.
-2. Passes stop owning:
-   - allocation policy
-   - traversal
-   - cache invalidation
-   - high-level layer semantics
-3. Keep real value:
-   - shader program ownership if still practical
-   - draw procedure
-   - uniform/program bind contract
-
-Intentional stance:
-
-- no “maybe we still keep old public helpers until later”
-- if a pass API reflects old hidden-state behavior, replace it
-
-Exit criteria:
-
-- passes read like GPU verbs, not controller classes
-- composition and layer renderers own meaning
-
-### Phase 8: Make Cache Tiers Real
+### Phase 6: Make cache tiers real
 
 Goal:
 
-- move from whole-composition preview cache toward explicit layer-source and post-effect tiers
-
-Scope:
-
-- real use of `FrameCacheTier::LayerSource`
-- real use of `FrameCacheTier::PostEffectLayer`
-- keep composition preview cache
+- preserve and implement the `FrameCacheTier` split in a layer-centric pipeline
 
 Concrete work:
 
-1. Replace composition-wide invalidation habits where safe.
-2. Define cache key parts for:
-   - layer id
-   - drawing id or source identity
+1. Keep the existing tier vocabulary:
+   - `LayerSource`
+   - `PostEffectLayer`
+   - `CompositionPreview`
+   - `CompositionExport`
+2. Add real key data for lower tiers.
+   - layer identity
+   - drawing/source identity
    - frame/time
-   - output desc
-   - layer content/transform/effect/mask revisions
+   - target desc / output desc
+   - content/effect/mask revisions
    - child composition revision for composition layers
-3. Distinguish:
+3. Make invalidation tier-aware.
    - source dirty
    - post-effect dirty
-   - composite dirty
-4. Keep live paint bypass only where correctness truly requires it.
-   - otherwise reuse unaffected lower stack outputs
+   - final composition dirty
+4. Keep tiled-runtime internal cache details local to raster/tile owners.
+   - `FrameCacheTier::LayerSource` should cache assembled layer outputs or equivalent layer-level results
+   - it should not become a dumping ground for tile bookkeeping that belongs inside raster runtime/assembler code
+5. `FrameCache::invalidateLayer()` must stop being composition-wide theater.
 
-Breaking cleanup allowed:
+Naming note:
 
-- remove `invalidateLayer()` fake layer API if it still just invalidates compositions
-- force call sites to specify real cache tier ownership
+- `FrameCache` may keep its name or be renamed later
+- behavior matters more than name
 
 Exit criteria:
 
-- at least raster/composition layers can reuse cached source or post-effect results independently from full composition preview
-- cache keys are inspectable and tier-specific
+- layer edits do not automatically mean full composition-preview invalidation
+- layer-source and post-effect reuse are real behaviors, not reserved enum values
 
-### Phase 9: Rebuild Composition Traversal Around Explicit Layer Outputs
+### Phase 7: Add a minimal internal render plan
 
 Goal:
 
-- final result of this refactor: composition becomes orchestration over explicit layer outputs and small GPU operations
+- keep the frame-graph idea, but aim it at explicit layer-centric execution instead of generic infrastructure
 
-Scope:
+What this is:
 
-- composition stack only
-- built on the minimal internal render graph, not a general framework
+- a small frame-local IR
+- built from ordered layer outputs, post-process steps, overlay inserts, and final presentation intent
+- useful for visibility, cache boundaries, and future export reuse
+
+What this is not:
+
+- not a public API
+- not a graph DSL
+- not a node-class zoo
+- not a tile scheduler
+- not a second engine architecture
 
 Concrete work:
 
-1. `CompositionRenderer` becomes:
-   - gather active layers
-   - request layer outputs
-   - apply effects/masks through explicit operations
-   - composite into accumulator
-2. Child composition rendering should look like reusable layer output generation, not recursive special-case glue.
-3. Onion skin uses same output vocabulary, not custom hidden paths.
+1. Introduce a tiny `RenderPlan` / `RenderNode` model.
+2. Keep node kinds narrow and current-feature-driven, for example:
+   - `RenderLayer`
+   - `ApplyEffects`
+   - `ApplyMask`
+   - `CompositeItem`
+   - `Present`
+   - `Readback`
+3. Keep the executor deterministic and boring.
+4. Integrate with cache-tier boundaries where it helps clarity.
+5. Add text/debug dumps of the plan instead of building tooling theater.
+
+Important tiled-rendering constraint:
+
+- tiled raster assembly stays inside raster/source ownership unless real pressure proves that tile-level planning belongs in the IR
+- the first render-plan version should operate on layer outputs, not raw tiles
 
 Exit criteria:
 
-- composition traversal no longer allocates/switches ad hoc scratch state internally
-- renderer architecture now matches the layer-centered direction without generic graph overreach
+- a frame can be described as explicit operations over explicit resources
+- the plan is still small enough that one agent can understand it in one pass
 
-## Migration Priorities
+### Phase 8: Shrink `Renderer` into a facade
 
-Priority order is strict:
+Goal:
 
-1. descriptors
-2. backend GL state authority
-3. transient target pooling
-4. minimal render graph core
-5. layer source resolution split
-6. layer renderer contracts
-7. pass shrink
-8. cache tiers
-9. composition cleanup
+- finish the ownership cleanup by removing rendering-policy bulk from `Renderer`
 
-Do not pull render graph work ahead of descriptors/state/pooling. That creates a graph shell over unstable GL/resource ownership.
+Important sequencing note:
 
-Do not pull layer framework work ahead of descriptors/state/pooling/render-plan core. That creates exactly the “new unit befriends legacy GL state code” mess this plan is meant to prevent.
+- do this after the composition/compositor/layer/overlay/cache splits
+- shrinking `Renderer` first would mostly move glue around without improving the real boundaries
 
-## Concrete Code Areas By Phase
+Concrete work:
 
-### Primary early-phase files
+1. Keep in `Renderer`:
+   - init/shutdown
+   - top-level frame entrypoints
+   - wiring between project session, composition engine, overlay flow, and presentation
+2. Move or collapse out of `Renderer` as earlier phases make possible:
+   - frame-loop dirty scheduling if it still stays bulky
+   - transform-overlay interaction state
+   - transform-bounds cache ownership
+   - composition rendering internals
+   - overlay-building internals
+3. Preserve already-good boundaries like `RendererPresentation` and `ThumbnailRenderer`.
+4. Prefer deletion/folding over leaving half-dead helpers behind.
 
-- [EngineCore/include/rendering/gl/texture_desc.h](/D:/source/animation_app/EngineCore/include/rendering/gl/texture_desc.h:1)
-- [EngineCore/include/rendering/gl/framebuffer_desc.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer_desc.h:1)
-- [EngineCore/include/rendering/gl/texture.h](/D:/source/animation_app/EngineCore/include/rendering/gl/texture.h:1)
-- [EngineCore/include/rendering/gl/framebuffer.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer.h:1)
-- [EngineCore/include/rendering/gl/gl_helpers.h](/D:/source/animation_app/EngineCore/include/rendering/gl/gl_helpers.h:1)
-- [EngineCore/src/rendering/gl/gl_render_device.cpp](/D:/source/animation_app/EngineCore/src/rendering/gl/gl_render_device.cpp:1)
-- [EngineCore/include/rendering/render_target_desc.h](/D:/source/animation_app/EngineCore/include/rendering/render_target_desc.h:1)
-- [EngineCore/src/rendering/frame_cache.cpp](/D:/source/animation_app/EngineCore/src/rendering/frame_cache.cpp:1)
+Exit criteria:
 
-### Mid-phase files
+- `renderer.h` no longer reads like the inventory of the whole render stack
+- `Renderer` wires owners together; it does not implement every rendering policy itself
 
-- [EngineCore/src/rendering/composition_renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition_renderer.cpp:1069)
-- [EngineCore/include/rendering/composition_renderer.h](/D:/source/animation_app/EngineCore/include/rendering/composition_renderer.h:1)
-- new `EngineCore/include/rendering/render_plan.h` if introduced
-- new `EngineCore/src/rendering/render_plan.cpp` if introduced
-- [EngineCore/include/rendering/layer_composite_pass.h](/D:/source/animation_app/EngineCore/include/rendering/layer_composite_pass.h:1)
-- [EngineCore/include/rendering/effect_pass.h](/D:/source/animation_app/EngineCore/include/rendering/effect_pass.h:1)
-- [EngineCore/include/rendering/present_pass.h](/D:/source/animation_app/EngineCore/include/rendering/present_pass.h:1)
-- [EngineCore/include/rendering/paint_layer_runtime.h](/D:/source/animation_app/EngineCore/include/rendering/paint_layer_runtime.h:1)
-- [EngineCore/include/rendering/raster_layer_runtime.h](/D:/source/animation_app/EngineCore/include/rendering/raster_layer_runtime.h:1)
+## Migration Priority
 
-### Later-phase files
+Order matters:
 
-- [EngineCore/include/project/layer.h](/D:/source/animation_app/EngineCore/include/project/layer.h:1)
-- [EngineCore/include/project/composition.h](/D:/source/animation_app/EngineCore/include/project/composition.h:1)
-- [EngineCore/include/project/project_document.h](/D:/source/animation_app/EngineCore/include/project/project_document.h:1)
-- [EngineCore/include/project/renderer_project_session.h](/D:/source/animation_app/EngineCore/include/project/renderer_project_session.h:1)
+1. extract compositor
+2. split layer source resolution
+3. extract tiled layer assembler
+4. split post-processing and onion/overlay policy
+5. introduce explicit layer renderers
+6. make cache tiers real
+7. add the minimal render plan
+8. shrink `Renderer`
 
-## Risks To Watch
+Do not pull the render plan ahead of the layer/compositor/source split. That would build graph ceremony over the wrong ownership.
 
-### Good risks
+Do not pull `Renderer` surgery ahead of the `CompositionRenderer` split. The bigger immediate leverage is still inside composition rendering.
 
-- temporary compile breaks while collapsing duplicate wrappers
-- short-lived API breaks between passes and backend state layer
-- deleting fake generic helpers instead of keeping them alive
+## File Direction
 
-### Bad risks
+Likely touched or replaced areas:
 
-- introducing a second GL state helper alongside `gl_pass`
-- keeping both pass-owned scratch FBOs and pooled scratch targets
-- building a huge frame graph abstraction when only a tiny internal IR is needed
-- splitting render-plan internals into dozens of node/resource class files
-- adding layer render interfaces before source/pool/backend work exists
-- extending `FrameCacheTier` names without implementing real tier behavior
-- creating “migration adapters” that survive more than one phase
+- `EngineCore/include/rendering/renderer.h`
+- `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/include/rendering/composition/composition_renderer.h`
+- `EngineCore/src/rendering/composition/composition_renderer.cpp`
+- `EngineCore/include/rendering/composition/frame_cache.h`
+- `EngineCore/src/rendering/composition/frame_cache.cpp`
+- `EngineCore/include/rendering/composition/layer_composite_pass.h`
+- `EngineCore/src/rendering/composition/layer_composite_pass.cpp`
+- `EngineCore/include/rendering/presentation/renderer_presentation.h`
+- `EngineCore/src/rendering/presentation/renderer_presentation.cpp`
+- `EngineCore/include/rendering/presentation/thumbnail_renderer.h`
+- `EngineCore/src/rendering/presentation/thumbnail_renderer.cpp`
 
-## Definition Of Success
+New files are allowed where they sharpen ownership, but avoid folder/file explosion. A few dense, legible files are preferred over a taxonomy of tiny types.
+
+## Success Criteria
 
 Success means:
 
-- new GPU resources come from explicit descriptors
-- transient targets are pooled
-- frame execution is represented by a small inspectable render plan
-- GL state mutation is centralized
-- layer source resolution is explicit
-- raster and composition layers render through contracts
-- passes are narrow GPU procedures
-- cache tiers are real, not placeholder enum values
-- composition renderer orchestrates outputs instead of doing everything itself
+- `Renderer` is no longer a god object
+- `CompositionRenderer` is no longer a god object
+- tiled raster assembly is owned by raster-layer source code, not composition traversal
+- onion skin is planned as an external insert, not embedded in raster source resolution
+- layer rendering and compositing are separate responsibilities
+- cache tiers are real below full-composition preview
+- the internal render-plan idea survives, but in a practical layer-centric form
+- the resulting code is easier to reason about than the current renderer, not more complicated
 
 Failure means:
 
-- new renderer units still touch random legacy GL state helpers
-- render plan grows into generic framework ceremony before it earns that weight
-- composition traversal remains the only place that understands source/effect/cache behavior
-- resource wrappers still cannot answer recreate/compatibility ownership
-- plan stops halfway with “temporary” adapters left as permanent structure
-
+- `CompositionRenderer` stays the place that knows source resolution, tiled assembly, effects, onion, recursion, and compositing all at once
+- `Renderer` stays the place that also knows everything else
+- tiled rendering is "split" only by moving helpers around while composition ownership stays the same
+- onion skin remains attached to layer source resolution
+- cache tiers remain enum names without behavior
+- a generic frame graph appears before the real ownership split exists
