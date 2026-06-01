@@ -2300,9 +2300,10 @@ void EnginePlugin::RenderLoop() {
         break;
       }
       if (viewport_debug_enabled_) {
-        const bool window_active =
-            debug_viewport_window_ && debug_viewport_window_->active();
-        if (window_active && (ran_tasks || had_input || render_poll_active)) {
+        const bool window_presentable =
+            debug_viewport_window_ && debug_viewport_window_->hdc();
+        if (window_presentable &&
+            (ran_tasks || had_input || render_poll_active)) {
           render_frame_id = frame_id_;
           can_render = true;
         }
@@ -2331,7 +2332,37 @@ void EnginePlugin::RenderLoop() {
         if (present_status == ENGINE_STATUS_OK &&
             debug_viewport_window_ &&
             debug_viewport_window_->hdc()) {
+          const auto swap_start = clock::now();
           SwapBuffers(debug_viewport_window_->hdc());
+          const auto swap_end = clock::now();
+          if (frame.presentation_published != 0) {
+            PreviewRequest request{};
+            {
+              std::lock_guard<std::mutex> status_lock(
+                  presentation_status_mutex_);
+              request = presentation_status_.last_requested;
+            }
+            const bool request_matches =
+                request.request_id != 0u &&
+                request.composition_id == frame.composition_id &&
+                request.frame_index == frame.frame_index;
+            HostTextureRecord::PresentationMetadata frame_metadata{};
+            frame_metadata.request_id =
+                request_matches ? request.request_id : 0u;
+            frame_metadata.composition_id = frame.composition_id;
+            frame_metadata.frame_index = frame.frame_index;
+            frame_metadata.render_time_us = frame.render_time_us;
+            frame_metadata.readback_time_us = frame.readback_time_us;
+            frame_metadata.publish_time_us =
+                static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        swap_end - swap_start)
+                        .count());
+            std::lock_guard<std::mutex> status_lock(
+                presentation_status_mutex_);
+            presentation_status_.last_published = frame_metadata;
+            presentation_status_.last_raster_copied = frame_metadata;
+          }
         }
       } else {
         frame = engine_render_frame(
@@ -3482,6 +3513,15 @@ void EnginePlugin::HandleLifecycleCall(
         status = engine_
             ? engine_set_active_frame(engine_, composition_id, frame_index)
             : ENGINE_STATUS_INVALID_HANDLE;
+        if (status == ENGINE_STATUS_OK && !viewport_debug_enabled_) {
+          // Preview playback waits for publish metadata; force it even if the
+          // native active frame already matched this request.
+          std::lock_guard<std::mutex> lock(buffer_mutex_);
+          HostTextureRecord* record = GetTextureRecordLocked();
+          if (record && record->active && !record->back_buf.empty()) {
+            record->dirty = true;
+          }
+        }
       });
     } catch (const std::exception& e) {
       result->Error("SET_PREVIEW_FRAME_FAILED", e.what());
