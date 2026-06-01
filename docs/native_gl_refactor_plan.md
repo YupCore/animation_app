@@ -13,8 +13,6 @@ Target outcome:
 - `Renderer`, `CompositionRenderer`, and layer renderers stay focused on
   orchestration, not GL command trivia
 
-This is **not** a plan to force every `gl*` call into `rendering/gl`.
-
 ## Current Findings
 
 Outside `rendering/gl`, current raw `gl*` call density is concentrated in a few
@@ -104,24 +102,12 @@ Goal:
 
 Scope:
 
-- adopt this plan as the active GL-boundary refactor plan
-- keep `docs/legacy_docs/native_renderer_refactor_plan.md` as the broader
-  renderer-ownership plan
-- use raw `gl*` grep counts only as a trend metric, not a finish condition
-
-Files to inspect before each phase:
-
 - `EngineCore/include/rendering/gl/*.h`
 - `EngineCore/src/rendering/gl/*.cpp`
 - `EngineCore/src/rendering/passes/*.cpp`
 - `EngineCore/src/rendering/presentation/*.cpp`
 - `EngineCore/src/rendering/composition/layer_composite_pass.cpp`
 - `EngineCore/src/rendering/raster/raster_paint_pass.cpp`
-
-Exit criteria:
-
-- no phase introduces an RHI-style owner
-- no phase moves semantic render policy into `rendering/gl`
 
 ## Phase 1: Extract Framebuffer Readback And Copy Primitives
 
