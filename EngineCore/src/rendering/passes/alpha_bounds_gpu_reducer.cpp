@@ -55,12 +55,10 @@ bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
         if (!m_boundsInitShader.loadFromSource(vertex_source, fragment_source)) {
             return false;
         }
-        m_boundsInitCanvasUniform = glGetUniformLocation(
-            m_boundsInitShader.getProgram(),
-            "uCanvas");
-        m_boundsInitSourceSizeUniform = glGetUniformLocation(
-            m_boundsInitShader.getProgram(),
-            "uSourceSize");
+        m_boundsInitCanvasUniform = m_boundsInitShader.requireUniform(
+            "uCanvas", "AlphaBoundsGpuReducer::ensureResources");
+        m_boundsInitSourceSizeUniform = m_boundsInitShader.requireUniform(
+            "uSourceSize", "AlphaBoundsGpuReducer::ensureResources");
         if (m_boundsInitCanvasUniform < 0 ||
             m_boundsInitSourceSizeUniform < 0) {
             ENGINE_LOG_ERROR(
@@ -68,7 +66,7 @@ bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
             return false;
         }
         m_boundsInitShader.use();
-        glUniform1i(m_boundsInitCanvasUniform, 0);
+        m_boundsInitShader.setInt(m_boundsInitCanvasUniform, 0);
     }
 
     if (!m_boundsReduceShader.isValid()) {
@@ -89,12 +87,10 @@ bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
         if (!m_boundsReduceShader.loadFromSource(vertex_source, fragment_source)) {
             return false;
         }
-        m_boundsReduceSourceUniform = glGetUniformLocation(
-            m_boundsReduceShader.getProgram(),
-            "uSource");
-        m_boundsReduceSourceSizeUniform = glGetUniformLocation(
-            m_boundsReduceShader.getProgram(),
-            "uSourceSize");
+        m_boundsReduceSourceUniform = m_boundsReduceShader.requireUniform(
+            "uSource", "AlphaBoundsGpuReducer::ensureResources");
+        m_boundsReduceSourceSizeUniform = m_boundsReduceShader.requireUniform(
+            "uSourceSize", "AlphaBoundsGpuReducer::ensureResources");
         if (m_boundsReduceSourceUniform < 0 ||
             m_boundsReduceSourceSizeUniform < 0) {
             ENGINE_LOG_ERROR(
@@ -102,7 +98,7 @@ bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
             return false;
         }
         m_boundsReduceShader.use();
-        glUniform1i(m_boundsReduceSourceUniform, 0);
+        m_boundsReduceShader.setInt(m_boundsReduceSourceUniform, 0);
     }
 
     std::vector<std::pair<int, int>> levels;
@@ -173,8 +169,8 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
     GlHelpers::bindFramebuffer(first_level, true);
     GlHelpers::setOverwriteState(false);
     m_boundsInitShader.use();
-    glUniform1i(m_boundsInitCanvasUniform, 0);
-    glUniform2f(
+    m_boundsInitShader.setInt(m_boundsInitCanvasUniform, 0);
+    m_boundsInitShader.setVec2(
         m_boundsInitSourceSizeUniform,
         static_cast<float>(source_width),
         static_cast<float>(source_height));
@@ -192,8 +188,8 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
         GlHelpers::bindFramebuffer(current, true);
         GlHelpers::setOverwriteState(false);
         m_boundsReduceShader.use();
-        glUniform1i(m_boundsReduceSourceUniform, 0);
-        glUniform2i(
+        m_boundsReduceShader.setInt(m_boundsReduceSourceUniform, 0);
+        m_boundsReduceShader.setIVec2(
             m_boundsReduceSourceSizeUniform,
             previous.getWidth(),
             previous.getHeight());

@@ -31,7 +31,7 @@ bool PresentPass::recreate() {
                 return false;
             }
             m_shader.use();
-            glUniform1i(m_uCanvas, 0);
+            m_shader.setInt(m_uCanvas, 0);
             return true;
         },
         [this]() { return loadShader(); });
@@ -109,21 +109,21 @@ bool PresentPass::presentToOutput(
     GlHelpers::setOverwriteState(false);
 
     m_shader.use();
-    glUniform1i(m_uCanvas, 0);
-    glUniform1i(
+    m_shader.setInt(m_uCanvas, 0);
+    m_shader.setInt(
         m_uSamplingMode,
         m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
-    glUniform1i(
+    m_shader.setInt(
         m_uTransparencyBackgroundMode,
         m_transparency_background_mode == TransparencyBackgroundMode::Solid
             ? 1
             : 0);
-    glUniform3f(
+    m_shader.setVec3(
         m_uTransparencyBackgroundColor,
         m_transparency_background_color[0],
         m_transparency_background_color[1],
         m_transparency_background_color[2]);
-    glUniform2f(
+    m_shader.setVec2(
         m_uSourceSize,
         static_cast<float>(composition_output.getWidth()),
         static_cast<float>(composition_output.getHeight()));
@@ -137,7 +137,7 @@ bool PresentPass::presentToOutput(
     if (output_rect && output_rect->isValid()) {
         dest = *output_rect;
     }
-    glUniform4f(
+    m_shader.setVec4(
         m_uDestRect,
         static_cast<float>(dest.left),
         static_cast<float>(dest.bottom),
@@ -172,25 +172,25 @@ bool PresentPass::presentToScreen(
     GlHelpers::setOverwriteState(false);
 
     m_shader.use();
-    glUniform1i(m_uCanvas, 0);
-    glUniform1i(
+    m_shader.setInt(m_uCanvas, 0);
+    m_shader.setInt(
         m_uSamplingMode,
         m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
-    glUniform1i(
+    m_shader.setInt(
         m_uTransparencyBackgroundMode,
         m_transparency_background_mode == TransparencyBackgroundMode::Solid
             ? 1
             : 0);
-    glUniform3f(
+    m_shader.setVec3(
         m_uTransparencyBackgroundColor,
         m_transparency_background_color[0],
         m_transparency_background_color[1],
         m_transparency_background_color[2]);
-    glUniform2f(
+    m_shader.setVec2(
         m_uSourceSize,
         static_cast<float>(source_output.getWidth()),
         static_cast<float>(source_output.getHeight()));
-    glUniform4f(
+    m_shader.setVec4(
         m_uDestRect,
         0.0f,
         0.0f,
@@ -227,19 +227,19 @@ bool PresentPass::loadShader() {
     }
 
     m_shader.use();
-    glUniform1i(m_uCanvas, 0);
+    m_shader.setInt(m_uCanvas, 0);
     return true;
 }
 
 bool PresentPass::refreshUniformLocations(const char* context) {
-    m_uCanvas = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-    m_uSourceSize = glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
-    m_uDestRect = glGetUniformLocation(m_shader.getProgram(), "uDestRect");
-    m_uSamplingMode = glGetUniformLocation(m_shader.getProgram(), "uSamplingMode");
+    m_uCanvas = m_shader.requireUniform("uCanvas", context);
+    m_uSourceSize = m_shader.requireUniform("uSourceSize", context);
+    m_uDestRect = m_shader.requireUniform("uDestRect", context);
+    m_uSamplingMode = m_shader.requireUniform("uSamplingMode", context);
     m_uTransparencyBackgroundMode =
-        glGetUniformLocation(m_shader.getProgram(), "uTransparencyBackgroundMode");
+        m_shader.requireUniform("uTransparencyBackgroundMode", context);
     m_uTransparencyBackgroundColor =
-        glGetUniformLocation(m_shader.getProgram(), "uTransparencyBackgroundColor");
+        m_shader.requireUniform("uTransparencyBackgroundColor", context);
     if (m_uCanvas < 0 ||
         m_uSourceSize < 0 ||
         m_uDestRect < 0 ||

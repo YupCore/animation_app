@@ -2,6 +2,7 @@
 
 #include "core/gl_includes.h"
 #include <string>
+#include <unordered_map>
 
 namespace AnimationAPP {
 
@@ -51,13 +52,29 @@ public:
      */
     void use() const;
 
-    // Uniform setters
+    // Uniform setters by name (string lookup each call)
     void setInt(const char* name, int value);
     void setFloat(const char* name, float value);
     void setVec2(const char* name, float x, float y);
     void setVec3(const char* name, float x, float y, float z);
     void setVec4(const char* name, float x, float y, float z, float w);
     void setMat4(const char* name, const float* matrix);
+
+    // Cached uniform lookup. Logs error with context if location is -1.
+    GLint requireUniform(const char* name, const char* context);
+
+    // Uniform setters by cached location (no string lookup)
+    void setInt(GLint location, int value) const;
+    void setFloat(GLint location, float value) const;
+    void setVec2(GLint location, float x, float y) const;
+    void setVec3(GLint location, float x, float y, float z) const;
+    void setVec4(GLint location, float x, float y, float z, float w) const;
+    void setIVec2(GLint location, int x, int y) const;
+    void setMat3(GLint location, const float* matrix) const;
+    void setMat4(GLint location, const float* matrix) const;
+
+    // Convenience: lookup and bind a sampler to a fixed unit
+    void bindSamplerUnit(const char* name, GLuint unit, const char* context = nullptr);
 
     GLuint getProgram() const { return m_program; }
     GLuint getID() const { return m_program; }
@@ -92,7 +109,9 @@ private:
     GLuint m_program;
     ShaderSourceDesc m_sourceDesc;
     std::string m_name;
+    std::unordered_map<std::string, GLint> m_uniformCache;
 
+    void clearUniformCache();
     GLuint compileShader(GLenum type, const char* source);
     GLint getUniformLocation(const char* name);
     [[nodiscard]] std::string expandIncludes(

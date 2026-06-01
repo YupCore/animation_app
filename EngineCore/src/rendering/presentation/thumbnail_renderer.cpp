@@ -158,11 +158,11 @@ bool ThumbnailRenderer::ensureResources(int output_size)
             ENGINE_LOG_ERROR("ThumbnailRenderer::ensureResources - shader compile/link failed");
             return false;
         }
-        m_canvasUniform = glGetUniformLocation(m_shader.getProgram(), "uCanvas");
-        m_cropMinUniform = glGetUniformLocation(m_shader.getProgram(), "uCropMin");
-        m_cropMaxUniform = glGetUniformLocation(m_shader.getProgram(), "uCropMax");
+        m_canvasUniform = m_shader.requireUniform("uCanvas", "ThumbnailRenderer::ensureResources");
+        m_cropMinUniform = m_shader.requireUniform("uCropMin", "ThumbnailRenderer::ensureResources");
+        m_cropMaxUniform = m_shader.requireUniform("uCropMax", "ThumbnailRenderer::ensureResources");
         m_sourceSizeUniform =
-            glGetUniformLocation(m_shader.getProgram(), "uSourceSize");
+            m_shader.requireUniform("uSourceSize", "ThumbnailRenderer::ensureResources");
         if (m_canvasUniform < 0 ||
             m_cropMinUniform < 0 ||
             m_cropMaxUniform < 0 ||
@@ -171,7 +171,7 @@ bool ThumbnailRenderer::ensureResources(int output_size)
             return false;
         }
         m_shader.use();
-        glUniform1i(m_canvasUniform, 0);
+        m_shader.setInt(m_canvasUniform, 0);
     }
 
     if (!m_outputFBO.isValid() ||
@@ -232,18 +232,18 @@ bool ThumbnailRenderer::renderFromFramebuffer(
     GlHelpers::bindFramebuffer(m_outputFBO, true);
     GlHelpers::setOverwriteState(false);
     m_shader.use();
-    glUniform1i(m_canvasUniform, 0);
-    glUniform2f(
+    m_shader.setInt(m_canvasUniform, 0);
+    m_shader.setVec2(
         m_cropMinUniform,
         static_cast<float>(crop_bounds.min_x) / static_cast<float>(source_width),
         static_cast<float>(crop_bounds.min_y) / static_cast<float>(source_height));
-    glUniform2f(
+    m_shader.setVec2(
         m_cropMaxUniform,
         static_cast<float>(crop_bounds.max_x_exclusive) /
             static_cast<float>(source_width),
         static_cast<float>(crop_bounds.max_y_exclusive) /
             static_cast<float>(source_height));
-    glUniform2f(
+    m_shader.setVec2(
         m_sourceSizeUniform,
         static_cast<float>(source_width),
         static_cast<float>(source_height));

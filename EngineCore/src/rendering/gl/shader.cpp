@@ -86,6 +86,7 @@ bool Shader::loadFromSource(const ShaderSourceDesc& source_desc)
     if (m_program != 0) {
         glDeleteProgram(m_program);
     }
+    clearUniformCache();
     m_program = glCreateProgram();
     GlHelpers::labelObject(GL_PROGRAM, m_program, m_name.c_str());
     glAttachShader(m_program, vertexShader);
@@ -230,11 +231,33 @@ void Shader::use() const
     glUseProgram(m_program);
 }
 
+void Shader::clearUniformCache()
+{
+    m_uniformCache.clear();
+}
+
 GLint Shader::getUniformLocation(const char* name)
 {
+    if (name == nullptr) return -1;
+    auto it = m_uniformCache.find(name);
+    if (it != m_uniformCache.end()) {
+        return it->second;
+    }
     GLint location = glGetUniformLocation(m_program, name);
+    m_uniformCache[name] = location;
     if (location == -1) {
         ENGINE_LOG("Warning: Uniform '%s' not found in shader '%s'", name, m_name.c_str());
+    }
+    return location;
+}
+
+GLint Shader::requireUniform(const char* name, const char* context)
+{
+    const GLint location = getUniformLocation(name);
+    if (location < 0 && context != nullptr) {
+        ENGINE_LOG_ERROR(
+            "Shader '%s': required uniform '%s' not found in %s",
+            m_name.c_str(), name, context);
     }
     return location;
 }
@@ -269,6 +292,55 @@ void Shader::setMat4(const char* name, const float* matrix)
     glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, matrix);
 }
 
+// Location-based setters (no string lookup)
+void Shader::setInt(GLint location, int value) const
+{
+    glUniform1i(location, value);
+}
+
+void Shader::setFloat(GLint location, float value) const
+{
+    glUniform1f(location, value);
+}
+
+void Shader::setVec2(GLint location, float x, float y) const
+{
+    glUniform2f(location, x, y);
+}
+
+void Shader::setVec3(GLint location, float x, float y, float z) const
+{
+    glUniform3f(location, x, y, z);
+}
+
+void Shader::setVec4(GLint location, float x, float y, float z, float w) const
+{
+    glUniform4f(location, x, y, z, w);
+}
+
+void Shader::setIVec2(GLint location, int x, int y) const
+{
+    glUniform2i(location, x, y);
+}
+
+void Shader::setMat3(GLint location, const float* matrix) const
+{
+    glUniformMatrix3fv(location, 1, GL_FALSE, matrix);
+}
+
+void Shader::setMat4(GLint location, const float* matrix) const
+{
+    glUniformMatrix4fv(location, 1, GL_FALSE, matrix);
+}
+
+void Shader::bindSamplerUnit(const char* name, GLuint unit, const char* context)
+{
+    const GLint loc = requireUniform(name, context);
+    if (loc >= 0) {
+        glUniform1i(loc, static_cast<GLint>(unit));
+    }
+}
+
 bool Shader::recreate()
 {
     if (!m_sourceDesc.isValid()) {
@@ -287,6 +359,7 @@ void Shader::destroy()
         glDeleteProgram(m_program);
         m_program = 0;
     }
+    clearUniformCache();
 }
 
 } // namespace AnimationAPP

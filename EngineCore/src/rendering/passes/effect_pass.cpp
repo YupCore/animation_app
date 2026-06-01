@@ -41,10 +41,10 @@ bool EffectPass::recreate() {
           return false;
         }
         m_u_source_texture =
-            glGetUniformLocation(m_shader.getProgram(), "uSourceTexture");
-        m_u_multiply = glGetUniformLocation(m_shader.getProgram(), "uMultiply");
+            m_shader.requireUniform("uSourceTexture", "EffectPass::recreate");
+        m_u_multiply = m_shader.requireUniform("uMultiply", "EffectPass::recreate");
         m_u_uv_transform =
-            glGetUniformLocation(m_shader.getProgram(), "uUvTransform");
+            m_shader.requireUniform("uUvTransform", "EffectPass::recreate");
         return m_u_source_texture >= 0 && m_u_multiply >= 0 &&
                m_u_uv_transform >= 0;
       },
@@ -84,9 +84,8 @@ bool EffectPass::applyColorMultiply(
   GlHelpers::setOverwriteState(false);
 
   m_shader.use();
-  glUniform1i(m_u_source_texture, 0);
-  glUniformMatrix4fv(
-      m_u_uv_transform, 1, GL_FALSE, glm::value_ptr(uv_transform));
+  m_shader.setInt(m_u_source_texture, 0);
+  m_shader.setMat4(m_u_uv_transform, glm::value_ptr(uv_transform));
 
   const glm::vec4 multiply = effect.enabled
                                  ? glm::vec4(
@@ -95,7 +94,7 @@ bool EffectPass::applyColorMultiply(
                                        effect.param2,
                                        effect.param3)
                                  : glm::vec4(1.0f);
-  glUniform4fv(m_u_multiply, 1, glm::value_ptr(multiply));
+  m_shader.setVec4(m_u_multiply, multiply.x, multiply.y, multiply.z, multiply.w);
 
   GlHelpers::bindTexture2D(
       GlHelpers::kSourceTextureUnit, src_texture->getID());
@@ -122,16 +121,16 @@ bool EffectPass::loadShader() {
     return false;
   }
 
-  m_u_source_texture = glGetUniformLocation(m_shader.getProgram(), "uSourceTexture");
-  m_u_multiply = glGetUniformLocation(m_shader.getProgram(), "uMultiply");
-  m_u_uv_transform = glGetUniformLocation(m_shader.getProgram(), "uUvTransform");
+  m_u_source_texture = m_shader.requireUniform("uSourceTexture", "EffectPass::loadShader");
+  m_u_multiply = m_shader.requireUniform("uMultiply", "EffectPass::loadShader");
+  m_u_uv_transform = m_shader.requireUniform("uUvTransform", "EffectPass::loadShader");
   if (m_u_source_texture < 0 || m_u_multiply < 0 || m_u_uv_transform < 0) {
     ENGINE_LOG_ERROR("EffectPass::loadShader - required uniform missing");
     return false;
   }
 
   m_shader.use();
-  glUniform1i(m_u_source_texture, 0);
+  m_shader.setInt(m_u_source_texture, 0);
   return true;
 }
 
