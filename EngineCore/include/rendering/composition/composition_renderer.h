@@ -2,12 +2,15 @@
 
 #include "project/project_document.h"
 #include "rendering/composition/composition_compositor.h"
+#include "rendering/composition/composition_layer_renderer.h"
 #include "rendering/composition/composition_layer_source_resolver.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/layer_render_output.h"
 #include "rendering/overlays/overlay_planner.h"
+#include "rendering/raster/raster_layer_renderer.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include <vector>
@@ -69,6 +72,8 @@ private:
     CompositionCompositor m_compositor;
     LayerPostProcessor m_layer_post_processor;
     OverlayPlanner m_overlay_planner;
+    RasterLayerRenderer m_raster_layer_renderer;
+    CompositionLayerRenderer m_composition_layer_renderer;
 };
 
 } // namespace AnimationAPP

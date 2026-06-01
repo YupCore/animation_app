@@ -184,7 +184,14 @@ CompositionRenderer::CompositionRenderer(
     : m_layer_composite_pass(layer_composite_pass),
       m_raster_source_resolver(layer_composite_pass),
       m_compositor(layer_composite_pass),
-      m_layer_post_processor(effect_pass) {}
+      m_layer_post_processor(effect_pass),
+      m_raster_layer_renderer(
+          &m_raster_source_resolver,
+          &m_layer_post_processor,
+          &m_overlay_planner),
+      m_composition_layer_renderer(
+          &m_composition_source_resolver,
+          &m_layer_post_processor) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
@@ -442,295 +449,6 @@ bool CompositionRenderer::renderCompositionToTarget(
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
-    auto composite_composition_layer = [&](const Layer& layer) -> bool {
-        CompositionLayerSourceResult source;
-        if (!m_composition_source_resolver.resolveLayer(
-                document,
-                composition,
-                layer,
-                frame,
-                &source)) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - failed to resolve composition source for layer %u",
-                layer.id);
-            return false;
-        }
-        if (!source.layer || !source.source_composition) {
-            return true;
-        }
-
-        Framebuffer* composition_layer_output =
-            m_composition_source_resolver.acquireRenderTarget(
-                recursion_stack.size(),
-                *source.source_composition);
-        if (!composition_layer_output) {
-            return false;
-        }
-
-        const Framebuffer* child_output = nullptr;
-        if (!renderCompositionToTarget(
-                document,
-                *source.source_composition,
-                runtime_lookup,
-                frame,
-                *composition_layer_output,
-                source.source_composition->layers.size(),
-                false,
-                true,
-                &child_output,
-                recursion_stack)) {
-            return false;
-        }
-        if (!child_output || !child_output->isValid()) {
-            return false;
-        }
-
-        const Framebuffer* processed_source = nullptr;
-        if (!m_layer_post_processor.process(
-                LayerPostProcessRequest{
-                    source.layer,
-                    nullptr,
-                    child_output,
-                },
-                &processed_source)) {
-            return false;
-        }
-        if (!processed_source || !processed_source->isValid()) {
-            return false;
-        }
-
-        const Texture* source_texture = processed_source->getColorTexture();
-        const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
-        if (layer_texture == 0u) {
-            return false;
-        }
-
-        return m_compositor.compositeTexture(
-            source.composite_state,
-            layer_texture,
-            LayerCompositeTintMode::LinearColor,
-            glm::vec4(1.0f),
-            &composite_session);
-    };
-
-    auto composite_raster_layer = [&](const Layer& layer) -> bool {
-        RasterLayerSourceResult source;
-        if (!m_raster_source_resolver.resolveLayer(
-                composition,
-                layer,
-                runtime_lookup,
-                frame,
-                &source)) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - failed to resolve render source for layer %u frame=%lld",
-                layer.id,
-                static_cast<long long>(frame.frame_index));
-            return false;
-        }
-        if (!source.layer) {
-            return true;
-        }
-
-        RasterLayerOverlayPlan overlay_plan;
-        if (!m_overlay_planner.buildRasterLayerPlan(
-                composition,
-                layer,
-                frame,
-                include_onion_skin,
-                &overlay_plan)) {
-            ENGINE_LOG_ERROR(
-                "CompositionRenderer::renderComposition - failed to build overlay plan for layer %u",
-                source.identity.layer_id);
-            return false;
-        }
-
-        auto composite_runtime_source = [&](const Framebuffer& source_framebuffer,
-                                            LayerCompositeState composite_state) -> bool {
-            if (render_debug_enabled()) {
-                ENGINE_LOG(
-                    "[render.debug] CompositionRenderer::resolve layer=%u drawing=%llu frame=%lld runtime=%p runtime_canvas=%p runtime_size=%ux%u source_size=%ux%u source_origin=(%.1f,%.1f) texture_size=%ux%u",
-                    source.identity.layer_id,
-                    static_cast<unsigned long long>(source.identity.drawing_id),
-                    static_cast<long long>(source.identity.frame_index),
-                    static_cast<const void*>(source.runtime_state),
-                    source.runtime_state && source.runtime_state->paint_workspace
-                        ? static_cast<const void*>(source.runtime_state->paint_workspace.get())
-                        : nullptr,
-                    source.runtime_state ? source.runtime_state->width : 0u,
-                    source.runtime_state ? source.runtime_state->height : 0u,
-                    composite_state.source_width,
-                    composite_state.source_height,
-                    composite_state.source_origin.x,
-                    composite_state.source_origin.y,
-                    composite_state.source_texture_width,
-                    composite_state.source_texture_height);
-            }
-
-            const Framebuffer* processed_source = nullptr;
-            if (!m_layer_post_processor.process(
-                    LayerPostProcessRequest{
-                        source.layer,
-                        &source,
-                        &source_framebuffer,
-                    },
-                    &processed_source)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - post-process failed for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-            if (!processed_source || !processed_source->isValid()) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - missing post-processed source for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-
-            composite_state.source_texture_width =
-                static_cast<std::uint32_t>(processed_source->getWidth());
-            composite_state.source_texture_height =
-                static_cast<std::uint32_t>(processed_source->getHeight());
-            const Texture* source_texture = processed_source->getColorTexture();
-            const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
-            if (layer_texture == 0u) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - missing source texture for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-            if (render_debug_enabled()) {
-                char label[128];
-                std::snprintf(
-                    label,
-                    sizeof(label),
-                    "composition=%u layer=%u source",
-                    composition.id,
-                    source.identity.layer_id);
-                render_debug_log_texture_summary(
-                    label,
-                    layer_texture,
-                    processed_source->getWidth(),
-                    processed_source->getHeight());
-            }
-
-            if (!m_compositor.compositeTexture(
-                    composite_state,
-                    layer_texture,
-                    LayerCompositeTintMode::LinearColor,
-                    glm::vec4(1.0f),
-                    &composite_session)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - composite failed for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-            return true;
-        };
-
-        auto composite_overlay_insert = [&](const LayerOverlayInsert& overlay) -> bool {
-            if (overlay.kind != LayerOverlayInsertKind::RasterDrawing) {
-                return false;
-            }
-            LayerCompositeState onion_state = source.composite_state;
-            onion_state.opacity =
-                std::clamp(onion_state.opacity * overlay.opacity, 0.0f, 1.0f);
-
-            const Framebuffer* overlay_source = nullptr;
-            if (!m_raster_source_resolver.resolveDrawingFramebuffer(
-                    render_depth,
-                    runtime_lookup,
-                    source.identity.composition_id,
-                    source.identity.layer_id,
-                    overlay.drawing_id,
-                    true,
-                    &overlay_source)) {
-                return false;
-            }
-
-            auto composite_overlay_source = [&](const Framebuffer& overlay_source) -> bool {
-                const Texture* overlay_texture = overlay_source.getColorTexture();
-                const GLuint overlay_texture_id =
-                    overlay_texture ? overlay_texture->getID() : 0u;
-                if (overlay_texture_id == 0u) {
-                    return true;
-                }
-                return m_compositor.compositeTexture(
-                    RasterLayerSourceResolver::compositeStateForFramebuffer(
-                        onion_state,
-                        overlay_source),
-                    overlay_texture_id,
-                    overlay.tint_mode,
-                    overlay.tint,
-                    &composite_session);
-            };
-            if (overlay_source && overlay_source->isValid()) {
-                return composite_overlay_source(*overlay_source);
-            }
-            return true;
-        };
-
-        for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
-            if (overlay.placement != LayerOverlayPlacement::BeforeLayer) {
-                continue;
-            }
-            if (!composite_overlay_insert(overlay)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - overlay composite failed for layer %u drawing=%llu",
-                    source.identity.layer_id,
-                    static_cast<unsigned long long>(overlay.drawing_id));
-                return false;
-            }
-        }
-
-        const Framebuffer* resolved_source = nullptr;
-        if (!m_raster_source_resolver.resolveCurrentFramebuffer(
-                render_depth,
-                source,
-                false,
-                &resolved_source)) {
-            return false;
-        }
-        if (resolved_source &&
-            !composite_runtime_source(
-                *resolved_source,
-                RasterLayerSourceResolver::compositeStateForFramebuffer(
-                    source.composite_state,
-                    *resolved_source))) {
-            return false;
-        }
-
-        for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
-            if (overlay.placement != LayerOverlayPlacement::AfterLayer) {
-                continue;
-            }
-            if (!composite_overlay_insert(overlay)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - overlay composite failed for layer %u drawing=%llu",
-                    source.identity.layer_id,
-                    static_cast<unsigned long long>(overlay.drawing_id));
-                return false;
-            }
-        }
-
-        if (render_debug_enabled()) {
-            char label[128];
-            std::snprintf(
-                label,
-                sizeof(label),
-                "composition=%u after-layer=%u output",
-                composition.id,
-                source.identity.layer_id);
-            const Texture* output_texture =
-                composite_session.current_target->getColorTexture();
-            render_debug_log_texture_summary(
-                label,
-                output_texture ? output_texture->getID() : 0u,
-                composite_session.current_target->getWidth(),
-                composite_session.current_target->getHeight());
-        }
-        return true;
-    };
-
     for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
         if (!layer.visible ||
@@ -748,14 +466,79 @@ bool CompositionRenderer::renderCompositionToTarget(
             continue;
         }
 
+        std::vector<LayerRenderOutput> layer_outputs;
         if (layer.kind == LayerKind::Composition) {
-            if (!composite_composition_layer(layer)) {
+            LayerRenderOutput composition_output;
+            if (!m_composition_layer_renderer.renderLayer(
+                    CompositionLayerRenderer::Request{
+                        &document,
+                        &composition,
+                        &layer,
+                        frame,
+                        recursion_stack.size(),
+                        [&](const Composition& child_composition,
+                            Framebuffer& child_target,
+                            const Framebuffer** out_child_output) -> bool {
+                            return renderCompositionToTarget(
+                                document,
+                                child_composition,
+                                runtime_lookup,
+                                frame,
+                                child_target,
+                                child_composition.layers.size(),
+                                false,
+                                true,
+                                out_child_output,
+                                recursion_stack);
+                        },
+                    },
+                    &composition_output)) {
                 return false;
             }
-            continue;
+            if (composition_output.source_framebuffer) {
+                layer_outputs.push_back(composition_output);
+            }
+        } else {
+            if (!m_raster_layer_renderer.renderLayer(
+                    RasterLayerRenderer::Request{
+                        &composition,
+                        &layer,
+                        &runtime_lookup,
+                        frame,
+                        render_depth,
+                        include_onion_skin,
+                    },
+                    &layer_outputs)) {
+                return false;
+            }
         }
-        if (!composite_raster_layer(layer)) {
-            return false;
+
+        for (const LayerRenderOutput& output : layer_outputs) {
+            if (!output.source_framebuffer || !output.source_framebuffer->isValid()) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - invalid layer output for layer %u",
+                    layer.id);
+                return false;
+            }
+            const Texture* source_texture = output.source_framebuffer->getColorTexture();
+            const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
+            if (layer_texture == 0u) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - missing layer texture for layer %u",
+                    layer.id);
+                return false;
+            }
+            if (!m_compositor.compositeTexture(
+                    output.composite_state,
+                    layer_texture,
+                    output.tint_mode,
+                    output.tint,
+                    &composite_session)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - composite failed for layer %u",
+                    layer.id);
+                return false;
+            }
         }
     }
 
