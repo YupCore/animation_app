@@ -1,13 +1,12 @@
 #include "rendering/renderer.h"
 
 #include "platform/log.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "platform/time.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <vector>
 
 namespace AnimationAPP
@@ -117,7 +116,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
                 paint_update.painted ? 1 : 0);
         }
         clearDirtyState(dirty_state);
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kUnchanged;
     }
 
@@ -127,11 +126,11 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
             if (!presentCompositionWithOverlay(composition_output)) {
                 ENGINE_LOG_ERROR(
                     "Renderer::render - failed to refresh composition underlay + overlay");
-                GlRenderDevice::bindDefaultFramebuffer();
+                GlHelpers::bindDefaultFramebuffer();
                 return RenderFrameResult::kFailed;
             }
             clearDirtyState(dirty_state);
-            GlRenderDevice::bindDefaultFramebuffer();
+            GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
             return RenderFrameResult::kOverlayOnlyPublished;
         }
@@ -143,12 +142,12 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
 
     if (!renderActiveCompositionFrame()) {
         ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kFailed;
     }
     clearDirtyState(dirty_state);
 
-    GlRenderDevice::bindDefaultFramebuffer();
+    GlHelpers::bindDefaultFramebuffer();
     render_debug_log_gl_errors("Renderer::render end");
     if (!dirty_state.content_dirty && dirty_state.camera_dirty) {
         return RenderFrameResult::kCameraOnlyPublished;

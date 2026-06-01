@@ -12,7 +12,7 @@
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/paint_layer_runtime.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
@@ -54,12 +54,12 @@ namespace AnimationAPP {
         std::vector<float> readLinearPaintLayerPixels(const Framebuffer* source, int width, int height)
         {
             std::vector<float> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
-            GlRenderDevice::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
+            GlHelpers::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             ++g_paintLayerGpuReadbackCount;
             glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data());
             glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            GlRenderDevice::bindDefaultFramebuffer();
+            GlHelpers::bindDefaultFramebuffer();
 
             if (glGetError() != GL_NO_ERROR) {
                 pixels.clear();
@@ -87,13 +87,13 @@ namespace AnimationAPP {
                 static_cast<std::size_t>(rect.width) *
                 static_cast<std::size_t>(rect.height) *
                 4u);
-            const GlRenderDevice::GlRect gl_rect = GlRenderDevice::topLeftRectToGlRect(
+            const GlHelpers::GlRect gl_rect = GlHelpers::topLeftRectToGlRect(
                 framebuffer_height,
                 rect.x,
                 rect.y,
                 rect.width,
                 rect.height);
-            GlRenderDevice::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
+            GlHelpers::bindFramebuffer(*source, false, GL_READ_FRAMEBUFFER);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             ++g_paintLayerGpuReadbackCount;
             glReadPixels(
@@ -105,7 +105,7 @@ namespace AnimationAPP {
                 GL_FLOAT,
                 pixels.data());
             glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            GlRenderDevice::bindDefaultFramebuffer();
+            GlHelpers::bindDefaultFramebuffer();
 
             if (glGetError() != GL_NO_ERROR) {
                 pixels.clear();
@@ -1095,7 +1095,7 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
         setupBrushBlendState();
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
 
         ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
         return true;
@@ -1338,9 +1338,9 @@ namespace AnimationAPP {
             raster_rect_empty(m_workspaceRect)) {
             return false;
         }
-        GlRenderDevice::clearFramebuffer(
+        GlHelpers::clearFramebuffer(
             *m_paintTargets.clean_source, 0.0f, 0.0f, 0.0f, 0.0f);
-        GlRenderDevice::clearFramebuffer(
+        GlHelpers::clearFramebuffer(
             *m_paintTargets.work_dest, 0.0f, 0.0f, 0.0f, 0.0f);
         const RasterIntRect local_rect{0, 0, m_workspaceRect.width, m_workspaceRect.height};
         if (!m_canonicalRuntime->copyRectToFramebuffer(
@@ -1349,9 +1349,9 @@ namespace AnimationAPP {
                 local_rect)) {
             return false;
         }
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::bindFramebuffer(
             *m_paintTargets.clean_source, false, GL_READ_FRAMEBUFFER);
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::bindFramebuffer(
             *m_paintTargets.work_dest, false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(
             0,
@@ -1364,7 +1364,7 @@ namespace AnimationAPP {
             m_workspaceRect.height,
             GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
         return true;
     }
 
@@ -1582,9 +1582,9 @@ namespace AnimationAPP {
                 GL_CLAMP_TO_EDGE)) {
             return false;
         }
-        GlRenderDevice::bindFramebuffer(coverage_target, true);
-        GlRenderDevice::clearFramebuffer(coverage_target, 0.0f, 0.0f, 0.0f, 0.0f);
-        GlRenderDevice::bindFramebuffer(coverage_target, true);
+        GlHelpers::bindFramebuffer(coverage_target, true);
+        GlHelpers::clearFramebuffer(coverage_target, 0.0f, 0.0f, 0.0f, 0.0f);
+        GlHelpers::bindFramebuffer(coverage_target, true);
 
         const BrushProgramSelection program =
             m_brushPrograms.currentBrushProgram(bake_settings, false);
@@ -1656,12 +1656,12 @@ namespace AnimationAPP {
         }
 
         if (use_texture_array) {
-            runtime.brushTextureArray->bind(GlRenderDevice::kScratchTextureUnit);
+            runtime.brushTextureArray->bind(GlHelpers::kScratchTextureUnit);
         } else if (use_texture) {
-            runtime.brushTexture->bind(GlRenderDevice::kBrushTextureUnit);
+            runtime.brushTexture->bind(GlHelpers::kBrushTextureUnit);
         }
 
-        GlRenderDevice::setOverwriteState(false);
+        GlHelpers::setOverwriteState(false);
 
         std::vector<std::uint32_t> stamp;
         stamp.reserve(packed_stamp::kCoverageStampWordCount);
@@ -1695,7 +1695,7 @@ namespace AnimationAPP {
 
         Texture* coverage_texture = coverage_target.getColorTexture();
         *out_coverage = coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
         return !out_coverage->empty();
@@ -2258,14 +2258,14 @@ namespace AnimationAPP {
         }
         glDisable(GL_FRAMEBUFFER_SRGB);
         if (m_paintTargets.coverage_scratch) {
-            GlRenderDevice::clearFramebuffer(*m_paintTargets.coverage_scratch, 0, 0, 0, 0);
+            GlHelpers::clearFramebuffer(*m_paintTargets.coverage_scratch, 0, 0, 0, 0);
         }
         if (m_paintTargets.color_scratch) {
-            GlRenderDevice::clearFramebuffer(*m_paintTargets.color_scratch, 0, 0, 0, 0);
+            GlHelpers::clearFramebuffer(*m_paintTargets.color_scratch, 0, 0, 0, 0);
         }
-        GlRenderDevice::clearFramebuffer(m_paintTargets.filter_scratch_storage, 0, 0, 0, 0);
-        GlRenderDevice::clearFramebuffer(*m_paintTargets.buffer_a, r, g, b, a);
-        GlRenderDevice::clearFramebuffer(*m_paintTargets.buffer_b, r, g, b, a);
+        GlHelpers::clearFramebuffer(m_paintTargets.filter_scratch_storage, 0, 0, 0, 0);
+        GlHelpers::clearFramebuffer(*m_paintTargets.buffer_a, r, g, b, a);
+        GlHelpers::clearFramebuffer(*m_paintTargets.buffer_b, r, g, b, a);
         glDisable(GL_FRAMEBUFFER_SRGB);
     }
 
@@ -2281,7 +2281,7 @@ namespace AnimationAPP {
         m_strokeState.currentStroke.clear();
         m_strokeState.inputHistory.clear();
         if (m_paintTargets.scratch) {
-            GlRenderDevice::clearFramebuffer(*m_paintTargets.scratch, 0, 0, 0, 0);
+            GlHelpers::clearFramebuffer(*m_paintTargets.scratch, 0, 0, 0, 0);
         }
     }
 
@@ -2335,9 +2335,9 @@ namespace AnimationAPP {
         m_strokeState.hasPreviousSmudgeDab = false;
         m_strokeState.previousSmudgeDabPos = point.position;
 
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::bindFramebuffer(
             *m_paintTargets.clean_source, false, GL_READ_FRAMEBUFFER);
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::bindFramebuffer(
             *m_paintTargets.work_dest, false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(0, 0, m_width, m_height,
             0, 0, m_width, m_height,
@@ -2357,7 +2357,7 @@ namespace AnimationAPP {
                 workspaceOffsetY);
             m_canvasSampleCacheValid = true;
         }
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
 
         m_strokeState.filteredPos = point.position;
 
@@ -2834,7 +2834,7 @@ namespace AnimationAPP {
                 ENGINE_LOG("PaintLayerRuntime::update - missing scratch target");
                 return result;
             }
-            GlRenderDevice::bindFramebuffer(*m_paintTargets.scratch);
+            GlHelpers::bindFramebuffer(*m_paintTargets.scratch);
             const glm::vec2 instance_translation = m_usesBoundedWorkspace
                 ? glm::vec2(
                     static_cast<float>(m_workspaceRect.x),
@@ -2937,7 +2937,7 @@ namespace AnimationAPP {
                             stampScY,
                             stampScW,
                             stampScH);
-                        GlRenderDevice::bindFramebuffer(
+                        GlHelpers::bindFramebuffer(
                             m_paintTargets.filter_scratch_storage);
                     }
                     if (!sourceDrivenFilterBrush) {
@@ -3040,7 +3040,7 @@ namespace AnimationAPP {
                     m_height);
             }
 
-            GlRenderDevice::bindDefaultFramebuffer();
+            GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
             if (m_usesBoundedWorkspace &&
                 !flushWorkspaceDirtyRect(layer_dirty, &result)) {
@@ -3084,8 +3084,8 @@ namespace AnimationAPP {
                 return;
             }
 
-            GlRenderDevice::clearFramebuffer(*m_paintTargets.scratch, 0, 0, 0, 0);
-            GlRenderDevice::bindFramebuffer(*m_paintTargets.scratch);
+            GlHelpers::clearFramebuffer(*m_paintTargets.scratch, 0, 0, 0, 0);
+            GlHelpers::bindFramebuffer(*m_paintTargets.scratch);
 
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
@@ -3208,7 +3208,7 @@ namespace AnimationAPP {
 
         resetStroke();
 
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
 
 #ifdef PLATFORM_ANDROID
         // Proactive backup: On Android, context loss can happen at any time

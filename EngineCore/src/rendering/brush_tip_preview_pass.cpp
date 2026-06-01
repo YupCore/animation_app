@@ -1,7 +1,7 @@
 #include "rendering/brush_tip_preview_pass.h"
 
 #include "platform/log.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -68,7 +68,7 @@ bool computePreviewBounds(
 } // namespace
 
 bool BrushTipPreviewPass::initialize() {
-    if (!m_device_acquired && !GlRenderDevice::acquireSharedState()) {
+    if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
         ENGINE_LOG_ERROR("BrushTipPreviewPass::initialize - failed to allocate shared VAO");
         return false;
     }
@@ -76,19 +76,19 @@ bool BrushTipPreviewPass::initialize() {
     if (loadShader()) {
         return true;
     }
-    GlRenderDevice::releaseSharedState();
+    GlHelpers::releaseSharedState();
     m_device_acquired = false;
     return false;
 }
 
 bool BrushTipPreviewPass::recreate() {
     if (!m_device_acquired) {
-        if (!GlRenderDevice::acquireSharedState()) {
+        if (!GlHelpers::acquireSharedState()) {
             ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to allocate shared VAO");
             return false;
         }
         m_device_acquired = true;
-    } else if (!GlRenderDevice::recreateSharedState()) {
+    } else if (!GlHelpers::recreateSharedState()) {
         ENGINE_LOG_ERROR("BrushTipPreviewPass::recreate - failed to recreate shared VAO");
         return false;
     }
@@ -105,7 +105,7 @@ void BrushTipPreviewPass::shutdown() {
     m_underlaySnapshot.destroy();
     m_shader.destroy();
     if (m_device_acquired) {
-        GlRenderDevice::releaseSharedState();
+        GlHelpers::releaseSharedState();
         m_device_acquired = false;
     }
     m_uTipTexture = -1;
@@ -129,7 +129,7 @@ bool BrushTipPreviewPass::render(
     if (!preview.visible || !output_target.isValid()) {
         return true;
     }
-    if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady()) {
+    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
         return false;
     }
     if (preview.output_size <= 0.0f ||
@@ -154,8 +154,8 @@ bool BrushTipPreviewPass::render(
         : (preview.outline_texture != 0u ? 1 : 0);
     const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
-    GlRenderDevice::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
-    GlRenderDevice::setAlphaOverBlendState(false);
+    GlHelpers::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
+    GlHelpers::setAlphaOverBlendState(false);
 
     m_shader.use();
     glUniform1i(m_uTipTexture, 0);
@@ -175,17 +175,17 @@ bool BrushTipPreviewPass::render(
     glUniform1f(m_uRotation, -framebuffer_preview.rotation);
     glUniform1i(m_uTipMode, tip_mode);
     glUniform1f(m_uLayerIndex, preview.layer_index);
-    GlRenderDevice::bindTexture2D(0u, preview.outline_texture);
-    GlRenderDevice::bindTextureArray(1u, preview.outline_texture_array);
-    GlRenderDevice::bindTexture2D(
+    GlHelpers::bindTexture2D(0u, preview.outline_texture);
+    GlHelpers::bindTextureArray(1u, preview.outline_texture_array);
+    GlHelpers::bindTexture2D(
         2u,
         has_underlay && m_underlaySnapshot.getColorTexture()
             ? m_underlaySnapshot.getColorTexture()->getID()
             : 0u);
 
-    GlRenderDevice::setScissorRect(bounds.x, bounds.y, bounds.width, bounds.height);
-    GlRenderDevice::drawFullscreenTriangle();
-    GlRenderDevice::disableScissor();
+    GlHelpers::setScissorRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    GlHelpers::drawFullscreenTriangle();
+    GlHelpers::disableScissor();
     render_debug_log_gl_errors("BrushTipPreviewPass::render");
     return true;
 }
@@ -273,8 +273,8 @@ bool BrushTipPreviewPass::copyOutputToUnderlaySnapshot(
         return false;
     }
 
-    GlRenderDevice::bindFramebuffer(output_target, false, GL_READ_FRAMEBUFFER);
-    GlRenderDevice::bindFramebuffer(m_underlaySnapshot, false, GL_DRAW_FRAMEBUFFER);
+    GlHelpers::bindFramebuffer(output_target, false, GL_READ_FRAMEBUFFER);
+    GlHelpers::bindFramebuffer(m_underlaySnapshot, false, GL_DRAW_FRAMEBUFFER);
     glBlitFramebuffer(
         0,
         0,

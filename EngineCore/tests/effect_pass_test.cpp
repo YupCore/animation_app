@@ -5,7 +5,7 @@
 #include "project/effect.h"
 #include "rendering/effect_pass.h"
 #include "rendering/render_target_desc.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "utils/utilities.h"
 
 #include <gtest/gtest.h>
@@ -75,7 +75,7 @@ TEST_F(WglEffectFixture, ColorMultiplyMatchesExpectedOutput) {
     AnimationAPP::Framebuffer dst;
     ASSERT_TRUE(src.create("effect_src", AnimationAPP::make_composition_output_desc(1, 1)));
     ASSERT_TRUE(dst.create("effect_dst", AnimationAPP::make_composition_output_desc(1, 1)));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(src, 0.8f, 0.4f, 0.2f, 0.6f);
+    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.8f, 0.4f, 0.2f, 0.6f);
 
     AnimationAPP::EffectPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -102,7 +102,7 @@ TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
     AnimationAPP::Framebuffer dst;
     ASSERT_TRUE(src.create("effect_noop_src", AnimationAPP::make_composition_output_desc(1, 1)));
     ASSERT_TRUE(dst.create("effect_noop_dst", AnimationAPP::make_composition_output_desc(1, 1)));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(src, 0.15f, 0.7f, 0.35f, 0.9f);
+    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.15f, 0.7f, 0.35f, 0.9f);
 
     AnimationAPP::EffectPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -131,7 +131,7 @@ TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
     ASSERT_TRUE(src.create("effect_det_src", AnimationAPP::make_composition_output_desc(1, 1)));
     ASSERT_TRUE(a.create("effect_det_a", AnimationAPP::make_composition_output_desc(1, 1)));
     ASSERT_TRUE(b.create("effect_det_b", AnimationAPP::make_composition_output_desc(1, 1)));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(src, 0.7f, 0.5f, 0.3f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.7f, 0.5f, 0.3f, 1.0f);
 
     AnimationAPP::EffectPass pass;
     ASSERT_TRUE(pass.initialize());

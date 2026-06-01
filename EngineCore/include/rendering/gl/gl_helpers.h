@@ -6,7 +6,7 @@ namespace AnimationAPP {
 
 class Framebuffer;
 
-class GlRenderDevice {
+class GlHelpers {
 public:
     inline constexpr static GLuint kSourceTextureUnit = 0u;
     inline constexpr static GLuint kBrushTextureUnit = 0u;
@@ -82,11 +82,5 @@ public:
     static void labelObject(GLenum identifier, GLuint name, const char* label);
     static void drawFullscreenTriangle();
 };
-
-// Phase 2 migration debt:
-// RasterPaintPass, ThumbnailRenderer, AlphaBoundsGpuReducer, CompositionRenderer,
-// and PaintLayerRuntime still own raw GL flows for brush-specific work, blits, or
-// readback. New simple pass work should route state/texture/scissor/draw through
-// GlRenderDevice instead of reintroducing ad hoc helpers.
 
 } // namespace AnimationAPP

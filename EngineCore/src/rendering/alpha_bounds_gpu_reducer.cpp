@@ -1,7 +1,7 @@
 #include "rendering/alpha_bounds_gpu_reducer.h"
 
 #include "platform/log.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -169,16 +169,16 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
     }
 
     Framebuffer& first_level = m_boundsFBOs.front();
-    GlRenderDevice::bindFramebuffer(first_level, true);
-    GlRenderDevice::setOverwriteState(false);
+    GlHelpers::bindFramebuffer(first_level, true);
+    GlHelpers::setOverwriteState(false);
     m_boundsInitShader.use();
     glUniform1i(m_boundsInitCanvasUniform, 0);
     glUniform2f(
         m_boundsInitSourceSizeUniform,
         static_cast<float>(source_width),
         static_cast<float>(source_height));
-    GlRenderDevice::bindTexture2D(
-        GlRenderDevice::kSourceTextureUnit, source_texture->getID());
+    GlHelpers::bindTexture2D(
+        GlHelpers::kSourceTextureUnit, source_texture->getID());
     m_triangle.draw();
 
     for (std::size_t index = 1; index < m_boundsFBOs.size(); ++index) {
@@ -188,16 +188,16 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
         if (!previous_texture || !previous_texture->isValid()) {
             return false;
         }
-        GlRenderDevice::bindFramebuffer(current, true);
-        GlRenderDevice::setOverwriteState(false);
+        GlHelpers::bindFramebuffer(current, true);
+        GlHelpers::setOverwriteState(false);
         m_boundsReduceShader.use();
         glUniform1i(m_boundsReduceSourceUniform, 0);
         glUniform2i(
             m_boundsReduceSourceSizeUniform,
             previous.getWidth(),
             previous.getHeight());
-        GlRenderDevice::bindTexture2D(
-            GlRenderDevice::kSourceTextureUnit, previous_texture->getID());
+        GlHelpers::bindTexture2D(
+            GlHelpers::kSourceTextureUnit, previous_texture->getID());
         m_triangle.draw();
     }
 

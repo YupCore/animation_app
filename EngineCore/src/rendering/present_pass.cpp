@@ -1,7 +1,7 @@
 #include "rendering/present_pass.h"
 
 #include "platform/log.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -10,7 +10,7 @@
 namespace AnimationAPP {
 
 bool PresentPass::initialize() {
-    if (!m_device_acquired && !GlRenderDevice::acquireSharedState()) {
+    if (!m_device_acquired && !GlHelpers::acquireSharedState()) {
         ENGINE_LOG_ERROR("PresentPass::initialize - failed to allocate shared VAO");
         return false;
     }
@@ -19,19 +19,19 @@ bool PresentPass::initialize() {
     if (loadShader()) {
         return true;
     }
-    GlRenderDevice::releaseSharedState();
+    GlHelpers::releaseSharedState();
     m_device_acquired = false;
     return false;
 }
 
 bool PresentPass::recreate() {
     if (!m_device_acquired) {
-        if (!GlRenderDevice::acquireSharedState()) {
+        if (!GlHelpers::acquireSharedState()) {
             ENGINE_LOG_ERROR("PresentPass::recreate - failed to allocate shared VAO");
             return false;
         }
         m_device_acquired = true;
-    } else if (!GlRenderDevice::recreateSharedState()) {
+    } else if (!GlHelpers::recreateSharedState()) {
         ENGINE_LOG_ERROR("PresentPass::recreate - failed to recreate shared VAO");
         return false;
     }
@@ -60,7 +60,7 @@ void PresentPass::shutdown() {
     m_uTransparencyBackgroundMode = -1;
     m_uTransparencyBackgroundColor = -1;
     if (m_device_acquired) {
-        GlRenderDevice::releaseSharedState();
+        GlHelpers::releaseSharedState();
         m_device_acquired = false;
     }
 }
@@ -80,12 +80,12 @@ bool PresentPass::presentToOutput(
     const Framebuffer& composition_output,
     Framebuffer& output_target,
     const PresentOutputRect* output_rect) {
-    if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady()) {
+    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR(
                 "[render.debug] PresentPass::present invalid shader=%d vao=%u",
                 m_shader.isValid() ? 1 : 0,
-                GlRenderDevice::sharedStateReady() ? 1u : 0u);
+                GlHelpers::sharedStateReady() ? 1u : 0u);
         }
         return false;
     }
@@ -107,7 +107,7 @@ bool PresentPass::presentToOutput(
         return false;
     }
 
-    GlRenderDevice::bindFramebuffer(output_target, true);
+    GlHelpers::bindFramebuffer(output_target, true);
     if (render_debug_enabled()) {
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         ENGINE_LOG(
@@ -120,7 +120,7 @@ bool PresentPass::presentToOutput(
             output_target.getHeight(),
             status);
     }
-    GlRenderDevice::setOverwriteState(false);
+    GlHelpers::setOverwriteState(false);
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
@@ -158,10 +158,10 @@ bool PresentPass::presentToOutput(
         static_cast<float>(dest.width),
         static_cast<float>(dest.height));
 
-    GlRenderDevice::bindTexture2D(
-        GlRenderDevice::kSourceTextureUnit, source_texture->getID());
+    GlHelpers::bindTexture2D(
+        GlHelpers::kSourceTextureUnit, source_texture->getID());
 
-    GlRenderDevice::drawFullscreenTriangle();
+    GlHelpers::drawFullscreenTriangle();
     render_debug_log_gl_errors("PresentPass::presentToOutput draw");
 
     return true;
@@ -171,7 +171,7 @@ bool PresentPass::presentToScreen(
     const Framebuffer& source_output,
     int screen_width,
     int screen_height) {
-    if (!m_shader.isValid() || !GlRenderDevice::sharedStateReady()) {
+    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
         return false;
     }
     if (!source_output.isValid() || screen_width <= 0 || screen_height <= 0) {
@@ -182,8 +182,8 @@ bool PresentPass::presentToScreen(
         return false;
     }
 
-    GlRenderDevice::bindDefaultFramebuffer(screen_width, screen_height);
-    GlRenderDevice::setOverwriteState(false);
+    GlHelpers::bindDefaultFramebuffer(screen_width, screen_height);
+    GlHelpers::setOverwriteState(false);
 
     m_shader.use();
     glUniform1i(m_uCanvas, 0);
@@ -211,9 +211,9 @@ bool PresentPass::presentToScreen(
         static_cast<float>(screen_width),
         static_cast<float>(screen_height));
 
-    GlRenderDevice::bindTexture2D(
-        GlRenderDevice::kSourceTextureUnit, source_texture->getID());
-    GlRenderDevice::drawFullscreenTriangle();
+    GlHelpers::bindTexture2D(
+        GlHelpers::kSourceTextureUnit, source_texture->getID());
+    GlHelpers::drawFullscreenTriangle();
     render_debug_log_gl_errors("PresentPass::presentToScreen draw");
     return true;
 }

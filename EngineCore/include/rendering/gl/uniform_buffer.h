@@ -2,7 +2,7 @@
 
 #include "core/gl_includes.h"
 #include "rendering/gl/resource_restore_policy.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "platform/log.h"
 
 #include <algorithm>
@@ -106,7 +106,7 @@ public:
     {
         m_name = name;
         if (m_rendererID != 0) {
-            GlRenderDevice::labelObject(GL_BUFFER, m_rendererID, m_name.c_str());
+            GlHelpers::labelObject(GL_BUFFER, m_rendererID, m_name.c_str());
         }
     }
 
@@ -203,7 +203,7 @@ private:
         glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
         glBufferData(GL_UNIFORM_BUFFER, m_desc.size, nullptr, m_desc.usage);
         if (!m_name.empty()) {
-            GlRenderDevice::labelObject(GL_BUFFER, m_rendererID, m_name.c_str());
+            GlHelpers::labelObject(GL_BUFFER, m_rendererID, m_name.c_str());
         }
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
 

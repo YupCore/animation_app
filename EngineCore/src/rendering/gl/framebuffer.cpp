@@ -1,6 +1,6 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/renderer.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 
 #include <utility>
 #include <vector>
@@ -130,7 +130,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboID);
-    GlRenderDevice::labelObject(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
+    GlHelpers::labelObject(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
 
     // Attach color texture
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -162,7 +162,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
         }
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthRBO);
         const std::string depth_name = m_name + "_depth";
-        GlRenderDevice::labelObject(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
+        GlHelpers::labelObject(GL_RENDERBUFFER, m_depthRBO, depth_name.c_str());
 
         // Note: You generally don't need float depth unless you are doing specific 
         // depth precision work, so GL_DEPTH24_STENCIL8 remains a safe default.
@@ -184,7 +184,7 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     }
 
     // Restore default framebuffer
-    GlRenderDevice::bindDefaultFramebuffer();
+    GlHelpers::bindDefaultFramebuffer();
 
     checkGLError("Framebuffer::create");
 

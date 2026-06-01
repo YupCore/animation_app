@@ -64,7 +64,7 @@ Scope:
 
 Primary files:
 
-- `EngineCore/include/rendering/gl/gl_render_device.h`
+- `EngineCore/include/rendering/gl/gl_helpers.h`
 - `EngineCore/src/rendering/gl/gl_render_device.cpp`
 - `EngineCore/src/rendering/layer_composite_pass.cpp`
 - `EngineCore/src/rendering/effect_pass.cpp`
@@ -84,7 +84,7 @@ Follow-on hotspots:
 
 Closure notes:
 
-- `GlRenderDevice` absorbed the old pass-state helper role
+- `GlHelpers` absorbed the old pass-state helper role
 - legacy `Framebuffer::bind` / `bindDefault` / `clear` entrypoints are removed
 - remaining GL-heavy workflows no longer represent split public state authority, so they move forward as later-phase cleanup instead of blocking Phase 2 closure
 

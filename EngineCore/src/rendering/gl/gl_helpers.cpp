@@ -1,4 +1,4 @@
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
@@ -10,13 +10,13 @@ namespace AnimationAPP {
 
 namespace {
 
-struct GlRenderDeviceSharedState {
+struct GlHelpersSharedState {
     GLuint fullscreen_triangle_vao = 0;
     int acquire_count = 0;
 };
 
-GlRenderDeviceSharedState& shared_state() {
-    static GlRenderDeviceSharedState state;
+GlHelpersSharedState& shared_state() {
+    static GlHelpersSharedState state;
     return state;
 }
 
@@ -37,7 +37,7 @@ void apply_common_draw_state(bool framebuffer_srgb) {
 }
 
 [[nodiscard]] bool ensure_fullscreen_triangle() {
-    GlRenderDeviceSharedState& state = shared_state();
+    GlHelpersSharedState& state = shared_state();
     if (state.fullscreen_triangle_vao != 0) {
         return true;
     }
@@ -46,7 +46,7 @@ void apply_common_draw_state(bool framebuffer_srgb) {
 }
 
 void destroy_fullscreen_triangle() {
-    GlRenderDeviceSharedState& state = shared_state();
+    GlHelpersSharedState& state = shared_state();
     if (state.fullscreen_triangle_vao != 0) {
         glDeleteVertexArrays(1, &state.fullscreen_triangle_vao);
         state.fullscreen_triangle_vao = 0;
@@ -55,7 +55,7 @@ void destroy_fullscreen_triangle() {
 
 } // namespace
 
-bool GlRenderDevice::acquireSharedState() {
+bool GlHelpers::acquireSharedState() {
     if (!ensure_fullscreen_triangle()) {
         return false;
     }
@@ -63,10 +63,10 @@ bool GlRenderDevice::acquireSharedState() {
     return true;
 }
 
-bool GlRenderDevice::recreateSharedState() {
+bool GlHelpers::recreateSharedState() {
     if (shared_state().acquire_count <= 0) {
         ENGINE_LOG_ERROR(
-            "GlRenderDevice::recreateSharedState - shared state not acquired");
+            "GlHelpers::recreateSharedState - shared state not acquired");
         destroy_fullscreen_triangle();
         return false;
     }
@@ -74,8 +74,8 @@ bool GlRenderDevice::recreateSharedState() {
     return ensure_fullscreen_triangle();
 }
 
-void GlRenderDevice::releaseSharedState() {
-    GlRenderDeviceSharedState& state = shared_state();
+void GlHelpers::releaseSharedState() {
+    GlHelpersSharedState& state = shared_state();
     if (state.acquire_count <= 0) {
         destroy_fullscreen_triangle();
         return;
@@ -86,12 +86,12 @@ void GlRenderDevice::releaseSharedState() {
     }
 }
 
-bool GlRenderDevice::sharedStateReady() {
-    const GlRenderDeviceSharedState& state = shared_state();
+bool GlHelpers::sharedStateReady() {
+    const GlHelpersSharedState& state = shared_state();
     return state.acquire_count > 0 && state.fullscreen_triangle_vao != 0;
 }
 
-void GlRenderDevice::bindFramebuffer(
+void GlHelpers::bindFramebuffer(
     const Framebuffer& framebuffer,
     bool set_viewport,
     GLenum bind_mode) {
@@ -117,7 +117,7 @@ void GlRenderDevice::bindFramebuffer(
     }
 }
 
-void GlRenderDevice::bindDefaultFramebuffer(
+void GlHelpers::bindDefaultFramebuffer(
     int viewport_width,
     int viewport_height,
     GLenum bind_mode) {
@@ -129,11 +129,11 @@ void GlRenderDevice::bindDefaultFramebuffer(
     }
 }
 
-void GlRenderDevice::setViewport(int x, int y, int width, int height) {
+void GlHelpers::setViewport(int x, int y, int width, int height) {
     glViewport(x, y, width, height);
 }
 
-void GlRenderDevice::clearFramebuffer(
+void GlHelpers::clearFramebuffer(
     const Framebuffer& framebuffer,
     float r,
     float g,
@@ -148,7 +148,7 @@ void GlRenderDevice::clearFramebuffer(
     bindDefaultFramebuffer();
 }
 
-void GlRenderDevice::clearBoundBuffers(
+void GlHelpers::clearBoundBuffers(
     float r,
     float g,
     float b,
@@ -162,12 +162,12 @@ void GlRenderDevice::clearBoundBuffers(
     glClear(clear_bits);
 }
 
-void GlRenderDevice::setOverwriteState(bool framebuffer_srgb) {
+void GlHelpers::setOverwriteState(bool framebuffer_srgb) {
     set_capability(GL_BLEND, false);
     apply_common_draw_state(framebuffer_srgb);
 }
 
-void GlRenderDevice::setAlphaOverBlendState(bool framebuffer_srgb) {
+void GlHelpers::setAlphaOverBlendState(bool framebuffer_srgb) {
     set_capability(GL_BLEND, true);
     glBlendFuncSeparate(
         GL_SRC_ALPHA,
@@ -178,7 +178,7 @@ void GlRenderDevice::setAlphaOverBlendState(bool framebuffer_srgb) {
     apply_common_draw_state(framebuffer_srgb);
 }
 
-void GlRenderDevice::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) {
+void GlHelpers::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) {
     set_capability(GL_BLEND, true);
     glBlendFuncSeparate(
         GL_ONE,
@@ -189,31 +189,31 @@ void GlRenderDevice::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) 
     apply_common_draw_state(framebuffer_srgb);
 }
 
-void GlRenderDevice::setAdditiveBlendState(bool framebuffer_srgb) {
+void GlHelpers::setAdditiveBlendState(bool framebuffer_srgb) {
     set_capability(GL_BLEND, true);
     glBlendFunc(GL_ONE, GL_ONE);
     glBlendEquation(GL_FUNC_ADD);
     apply_common_draw_state(framebuffer_srgb);
 }
 
-void GlRenderDevice::setMaxBlendState(bool framebuffer_srgb) {
+void GlHelpers::setMaxBlendState(bool framebuffer_srgb) {
     set_capability(GL_BLEND, true);
     glBlendFunc(GL_ONE, GL_ONE);
     glBlendEquation(GL_MAX);
     apply_common_draw_state(framebuffer_srgb);
 }
 
-void GlRenderDevice::bindTexture2D(GLuint unit, GLuint texture_id) {
+void GlHelpers::bindTexture2D(GLuint unit, GLuint texture_id) {
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(GL_TEXTURE_2D, texture_id);
 }
 
-void GlRenderDevice::bindTextureArray(GLuint unit, GLuint texture_id) {
+void GlHelpers::bindTextureArray(GLuint unit, GLuint texture_id) {
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(GL_TEXTURE_2D_ARRAY, texture_id);
 }
 
-GlRenderDevice::GlRect GlRenderDevice::topLeftRectToGlRect(
+GlHelpers::GlRect GlHelpers::topLeftRectToGlRect(
     int target_height,
     int x,
     int y,
@@ -227,12 +227,12 @@ GlRenderDevice::GlRect GlRenderDevice::topLeftRectToGlRect(
     };
 }
 
-void GlRenderDevice::setScissorRect(GLint x, GLint y, GLsizei width, GLsizei height) {
+void GlHelpers::setScissorRect(GLint x, GLint y, GLsizei width, GLsizei height) {
     set_capability(GL_SCISSOR_TEST, true);
     glScissor(x, y, width, height);
 }
 
-void GlRenderDevice::enableTopLeftScissor(
+void GlHelpers::enableTopLeftScissor(
     int target_height,
     int x,
     int y,
@@ -242,30 +242,30 @@ void GlRenderDevice::enableTopLeftScissor(
     setScissorRect(rect.x, rect.y, rect.width, rect.height);
 }
 
-void GlRenderDevice::disableScissor() {
+void GlHelpers::disableScissor() {
     set_capability(GL_SCISSOR_TEST, false);
 }
 
-void GlRenderDevice::clearColorBuffer(float r, float g, float b, float a) {
+void GlHelpers::clearColorBuffer(float r, float g, float b, float a) {
     clearBoundBuffers(r, g, b, a, false);
 }
 
-void GlRenderDevice::pushDebugGroup(const char* label) {
+void GlHelpers::pushDebugGroup(const char* label) {
     render_debug_push_gl_group(label);
 }
 
-void GlRenderDevice::popDebugGroup() {
+void GlHelpers::popDebugGroup() {
     render_debug_pop_gl_group();
 }
 
-void GlRenderDevice::labelObject(GLenum identifier, GLuint name, const char* label) {
+void GlHelpers::labelObject(GLenum identifier, GLuint name, const char* label) {
     render_debug_label_gl_object(identifier, name, label);
 }
 
-void GlRenderDevice::drawFullscreenTriangle() {
+void GlHelpers::drawFullscreenTriangle() {
     if (!sharedStateReady()) {
         ENGINE_LOG_ERROR(
-            "GlRenderDevice::drawFullscreenTriangle - shared state not acquired");
+            "GlHelpers::drawFullscreenTriangle - shared state not acquired");
         return;
     }
 

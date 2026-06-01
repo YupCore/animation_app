@@ -1,4 +1,5 @@
 #include "rendering/gizmo_overlay.h"
+#include "rendering/gl/gl_helpers.h"
 
 #include "generated/fonts.h"
 #include "platform/log.h"
@@ -293,7 +294,7 @@ void GizmoOverlay::render(Framebuffer& output_target) {
     drawGizmoOverlay();
     ImGui::Render();
 
-    GlRenderDevice::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
+    GlHelpers::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 

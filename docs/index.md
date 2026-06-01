@@ -42,7 +42,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `framebuffer.h`
         - `framebuffer_desc.h`
         - `fullscreen_triangle.h`
-        - `gl_render_device.h`
+        - `gl_helpers.h`
         - `mesh.h`
         - `resource_restore_policy.h`
         - `shader.h`

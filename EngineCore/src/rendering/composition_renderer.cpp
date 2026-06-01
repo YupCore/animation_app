@@ -2,7 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/color_space.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/paint_layer_runtime.h"
 #include "rendering/tiled_raster_runtime.h"
 #include "rendering/render_debug.h"
@@ -743,10 +743,10 @@ void finalize_output_target(
     }
 
     if (preserve_output_target && cursor->current_target != &output_target) {
-        GlRenderDevice::setOverwriteState(false);
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::setOverwriteState(false);
+        GlHelpers::bindFramebuffer(
             *cursor->current_target, false, GL_READ_FRAMEBUFFER);
-        GlRenderDevice::bindFramebuffer(output_target, false, GL_DRAW_FRAMEBUFFER);
+        GlHelpers::bindFramebuffer(output_target, false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(
             0,
             0,

@@ -5,7 +5,7 @@
 #include "engine_api.h"
 #include "io/png_io.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/gl/shader.h"
 #include "rendering/gl/texture.h"
 #include "rendering/composition_renderer.h"
@@ -783,11 +783,11 @@ TEST_F(WglOpenGLFixture, FramebufferRecreatePreservesAttachmentConfiguration) {
     EXPECT_EQ(wrapS, GL_REPEAT);
     EXPECT_EQ(wrapT, GL_REPEAT);
 
-    AnimationAPP::GlRenderDevice::bindFramebuffer(framebuffer, false);
+    AnimationAPP::GlHelpers::bindFramebuffer(framebuffer, false);
     GLint depthAttachmentType = GL_NONE;
     glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &depthAttachmentType);
     EXPECT_EQ(depthAttachmentType, GL_RENDERBUFFER);
-    AnimationAPP::GlRenderDevice::bindDefaultFramebuffer();
+    AnimationAPP::GlHelpers::bindDefaultFramebuffer();
 
     ASSERT_TRUE(framebuffer.recreate());
     EXPECT_TRUE(framebuffer.isValid());
@@ -804,11 +804,11 @@ TEST_F(WglOpenGLFixture, FramebufferRecreatePreservesAttachmentConfiguration) {
     EXPECT_EQ(wrapS, GL_REPEAT);
     EXPECT_EQ(wrapT, GL_REPEAT);
 
-    AnimationAPP::GlRenderDevice::bindFramebuffer(framebuffer, false);
+    AnimationAPP::GlHelpers::bindFramebuffer(framebuffer, false);
     EXPECT_EQ(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
-    AnimationAPP::GlRenderDevice::bindDefaultFramebuffer();
+    AnimationAPP::GlHelpers::bindDefaultFramebuffer();
 
-    AnimationAPP::GlRenderDevice::clearFramebuffer(framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
     std::vector<unsigned char> readback = framebuffer.getColorTexture()->read(0, 0, 1, 1);
 
     ASSERT_EQ(readback.size(), 4u);
@@ -905,8 +905,8 @@ TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
     brushShader.setVec2("uCanvasTexelSize", 1.0f / 64.0f, 1.0f / 64.0f);
 
     auto renderSegments = [&](const std::vector<uint32_t>& segments) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 64, 64);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
@@ -1101,7 +1101,7 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
     compositeShader.setInt("uScratchStoresColor", 0);
 
     auto drawSoftSegment = [&](const std::vector<uint32_t>& segment) {
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 64, 64);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
@@ -1117,7 +1117,7 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
     };
 
     auto composite = [&]() {
-        AnimationAPP::GlRenderDevice::bindFramebuffer(workFbo);
+        AnimationAPP::GlHelpers::bindFramebuffer(workFbo);
         glViewport(0, 0, 64, 64);
         glDisable(GL_BLEND);
         glDisable(GL_FRAMEBUFFER_SRGB);
@@ -1132,8 +1132,8 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
     };
 
     auto bakeWorkIntoClean = [&]() {
-        AnimationAPP::GlRenderDevice::bindFramebuffer(workFbo, false, GL_READ_FRAMEBUFFER);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(cleanFbo, false, GL_DRAW_FRAMEBUFFER);
+        AnimationAPP::GlHelpers::bindFramebuffer(workFbo, false, GL_READ_FRAMEBUFFER);
+        AnimationAPP::GlHelpers::bindFramebuffer(cleanFbo, false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(0, 0, 64, 64, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     };
 
@@ -1143,22 +1143,22 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
         return pixel.empty() ? 0 : static_cast<int>(pixel[0]);
     };
 
-    AnimationAPP::GlRenderDevice::clearFramebuffer(cleanFbo, 1.0f, 1.0f, 1.0f, 1.0f);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(workFbo, 1.0f, 1.0f, 1.0f, 1.0f);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(cleanFbo, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(workFbo, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
     drawSoftSegment(firstSegment);
     drawSoftSegment(secondSegment);
     composite();
     const int strokeScopedJointEdge = sampleWork(32, 39);
     const int strokeScopedMidEdge = sampleWork(20, 39);
 
-    AnimationAPP::GlRenderDevice::clearFramebuffer(cleanFbo, 1.0f, 1.0f, 1.0f, 1.0f);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(workFbo, 1.0f, 1.0f, 1.0f, 1.0f);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(cleanFbo, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(workFbo, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
     drawSoftSegment(firstSegment);
     composite();
     bakeWorkIntoClean();
-    AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
     drawSoftSegment(secondSegment);
     composite();
     const int bakedJointEdge = sampleWork(32, 39);
@@ -1298,8 +1298,8 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
 
     AnimationAPP::Framebuffer outFbo;
     ASSERT_TRUE(outFbo.create("composite_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(outFbo, 1.0f, 1.0f, 1.0f, 1.0f);
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
 
@@ -1375,7 +1375,7 @@ TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
 
     AnimationAPP::Framebuffer outFbo;
     ASSERT_TRUE(outFbo.create("eraser_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
 
@@ -1402,7 +1402,7 @@ TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
 
     const float fullCoverage = 1.0f;
     ASSERT_TRUE(scratchTex.create("eraser_scratch_full", 1, 1, &fullCoverage, GL_R16F, GL_RED, GL_FLOAT));
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     canvasTex.bind(0);
     scratchTex.bind(1);
@@ -1452,7 +1452,7 @@ TEST_F(WglOpenGLFixture, FilterApplyIgnoresInvalidMask) {
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
 
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
     filterApplyShader.use();
@@ -1526,8 +1526,8 @@ TEST_F(WglOpenGLFixture, CompositeShaderStoresStraightColorOverTransparentDestin
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
 
-    AnimationAPP::GlRenderDevice::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
 
@@ -1586,7 +1586,7 @@ TEST_F(WglOpenGLFixture, FilterApplyCanReduceDestinationAlpha) {
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
 
-    AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+    AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
 
@@ -1679,8 +1679,8 @@ TEST_F(WglOpenGLFixture, BrushShaderMaskOpacityFlowReduceCoverage) {
     auto drawAndReadCenterAlpha = [&](const std::vector<uint32_t>& instance) -> unsigned char {
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
-        AnimationAPP::GlRenderDevice::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(outFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         glBindVertexArray(vao);
@@ -1760,8 +1760,8 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
 
     AnimationAPP::Framebuffer scratchFbo;
     ASSERT_TRUE(scratchFbo.create("scratch_out", 8, 8, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-    AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+    AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
     glViewport(0, 0, 8, 8);
     glDisable(GL_BLEND);
 
@@ -1911,8 +1911,8 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     canvasTex.bind(6);
 
     auto renderMode = [&](int mode) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         const std::string modeFrag =
@@ -2090,8 +2090,8 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     brushShader.setInt("uMaskCompositeOp", 0);
 
     auto renderPixel = [&](AnimationAPP::Texture& canvasTex, int x, int y) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         brushShader.use();
@@ -2192,7 +2192,7 @@ TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
-    AnimationAPP::GlRenderDevice::bindFramebuffer(output);
+    AnimationAPP::GlHelpers::bindFramebuffer(output);
     glViewport(0, 0, 1, 1);
     glDisable(GL_BLEND);
     glDisable(GL_FRAMEBUFFER_SRGB);
@@ -2232,7 +2232,7 @@ TEST_F(WglOpenGLFixture, PresentPassShowsCheckerBehindTransparentOutput) {
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(transparentSource, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(transparentSource, 0.0f, 0.0f, 0.0f, 0.0f);
 
     AnimationAPP::Framebuffer output;
     ASSERT_TRUE(output.create(
@@ -2280,7 +2280,7 @@ TEST_F(WglOpenGLFixture, PresentPassDestRectLimitsCanvasToRequestedOutputRegion)
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(source, 1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(source, 1.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::Framebuffer output;
     ASSERT_TRUE(output.create(
@@ -2427,7 +2427,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsBlackOverLightPixels) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 1.0f, 1.0f, 1.0f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2461,7 +2461,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewDrawsWhiteOverDarkPixels) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2495,7 +2495,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewConvertsDisplayYToFramebufferY) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2527,7 +2527,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewCircleOutlineStaysThin) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2577,7 +2577,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewTextureUsesOutlineTexture) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2633,7 +2633,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewUsesCachedProceduralRectOutline) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2738,7 +2738,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewSimpleCircleUsesAnalyticOutline) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2839,7 +2839,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -2913,7 +2913,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewRgbaAlphaMaskUsesAlphaChannelForCachedOu
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -3001,7 +3001,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewAnimatedImageBrushUsesCachedOutlineArray
     ASSERT_TRUE(pass.initialize());
 
     auto count_dark_pixels = [&](float layer_index) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(output, 1.0f, 1.0f, 1.0f, 1.0f);
+        AnimationAPP::GlHelpers::clearFramebuffer(output, 1.0f, 1.0f, 1.0f, 1.0f);
         AnimationAPP::BrushTipPreview layer_preview = preview;
         layer_preview.layer_index = layer_index;
         EXPECT_TRUE(pass.render(output, layer_preview));
@@ -3042,7 +3042,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewRotatedEllipseMatchesTopLeftScreenRotati
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -3374,7 +3374,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewBakeIgnoresStaleWorkspaceInstanceTransla
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.5f, 0.5f, 0.5f, 1.0f);
 
     AnimationAPP::BrushTipPreviewPass pass;
     ASSERT_TRUE(pass.initialize());
@@ -3406,14 +3406,14 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
 
     AnimationAPP::Framebuffer source_red;
     ASSERT_TRUE(source_red.create("layer_composite_red", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::bindFramebuffer(source_red);
+    AnimationAPP::GlHelpers::bindFramebuffer(source_red);
     glDisable(GL_BLEND);
     glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
     AnimationAPP::Framebuffer source_blue;
     ASSERT_TRUE(source_blue.create("layer_composite_blue", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::bindFramebuffer(source_blue);
+    AnimationAPP::GlHelpers::bindFramebuffer(source_blue);
     glDisable(GL_BLEND);
     glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -3490,15 +3490,15 @@ TEST_F(WglOpenGLFixture, LayerCompositeStraightKeepsTransparentBackgroundRgbOutO
 
     AnimationAPP::Framebuffer destination;
     ASSERT_TRUE(destination.create("layer_straight_destination", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(destination, 1.0f, 1.0f, 1.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(destination, 1.0f, 1.0f, 1.0f, 0.0f);
 
     AnimationAPP::Framebuffer output;
     ASSERT_TRUE(output.create("layer_straight_output", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(output, 0.0f, 0.0f, 0.0f, 0.0f);
 
     AnimationAPP::Framebuffer source;
     ASSERT_TRUE(source.create("layer_straight_red_half", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(source, 1.0f, 0.0f, 0.0f, 0.5f);
+    AnimationAPP::GlHelpers::clearFramebuffer(source, 1.0f, 0.0f, 0.0f, 0.5f);
 
     AnimationAPP::LayerCompositeState state;
     state.source_width = 4u;
@@ -3533,7 +3533,7 @@ TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
 
     AnimationAPP::Framebuffer source;
     ASSERT_TRUE(source.create("layer_composite_transform_source", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::bindFramebuffer(source);
+    AnimationAPP::GlHelpers::bindFramebuffer(source);
     glDisable(GL_BLEND);
     glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -3575,7 +3575,7 @@ TEST_F(WglOpenGLFixture, TintedLayerCompositePassAppliesTranslationTransform) {
 
     AnimationAPP::Framebuffer source;
     ASSERT_TRUE(source.create("tinted_layer_transform_source", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(source, 0.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(source, 0.0f, 0.0f, 0.0f, 1.0f);
 
     AnimationAPP::LayerCompositeState state;
     state.source_width = 4u;
@@ -3634,7 +3634,7 @@ TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
         GL_UNSIGNED_BYTE,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(source, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(source, 0.0f, 1.0f, 0.0f, 1.0f);
 
     AnimationAPP::LayerCompositeState state;
     state.source_width = 4u;
@@ -3643,7 +3643,7 @@ TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
     state.composition_to_layer = glm::mat3(1.0f);
 
     auto render_mode = [&](AnimationAPP::OnionSkinColorMode mode) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
         EXPECT_TRUE(composite_pass.compositeOnionRasterLayerOverColor(
             state,
             source.getColorTexture()->getID(),
@@ -3677,7 +3677,7 @@ TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
     EXPECT_GT(pixel[3], 247u);
 
     state.opacity = 0.8f;
-    AnimationAPP::GlRenderDevice::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
     ASSERT_TRUE(composite_pass.compositeOnionRasterLayerOverColor(
         state,
         source.getColorTexture()->getID(),
@@ -3819,11 +3819,11 @@ TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer)
     AnimationAPP::RasterTileRuntime* first_tile =
         runtime_states[0].tiled_runtime->ensureTile({0, 0});
     ASSERT_NE(first_tile, nullptr);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
     AnimationAPP::RasterTileRuntime* second_tile =
         runtime_states[0].tiled_runtime->ensureTile({1, 1});
     ASSERT_NE(second_tile, nullptr);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(second_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(second_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({
@@ -3912,7 +3912,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecre
     AnimationAPP::RasterTileRuntime* first_tile =
         runtime_states[0].tiled_runtime->ensureTile({0, 0});
     ASSERT_NE(first_tile, nullptr);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({
@@ -3951,7 +3951,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecre
     AnimationAPP::RasterTileRuntime* recreated_tile =
         runtime_states[0].tiled_runtime->ensureTile({0, 0});
     ASSERT_NE(recreated_tile, nullptr);
-    AnimationAPP::GlRenderDevice::clearFramebuffer(recreated_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(recreated_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
 
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
@@ -6111,7 +6111,7 @@ TEST_F(WglOpenGLFixture, LiquifyStrokeDoesNotBakeOpaqueUnderlayIntoActiveLayer) 
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(underlay, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(underlay, 0.0f, 1.0f, 0.0f, 1.0f);
     canvas->setCanvasSampleUnderlay(&underlay);
 
     AnimationAPP::BrushSettings liquify;
@@ -6385,7 +6385,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
     canvas->setCanvasSampleUnderlay(&underlay);
 
     AnimationAPP::BrushSettings blur;
@@ -6458,7 +6458,7 @@ TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay)
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
     canvas->setCanvasSampleUnderlay(&underlay);
 
     AnimationAPP::BrushSettings smudge;
@@ -6553,7 +6553,7 @@ TEST_F(WglOpenGLFixture, FastSmudgeStrokeKeepsInflatedSourceSamplesValid) {
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(underlay, 1.0f, 1.0f, 1.0f, 0.0f);
     canvas->setCanvasSampleUnderlay(&underlay);
 
     AnimationAPP::BrushSettings smudge;
@@ -7012,8 +7012,8 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     glBindVertexArray(vao);
 
     auto renderModeRed = [&](int mode) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         const std::string modeFrag =
@@ -7145,8 +7145,8 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
         setupPackedInstanceLayout(vao, vbo);
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         const std::string modeFrag =
@@ -7292,8 +7292,8 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     canvasTex.bind(6);
 
     auto renderModePixel = [&](int mode) {
-        AnimationAPP::GlRenderDevice::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
-        AnimationAPP::GlRenderDevice::bindFramebuffer(scratchFbo);
+        AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
+        AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
         glViewport(0, 0, 8, 8);
         glDisable(GL_BLEND);
         const std::string modeFrag =
@@ -9037,7 +9037,7 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeDoesNotBakeUniformUnderlayIntoActiveTiles)
         GL_FLOAT,
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
-    AnimationAPP::GlRenderDevice::clearFramebuffer(underlay, 0.0f, 1.0f, 0.0f, 1.0f);
+    AnimationAPP::GlHelpers::clearFramebuffer(underlay, 0.0f, 1.0f, 0.0f, 1.0f);
 
     AnimationAPP::PaintLayerRuntime canvas;
     ASSERT_TRUE(canvas.initializeLayerWorkspace(kWidth, kHeight));

@@ -1,7 +1,7 @@
 #include "rendering/raster_paint_targets.h"
 
 #include "platform/log.h"
-#include "rendering/gl/gl_render_device.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
@@ -119,20 +119,20 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
         return false;
     }
 
-    GlRenderDevice::clearFramebuffer(
+    GlHelpers::clearFramebuffer(
         *resized_targets.coverage_scratch, 0.0f, 0.0f, 0.0f, 0.0f);
-    GlRenderDevice::clearFramebuffer(
+    GlHelpers::clearFramebuffer(
         *resized_targets.color_scratch, 0.0f, 0.0f, 0.0f, 0.0f);
-    GlRenderDevice::clearFramebuffer(
+    GlHelpers::clearFramebuffer(
         resized_targets.filter_scratch_storage, 0.0f, 0.0f, 0.0f, 0.0f);
-    GlRenderDevice::clearFramebuffer(
+    GlHelpers::clearFramebuffer(
         *resized_targets.buffer_a, 0.0f, 0.0f, 0.0f, 0.0f);
-    GlRenderDevice::clearFramebuffer(
+    GlHelpers::clearFramebuffer(
         *resized_targets.buffer_b, 0.0f, 0.0f, 0.0f, 0.0f);
 
     if (old_display && old_display->isValid()) {
-        GlRenderDevice::bindFramebuffer(*old_display, false, GL_READ_FRAMEBUFFER);
-        GlRenderDevice::bindFramebuffer(
+        GlHelpers::bindFramebuffer(*old_display, false, GL_READ_FRAMEBUFFER);
+        GlHelpers::bindFramebuffer(
             *resized_targets.buffer_a, false, GL_DRAW_FRAMEBUFFER);
         glBlitFramebuffer(
             0,
@@ -145,7 +145,7 @@ bool RasterPaintTargets::resize(int target_width, int target_height) {
             target_height,
             GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
-        GlRenderDevice::bindDefaultFramebuffer();
+        GlHelpers::bindDefaultFramebuffer();
     }
 
     *this = std::move(resized_targets);
@@ -188,7 +188,7 @@ bool RasterPaintTargets::selectScratchFormat(bool stores_color) {
     }
     scratch = selected;
     scratch_stores_color = stores_color;
-    GlRenderDevice::clearFramebuffer(*scratch, 0.0f, 0.0f, 0.0f, 0.0f);
+    GlHelpers::clearFramebuffer(*scratch, 0.0f, 0.0f, 0.0f, 0.0f);
     syncPointers();
     return true;
 }
@@ -227,8 +227,8 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
         return false;
     }
     syncPointers();
-    GlRenderDevice::clearFramebuffer(*canvas_sample, 0.0f, 0.0f, 0.0f, 0.0f);
-    GlRenderDevice::clearFramebuffer(*live_next, 0.0f, 0.0f, 0.0f, 0.0f);
+    GlHelpers::clearFramebuffer(*canvas_sample, 0.0f, 0.0f, 0.0f, 0.0f);
+    GlHelpers::clearFramebuffer(*live_next, 0.0f, 0.0f, 0.0f, 0.0f);
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] RasterPaintTargets::ensureLiveSamplingTargets canvas_sample_tex=%u live_next_tex=%u size=%dx%d",

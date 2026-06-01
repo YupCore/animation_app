@@ -228,7 +228,7 @@ struct LayerRenderResult;
 
 class ILayerRenderer;
 class RenderTargetPool;
-class GlRenderDevice;
+class GlHelpers;
 
 struct RenderResourceDesc;
 struct RenderResourceRef;
@@ -384,7 +384,7 @@ Scope:
 Concrete work:
 
 1. Introduce or rename backend authority.
-   - likely `GlRenderDevice`
+   - likely `GlHelpers`
    - can absorb `gl_pass`
    - is central, cannot be duplicated - diverges state and complicates ownership and
 2. Backend owns:
@@ -403,7 +403,7 @@ Concrete work:
 4. Tag remaining raw GL as migration debt with a short list, not dozens of TODOs.
 5. Finish split-authority cleanup before leaving Phase 2.
    - `Framebuffer` may temporarily forward `bind` / `bindDefault` / `clear` into
-     `GlRenderDevice` during migration
+     `GlHelpers` during migration
    - Phase 2 is not complete until those public state-entry wrappers are removed or
      reduced to pure resource-only helpers with no competing state authority
    - do not defer that ownership cleanup to Phase 3+; later phases may depend on one
@@ -425,14 +425,14 @@ Exit criteria:
 - new simple passes use backend state APIs only
 - pass code no longer toggles random GL state directly
 - backend surface area is still small and concrete
-- GlRenderDevice is not duplicated per class or per pass, stays central orchestration framework 
+- GlHelpers is not duplicated per class or per pass, stays central orchestration framework 
 - 'gl_pass.' files are gone from the curernt worktree or renamed to proper gl_render_device to not keep confusion in naming
-- Phase 2 stays active while legacy `Framebuffer::bind` / `bindDefault` / `clear` wrappers still exist for migration compatibility, even if they only forward into `GlRenderDevice`
+- Phase 2 stays active while legacy `Framebuffer::bind` / `bindDefault` / `clear` wrappers still exist for migration compatibility, even if they only forward into `GlHelpers`
 - completion of Phase 2 requires eliminating split public state authority rather than carrying it into pooling, render-plan, or later layer phases
 
 Closure note:
 
-- Phase 2 closes once `GlRenderDevice` is the only public GL state authority for bind/default-bind/clear/draw state
+- Phase 2 closes once `GlHelpers` is the only public GL state authority for bind/default-bind/clear/draw state
 - `Framebuffer` now remains a resource wrapper only; it no longer exposes public GL state entrypoints
 - remaining specialized raw GL paths are follow-on cleanup for later phases, not a reason to reopen split-authority ownership
 
@@ -742,7 +742,7 @@ Do not pull layer framework work ahead of descriptors/state/pooling/render-plan 
 - [EngineCore/include/rendering/gl/framebuffer_desc.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer_desc.h:1)
 - [EngineCore/include/rendering/gl/texture.h](/D:/source/animation_app/EngineCore/include/rendering/gl/texture.h:1)
 - [EngineCore/include/rendering/gl/framebuffer.h](/D:/source/animation_app/EngineCore/include/rendering/gl/framebuffer.h:1)
-- [EngineCore/include/rendering/gl/gl_render_device.h](/D:/source/animation_app/EngineCore/include/rendering/gl/gl_render_device.h:1)
+- [EngineCore/include/rendering/gl/gl_helpers.h](/D:/source/animation_app/EngineCore/include/rendering/gl/gl_helpers.h:1)
 - [EngineCore/src/rendering/gl/gl_render_device.cpp](/D:/source/animation_app/EngineCore/src/rendering/gl/gl_render_device.cpp:1)
 - [EngineCore/include/rendering/render_target_desc.h](/D:/source/animation_app/EngineCore/include/rendering/render_target_desc.h:1)
 - [EngineCore/src/rendering/frame_cache.cpp](/D:/source/animation_app/EngineCore/src/rendering/frame_cache.cpp:1)
