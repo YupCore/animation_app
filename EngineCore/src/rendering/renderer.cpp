@@ -300,6 +300,46 @@ void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
     }
 }
 
+void Renderer::invalidateLayerAndParents(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id)
+{
+    if (layer_id != 0u) {
+        m_frameCache.invalidateLayer(composition_id, layer_id);
+    }
+    std::vector<std::uint32_t> invalidated;
+    invalidated.push_back(composition_id);
+    for (std::size_t read_index = 0u; read_index < invalidated.size(); ++read_index) {
+        const std::uint32_t child_id = invalidated[read_index];
+        for (const Composition& composition : m_projectSession.m_projectDocument.compositions) {
+            if (composition.id == composition_id) {
+                continue;
+            }
+            const bool already_invalidated =
+                std::find(
+                    invalidated.begin(),
+                    invalidated.end(),
+                    composition.id) != invalidated.end();
+            if (already_invalidated) {
+                continue;
+            }
+            bool references_child = false;
+            for (const Layer& layer : composition.layers) {
+                const CompositionLayerContent* content = composition_content(layer);
+                if (content && content->source_composition_id == child_id) {
+                    references_child = true;
+                    break;
+                }
+            }
+            if (!references_child) {
+                continue;
+            }
+            m_frameCache.invalidateComposition(composition.id);
+            invalidated.push_back(composition.id);
+        }
+    }
+}
+
 bool Renderer::renderActiveCompositionFrame()
 {
     if (!m_presentation.outputValid()) {

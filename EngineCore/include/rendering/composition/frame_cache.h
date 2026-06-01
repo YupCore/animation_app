@@ -7,9 +7,6 @@
 
 namespace AnimationAPP {
 
-// Cache tier naming is Phase 04 render-plan vocabulary. Only
-// CompositionPreview is stored in this phase; the others are reserved for
-// future layer/effect/export cache tiers.
 enum class FrameCacheTier : std::uint8_t {
     LayerSource = 0u,
     PostEffectLayer = 1u,
@@ -20,25 +17,43 @@ enum class FrameCacheTier : std::uint8_t {
 struct FrameCacheKey {
     FrameCacheTier tier = FrameCacheTier::CompositionPreview;
     std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t drawing_id = 0u;
+    std::uint32_t child_composition_id = 0u;
     std::int64_t frame_index = 0;
     std::uint32_t output_width = 0u;
     std::uint32_t output_height = 0u;
     std::uint32_t quality_tier = 0u;
+    std::uint64_t source_desc_revision = 0u;
+    std::uint64_t target_desc_revision = 0u;
     std::uint64_t composition_revision = 0u;
+    std::uint64_t child_composition_revision = 0u;
     std::uint64_t settings_revision = 0u;
     std::uint64_t layer_stack_revision = 0u;
+    std::uint64_t content_revision = 0u;
+    std::uint64_t effect_revision = 0u;
+    std::uint64_t mask_revision = 0u;
     std::uint64_t onion_skin_revision = 0u;
 
     bool operator==(const FrameCacheKey& other) const {
         return tier == other.tier &&
                composition_id == other.composition_id &&
+               layer_id == other.layer_id &&
+               drawing_id == other.drawing_id &&
+               child_composition_id == other.child_composition_id &&
                frame_index == other.frame_index &&
                output_width == other.output_width &&
                output_height == other.output_height &&
                quality_tier == other.quality_tier &&
+               source_desc_revision == other.source_desc_revision &&
+               target_desc_revision == other.target_desc_revision &&
                composition_revision == other.composition_revision &&
+               child_composition_revision == other.child_composition_revision &&
                settings_revision == other.settings_revision &&
                layer_stack_revision == other.layer_stack_revision &&
+               content_revision == other.content_revision &&
+               effect_revision == other.effect_revision &&
+               mask_revision == other.mask_revision &&
                onion_skin_revision == other.onion_skin_revision;
     }
 };

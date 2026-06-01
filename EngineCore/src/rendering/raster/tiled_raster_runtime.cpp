@@ -1,5 +1,6 @@
 #include "rendering/raster/tiled_raster_runtime.h"
 
+#include "core/hash_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/gl/gl_helpers.h"
@@ -21,10 +22,6 @@ std::atomic<std::uint64_t> g_next_tiled_runtime_instance_id{1u};
 
 std::uint64_t next_tiled_runtime_instance_id() {
     return g_next_tiled_runtime_instance_id.fetch_add(1u, std::memory_order_relaxed);
-}
-
-std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
-    return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
 }
 
 bool rgba8_region_is_zero(

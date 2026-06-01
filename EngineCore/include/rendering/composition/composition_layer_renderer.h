@@ -3,6 +3,7 @@
 #include "project/frame_time.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 
 namespace AnimationAPP {
@@ -12,6 +13,7 @@ struct Composition;
 struct Layer;
 struct LayerRenderOutput;
 class Framebuffer;
+class FrameCache;
 class CompositionLayerSourceResolver;
 class LayerPostProcessor;
 
@@ -28,6 +30,8 @@ public:
         const Layer* layer = nullptr;
         FrameTime frame;
         std::size_t recursion_depth = 0u;
+        FrameCache* cache = nullptr;
+        std::uint32_t quality_tier = 0u;
         ChildRenderFn render_child;
     };
 

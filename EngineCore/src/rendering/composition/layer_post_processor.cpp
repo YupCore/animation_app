@@ -3,9 +3,41 @@
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
+#include <cstdint>
 #include <glm.hpp>
 
 namespace AnimationAPP {
+
+namespace {
+
+bool copy_framebuffer_color(
+    const Framebuffer& source,
+    Framebuffer& destination) {
+    if (!source.isValid() || !destination.isValid()) {
+        return false;
+    }
+    if (source.getWidth() != destination.getWidth() ||
+        source.getHeight() != destination.getHeight()) {
+        return false;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.getID());
+    glBlitFramebuffer(
+        0,
+        0,
+        source.getWidth(),
+        source.getHeight(),
+        0,
+        0,
+        destination.getWidth(),
+        destination.getHeight(),
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
+    return true;
+}
+
+} // namespace
 
 LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
     : m_effect_pass(effect_pass) {}
@@ -22,6 +54,18 @@ bool LayerPostProcessor::process(
         !request.source_framebuffer ||
         !request.source_framebuffer->isValid()) {
         return false;
+    }
+
+    const bool can_use_post_effect_cache =
+        request.cache &&
+        request.cache_key &&
+        request.layer->effect_stack.has_enabled_effects();
+    if (can_use_post_effect_cache) {
+        Framebuffer* cached = request.cache->find(*request.cache_key);
+        if (cached) {
+            *out_result_framebuffer = cached;
+            return true;
+        }
     }
 
     const Framebuffer* current_source = request.source_framebuffer;
@@ -45,6 +89,19 @@ bool LayerPostProcessor::process(
     if (request.raster_source &&
         !applyAdjustmentHook(*request.raster_source, *effect_result)) {
         return false;
+    }
+
+    if (can_use_post_effect_cache) {
+        Framebuffer* write_target = request.cache->acquireWriteTarget(
+            *request.cache_key,
+            effect_result->getWidth(),
+            effect_result->getHeight());
+        if (write_target &&
+            copy_framebuffer_color(*effect_result, *write_target)) {
+            request.cache->markFilled(*request.cache_key);
+            *out_result_framebuffer = write_target;
+            return true;
+        }
     }
 
     *out_result_framebuffer = effect_result;

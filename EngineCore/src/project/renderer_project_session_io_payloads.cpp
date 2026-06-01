@@ -159,7 +159,7 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateCompositionAndParents(composition->id);
+        renderer.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }
@@ -217,7 +217,7 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateCompositionAndParents(composition->id);
+        renderer.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }

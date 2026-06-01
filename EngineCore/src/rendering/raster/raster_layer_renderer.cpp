@@ -1,13 +1,108 @@
 #include "rendering/raster/raster_layer_renderer.h"
 
+#include "core/hash_utils.h"
 #include "platform/log.h"
+#include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace AnimationAPP {
+
+namespace {
+
+std::uint64_t framebuffer_desc_revision(const Framebuffer& framebuffer) {
+    const FramebufferDesc& desc = framebuffer.getDesc();
+    std::uint64_t hash = 1469598103934665603ull;
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.width));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.height));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.internal_format));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.format));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.type));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.with_depth ? 1u : 0u));
+    return hash;
+}
+
+std::uint64_t raster_source_desc_revision(const RasterLayerSourceResult& source) {
+    if (!source.runtime_state || !source.runtime_state->tiled_runtime) {
+        return source.layer ? source.layer->content_revision : 0u;
+    }
+    const TiledRasterRuntime& runtime = *source.runtime_state->tiled_runtime;
+    std::uint64_t hash = 1469598103934665603ull;
+    hash = hash_combine(hash, runtime.instanceId());
+    hash = hash_combine(hash, runtime.revision());
+    hash = hash_combine(hash, static_cast<std::uint64_t>(runtime.tileCount()));
+    hash = hash_combine(hash, runtime.tileCoordHash());
+    return hash;
+}
+
+FrameCacheKey make_layer_source_key(
+    const RasterLayerSourceResult& source,
+    FrameTime frame,
+    const Framebuffer& source_framebuffer,
+    std::uint32_t quality_tier) {
+    FrameCacheKey key;
+    key.tier = FrameCacheTier::LayerSource;
+    key.composition_id = source.identity.composition_id;
+    key.layer_id = source.identity.layer_id;
+    key.drawing_id = static_cast<std::uint32_t>(source.identity.drawing_id);
+    key.frame_index = frame.frame_index;
+    key.output_width = static_cast<std::uint32_t>(source_framebuffer.getWidth());
+    key.output_height = static_cast<std::uint32_t>(source_framebuffer.getHeight());
+    key.quality_tier = quality_tier;
+    key.source_desc_revision = hash_combine(
+        raster_source_desc_revision(source),
+        source.identity.drawing_id);
+    key.target_desc_revision = framebuffer_desc_revision(source_framebuffer);
+    if (source.layer) {
+        key.content_revision = source.layer->content_revision;
+        key.effect_revision = source.layer->effect_stack.revision;
+        key.mask_revision = source.layer->mask_stack_revision;
+    }
+    return key;
+}
+
+FrameCacheKey make_post_effect_key(
+    const RasterLayerSourceResult& source,
+    FrameTime frame,
+    const Framebuffer& source_framebuffer,
+    std::uint32_t quality_tier) {
+    FrameCacheKey key = make_layer_source_key(source, frame, source_framebuffer, quality_tier);
+    key.tier = FrameCacheTier::PostEffectLayer;
+    return key;
+}
+
+bool copy_framebuffer_color(
+    const Framebuffer& source,
+    Framebuffer& destination) {
+    if (!source.isValid() || !destination.isValid()) {
+        return false;
+    }
+    if (source.getWidth() != destination.getWidth() ||
+        source.getHeight() != destination.getHeight()) {
+        return false;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.getID());
+    glBlitFramebuffer(
+        0,
+        0,
+        source.getWidth(),
+        source.getHeight(),
+        0,
+        0,
+        destination.getWidth(),
+        destination.getHeight(),
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
+    return true;
+}
+
+} // namespace
 
 RasterLayerRenderer::RasterLayerRenderer(
     RasterLayerSourceResolver* source_resolver,
@@ -89,8 +184,36 @@ bool RasterLayerRenderer::renderLayer(
         return false;
     }
     if (resolved_source && resolved_source->isValid()) {
+        const Framebuffer* source_for_layer = resolved_source;
+        if (request.cache) {
+            const FrameCacheKey layer_source_key = make_layer_source_key(
+                source,
+                request.frame,
+                *resolved_source,
+                request.quality_tier);
+            if (Framebuffer* source_cached = request.cache->find(layer_source_key)) {
+                source_for_layer = source_cached;
+            } else {
+                Framebuffer* source_write_target = request.cache->acquireWriteTarget(
+                    layer_source_key,
+                    resolved_source->getWidth(),
+                    resolved_source->getHeight());
+                if (source_write_target &&
+                    copy_framebuffer_color(*resolved_source, *source_write_target)) {
+                    request.cache->markFilled(layer_source_key);
+                    source_for_layer = source_write_target;
+                }
+            }
+        }
+
         LayerRenderOutput output;
-        if (!buildLayerOutput(source, *resolved_source, &output)) {
+        if (!buildLayerOutput(
+                source,
+                *source_for_layer,
+                request.frame,
+                request.cache,
+                request.quality_tier,
+                &output)) {
             return false;
         }
         out_outputs->push_back(output);
@@ -120,17 +243,27 @@ bool RasterLayerRenderer::renderLayer(
 bool RasterLayerRenderer::buildLayerOutput(
     const RasterLayerSourceResult& source,
     const Framebuffer& source_framebuffer,
+    FrameTime frame,
+    FrameCache* cache,
+    std::uint32_t quality_tier,
     LayerRenderOutput* out_output) const {
     if (!out_output || !m_post_processor) {
         return false;
     }
 
+    const FrameCacheKey post_effect_key = make_post_effect_key(
+        source,
+        frame,
+        source_framebuffer,
+        quality_tier);
     const Framebuffer* processed_source = nullptr;
     if (!m_post_processor->process(
             LayerPostProcessRequest{
                 source.layer,
                 &source,
                 &source_framebuffer,
+                cache,
+                &post_effect_key,
             },
             &processed_source)) {
         ENGINE_LOG_ERROR(

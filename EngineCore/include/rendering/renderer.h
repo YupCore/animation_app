@@ -308,6 +308,7 @@ private:
         Layer& layer,
         const LayerTransform& transform);
     void invalidateCompositionAndParents(std::uint32_t composition_id);
+    void invalidateLayerAndParents(std::uint32_t composition_id, std::uint32_t layer_id);
     void resetEditPreviewState();
 
     struct RectTransformDragState {

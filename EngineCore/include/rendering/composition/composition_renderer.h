@@ -74,6 +74,8 @@ private:
     OverlayPlanner m_overlay_planner;
     RasterLayerRenderer m_raster_layer_renderer;
     CompositionLayerRenderer m_composition_layer_renderer;
+    FrameCache* m_layer_cache = nullptr;
+    std::uint32_t m_layer_cache_quality_tier = 0u;
 };
 
 } // namespace AnimationAPP

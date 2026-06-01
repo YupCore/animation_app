@@ -27,6 +27,11 @@ bool exceeds_pixel_budget(
     return pixels > max_pixels;
 }
 
+bool is_layer_tier(FrameCacheTier tier) {
+    return tier == FrameCacheTier::LayerSource ||
+           tier == FrameCacheTier::PostEffectLayer;
+}
+
 } // namespace
 
 bool FrameCache::initialize(const FrameCacheConfig& config) {
@@ -178,8 +183,21 @@ void FrameCache::invalidateComposition(std::uint32_t composition_id) {
 
 void FrameCache::invalidateLayer(
     std::uint32_t composition_id,
-    std::uint32_t /*layer_id*/) {
-    invalidateComposition(composition_id);
+    std::uint32_t layer_id) {
+    if (!m_initialized) {
+        return;
+    }
+    for (FrameCacheEntry& entry : m_entries) {
+        if (entry.key.composition_id != composition_id ||
+            entry.key.layer_id != layer_id ||
+            !is_layer_tier(entry.key.tier)) {
+            continue;
+        }
+        if (entry.valid) {
+            ++m_stats.invalidations;
+        }
+        entry.valid = false;
+    }
 }
 
 void FrameCache::invalidateAll() {

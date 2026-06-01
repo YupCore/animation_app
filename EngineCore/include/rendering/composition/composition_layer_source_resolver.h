@@ -5,12 +5,14 @@
 #include "rendering/gl/framebuffer.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace AnimationAPP {
 
 struct CompositionLayerSourceResult {
     const Layer* layer = nullptr;
+    std::uint32_t parent_composition_id = 0u;
     const Composition* source_composition = nullptr;
     LayerCompositeState composite_state;
 };

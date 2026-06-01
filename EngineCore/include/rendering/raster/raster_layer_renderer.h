@@ -4,6 +4,7 @@
 #include "rendering/layer_render_output.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace AnimationAPP {
@@ -14,6 +15,7 @@ struct RasterLayerRuntimeLookup;
 struct RasterLayerSourceResult;
 struct LayerOverlayInsert;
 class Framebuffer;
+class FrameCache;
 class RasterLayerSourceResolver;
 class LayerPostProcessor;
 class OverlayPlanner;
@@ -27,6 +29,8 @@ public:
         FrameTime frame;
         std::size_t render_depth = 0u;
         bool include_onion_skin = true;
+        FrameCache* cache = nullptr;
+        std::uint32_t quality_tier = 0u;
     };
 
     explicit RasterLayerRenderer(
@@ -42,6 +46,9 @@ private:
     bool buildLayerOutput(
         const RasterLayerSourceResult& source,
         const Framebuffer& source_framebuffer,
+        FrameTime frame,
+        FrameCache* cache,
+        std::uint32_t quality_tier,
         LayerRenderOutput* out_output) const;
     bool buildOverlayOutput(
         const RasterLayerSourceResult& source,

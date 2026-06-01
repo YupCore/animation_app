@@ -82,7 +82,7 @@ namespace AnimationAPP
         active_runtime.clearCommittedStrokeTileChanges();
 
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateCompositionAndParents(composition->id);
+        renderer.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }

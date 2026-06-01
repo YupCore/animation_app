@@ -318,7 +318,7 @@ bool read_u64(
         }
         markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
-        renderer.invalidateCompositionAndParents(entry.composition_id);
+        renderer.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
         renderer.requestFrame();
         return true;
     }
@@ -362,7 +362,7 @@ bool read_u64(
         }
         markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
-        renderer.invalidateCompositionAndParents(entry.composition_id);
+        renderer.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
         renderer.requestFrame();
         return true;
     }

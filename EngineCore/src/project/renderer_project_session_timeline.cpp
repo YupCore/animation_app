@@ -476,7 +476,7 @@ void log_structural_cel_zero_export(const char* label, bool success)
         ++raster->drawing_token;
         ++layer->content_revision;
         ++composition->render_revision;
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.invalidateLayerAndParents(composition_id, layer_id);
         renderer.requestFrame();
         return true;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "project/layer.h"
+#include "rendering/composition/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
@@ -11,6 +12,8 @@ struct LayerPostProcessRequest {
     const Layer* layer = nullptr;
     const RasterLayerSourceResult* raster_source = nullptr;
     const Framebuffer* source_framebuffer = nullptr;
+    FrameCache* cache = nullptr;
+    const FrameCacheKey* cache_key = nullptr;
 };
 
 class LayerPostProcessor {

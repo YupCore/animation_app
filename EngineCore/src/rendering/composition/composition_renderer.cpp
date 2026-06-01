@@ -1,5 +1,6 @@
 #include "rendering/composition/composition_renderer.h"
 
+#include "core/hash_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/render_debug.h"
@@ -46,10 +47,6 @@ std::uint32_t float_bits(float value) {
     static_assert(sizeof(bits) == sizeof(value), "float bit cast requires 32-bit float");
     std::memcpy(&bits, &value, sizeof(bits));
     return bits;
-}
-
-std::uint64_t hash_combine(std::uint64_t hash, std::uint64_t value) {
-    return hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2));
 }
 
 std::size_t count_raster_layers(const Composition& composition) {
@@ -237,6 +234,8 @@ bool CompositionRenderer::renderComposition(
     }
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
+    m_layer_cache = nullptr;
+    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             document,
@@ -340,6 +339,8 @@ bool CompositionRenderer::renderWithCache(
 
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
+    m_layer_cache = cache;
+    m_layer_cache_quality_tier = request.quality_tier;
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             *request.document,
@@ -352,8 +353,12 @@ bool CompositionRenderer::renderWithCache(
             true,
             nullptr,
             recursion_stack)) {
+        m_layer_cache = nullptr;
+        m_layer_cache_quality_tier = 0u;
         return false;
     }
+    m_layer_cache = nullptr;
+    m_layer_cache_quality_tier = 0u;
     cache->markFilled(key);
     return true;
 }
@@ -372,6 +377,8 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
             composition_id);
         return false;
     }
+    m_layer_cache = nullptr;
+    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
@@ -476,6 +483,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         &layer,
                         frame,
                         recursion_stack.size(),
+                        m_layer_cache,
+                        m_layer_cache_quality_tier,
                         [&](const Composition& child_composition,
                             Framebuffer& child_target,
                             const Framebuffer** out_child_output) -> bool {
@@ -507,6 +516,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         frame,
                         render_depth,
                         include_onion_skin,
+                        m_layer_cache,
+                        m_layer_cache_quality_tier,
                     },
                     &layer_outputs)) {
                 return false;

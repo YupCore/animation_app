@@ -29,6 +29,27 @@ AnimationAPP::FrameCacheKey make_key(
     return key;
 }
 
+AnimationAPP::FrameCacheKey make_layer_tier_key(
+    AnimationAPP::FrameCacheTier tier,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t drawing_id) {
+    AnimationAPP::FrameCacheKey key;
+    key.tier = tier;
+    key.composition_id = composition_id;
+    key.layer_id = layer_id;
+    key.drawing_id = drawing_id;
+    key.frame_index = 0;
+    key.output_width = 8u;
+    key.output_height = 8u;
+    key.source_desc_revision = 101u;
+    key.target_desc_revision = 201u;
+    key.content_revision = 301u;
+    key.effect_revision = 401u;
+    key.mask_revision = 501u;
+    return key;
+}
+
 class FrameCacheGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -164,6 +185,38 @@ TEST_F(FrameCacheGlFixture, SettingsRevisionMismatchCausesMiss) {
     EXPECT_EQ(cache.find(mismatch), nullptr);
 }
 
+TEST_F(FrameCacheGlFixture, LayerIdMismatchCausesMissForLayerTier) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key =
+        make_layer_tier_key(AnimationAPP::FrameCacheTier::LayerSource, 1u, 17u, 7u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+
+    AnimationAPP::FrameCacheKey mismatch = key;
+    mismatch.layer_id = 18u;
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(mismatch), nullptr);
+}
+
+TEST_F(FrameCacheGlFixture, ContentRevisionMismatchCausesMissForLayerTier) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({2u, 8u}));
+
+    const AnimationAPP::FrameCacheKey key =
+        make_layer_tier_key(AnimationAPP::FrameCacheTier::PostEffectLayer, 1u, 17u, 7u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key);
+
+    AnimationAPP::FrameCacheKey mismatch = key;
+    mismatch.content_revision = 302u;
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(mismatch), nullptr);
+}
+
 TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize({2u, 8u}));
@@ -212,6 +265,49 @@ TEST_F(FrameCacheGlFixture, InvalidateCompositionClearsOnlyMatchingEntries) {
     EXPECT_EQ(cache.find(key_a), nullptr);
     EXPECT_NE(cache.find(key_b), nullptr);
     EXPECT_EQ(cache.stats().invalidations, 1u);
+}
+
+TEST_F(FrameCacheGlFixture, InvalidateLayerClearsOnlyLayerTiersForMatchingLayer) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize({4u, 8u}));
+
+    const AnimationAPP::FrameCacheKey source_key = make_layer_tier_key(
+        AnimationAPP::FrameCacheTier::LayerSource,
+        1u,
+        55u,
+        2u);
+    const AnimationAPP::FrameCacheKey effect_key = make_layer_tier_key(
+        AnimationAPP::FrameCacheTier::PostEffectLayer,
+        1u,
+        55u,
+        2u);
+    const AnimationAPP::FrameCacheKey other_layer_key = make_layer_tier_key(
+        AnimationAPP::FrameCacheTier::LayerSource,
+        1u,
+        56u,
+        2u);
+    const AnimationAPP::FrameCacheKey preview_key = make_key(1u, 0, 10u, 20u, 30u);
+
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(source_key, 8, 8), nullptr);
+    cache.markFilled(source_key);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(effect_key, 8, 8), nullptr);
+    cache.markFilled(effect_key);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(other_layer_key, 8, 8), nullptr);
+    cache.markFilled(other_layer_key);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(preview_key, 8, 8), nullptr);
+    cache.markFilled(preview_key);
+
+    cache.invalidateLayer(1u, 55u);
+
+    EXPECT_EQ(cache.find(source_key), nullptr);
+    EXPECT_EQ(cache.find(effect_key), nullptr);
+    EXPECT_NE(cache.find(other_layer_key), nullptr);
+    EXPECT_NE(cache.find(preview_key), nullptr);
+    EXPECT_EQ(cache.stats().invalidations, 2u);
 }
 
 TEST_F(FrameCacheGlFixture, StatsCanBeReset) {

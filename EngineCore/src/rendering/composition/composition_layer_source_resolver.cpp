@@ -124,6 +124,7 @@ bool CompositionLayerSourceResolver::resolveLayer(
 
     CompositionLayerSourceResult result;
     result.layer = &layer;
+    result.parent_composition_id = parent.id;
     result.source_composition = source_composition;
     if (!build_composition_layer_composite_state(
             layer,
