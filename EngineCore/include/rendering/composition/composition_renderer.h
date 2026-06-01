@@ -2,16 +2,13 @@
 
 #include "project/project_document.h"
 #include "rendering/composition/composition_compositor.h"
+#include "rendering/composition/composition_layer_source_resolver.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/composition/raster_layer_source_resolver.h"
 #include "rendering/gl/framebuffer.h"
-#include "rendering/layer_transform_math.h"
 #include "rendering/passes/effect_pass.h"
-#include "rendering/raster/raster_layer_runtime.h"
 
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <vector>
 
 namespace AnimationAPP {
@@ -22,17 +19,6 @@ struct CompositionRenderRequest {
     FrameTime frame;
     const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
     std::uint32_t quality_tier = 0u;
-};
-
-struct TiledLayerSourceCache {
-    Framebuffer framebuffer;
-    std::uint32_t layer_id = 0u;
-    DrawingId drawing_id = kInvalidDrawingId;
-    const void* runtime_identity = nullptr;
-    std::uint64_t revision = 0u;
-    std::size_t tile_count = 0u;
-    std::uint64_t tile_coord_hash = 0u;
-    bool valid = false;
 };
 
 class CompositionRenderer {
@@ -78,52 +64,11 @@ private:
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
     EffectPass* m_effect_pass = nullptr;
+    RasterLayerSourceResolver m_raster_source_resolver;
+    CompositionLayerSourceResolver m_composition_source_resolver;
     CompositionCompositor m_compositor;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
-    std::vector<TiledLayerSourceCache> m_tiled_layer_source_by_depth;
-    std::vector<Framebuffer> m_composition_layer_output_by_depth;
 };
-
-inline bool buildLayerCompositeStateForPayload(
-    const Layer& layer,
-    const Composition& composition,
-    LayerCompositeState* out_state) {
-    if (!out_state) {
-        return false;
-    }
-    const RasterLayer* raster = raster_content(layer);
-    if (!raster || raster->width == 0u || raster->height == 0u) {
-        return false;
-    }
-
-    out_state->layer_id = layer.id;
-    out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
-    out_state->source_width = raster->width;
-    out_state->source_height = raster->height;
-    out_state->source_origin = glm::vec2(0.0f);
-    out_state->source_texture_width = raster->width;
-    out_state->source_texture_height = raster->height;
-
-    glm::mat3 layer_to_composition(1.0f);
-    if (!build_layer_to_composition_matrix(
-            layer,
-            composition,
-            &layer_to_composition)) {
-        return false;
-    }
-    out_state->composition_to_layer = glm::inverse(layer_to_composition);
-    return true;
-}
-
-inline bool buildLayerCompositeState(
-    const Layer& layer,
-    const Composition& composition,
-    LayerCompositeState* out_state) {
-    return buildLayerCompositeStateForPayload(
-        layer,
-        composition,
-        out_state);
-}
 
 } // namespace AnimationAPP

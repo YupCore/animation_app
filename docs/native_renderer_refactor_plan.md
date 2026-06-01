@@ -2,27 +2,25 @@
 
 ## Purpose
 
-This plan replaces the old "fix GL foundations first" sequence with the next plan the codebase actually needs.
+This plan is the renderer ownership plan for `EngineCore`.
 
-`TextureDesc` / `FramebufferDesc` work and `GlHelpers` centralization already happened. Those changes were useful groundwork, but they did not solve the structural problem: rendering logic is still centered around large owners that know too many unrelated things.
+It is not a generic render-graph proposal, not an RHI plan, and not a request to
+split the renderer into a taxonomy of tiny classes. Its purpose is narrower:
 
-This plan pushes `EngineCore/` toward a layer-centric renderer:
+- shrink god-object ownership in `Renderer` and `CompositionRenderer`
+- make layer rendering responsibilities explicit
+- separate source resolution, post-processing, compositing, overlay insertion, and presentation
+- turn cache tiers into real behavior instead of enum names
 
-- layer renderers produce layer outputs
-- post-processing modifies layer outputs
-- a compositor blends ordered outputs
-- overlay planning inserts non-layer items like onion skin
-- presentation maps the final composition output to the viewport/readback path
-
-The goal is simpler ownership, not a bigger architecture.
+The goal is simpler ownership and clearer data flow, not more architecture.
 
 ## Inputs Used
 
-- user-provided AI direction notes from the attached text file
 - current native guidance in `docs/native_core.md`
 - current repo structure in `docs/index.md`
-- direct inspection of current `EngineCore/` code, especially:
+- direct inspection of current `EngineCore/` render code, especially:
   - `EngineCore/include/rendering/renderer.h`
+  - `EngineCore/src/rendering/renderer.cpp`
   - `EngineCore/include/rendering/composition/composition_renderer.h`
   - `EngineCore/src/rendering/composition/composition_renderer.cpp`
   - `EngineCore/include/rendering/composition/frame_cache.h`
@@ -32,11 +30,31 @@ The goal is simpler ownership, not a bigger architecture.
   - `EngineCore/include/rendering/composition/layer_composite_pass.h`
   - `EngineCore/include/rendering/gl/gl_helpers.h`
 
+## Why This Rewrite Exists
+
+The original plan had the right direction, but it left too much shape up to
+interpretation. That allowed transitional implementations that technically
+"moved code out" while still preserving the same architectural ambiguity.
+
+The main gaps that needed to be said out loud were:
+
+- scratch reuse is not the same thing as a cache
+- recursion depth is not valid cache identity
+- raw pointer identity is not the target cache-key architecture
+- a resolver must not quietly absorb post-processing or compositing policy
+- a compositor must not become the next framebuffer junk drawer
+- a layer renderer must not composite directly into the composition accumulator
+- an overlay must become explicit render data, not hidden fields on source results
+- a render plan must describe operations, not deferred calls back into old owners
+- `Renderer` must become a facade, not a service locator or pass-through shell
+
+This rewritten plan makes those constraints explicit.
+
 ## Current Code Reality
 
-### 1. `Renderer` is still a god object
+### 1. `Renderer` still owns too much
 
-`EngineCore/include/rendering/renderer.h` still owns or coordinates:
+`Renderer` still coordinates or owns:
 
 - frame lifecycle and dirty-state policy
 - project/session access
@@ -51,97 +69,134 @@ The goal is simpler ownership, not a bigger architecture.
 - transform-content-bounds cache
 - camera mapping helpers
 
-That is too many responsibilities for one type. The final state should leave `Renderer` as a facade/wiring owner, not the place where rendering policy accumulates.
+That is too many unrelated responsibilities for one owner.
 
-### 2. `CompositionRenderer` is still a second god object
+### 2. `CompositionRenderer` still owns too much
 
-`EngineCore/src/rendering/composition/composition_renderer.cpp` is still the center of too many decisions. It currently contains:
+`CompositionRenderer` is still the place where many unrelated decisions gather:
 
 - layer source resolution
-- workspace/runtime framebuffer decisions
+- workspace/runtime framebuffer choice
 - tiled raster assembly
-- onion drawing collection
+- onion data collection and insertion
 - effect-chain execution
 - mask/adjustment hooks
-- recursive composition rendering
+- recursive child-composition rendering
 - scratch/output target management
-- final compositing and target finalization
+- final compositing
 
-Concrete helpers currently welded into this file include:
+That is exactly the ownership shape this refactor must undo.
 
-- `resolve_layer_render_source`
-- `resolve_workspace_framebuffer_source`
-- `resolve_runtime_framebuffer_source`
-- `assemble_tiled_layer_source`
-- `execute_layer_effect_chain`
-- `apply_mask_hook`
-- `apply_adjustment_hook`
-- `composite_texture`
-- `finalize_output_target`
+### 3. Tiled raster assembly is particularly muddy
 
-That is exactly the shape this refactor must undo.
+Tiled assembly currently tends to mix:
 
-### 3. Tiled raster assembly lives in the wrong owner
+- raster-runtime inspection
+- layer-source identity
+- temporary target reuse
+- assembled output reuse
+- composition recursion depth
 
-`assemble_tiled_layer_source()` and its cache state live inside `CompositionRenderer`. That mixes:
+Those are related, but they are not the same concern.
 
-- raster-runtime knowledge
-- layer-source cache identity
-- tile assembly policy
-- composition-stack orchestration
+### 4. Cache tier names exist, but tier behavior is still weak
 
-Tile assembly should build a raster layer's own source output. It should not be composition orchestration code.
-
-### 4. Onion skin is embedded in composition rendering
-
-Current source resolution collects `previous_onion_drawings` and `next_onion_drawings`, and `renderCompositionToTarget()` composites them around the active raster layer.
-
-That is the wrong ownership.
-
-Onion skin is not part of "what this raster layer fundamentally is." It is an external render insert around a layer output.
-
-### 5. Cache tier names exist, but tier behavior does not
-
-`FrameCacheTier` already reserves:
+`FrameCacheTier` already names:
 
 - `LayerSource`
 - `PostEffectLayer`
 - `CompositionPreview`
 - `CompositionExport`
 
-But current cache behavior is still composition-preview-centric, and `FrameCache::invalidateLayer()` still falls back to composition-wide invalidation.
+But the implementation is still mostly composition-preview-centric, and
+layer-level reuse/invalidation is not yet first-class.
 
-The tier split stays in the plan. It just needs to become real in a layer-centric pipeline.
+## Non-Negotiable Vocabulary
 
-### 6. GL foundation work is done, but not the destination
+These terms are strict in this plan.
 
-`GlHelpers` already centralized a useful amount of state/bind/draw setup. Good. That work should not be reopened as the main plan.
+### Scratch
 
-But the renderer still has many ownership problems above that GL layer. This plan starts there.
+A scratch target is temporary reusable storage.
 
-## Refactor Rules
+- it may own a `Framebuffer`
+- it may be reused across calls or recursion depth
+- it is not addressed by a stable typed cache key
+- reusing it is not a cache hit
 
-### Hard rules
+### Cache Entry
 
-1. Do not re-open descriptor normalization or GL-state-centralization as new headline phases. They are done enough for this refactor.
+A cache entry is reusable render output addressed by explicit identity.
+
+- it has a typed key
+- it represents meaningful reuse across calls/frames/owners
+- it is not merely "the framebuffer we happened to reuse this time"
+
+### Resolver
+
+A resolver answers:
+
+- what source/result a layer has
+- what runtime state or child composition that source comes from
+- what target is needed to construct that source, if construction is part of source ownership
+
+A resolver does not own:
+
+- effect policy
+- onion-overlay policy
+- final composition compositing policy
+
+### Layer Renderer
+
+A layer renderer produces one layer output.
+
+It may:
+
+- call resolvers
+- call post-processors
+- allocate/use layer-local scratch as needed
+
+It does not:
+
+- choose stack order
+- composite directly into the composition accumulator
+- silently absorb overlay policy
+
+### Compositor
+
+A compositor owns ordered accumulation of already-produced outputs.
+
+It does not own:
+
+- layer-source caches
+- child-composition render targets
+- layer-effect scratch
+- tiled assembly policy
+
+## Hard Rules
+
+1. Do not reopen descriptor normalization or GL-state centralization as headline work.
 2. Do not keep growing `Renderer` or `CompositionRenderer` while this plan is in flight.
-3. Layer rendering, compositing, overlay planning, and presentation must be separate responsibilities.
-4. Tiled raster assembly must become a layer-source subsystem, not more `CompositionRenderer` glue.
-5. Onion skin must move out of layer source resolution and out of composition rendering internals.
-6. Keep the frame-cache tier split in the plan.
-7. Keep the internal render-plan / frame-graph idea in the plan, but only as a small internal IR.
-8. Renaming, moving, folding, or deleting existing files is allowed.
-9. Simpler beats more "architectural." One focused file is better than five tiny wrappers.
-10. Do not invent a fake "render device" or generic framework to justify the split.
+3. Layer rendering, post-processing, compositing, overlay planning, and presentation must stay separate responsibilities.
+4. Tiled raster assembly must become a raster-layer subsystem, not more `CompositionRenderer` glue.
+5. Onion skin must leave layer-source ownership and become an external insert.
+6. Keep the frame-cache tier split in the plan and make it real later.
+7. Keep the render-plan idea only as a small internal IR.
+8. Simpler beats more architectural. Prefer dense clear files over wrapper trees.
+9. Do not invent a fake render device, generic framework, or manager tree to justify the split.
+10. Do not call depth-local scratch reuse a cache.
+11. Cache identity must be explicit typed data.
+12. Raw owner pointers may be temporary migration guards; they are not the final cache-key model.
+13. A phase is not done if it only renames the blob while preserving the same hidden ownership.
 
-### Explicit non-goals
+## Explicit Non-Goals
 
 - no full RHI
 - no public render-graph DSL
-- no virtual-class-per-node system
-- no manager/service/factory tree that mostly forwards calls
-- no attempt to solve every future layer kind before raster and composition layers are clean
-- no tile-level graph system in the first pass of this split
+- no virtual-class-per-node framework
+- no service/factory/manager hierarchy that mostly forwards calls
+- no tile-level graph system in the first pass
+- no attempt to solve every hypothetical future layer kind before raster and composition layers are clean
 
 ## Target Mental Model
 
@@ -151,35 +206,36 @@ Use this rule:
 Layer renderer produces pixels.
 Post processor modifies pixels.
 Compositor blends pixels.
-Overlay planner injects non-layer pixels.
+Overlay planner inserts non-layer pixels.
 Presentation maps final pixels to viewport/output.
 GL helpers bind/draw/clear; they do not define render architecture.
 ```
 
 ## Target Ownership
 
-The direction should converge toward owners like these:
+The code should converge toward owners with responsibilities like these:
 
 ```text
 Renderer
   high-level facade only
-  owns frame entrypoints and wires major subsystems together
+  owns frame entrypoints and subsystem wiring
 
 CompositionRenderEngine
   renders one composition at one frame
+  orchestrates ordered layer work
   does not own tiled assembly internals
   does not own onion policy
-  does not own viewport presentation
+  does not own presentation
 
 CompositionCompositor
-  owns accumulation/ping-pong targets
-  composites ordered outputs
+  owns accumulation targets and ordered stack compositing
 
-LayerSourceResolver
-  resolves what a layer needs to render
+RasterLayerSourceResolver
+CompositionLayerSourceResolver
+  resolve layer source inputs/results
 
 TiledLayerAssembler
-  assembles full raster-layer source output from tiles/cache/runtime
+  builds one assembled raster-layer source from tiles/runtime state
 
 LayerPostProcessor
   effects
@@ -188,7 +244,7 @@ LayerPostProcessor
 
 RasterLayerRenderer
 CompositionLayerRenderer
-  render one layer kind into a layer output
+  render one layer kind into one layer output
 
 OverlayPlanner
   onion skin
@@ -196,15 +252,15 @@ OverlayPlanner
   transform/debug overlay inserts
 
 RendererPresentation
-  maps composition output to viewport output
-  owns present/readback path
+  viewport/output/readback mapping
 ```
 
-Important constraint: this does not require one file per noun on day one. Some of these can begin in combined files if the ownership is still clear.
+This does not require one file per owner immediately. Combined files are acceptable
+only while ownership is still obvious and local.
 
 ## Minimal Data Contracts
 
-The plan should converge toward plain data shapes like these:
+These are intent-level shapes, not a framework mandate.
 
 ```cpp
 struct LayerRenderItem {
@@ -238,9 +294,41 @@ struct OverlayRenderItem {
 };
 ```
 
-These are intent/output contracts. They are not another framework.
+For tiled raster assembly, the intended distinction is:
+
+```cpp
+struct TiledLayerAssemblySlot {
+    Framebuffer target;
+    // temporary reuse stamp only
+};
+
+struct TiledLayerSourceKey {
+    std::uint32_t layer_id = 0;
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::int64_t frame_index = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::uint64_t layer_revision = 0;
+    std::uint64_t tile_layout_hash = 0;
+    std::uint64_t tile_revision = 0;
+};
+
+struct TiledLayerSourceEntry {
+    TiledLayerSourceKey key;
+    Framebuffer assembled_target;
+};
+```
+
+The exact fields may differ, but the concepts must not collapse back together.
 
 ## Phase Plan
+
+Each phase below includes:
+
+- what it must do
+- what it must not do
+- what shape is expected afterward
+- how to re-check it
 
 ### Phase 1: Extract `CompositionCompositor`
 
@@ -248,35 +336,41 @@ Goal:
 
 - remove accumulation-target and final-output ownership from `CompositionRenderer`
 
-Why first:
-
-- it is the cleanest split already visible in current code
-- it reduces `CompositionRenderer` size without requiring a whole new layer system first
-
-Concrete work:
+In scope:
 
 1. Move composition accumulation ownership out of `composition_renderer.cpp`.
    - `LayerCompositeCursor`
    - ping-pong target selection
    - output-target finalization
-2. Keep `LayerCompositePass` as a GPU primitive, not as the owner of stack policy.
-3. Let the new compositor own:
+2. Keep `LayerCompositePass` as a GPU primitive, not the owner of stack policy.
+3. Let the compositor own:
    - begin target/background clear
    - composite item into accumulator
    - finalize current output target
    - accumulator scratch reuse
-4. If naming helps clarity, rename `LayerCompositePass` toward a narrower compositing/pass name later. Do not block the split on the exact name.
 
-Likely moves:
+Must not happen:
 
-- `composite_texture()`
-- `finalize_output_target()`
-- output/scratch framebuffer maps now hanging off `CompositionRenderer`
+- `CompositionCompositor` must not absorb layer-source caches
+- it must not own child-composition render targets
+- it must not own effect scratch or post-process scratch just because those also use framebuffers
+- it must not become the next generic framebuffer owner
+
+Expected shape afterward:
+
+- `CompositionRenderer` or `CompositionRenderEngine` asks a compositor to accumulate ordered outputs
+- compositor code is about stack compositing only
 
 Exit criteria:
 
-- `CompositionRenderer` no longer directly owns composition accumulation mechanics
-- composition traversal asks a compositor to blend outputs instead of hand-managing ping-pong targets
+- `CompositionRenderer` no longer hand-manages accumulation ping-pong mechanics
+- compositor methods describe composition accumulation, not arbitrary target ownership
+
+Re-check questions:
+
+- Does the compositor own only composition accumulation targets?
+- Did any unrelated scratch/cache/child-output owner get moved there by convenience?
+- Does the compositor know anything about raster runtime, onion policy, or effect chains? If yes, phase failed.
 
 ### Phase 2: Split layer source resolution out of `CompositionRenderer`
 
@@ -284,10 +378,10 @@ Goal:
 
 - make "what source does this layer render from?" explicit and separately owned
 
-Concrete work:
+In scope:
 
-1. Extract layer-source resolution into a focused owner.
-2. Split raster and composition/precomp source logic.
+1. Extract layer-source resolution into focused owners.
+2. Split raster source logic and composition/precomp source logic.
 3. Move these helpers out of `composition_renderer.cpp`:
    - `resolve_layer_render_source`
    - `resolve_workspace_framebuffer_source`
@@ -295,16 +389,30 @@ Concrete work:
 4. Keep the first version narrow:
    - raster layers
    - composition layers
-   - no speculative future layer taxonomy yet
+   - no speculative future taxonomy
 
-Important tiled-rendering rule:
+Must not happen:
 
-- this phase must not merely move tiled code into another helper inside `CompositionRenderer`
-- tile assembly becomes its own raster-source owner
+- a resolver must not absorb effect execution
+- a resolver must not absorb onion-overlay policy
+- a resolver must not absorb final composition compositing
+- "split" must not mean moving helpers into another file while `CompositionRenderer` still dictates all details of source construction
+
+Expected shape afterward:
+
+- composition traversal can ask a resolver for a source/result without knowing workspace/runtime/precomp details
+- raster source resolution and composition source resolution have different owners
 
 Exit criteria:
 
-- composition traversal can ask for a layer source/result without knowing how workspace/runtime/precomp resolution works internally
+- `CompositionRenderer` no longer directly owns source-resolution internals
+- source-construction ownership is explicit and local to the relevant resolver/subsystem
+
+Re-check questions:
+
+- Does the resolver only answer source/result questions?
+- Did it quietly become a post-processor or compositor?
+- Are current-layer source lookup and child-composition source lookup genuinely outside `CompositionRenderer`?
 
 ### Phase 3: Extract `TiledLayerAssembler`
 
@@ -314,12 +422,13 @@ Goal:
 
 Why separate from Phase 2:
 
-- tiled rendering needs careful ownership; bundling it with every other source path makes the split muddy
+- tiled rendering has a sharper ownership problem than ordinary source lookup
+- bundling it with all other source paths makes the split muddy
 
-Concrete work:
+In scope:
 
 1. Create a focused tiled-assembly owner for raster layers.
-2. Move out of `composition_renderer.cpp`:
+2. Move out of composition traversal:
    - `assemble_tiled_layer_source`
    - `state_for_source_tile`
    - `state_for_source_framebuffer`
@@ -333,16 +442,30 @@ Concrete work:
    - input: raster runtime + drawing identity + target/cache access
    - output: full layer source framebuffer/result
 
-Careful split rule:
+Must not happen:
 
-- do not turn each tile into a first-class render-plan node yet
-- do not make the compositor understand tiles
-- first make tiled rendering produce one coherent raster-layer output
+- depth-local scratch must not be named or treated as a real cache entry
+- recursion depth must not become layer-source cache identity
+- raw pointer identity must not be presented as the final cache-key model
+- compositor must not learn about tiles
+- tile assembly must not become a mini frame graph
+
+Expected shape afterward:
+
+- tiled assembly is its own raster-source owner
+- scratch reuse and real cache identity are separate concepts
 
 Exit criteria:
 
-- no tiled layer assembly logic remains inside `CompositionRenderer`
-- tiled raster work produces a layer-source result, not direct composition output
+- no tiled layer assembly logic remains in `CompositionRenderer`
+- tiled raster work produces one coherent layer-source result
+- temporary assembly slots and reusable cache entries are named and treated differently
+
+Re-check questions:
+
+- Is there still a struct that mixes framebuffer ownership, ad hoc cache fields, and recursion depth identity?
+- Is a scratch target being reported as a cache hit?
+- Can another engineer tell the difference between "assembly slot" and "cache entry" from names alone?
 
 ### Phase 4: Move effects, masks, and onion skin out of layer-source resolution
 
@@ -350,28 +473,41 @@ Goal:
 
 - separate "render this layer" from "modify this layer" and from "insert extra non-layer visuals"
 
-Concrete work:
+In scope:
 
 1. Extract a `LayerPostProcessor` or similarly small owner for:
    - `execute_layer_effect_chain`
    - `apply_mask_hook`
    - `apply_adjustment_hook`
-2. Remove onion data from `LayerRenderSourceResult`-style contracts.
+2. Remove onion data from source-result contracts.
    - delete `previous_onion_drawings`
    - delete `next_onion_drawings`
 3. Move onion skin into an overlay-planning step.
-   - it emits ordered render inserts around the active layer
+   - it emits ordered inserts around the active layer
    - it does not redefine raster-layer source ownership
 
-Important simplification rule:
+Must not happen:
 
-- one focused overlay-planning file is fine at first
-- do not explode this into many overlay classes unless the code actually earns that split
+- overlays must not remain hidden as ad hoc fields on layer-source result structs
+- onion skin must not keep masquerading as part of the raster layer's fundamental source
+- post-processing must not stay hard-wired inside main composition traversal
+
+Expected shape afterward:
+
+- source results describe source outputs
+- post-processing describes source modifications
+- overlays are explicit render inserts
 
 Exit criteria:
 
-- `CompositionRenderer` no longer collects onion drawings during raster source resolution
-- layer effects/masks are not hard-wired inside the main composition traversal body
+- onion data is no longer attached to raster source results
+- effect/mask/adjustment policy is no longer embedded in the main traversal body
+
+Re-check questions:
+
+- Can traversal see "this is an overlay item" explicitly?
+- Does a source-result struct still carry overlay-only data?
+- Are effects still being executed as anonymous inline traversal logic?
 
 ### Phase 5: Introduce explicit layer renderers
 
@@ -379,23 +515,38 @@ Goal:
 
 - make per-layer-kind rendering explicit without building a giant framework
 
-Concrete work:
+In scope:
 
-1. Add real layer rendering owners for the kinds the engine already has to support cleanly:
+1. Add real layer rendering owners for the supported kinds:
    - `RasterLayerRenderer`
    - `CompositionLayerRenderer`
-2. Each layer renderer should answer one question:
+2. Each layer renderer answers one question:
    - given this layer at this frame, what output do I produce?
-3. `CompositionRenderer` should shrink into composition-stack orchestration.
-4. Rename `CompositionRenderer` to `CompositionRenderEngine` only when the file/class shape actually matches the new responsibility.
+3. `CompositionRenderer` shrinks into composition-stack orchestration.
+4. Rename `CompositionRenderer` to `CompositionRenderEngine` only when that shape is real.
 5. A registry is optional.
-   - if there are still only two concrete kinds, a direct switch is acceptable
-   - add a registry only once it removes real branching clutter
+   - direct switch is acceptable if only two concrete kinds remain
+
+Must not happen:
+
+- a layer renderer must not composite directly into the composition accumulator
+- stack order must not be hidden inside per-layer render methods
+- a registry must not be introduced just to look architectural
+
+Expected shape afterward:
+
+- layer renderers produce `LayerRenderOutput`-style results
+- composition traversal becomes "iterate ordered layer items -> get outputs -> composite outputs"
 
 Exit criteria:
 
-- raster/composition layer behavior is no longer fused inside one giant composition traversal file
-- composition rendering becomes "iterate ordered layer items -> get outputs -> composite outputs"
+- raster and composition layer behavior are no longer fused inside one giant composition traversal file
+- compositing remains a separate owner
+
+Re-check questions:
+
+- Does a layer renderer return an output, or does it secretly paint into the composition stack?
+- Did the code really become more explicit, or just split into files that still cross-own everything?
 
 ### Phase 6: Make cache tiers real
 
@@ -403,9 +554,9 @@ Goal:
 
 - preserve and implement the `FrameCacheTier` split in a layer-centric pipeline
 
-Concrete work:
+In scope:
 
-1. Keep the existing tier vocabulary:
+1. Keep the tier vocabulary:
    - `LayerSource`
    - `PostEffectLayer`
    - `CompositionPreview`
@@ -421,20 +572,30 @@ Concrete work:
    - source dirty
    - post-effect dirty
    - final composition dirty
-4. Keep tiled-runtime internal cache details local to raster/tile owners.
-   - `FrameCacheTier::LayerSource` should cache assembled layer outputs or equivalent layer-level results
-   - it should not become a dumping ground for tile bookkeeping that belongs inside raster runtime/assembler code
-5. `FrameCache::invalidateLayer()` must stop being composition-wide theater.
+4. Keep tiled-runtime internal bookkeeping local to raster/tile owners.
+5. Make `FrameCache::invalidateLayer()` stop behaving like composition-wide theater.
 
-Naming note:
+Must not happen:
 
-- `FrameCache` may keep its name or be renamed later
-- behavior matters more than name
+- scratch-target reuse must not be mistaken for a cache hit
+- `FrameCacheTier::LayerSource` must not become a dumping ground for tile-local bookkeeping
+- depth slot, `bool valid`, or pointer identity must not be presented as final cache architecture
+
+Expected shape afterward:
+
+- lower-tier cache entries are addressable by typed keys
+- invalidation is tier-aware and meaningful
 
 Exit criteria:
 
-- layer edits do not automatically mean full composition-preview invalidation
-- layer-source and post-effect reuse are real behaviors, not reserved enum values
+- layer edits do not automatically imply full composition-preview invalidation
+- layer-source and post-effect reuse are real observable behaviors
+
+Re-check questions:
+
+- Can a cache entry be described as a typed key plus a reusable result?
+- Are scratch pools and cache entries still conceptually separate?
+- Does invalidation stop at the lowest correct tier?
 
 ### Phase 7: Add a minimal internal render plan
 
@@ -454,9 +615,9 @@ What this is not:
 - not a graph DSL
 - not a node-class zoo
 - not a tile scheduler
-- not a second engine architecture
+- not a second renderer architecture living beside the real one
 
-Concrete work:
+In scope:
 
 1. Introduce a tiny `RenderPlan` / `RenderNode` model.
 2. Keep node kinds narrow and current-feature-driven, for example:
@@ -467,49 +628,75 @@ Concrete work:
    - `Present`
    - `Readback`
 3. Keep the executor deterministic and boring.
-4. Integrate with cache-tier boundaries where it helps clarity.
+4. Integrate with cache boundaries where that adds clarity.
 5. Add text/debug dumps of the plan instead of building tooling theater.
 
-Important tiled-rendering constraint:
+Must not happen:
 
-- tiled raster assembly stays inside raster/source ownership unless real pressure proves that tile-level planning belongs in the IR
-- the first render-plan version should operate on layer outputs, not raw tiles
+- node meaning must not be "call back into the old owner and let it do whatever it wants"
+- the plan must not collapse into a list of lambdas or opaque deferred methods
+- tile-level nodes must not appear unless real pressure proves they are necessary
+
+Expected shape afterward:
+
+- a frame can be described as explicit operations over explicit resources
 
 Exit criteria:
 
-- a frame can be described as explicit operations over explicit resources
-- the plan is still small enough that one agent can understand it in one pass
+- plan nodes mean concrete operations
+- the IR is still small enough that one engineer can understand it in one pass
+
+Re-check questions:
+
+- Does the plan actually describe work, or does it only wrap existing calls in indirection?
+- Can you inspect a node and know what resource and operation it represents?
 
 ### Phase 8: Shrink `Renderer` into a facade
 
 Goal:
 
-- finish the ownership cleanup by removing rendering-policy bulk from `Renderer`
+- finish ownership cleanup by removing rendering-policy bulk from `Renderer`
 
 Important sequencing note:
 
 - do this after the composition/compositor/layer/overlay/cache splits
-- shrinking `Renderer` first would mostly move glue around without improving the real boundaries
+- shrinking `Renderer` first mostly moves glue around without fixing the real boundaries
 
-Concrete work:
+In scope:
 
 1. Keep in `Renderer`:
    - init/shutdown
    - top-level frame entrypoints
    - wiring between project session, composition engine, overlay flow, and presentation
 2. Move or collapse out of `Renderer` as earlier phases make possible:
-   - frame-loop dirty scheduling if it still stays bulky
+   - frame-loop dirty scheduling if it stays bulky
    - transform-overlay interaction state
    - transform-bounds cache ownership
    - composition rendering internals
    - overlay-building internals
 3. Preserve already-good boundaries like `RendererPresentation` and `ThumbnailRenderer`.
-4. Prefer deletion/folding over leaving half-dead helpers behind.
+4. Prefer deletion/folding over leaving half-dead forwarding helpers behind.
+
+Must not happen:
+
+- `Renderer` must not become a service locator
+- `Renderer` must not become a pass-through wrapper for every subsystem call
+- method count reduction without ownership reduction does not count as success
+
+Expected shape afterward:
+
+- `Renderer` is a small facade with coarse entrypoints and subsystem wiring
 
 Exit criteria:
 
 - `renderer.h` no longer reads like the inventory of the whole render stack
-- `Renderer` wires owners together; it does not implement every rendering policy itself
+- `Renderer` adds top-level policy where appropriate and otherwise does not hoard methods
+
+Re-check questions:
+
+- Does `Renderer` still own policy, or mostly wiring?
+- Are there pass-through methods that should disappear?
+- Did the god object actually shrink, or only get cosmetically renamed?
 
 ## Migration Priority
 
@@ -524,9 +711,26 @@ Order matters:
 7. add the minimal render plan
 8. shrink `Renderer`
 
-Do not pull the render plan ahead of the layer/compositor/source split. That would build graph ceremony over the wrong ownership.
+Do not pull the render plan ahead of the ownership split. That would add graph ceremony over the wrong architecture.
 
-Do not pull `Renderer` surgery ahead of the `CompositionRenderer` split. The bigger immediate leverage is still inside composition rendering.
+Do not pull `Renderer` surgery ahead of the `CompositionRenderer` split. The biggest leverage is still inside composition rendering.
+
+## Retroactive Re-Check Requirement
+
+Because phases 1 and 2 were implemented before this rewrite became strict, they must
+be re-checked against this version of the plan.
+
+Minimum re-check focus:
+
+- Phase 1:
+  - verify compositor scope stayed narrow
+  - verify unrelated framebuffer owners did not drift into the compositor
+- Phase 2:
+  - verify resolvers only own source logic
+  - verify `CompositionRenderer` is no longer reaching through source owners to do source-construction work that should already be encapsulated
+
+If either phase fails this stricter wording, the implementation should be corrected
+before proceeding deeper into later phases.
 
 ## File Direction
 
@@ -545,26 +749,30 @@ Likely touched or replaced areas:
 - `EngineCore/include/rendering/presentation/thumbnail_renderer.h`
 - `EngineCore/src/rendering/presentation/thumbnail_renderer.cpp`
 
-New files are allowed where they sharpen ownership, but avoid folder/file explosion. A few dense, legible files are preferred over a taxonomy of tiny types.
+New files are allowed where they sharpen ownership, but avoid file taxonomy for its
+own sake. Prefer a few dense legible files over architectural confetti.
 
 ## Success Criteria
 
 Success means:
 
 - `Renderer` is no longer a god object
-- `CompositionRenderer` is no longer a god object
-- tiled raster assembly is owned by raster-layer source code, not composition traversal
-- onion skin is planned as an external insert, not embedded in raster source resolution
+- `CompositionRenderer` or its replacement is no longer a god object
+- tiled raster assembly is owned by raster-layer code, not composition traversal
+- scratch reuse and cache identity are clearly separated
+- onion skin is planned as an explicit external insert
 - layer rendering and compositing are separate responsibilities
 - cache tiers are real below full-composition preview
-- the internal render-plan idea survives, but in a practical layer-centric form
-- the resulting code is easier to reason about than the current renderer, not more complicated
+- any internal render plan stays practical and explicit
+- the resulting code is easier to reason about than the current renderer
 
 Failure means:
 
-- `CompositionRenderer` stays the place that knows source resolution, tiled assembly, effects, onion, recursion, and compositing all at once
-- `Renderer` stays the place that also knows everything else
-- tiled rendering is "split" only by moving helpers around while composition ownership stays the same
-- onion skin remains attached to layer source resolution
-- cache tiers remain enum names without behavior
-- a generic frame graph appears before the real ownership split exists
+- ownership only moved names, not responsibilities
+- a compositor became a generic framebuffer owner
+- a resolver became a hidden post-processor/compositor
+- tiled rendering is "split" only by moving helpers while preserving the same ad hoc cache shape
+- onion skin remains attached to source results
+- layer renderers still composite directly into the stack
+- cache tiers remain enum names without meaningful behavior
+- a generic frame graph appears before the ownership split is actually done

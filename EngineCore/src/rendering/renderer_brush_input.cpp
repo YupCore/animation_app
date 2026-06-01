@@ -4,7 +4,7 @@
 #include "rendering/renderer.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include "rendering/composition/composition_renderer.h"
+#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/layer_transform_math.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/raster_layer_runtime.h"

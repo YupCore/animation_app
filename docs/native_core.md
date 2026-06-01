@@ -78,6 +78,13 @@ The clangd MCP server re-reads file content and sends `textDocument/didChange` t
 
 Treat existing brush/layer runtime, GL wrappers, asset loading, compression, project IO, and context-loss work as valuable. Improve boundaries gradually. Do not torch working code just to replace it with cleaner-looking scaffolding.
 
+Important distinction:
+
+- `## Current Native Facts` describes the current codebase shape, not the desired end-state architecture.
+- For renderer ownership refactors, use `docs/native_renderer_refactor_plan.md` as the target direction.
+- If current ownership and the refactor plan differ, preserve working behavior but move ownership toward the plan.
+- Do not use "current facts" as justification to re-entrench temporary owners that the refactor plan is explicitly trying to shrink.
+
 ## Native Coordinate Contract
 
 Coordinates are part of the engine ABI. Do not add a conversion unless the source and destination spaces are named.
@@ -249,7 +256,7 @@ EngineCore API
   - C ABI validation, status/error reporting, and translation into renderer calls.
 
 Renderer
-  - Project ownership, frame orchestration, pass ordering, presentation readback.
+  - Top-level frame entrypoints, subsystem wiring, and render orchestration.
 
 ProjectDocument / Composition / Layer
   - Durable project container, default/active composition IDs, composition format, layer stack, timing, effects, onion skin settings.
@@ -257,8 +264,29 @@ ProjectDocument / Composition / Layer
 RasterLayerRuntimeTable / PaintLayerRuntime
   - Derived raster GPU resources, frame exposures, paint destinations, payload/runtime binding.
 
-CompositionRenderer
-  - Layer/effect/onion-skin compositing and frame-cache integration.
+CompositionRenderer / CompositionRenderEngine
+  - Composition-stack orchestration only.
+
+CompositionCompositor
+  - Ordered accumulation/compositing of produced layer outputs.
+
+RasterLayerSourceResolver / CompositionLayerSourceResolver
+  - Source lookup and source-construction ownership for raster/composition layers.
+
+TiledLayerAssembler
+  - Tile runtime inspection and assembled raster-layer source construction.
+
+LayerPostProcessor
+  - Effects, masks, and adjustment hooks after source rendering.
+
+RasterLayerRenderer / CompositionLayerRenderer
+  - Produce one layer output for one layer kind.
+
+OverlayPlanner
+  - Onion skin and other non-layer render inserts as explicit overlay data.
+
+RendererPresentation
+  - Viewport/output mapping and readback.
 
 PaintEditSession
   - Pointer-to-brush-stroke lifecycle and active layer paint commits.
@@ -278,6 +306,13 @@ GL wrappers
 
 Do not create these names just because they are listed. Extract when a current file is mixing responsibilities and the extracted owner has real behavior.
 
+Renderer-refactor vocabulary:
+
+- scratch target: temporary reusable storage, not a cache hit
+- cache entry: reusable result addressed by explicit typed identity
+- resolver: answers source/result questions; does not absorb post-processing or final compositing
+- compositor: blends ordered outputs; does not become a generic framebuffer owner
+
 ## Renderer Boundaries
 
 `Renderer` should not become a god object.
@@ -296,7 +331,13 @@ Avoid putting all of this in `Renderer`:
 - Timeline editing.
 - Native bridge command parsing.
 
-Current `Renderer` still owns several real responsibilities: project document state, raster runtime binding, paint edit session routing, pass orchestration, frame-cache invalidation, project IO calls, ImGui resource lifetime, and presentation readback. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
+Current `Renderer` still owns several real rendering responsibilities: paint edit session routing, composition rendering, pass orchestration, frame-cache integration, overlay rendering, thumbnail/presentation readback, and some transform/overlay interaction state. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
+
+When refactoring `Renderer`:
+
+- prefer fewer coarse entrypoints over many pass-through methods
+- do not replace one god object with a service locator
+- if a method only forwards arguments to another owner without adding policy, question whether it belongs on `Renderer`
 
 ## OpenGL Context And Thread Contract
 

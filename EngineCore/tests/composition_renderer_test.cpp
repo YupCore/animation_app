@@ -1,3 +1,4 @@
+#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/composition/composition_renderer.h"
 
 #include <gtest/gtest.h>
