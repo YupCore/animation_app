@@ -23,8 +23,6 @@ struct RasterLayerSourceResult {
     const RasterLayerRuntimeState* runtime_state = nullptr;
     RasterLayerSourceIdentity identity;
     LayerCompositeState composite_state;
-    std::vector<DrawingId> previous_onion_drawings;
-    std::vector<DrawingId> next_onion_drawings;
 };
 
 class RasterLayerSourceResolver {

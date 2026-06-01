@@ -447,6 +447,8 @@ Must not happen:
 - depth-local scratch must not be named or treated as a real cache entry
 - recursion depth must not become layer-source cache identity
 - raw pointer identity must not be presented as the final cache-key model
+- a struct shaped like `Framebuffer + layer_id + drawing_id + runtime_identity + revision + tile_count + tile_coord_hash + valid`
+  must not survive as the Phase 3 end state under the same or a different name
 - compositor must not learn about tiles
 - tile assembly must not become a mini frame graph
 
@@ -454,12 +456,15 @@ Expected shape afterward:
 
 - tiled assembly is its own raster-source owner
 - scratch reuse and real cache identity are separate concepts
+- if assembly reuse exists, it is a clearly named scratch/assembly slot
+- if reusable cached results exist, they are addressed by a typed key rather than ad hoc validity fields
 
 Exit criteria:
 
 - no tiled layer assembly logic remains in `CompositionRenderer`
 - tiled raster work produces one coherent layer-source result
 - temporary assembly slots and reusable cache entries are named and treated differently
+- no surviving tiled-source owner mixes owned output, pseudo-key fields, and validity flags into one ambiguous struct
 
 Re-check questions:
 

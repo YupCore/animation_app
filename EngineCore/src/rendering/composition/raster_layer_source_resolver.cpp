@@ -12,36 +12,6 @@ namespace AnimationAPP {
 
 namespace {
 
-void collect_onion_drawings(
-    const Composition& composition,
-    const Layer& layer,
-    const OnionSkinSettings& settings,
-    FrameTime frame,
-    std::vector<DrawingId>* out_previous_drawings,
-    std::vector<DrawingId>* out_next_drawings) {
-    if (!out_previous_drawings || !out_next_drawings) {
-        return;
-    }
-    out_previous_drawings->clear();
-    out_next_drawings->clear();
-
-    if (!settings.enabled || layer.id != composition.active_layer_id) {
-        return;
-    }
-    const RasterLayer* raster = raster_content(layer);
-    if (!raster || raster->width == 0u || raster->height == 0u) {
-        return;
-    }
-
-    collect_raster_drawings_for_onion_skin(
-        *raster,
-        frame,
-        static_cast<std::int64_t>(composition.duration_frames),
-        settings,
-        out_previous_drawings,
-        out_next_drawings);
-}
-
 bool has_tiled_runtime_source(const RasterLayerRuntimeState& runtime) {
     return runtime.tiled_runtime &&
            runtime.tiled_runtime->isInitialized() &&
@@ -252,13 +222,6 @@ bool RasterLayerSourceResolver::resolveLayer(
     result.identity.layer_id = layer.id;
     result.identity.frame_index = frame.frame_index;
     result.composite_state = state;
-    collect_onion_drawings(
-        composition,
-        layer,
-        composition.onion_skin,
-        frame,
-        &result.previous_onion_drawings,
-        &result.next_onion_drawings);
 
     DrawingId current_drawing_id = kInvalidDrawingId;
     if (!resolve_raster_drawing_for_frame(*canonical, frame, &current_drawing_id) ||

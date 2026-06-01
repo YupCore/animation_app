@@ -214,8 +214,6 @@ TEST_F(RasterLayerSourceResolverFixture,
 
   EXPECT_EQ(source.layer, nullptr);
   EXPECT_EQ(source.runtime_state, nullptr);
-  EXPECT_TRUE(source.previous_onion_drawings.empty());
-  EXPECT_TRUE(source.next_onion_drawings.empty());
 }
 
 }  // namespace

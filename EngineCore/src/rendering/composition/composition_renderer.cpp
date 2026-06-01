@@ -199,6 +199,36 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     return hash;
 }
 
+void collect_onion_drawings(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    std::vector<DrawingId>* out_previous_drawings,
+    std::vector<DrawingId>* out_next_drawings) {
+    if (!out_previous_drawings || !out_next_drawings) {
+        return;
+    }
+    out_previous_drawings->clear();
+    out_next_drawings->clear();
+
+    if (!composition.onion_skin.enabled ||
+        layer.id != composition.active_layer_id) {
+        return;
+    }
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
+        return;
+    }
+
+    collect_raster_drawings_for_onion_skin(
+        *raster,
+        frame,
+        static_cast<std::int64_t>(composition.duration_frames),
+        composition.onion_skin,
+        out_previous_drawings,
+        out_next_drawings);
+}
+
 bool ensure_effect_chain_targets(
     Framebuffer* effect_output,
     Framebuffer* effect_scratch,
@@ -666,6 +696,14 @@ bool CompositionRenderer::renderCompositionToTarget(
             composition.onion_skin.next_tint_rgba[3]);
         const LayerCompositeTintMode onion_tint_mode =
             onion_tint_mode_for(composition.onion_skin.color_mode);
+        std::vector<DrawingId> previous_onion_drawings;
+        std::vector<DrawingId> next_onion_drawings;
+        collect_onion_drawings(
+            composition,
+            layer,
+            frame,
+            &previous_onion_drawings,
+            &next_onion_drawings);
 
         auto composite_runtime_source = [&](const Framebuffer& source_framebuffer,
                                             LayerCompositeState composite_state) -> bool {
@@ -807,12 +845,12 @@ bool CompositionRenderer::renderCompositionToTarget(
         };
 
         if (include_onion_skin) {
-            for (auto it = source.previous_onion_drawings.rbegin();
-                 it != source.previous_onion_drawings.rend();
+            for (auto it = previous_onion_drawings.rbegin();
+                 it != previous_onion_drawings.rend();
                  ++it) {
                 const std::size_t depth =
                     static_cast<std::size_t>(
-                        std::distance(source.previous_onion_drawings.begin(), it.base())) -
+                        std::distance(previous_onion_drawings.begin(), it.base())) -
                     1u;
                 if (!composite_onion_drawing(
                         *it,
@@ -825,12 +863,12 @@ bool CompositionRenderer::renderCompositionToTarget(
                     return false;
                 }
             }
-            for (auto it = source.next_onion_drawings.rbegin();
-                 it != source.next_onion_drawings.rend();
+            for (auto it = next_onion_drawings.rbegin();
+                 it != next_onion_drawings.rend();
                  ++it) {
                 const std::size_t depth =
                     static_cast<std::size_t>(
-                        std::distance(source.next_onion_drawings.begin(), it.base())) -
+                        std::distance(next_onion_drawings.begin(), it.base())) -
                     1u;
                 if (!composite_onion_drawing(
                         *it,
