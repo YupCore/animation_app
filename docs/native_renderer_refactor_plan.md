@@ -258,6 +258,41 @@ RendererPresentation
 This does not require one file per owner immediately. Combined files are acceptable
 only while ownership is still obvious and local.
 
+## File Placement Rules
+
+File placement must follow ownership, not extraction history.
+
+When code is split out during later phases, do not leave new owners in the old
+directory just because that made the first patch smaller.
+
+Required placement guidance:
+
+- raster-layer source owners, tiled assembly owners, and raster-specific layer
+  renderers belong under `rendering/raster/`
+- composition-layer source owners, composition stack orchestration, and
+  composition compositing owners belong under `rendering/composition/`
+- overlay planners and overlay-only rendering owners belong under
+  `rendering/overlays/`
+- presentation/output/readback owners belong under `rendering/presentation/`
+- generic GPU primitives or low-level reusable GL helpers belong under
+  `rendering/passes/` or `rendering/gl/` only when they are truly cross-subsystem
+  primitives rather than hidden owners of raster/composition policy
+
+Practical rules for future phases:
+
+- if a new split owner is clearly raster-specific, create or move it into
+  `rendering/raster/` in the same phase unless there is a concrete temporary
+  blocker
+- if a temporary blocker forces a wrong-location landing spot, that file move
+  must be treated as follow-up required work, not optional cleanup
+- do not add more raster-specific files to `rendering/composition/` or more
+  composition-specific files to `rendering/raster/` once the ownership split is
+  understood
+- when moving an old file would make ownership materially clearer, prefer moving
+  it over preserving a misleading path for inertia alone
+- directory churn for its own sake is not the goal; misleading subsystem
+  placement is still a correctness problem in this refactor
+
 ## Minimal Data Contracts
 
 These are intent-level shapes, not a framework mandate.
