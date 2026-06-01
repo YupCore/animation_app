@@ -51,10 +51,4 @@ inline std::uint64_t framebuffer_desc_revision(const Framebuffer& framebuffer) {
     return hash;
 }
 
-inline bool copy_framebuffer_color(
-    const Framebuffer& source,
-    Framebuffer& destination) {
-    return GlHelpers::copyFramebufferColor(source, destination);
-}
-
 } // namespace AnimationAPP

@@ -162,7 +162,7 @@ bool LayerPostProcessor::executeEffectStage(
             effect_result->getWidth(),
             effect_result->getHeight());
         if (write_target &&
-            copy_framebuffer_color(*effect_result, *write_target)) {
+            GlHelpers::copyFramebufferColor(*effect_result, *write_target)) {
             request.cache->markFilled(*request.cache_key);
             stage_output = write_target;
         }

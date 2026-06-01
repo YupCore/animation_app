@@ -176,7 +176,7 @@ bool RasterLayerRenderer::renderLayer(
                     resolved_source->getWidth(),
                     resolved_source->getHeight());
                 if (source_write_target &&
-                    copy_framebuffer_color(*resolved_source, *source_write_target)) {
+                    GlHelpers::copyFramebufferColor(*resolved_source, *source_write_target)) {
                     request.cache->markFilled(layer_source_key);
                     source_for_layer = source_write_target;
                 }

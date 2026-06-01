@@ -18,7 +18,7 @@ void reset_uniform_locations(BrushShaderUniformLocations* uniforms) {
 }
 
 bool cache_brush_uniforms(
-    const Shader& shader,
+    Shader& shader,
     BrushShaderUniformLocations* uniforms) {
     if (!uniforms) {
         return false;
@@ -46,7 +46,7 @@ bool cache_brush_uniforms(
 }
 
 bool cache_composite_uniforms(
-    const Shader& shader,
+    Shader& shader,
     CompositeUniformLocations* uniforms) {
     if (!uniforms) {
         return false;
@@ -61,7 +61,7 @@ bool cache_composite_uniforms(
 }
 
 bool cache_filter_apply_uniforms(
-    const Shader& shader,
+    Shader& shader,
     FilterApplyUniformLocations* uniforms) {
     if (!uniforms) {
         return false;
@@ -74,7 +74,7 @@ bool cache_filter_apply_uniforms(
 }
 
 bool cache_source_over_uniforms(
-    const Shader& shader,
+    Shader& shader,
     SourceOverUniformLocations* uniforms) {
     if (!uniforms) {
         return false;

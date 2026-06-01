@@ -2,7 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/gl/shared_pass_lifecycle.h"
+#include "rendering/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -147,23 +147,23 @@ bool BrushTipPreviewPass::render(
     GlHelpers::setAlphaOverBlendState(false);
 
     m_shader.use();
-    glUniform1i(m_uTipTexture, 0);
-    glUniform1i(m_uTipTextureArray, 1);
-    glUniform1i(m_uUnderlay, 2);
-    glUniform1i(m_uUseUnderlay, has_underlay ? 1 : 0);
-    glUniform2f(
+    m_shader.setInt(m_uTipTexture, 0);
+    m_shader.setInt(m_uTipTextureArray, 1);
+    m_shader.setInt(m_uUnderlay, 2);
+    m_shader.setInt(m_uUseUnderlay, has_underlay ? 1 : 0);
+    m_shader.setVec2(
         m_uUnderlaySize,
         static_cast<float>(output_target.getWidth()),
         static_cast<float>(output_target.getHeight()));
-    glUniform2f(
+    m_shader.setVec2(
         m_uCenter,
         framebuffer_preview.output_position.x,
         framebuffer_preview.output_position.y);
-    glUniform1f(m_uSize, framebuffer_preview.output_size);
-    glUniform1f(m_uAspect, std::max(0.05f, framebuffer_preview.aspect));
-    glUniform1f(m_uRotation, -framebuffer_preview.rotation);
-    glUniform1i(m_uTipMode, tip_mode);
-    glUniform1f(m_uLayerIndex, preview.layer_index);
+    m_shader.setFloat(m_uSize, framebuffer_preview.output_size);
+    m_shader.setFloat(m_uAspect, std::max(0.05f, framebuffer_preview.aspect));
+    m_shader.setFloat(m_uRotation, -framebuffer_preview.rotation);
+    m_shader.setInt(m_uTipMode, tip_mode);
+    m_shader.setFloat(m_uLayerIndex, preview.layer_index);
     GlHelpers::bindTexture2D(0u, preview.outline_texture);
     GlHelpers::bindTextureArray(1u, preview.outline_texture_array);
     GlHelpers::bindTexture2D(
@@ -198,18 +198,17 @@ bool BrushTipPreviewPass::loadShader() {
         return false;
     }
 
-    const GLuint program = m_shader.getProgram();
-    m_uTipTexture = glGetUniformLocation(program, "uTipTexture");
-    m_uTipTextureArray = glGetUniformLocation(program, "uTipTextureArray");
-    m_uUnderlay = glGetUniformLocation(program, "uUnderlay");
-    m_uUnderlaySize = glGetUniformLocation(program, "uUnderlaySize");
-    m_uUseUnderlay = glGetUniformLocation(program, "uUseUnderlay");
-    m_uCenter = glGetUniformLocation(program, "uCenter");
-    m_uSize = glGetUniformLocation(program, "uSize");
-    m_uAspect = glGetUniformLocation(program, "uAspect");
-    m_uRotation = glGetUniformLocation(program, "uRotation");
-    m_uTipMode = glGetUniformLocation(program, "uTipMode");
-    m_uLayerIndex = glGetUniformLocation(program, "uLayerIndex");
+    m_uTipTexture = m_shader.getUniformLocation("uTipTexture");
+    m_uTipTextureArray = m_shader.getUniformLocation("uTipTextureArray");
+    m_uUnderlay = m_shader.getUniformLocation("uUnderlay");
+    m_uUnderlaySize = m_shader.getUniformLocation("uUnderlaySize");
+    m_uUseUnderlay = m_shader.getUniformLocation("uUseUnderlay");
+    m_uCenter = m_shader.getUniformLocation("uCenter");
+    m_uSize = m_shader.getUniformLocation("uSize");
+    m_uAspect = m_shader.getUniformLocation("uAspect");
+    m_uRotation = m_shader.getUniformLocation("uRotation");
+    m_uTipMode = m_shader.getUniformLocation("uTipMode");
+    m_uLayerIndex = m_shader.getUniformLocation("uLayerIndex");
 
     if (m_uTipTexture < 0 ||
         m_uTipTextureArray < 0 ||
@@ -227,9 +226,9 @@ bool BrushTipPreviewPass::loadShader() {
     }
 
     m_shader.use();
-    glUniform1i(m_uTipTexture, 0);
-    glUniform1i(m_uTipTextureArray, 1);
-    glUniform1i(m_uUnderlay, 2);
+    m_shader.setInt(m_uTipTexture, 0);
+    m_shader.setInt(m_uTipTextureArray, 1);
+    m_shader.setInt(m_uUnderlay, 2);
     return true;
 }
 
@@ -262,19 +261,9 @@ bool BrushTipPreviewPass::copyOutputToUnderlaySnapshot(
         return false;
     }
 
-    GlHelpers::bindFramebuffer(output_target, false, GL_READ_FRAMEBUFFER);
-    GlHelpers::bindFramebuffer(m_underlaySnapshot, false, GL_DRAW_FRAMEBUFFER);
-    glBlitFramebuffer(
-        0,
-        0,
-        width,
-        height,
-        0,
-        0,
-        width,
-        height,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
+    GlHelpers::blitFramebufferColor(
+        output_target, 0, 0, width, height,
+        m_underlaySnapshot, 0, 0, width, height, GL_NEAREST);
     render_debug_log_gl_errors("BrushTipPreviewPass::copyOutputToUnderlaySnapshot");
     return true;
 }

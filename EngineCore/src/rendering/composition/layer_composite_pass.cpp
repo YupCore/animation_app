@@ -2,7 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/gl/shared_pass_lifecycle.h"
+#include "rendering/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 

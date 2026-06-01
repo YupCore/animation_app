@@ -166,7 +166,7 @@ bool CompositionLayerRenderer::renderLayer(
                 child_output->getWidth(),
                 child_output->getHeight());
             if (source_write_target &&
-                copy_framebuffer_color(*child_output, *source_write_target)) {
+                GlHelpers::copyFramebufferColor(*child_output, *source_write_target)) {
                 request.cache->markFilled(source_cache_key);
                 source_for_layer = source_write_target;
             }

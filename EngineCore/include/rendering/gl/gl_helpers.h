@@ -35,6 +35,7 @@ public:
     [[nodiscard]] static bool recreateSharedState();
     static void releaseSharedState();
     [[nodiscard]] static bool sharedStateReady();
+    static void drawFullscreenTriangle();
 
     static void bindFramebuffer(
         const Framebuffer& framebuffer,

@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace AnimationAPP {
-
 namespace {
 
 struct GlHelpersSharedState {
@@ -68,8 +67,6 @@ void destroy_fullscreen_triangle() {
         state.fullscreen_triangle_vao = 0;
     }
 }
-
-namespace {
 
 void apply_blend_mode(GlHelpers::BlendMode mode) {
     switch (mode) {
