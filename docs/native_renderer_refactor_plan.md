@@ -777,15 +777,67 @@ Re-check questions:
 - Can frame-final operations be inspected without reading interleaved ad hoc code paths?
 - Did this reduce ownership confusion, or just rename it?
 
-### Phase 10: Shrink `Renderer` into a facade
+### Phase 9.5: Pay down renderer coupling debt before facade shrink
 
 Goal:
 
-- finish ownership cleanup by removing rendering-policy bulk from `Renderer`
+- remove known ownership/coupling debt that blocks a real `Renderer` facade
+
+In scope:
+
+1. Move transform-overlay interaction/state/math out of `Renderer`.
+   - drag state and interaction flow
+   - transform bounds lookup/cache for overlay bounds policy
+   - snap/handle geometry policy
+2. Remove `RendererBrushInput` friend-style reach into `Renderer`.
+   - replace direct member access with narrow typed dependencies
+   - keep brush-input routing focused on input + paint session flow
+3. Move composition/layer invalidation graph traversal out of `Renderer`.
+   - `invalidateCompositionAndParents`
+   - `invalidateLayerAndParents`
+   - keep the owner close to frame-cache/composition dependency policy
+4. Keep renderer outer-frame plan as the single frame-final pipeline owner.
+   - `PresentComposition`
+   - `RenderOverlay`
+   - `ReadbackOutput`
+
+Must not happen:
+
+- no extraction that only moves methods while preserving hidden cross-owner field access
+- no new service/manager bus just to route three calls
+- no overlay owner that quietly reabsorbs presentation/readback policy
+- no reintroduction of friend-style renderer internals access by other helpers
+
+Expected shape afterward:
+
+- transform overlay has a focused owner under `rendering/overlays/`
+- brush input depends on explicit interfaces/contexts instead of renderer internals
+- cache invalidation graph policy is owned by cache/composition-facing code
+- `Renderer` retains orchestration, not interaction-policy bulk
+
+Exit criteria:
+
+- `Renderer` no longer owns transform-overlay drag/cache/geometry policy
+- `RendererBrushInput` no longer requires friend access to renderer internals
+- parent invalidation traversal is no longer implemented in `Renderer`
+- frame-final present/overlay/readback ownership is still explicit in renderer outer plan
+
+Re-check questions:
+
+- Can overlay behavior evolve without editing `Renderer` monolith methods?
+- Can brush input be reasoned about from its own dependencies without peeking at renderer fields?
+- Does invalidation policy live with cache/composition ownership rather than renderer convenience?
+- Did coupling actually decrease, or were private calls replaced by thin pass-through wrappers?
+
+### Phase 10: Shrink `Renderer` into a facade (after 9.5 debt payoff)
+
+Goal:
+
+- finish ownership cleanup by reducing `Renderer` to frame entrypoints + subsystem wiring
 
 Important sequencing note:
 
-- do this after composition/compositor/layer/overlay/cache splits and after outer-plan ownership is explicit
+- do this after composition/compositor/layer/overlay/cache splits, outer-plan ownership cleanup, and phase 9.5 coupling payoff
 - shrinking `Renderer` first mostly moves glue around without fixing the real boundaries
 
 In scope:
@@ -794,12 +846,9 @@ In scope:
    - init/shutdown
    - top-level frame entrypoints
    - wiring between project session, composition engine, outer frame plan, and presentation
-2. Move or collapse out of `Renderer` as earlier phases make possible:
-   - frame-loop dirty scheduling if it stays bulky
-   - transform-overlay interaction state
-   - transform-bounds cache ownership
-   - composition rendering internals
-   - overlay-building internals
+2. Collapse residual renderer policy not already moved in phase 9.5.
+   - any remaining frame policy that is not top-level orchestration
+   - remaining helper clusters that still hide subsystem ownership
 3. Preserve already-good boundaries like `RendererPresentation` and `ThumbnailRenderer`.
 4. Prefer deletion/folding over leaving half-dead forwarding helpers behind.
 
@@ -816,7 +865,7 @@ Expected shape afterward:
 Exit criteria:
 
 - `renderer.h` no longer reads like the inventory of the whole render stack
-- `Renderer` adds top-level policy where appropriate and otherwise does not hoard methods
+- `Renderer` methods are mostly coarse entrypoints/wiring, not subsystem policy bodies
 
 Re-check questions:
 
@@ -837,7 +886,8 @@ Order matters:
 7. add the minimal render plan
 8. make layer-step truth authoritative
 9. move presentation intent to renderer-level outer plan
-10. shrink `Renderer`
+10. pay down renderer coupling debt (phase 9.5)
+11. shrink `Renderer`
 
 Do not pull the render plan ahead of the ownership split. That would add graph ceremony over the wrong architecture.
 
@@ -849,6 +899,10 @@ Likely touched or replaced areas:
 
 - `EngineCore/include/rendering/renderer.h`
 - `EngineCore/src/rendering/renderer.cpp`
+- `EngineCore/include/rendering/renderer_brush_input.h`
+- `EngineCore/src/rendering/renderer_brush_input.cpp`
+- `EngineCore/include/rendering/overlays/viewport_overlay.h`
+- `EngineCore/src/rendering/overlays/viewport_overlay.cpp`
 - `EngineCore/include/rendering/composition/composition_renderer.h`
 - `EngineCore/src/rendering/composition/composition_renderer.cpp`
 - `EngineCore/include/rendering/composition/render_plan.h`
@@ -867,6 +921,14 @@ Likely touched or replaced areas:
 - `EngineCore/src/rendering/presentation/renderer_presentation.cpp`
 - `EngineCore/include/rendering/presentation/thumbnail_renderer.h`
 - `EngineCore/src/rendering/presentation/thumbnail_renderer.cpp`
+
+New ownership files expected during phase 9.5 are allowed and encouraged when they
+clarify boundaries, for example:
+
+- `EngineCore/include/rendering/overlays/transform_overlay_controller.h`
+- `EngineCore/src/rendering/overlays/transform_overlay_controller.cpp`
+- `EngineCore/include/rendering/composition/frame_cache_invalidator.h`
+- `EngineCore/src/rendering/composition/frame_cache_invalidator.cpp`
 
 New files are allowed where they sharpen ownership, but avoid file taxonomy for its
 own sake. Prefer a few dense legible files over architectural confetti.
@@ -887,6 +949,9 @@ Success means:
 - mask/effect stages are explicit first-class operations with explicit intermediate outputs
 - child composition rendering ownership is explicit (no callback-style hidden control flow)
 - presentation/overlay/readback intent is explicit at renderer outer-plan level
+- transform-overlay interaction/state/math ownership no longer lives in `Renderer`
+- brush-input routing no longer relies on friend-style renderer internals reach
+- composition/layer parent invalidation traversal is no longer owned by `Renderer`
 - the resulting code is easier to reason about than the current renderer
 
 Failure means:
@@ -903,3 +968,6 @@ Failure means:
 - mask/effect stage nodes remain inferred annotations instead of explicit stage outputs
 - child composition rendering still relies on opaque callback flow
 - presentation intent remains split ambiguously between composition and renderer owners
+- transform overlay debt remains inside `Renderer` under renamed methods
+- brush input still reaches renderer internals through friend access or equivalent hidden coupling
+- parent invalidation traversal remains renderer-owned convenience logic

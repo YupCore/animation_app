@@ -3292,6 +3292,73 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewSurvivesDryMarkerPresetSwitch) {
     EXPECT_GT(dark_pixels, 0);
 }
 
+TEST_F(WglOpenGLFixture, RendererOuterFramePlanKeepsPresentOverlayReadbackInSinglePlan) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 128;
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams composition{};
+    composition.width = kSize;
+    composition.height = kSize;
+    composition.fps_num = 24u;
+    composition.fps_den = 1u;
+    composition.duration_frames = 24u;
+    composition.bg_rgba = {0.1f, 0.2f, 0.3f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(composition));
+
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+
+    const AnimationAPP::RendererFramePlan& after_render_plan =
+        renderer.renderer().lastFramePlan();
+    ASSERT_EQ(after_render_plan.nodes().size(), 3u);
+    EXPECT_EQ(
+        after_render_plan.nodes()[0].kind,
+        AnimationAPP::RendererFrameNodeKind::PresentComposition);
+    EXPECT_EQ(
+        after_render_plan.nodes()[1].kind,
+        AnimationAPP::RendererFrameNodeKind::RenderOverlay);
+    EXPECT_EQ(
+        after_render_plan.nodes()[2].kind,
+        AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
+    EXPECT_TRUE(after_render_plan.nodes()[0].executed);
+    EXPECT_TRUE(after_render_plan.nodes()[1].executed);
+    EXPECT_FALSE(after_render_plan.nodes()[2].executed);
+
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(kSize * kSize * 4),
+        0u);
+    renderer.readPixels(pixels.data(), 0);
+
+    const AnimationAPP::RendererFramePlan& after_readback_plan =
+        renderer.renderer().lastFramePlan();
+    ASSERT_EQ(after_readback_plan.nodes().size(), 3u);
+    EXPECT_EQ(
+        after_readback_plan.nodes()[0].kind,
+        AnimationAPP::RendererFrameNodeKind::PresentComposition);
+    EXPECT_EQ(
+        after_readback_plan.nodes()[1].kind,
+        AnimationAPP::RendererFrameNodeKind::RenderOverlay);
+    EXPECT_EQ(
+        after_readback_plan.nodes()[2].kind,
+        AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
+    EXPECT_TRUE(after_readback_plan.nodes()[0].executed);
+    EXPECT_TRUE(after_readback_plan.nodes()[1].executed);
+    EXPECT_TRUE(after_readback_plan.nodes()[2].executed);
+}
+
 TEST_F(WglOpenGLFixture, BrushTipPreviewBakeIgnoresStaleWorkspaceInstanceTranslation) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
