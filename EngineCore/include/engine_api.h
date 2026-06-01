@@ -998,8 +998,6 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);
 void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
-EngineStatus engine_save(void* handle, const char* path);
-EngineStatus engine_load(void* handle, const char* path);
 EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_get_project_snapshot(void* handle, EngineProjectSnapshot* out_snapshot, EngineCompositionSummary* out_compositions, uint32_t composition_capacity);
 EngineStatus engine_save_project(void* handle, const char* path);

@@ -69,8 +69,6 @@ private:
         int& outCellHeight,
         float& outSpacing,
         std::vector<GIHDimensionInfo>& outDims);
-
-    static uint32_t readBE32(const uint8_t* data);
 };
 
 } // namespace AnimationAPP

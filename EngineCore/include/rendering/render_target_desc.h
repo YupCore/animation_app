@@ -88,8 +88,10 @@ inline FramebufferDesc make_scratch_desc(int width, int height, bool stores_colo
     return desc;
 }
 
-inline TextureDesc make_filter_result_texture_desc(int width, int height) {
-    return make_texture_desc(
+inline FramebufferDesc make_filter_scratch_desc(int width, int height) {
+    FramebufferDesc desc;
+    desc.with_depth = false;
+    desc.color = make_texture_desc(
         width,
         height,
         GL_RGBA16F,
@@ -98,26 +100,16 @@ inline TextureDesc make_filter_result_texture_desc(int width, int height) {
         GL_NEAREST,
         GL_CLAMP_TO_EDGE,
         ResourceUsageIntent::TransientRenderTarget);
-}
-
-inline TextureDesc make_mask_texture_desc(int width, int height) {
-    return make_texture_desc(
-        width,
-        height,
-        GL_R16F,
-        GL_RED,
-        GL_FLOAT,
-        GL_NEAREST,
-        GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::MaskTarget);
-}
-
-inline FramebufferDesc make_filter_scratch_desc(int width, int height) {
-    FramebufferDesc desc;
-    desc.with_depth = false;
-    desc.color = make_filter_result_texture_desc(width, height);
     desc.additional_color_attachments.push_back(
-        make_mask_texture_desc(width, height));
+        make_texture_desc(
+            width,
+            height,
+            GL_R16F,
+            GL_RED,
+            GL_FLOAT,
+            GL_NEAREST,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::MaskTarget));
     return desc;
 }
 

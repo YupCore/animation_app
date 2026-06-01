@@ -1,7 +1,6 @@
 #include "rendering/composition/composition_renderer.h"
 
-#include "core/bit_utils.h"
-#include "core/hash_utils.h"
+#include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/render_debug.h"
@@ -228,6 +227,7 @@ bool CompositionRenderer::renderComposition(
     }
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
+    m_composition_source_resolver.reserveDepth(scratch_depth_count);
     m_layer_cache = nullptr;
     m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
@@ -333,8 +333,9 @@ bool CompositionRenderer::renderWithCache(
 
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
-    m_layer_cache = cache;
-    m_layer_cache_quality_tier = request.quality_tier;
+    m_composition_source_resolver.reserveDepth(scratch_depth_count);
+    m_layer_cache = nullptr;
+    m_layer_cache_quality_tier = 0u;
     std::vector<std::uint32_t> recursion_stack;
     if (!renderCompositionToTarget(
             *request.document,
@@ -376,6 +377,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
     std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
+    m_composition_source_resolver.reserveDepth(scratch_depth_count);
     return renderCompositionToTarget(
         document,
         *composition,

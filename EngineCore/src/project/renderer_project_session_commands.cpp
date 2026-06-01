@@ -1,6 +1,6 @@
 #include "project/renderer_project_session.h"
 
-#include "core/byte_span_io.h"
+#include "core/undo_transport.h"
 #include "io/png_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "platform/log.h"
@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <unordered_set>
 #include <utility>
 
@@ -20,22 +19,12 @@ namespace AnimationAPP
 
     constexpr std::uint32_t kNativeUndoTokenMagic = 0x4f444e55u; // UNDO
     constexpr std::uint32_t kNativeUndoTokenVersion = 1u;
-    constexpr std::size_t kNativeUndoTokenSize =
-        sizeof(std::uint32_t) * 3u + sizeof(std::uint64_t) * 2u;
-
     struct UndoSnapshotCaptureMetrics {
         std::uint64_t descriptor_count = 0u;
         std::uint64_t exported_payload_count = 0u;
         std::uint64_t exported_bytes = 0u;
         std::uint64_t elapsed_us = 0u;
     };
-
-    bool undo_transport_debug_enabled() {
-        static const bool enabled =
-            envTruthy(std::getenv("ANIMATIONAPP_UNDO_DEBUG")) ||
-            envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
-        return enabled;
-    }
 
     void log_undo_capture_metrics(
         const char* label,
@@ -82,32 +71,18 @@ namespace AnimationAPP
             after_bytes);
     }
 
-    void log_structural_cel_zero_export(
-        const char* label,
-        bool success) {
-        if (!undo_transport_debug_enabled()) {
-            return;
-        }
-        ENGINE_LOG_BRIDGE(
-            "structural_cel_command label=%s success=%d exported_payloads=0 exported_bytes=0",
-            label ? label : "unknown",
-            success ? 1 : 0);
-    }
-
     bool encode_native_undo_token(
         NativeUndoEntryKind kind,
         std::uint64_t id,
         std::uint64_t generation,
         std::vector<std::uint8_t>* out_payload) {
-        if (!out_payload || id == 0u || generation == 0u) {
-            return false;
-        }
-        out_payload->assign(kNativeUndoTokenSize, 0u);
-        return write_u32_at(*out_payload, 0u, kNativeUndoTokenMagic) &&
-               write_u32_at(*out_payload, 4u, kNativeUndoTokenVersion) &&
-               write_u32_at(*out_payload, 8u, static_cast<std::uint32_t>(kind)) &&
-               write_u64_at(*out_payload, 12u, id) &&
-               write_u64_at(*out_payload, 20u, generation);
+        return encode_undo_token_with_kind(
+            kNativeUndoTokenMagic,
+            kNativeUndoTokenVersion,
+            static_cast<std::uint32_t>(kind),
+            id,
+            generation,
+            out_payload);
     }
 
     bool decode_native_undo_token(
@@ -115,24 +90,17 @@ namespace AnimationAPP
         NativeUndoEntryKind* out_kind,
         std::uint64_t* out_id,
         std::uint64_t* out_generation) {
-        if (!out_kind || !out_id || !out_generation ||
-            payload.size() != kNativeUndoTokenSize) {
+        if (!out_kind || !out_id || !out_generation) {
             return false;
         }
-        std::uint32_t magic = 0u;
-        std::uint32_t version = 0u;
         std::uint32_t raw_kind = 0u;
-        if (!read_u32_at(payload, 0u, &magic) ||
-            !read_u32_at(payload, 4u, &version) ||
-            !read_u32_at(payload, 8u, &raw_kind) ||
-            !read_u64_at(payload, 12u, out_id) ||
-            !read_u64_at(payload, 20u, out_generation)) {
-            return false;
-        }
-        if (magic != kNativeUndoTokenMagic ||
-            version != kNativeUndoTokenVersion ||
-            *out_id == 0u ||
-            *out_generation == 0u) {
+        if (!decode_undo_token_with_kind(
+                payload,
+                kNativeUndoTokenMagic,
+                kNativeUndoTokenVersion,
+                &raw_kind,
+                out_id,
+                out_generation)) {
             return false;
         }
         switch (static_cast<NativeUndoEntryKind>(raw_kind)) {

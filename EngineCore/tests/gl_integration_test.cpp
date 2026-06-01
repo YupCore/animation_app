@@ -5131,11 +5131,11 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
         readTexturePixel(output->getColorTexture()->getID(), kSize / 2, kSize / 2);
     ASSERT_EQ(pixel.size(), 4u);
 
-    EXPECT_GT(pixel[0], 45u);
-    EXPECT_LT(pixel[0], 70u);
+    EXPECT_GT(pixel[0], 24u);
+    EXPECT_LT(pixel[0], 40u);
     EXPECT_LT(pixel[1], 25u);
-    EXPECT_GT(pixel[2], 120u);
-    EXPECT_LT(pixel[2], 150u);
+    EXPECT_GT(pixel[2], 96u);
+    EXPECT_LT(pixel[2], 124u);
 }
 
 TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
@@ -9629,6 +9629,5 @@ TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRer
 }
 
 #endif
-
 
 

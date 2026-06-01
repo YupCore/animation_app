@@ -33,49 +33,6 @@ void SetLastError(const std::string& message)
     set_engine_api_error(g_error_sink, message);
 }
 
-void ClearLastError()
-{
-    clear_engine_api_error(g_error_sink);
-}
-
-bool HasNonWhitespaceText(const char* text)
-{
-    return has_non_whitespace_text(text);
-}
-
-EngineStatus ValidatePaintLayerExposureOptionsParams(
-    const EnginePaintLayerExposureOptionsParams* params,
-    const char* context)
-{
-    return validate_paint_layer_exposure_options_params(
-        params,
-        context,
-        g_error_sink);
-}
-
-EngineStatus ValidateLayerFrameRangeParams(
-    const EngineLayerFrameRangeParams* params,
-    const char* context)
-{
-    return validate_layer_frame_range_params(params, context, g_error_sink);
-}
-
-EngineStatus ValidateExposureFrameRangeParams(
-    const EngineExposureFrameRangeParams* params,
-    const char* context)
-{
-    return validate_exposure_frame_range_params(params, context, g_error_sink);
-}
-
-ExposureCreationMode ToExposureCreationMode(std::uint32_t mode)
-{
-    return to_exposure_creation_mode(mode);
-}
-
-PrePostBehavior ToPrePostBehavior(std::uint32_t mode)
-{
-    return to_pre_post_behavior(mode);
-}
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -683,7 +640,7 @@ EngineStatus ApplyFrameCommand(
         SetLastError(std::string(context) + ": renderer failed to apply frame command");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -706,7 +663,7 @@ EngineStatus ApplyFrameReferenceCommand(
         SetLastError(std::string(context) + ": renderer failed to create frame reference");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -747,7 +704,7 @@ EngineStatus ApplyOnionSkinSettingsCommand(
         SetLastError(std::string(context) + ": renderer failed to set onion skin settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -764,21 +721,21 @@ EngineStatus ApplyPaintLayerExposureOptionsCommand(
     params.pre_behavior = payload.pre_behavior;
     params.post_behavior = payload.post_behavior;
     const EngineStatus validation =
-        ValidatePaintLayerExposureOptionsParams(&params, context);
+        validate_paint_layer_exposure_options_params(&params, context, g_error_sink);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
     if (!engine->setPaintLayerExposureOptions(
             params.composition_id,
             params.layer_id,
-            ToExposureCreationMode(params.creation_mode),
+            to_exposure_creation_mode(params.creation_mode),
             params.fixed_exposure_length,
-            ToPrePostBehavior(params.pre_behavior),
-            ToPrePostBehavior(params.post_behavior))) {
+            to_pre_post_behavior(params.pre_behavior),
+            to_pre_post_behavior(params.post_behavior))) {
         SetLastError(std::string(context) + ": renderer failed to set exposure options");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -793,7 +750,8 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
     params.original_start_frame = payload.original_start_frame;
     params.start_frame = payload.start_frame;
     params.end_frame_exclusive = payload.end_frame_exclusive;
-    const EngineStatus validation = ValidateExposureFrameRangeParams(&params, context);
+    const EngineStatus validation =
+        validate_exposure_frame_range_params(&params, context, g_error_sink);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -808,37 +766,45 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
         SetLastError(std::string(context) + ": renderer rejected exposure frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus ApplyRasterCelBatchEditCommand(
-    AnimationAPP::EngineInstance* engine,
+struct RasterCelBatchEditResolvedPayload {
+    RasterCelEditOperation operation = RasterCelEditOperation::Move;
+    std::array<RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
+};
+
+EngineStatus ResolveRasterCelBatchEditPayload(
     const RasterCelBatchEditCommandPayloadV1& payload,
-    const char* context) {
+    const char* context,
+    RasterCelBatchEditResolvedPayload* out_resolved) {
+    if (!out_resolved) {
+        SetLastError(std::string(context) + ": null resolved payload");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
     if (payload.composition_id == 0u ||
         payload.span_count == 0u ||
         payload.span_count > kMaxRasterCelEditSpans) {
         SetLastError(std::string(context) + ": invalid composition id or span count");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    AnimationAPP::RasterCelEditOperation operation;
+
     switch (payload.operation) {
         case 0u:
-            operation = AnimationAPP::RasterCelEditOperation::Move;
+            out_resolved->operation = RasterCelEditOperation::Move;
             break;
         case 1u:
-            operation = AnimationAPP::RasterCelEditOperation::PasteReference;
+            out_resolved->operation = RasterCelEditOperation::PasteReference;
             break;
         case 2u:
-            operation = AnimationAPP::RasterCelEditOperation::Delete;
+            out_resolved->operation = RasterCelEditOperation::Delete;
             break;
         default:
             SetLastError(std::string(context) + ": unsupported cel edit operation");
             return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
-    std::array<AnimationAPP::RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
     for (std::uint32_t index = 0u; index < payload.span_count; ++index) {
         const RasterCelEditSpanPayloadV1& input = payload.spans[index];
         if (input.source_layer_id == 0u ||
@@ -849,13 +815,13 @@ EngineStatus ApplyRasterCelBatchEditCommand(
             SetLastError(std::string(context) + ": invalid cel edit span");
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
-        if ((operation == AnimationAPP::RasterCelEditOperation::Move ||
-             operation == AnimationAPP::RasterCelEditOperation::PasteReference) &&
+        if ((out_resolved->operation == RasterCelEditOperation::Move ||
+             out_resolved->operation == RasterCelEditOperation::PasteReference) &&
             input.target_layer_id == 0u) {
             SetLastError(std::string(context) + ": target layer id is required");
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
-        spans[index] = AnimationAPP::RasterCelEditSpan{
+        out_resolved->spans[index] = RasterCelEditSpan{
             input.source_layer_id,
             input.source_start_frame,
             input.source_length,
@@ -865,16 +831,29 @@ EngineStatus ApplyRasterCelBatchEditCommand(
             input.target_length,
         };
     }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyRasterCelBatchEditCommand(
+    AnimationAPP::EngineInstance* engine,
+    const RasterCelBatchEditCommandPayloadV1& payload,
+    const char* context) {
+    RasterCelBatchEditResolvedPayload resolved;
+    const EngineStatus resolve_status =
+        ResolveRasterCelBatchEditPayload(payload, context, &resolved);
+    if (resolve_status != ENGINE_STATUS_OK) {
+        return resolve_status;
+    }
 
     if (!engine->batchEditRasterExposures(
             payload.composition_id,
-            operation,
-            spans.data(),
+            resolved.operation,
+            resolved.spans.data(),
             payload.span_count)) {
         SetLastError(std::string(context) + ": renderer rejected cel edit");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -886,7 +865,7 @@ EngineStatus ApplyRenameLayerCommand(
         SetLastError(std::string(context) + ": invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!HasNonWhitespaceText(payload.name.c_str())) {
+    if (!has_non_whitespace_text(payload.name.c_str())) {
         SetLastError(std::string(context) + ": name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -897,7 +876,7 @@ EngineStatus ApplyRenameLayerCommand(
         SetLastError(std::string(context) + ": renderer failed to rename layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -920,7 +899,7 @@ EngineStatus ApplyLayerLabelSlotCommand(
         SetLastError(std::string(context) + ": renderer failed to set label slot");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -943,7 +922,7 @@ EngineStatus ApplyLayerVisibleCommand(
         SetLastError(std::string(context) + ": renderer failed to set visibility");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -956,7 +935,8 @@ EngineStatus ApplyLayerFrameRangeCommand(
     params.layer_id = payload.layer_id;
     params.start_frame = payload.start_frame;
     params.end_frame_exclusive = payload.end_frame_exclusive;
-    const EngineStatus validation = ValidateLayerFrameRangeParams(&params, context);
+    const EngineStatus validation =
+        validate_layer_frame_range_params(&params, context, g_error_sink);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -970,7 +950,7 @@ EngineStatus ApplyLayerFrameRangeCommand(
         SetLastError(std::string(context) + ": renderer rejected layer frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1009,7 +989,7 @@ EngineStatus ApplyLayerPropertiesCommand(
         SetLastError(std::string(context) + ": renderer rejected layer properties");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1025,7 +1005,7 @@ EngineStatus ApplyDeleteLayerCommand(
         SetLastError(std::string(context) + ": renderer failed to delete layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1045,7 +1025,7 @@ EngineStatus ApplyDeleteLayerForUndoCommand(
         SetLastError(std::string(context) + ": renderer failed to delete layer for undo");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1062,7 +1042,7 @@ EngineStatus ApplyDeleteCompositionForUndoCommand(
         SetLastError(std::string(context) + ": renderer failed to delete composition for undo");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1120,7 +1100,7 @@ EngineStatus ApplyFrameCommandForUndo(
         SetLastError(std::string(context) + ": renderer failed to apply undo frame command");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1140,7 +1120,8 @@ EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
     params.original_start_frame = payload.original_start_frame;
     params.start_frame = payload.start_frame;
     params.end_frame_exclusive = payload.end_frame_exclusive;
-    const EngineStatus validation = ValidateExposureFrameRangeParams(&params, context);
+    const EngineStatus validation =
+        validate_exposure_frame_range_params(&params, context, g_error_sink);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -1156,7 +1137,7 @@ EngineStatus ApplyRasterExposureFrameRangeForUndoCommand(
         SetLastError(std::string(context) + ": renderer rejected exposure frame range");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1169,66 +1150,23 @@ EngineStatus ApplyRasterCelBatchEditForUndoCommand(
         SetLastError(std::string(context) + ": null undo token output");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (payload.composition_id == 0u ||
-        payload.span_count == 0u ||
-        payload.span_count > kMaxRasterCelEditSpans) {
-        SetLastError(std::string(context) + ": invalid composition id or span count");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    AnimationAPP::RasterCelEditOperation operation;
-    switch (payload.operation) {
-        case 0u:
-            operation = AnimationAPP::RasterCelEditOperation::Move;
-            break;
-        case 1u:
-            operation = AnimationAPP::RasterCelEditOperation::PasteReference;
-            break;
-        case 2u:
-            operation = AnimationAPP::RasterCelEditOperation::Delete;
-            break;
-        default:
-            SetLastError(std::string(context) + ": unsupported cel edit operation");
-            return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    std::array<AnimationAPP::RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
-    for (std::uint32_t index = 0u; index < payload.span_count; ++index) {
-        const RasterCelEditSpanPayloadV1& input = payload.spans[index];
-        if (input.source_layer_id == 0u ||
-            input.source_start_frame < 0 ||
-            input.source_length <= 0 ||
-            input.target_start_frame < 0 ||
-            input.target_length <= 0) {
-            SetLastError(std::string(context) + ": invalid cel edit span");
-            return ENGINE_STATUS_INVALID_ARGUMENT;
-        }
-        if ((operation == AnimationAPP::RasterCelEditOperation::Move ||
-             operation == AnimationAPP::RasterCelEditOperation::PasteReference) &&
-            input.target_layer_id == 0u) {
-            SetLastError(std::string(context) + ": target layer id is required");
-            return ENGINE_STATUS_INVALID_ARGUMENT;
-        }
-        spans[index] = AnimationAPP::RasterCelEditSpan{
-            input.source_layer_id,
-            input.source_start_frame,
-            input.source_length,
-            input.drawing_id,
-            input.target_layer_id,
-            input.target_start_frame,
-            input.target_length,
-        };
+    RasterCelBatchEditResolvedPayload resolved;
+    const EngineStatus resolve_status =
+        ResolveRasterCelBatchEditPayload(payload, context, &resolved);
+    if (resolve_status != ENGINE_STATUS_OK) {
+        return resolve_status;
     }
 
     if (!engine->batchEditRasterExposuresForUndo(
             payload.composition_id,
-            operation,
-            spans.data(),
+            resolved.operation,
+            resolved.spans.data(),
             payload.span_count,
             out_token)) {
         SetLastError(std::string(context) + ": renderer rejected cel edit");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -1247,7 +1185,7 @@ EngineStatus ApplyMoveLayerCommand(
         SetLastError(std::string(context) + ": renderer failed to move layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    ClearLastError();
+    clear_engine_api_error(g_error_sink);
     return ENGINE_STATUS_OK;
 }
 
@@ -2008,7 +1946,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     SetLastError(std::string(context) + ": renderer failed to restore snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
-                    ClearLastError();
+                    clear_engine_api_error(g_error_sink);
                 }
             }
             response.statusCode = static_cast<int>(status);
@@ -2096,7 +2034,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     SetLastError(std::string(context) + ": renderer failed to restore frame snapshot");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
-                    ClearLastError();
+                    clear_engine_api_error(g_error_sink);
                 }
             }
             response.statusCode = static_cast<int>(status);
@@ -2114,7 +2052,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     SetLastError(std::string(context) + ": renderer failed to release token");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
-                    ClearLastError();
+                    clear_engine_api_error(g_error_sink);
                 }
             }
             response.statusCode = static_cast<int>(status);
@@ -2131,7 +2069,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                 SetLastError(std::string(context) + ": renderer failed to consume stroke snapshot");
                 status = ENGINE_STATUS_ENGINE_FAILURE;
             } else {
-                ClearLastError();
+                clear_engine_api_error(g_error_sink);
                 set_raw_payload(std::move(snapshot));
             }
             response.statusCode = static_cast<int>(status);
@@ -2155,7 +2093,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     SetLastError(std::string(context) + ": renderer failed to restore brush stroke");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
-                    ClearLastError();
+                    clear_engine_api_error(g_error_sink);
                 }
             }
             response.statusCode = static_cast<int>(status);
@@ -2173,7 +2111,7 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                     SetLastError(std::string(context) + ": renderer failed to release brush stroke");
                     status = ENGINE_STATUS_ENGINE_FAILURE;
                 } else {
-                    ClearLastError();
+                    clear_engine_api_error(g_error_sink);
                 }
             }
             response.statusCode = static_cast<int>(status);

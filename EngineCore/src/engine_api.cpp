@@ -43,86 +43,6 @@ void ClearLastError()
     g_last_error.clear();
 }
 
-bool IsPresentationSizeAllowed(int width, int height)
-{
-    return AnimationAPP::is_presentation_size_allowed(width, height);
-}
-
-bool HasNonWhitespaceText(const char* text)
-{
-    return AnimationAPP::has_non_whitespace_text(text);
-}
-
-EngineStatus ValidatePointerEvent(
-    const EnginePointerEvent* event,
-    const char* context)
-{
-    return AnimationAPP::validate_pointer_event(event, context, LastErrorSink());
-}
-
-EngineStatus DecodeInputBatchV2(
-    const std::uint8_t* payload,
-    std::size_t payload_size,
-    EngineInputBatchViewV2* out_view,
-    const char* context)
-{
-    return AnimationAPP::decode_input_batch_v2(
-        payload,
-        payload_size,
-        out_view,
-        context,
-        LastErrorSink());
-}
-
-EngineStatus ValidateCompositionSettingsParams(
-    const EngineCompositionSettingsParams* params,
-    AnimationAPP::CompositionCreateParams* out_params,
-    const char* context,
-    bool require_composition_id = true)
-{
-    return AnimationAPP::validate_composition_settings_params(
-        params,
-        out_params,
-        context,
-        LastErrorSink(),
-        require_composition_id);
-}
-
-EngineStatus ValidateLayerCreateParams(
-    const EngineLayerCreateParams* params,
-    const char* context)
-{
-    return AnimationAPP::validate_layer_create_params(
-        params,
-        context,
-        LastErrorSink());
-}
-
-EngineStatus ValidateViewportCameraContext(
-    const EngineViewportCameraContext* context,
-    const char* callsite)
-{
-    return AnimationAPP::validate_viewport_camera_context(
-        context,
-        callsite,
-        LastErrorSink());
-}
-
-EngineStatus ValidateTransformOverlaySettings(
-    const EngineTransformOverlaySettings* settings,
-    const char* callsite)
-{
-    return AnimationAPP::validate_transform_overlay_settings(
-        settings,
-        callsite,
-        LastErrorSink());
-}
-
-AnimationAPP::ExposureCreationMode ToExposureCreationMode(std::uint32_t mode)
-{
-    return AnimationAPP::to_exposure_creation_mode(mode);
-}
-
 EngineResponse HandleEngineCommand(
     AnimationAPP::EngineInstance* engine,
     EngineCommandType type,
@@ -146,7 +66,9 @@ void* engine_create(const EngineInitParams* params) {
         SetLastError("engine_create: null init params");
         return nullptr;
     }
-    if (!IsPresentationSizeAllowed(params->viewport_width, params->viewport_height)) {
+    if (!AnimationAPP::is_presentation_size_allowed(
+            params->viewport_width,
+            params->viewport_height)) {
         SetLastError("engine_create: presentation size exceeds 67M pixel budget");
         return nullptr;
     }
@@ -179,7 +101,7 @@ EngineStatus engine_resize(void* handle, int width, int height) {
         SetLastError("engine_resize: dimensions must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!IsPresentationSizeAllowed(width, height)) {
+    if (!AnimationAPP::is_presentation_size_allowed(width, height)) {
         SetLastError(
             "engine_resize: presentation size exceeds 67M pixel budget");
         return ENGINE_STATUS_INVALID_ARGUMENT;
@@ -203,8 +125,11 @@ EngineStatus engine_set_viewport_camera_context(
         SetLastError("engine_set_viewport_camera_context: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    const EngineStatus validation_status = ValidateViewportCameraContext(
-        context, "engine_set_viewport_camera_context");
+    const EngineStatus validation_status =
+        AnimationAPP::validate_viewport_camera_context(
+            context,
+            "engine_set_viewport_camera_context",
+            LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -398,9 +323,11 @@ EngineStatus engine_set_transform_overlay_settings(
         SetLastError("engine_set_transform_overlay_settings: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    const EngineStatus validation_status = ValidateTransformOverlaySettings(
-        settings,
-        "engine_set_transform_overlay_settings");
+    const EngineStatus validation_status =
+        AnimationAPP::validate_transform_overlay_settings(
+            settings,
+            "engine_set_transform_overlay_settings",
+            LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -660,7 +587,10 @@ EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event)
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     const EngineStatus pointer_status =
-        ValidatePointerEvent(event, "engine_post_movement");
+        AnimationAPP::validate_pointer_event(
+            event,
+            "engine_post_movement",
+            LastErrorSink());
     if (pointer_status != ENGINE_STATUS_OK) {
         return pointer_status;
     }
@@ -683,8 +613,12 @@ EngineStatus engine_decode_input_batch_v2(
     const uint8_t* payload,
     size_t payload_size,
     EngineInputBatchViewV2* out_view) {
-    const EngineStatus status = DecodeInputBatchV2(
-        payload, payload_size, out_view, "engine_decode_input_batch_v2");
+    const EngineStatus status = AnimationAPP::decode_input_batch_v2(
+        payload,
+        payload_size,
+        out_view,
+        "engine_decode_input_batch_v2",
+        LastErrorSink());
     if (status == ENGINE_STATUS_OK) {
         ClearLastError();
     }
@@ -700,14 +634,6 @@ void engine_post_key(void* handle, const EngineKeyEvent* event) {
     //engine->handleKey(*event); //TODO
 }
 
-EngineStatus engine_save(void* handle, const char* path) {
-    return engine_save_project(handle, path);
-}
-
-EngineStatus engine_load(void* handle, const char* path) {
-    return engine_load_project(handle, path);
-}
-
 EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params) {
     if (!handle) {
         SetLastError("engine_create_project: null engine handle");
@@ -721,11 +647,13 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
     }
 
     AnimationAPP::CompositionCreateParams settings;
-    const EngineStatus validation_status = ValidateCompositionSettingsParams(
-        params,
-        &settings,
-        "engine_create_project",
-        false);
+    const EngineStatus validation_status =
+        AnimationAPP::validate_composition_settings_params(
+            params,
+            &settings,
+            "engine_create_project",
+            LastErrorSink(),
+            false);
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -885,11 +813,13 @@ EngineStatus engine_create_composition(
     *out_composition_id = 0u;
 
     AnimationAPP::CompositionCreateParams native_params;
-    const EngineStatus validation_status = ValidateCompositionSettingsParams(
-        params,
-        &native_params,
-        "engine_create_composition",
-        false);
+    const EngineStatus validation_status =
+        AnimationAPP::validate_composition_settings_params(
+            params,
+            &native_params,
+            "engine_create_composition",
+            LastErrorSink(),
+            false);
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -912,10 +842,12 @@ EngineStatus engine_update_composition_settings(
     }
 
     AnimationAPP::CompositionCreateParams native_params;
-    const EngineStatus validation_status = ValidateCompositionSettingsParams(
-        params,
-        &native_params,
-        "engine_update_composition_settings");
+    const EngineStatus validation_status =
+        AnimationAPP::validate_composition_settings_params(
+            params,
+            &native_params,
+            "engine_update_composition_settings",
+            LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -944,7 +876,7 @@ EngineStatus engine_rename_composition(
         SetLastError("engine_rename_composition: invalid composition id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!HasNonWhitespaceText(name)) {
+    if (!AnimationAPP::has_non_whitespace_text(name)) {
         SetLastError("engine_rename_composition: name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -1013,9 +945,11 @@ EngineStatus engine_create_raster_layer(
     }
     *out_layer_id = 0u;
 
-    const EngineStatus validation_status = ValidateLayerCreateParams(
-        params,
-        "engine_create_raster_layer");
+    const EngineStatus validation_status =
+        AnimationAPP::validate_layer_create_params(
+            params,
+            "engine_create_raster_layer",
+            LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -1027,7 +961,7 @@ EngineStatus engine_create_raster_layer(
     auto* engine = EngineFromHandle(handle);
     if (!engine->createRasterLayer(
             params->composition_id,
-            ToExposureCreationMode(params->creation_mode),
+            AnimationAPP::to_exposure_creation_mode(params->creation_mode),
             params->label_slot,
             out_layer_id)) {
         SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
@@ -1052,9 +986,11 @@ EngineStatus engine_create_composition_layer(
     }
     *out_layer_id = 0u;
 
-    const EngineStatus validation_status = ValidateLayerCreateParams(
-        params,
-        "engine_create_composition_layer");
+    const EngineStatus validation_status =
+        AnimationAPP::validate_layer_create_params(
+            params,
+            "engine_create_composition_layer",
+            LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
@@ -1094,7 +1030,7 @@ EngineStatus engine_precompose_layers(
         SetLastError("engine_precompose_layers: invalid composition or layer ids");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!HasNonWhitespaceText(name)) {
+    if (!AnimationAPP::has_non_whitespace_text(name)) {
         SetLastError("engine_precompose_layers: name must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

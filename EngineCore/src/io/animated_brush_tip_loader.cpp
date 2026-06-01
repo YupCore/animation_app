@@ -1,5 +1,6 @@
 #include "io/animated_brush_tip_loader.h"
 
+#include "core/byte_io.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "utils/zip_util.h"
@@ -12,12 +13,6 @@
 #include <sstream>
 
 namespace AnimationAPP {
-
-uint32_t AnimatedBrushTipLoader::readBE32(const uint8_t* data) {
-    return (static_cast<uint32_t>(data[0]) << 24) |
-           (static_cast<uint32_t>(data[1]) << 16) |
-           (static_cast<uint32_t>(data[2]) << 8) | static_cast<uint32_t>(data[3]);
-}
 
 LayerSelectionMode AnimatedBrushTipLoader::parseSelectionMode(const std::string& mode) {
     if (mode == "random") {
@@ -133,11 +128,11 @@ GBRPixelData AnimatedBrushTipLoader::loadGBRFromMemory(const uint8_t* data, size
         return {};
     }
 
-    const uint32_t header_size = readBE32(data);
-    const uint32_t version = readBE32(data + 4);
-    const int width = static_cast<int>(readBE32(data + 8));
-    const int height = static_cast<int>(readBE32(data + 12));
-    const uint32_t bytes_per_pixel = readBE32(data + 16);
+    const uint32_t header_size = read_u32_be(data);
+    const uint32_t version = read_u32_be(data + 4);
+    const int width = static_cast<int>(read_u32_be(data + 8));
+    const int height = static_cast<int>(read_u32_be(data + 12));
+    const uint32_t bytes_per_pixel = read_u32_be(data + 16);
 
     if (version < 1 || version > 3) {
         ENGINE_LOG("AnimatedBrushTipLoader::loadGBRFromMemory - Unsupported GBR version: %u",
@@ -221,7 +216,7 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeGIHFromMemo
             break;
         }
 
-        const uint32_t header_size = readBE32(layer_ptr);
+        const uint32_t header_size = read_u32_be(layer_ptr);
         if (header_size < 28 || header_size > remaining) {
             ENGINE_LOG("AnimatedBrushTipLoader: Invalid GBR header size: %u", header_size);
             return std::nullopt;

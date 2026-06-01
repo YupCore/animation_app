@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/hash_utils.h"
+#include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"

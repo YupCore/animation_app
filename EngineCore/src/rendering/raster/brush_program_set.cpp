@@ -1,5 +1,6 @@
 #include "rendering/raster/brush_program_set.h"
 
+#include "core/brush_settings_utils.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 
@@ -8,13 +9,6 @@
 namespace AnimationAPP {
 
 namespace {
-
-bool samples_canvas_color(const BrushSettings& settings) {
-    return settings.type == BrushType::Smudge ||
-           settings.type == BrushType::Blur ||
-           settings.type == BrushType::Liquify ||
-           (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
-}
 
 void reset_uniform_locations(BrushShaderUniformLocations* uniforms) {
     if (!uniforms) {
@@ -497,7 +491,7 @@ BrushShaderVariant BrushProgramSet::selectBrushVariant(
             return BrushShaderVariant::SmudgeSmear;
         }
     }
-    if (samples_canvas_color(settings)) {
+    if (brush_samples_canvas_color(settings)) {
         return BrushShaderVariant::ColorMix;
     }
     if (scratch_stores_color) {

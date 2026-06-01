@@ -1,6 +1,6 @@
 #include "project/renderer_project_session.h"
 
-#include "core/byte_span_io.h"
+#include "core/undo_transport.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
 
@@ -13,43 +13,6 @@ namespace {
 
 constexpr std::uint32_t kBrushStrokeUndoTokenMagic = 0x54534842u; // BSHT
 constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
-constexpr std::size_t kBrushStrokeUndoTokenSize =
-    sizeof(std::uint32_t) * 2u + sizeof(std::uint64_t) * 2u;
-
-    bool encode_brush_stroke_token(
-        std::uint64_t id,
-        std::uint64_t generation,
-        std::vector<std::uint8_t>* out_payload) {
-        if (!out_payload || id == 0u || generation == 0u) {
-            return false;
-        }
-        out_payload->assign(kBrushStrokeUndoTokenSize, 0u);
-        return write_u32_at(*out_payload, 0u, kBrushStrokeUndoTokenMagic) &&
-               write_u32_at(*out_payload, 4u, kBrushStrokeUndoTokenVersion) &&
-               write_u64_at(*out_payload, 8u, id) &&
-               write_u64_at(*out_payload, 16u, generation);
-    }
-
-    bool decode_brush_stroke_token(
-        const std::vector<std::uint8_t>& payload,
-        std::uint64_t* out_id,
-        std::uint64_t* out_generation) {
-        if (!out_id || !out_generation || payload.size() != kBrushStrokeUndoTokenSize) {
-            return false;
-        }
-        std::uint32_t magic = 0u;
-        std::uint32_t version = 0u;
-        if (!read_u32_at(payload, 0u, &magic) ||
-            !read_u32_at(payload, 4u, &version) ||
-            !read_u64_at(payload, 8u, out_id) ||
-            !read_u64_at(payload, 16u, out_generation)) {
-            return false;
-        }
-        return magic == kBrushStrokeUndoTokenMagic &&
-               version == kBrushStrokeUndoTokenVersion &&
-               *out_id != 0u &&
-               *out_generation != 0u;
-    }
 
     bool raster_layer_contains_drawing(
         const RasterLayer& raster,
@@ -125,7 +88,12 @@ constexpr std::size_t kBrushStrokeUndoTokenSize =
         }
         std::uint64_t pending_id = 0u;
         std::uint64_t pending_generation = 0u;
-        if (!decode_brush_stroke_token(token, &pending_id, &pending_generation)) {
+        if (!decode_undo_token(
+                token,
+                kBrushStrokeUndoTokenMagic,
+                kBrushStrokeUndoTokenVersion,
+                &pending_id,
+                &pending_generation)) {
             return;
         }
         auto pending_it = history.find(pending_id);
@@ -225,7 +193,12 @@ constexpr std::size_t kBrushStrokeUndoTokenSize =
             return true;
         }
         std::vector<std::uint8_t> token;
-        if (!encode_brush_stroke_token(entry.id, entry.generation, &token)) {
+        if (!encode_undo_token(
+                kBrushStrokeUndoTokenMagic,
+                kBrushStrokeUndoTokenVersion,
+                entry.id,
+                entry.generation,
+                &token)) {
             return false;
         }
         entry.tiles.reserve(valid_tile_count);
@@ -251,7 +224,12 @@ constexpr std::size_t kBrushStrokeUndoTokenSize =
         }
         std::uint64_t id = 0u;
         std::uint64_t generation = 0u;
-        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
+        if (!decode_undo_token(
+                snapshot_payload,
+                kBrushStrokeUndoTokenMagic,
+                kBrushStrokeUndoTokenVersion,
+                &id,
+                &generation)) {
             return false;
         }
         auto history_it = m_brushStrokeHistory.find(id);
@@ -295,7 +273,12 @@ constexpr std::size_t kBrushStrokeUndoTokenSize =
         }
         std::uint64_t id = 0u;
         std::uint64_t generation = 0u;
-        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
+        if (!decode_undo_token(
+                snapshot_payload,
+                kBrushStrokeUndoTokenMagic,
+                kBrushStrokeUndoTokenVersion,
+                &id,
+                &generation)) {
             return false;
         }
         auto history_it = m_brushStrokeHistory.find(id);
@@ -337,7 +320,12 @@ constexpr std::size_t kBrushStrokeUndoTokenSize =
     {
         std::uint64_t id = 0u;
         std::uint64_t generation = 0u;
-        if (!decode_brush_stroke_token(snapshot_payload, &id, &generation)) {
+        if (!decode_undo_token(
+                snapshot_payload,
+                kBrushStrokeUndoTokenMagic,
+                kBrushStrokeUndoTokenVersion,
+                &id,
+                &generation)) {
             return false;
         }
         auto history_it = m_brushStrokeHistory.find(id);

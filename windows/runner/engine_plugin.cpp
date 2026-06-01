@@ -3662,7 +3662,7 @@ void EnginePlugin::HandleLifecycleCall(
     try {
       RunEngineTaskSync([this, path, &status]() {
         if (engine_) {
-          status = engine_save(engine_, path.c_str());
+          status = engine_save_project(engine_, path.c_str());
         } else {
           status = ENGINE_STATUS_INVALID_HANDLE;
         }
@@ -3700,7 +3700,7 @@ void EnginePlugin::HandleLifecycleCall(
     try {
       RunEngineTaskSync([this, path, &status, &snapshot, &compositions]() {
         if (engine_) {
-          status = engine_load(engine_, path.c_str());
+          status = engine_load_project(engine_, path.c_str());
           if (status == ENGINE_STATUS_OK) {
             status = ReadProjectSnapshotFromEngine(
                 engine_,

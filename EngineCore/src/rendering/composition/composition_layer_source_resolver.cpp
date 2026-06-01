@@ -150,6 +150,10 @@ Framebuffer* CompositionLayerSourceResolver::acquireRenderTarget(
             static_cast<int>(source_composition.height)));
 }
 
+void CompositionLayerSourceResolver::reserveDepth(std::size_t depth_count) {
+    m_output_by_depth.reserve(depth_count);
+}
+
 void CompositionLayerSourceResolver::shutdown() {
     for (Framebuffer& target : m_output_by_depth) {
         target.destroy();

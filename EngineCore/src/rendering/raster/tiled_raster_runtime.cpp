@@ -1,6 +1,6 @@
 #include "rendering/raster/tiled_raster_runtime.h"
 
-#include "core/hash_utils.h"
+#include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/gl/gl_helpers.h"

@@ -1,6 +1,6 @@
 #include "rendering/composition/composition_layer_renderer.h"
 
-#include "core/hash_utils.h"
+#include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/composition_layer_source_resolver.h"

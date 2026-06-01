@@ -28,6 +28,7 @@ public:
     Framebuffer* acquireRenderTarget(
         std::size_t recursion_depth,
         const Composition& source_composition);
+    void reserveDepth(std::size_t depth_count);
 
     void shutdown();
 

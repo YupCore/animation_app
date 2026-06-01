@@ -1,5 +1,6 @@
 #include "project/renderer_project_session.h"
 
+#include "core/undo_transport.h"
 #include "platform/log.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
@@ -7,32 +8,12 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <utility>
 
 namespace AnimationAPP
 {
 
 namespace {
-
-bool undo_transport_debug_enabled_for_timeline()
-{
-    static const bool enabled =
-        envTruthy(std::getenv("ANIMATIONAPP_UNDO_DEBUG")) ||
-        envTruthy(std::getenv("ANIMATIONAPP_INPUT_DEBUG"));
-    return enabled;
-}
-
-void log_structural_cel_zero_export(const char* label, bool success)
-{
-    if (!undo_transport_debug_enabled_for_timeline()) {
-        return;
-    }
-    ENGINE_LOG_BRIDGE(
-        "structural_cel_command label=%s success=%d exported_payloads=0 exported_bytes=0",
-        label ? label : "unknown",
-        success ? 1 : 0);
-}
 
 } // namespace
 

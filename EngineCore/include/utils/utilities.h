@@ -1,5 +1,5 @@
 #pragma once
-#include "core/bit_utils.h"
+#include "core/numeric_utils.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>

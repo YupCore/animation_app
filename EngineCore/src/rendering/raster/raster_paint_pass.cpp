@@ -1,5 +1,6 @@
 #include "rendering/raster/raster_paint_pass.h"
 
+#include "core/brush_settings_utils.h"
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
@@ -15,13 +16,6 @@
 namespace AnimationAPP {
 
 namespace {
-
-bool samples_canvas_color(const BrushSettings& settings) {
-    return settings.type == BrushType::Smudge ||
-           settings.type == BrushType::Blur ||
-           settings.type == BrushType::Liquify ||
-           (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
-}
 
 struct BrushMaterialState {
     bool use_texture = false;
@@ -215,7 +209,7 @@ void RasterPaintPass::renderBrushInstances(
     }
 
     m_brush_settings_ubo->bindBase(0);
-    const bool sample_canvas = samples_canvas_color(settings);
+    const bool sample_canvas = brush_samples_canvas_color(settings);
 
     const BrushProgramSelection program_selection =
         m_programs->currentBrushProgram(settings, m_targets->scratch_stores_color);
@@ -866,5 +860,4 @@ void RasterPaintPass::setupBrushBlendState() {
 }
 
 } // namespace AnimationAPP
-
 

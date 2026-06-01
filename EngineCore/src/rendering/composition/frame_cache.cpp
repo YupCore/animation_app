@@ -32,6 +32,11 @@ bool is_layer_tier(FrameCacheTier tier) {
            tier == FrameCacheTier::PostEffectLayer;
 }
 
+bool is_composition_tier(FrameCacheTier tier) {
+    return tier == FrameCacheTier::CompositionPreview ||
+           tier == FrameCacheTier::CompositionExport;
+}
+
 } // namespace
 
 bool FrameCache::initialize(const FrameCacheConfig& config) {
@@ -188,9 +193,13 @@ void FrameCache::invalidateLayer(
         return;
     }
     for (FrameCacheEntry& entry : m_entries) {
-        if (entry.key.composition_id != composition_id ||
-            entry.key.layer_id != layer_id ||
-            !is_layer_tier(entry.key.tier)) {
+        if (entry.key.composition_id != composition_id) {
+            continue;
+        }
+        const bool matches_layer_entry =
+            is_layer_tier(entry.key.tier) && entry.key.layer_id == layer_id;
+        const bool matches_composition_entry = is_composition_tier(entry.key.tier);
+        if (!matches_layer_entry && !matches_composition_entry) {
             continue;
         }
         if (entry.valid) {

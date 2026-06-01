@@ -306,8 +306,8 @@ TEST_F(FrameCacheGlFixture, InvalidateLayerClearsOnlyLayerTiersForMatchingLayer)
     EXPECT_EQ(cache.find(source_key), nullptr);
     EXPECT_EQ(cache.find(effect_key), nullptr);
     EXPECT_NE(cache.find(other_layer_key), nullptr);
-    EXPECT_NE(cache.find(preview_key), nullptr);
-    EXPECT_EQ(cache.stats().invalidations, 2u);
+    EXPECT_EQ(cache.find(preview_key), nullptr);
+    EXPECT_EQ(cache.stats().invalidations, 3u);
 }
 
 TEST_F(FrameCacheGlFixture, StatsCanBeReset) {

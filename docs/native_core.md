@@ -187,7 +187,70 @@ Bad simplification:
 - A generic render graph before there are real passes and resource hazards to manage.
 - A command bus inside native core for three function calls.
 - A global resource registry because ownership was inconvenient.
+- Local helper wrappers that only rename one existing function call.
+- Constant-currying wrappers that exist only to bake fixed args into another call.
+- Alias ABI functions that only forward to another exported entrypoint.
 - Catch-all error handling that returns stale pixels or old state without saying why.
+
+### No-op wrapper rule
+
+Do not add wrapper functions whose whole body is effectively:
+
+```cpp
+return other_function(args...);
+```
+
+or:
+
+```cpp
+return other_function(kMagic, kVersion, args...);
+```
+
+These are junk unless they protect a real boundary.
+
+Default action:
+
+- Inline the call at the use site.
+- Pass the constants directly at the use site.
+- Delete the wrapper.
+
+This applies to:
+
+- File-local helper functions.
+- Thin translation-unit aliases.
+- Duplicate C ABI names where one exported function only forwards to another.
+- Tiny validation helpers that only inject the same sink/context every time.
+
+Valid exceptions must be concrete, not hand-wavy:
+
+- The wrapper converts between different coordinate spaces, ownership models, or ABI shapes.
+- The wrapper centralizes a real invariant that has already drifted in multiple call sites.
+- The wrapper is the narrow public boundary of a type and hides state that callers should not touch directly.
+- The wrapper adds logging, metrics, lifetime control, or failure policy that the raw callee does not own.
+
+Bad:
+
+```cpp
+bool encode_brush_stroke_token(...) {
+    return encode_undo_token(kMagic, kVersion, ...);
+}
+```
+
+Good:
+
+```cpp
+return encode_undo_token(kBrushStrokeUndoTokenMagic,
+                         kBrushStrokeUndoTokenVersion,
+                         id,
+                         generation,
+                         out_payload);
+```
+
+Review question for every new helper:
+
+- If I delete this function and inline the call, do I lose anything real besides a layer of indirection?
+
+If answer is no, delete it.
 
 Before adding an abstraction, answer:
 

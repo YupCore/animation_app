@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <optional>
 #include <exception>
+#include <limits>
 #include <serializer.h>
 #include "brush_engine/brush.h"
+#include "core/byte_io.h"
 #include "utils/compression.h"
 
 /**
@@ -60,29 +62,40 @@ namespace BrushPreset {
             }
 
             // Step 3: Build final binary with header
-            size_t compressedSize = compressed.size();
-            size_t decompressedSize = payload.size();
+            const size_t compressedSize = compressed.size();
+            const size_t decompressedSize = payload.size();
+            if (compressedSize > std::numeric_limits<std::uint32_t>::max() ||
+                decompressedSize > std::numeric_limits<std::uint32_t>::max()) {
+                return {};
+            }
 
             std::vector<uint8_t> result;
-            result.reserve(HEADER_SIZE + compressedSize);
+            result.resize(HEADER_SIZE);
 
             // Magic number (4 bytes)
-            result.insert(result.end(), MAGIC, MAGIC + 4);
+            result[0] = MAGIC[0];
+            result[1] = MAGIC[1];
+            result[2] = MAGIC[2];
+            result[3] = MAGIC[3];
 
             // Version (1 byte)
-            result.push_back(VERSION);
+            result[4] = VERSION;
 
             // Compressed size (4 bytes, little-endian)
-            result.push_back(static_cast<uint8_t>(compressedSize & 0xFF));
-            result.push_back(static_cast<uint8_t>((compressedSize >> 8) & 0xFF));
-            result.push_back(static_cast<uint8_t>((compressedSize >> 16) & 0xFF));
-            result.push_back(static_cast<uint8_t>((compressedSize >> 24) & 0xFF));
+            if (!write_u32_le_at(
+                    result,
+                    5u,
+                    static_cast<std::uint32_t>(compressedSize))) {
+                return {};
+            }
 
             // Decompressed size (4 bytes, little-endian)
-            result.push_back(static_cast<uint8_t>(decompressedSize & 0xFF));
-            result.push_back(static_cast<uint8_t>((decompressedSize >> 8) & 0xFF));
-            result.push_back(static_cast<uint8_t>((decompressedSize >> 16) & 0xFF));
-            result.push_back(static_cast<uint8_t>((decompressedSize >> 24) & 0xFF));
+            if (!write_u32_le_at(
+                    result,
+                    9u,
+                    static_cast<std::uint32_t>(decompressedSize))) {
+                return {};
+            }
 
             // Compressed payload
             result.insert(result.end(), compressed.begin(), compressed.end());
@@ -119,18 +132,19 @@ namespace BrushPreset {
             }
 
             // Read compressed size (little-endian)
-            size_t compressedSize =
-                static_cast<size_t>(data[5]) |
-                (static_cast<size_t>(data[6]) << 8) |
-                (static_cast<size_t>(data[7]) << 16) |
-                (static_cast<size_t>(data[8]) << 24);
+            std::uint32_t compressedSizeValue = 0u;
+            if (!read_u32_le_at(data, 5u, &compressedSizeValue)) {
+                return std::nullopt;
+            }
 
             // Read decompressed size (little-endian)
-            size_t decompressedSize =
-                static_cast<size_t>(data[9]) |
-                (static_cast<size_t>(data[10]) << 8) |
-                (static_cast<size_t>(data[11]) << 16) |
-                (static_cast<size_t>(data[12]) << 24);
+            std::uint32_t decompressedSizeValue = 0u;
+            if (!read_u32_le_at(data, 9u, &decompressedSizeValue)) {
+                return std::nullopt;
+            }
+
+            const size_t compressedSize = compressedSizeValue;
+            const size_t decompressedSize = decompressedSizeValue;
 
             // Validate sizes
             if (data.size() < HEADER_SIZE + compressedSize) {
