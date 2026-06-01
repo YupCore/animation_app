@@ -11,16 +11,6 @@
 namespace AnimationAPP {
 namespace {
 
-struct GlHelpersSharedState {
-    GLuint fullscreen_triangle_vao = 0;
-    int acquire_count = 0;
-};
-
-GlHelpersSharedState& shared_state() {
-    static GlHelpersSharedState state;
-    return state;
-}
-
 void set_capability(GLenum cap, bool enabled) {
     if (enabled) {
         glEnable(cap);
@@ -51,23 +41,6 @@ void apply_blend_state(
     apply_common_draw_state(framebuffer_srgb);
 }
 
-[[nodiscard]] bool ensure_fullscreen_triangle() {
-    GlHelpersSharedState& state = shared_state();
-    if (state.fullscreen_triangle_vao != 0) {
-        return true;
-    }
-    glGenVertexArrays(1, &state.fullscreen_triangle_vao);
-    return state.fullscreen_triangle_vao != 0;
-}
-
-void destroy_fullscreen_triangle() {
-    GlHelpersSharedState& state = shared_state();
-    if (state.fullscreen_triangle_vao != 0) {
-        glDeleteVertexArrays(1, &state.fullscreen_triangle_vao);
-        state.fullscreen_triangle_vao = 0;
-    }
-}
-
 void apply_blend_mode(GlHelpers::BlendMode mode) {
     switch (mode) {
         case GlHelpers::BlendMode::Overwrite:
@@ -89,42 +62,6 @@ void apply_blend_mode(GlHelpers::BlendMode mode) {
 }
 
 } // namespace
-
-bool GlHelpers::acquireSharedState() {
-    if (!ensure_fullscreen_triangle()) {
-        return false;
-    }
-    ++shared_state().acquire_count;
-    return true;
-}
-
-bool GlHelpers::recreateSharedState() {
-    if (shared_state().acquire_count <= 0) {
-        ENGINE_LOG_ERROR(
-            "GlHelpers::recreateSharedState - shared state not acquired");
-        destroy_fullscreen_triangle();
-        return false;
-    }
-    destroy_fullscreen_triangle();
-    return ensure_fullscreen_triangle();
-}
-
-void GlHelpers::releaseSharedState() {
-    GlHelpersSharedState& state = shared_state();
-    if (state.acquire_count <= 0) {
-        destroy_fullscreen_triangle();
-        return;
-    }
-    --state.acquire_count;
-    if (state.acquire_count == 0) {
-        destroy_fullscreen_triangle();
-    }
-}
-
-bool GlHelpers::sharedStateReady() {
-    const GlHelpersSharedState& state = shared_state();
-    return state.acquire_count > 0 && state.fullscreen_triangle_vao != 0;
-}
 
 void GlHelpers::bindFramebuffer(
     const Framebuffer& framebuffer,
@@ -305,42 +242,9 @@ void GlHelpers::labelObject(GLenum identifier, GLuint name, const char* label) {
     render_debug_label_gl_object(identifier, name, label);
 }
 
-void GlHelpers::drawFullscreenTriangle() {
-    if (!sharedStateReady()) {
-        ENGINE_LOG_ERROR(
-            "GlHelpers::drawFullscreenTriangle - shared state not acquired");
-        return;
-    }
-
-    const GLuint vao = shared_state().fullscreen_triangle_vao;
-    glBindVertexArray(vao);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindVertexArray(0);
-}
-
 // -----------------------------------------------------------------------
 // Fullscreen pass execution
 // -----------------------------------------------------------------------
-
-bool GlHelpers::runFullscreenPass(
-    const Framebuffer& target,
-    BlendMode blend,
-    const FullscreenTextureBinding* bindings,
-    std::size_t binding_count,
-    const std::function<void()>& setup_and_draw)
-{
-    if (!sharedStateReady()) return false;
-    if (!target.isValid()) return false;
-
-    bindFramebuffer(target, true);
-    apply_blend_mode(blend);
-    for (std::size_t i = 0; i < binding_count; ++i) {
-        bindTexture2D(bindings[i].unit, bindings[i].texture_id);
-    }
-    setup_and_draw();
-    drawFullscreenTriangle();
-    return true;
-}
 
 bool GlHelpers::runFullscreenPass(
     const FullscreenTriangle& triangle,

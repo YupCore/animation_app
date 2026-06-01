@@ -2,7 +2,6 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -192,65 +191,27 @@ SourceScissorMode apply_source_scissor(const LayerCompositeState& state, const F
 }
 
 bool LayerCompositePass::initialize() {
-    return initialize_shared_gl_pass(
-        m_device_acquired,
-        "LayerCompositePass::initialize - failed to allocate shared VAO",
-        [this]() { return loadShader(); });
+    if (!m_triangle.initialize()) {
+        ENGINE_LOG_ERROR(
+            "LayerCompositePass::initialize - failed to allocate fullscreen triangle");
+        return false;
+    }
+    return loadShader();
 }
 
 bool LayerCompositePass::recreate() {
-    return recreate_shared_gl_pass(
-        m_device_acquired,
-        m_shader.isValid(),
-        "LayerCompositePass::recreate - failed to allocate shared VAO",
-        "LayerCompositePass::recreate - failed to recreate shared VAO",
-        [this]() {
-            if (!m_shader.recreate()) {
-                return false;
-            }
-            m_uLayerTexture = m_shader.requireUniform("uLayerTexture", "LayerCompositePass::recreate");
-            m_uDestinationTexture = m_shader.requireUniform("uDestinationTexture", "LayerCompositePass::recreate");
-            m_uCompositionToLayer = m_shader.requireUniform("uCompositionToLayer", "LayerCompositePass::recreate");
-            m_uTargetSize = m_shader.requireUniform("uTargetSize", "LayerCompositePass::recreate");
-            m_uLayerSize = m_shader.requireUniform("uLayerSize", "LayerCompositePass::recreate");
-            m_uSourceOrigin = m_shader.requireUniform("uSourceOrigin", "LayerCompositePass::recreate");
-            m_uSourceTextureSize = m_shader.requireUniform("uSourceTextureSize", "LayerCompositePass::recreate");
-            m_uOpacity = m_shader.requireUniform("uOpacity", "LayerCompositePass::recreate");
-            m_uUseDestination = m_shader.requireUniform("uUseDestination", "LayerCompositePass::recreate");
-            m_uDestinationColor = m_shader.requireUniform("uDestinationColor", "LayerCompositePass::recreate");
-            m_uTintMode = m_shader.requireUniform("uTintMode", "LayerCompositePass::recreate");
-            m_uTint = m_shader.requireUniform("uTint", "LayerCompositePass::recreate");
-            if (m_uLayerTexture < 0 ||
-                m_uDestinationTexture < 0 ||
-                m_uCompositionToLayer < 0 ||
-                m_uTargetSize < 0 ||
-                m_uLayerSize < 0 ||
-                m_uSourceOrigin < 0 ||
-                m_uSourceTextureSize < 0 ||
-                m_uOpacity < 0 ||
-                m_uUseDestination < 0 ||
-                m_uDestinationColor < 0 ||
-                m_uTintMode < 0 ||
-                m_uTint < 0) {
-                ENGINE_LOG_ERROR(
-                    "LayerCompositePass::recreate - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
-                    m_uLayerTexture,
-                    m_uDestinationTexture,
-                    m_uCompositionToLayer,
-                    m_uTargetSize,
-                    m_uLayerSize,
-                    m_uSourceOrigin,
-                    m_uSourceTextureSize,
-                    m_uOpacity,
-                    m_uUseDestination,
-                    m_uDestinationColor,
-                    m_uTintMode,
-                    m_uTint);
-                return false;
-            }
-            return true;
-        },
-        [this]() { return loadShader(); });
+    if (!m_triangle.recreate()) {
+        ENGINE_LOG_ERROR(
+            "LayerCompositePass::recreate - failed to allocate fullscreen triangle");
+        return false;
+    }
+    if (m_shader.isValid()) {
+        if (!m_shader.recreate()) {
+            return false;
+        }
+        return refreshUniformLocations("LayerCompositePass::recreate");
+    }
+    return loadShader();
 }
 
 void LayerCompositePass::shutdown() {
@@ -267,11 +228,7 @@ void LayerCompositePass::shutdown() {
     m_uDestinationColor = -1;
     m_uTintMode = -1;
     m_uTint = -1;
-
-    if (m_device_acquired) {
-        GlHelpers::releaseSharedState();
-        m_device_acquired = false;
-    }
+    m_triangle.shutdown();
 }
 
 void LayerCompositePass::beginCompositionTarget(
@@ -401,7 +358,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     const bool use_destination =
         request.destinationMode() == LayerCompositeDestinationMode::Framebuffer;
 
-    if (!m_shader.isValid() || !GlHelpers::sharedStateReady() ||
+    if (!m_shader.isValid() || !m_triangle.isValid() ||
         !target.isValid()) {
         return false;
     }
@@ -474,7 +431,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     if (scissor_mode == SourceScissorMode::SkipDraw) {
         return true;
     }
-    GlHelpers::drawFullscreenTriangle();
+    m_triangle.draw();
     if (scissor_mode == SourceScissorMode::Applied) {
         GlHelpers::disableScissor();
     }
@@ -500,18 +457,35 @@ bool LayerCompositePass::loadShader() {
         return false;
     }
 
-    m_uLayerTexture = m_shader.requireUniform("uLayerTexture", "LayerCompositePass::loadShader");
-    m_uDestinationTexture = m_shader.requireUniform("uDestinationTexture", "LayerCompositePass::loadShader");
-    m_uCompositionToLayer = m_shader.requireUniform("uCompositionToLayer", "LayerCompositePass::loadShader");
-    m_uTargetSize = m_shader.requireUniform("uTargetSize", "LayerCompositePass::loadShader");
-    m_uLayerSize = m_shader.requireUniform("uLayerSize", "LayerCompositePass::loadShader");
-    m_uSourceOrigin = m_shader.requireUniform("uSourceOrigin", "LayerCompositePass::loadShader");
-    m_uSourceTextureSize = m_shader.requireUniform("uSourceTextureSize", "LayerCompositePass::loadShader");
-    m_uOpacity = m_shader.requireUniform("uOpacity", "LayerCompositePass::loadShader");
-    m_uUseDestination = m_shader.requireUniform("uUseDestination", "LayerCompositePass::loadShader");
-    m_uDestinationColor = m_shader.requireUniform("uDestinationColor", "LayerCompositePass::loadShader");
-    m_uTintMode = m_shader.requireUniform("uTintMode", "LayerCompositePass::loadShader");
-    m_uTint = m_shader.requireUniform("uTint", "LayerCompositePass::loadShader");
+    if (!refreshUniformLocations("LayerCompositePass::loadShader")) {
+        return false;
+    }
+
+    m_shader.use();
+    m_shader.setInt(m_uLayerTexture, 0);
+    m_shader.setInt(m_uDestinationTexture, 1);
+    m_shader.setInt(m_uUseDestination, 0);
+    m_shader.setInt(
+        m_uTintMode,
+        static_cast<int>(LayerCompositeTintMode::LinearColor));
+    m_shader.setVec4(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
+    m_shader.setVec4(m_uTint, 1.0f, 1.0f, 1.0f, 1.0f);
+    return true;
+}
+
+bool LayerCompositePass::refreshUniformLocations(const char* context) {
+    m_uLayerTexture = m_shader.requireUniform("uLayerTexture", context);
+    m_uDestinationTexture = m_shader.requireUniform("uDestinationTexture", context);
+    m_uCompositionToLayer = m_shader.requireUniform("uCompositionToLayer", context);
+    m_uTargetSize = m_shader.requireUniform("uTargetSize", context);
+    m_uLayerSize = m_shader.requireUniform("uLayerSize", context);
+    m_uSourceOrigin = m_shader.requireUniform("uSourceOrigin", context);
+    m_uSourceTextureSize = m_shader.requireUniform("uSourceTextureSize", context);
+    m_uOpacity = m_shader.requireUniform("uOpacity", context);
+    m_uUseDestination = m_shader.requireUniform("uUseDestination", context);
+    m_uDestinationColor = m_shader.requireUniform("uDestinationColor", context);
+    m_uTintMode = m_shader.requireUniform("uTintMode", context);
+    m_uTint = m_shader.requireUniform("uTint", context);
     if (m_uLayerTexture < 0 ||
         m_uDestinationTexture < 0 ||
         m_uCompositionToLayer < 0 ||
@@ -525,7 +499,8 @@ bool LayerCompositePass::loadShader() {
         m_uTintMode < 0 ||
         m_uTint < 0) {
         ENGINE_LOG_ERROR(
-            "LayerCompositePass::loadShader - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            "%s - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            context,
             m_uLayerTexture,
             m_uDestinationTexture,
             m_uCompositionToLayer,
@@ -540,16 +515,6 @@ bool LayerCompositePass::loadShader() {
             m_uTint);
         return false;
     }
-
-    m_shader.use();
-    m_shader.setInt(m_uLayerTexture, 0);
-    m_shader.setInt(m_uDestinationTexture, 1);
-    m_shader.setInt(m_uUseDestination, 0);
-    m_shader.setInt(
-        m_uTintMode,
-        static_cast<int>(LayerCompositeTintMode::LinearColor));
-    m_shader.setVec4(m_uDestinationColor, 0.0f, 0.0f, 0.0f, 0.0f);
-    m_shader.setVec4(m_uTint, 1.0f, 1.0f, 1.0f, 1.0f);
     return true;
 }
 

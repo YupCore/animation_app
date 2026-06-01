@@ -31,12 +31,6 @@ public:
         GLsizei height = 0;
     };
 
-    [[nodiscard]] static bool acquireSharedState();
-    [[nodiscard]] static bool recreateSharedState();
-    static void releaseSharedState();
-    [[nodiscard]] static bool sharedStateReady();
-    static void drawFullscreenTriangle();
-
     static void bindFramebuffer(
         const Framebuffer& framebuffer,
         bool set_viewport = true,
@@ -100,15 +94,8 @@ public:
         GLuint texture_id;
     };
 
-    // Fullscreen pass helper (uses shared VAO — requires acquired shared state)
-    static bool runFullscreenPass(
-        const Framebuffer& target,
-        BlendMode blend,
-        const FullscreenTextureBinding* bindings,
-        std::size_t binding_count,
-        const std::function<void()>& setup_and_draw);
-
-    // Fullscreen pass helper with explicit FullscreenTriangle (own VAO)
+    // Fullscreen pass helper. The caller owns the FullscreenTriangle and its
+    // backing VAO; helpers do not own or share any global fullscreen state.
     static bool runFullscreenPass(
         const FullscreenTriangle& triangle,
         const Framebuffer& target,

@@ -2,6 +2,7 @@
 
 #include "rendering/overlays/brush_tip_preview.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 namespace AnimationAPP {
@@ -11,6 +12,8 @@ public:
     bool initialize();
     bool recreate();
     void shutdown();
+
+    bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
 
     bool render(
         Framebuffer& output_target,
@@ -23,7 +26,7 @@ private:
     bool copyOutputToUnderlaySnapshot(const Framebuffer& output_target);
 
     Shader m_shader;
-    bool m_device_acquired = false;
+    FullscreenTriangle m_triangle;
     Framebuffer m_underlaySnapshot;
 
     GLint m_uTipTexture = -1;

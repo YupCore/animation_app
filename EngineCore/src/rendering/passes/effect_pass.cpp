@@ -2,7 +2,6 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/shared_pass_lifecycle.h"
 #include "utils/utilities.h"
 
 #include <gtc/type_ptr.hpp>
@@ -12,10 +11,12 @@
 namespace AnimationAPP {
 
 bool EffectPass::initialize() {
-  return initialize_shared_gl_pass(
-      m_device_acquired,
-      "EffectPass::initialize - failed to allocate shared fullscreen VAO",
-      [this]() { return loadShader(); });
+  if (!m_triangle.initialize()) {
+    ENGINE_LOG_ERROR(
+        "EffectPass::initialize - failed to allocate fullscreen triangle");
+    return false;
+  }
+  return loadShader();
 }
 
 void EffectPass::shutdown() {
@@ -23,32 +24,23 @@ void EffectPass::shutdown() {
   m_u_source_texture = -1;
   m_u_multiply = -1;
   m_u_uv_transform = -1;
-  if (m_device_acquired) {
-    GlHelpers::releaseSharedState();
-    m_device_acquired = false;
-  }
+  m_triangle.shutdown();
 }
 
 bool EffectPass::recreate() {
-  return recreate_shared_gl_pass(
-      m_device_acquired,
-      m_shader.isValid(),
-      "EffectPass::recreate - failed to allocate shared fullscreen VAO",
-      "EffectPass::recreate - failed to recreate shared fullscreen VAO",
-      [this]() {
-        if (!m_shader.recreate()) {
-          ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shader");
-          return false;
-        }
-        m_u_source_texture =
-            m_shader.requireUniform("uSourceTexture", "EffectPass::recreate");
-        m_u_multiply = m_shader.requireUniform("uMultiply", "EffectPass::recreate");
-        m_u_uv_transform =
-            m_shader.requireUniform("uUvTransform", "EffectPass::recreate");
-        return m_u_source_texture >= 0 && m_u_multiply >= 0 &&
-               m_u_uv_transform >= 0;
-      },
-      [this]() { return loadShader(); });
+  if (!m_triangle.recreate()) {
+    ENGINE_LOG_ERROR(
+        "EffectPass::recreate - failed to allocate fullscreen triangle");
+    return false;
+  }
+  if (m_shader.isValid()) {
+    if (!m_shader.recreate()) {
+      ENGINE_LOG_ERROR("EffectPass::recreate - failed to recreate shader");
+      return false;
+    }
+    return refreshUniformLocations("EffectPass::recreate");
+  }
+  return loadShader();
 }
 
 bool EffectPass::applyColorMultiply(
@@ -56,7 +48,7 @@ bool EffectPass::applyColorMultiply(
     Framebuffer& dst,
     const Effect& effect,
     const glm::mat4& uv_transform) {
-  if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
+  if (!m_shader.isValid() || !m_triangle.isValid()) {
     return false;
   }
   if (!src.isValid() || !dst.isValid()) {
@@ -84,6 +76,7 @@ bool EffectPass::applyColorMultiply(
       {GlHelpers::kSourceTextureUnit, src_texture->getID()},
   };
   GlHelpers::runFullscreenPass(
+      m_triangle,
       dst, GlHelpers::BlendMode::Overwrite,
       tex_bindings, 1,
       [&]() {
@@ -122,11 +115,7 @@ bool EffectPass::loadShader() {
     return false;
   }
 
-  m_u_source_texture = m_shader.requireUniform("uSourceTexture", "EffectPass::loadShader");
-  m_u_multiply = m_shader.requireUniform("uMultiply", "EffectPass::loadShader");
-  m_u_uv_transform = m_shader.requireUniform("uUvTransform", "EffectPass::loadShader");
-  if (m_u_source_texture < 0 || m_u_multiply < 0 || m_u_uv_transform < 0) {
-    ENGINE_LOG_ERROR("EffectPass::loadShader - required uniform missing");
+  if (!refreshUniformLocations("EffectPass::loadShader")) {
     return false;
   }
 
@@ -135,5 +124,15 @@ bool EffectPass::loadShader() {
   return true;
 }
 
-}  // namespace AnimationAPP
+bool EffectPass::refreshUniformLocations(const char* context) {
+  m_u_source_texture = m_shader.requireUniform("uSourceTexture", context);
+  m_u_multiply = m_shader.requireUniform("uMultiply", context);
+  m_u_uv_transform = m_shader.requireUniform("uUvTransform", context);
+  if (m_u_source_texture < 0 || m_u_multiply < 0 || m_u_uv_transform < 0) {
+    ENGINE_LOG_ERROR("%s - required uniform missing", context);
+    return false;
+  }
+  return true;
+}
 
+}  // namespace AnimationAPP

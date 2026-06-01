@@ -2,6 +2,7 @@
 
 #include "project/effect.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 #include <glm.hpp>
@@ -13,6 +14,8 @@ public:
   [[nodiscard]] bool initialize();
   void shutdown();
   [[nodiscard]] bool recreate();
+
+  [[nodiscard]] bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
 
   // Contract: reads src color texture on unit 0 and writes dst with overwrite
   // blending disabled, scissor/depth/cull disabled, and framebuffer sRGB off.
@@ -26,9 +29,10 @@ public:
 
 private:
   [[nodiscard]] bool loadShader();
+  [[nodiscard]] bool refreshUniformLocations(const char* context);
 
   Shader m_shader;
-  bool m_device_acquired = false;
+  FullscreenTriangle m_triangle;
   GLint m_u_source_texture = -1;
   GLint m_u_multiply = -1;
   GLint m_u_uv_transform = -1;

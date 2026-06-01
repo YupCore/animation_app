@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 #include "rendering/layer_composite_types.h"
 
@@ -68,6 +69,8 @@ public:
     bool recreate();
     void shutdown();
 
+    bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+
     // Contract: binds target for draw, sets viewport, clears to background,
     // disables blend/scissor/depth/cull and framebuffer sRGB.
     void beginCompositionTarget(
@@ -117,9 +120,11 @@ public:
 
 private:
     bool loadShader();
+    bool refreshUniformLocations(const char* context);
     bool compositeRasterLayerInternal(const LayerCompositeRequest& request);
 
     Shader m_shader;
+    FullscreenTriangle m_triangle;
     GLint m_uLayerTexture = -1;
     GLint m_uDestinationTexture = -1;
     GLint m_uCompositionToLayer = -1;
@@ -132,7 +137,6 @@ private:
     GLint m_uDestinationColor = -1;
     GLint m_uTintMode = -1;
     GLint m_uTint = -1;
-    bool m_device_acquired = false;
 };
 
 } // namespace AnimationAPP

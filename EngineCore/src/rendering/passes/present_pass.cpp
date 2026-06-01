@@ -2,7 +2,6 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -11,30 +10,32 @@
 namespace AnimationAPP {
 
 bool PresentPass::initialize() {
-    return initialize_shared_gl_pass(
-        m_device_acquired,
-        "PresentPass::initialize - failed to allocate shared VAO",
-        [this]() { return loadShader(); });
+    if (!m_triangle.initialize()) {
+        ENGINE_LOG_ERROR(
+            "PresentPass::initialize - failed to allocate fullscreen triangle");
+        return false;
+    }
+    return loadShader();
 }
 
 bool PresentPass::recreate() {
-    return recreate_shared_gl_pass(
-        m_device_acquired,
-        m_shader.isValid(),
-        "PresentPass::recreate - failed to allocate shared VAO",
-        "PresentPass::recreate - failed to recreate shared VAO",
-        [this]() {
-            if (!m_shader.recreate()) {
-                return false;
-            }
-            if (!refreshUniformLocations("PresentPass::recreate")) {
-                return false;
-            }
-            m_shader.use();
-            m_shader.setInt(m_uCanvas, 0);
-            return true;
-        },
-        [this]() { return loadShader(); });
+    if (!m_triangle.recreate()) {
+        ENGINE_LOG_ERROR(
+            "PresentPass::recreate - failed to allocate fullscreen triangle");
+        return false;
+    }
+    if (m_shader.isValid()) {
+        if (!m_shader.recreate()) {
+            return false;
+        }
+        if (!refreshUniformLocations("PresentPass::recreate")) {
+            return false;
+        }
+        m_shader.use();
+        m_shader.setInt(m_uCanvas, 0);
+        return true;
+    }
+    return loadShader();
 }
 
 void PresentPass::shutdown() {
@@ -45,10 +46,7 @@ void PresentPass::shutdown() {
     m_uSamplingMode = -1;
     m_uTransparencyBackgroundMode = -1;
     m_uTransparencyBackgroundColor = -1;
-    if (m_device_acquired) {
-        GlHelpers::releaseSharedState();
-        m_device_acquired = false;
-    }
+    m_triangle.shutdown();
 }
 
 void PresentPass::setTransparencyBackground(
@@ -66,12 +64,12 @@ bool PresentPass::presentToOutput(
     const Framebuffer& composition_output,
     Framebuffer& output_target,
     const PresentOutputRect* output_rect) {
-    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
+    if (!m_shader.isValid() || !m_triangle.isValid()) {
         if (render_debug_enabled()) {
             ENGINE_LOG_ERROR(
-                "[render.debug] PresentPass::present invalid shader=%d vao=%u",
+                "[render.debug] PresentPass::present invalid shader=%d triangle=%d",
                 m_shader.isValid() ? 1 : 0,
-                GlHelpers::sharedStateReady() ? 1u : 0u);
+                m_triangle.isValid() ? 1 : 0);
         }
         return false;
     }
@@ -110,6 +108,7 @@ bool PresentPass::presentToOutput(
         {GlHelpers::kSourceTextureUnit, source_texture->getID()},
     };
     GlHelpers::runFullscreenPass(
+        m_triangle,
         output_target, GlHelpers::BlendMode::Overwrite,
         tex_bindings, 1,
         [&]() {
@@ -157,7 +156,7 @@ bool PresentPass::presentToScreen(
     const Framebuffer& source_output,
     int screen_width,
     int screen_height) {
-    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
+    if (!m_shader.isValid() || !m_triangle.isValid()) {
         return false;
     }
     if (!source_output.isValid() || screen_width <= 0 || screen_height <= 0) {
@@ -199,7 +198,7 @@ bool PresentPass::presentToScreen(
 
     GlHelpers::bindTexture2D(
         GlHelpers::kSourceTextureUnit, source_texture->getID());
-    GlHelpers::drawFullscreenTriangle();
+    m_triangle.draw();
     render_debug_log_gl_errors("PresentPass::presentToScreen draw");
     return true;
 }

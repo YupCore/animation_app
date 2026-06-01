@@ -95,6 +95,8 @@ TEST_F(WglEffectFixture, ColorMultiplyMatchesExpectedOutput) {
     EXPECT_NEAR(pixel[1], 25, 2);
     EXPECT_NEAR(pixel[2], 51, 2);
     EXPECT_NEAR(pixel[3], 76, 2);
+
+    pass.shutdown();
 }
 
 TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
@@ -122,6 +124,8 @@ TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
     EXPECT_NEAR(pixel[1], 179, 2);
     EXPECT_NEAR(pixel[2], 89, 2);
     EXPECT_NEAR(pixel[3], 230, 2);
+
+    pass.shutdown();
 }
 
 TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
@@ -160,6 +164,8 @@ TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
     const std::vector<unsigned char> second = read_single_pixel(b);
     ASSERT_EQ(second.size(), 4u);
     EXPECT_EQ(first, second);
+
+    pass.shutdown();
 }
 
 #endif

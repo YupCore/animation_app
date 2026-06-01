@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 
 namespace AnimationAPP {
@@ -30,6 +31,8 @@ public:
     bool recreate();
     void shutdown();
 
+    bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+
     // Contract: encodes composition_output color texture to output_target using
     // overwrite drawing. Sets target viewport, disables blend/scissor/depth/cull
     // and framebuffer sRGB. Readback owns later GL_READ_FRAMEBUFFER state.
@@ -55,13 +58,13 @@ private:
     bool refreshUniformLocations(const char* context);
 
     Shader m_shader;
+    FullscreenTriangle m_triangle;
     GLint m_uCanvas = -1;
     GLint m_uSourceSize = -1;
     GLint m_uDestRect = -1;
     GLint m_uSamplingMode = -1;
     GLint m_uTransparencyBackgroundMode = -1;
     GLint m_uTransparencyBackgroundColor = -1;
-    bool m_device_acquired = false;
     ViewportSamplingMode m_sampling_mode = ViewportSamplingMode::Pixelated;
     TransparencyBackgroundMode m_transparency_background_mode =
         TransparencyBackgroundMode::Checker;

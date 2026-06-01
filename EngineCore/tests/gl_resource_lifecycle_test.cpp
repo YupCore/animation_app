@@ -5,6 +5,10 @@
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "engine/engine_instance.h"
+#include "rendering/composition/layer_composite_pass.h"
+#include "rendering/overlays/brush_tip_preview_pass.h"
+#include "rendering/passes/effect_pass.h"
+#include "rendering/passes/present_pass.h"
 #include "rendering/raster/brush_program_set.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/gl/framebuffer.h"
@@ -52,15 +56,6 @@ bool supports_shaders() {
     return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
 }
 
-void reset_gl_render_device_shared_state() {
-    for (int i = 0; i < 8; ++i) {
-        AnimationAPP::GlHelpers::releaseSharedState();
-        if (!AnimationAPP::GlHelpers::sharedStateReady()) {
-            return;
-        }
-    }
-}
-
 struct LifecycleUniformLayout {
     float value[4] = {};
 };
@@ -82,13 +77,11 @@ protected:
             GTEST_SKIP() << "WGL test context unavailable";
         }
         AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
-        reset_gl_render_device_shared_state();
         while (glGetError() != GL_NO_ERROR) {
         }
     }
 
     void TearDown() override {
-        reset_gl_render_device_shared_state();
     }
 
     static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
@@ -363,29 +356,35 @@ TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     EXPECT_FALSE(triangle.isValid());
 }
 
-TEST_F(GlLifecycleFixture, GlHelpersSharedStateAcquireRecreateRelease) {
-    EXPECT_FALSE(AnimationAPP::GlHelpers::sharedStateReady());
+TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_EachPassSurvivesShutdownOfPeer) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
 
-    ASSERT_TRUE(AnimationAPP::GlHelpers::acquireSharedState());
-    EXPECT_TRUE(AnimationAPP::GlHelpers::sharedStateReady());
+    AnimationAPP::EffectPass effect;
+    AnimationAPP::LayerCompositePass layer;
+    AnimationAPP::PresentPass present;
+    AnimationAPP::BrushTipPreviewPass preview;
 
-    ASSERT_TRUE(AnimationAPP::GlHelpers::acquireSharedState());
-    EXPECT_TRUE(AnimationAPP::GlHelpers::sharedStateReady());
+    ASSERT_TRUE(effect.initialize());
+    ASSERT_TRUE(layer.initialize());
+    ASSERT_TRUE(present.initialize());
+    ASSERT_TRUE(preview.initialize());
 
-    ASSERT_TRUE(AnimationAPP::GlHelpers::recreateSharedState());
-    EXPECT_TRUE(AnimationAPP::GlHelpers::sharedStateReady());
+    // Shut down one pass; the rest must remain usable.
+    effect.shutdown();
+    EXPECT_TRUE(layer.isInitialized());
+    EXPECT_TRUE(present.isInitialized());
+    EXPECT_TRUE(preview.isInitialized());
 
-    AnimationAPP::GlHelpers::releaseSharedState();
-    EXPECT_TRUE(AnimationAPP::GlHelpers::sharedStateReady());
+    layer.shutdown();
+    EXPECT_TRUE(present.isInitialized());
+    EXPECT_TRUE(preview.isInitialized());
 
-    AnimationAPP::GlHelpers::releaseSharedState();
-    EXPECT_FALSE(AnimationAPP::GlHelpers::sharedStateReady());
-}
+    present.shutdown();
+    EXPECT_TRUE(preview.isInitialized());
 
-TEST_F(GlLifecycleFixture, GlHelpersDrawDoesNotImplicitlyAcquireSharedState) {
-    EXPECT_FALSE(AnimationAPP::GlHelpers::sharedStateReady());
-    AnimationAPP::GlHelpers::drawFullscreenTriangle();
-    EXPECT_FALSE(AnimationAPP::GlHelpers::sharedStateReady());
+    preview.shutdown();
 }
 
 TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {

@@ -2,7 +2,6 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
-#include "rendering/shared_pass_lifecycle.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
@@ -69,34 +68,33 @@ bool computePreviewBounds(
 } // namespace
 
 bool BrushTipPreviewPass::initialize() {
-    return initialize_shared_gl_pass(
-        m_device_acquired,
-        "BrushTipPreviewPass::initialize - failed to allocate shared VAO",
-        [this]() { return loadShader(); });
+    if (!m_triangle.initialize()) {
+        ENGINE_LOG_ERROR(
+            "BrushTipPreviewPass::initialize - failed to allocate fullscreen triangle");
+        return false;
+    }
+    return loadShader();
 }
 
 bool BrushTipPreviewPass::recreate() {
-    return recreate_shared_gl_pass(
-        m_device_acquired,
-        m_shader.isValid(),
-        "BrushTipPreviewPass::recreate - failed to allocate shared VAO",
-        "BrushTipPreviewPass::recreate - failed to recreate shared VAO",
-        [this]() {
-            if (!m_shader.recreate()) {
-                return false;
-            }
-            return loadShader();
-        },
-        [this]() { return loadShader(); });
+    if (!m_triangle.recreate()) {
+        ENGINE_LOG_ERROR(
+            "BrushTipPreviewPass::recreate - failed to allocate fullscreen triangle");
+        return false;
+    }
+    if (m_shader.isValid()) {
+        if (!m_shader.recreate()) {
+            return false;
+        }
+        return loadShader();
+    }
+    return loadShader();
 }
 
 void BrushTipPreviewPass::shutdown() {
     m_underlaySnapshot.destroy();
     m_shader.destroy();
-    if (m_device_acquired) {
-        GlHelpers::releaseSharedState();
-        m_device_acquired = false;
-    }
+    m_triangle.shutdown();
     m_uTipTexture = -1;
     m_uTipTextureArray = -1;
     m_uUnderlay = -1;
@@ -118,7 +116,7 @@ bool BrushTipPreviewPass::render(
     if (!preview.visible || !output_target.isValid()) {
         return true;
     }
-    if (!m_shader.isValid() || !GlHelpers::sharedStateReady()) {
+    if (!m_shader.isValid() || !m_triangle.isValid()) {
         return false;
     }
     if (preview.output_size <= 0.0f ||
@@ -173,7 +171,7 @@ bool BrushTipPreviewPass::render(
             : 0u);
 
     GlHelpers::setScissorRect(bounds.x, bounds.y, bounds.width, bounds.height);
-    GlHelpers::drawFullscreenTriangle();
+    m_triangle.draw();
     GlHelpers::disableScissor();
     render_debug_log_gl_errors("BrushTipPreviewPass::render");
     return true;
