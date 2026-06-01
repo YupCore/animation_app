@@ -51,18 +51,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `raster_tile.h`
         - `tiled_layer_assembler.h`
         - `tiled_raster_runtime.h`
-      - `gl/` (11)
-        - `framebuffer.h`
-        - `framebuffer_desc.h`
-        - `fullscreen_triangle.h`
-        - `gl_helpers.h`
-        - `mesh.h`
-        - `resource_restore_policy.h`
-        - `shader.h`
-        - `shared_pass_lifecycle.h`
-        - `texture.h`
-        - `texture_desc.h`
-        - `uniform_buffer.h`
       - `composition/` (10)
         - `composition_compositor.h`
         - `composition_layer_renderer.h`
@@ -74,6 +62,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `layer_composite_state_builder.h`
         - `layer_post_processor.h`
         - `render_plan.h`
+      - `gl/` (10)
+        - `framebuffer.h`
+        - `framebuffer_desc.h`
+        - `fullscreen_triangle.h`
+        - `gl_helpers.h`
+        - `mesh.h`
+        - `resource_restore_policy.h`
+        - `shader.h`
+        - `texture.h`
+        - `texture_desc.h`
+        - `uniform_buffer.h`
       - `overlays/` (6)
         - `brush_tip_preview.h`
         - `brush_tip_preview_pass.h`
@@ -99,8 +98,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `renderer.h`
       - `renderer_brush_input.h`
       - `renderer_frame_plan.h`
+      - `shared_pass_lifecycle.h`
       - `viewport_camera_controller.h`
-      - `viewport_camera_math.h`
+      - `...` (+0 dirs, +1 files)
     - `brush_engine/` (7)
       - `brush.h`
       - `brush_preset.h`
