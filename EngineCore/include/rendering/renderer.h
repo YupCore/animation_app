@@ -86,7 +86,7 @@ struct RenderFrameResult {
 
 class Renderer {
 public:
-    Renderer();
+    explicit Renderer(RendererProjectSession& project_session);
     ~Renderer();
 
     bool initEngine(const EngineInitParams* params);
@@ -169,7 +169,7 @@ private:
     std::chrono::steady_clock::time_point m_lastFrameTime{};
     bool m_frameTimerStarted = false;
 
-    RendererProjectSession m_projectSession;
+    RendererProjectSession& m_projectSession;
     LayerCompositePass m_layerCompositePass;
     EffectPass m_effectPass;
     CompositionRenderer m_compositionRenderer;

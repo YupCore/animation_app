@@ -29,7 +29,7 @@ std::unique_ptr<EngineInstance> EngineInstance::create(const EngineInitParams* p
 }
 
 EngineInstance::EngineInstance()
-    : m_renderer(std::make_unique<Renderer>())
+    : m_renderer(std::make_unique<Renderer>(m_projectSession))
 {
 }
 
@@ -41,7 +41,7 @@ EngineInstance::~EngineInstance()
 bool EngineInstance::initEngine(const EngineInitParams* params)
 {
     if (!m_renderer) {
-        m_renderer = std::make_unique<Renderer>();
+        m_renderer = std::make_unique<Renderer>(m_projectSession);
     }
     return m_renderer->initEngine(params);
 }
@@ -52,6 +52,7 @@ void EngineInstance::shutdown()
         m_renderer->shutdown();
         m_renderer.reset();
     }
+    m_projectSession = RendererProjectSession{};
 }
 
 Renderer& EngineInstance::renderer()
@@ -205,7 +206,7 @@ PaintLayerRuntime* EngineInstance::getActivePaintLayerRuntime()
 
 bool EngineInstance::createProject(const CompositionCreateParams& settings)
 {
-    return m_renderer->m_projectSession.createProject(*m_renderer, settings);
+    return m_projectSession.createProject(*m_renderer, settings);
 }
 
 bool EngineInstance::getProjectSnapshot(
@@ -213,7 +214,7 @@ bool EngineInstance::getProjectSnapshot(
     EngineCompositionSummary* out_compositions,
     std::uint32_t composition_capacity) const
 {
-    return m_renderer->m_projectSession.getProjectSnapshot(
+    return m_projectSession.getProjectSnapshot(
         out_snapshot,
         out_compositions,
         composition_capacity);
@@ -221,19 +222,19 @@ bool EngineInstance::getProjectSnapshot(
 
 bool EngineInstance::saveProjectToFile(const std::string& path)
 {
-    return m_renderer->m_projectSession.saveProjectToFile(path);
+    return m_projectSession.saveProjectToFile(path);
 }
 
 bool EngineInstance::loadProjectFromFile(const std::string& path)
 {
-    return m_renderer->m_projectSession.loadProjectFromFile(*m_renderer, path);
+    return m_projectSession.loadProjectFromFile(*m_renderer, path);
 }
 
 bool EngineInstance::importImageToActiveRasterLayer(
     const char* path,
     bool fit_to_layer_bounds)
 {
-    return m_renderer->m_projectSession.importImageToActiveRasterLayer(
+    return m_projectSession.importImageToActiveRasterLayer(
         *m_renderer,
         path,
         fit_to_layer_bounds);
@@ -243,7 +244,7 @@ bool EngineInstance::createComposition(
     const CompositionCreateParams& params,
     std::uint32_t* out_composition_id)
 {
-    return m_renderer->m_projectSession.createComposition(
+    return m_projectSession.createComposition(
         *m_renderer,
         params,
         out_composition_id);
@@ -253,7 +254,7 @@ bool EngineInstance::updateCompositionSettings(
     std::uint32_t composition_id,
     const CompositionCreateParams& settings)
 {
-    return m_renderer->m_projectSession.updateCompositionSettings(
+    return m_projectSession.updateCompositionSettings(
         *m_renderer,
         composition_id,
         settings);
@@ -263,17 +264,17 @@ bool EngineInstance::renameComposition(
     std::uint32_t composition_id,
     const std::string& name)
 {
-    return m_renderer->m_projectSession.renameComposition(composition_id, name);
+    return m_projectSession.renameComposition(composition_id, name);
 }
 
 bool EngineInstance::deleteComposition(std::uint32_t composition_id)
 {
-    return m_renderer->m_projectSession.deleteComposition(*m_renderer, composition_id);
+    return m_projectSession.deleteComposition(*m_renderer, composition_id);
 }
 
 bool EngineInstance::setDefaultComposition(std::uint32_t composition_id)
 {
-    return m_renderer->m_projectSession.setDefaultComposition(*m_renderer, composition_id);
+    return m_projectSession.setDefaultComposition(*m_renderer, composition_id);
 }
 
 bool EngineInstance::createRasterLayer(
@@ -282,7 +283,7 @@ bool EngineInstance::createRasterLayer(
     std::uint32_t label_slot,
     std::uint32_t* out_layer_id)
 {
-    return m_renderer->m_projectSession.createRasterLayer(
+    return m_projectSession.createRasterLayer(
         *m_renderer,
         composition_id,
         creation_mode,
@@ -296,7 +297,7 @@ bool EngineInstance::createCompositionLayer(
     std::uint32_t label_slot,
     std::uint32_t* out_layer_id)
 {
-    return m_renderer->m_projectSession.createCompositionLayer(
+    return m_projectSession.createCompositionLayer(
         *m_renderer,
         parent_composition_id,
         source_composition_id,
@@ -313,7 +314,7 @@ bool EngineInstance::precomposeLayers(
     std::uint32_t* out_composition_id,
     std::uint32_t* out_layer_id)
 {
-    return m_renderer->m_projectSession.precomposeLayers(
+    return m_projectSession.precomposeLayers(
         *m_renderer,
         parent_composition_id,
         layer_ids,
@@ -326,14 +327,14 @@ bool EngineInstance::precomposeLayers(
 
 bool EngineInstance::setActiveComposition(std::uint32_t composition_id)
 {
-    return m_renderer->m_projectSession.setActiveComposition(*m_renderer, composition_id);
+    return m_projectSession.setActiveComposition(*m_renderer, composition_id);
 }
 
 bool EngineInstance::setActiveLayer(
     std::uint32_t composition_id,
     std::uint32_t layer_id)
 {
-    return m_renderer->m_projectSession.setActiveLayer(
+    return m_projectSession.setActiveLayer(
         *m_renderer,
         composition_id,
         layer_id);
@@ -343,7 +344,7 @@ bool EngineInstance::setActiveFrame(
     std::uint32_t composition_id,
     FrameTime frame)
 {
-    return m_renderer->m_projectSession.setActiveFrame(
+    return m_projectSession.setActiveFrame(
         *m_renderer,
         composition_id,
         frame);
@@ -355,7 +356,7 @@ bool EngineInstance::getCompositionLayers(
     EngineLayerSummary* out_layers,
     std::uint32_t layer_capacity) const
 {
-    return m_renderer->m_projectSession.getCompositionLayers(
+    return m_projectSession.getCompositionLayers(
         composition_id,
         out_list,
         out_layers,
@@ -370,7 +371,7 @@ bool EngineInstance::getCompositionTimeline(
     EngineExposureSpanSummary* out_exposures,
     std::uint32_t exposure_capacity) const
 {
-    return m_renderer->m_projectSession.getCompositionTimeline(
+    return m_projectSession.getCompositionTimeline(
         composition_id,
         out_timeline,
         out_layers,
@@ -384,7 +385,7 @@ bool EngineInstance::renameLayer(
     std::uint32_t layer_id,
     const std::string& name)
 {
-    return m_renderer->m_projectSession.renameLayer(composition_id, layer_id, name);
+    return m_projectSession.renameLayer(composition_id, layer_id, name);
 }
 
 bool EngineInstance::setLayerLabelSlot(
@@ -392,7 +393,7 @@ bool EngineInstance::setLayerLabelSlot(
     std::uint32_t layer_id,
     std::uint32_t label_slot)
 {
-    return m_renderer->m_projectSession.setLayerLabelSlot(
+    return m_projectSession.setLayerLabelSlot(
         composition_id,
         layer_id,
         label_slot);
@@ -403,7 +404,7 @@ bool EngineInstance::setLayerVisible(
     std::uint32_t layer_id,
     bool visible)
 {
-    return m_renderer->m_projectSession.setLayerVisible(
+    return m_projectSession.setLayerVisible(
         *m_renderer,
         composition_id,
         layer_id,
@@ -415,7 +416,7 @@ bool EngineInstance::setLayerFrameRange(
     std::uint32_t layer_id,
     FrameRange frame_range)
 {
-    return m_renderer->m_projectSession.setLayerFrameRange(
+    return m_projectSession.setLayerFrameRange(
         *m_renderer,
         composition_id,
         layer_id,
@@ -428,7 +429,7 @@ bool EngineInstance::setLayerProperties(
     const LayerTransform& transform,
     float opacity)
 {
-    return m_renderer->m_projectSession.setLayerProperties(
+    return m_projectSession.setLayerProperties(
         *m_renderer,
         composition_id,
         layer_id,
@@ -440,7 +441,7 @@ bool EngineInstance::deleteLayer(
     std::uint32_t composition_id,
     std::uint32_t layer_id)
 {
-    return m_renderer->m_projectSession.deleteLayer(
+    return m_projectSession.deleteLayer(
         *m_renderer,
         composition_id,
         layer_id);
@@ -451,7 +452,7 @@ bool EngineInstance::deleteLayerForUndo(
     std::uint32_t layer_id,
     std::vector<std::uint8_t>* out_snapshot)
 {
-    return m_renderer->m_projectSession.deleteLayerForUndo(
+    return m_projectSession.deleteLayerForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -462,7 +463,7 @@ bool EngineInstance::deleteCompositionForUndo(
     std::uint32_t composition_id,
     std::vector<std::uint8_t>* out_snapshot)
 {
-    return m_renderer->m_projectSession.deleteCompositionForUndo(
+    return m_projectSession.deleteCompositionForUndo(
         *m_renderer,
         composition_id,
         out_snapshot);
@@ -471,30 +472,30 @@ bool EngineInstance::deleteCompositionForUndo(
 bool EngineInstance::consumeBrushStrokeUndoSnapshot(
     std::vector<std::uint8_t>* out_snapshot)
 {
-    return m_renderer->m_projectSession.consumeBrushStrokeUndoSnapshot(out_snapshot);
+    return m_projectSession.consumeBrushStrokeUndoSnapshot(out_snapshot);
 }
 
 bool EngineInstance::undoBrushStroke(const std::vector<std::uint8_t>& snapshot)
 {
-    return m_renderer->m_projectSession.undoBrushStroke(*m_renderer, snapshot);
+    return m_projectSession.undoBrushStroke(*m_renderer, snapshot);
 }
 
 bool EngineInstance::redoBrushStroke(const std::vector<std::uint8_t>& snapshot)
 {
-    return m_renderer->m_projectSession.redoBrushStroke(*m_renderer, snapshot);
+    return m_projectSession.redoBrushStroke(*m_renderer, snapshot);
 }
 
 bool EngineInstance::releaseBrushStrokeUndoSnapshot(
     const std::vector<std::uint8_t>& snapshot)
 {
-    return m_renderer->m_projectSession.releaseBrushStrokeUndoSnapshot(snapshot);
+    return m_projectSession.releaseBrushStrokeUndoSnapshot(snapshot);
 }
 
 bool EngineInstance::applyNativeUndoToken(
     const std::vector<std::uint8_t>& token_payload,
     bool restore_before_state)
 {
-    return m_renderer->m_projectSession.applyNativeUndoToken(
+    return m_projectSession.applyNativeUndoToken(
         *m_renderer,
         token_payload,
         restore_before_state);
@@ -503,7 +504,7 @@ bool EngineInstance::applyNativeUndoToken(
 bool EngineInstance::releaseNativeUndoToken(
     const std::vector<std::uint8_t>& token_payload)
 {
-    return m_renderer->m_projectSession.releaseNativeUndoToken(token_payload);
+    return m_projectSession.releaseNativeUndoToken(token_payload);
 }
 
 bool EngineInstance::moveLayer(
@@ -511,7 +512,7 @@ bool EngineInstance::moveLayer(
     std::uint32_t layer_id,
     std::uint32_t before_layer_id)
 {
-    return m_renderer->m_projectSession.moveLayer(
+    return m_projectSession.moveLayer(
         *m_renderer,
         composition_id,
         layer_id,
@@ -523,7 +524,7 @@ bool EngineInstance::createBlankFrame(
     std::uint32_t layer_id,
     FrameTime frame)
 {
-    return m_renderer->m_projectSession.createBlankFrame(
+    return m_projectSession.createBlankFrame(
         *m_renderer,
         composition_id,
         layer_id,
@@ -536,7 +537,7 @@ bool EngineInstance::createBlankFrameForUndo(
     FrameTime frame,
     std::vector<std::uint8_t>* out_snapshot_pair)
 {
-    return m_renderer->m_projectSession.createBlankFrameForUndo(
+    return m_projectSession.createBlankFrameForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -550,7 +551,7 @@ bool EngineInstance::insertHoldFrameForUndo(
     FrameTime frame,
     std::vector<std::uint8_t>* out_token)
 {
-    return m_renderer->m_projectSession.insertHoldFrameForUndo(
+    return m_projectSession.insertHoldFrameForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -564,7 +565,7 @@ bool EngineInstance::clearExposureForUndo(
     FrameTime frame,
     std::vector<std::uint8_t>* out_token)
 {
-    return m_renderer->m_projectSession.clearExposureForUndo(
+    return m_projectSession.clearExposureForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -579,7 +580,7 @@ bool EngineInstance::setRasterExposureFrameRangeForUndo(
     FrameRange frame_range,
     std::vector<std::uint8_t>* out_token)
 {
-    return m_renderer->m_projectSession.setRasterExposureFrameRangeForUndo(
+    return m_projectSession.setRasterExposureFrameRangeForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -595,7 +596,7 @@ bool EngineInstance::batchEditRasterExposuresForUndo(
     std::size_t span_count,
     std::vector<std::uint8_t>* out_token)
 {
-    return m_renderer->m_projectSession.batchEditRasterExposuresForUndo(
+    return m_projectSession.batchEditRasterExposuresForUndo(
         *m_renderer,
         composition_id,
         operation,
@@ -609,7 +610,7 @@ bool EngineInstance::duplicateDrawing(
     std::uint32_t layer_id,
     FrameTime frame)
 {
-    return m_renderer->m_projectSession.duplicateDrawing(
+    return m_projectSession.duplicateDrawing(
         *m_renderer,
         composition_id,
         layer_id,
@@ -622,7 +623,7 @@ bool EngineInstance::duplicateDrawingForUndo(
     FrameTime frame,
     std::vector<std::uint8_t>* out_snapshot_pair)
 {
-    return m_renderer->m_projectSession.duplicateDrawingForUndo(
+    return m_projectSession.duplicateDrawingForUndo(
         *m_renderer,
         composition_id,
         layer_id,
@@ -636,7 +637,7 @@ bool EngineInstance::createFrameReference(
     FrameTime frame,
     DrawingId drawing_id)
 {
-    return m_renderer->m_projectSession.createFrameReference(
+    return m_projectSession.createFrameReference(
         *m_renderer,
         composition_id,
         layer_id,
@@ -649,7 +650,7 @@ bool EngineInstance::insertHoldFrame(
     std::uint32_t layer_id,
     FrameTime frame)
 {
-    return m_renderer->m_projectSession.insertHoldFrame(
+    return m_projectSession.insertHoldFrame(
         *m_renderer,
         composition_id,
         layer_id,
@@ -661,7 +662,7 @@ bool EngineInstance::clearExposure(
     std::uint32_t layer_id,
     FrameTime frame)
 {
-    return m_renderer->m_projectSession.clearExposure(
+    return m_projectSession.clearExposure(
         *m_renderer,
         composition_id,
         layer_id,
@@ -674,7 +675,7 @@ bool EngineInstance::setRasterExposureFrameRange(
     FrameIndex original_start,
     FrameRange frame_range)
 {
-    return m_renderer->m_projectSession.setRasterExposureFrameRange(
+    return m_projectSession.setRasterExposureFrameRange(
         *m_renderer,
         composition_id,
         layer_id,
@@ -688,7 +689,7 @@ bool EngineInstance::batchEditRasterExposures(
     const RasterCelEditSpan* spans,
     std::size_t span_count)
 {
-    return m_renderer->m_projectSession.batchEditRasterExposures(
+    return m_projectSession.batchEditRasterExposures(
         *m_renderer,
         composition_id,
         operation,
@@ -699,26 +700,26 @@ bool EngineInstance::batchEditRasterExposures(
 bool EngineInstance::getRasterPayloadLibrary(
     std::vector<RasterPayloadDescriptor>* out_payloads) const
 {
-    return m_renderer->m_projectSession.getRasterPayloadLibrary(out_payloads);
+    return m_projectSession.getRasterPayloadLibrary(out_payloads);
 }
 
 bool EngineInstance::deleteRasterPayloadReferences(DrawingId drawing_id)
 {
-    return m_renderer->m_projectSession.deleteRasterPayloadReferences(
+    return m_projectSession.deleteRasterPayloadReferences(
         *m_renderer,
         drawing_id);
 }
 
 bool EngineInstance::deleteUnusedRasterPayloads()
 {
-    return m_renderer->m_projectSession.deleteUnusedRasterPayloads(*m_renderer);
+    return m_projectSession.deleteUnusedRasterPayloads(*m_renderer);
 }
 
 bool EngineInstance::setOnionSkinSettings(
     std::uint32_t composition_id,
     const OnionSkinSettings& settings)
 {
-    return m_renderer->m_projectSession.setOnionSkinSettings(
+    return m_projectSession.setOnionSkinSettings(
         *m_renderer,
         composition_id,
         settings);
@@ -732,7 +733,7 @@ bool EngineInstance::setPaintLayerExposureOptions(
     PrePostBehavior pre_behavior,
     PrePostBehavior post_behavior)
 {
-    return m_renderer->m_projectSession.setPaintLayerExposureOptions(
+    return m_projectSession.setPaintLayerExposureOptions(
         *m_renderer,
         composition_id,
         layer_id,
@@ -763,4 +764,5 @@ bool EngineInstance::loadBrushPreset(const std::string& preset_name)
 }
 
 } // namespace AnimationAPP
+
 

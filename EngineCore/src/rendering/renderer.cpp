@@ -81,8 +81,9 @@ struct DirtyState {
 
 } // namespace
 
-Renderer::Renderer()
-    : m_compositionRenderer(
+Renderer::Renderer(RendererProjectSession& project_session)
+    : m_projectSession(project_session),
+      m_compositionRenderer(
           &m_layerCompositePass, &m_effectPass),
       m_frameCacheInvalidator(
           &m_frameCache,

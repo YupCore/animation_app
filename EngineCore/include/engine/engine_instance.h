@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
+#include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
 
 #include <memory>
@@ -241,6 +242,7 @@ public:
     bool loadBrushPreset(const std::string& preset_name);
 
 private:
+    RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
 };
 
