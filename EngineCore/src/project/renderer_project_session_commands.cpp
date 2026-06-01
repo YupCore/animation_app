@@ -1,5 +1,6 @@
 #include "project/renderer_project_session.h"
 
+#include "core/byte_span_io.h"
 #include "io/png_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "platform/log.h"
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstring>
 #include <cstdlib>
 #include <unordered_set>
 #include <utility>
@@ -94,40 +94,6 @@ namespace AnimationAPP
             success ? 1 : 0);
     }
 
-    void write_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
-        std::memcpy(bytes.data() + offset, &value, sizeof(value));
-    }
-
-    void write_u64(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint64_t value) {
-        std::memcpy(bytes.data() + offset, &value, sizeof(value));
-    }
-
-    bool read_u32(
-        const std::vector<std::uint8_t>& bytes,
-        std::size_t offset,
-        std::uint32_t* out_value) {
-        if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
-            return false;
-        }
-        std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
-        return true;
-    }
-
-    bool read_u64(
-        const std::vector<std::uint8_t>& bytes,
-        std::size_t offset,
-        std::uint64_t* out_value) {
-        if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
-            return false;
-        }
-        std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
-        return true;
-    }
-
-
-
-
-
     bool encode_native_undo_token(
         NativeUndoEntryKind kind,
         std::uint64_t id,
@@ -137,12 +103,11 @@ namespace AnimationAPP
             return false;
         }
         out_payload->assign(kNativeUndoTokenSize, 0u);
-        write_u32(*out_payload, 0u, kNativeUndoTokenMagic);
-        write_u32(*out_payload, 4u, kNativeUndoTokenVersion);
-        write_u32(*out_payload, 8u, static_cast<std::uint32_t>(kind));
-        write_u64(*out_payload, 12u, id);
-        write_u64(*out_payload, 20u, generation);
-        return true;
+        return write_u32_at(*out_payload, 0u, kNativeUndoTokenMagic) &&
+               write_u32_at(*out_payload, 4u, kNativeUndoTokenVersion) &&
+               write_u32_at(*out_payload, 8u, static_cast<std::uint32_t>(kind)) &&
+               write_u64_at(*out_payload, 12u, id) &&
+               write_u64_at(*out_payload, 20u, generation);
     }
 
     bool decode_native_undo_token(
@@ -157,11 +122,11 @@ namespace AnimationAPP
         std::uint32_t magic = 0u;
         std::uint32_t version = 0u;
         std::uint32_t raw_kind = 0u;
-        if (!read_u32(payload, 0u, &magic) ||
-            !read_u32(payload, 4u, &version) ||
-            !read_u32(payload, 8u, &raw_kind) ||
-            !read_u64(payload, 12u, out_id) ||
-            !read_u64(payload, 20u, out_generation)) {
+        if (!read_u32_at(payload, 0u, &magic) ||
+            !read_u32_at(payload, 4u, &version) ||
+            !read_u32_at(payload, 8u, &raw_kind) ||
+            !read_u64_at(payload, 12u, out_id) ||
+            !read_u64_at(payload, 20u, out_generation)) {
             return false;
         }
         if (magic != kNativeUndoTokenMagic ||

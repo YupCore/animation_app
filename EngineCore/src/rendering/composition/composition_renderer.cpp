@@ -1,5 +1,6 @@
 #include "rendering/composition/composition_renderer.h"
 
+#include "core/bit_utils.h"
 #include "core/hash_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
@@ -42,13 +43,6 @@ private:
     bool m_pushed = false;
 };
 
-std::uint32_t float_bits(float value) {
-    std::uint32_t bits = 0u;
-    static_assert(sizeof(bits) == sizeof(value), "float bit cast requires 32-bit float");
-    std::memcpy(&bits, &value, sizeof(bits));
-    return bits;
-}
-
 std::size_t count_raster_layers(const Composition& composition) {
     return static_cast<std::size_t>(std::count_if(
         composition.layers.begin(),
@@ -63,7 +57,7 @@ std::uint64_t build_layer_stack_revision(
     const Composition& composition,
     FrameTime frame,
     std::vector<std::uint32_t>& recursion_stack) {
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = kHashSeed64;
     if (std::find(
             recursion_stack.begin(),
             recursion_stack.end(),
@@ -139,7 +133,7 @@ std::uint64_t build_layer_stack_revision(
 }
 
 std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = kHashSeed64;
     hash = hash_combine(hash, settings.enabled ? 1u : 0u);
     hash = hash_combine(hash, settings.previous_count);
     hash = hash_combine(hash, settings.next_count);
@@ -160,7 +154,7 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
 }
 
 std::uint64_t build_composition_settings_revision(const Composition& composition) {
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = kHashSeed64;
     hash = hash_combine(hash, composition.width);
     hash = hash_combine(hash, composition.height);
     hash = hash_combine(hash, composition.fps_num);

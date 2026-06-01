@@ -1,4 +1,5 @@
 #pragma once
+#include "core/bit_utils.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -133,9 +134,7 @@ namespace AnimationAPP
         // ====================================================================
 
         inline uint32_t floatToUint(float f) {
-            uint32_t result;
-            std::memcpy(&result, &f, sizeof(float));
-            return result;
+            return float_bits(f);
         }
 
         inline uint16_t packRotation(float radians) {

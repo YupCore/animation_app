@@ -204,7 +204,7 @@ void TiledRasterRuntime::markTileModified(RasterTileRuntime& tile, RasterIntRect
 }
 
 void TiledRasterRuntime::rebuildTileCoordHash() {
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = kHashSeed64;
     for (const RasterTileRuntime& tile : m_tiles) {
         hash = hash_combine(hash, static_cast<std::uint32_t>(tile.coord.x));
         hash = hash_combine(hash, static_cast<std::uint32_t>(tile.coord.y));

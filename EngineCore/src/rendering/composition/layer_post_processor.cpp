@@ -8,37 +8,6 @@
 
 namespace AnimationAPP {
 
-namespace {
-
-bool copy_framebuffer_color(
-    const Framebuffer& source,
-    Framebuffer& destination) {
-    if (!source.isValid() || !destination.isValid()) {
-        return false;
-    }
-    if (source.getWidth() != destination.getWidth() ||
-        source.getHeight() != destination.getHeight()) {
-        return false;
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getID());
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.getID());
-    glBlitFramebuffer(
-        0,
-        0,
-        source.getWidth(),
-        source.getHeight(),
-        0,
-        0,
-        destination.getWidth(),
-        destination.getHeight(),
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
-    return true;
-}
-
-} // namespace
-
 LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
     : m_effect_pass(effect_pass) {}
 

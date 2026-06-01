@@ -1,9 +1,9 @@
 #include "project/renderer_project_session.h"
 
+#include "core/byte_span_io.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
 
-#include <cstring>
 #include <utility>
 
 namespace AnimationAPP
@@ -16,40 +16,6 @@ constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
 constexpr std::size_t kBrushStrokeUndoTokenSize =
     sizeof(std::uint32_t) * 2u + sizeof(std::uint64_t) * 2u;
 
-void write_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value)
-{
-    std::memcpy(bytes.data() + offset, &value, sizeof(value));
-}
-
-void write_u64(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint64_t value)
-{
-    std::memcpy(bytes.data() + offset, &value, sizeof(value));
-}
-
-bool read_u32(
-    const std::vector<std::uint8_t>& bytes,
-    std::size_t offset,
-    std::uint32_t* out_value)
-{
-    if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
-        return false;
-    }
-    std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
-    return true;
-}
-
-bool read_u64(
-    const std::vector<std::uint8_t>& bytes,
-    std::size_t offset,
-    std::uint64_t* out_value)
-{
-    if (!out_value || bytes.size() < offset + sizeof(*out_value)) {
-        return false;
-    }
-    std::memcpy(out_value, bytes.data() + offset, sizeof(*out_value));
-    return true;
-}
-
     bool encode_brush_stroke_token(
         std::uint64_t id,
         std::uint64_t generation,
@@ -58,11 +24,10 @@ bool read_u64(
             return false;
         }
         out_payload->assign(kBrushStrokeUndoTokenSize, 0u);
-        write_u32(*out_payload, 0u, kBrushStrokeUndoTokenMagic);
-        write_u32(*out_payload, 4u, kBrushStrokeUndoTokenVersion);
-        write_u64(*out_payload, 8u, id);
-        write_u64(*out_payload, 16u, generation);
-        return true;
+        return write_u32_at(*out_payload, 0u, kBrushStrokeUndoTokenMagic) &&
+               write_u32_at(*out_payload, 4u, kBrushStrokeUndoTokenVersion) &&
+               write_u64_at(*out_payload, 8u, id) &&
+               write_u64_at(*out_payload, 16u, generation);
     }
 
     bool decode_brush_stroke_token(
@@ -74,10 +39,10 @@ bool read_u64(
         }
         std::uint32_t magic = 0u;
         std::uint32_t version = 0u;
-        if (!read_u32(payload, 0u, &magic) ||
-            !read_u32(payload, 4u, &version) ||
-            !read_u64(payload, 8u, out_id) ||
-            !read_u64(payload, 16u, out_generation)) {
+        if (!read_u32_at(payload, 0u, &magic) ||
+            !read_u32_at(payload, 4u, &version) ||
+            !read_u64_at(payload, 8u, out_id) ||
+            !read_u64_at(payload, 16u, out_generation)) {
             return false;
         }
         return magic == kBrushStrokeUndoTokenMagic &&

@@ -6,6 +6,7 @@
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
+#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -14,24 +15,12 @@ namespace AnimationAPP {
 
 namespace {
 
-std::uint64_t framebuffer_desc_revision(const Framebuffer& framebuffer) {
-    const FramebufferDesc& desc = framebuffer.getDesc();
-    std::uint64_t hash = 1469598103934665603ull;
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.width));
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.height));
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.internal_format));
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.format));
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.color.type));
-    hash = hash_combine(hash, static_cast<std::uint64_t>(desc.with_depth ? 1u : 0u));
-    return hash;
-}
-
 std::uint64_t raster_source_desc_revision(const RasterLayerSourceResult& source) {
     if (!source.runtime_state || !source.runtime_state->tiled_runtime) {
         return source.layer ? source.layer->content_revision : 0u;
     }
     const TiledRasterRuntime& runtime = *source.runtime_state->tiled_runtime;
-    std::uint64_t hash = 1469598103934665603ull;
+    std::uint64_t hash = kHashSeed64;
     hash = hash_combine(hash, runtime.instanceId());
     hash = hash_combine(hash, runtime.revision());
     hash = hash_combine(hash, static_cast<std::uint64_t>(runtime.tileCount()));
@@ -73,33 +62,6 @@ FrameCacheKey make_post_effect_key(
     FrameCacheKey key = make_layer_source_key(source, frame, source_framebuffer, quality_tier);
     key.tier = FrameCacheTier::PostEffectLayer;
     return key;
-}
-
-bool copy_framebuffer_color(
-    const Framebuffer& source,
-    Framebuffer& destination) {
-    if (!source.isValid() || !destination.isValid()) {
-        return false;
-    }
-    if (source.getWidth() != destination.getWidth() ||
-        source.getHeight() != destination.getHeight()) {
-        return false;
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getID());
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.getID());
-    glBlitFramebuffer(
-        0,
-        0,
-        source.getWidth(),
-        source.getHeight(),
-        0,
-        0,
-        destination.getWidth(),
-        destination.getHeight(),
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
-    return true;
 }
 
 } // namespace

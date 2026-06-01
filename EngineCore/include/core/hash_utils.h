@@ -4,6 +4,8 @@
 
 namespace AnimationAPP {
 
+constexpr std::uint64_t kHashSeed64 = 1469598103934665603ull;
+
 constexpr std::uint64_t hash_combine(
     std::uint64_t hash,
     std::uint64_t value) noexcept {
