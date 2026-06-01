@@ -187,6 +187,8 @@ bool CompositionLayerRenderer::renderLayer(
         static_cast<std::uint32_t>(processed_source->getWidth());
     out_output->composite_state.source_texture_height =
         static_cast<std::uint32_t>(processed_source->getHeight());
+    out_output->kind = LayerRenderOutputKind::LayerContent;
+    out_output->placement = LayerRenderOutputPlacement::LayerContent;
     return true;
 }
 

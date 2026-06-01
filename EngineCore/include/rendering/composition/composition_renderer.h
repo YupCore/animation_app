@@ -7,12 +7,14 @@
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/composition/render_plan.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_render_output.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_renderer.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
+#include <string>
 #include <vector>
 
 namespace AnimationAPP {
@@ -52,8 +54,18 @@ public:
         Framebuffer& output_target);
 
     const Framebuffer* currentOutput() const;
+    const RenderPlan& lastRenderPlan() const;
+    std::string debugDescribeLastRenderPlan() const;
 
 private:
+    bool buildRenderPlan(
+        const Composition& composition,
+        FrameTime frame,
+        std::size_t layer_end_exclusive,
+        bool include_onion_skin,
+        bool preserve_output_target,
+        const Framebuffer& output_target,
+        RenderPlan* out_plan) const;
     bool renderCompositionToTarget(
         const ProjectDocument& document,
         const Composition& composition,
@@ -76,6 +88,7 @@ private:
     CompositionLayerRenderer m_composition_layer_renderer;
     FrameCache* m_layer_cache = nullptr;
     std::uint32_t m_layer_cache_quality_tier = 0u;
+    RenderPlan m_render_plan;
 };
 
 } // namespace AnimationAPP

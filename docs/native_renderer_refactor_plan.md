@@ -646,7 +646,7 @@ Goal:
 What this is:
 
 - a small frame-local IR
-- built from ordered layer outputs, post-process steps, overlay inserts, and final presentation intent
+- built from ordered layer outputs, post-process steps, and overlay inserts
 - useful for visibility, cache boundaries, and future export reuse
 
 What this is not:
@@ -665,8 +665,7 @@ In scope:
    - `ApplyEffects`
    - `ApplyMask`
    - `CompositeItem`
-   - `Present`
-   - `Readback`
+   - (presentation/readback intent can exist temporarily during transition, then moves to renderer outer plan in phase 9)
 3. Keep the executor deterministic and boring.
 4. Integrate with cache boundaries where that adds clarity.
 5. Add text/debug dumps of the plan instead of building tooling theater.
@@ -691,7 +690,94 @@ Re-check questions:
 - Does the plan actually describe work, or does it only wrap existing calls in indirection?
 - Can you inspect a node and know what resource and operation it represents?
 
-### Phase 8: Shrink `Renderer` into a facade
+### Phase 8: Make layer-step truth authoritative
+
+Goal:
+
+- remove plan-vs-execution drift by deriving plan nodes from real layer-render execution steps
+
+In scope:
+
+1. Replace predictive plan building with typed step results emitted by real renderers.
+   - add `LayerStepResult` (or equivalent) records for concrete stage outputs
+   - build `RenderPlan` from emitted steps, not from a separate prediction path
+2. Make post-processing stages first-class.
+   - split `LayerPostProcessor` into explicit stage operations with explicit intermediate outputs
+   - represent mask/effect/adjustment stages as concrete step boundaries
+3. Remove callback-style child composition rendering.
+   - replace `std::function` child callbacks with typed child render requests + dedicated executor interface
+4. Consolidate traversal/execution state into a named execution context.
+   - introduce `RenderPlanExecutionContext` for compositor session, per-layer outputs, step cursors, and cache handles
+
+Must not happen:
+
+- no second "predicted plan" codepath in parallel with execution-derived plan nodes
+- no stage boundaries represented only by booleans on final layer output structs
+- no callback/lambda child render flow that hides execution ownership
+- no god-method local-state sprawl as a replacement for real context ownership
+
+Expected shape afterward:
+
+- one source of truth: executed layer steps
+- plan nodes are a reflection of actual work and resources
+- mask/effect stages are explicit operations, not annotations
+
+Exit criteria:
+
+- `RenderPlan` nodes are produced from typed step outputs returned by renderers
+- `ApplyMask`/`ApplyEffects` nodes correspond to real stage outputs
+- `CompositionLayerRenderer` no longer requires callback-style child execution
+- composition traversal/execution state is organized under a dedicated context owner
+
+Re-check questions:
+
+- Can plan generation diverge from actual executed layer stages?
+- Can each stage node point to an explicit input/output resource?
+- Is child composition rendering ownership explicit from type contracts?
+- Did traversal state become clearer, or just renamed into similar sprawl?
+
+### Phase 9: Move presentation intent to renderer-level outer plan
+
+Goal:
+
+- keep composition planning composition-centric and move final present/overlay/readback intent to the renderer frame level
+
+In scope:
+
+1. End composition plan at composition output readiness.
+   - remove composition-level `Present` / `Readback` intent from `CompositionRenderer` plan
+2. Add a tiny renderer-level outer frame plan.
+   - node kinds can stay minimal, for example:
+     - `PresentComposition`
+     - `RenderOverlay`
+     - `ReadbackOutput`
+3. Execute the outer plan deterministically in `Renderer`.
+4. Keep this plan private/internal and practical, same constraints as phase 7.
+
+Must not happen:
+
+- presentation intent must not be split ambiguously between composition and renderer plans
+- outer plan must not become a second generic frame graph framework
+- overlay and readback ordering must not become implicit side-effects
+
+Expected shape afterward:
+
+- composition planning describes composition work
+- renderer outer plan describes presentation pipeline work
+
+Exit criteria:
+
+- composition plan no longer owns `Present`/`Readback` policy
+- renderer-level frame pipeline is explicit and inspectable
+- overlay/present/readback order is represented by concrete outer-plan nodes
+
+Re-check questions:
+
+- Is there exactly one owner for final present/readback ordering?
+- Can frame-final operations be inspected without reading interleaved ad hoc code paths?
+- Did this reduce ownership confusion, or just rename it?
+
+### Phase 10: Shrink `Renderer` into a facade
 
 Goal:
 
@@ -699,7 +785,7 @@ Goal:
 
 Important sequencing note:
 
-- do this after the composition/compositor/layer/overlay/cache splits
+- do this after composition/compositor/layer/overlay/cache splits and after outer-plan ownership is explicit
 - shrinking `Renderer` first mostly moves glue around without fixing the real boundaries
 
 In scope:
@@ -707,7 +793,7 @@ In scope:
 1. Keep in `Renderer`:
    - init/shutdown
    - top-level frame entrypoints
-   - wiring between project session, composition engine, overlay flow, and presentation
+   - wiring between project session, composition engine, outer frame plan, and presentation
 2. Move or collapse out of `Renderer` as earlier phases make possible:
    - frame-loop dirty scheduling if it stays bulky
    - transform-overlay interaction state
@@ -749,11 +835,13 @@ Order matters:
 5. introduce explicit layer renderers
 6. make cache tiers real
 7. add the minimal render plan
-8. shrink `Renderer`
+8. make layer-step truth authoritative
+9. move presentation intent to renderer-level outer plan
+10. shrink `Renderer`
 
 Do not pull the render plan ahead of the ownership split. That would add graph ceremony over the wrong architecture.
 
-Do not pull `Renderer` surgery ahead of the `CompositionRenderer` split. The biggest leverage is still inside composition rendering.
+Do not pull `Renderer` surgery ahead of the `CompositionRenderer` split and outer-plan ownership cleanup. The biggest leverage is still inside composition rendering and layer-step ownership.
 
 ## File Direction
 
@@ -763,6 +851,14 @@ Likely touched or replaced areas:
 - `EngineCore/src/rendering/renderer.cpp`
 - `EngineCore/include/rendering/composition/composition_renderer.h`
 - `EngineCore/src/rendering/composition/composition_renderer.cpp`
+- `EngineCore/include/rendering/composition/render_plan.h`
+- `EngineCore/src/rendering/composition/render_plan.cpp`
+- `EngineCore/include/rendering/composition/layer_post_processor.h`
+- `EngineCore/src/rendering/composition/layer_post_processor.cpp`
+- `EngineCore/include/rendering/composition/composition_layer_renderer.h`
+- `EngineCore/src/rendering/composition/composition_layer_renderer.cpp`
+- `EngineCore/include/rendering/raster/raster_layer_renderer.h`
+- `EngineCore/src/rendering/raster/raster_layer_renderer.cpp`
 - `EngineCore/include/rendering/composition/frame_cache.h`
 - `EngineCore/src/rendering/composition/frame_cache.cpp`
 - `EngineCore/include/rendering/composition/layer_composite_pass.h`
@@ -787,6 +883,10 @@ Success means:
 - layer rendering and compositing are separate responsibilities
 - cache tiers are real below full-composition preview
 - any internal render plan stays practical and explicit
+- composition plan nodes come from executed typed layer steps
+- mask/effect stages are explicit first-class operations with explicit intermediate outputs
+- child composition rendering ownership is explicit (no callback-style hidden control flow)
+- presentation/overlay/readback intent is explicit at renderer outer-plan level
 - the resulting code is easier to reason about than the current renderer
 
 Failure means:
@@ -799,3 +899,7 @@ Failure means:
 - layer renderers still composite directly into the stack
 - cache tiers remain enum names without meaningful behavior
 - a generic frame graph appears before the ownership split is actually done
+- plan construction drifts from real execution because prediction and execution paths diverge
+- mask/effect stage nodes remain inferred annotations instead of explicit stage outputs
+- child composition rendering still relies on opaque callback flow
+- presentation intent remains split ambiguously between composition and renderer owners

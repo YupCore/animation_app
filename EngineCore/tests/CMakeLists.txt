@@ -12,6 +12,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
+    ../src/rendering/composition/render_plan.cpp
     ../src/rendering/overlays/overlay_planner.cpp
     ../src/rendering/presentation/readback_buffer.cpp
     ../src/rendering/viewport_camera_controller.cpp

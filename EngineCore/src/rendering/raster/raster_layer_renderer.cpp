@@ -245,6 +245,8 @@ bool RasterLayerRenderer::buildLayerOutput(
         RasterLayerSourceResolver::compositeStateForFramebuffer(
             source.composite_state,
             *processed_source);
+    out_output->kind = LayerRenderOutputKind::LayerContent;
+    out_output->placement = LayerRenderOutputPlacement::LayerContent;
     return true;
 }
 
@@ -291,6 +293,11 @@ bool RasterLayerRenderer::buildOverlayOutput(
             *overlay_source);
     out_output->tint_mode = overlay.tint_mode;
     out_output->tint = overlay.tint;
+    out_output->kind = LayerRenderOutputKind::OverlayInsert;
+    out_output->placement =
+        overlay.placement == LayerOverlayPlacement::BeforeLayer
+        ? LayerRenderOutputPlacement::OverlayBeforeLayer
+        : LayerRenderOutputPlacement::OverlayAfterLayer;
     return true;
 }
 
