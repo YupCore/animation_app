@@ -29,7 +29,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         std::vector<std::uint32_t> changed_composition_ids;
         if (!AnimationAPP::delete_raster_payload_references(
@@ -45,7 +45,7 @@ namespace AnimationAPP
             return false;
         }
         for (const std::uint32_t composition_id : changed_composition_ids) {
-            renderer.invalidateCompositionAndParents(composition_id);
+            renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         }
         renderer.requestFrame();
         return true;
@@ -61,7 +61,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         std::vector<DrawingId> deleted_payloads;
         if (!AnimationAPP::delete_unused_raster_payloads(
@@ -106,7 +106,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         m_projectDocument = std::move(loaded_document);
@@ -119,7 +119,7 @@ namespace AnimationAPP
         }
         m_rasterLayerRuntimes.clear();
         renderer.resetEditPreviewState();
-        renderer.markContentDirty();
+        renderer.m_contentDirty = true;
 
         if (!import_project_runtime_payloads(
                 m_projectDocument,
@@ -159,7 +159,7 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateLayerAndParents(composition->id, layer->id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }
@@ -217,9 +217,10 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateLayerAndParents(composition->id, layer->id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }
 
 } // namespace AnimationAPP
+

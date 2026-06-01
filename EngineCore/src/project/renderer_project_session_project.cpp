@@ -17,9 +17,9 @@ namespace AnimationAPP
         session.m_rasterLayerRuntimes = std::move(runtimes);
         renderer.m_brushInput.editSession() = std::move(edit_session);
         if (content_dirty) {
-            renderer.markContentDirty();
+            renderer.m_contentDirty = true;
         } else {
-            renderer.clearContentDirty();
+            renderer.m_contentDirty = false;
         }
     }
 
@@ -82,7 +82,7 @@ namespace AnimationAPP
         active_runtime.clearCommittedStrokeTileChanges();
 
         markLayerPixelsChanged(*composition, *layer);
-        renderer.invalidateLayerAndParents(composition->id, layer->id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition->id, layer->id);
         renderer.requestFrame();
         return true;
     }
@@ -206,7 +206,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         composition->width = settings.width;
@@ -329,7 +329,7 @@ namespace AnimationAPP
         }
 
         renderer.resetEditPreviewState();
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -393,7 +393,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         if (!AnimationAPP::delete_composition(m_projectDocument, composition_id)) {
@@ -425,7 +425,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         Layer* layer = AnimationAPP::create_raster_layer(
             m_projectDocument,
@@ -498,7 +498,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         PrecomposeLayersResult precompose_result;
@@ -539,7 +539,7 @@ namespace AnimationAPP
         }
 
         renderer.resetEditPreviewState();
-        renderer.invalidateCompositionAndParents(parent_composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(parent_composition_id);
         renderer.m_frameCache.invalidateComposition(precompose_result.composition_id);
         renderer.requestFrame();
 
@@ -687,7 +687,7 @@ namespace AnimationAPP
                 renderer.resetEditPreviewState();
             }
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -715,7 +715,7 @@ namespace AnimationAPP
                 renderer.resetEditPreviewState();
             }
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -737,7 +737,7 @@ namespace AnimationAPP
                 opacity)) {
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -754,7 +754,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         if (!AnimationAPP::delete_layer(
@@ -771,9 +771,10 @@ namespace AnimationAPP
         }
 
         renderer.resetEditPreviewState();
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
 
 } // namespace AnimationAPP
+

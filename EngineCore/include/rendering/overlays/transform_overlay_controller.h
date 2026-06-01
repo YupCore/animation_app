@@ -2,6 +2,7 @@
 
 #include "engine_api.h"
 #include "project/project_document.h"
+#include "rendering/renderer_brush_input.h"
 #include "rendering/overlays/gizmo_overlay.h"
 #include "rendering/passes/alpha_bounds_gpu_reducer.h"
 #include "rendering/raster/raster_tile.h"
@@ -17,44 +18,61 @@ class Framebuffer;
 class FrameCacheInvalidator;
 class LayerCompositePass;
 class RendererBrushInput;
-class RendererBrushInputHost;
 class ThumbnailRenderer;
 class ViewportCameraController;
 class ViewportOverlay;
 class RasterLayerRuntimeTable;
 
-class TransformOverlayHost {
-public:
-    virtual ~TransformOverlayHost() = default;
+struct TransformOverlayContext {
+    ProjectDocument* project_document = nullptr;
+    RasterLayerRuntimeTable* raster_layer_runtimes = nullptr;
+    CompositionRenderer* composition_renderer = nullptr;
+    ThumbnailRenderer* thumbnail_renderer = nullptr;
+    LayerCompositePass* layer_composite_pass = nullptr;
+    ViewportCameraController* camera_controller = nullptr;
+    ViewportOverlay* viewport_overlay = nullptr;
+    RendererBrushInput* brush_input = nullptr;
+    RendererBrushInputDeps* brush_input_deps = nullptr;
+    Framebuffer* output_framebuffer = nullptr;
+    FrameCacheInvalidator* frame_cache_invalidator = nullptr;
+    int output_width = 0;
+    int output_height = 0;
+    bool output_valid = false;
+    void* user_data = nullptr;
+    void (*request_frame)(void* user_data) = nullptr;
 
-    virtual ProjectDocument& transformProjectDocument() = 0;
-    virtual const ProjectDocument& transformProjectDocument() const = 0;
-    virtual RasterLayerRuntimeTable& transformRasterLayerRuntimes() = 0;
-    virtual CompositionRenderer& transformCompositionRenderer() = 0;
-    virtual ThumbnailRenderer& transformThumbnailRenderer() = 0;
-    virtual LayerCompositePass& transformLayerCompositePass() = 0;
-    virtual ViewportCameraController& transformCameraController() = 0;
-    virtual const ViewportCameraController& transformCameraController() const = 0;
-    virtual ViewportOverlay& transformViewportOverlay() = 0;
-    virtual RendererBrushInput& transformBrushInput() = 0;
-    virtual RendererBrushInputHost& transformBrushInputHost() = 0;
-    virtual bool transformOutputValid() const = 0;
-    virtual int transformOutputWidth() const = 0;
-    virtual int transformOutputHeight() const = 0;
-    virtual Framebuffer& transformOutputFramebuffer() = 0;
-    virtual FrameCacheInvalidator& transformFrameCacheInvalidator() = 0;
-    virtual void transformRequestFrame() = 0;
+    ProjectDocument& projectDocument() const { return *project_document; }
+    RasterLayerRuntimeTable& rasterLayerRuntimes() const { return *raster_layer_runtimes; }
+    CompositionRenderer& compositionRenderer() const { return *composition_renderer; }
+    ThumbnailRenderer& thumbnailRenderer() const { return *thumbnail_renderer; }
+    LayerCompositePass& layerCompositePass() const { return *layer_composite_pass; }
+    ViewportCameraController& cameraController() const { return *camera_controller; }
+    ViewportOverlay& viewportOverlay() const { return *viewport_overlay; }
+    RendererBrushInput& brushInput() const { return *brush_input; }
+    RendererBrushInputDeps& brushInputDeps() const { return *brush_input_deps; }
+    Framebuffer& outputFramebuffer() const { return *output_framebuffer; }
+    FrameCacheInvalidator& frameCacheInvalidator() const { return *frame_cache_invalidator; }
+    bool outputValid() const { return output_valid; }
+    int outputWidth() const { return output_width; }
+    int outputHeight() const { return output_height; }
+
+    void requestFrame() const
+    {
+        if (request_frame) {
+            request_frame(user_data);
+        }
+    }
 };
 
 class TransformOverlayController {
 public:
     bool setSettings(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const EngineTransformOverlaySettings& settings);
     bool routePointerEvent(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const EnginePointerEvent& event);
-    bool renderOverlayFrame(TransformOverlayHost& host);
+    bool renderOverlayFrame(TransformOverlayContext& context);
 
     void releaseContextResources();
     void shutdown();
@@ -116,46 +134,46 @@ private:
     };
 
     bool handleTransformOverlayInteraction(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const TransformOverlayRectInteraction& interaction);
     bool handleTransformGizmoInteraction(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const TransformOverlayGizmoInteraction& interaction);
     bool beginRectTransformDrag(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const TransformOverlayRectInteraction& interaction);
     bool updateRectTransformDrag(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const TransformOverlayRectInteraction& interaction);
     bool endRectTransformDrag();
-    bool cancelRectTransformDrag(TransformOverlayHost& host);
-    bool beginGizmoTransformDrag(TransformOverlayHost& host);
+    bool cancelRectTransformDrag(TransformOverlayContext& context);
+    bool beginGizmoTransformDrag(TransformOverlayContext& context);
     bool updateGizmoTransformDrag(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const TransformOverlayGizmoInteraction& interaction);
     bool endGizmoTransformDrag();
-    bool cancelGizmoTransformDrag(TransformOverlayHost& host);
+    bool cancelGizmoTransformDrag(TransformOverlayContext& context);
     bool buildCompositionOutputMatrix(
-        const TransformOverlayHost& host,
+        const TransformOverlayContext& context,
         const Composition& composition,
         glm::mat3* out_composition_to_output,
         glm::mat3* out_output_to_composition) const;
     bool mapOutputPointToComposition(
-        const TransformOverlayHost& host,
+        const TransformOverlayContext& context,
         float output_x,
         float output_y,
         bool clamp_to_bounds,
         float* out_composition_x,
         float* out_composition_y) const;
     bool snapTransformPointToCompositionBounds(
-        const TransformOverlayHost& host,
+        const TransformOverlayContext& context,
         const Composition& composition,
         bool snap_x,
         bool snap_y,
         float* composition_x,
         float* composition_y) const;
     bool snapRectMoveToCompositionBounds(
-        const TransformOverlayHost& host,
+        const TransformOverlayContext& context,
         const Composition& composition,
         const LayerTransform& transform,
         std::uint32_t source_width,
@@ -163,21 +181,21 @@ private:
         const RasterIntRect& source_bounds,
         LayerTransform* in_out_transform) const;
     bool resolveActiveTransformLayer(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         Composition** out_composition,
         Layer** out_layer,
         std::uint32_t* out_source_width,
         std::uint32_t* out_source_height,
         RasterIntRect* out_source_bounds = nullptr);
     bool resolveTransformOverlaySourceBounds(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         const Composition& composition,
         const Layer& layer,
         std::uint32_t source_width,
         std::uint32_t source_height,
         RasterIntRect* out_source_bounds);
     bool applyLayerTransformWithCacheInvalidation(
-        TransformOverlayHost& host,
+        TransformOverlayContext& context,
         Composition& composition,
         Layer& layer,
         const LayerTransform& transform);

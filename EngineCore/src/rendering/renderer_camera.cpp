@@ -87,7 +87,12 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {
-    return m_transformOverlayController.setSettings(*this, settings);
+    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
+    TransformOverlayContext overlay_context =
+        makeTransformOverlayContext(&brush_input_deps);
+    return m_transformOverlayController.setSettings(
+        overlay_context,
+        settings);
 }
 
 bool Renderer::getViewportCameraSnapshot(

@@ -84,7 +84,7 @@ struct RenderFrameResult {
     Value value = kUnchanged;
 };
 
-class Renderer : public RendererBrushInputHost, public TransformOverlayHost {
+class Renderer {
 public:
     Renderer();
     ~Renderer();
@@ -124,8 +124,6 @@ public:
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
     const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
-    RendererProjectSession& projectSession() { return m_projectSession; }
-    const RendererProjectSession& projectSession() const { return m_projectSession; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
 
@@ -164,33 +162,6 @@ private:
         EngineThumbnailResult* out_result);
     void invalidateActiveCompositionFrameCache();
 
-    struct DirtyState {
-        bool content_dirty = false;
-        bool camera_dirty = false;
-        bool stroke_input_dirty = false;
-        bool overlay_dirty = false;
-        bool runtime_continuous = false;
-
-        bool needsRenderTick() const
-        {
-            return content_dirty ||
-                   camera_dirty ||
-                   stroke_input_dirty ||
-                   overlay_dirty ||
-                   runtime_continuous;
-        }
-
-        bool needsPresentation() const
-        {
-            return content_dirty || camera_dirty || overlay_dirty;
-        }
-
-        bool canPublishOverlayOnly() const
-        {
-            return !content_dirty && !camera_dirty && overlay_dirty;
-        }
-    };
-
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
     ViewportCameraController m_cameraController;
@@ -216,45 +187,9 @@ private:
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
-    ProjectDocument& transformProjectDocument() override;
-    const ProjectDocument& transformProjectDocument() const override;
-    RasterLayerRuntimeTable& transformRasterLayerRuntimes() override;
-    CompositionRenderer& transformCompositionRenderer() override;
-    ThumbnailRenderer& transformThumbnailRenderer() override;
-    LayerCompositePass& transformLayerCompositePass() override;
-    ViewportCameraController& transformCameraController() override;
-    const ViewportCameraController& transformCameraController() const override;
-    ViewportOverlay& transformViewportOverlay() override;
-    RendererBrushInput& transformBrushInput() override;
-    RendererBrushInputHost& transformBrushInputHost() override;
-    bool transformOutputValid() const override;
-    int transformOutputWidth() const override;
-    int transformOutputHeight() const override;
-    Framebuffer& transformOutputFramebuffer() override;
-    FrameCacheInvalidator& transformFrameCacheInvalidator() override;
-    void transformRequestFrame() override;
-    ProjectDocument& brushInputProjectDocument() override;
-    const ProjectDocument& brushInputProjectDocument() const override;
-    RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() override;
-    const RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() const override;
-    CompositionRenderer& brushInputCompositionRenderer() override;
-    const ViewportCameraController& brushInputCameraController() const override;
-    ViewportOverlay& brushInputViewportOverlay() override;
-    int brushInputViewportWidth() const override;
-    int brushInputViewportHeight() const override;
-    int brushInputOutputWidth() const override;
-    int brushInputOutputHeight() const override;
-    bool brushInputFrameTimerStarted() const override;
-    std::chrono::steady_clock::time_point brushInputLastFrameTime() const override;
-    bool brushInputEnsureActivePaintLayerRuntimeForEdit() override;
-    bool brushInputMapOutputPointerToComposition(
-        const EnginePointerEvent& output_event,
-        bool require_inside,
-        bool clamp_to_bounds,
-        EnginePointerEvent* out_composition_event) const override;
-    bool brushInputFinalizeCommittedBrushStroke(
-        PaintLayerRuntime& active_runtime) override;
-    void brushInputResetEditPreviewState() override;
+    RendererBrushInputDeps makeBrushInputDeps();
+    TransformOverlayContext makeTransformOverlayContext(
+        RendererBrushInputDeps* brush_input_deps);
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
@@ -266,14 +201,6 @@ private:
         bool require_inside,
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const;
-    bool contentDirty() const;
-    void markContentDirty();
-    void clearContentDirty();
-    DirtyState collectDirtyState(
-        const PaintLayerRuntime* active_canvas,
-        bool force_present,
-        bool paint_content_dirty) const;
-    void clearDirtyState(const DirtyState& dirty_state);
     bool executeRendererFramePlan(
         RendererFramePlan* plan,
         const Framebuffer* composition_output,
@@ -285,8 +212,6 @@ private:
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);
-    void invalidateCompositionAndParents(std::uint32_t composition_id);
-    void invalidateLayerAndParents(std::uint32_t composition_id, std::uint32_t layer_id);
     void resetEditPreviewState();
 };
 

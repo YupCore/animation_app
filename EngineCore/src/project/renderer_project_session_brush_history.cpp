@@ -261,7 +261,7 @@ constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
         }
         markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
-        renderer.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
         renderer.requestFrame();
         return true;
     }
@@ -310,7 +310,7 @@ constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
         }
         markLayerPixelsChanged(*composition, *layer);
         renderer.resetEditPreviewState();
-        renderer.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(entry.composition_id, entry.layer_id);
         renderer.requestFrame();
         return true;
     }
@@ -337,3 +337,4 @@ constexpr std::uint32_t kBrushStrokeUndoTokenVersion = 1u;
     }
 
 } // namespace AnimationAPP
+

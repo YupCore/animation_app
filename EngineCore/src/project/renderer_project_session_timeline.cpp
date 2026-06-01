@@ -32,7 +32,7 @@ namespace {
                 before_layer_id)) {
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -71,7 +71,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         DrawingId drawing_id = kInvalidDrawingId;
         if (!AnimationAPP::create_blank_frame(
@@ -98,7 +98,7 @@ namespace {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -140,7 +140,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         DrawingId source_drawing_id = kInvalidDrawingId;
         DrawingId new_drawing_id = kInvalidDrawingId;
@@ -181,7 +181,7 @@ namespace {
             return false;
         }
 
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -200,7 +200,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         if (!AnimationAPP::create_frame_reference_at_frame(
                 m_projectDocument,
@@ -216,7 +216,7 @@ namespace {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -234,7 +234,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         if (!AnimationAPP::insert_hold_frame(
                 m_projectDocument,
@@ -250,7 +250,7 @@ namespace {
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         log_structural_cel_zero_export("insert_hold_frame", true);
         return true;
@@ -269,7 +269,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         if (!AnimationAPP::clear_exposure_at_frame(
                 m_projectDocument,
@@ -285,7 +285,7 @@ namespace {
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         log_structural_cel_zero_export("clear_exposure", true);
         return true;
@@ -305,7 +305,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         if (!AnimationAPP::set_raster_exposure_frame_range(
                 m_projectDocument,
@@ -322,7 +322,7 @@ namespace {
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         log_structural_cel_zero_export("set_raster_exposure_frame_range", true);
         return true;
@@ -343,7 +343,7 @@ namespace {
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
         if (!AnimationAPP::batch_edit_raster_exposures(
                 m_projectDocument,
@@ -361,7 +361,7 @@ namespace {
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         log_structural_cel_zero_export("batch_edit_raster_exposures", true);
         return true;
@@ -404,7 +404,7 @@ namespace {
 
         composition->onion_skin = normalized;
         ++composition->render_revision;
-        renderer.invalidateCompositionAndParents(composition_id);
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;
     }
@@ -457,9 +457,10 @@ namespace {
         ++raster->drawing_token;
         ++layer->content_revision;
         ++composition->render_revision;
-        renderer.invalidateLayerAndParents(composition_id, layer_id);
+        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition_id, layer_id);
         renderer.requestFrame();
         return true;
     }
 
 } // namespace AnimationAPP
+

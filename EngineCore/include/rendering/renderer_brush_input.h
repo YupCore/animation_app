@@ -17,34 +17,70 @@ class RasterLayerRuntimeTable;
 class ViewportCameraController;
 class ViewportOverlay;
 
-class RendererBrushInputHost {
-public:
-    virtual ~RendererBrushInputHost() = default;
-
-    virtual ProjectDocument& brushInputProjectDocument() = 0;
-    virtual const ProjectDocument& brushInputProjectDocument() const = 0;
-    virtual RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() = 0;
-    virtual const RasterLayerRuntimeTable& brushInputRasterLayerRuntimes() const = 0;
-    virtual CompositionRenderer& brushInputCompositionRenderer() = 0;
-    virtual const ViewportCameraController& brushInputCameraController() const = 0;
-    virtual ViewportOverlay& brushInputViewportOverlay() = 0;
-
-    virtual int brushInputViewportWidth() const = 0;
-    virtual int brushInputViewportHeight() const = 0;
-    virtual int brushInputOutputWidth() const = 0;
-    virtual int brushInputOutputHeight() const = 0;
-    virtual bool brushInputFrameTimerStarted() const = 0;
-    virtual std::chrono::steady_clock::time_point brushInputLastFrameTime() const = 0;
-
-    virtual bool brushInputEnsureActivePaintLayerRuntimeForEdit() = 0;
-    virtual bool brushInputMapOutputPointerToComposition(
+struct RendererBrushInputDeps {
+    ProjectDocument* project_document = nullptr;
+    RasterLayerRuntimeTable* raster_layer_runtimes = nullptr;
+    CompositionRenderer* composition_renderer = nullptr;
+    const ViewportCameraController* camera_controller = nullptr;
+    ViewportOverlay* viewport_overlay = nullptr;
+    int viewport_width = 0;
+    int viewport_height = 0;
+    int output_width = 0;
+    int output_height = 0;
+    bool frame_timer_started = false;
+    std::chrono::steady_clock::time_point last_frame_time{};
+    void* user_data = nullptr;
+    bool (*ensure_active_paint_layer_runtime_for_edit)(void* user_data) = nullptr;
+    bool (*map_output_pointer_to_composition)(
+        const void* user_data,
         const EnginePointerEvent& output_event,
         bool require_inside,
         bool clamp_to_bounds,
-        EnginePointerEvent* out_composition_event) const = 0;
-    virtual bool brushInputFinalizeCommittedBrushStroke(
-        PaintLayerRuntime& active_runtime) = 0;
-    virtual void brushInputResetEditPreviewState() = 0;
+        EnginePointerEvent* out_composition_event) = nullptr;
+    bool (*finalize_committed_brush_stroke)(
+        void* user_data,
+        PaintLayerRuntime& active_runtime) = nullptr;
+    void (*reset_edit_preview_state)(void* user_data) = nullptr;
+
+    ProjectDocument& projectDocument() const { return *project_document; }
+    RasterLayerRuntimeTable& rasterLayerRuntimes() const { return *raster_layer_runtimes; }
+    CompositionRenderer& compositionRenderer() const { return *composition_renderer; }
+    const ViewportCameraController& cameraController() const { return *camera_controller; }
+    ViewportOverlay& viewportOverlay() const { return *viewport_overlay; }
+
+    bool ensureActivePaintLayerRuntimeForEdit() const
+    {
+        return ensure_active_paint_layer_runtime_for_edit &&
+               ensure_active_paint_layer_runtime_for_edit(user_data);
+    }
+
+    bool mapOutputPointerToComposition(
+        const EnginePointerEvent& output_event,
+        bool require_inside,
+        bool clamp_to_bounds,
+        EnginePointerEvent* out_composition_event) const
+    {
+        return map_output_pointer_to_composition &&
+               map_output_pointer_to_composition(
+                   user_data,
+                   output_event,
+                   require_inside,
+                   clamp_to_bounds,
+                   out_composition_event);
+    }
+
+    bool finalizeCommittedBrushStroke(PaintLayerRuntime& active_runtime) const
+    {
+        return finalize_committed_brush_stroke &&
+               finalize_committed_brush_stroke(user_data, active_runtime);
+    }
+
+    void resetEditPreviewState() const
+    {
+        if (reset_edit_preview_state) {
+            reset_edit_preview_state(user_data);
+        }
+    }
 };
 
 class RendererBrushInput {
@@ -55,10 +91,10 @@ public:
     void clearBrushPreview(ViewportOverlay& overlay);
 
     bool routePointerToActiveRasterLayer(
-        RendererBrushInputHost& host,
+        RendererBrushInputDeps& deps,
         const EnginePointerEvent& event);
     bool buildActiveBrushTipPreview(
-        RendererBrushInputHost& host,
+        const RendererBrushInputDeps& deps,
         BrushTipPreview* out_preview);
 
     bool isDrawing() const { return m_paintEditSession.isDrawing(); }
@@ -73,7 +109,7 @@ public:
 
 private:
     bool prepareActiveLayerBrushUnderlay(
-        RendererBrushInputHost& host,
+        RendererBrushInputDeps& deps,
         PaintLayerRuntime& active_runtime);
 
     Framebuffer m_activeLayerUnderlayFBO;

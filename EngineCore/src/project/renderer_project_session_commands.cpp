@@ -284,7 +284,7 @@ namespace AnimationAPP
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
             std::move(renderer.m_brushInput.editSession()),
-            renderer.contentDirty(),
+            renderer.m_contentDirty,
         };
 
         m_projectDocument = document;
@@ -654,3 +654,4 @@ namespace AnimationAPP
 
 
 } // namespace AnimationAPP
+

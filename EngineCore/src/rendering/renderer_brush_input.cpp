@@ -56,7 +56,7 @@ void RendererBrushInput::clearDirtyState()
 }
 
 bool RendererBrushInput::buildActiveBrushTipPreview(
-    RendererBrushInputHost& host,
+    const RendererBrushInputDeps& deps,
     BrushTipPreview* out_preview)
 {
     if (!out_preview || !m_hasBrushPreviewEvent) {
@@ -64,15 +64,14 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     }
 
     PaintLayerRuntime* active_runtime =
-        host.brushInputRasterLayerRuntimes().active(
-            host.brushInputProjectDocument());
+        deps.rasterLayerRuntimes().active(deps.projectDocument());
     if (!active_runtime || !active_runtime->isValid()) {
         return false;
     }
 
     Composition* composition = find_composition_by_id(
-        const_cast<ProjectDocument&>(host.brushInputProjectDocument()),
-        host.brushInputProjectDocument().active_composition_id);
+        const_cast<ProjectDocument&>(deps.projectDocument()),
+        deps.projectDocument().active_composition_id);
     if (!composition || composition->width == 0u || composition->height == 0u) {
         return false;
     }
@@ -84,7 +83,7 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
 
     DrawingId active_drawing_id = kInvalidDrawingId;
     if (!resolve_active_raster_drawing_id(
-            host.brushInputProjectDocument(),
+            deps.projectDocument(),
             &active_drawing_id)) {
         return false;
     }
@@ -98,10 +97,10 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     }
 
     PaintEditSessionContext context;
-    context.viewport_width = host.brushInputViewportWidth();
-    context.viewport_height = host.brushInputViewportHeight();
+    context.viewport_width = deps.viewport_width;
+    context.viewport_height = deps.viewport_height;
     context.composition_id =
-        host.brushInputProjectDocument().active_composition_id;
+        deps.projectDocument().active_composition_id;
     context.layer_id = composition->active_layer_id;
     context.now_seconds = Time::getTicksSec();
 
@@ -120,8 +119,8 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
         return false;
     }
 
-    const int output_width = host.brushInputOutputWidth();
-    const int output_height = host.brushInputOutputHeight();
+    const int output_width = deps.output_width;
+    const int output_height = deps.output_height;
     if (output_width <= 0 || output_height <= 0) {
         return false;
     }
@@ -129,7 +128,7 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     ViewportDisplayMetrics metrics;
     double output_px_per_composition_x = 0.0;
     double output_px_per_composition_y = 0.0;
-    if (!host.brushInputCameraController().computeCompositionOutputMetrics(
+    if (!deps.cameraController().computeCompositionOutputMetrics(
             composition->width,
             composition->height,
             output_width,
@@ -156,7 +155,7 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
         return false;
     }
 
-    if (!host.brushInputCameraController().mapCompositionToOutput(
+    if (!deps.cameraController().mapCompositionToOutput(
             composition_position.x,
             composition_position.y,
             composition->width,
@@ -182,27 +181,26 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
 }
 
 bool RendererBrushInput::routePointerToActiveRasterLayer(
-    RendererBrushInputHost& host,
+    RendererBrushInputDeps& deps,
     const EnginePointerEvent& event)
 {
     const auto event_phase = static_cast<EnginePointerEventType>(event.phase);
     if (event_phase == ENGINE_POINTER_CANCEL) {
-        clearBrushPreview(host.brushInputViewportOverlay());
+        clearBrushPreview(deps.viewportOverlay());
         m_overlayDirty = true;
     }
 
     if (event_phase == ENGINE_POINTER_DOWN &&
-        !host.brushInputEnsureActivePaintLayerRuntimeForEdit()) {
+        !deps.ensureActivePaintLayerRuntimeForEdit()) {
         ENGINE_LOG_ERROR(
             "RendererBrushInput::routePointerToActiveRasterLayer - failed to prepare active edit runtime");
         return false;
     }
 
     PaintLayerRuntime* active_runtime =
-        host.brushInputRasterLayerRuntimes().active(
-            host.brushInputProjectDocument());
+        deps.rasterLayerRuntimes().active(deps.projectDocument());
     if (!active_runtime) {
-        host.brushInputResetEditPreviewState();
+        deps.resetEditPreviewState();
         return true;
     }
     if (!active_runtime->isValid()) {
@@ -217,7 +215,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
               event_phase == ENGINE_POINTER_HOVER) &&
              !m_paintEditSession.isDrawing());
         const bool clamp_to_bounds = event_phase != ENGINE_POINTER_DOWN;
-        if (!host.brushInputMapOutputPointerToComposition(
+        if (!deps.mapOutputPointerToComposition(
                 event,
                 require_inside,
                 clamp_to_bounds,
@@ -236,8 +234,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     if (mapped_event.coordinate_space ==
         ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
         const Composition* composition = find_composition_by_id(
-            const_cast<ProjectDocument&>(host.brushInputProjectDocument()),
-            host.brushInputProjectDocument().active_composition_id);
+            const_cast<ProjectDocument&>(deps.projectDocument()),
+            deps.projectDocument().active_composition_id);
         if (!composition) {
             return false;
         }
@@ -251,7 +249,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
 
         DrawingId active_drawing_id = kInvalidDrawingId;
         if (!resolve_active_raster_drawing_id(
-                host.brushInputProjectDocument(),
+                deps.projectDocument(),
                 &active_drawing_id)) {
             return false;
         }
@@ -331,26 +329,26 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     }
 
     if (event_phase == ENGINE_POINTER_DOWN &&
-        !prepareActiveLayerBrushUnderlay(host, *active_runtime)) {
+        !prepareActiveLayerBrushUnderlay(deps, *active_runtime)) {
         ENGINE_LOG_ERROR(
             "RendererBrushInput::routePointerToActiveRasterLayer - failed to prepare brush underlay");
         return false;
     }
 
-    const float dt = host.brushInputFrameTimerStarted()
-        ? static_cast<float>(Time::elapsedSeconds(host.brushInputLastFrameTime(), Time::now()))
+    const float dt = deps.frame_timer_started
+        ? static_cast<float>(Time::elapsedSeconds(deps.last_frame_time, Time::now()))
         : 1.0f / 60.0f;
     const Composition* active_composition = find_composition_by_id(
-        const_cast<ProjectDocument&>(host.brushInputProjectDocument()),
-        host.brushInputProjectDocument().active_composition_id);
+        const_cast<ProjectDocument&>(deps.projectDocument()),
+        deps.projectDocument().active_composition_id);
     if (!active_composition) {
         return false;
     }
     PaintEditSessionContext context;
-    context.viewport_width = host.brushInputViewportWidth();
-    context.viewport_height = host.brushInputViewportHeight();
+    context.viewport_width = deps.viewport_width;
+    context.viewport_height = deps.viewport_height;
     context.composition_id =
-        host.brushInputProjectDocument().active_composition_id;
+        deps.projectDocument().active_composition_id;
     context.layer_id = active_composition->active_layer_id;
     context.dt = dt;
     context.now_seconds = Time::getTicksSec();
@@ -382,7 +380,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
         active_runtime->clearCanvasSampleUnderlay();
     }
     if (result.stroke_committed) {
-        if (!host.brushInputFinalizeCommittedBrushStroke(*active_runtime)) {
+        if (!deps.finalizeCommittedBrushStroke(*active_runtime)) {
             ENGINE_LOG_ERROR(
                 "RendererBrushInput::routePointerToActiveRasterLayer - failed to finalize committed brush stroke");
             return false;
@@ -395,7 +393,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
 }
 
 bool RendererBrushInput::prepareActiveLayerBrushUnderlay(
-    RendererBrushInputHost& host,
+    RendererBrushInputDeps& deps,
     PaintLayerRuntime& active_runtime)
 {
     const BrushSettings& brush = active_runtime.getBrushSettings();
@@ -405,8 +403,8 @@ bool RendererBrushInput::prepareActiveLayerBrushUnderlay(
     }
 
     Composition* composition = find_composition_by_id(
-        host.brushInputProjectDocument(),
-        host.brushInputProjectDocument().active_composition_id);
+        deps.projectDocument(),
+        deps.projectDocument().active_composition_id);
     if (!composition || composition->width == 0u || composition->height == 0u) {
         return false;
     }
@@ -432,9 +430,9 @@ bool RendererBrushInput::prepareActiveLayerBrushUnderlay(
     }
 
     const RasterLayerRuntimeLookup lookup =
-        host.brushInputRasterLayerRuntimes().lookup();
-    if (!host.brushInputCompositionRenderer().renderCompositionPrefixToTarget(
-            host.brushInputProjectDocument(),
+        deps.rasterLayerRuntimes().lookup();
+    if (!deps.compositionRenderer().renderCompositionPrefixToTarget(
+            deps.projectDocument(),
             composition->id,
             lookup,
             composition->active_frame,
@@ -478,100 +476,51 @@ PaintLayerRuntime* Renderer::getActivePaintLayerRuntime()
         m_projectSession.m_projectDocument);
 }
 
-ProjectDocument& Renderer::brushInputProjectDocument()
+RendererBrushInputDeps Renderer::makeBrushInputDeps()
 {
-    return m_projectSession.m_projectDocument;
-}
-
-const ProjectDocument& Renderer::brushInputProjectDocument() const
-{
-    return m_projectSession.m_projectDocument;
-}
-
-RasterLayerRuntimeTable& Renderer::brushInputRasterLayerRuntimes()
-{
-    return m_projectSession.m_rasterLayerRuntimes;
-}
-
-const RasterLayerRuntimeTable& Renderer::brushInputRasterLayerRuntimes() const
-{
-    return m_projectSession.m_rasterLayerRuntimes;
-}
-
-CompositionRenderer& Renderer::brushInputCompositionRenderer()
-{
-    return m_compositionRenderer;
-}
-
-const ViewportCameraController& Renderer::brushInputCameraController() const
-{
-    return m_cameraController;
-}
-
-ViewportOverlay& Renderer::brushInputViewportOverlay()
-{
-    return m_viewportOverlay;
-}
-
-int Renderer::brushInputViewportWidth() const
-{
-    return m_viewportWidth;
-}
-
-int Renderer::brushInputViewportHeight() const
-{
-    return m_viewportHeight;
-}
-
-int Renderer::brushInputOutputWidth() const
-{
-    return presentationOutputWidth();
-}
-
-int Renderer::brushInputOutputHeight() const
-{
-    return presentationOutputHeight();
-}
-
-bool Renderer::brushInputFrameTimerStarted() const
-{
-    return m_frameTimerStarted;
-}
-
-std::chrono::steady_clock::time_point Renderer::brushInputLastFrameTime() const
-{
-    return m_lastFrameTime;
-}
-
-bool Renderer::brushInputEnsureActivePaintLayerRuntimeForEdit()
-{
-    return ensureActivePaintLayerRuntimeForEdit();
-}
-
-bool Renderer::brushInputMapOutputPointerToComposition(
-    const EnginePointerEvent& output_event,
-    const bool require_inside,
-    const bool clamp_to_bounds,
-    EnginePointerEvent* out_composition_event) const
-{
-    return mapOutputPointerToComposition(
-        output_event,
-        require_inside,
-        clamp_to_bounds,
-        out_composition_event);
-}
-
-bool Renderer::brushInputFinalizeCommittedBrushStroke(
-    PaintLayerRuntime& active_runtime)
-{
-    return m_projectSession.finalizeCommittedBrushStroke(
-        *this,
-        active_runtime);
-}
-
-void Renderer::brushInputResetEditPreviewState()
-{
-    resetEditPreviewState();
+    RendererBrushInputDeps deps;
+    deps.project_document = &m_projectSession.m_projectDocument;
+    deps.raster_layer_runtimes = &m_projectSession.m_rasterLayerRuntimes;
+    deps.composition_renderer = &m_compositionRenderer;
+    deps.camera_controller = &m_cameraController;
+    deps.viewport_overlay = &m_viewportOverlay;
+    deps.viewport_width = m_viewportWidth;
+    deps.viewport_height = m_viewportHeight;
+    deps.output_width = presentationOutputWidth();
+    deps.output_height = presentationOutputHeight();
+    deps.frame_timer_started = m_frameTimerStarted;
+    deps.last_frame_time = m_lastFrameTime;
+    deps.user_data = this;
+    deps.ensure_active_paint_layer_runtime_for_edit =
+        [](void* user_data) {
+            return static_cast<Renderer*>(user_data)
+                ->ensureActivePaintLayerRuntimeForEdit();
+        };
+    deps.map_output_pointer_to_composition =
+        [](const void* user_data,
+           const EnginePointerEvent& output_event,
+           bool require_inside,
+           bool clamp_to_bounds,
+           EnginePointerEvent* out_composition_event) {
+            return static_cast<const Renderer*>(user_data)
+                ->mapOutputPointerToComposition(
+                    output_event,
+                    require_inside,
+                    clamp_to_bounds,
+                    out_composition_event);
+        };
+    deps.finalize_committed_brush_stroke =
+        [](void* user_data, PaintLayerRuntime& active_runtime) {
+            Renderer& renderer = *static_cast<Renderer*>(user_data);
+            return renderer.m_projectSession.finalizeCommittedBrushStroke(
+                renderer,
+                active_runtime);
+        };
+    deps.reset_edit_preview_state =
+        [](void* user_data) {
+            static_cast<Renderer*>(user_data)->resetEditPreviewState();
+        };
+    return deps;
 }
 
 void Renderer::resetEditPreviewState()
@@ -640,7 +589,8 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
     if (m_viewportOverlay.wantsPointerCapture()) {
         return true;
     }
-    if (!m_brushInput.routePointerToActiveRasterLayer(*this, event)) {
+    RendererBrushInputDeps deps = makeBrushInputDeps();
+    if (!m_brushInput.routePointerToActiveRasterLayer(deps, event)) {
         ENGINE_LOG_ERROR("Renderer::handlePointer - failed to route pointer event to active raster layer");
         return false;
     }
@@ -649,7 +599,12 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
 
 bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
 {
-    return m_transformOverlayController.routePointerEvent(*this, event);
+    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
+    TransformOverlayContext overlay_context =
+        makeTransformOverlayContext(&brush_input_deps);
+    return m_transformOverlayController.routePointerEvent(
+        overlay_context,
+        event);
 }
 
 bool Renderer::ensureActivePaintLayerRuntime()
@@ -685,3 +640,4 @@ bool Renderer::ensureActivePaintLayerRuntimeForEdit()
 }
 
 } // namespace AnimationAPP
+

@@ -52,6 +52,33 @@ RendererFrameNode* find_frame_node(
     return nullptr;
 }
 
+struct DirtyState {
+    bool content_dirty = false;
+    bool camera_dirty = false;
+    bool stroke_input_dirty = false;
+    bool overlay_dirty = false;
+    bool runtime_continuous = false;
+
+    bool needsRenderTick() const
+    {
+        return content_dirty ||
+               camera_dirty ||
+               stroke_input_dirty ||
+               overlay_dirty ||
+               runtime_continuous;
+    }
+
+    bool needsPresentation() const
+    {
+        return content_dirty || camera_dirty || overlay_dirty;
+    }
+
+    bool canPublishOverlayOnly() const
+    {
+        return !content_dirty && !camera_dirty && overlay_dirty;
+    }
+};
+
 } // namespace
 
 Renderer::Renderer()
@@ -96,7 +123,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
             m_projectSession.m_rasterLayerRuntimes.stateCount(),
             m_brushInput.isDrawing() ? 1 : 0,
             m_brushInput.penDown() ? 1 : 0,
-            contentDirty() ? 1 : 0,
+            m_contentDirty ? 1 : 0,
             m_cameraController.dirty() ? 1 : 0,
             active_canvas ? active_canvas->getLayerWidth() : 0,
             active_canvas ? active_canvas->getLayerHeight() : 0,
@@ -136,10 +163,16 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
         }
     }
 
-    const DirtyState dirty_state = collectDirtyState(
-        active_canvas,
-        force_present,
-        paint_update.painted);
+    DirtyState dirty_state;
+    dirty_state.content_dirty =
+        force_present ||
+        m_contentDirty ||
+        paint_update.painted;
+    dirty_state.camera_dirty = m_cameraController.dirty();
+    dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
+    dirty_state.overlay_dirty = m_brushInput.overlayDirty();
+    dirty_state.runtime_continuous =
+        active_canvas && active_canvas->needsContinuousRendering();
     if (!dirty_state.needsPresentation()) {
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -154,7 +187,15 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
                 dirty_state.runtime_continuous ? 1 : 0,
                 paint_update.painted ? 1 : 0);
         }
-        clearDirtyState(dirty_state);
+        if (dirty_state.content_dirty) {
+            m_contentDirty = false;
+        }
+        if (dirty_state.camera_dirty) {
+            m_cameraController.clearDirty();
+        }
+        if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
+            m_brushInput.clearDirtyState();
+        }
         GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kUnchanged;
     }
@@ -168,7 +209,15 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
                 GlHelpers::bindDefaultFramebuffer();
                 return RenderFrameResult::kFailed;
             }
-            clearDirtyState(dirty_state);
+            if (dirty_state.content_dirty) {
+                m_contentDirty = false;
+            }
+            if (dirty_state.camera_dirty) {
+                m_cameraController.clearDirty();
+            }
+            if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
+                m_brushInput.clearDirtyState();
+            }
             GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
             return RenderFrameResult::kOverlayOnlyPublished;
@@ -184,7 +233,15 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
         GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kFailed;
     }
-    clearDirtyState(dirty_state);
+    if (dirty_state.content_dirty) {
+        m_contentDirty = false;
+    }
+    if (dirty_state.camera_dirty) {
+        m_cameraController.clearDirty();
+    }
+    if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
+        m_brushInput.clearDirtyState();
+    }
 
     GlHelpers::bindDefaultFramebuffer();
     render_debug_log_gl_errors("Renderer::render end");
@@ -212,135 +269,30 @@ std::int64_t Renderer::activeFrameIndex() const
     return composition ? composition->active_frame.frame_index : 0;
 }
 
-ProjectDocument& Renderer::transformProjectDocument()
+TransformOverlayContext Renderer::makeTransformOverlayContext(
+    RendererBrushInputDeps* brush_input_deps)
 {
-    return m_projectSession.m_projectDocument;
-}
-
-const ProjectDocument& Renderer::transformProjectDocument() const
-{
-    return m_projectSession.m_projectDocument;
-}
-
-RasterLayerRuntimeTable& Renderer::transformRasterLayerRuntimes()
-{
-    return m_projectSession.m_rasterLayerRuntimes;
-}
-
-CompositionRenderer& Renderer::transformCompositionRenderer()
-{
-    return m_compositionRenderer;
-}
-
-ThumbnailRenderer& Renderer::transformThumbnailRenderer()
-{
-    return m_thumbnailRenderer;
-}
-
-LayerCompositePass& Renderer::transformLayerCompositePass()
-{
-    return m_layerCompositePass;
-}
-
-ViewportCameraController& Renderer::transformCameraController()
-{
-    return m_cameraController;
-}
-
-const ViewportCameraController& Renderer::transformCameraController() const
-{
-    return m_cameraController;
-}
-
-ViewportOverlay& Renderer::transformViewportOverlay()
-{
-    return m_viewportOverlay;
-}
-
-RendererBrushInput& Renderer::transformBrushInput()
-{
-    return m_brushInput;
-}
-
-RendererBrushInputHost& Renderer::transformBrushInputHost()
-{
-    return *this;
-}
-
-bool Renderer::transformOutputValid() const
-{
-    return m_presentation.outputValid();
-}
-
-int Renderer::transformOutputWidth() const
-{
-    return presentationOutputWidth();
-}
-
-int Renderer::transformOutputHeight() const
-{
-    return presentationOutputHeight();
-}
-
-Framebuffer& Renderer::transformOutputFramebuffer()
-{
-    return m_presentation.outputFramebuffer();
-}
-
-FrameCacheInvalidator& Renderer::transformFrameCacheInvalidator()
-{
-    return m_frameCacheInvalidator;
-}
-
-void Renderer::transformRequestFrame()
-{
-    requestFrame();
-}
-
-bool Renderer::contentDirty() const
-{
-    return m_contentDirty;
-}
-
-void Renderer::markContentDirty()
-{
-    m_contentDirty = true;
-}
-
-void Renderer::clearContentDirty()
-{
-    m_contentDirty = false;
-}
-
-Renderer::DirtyState Renderer::collectDirtyState(
-    const PaintLayerRuntime* active_canvas,
-    bool force_present,
-    bool paint_content_dirty) const
-{
-    DirtyState dirty_state;
-    dirty_state.content_dirty =
-        force_present ||
-        contentDirty() ||
-        paint_content_dirty;
-    dirty_state.camera_dirty = m_cameraController.dirty();
-    dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
-    dirty_state.overlay_dirty = m_brushInput.overlayDirty();
-    dirty_state.runtime_continuous =
-        active_canvas && active_canvas->needsContinuousRendering();
-    return dirty_state;
-}
-
-void Renderer::clearDirtyState(const DirtyState& dirty_state)
-{
-    if (dirty_state.content_dirty) {
-        clearContentDirty();
-    }
-    if (dirty_state.camera_dirty) {
-        m_cameraController.clearDirty();
-    }
-    if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
-        m_brushInput.clearDirtyState();
-    }
+    TransformOverlayContext context;
+    context.project_document = &m_projectSession.m_projectDocument;
+    context.raster_layer_runtimes = &m_projectSession.m_rasterLayerRuntimes;
+    context.composition_renderer = &m_compositionRenderer;
+    context.thumbnail_renderer = &m_thumbnailRenderer;
+    context.layer_composite_pass = &m_layerCompositePass;
+    context.camera_controller = &m_cameraController;
+    context.viewport_overlay = &m_viewportOverlay;
+    context.brush_input = &m_brushInput;
+    context.brush_input_deps = brush_input_deps;
+    context.output_framebuffer = &m_presentation.outputFramebuffer();
+    context.frame_cache_invalidator = &m_frameCacheInvalidator;
+    context.output_width = presentationOutputWidth();
+    context.output_height = presentationOutputHeight();
+    context.output_valid = m_presentation.outputValid();
+    context.user_data = this;
+    context.request_frame =
+        [](void* user_data) {
+            static_cast<Renderer*>(user_data)->requestFrame();
+        };
+    return context;
 }
 
 bool Renderer::needsContinuousRendering() const
@@ -351,7 +303,14 @@ bool Renderer::needsContinuousRendering() const
     const PaintLayerRuntime* active_canvas =
         m_projectSession.m_rasterLayerRuntimes.active(
             m_projectSession.m_projectDocument);
-    return collectDirtyState(active_canvas, false, false).needsRenderTick();
+    DirtyState dirty_state;
+    dirty_state.content_dirty = m_contentDirty;
+    dirty_state.camera_dirty = m_cameraController.dirty();
+    dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
+    dirty_state.overlay_dirty = m_brushInput.overlayDirty();
+    dirty_state.runtime_continuous =
+        active_canvas && active_canvas->needsContinuousRendering();
+    return dirty_state.needsRenderTick();
 }
 
 bool Renderer::presentOutputToCurrentSurface(
@@ -375,7 +334,7 @@ void Renderer::setTransparencyBackground(
 
 void Renderer::requestFrame()
 {
-    markContentDirty();
+    m_contentDirty = true;
 }
 
 void Renderer::invalidateActiveCompositionFrameCache()
@@ -388,18 +347,6 @@ void Renderer::invalidateActiveCompositionFrameCache()
         return;
     }
     m_frameCache.invalidateComposition(composition->id);
-}
-
-void Renderer::invalidateCompositionAndParents(std::uint32_t composition_id)
-{
-    m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-}
-
-void Renderer::invalidateLayerAndParents(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id)
-{
-    m_frameCacheInvalidator.invalidateLayerAndParents(composition_id, layer_id);
 }
 
 bool Renderer::renderActiveCompositionFrame()
@@ -639,7 +586,10 @@ bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
 
 bool Renderer::renderViewportOverlayFrame()
 {
-    return m_transformOverlayController.renderOverlayFrame(*this);
+    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
+    TransformOverlayContext overlay_context =
+        makeTransformOverlayContext(&brush_input_deps);
+    return m_transformOverlayController.renderOverlayFrame(overlay_context);
 }
 
 } // namespace AnimationAPP

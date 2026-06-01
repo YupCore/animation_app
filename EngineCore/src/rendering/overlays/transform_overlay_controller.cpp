@@ -42,7 +42,7 @@ void TransformOverlayController::shutdown()
 }
 
 bool TransformOverlayController::setSettings(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const EngineTransformOverlaySettings& settings)
 {
@@ -62,7 +62,7 @@ bool TransformOverlayController::setSettings(
              m_settings.active_composition_id ||
          settings.active_layer_id !=
              m_settings.active_layer_id)) {
-        if (!cancelRectTransformDrag(host)) {
+        if (!cancelRectTransformDrag(context)) {
             return false;
         }
     }
@@ -72,7 +72,7 @@ bool TransformOverlayController::setSettings(
          settings.active_composition_id !=
              m_settings.active_composition_id ||
          settings.active_layer_id != m_settings.active_layer_id)) {
-        if (!cancelGizmoTransformDrag(host)) {
+        if (!cancelGizmoTransformDrag(context)) {
             return false;
         }
     }
@@ -80,17 +80,17 @@ bool TransformOverlayController::setSettings(
         m_gizmoTransformDragState = GizmoTransformDragState{};
     }
     if (next_enabled) {
-        host.transformBrushInput().clearBrushPreview(host.transformViewportOverlay());
+        context.brushInput().clearBrushPreview(context.viewportOverlay());
     }
     m_settings = settings;
-    host.transformViewportOverlay().setTransformOverlaySettings(settings);
-    host.transformBrushInput().markOverlayDirty();
-    host.transformRequestFrame();
+    context.viewportOverlay().setTransformOverlaySettings(settings);
+    context.brushInput().markOverlayDirty();
+    context.requestFrame();
     return true;
 }
 
 bool TransformOverlayController::routePointerEvent(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
     const EnginePointerEvent& event)
 {
     float output_x = event.x;
@@ -104,15 +104,15 @@ bool TransformOverlayController::routePointerEvent(
         ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
     if (!output_space && canvas_space) {
         const Composition* composition = find_composition_by_id(
-            host.transformProjectDocument(),
-            host.transformProjectDocument().active_composition_id);
+            context.projectDocument(),
+            context.projectDocument().active_composition_id);
         if (!composition ||
             composition->width == 0u ||
             composition->height == 0u) {
             return true;
         }
-        const int output_width = host.transformOutputWidth();
-        const int output_height = host.transformOutputHeight();
+        const int output_width = context.outputWidth();
+        const int output_height = context.outputHeight();
         const double comp_x = std::clamp(
             static_cast<double>(event.x),
             0.0,
@@ -121,7 +121,7 @@ bool TransformOverlayController::routePointerEvent(
             static_cast<double>(event.y),
             0.0,
             static_cast<double>(composition->height) - 1.0);
-        if (!host.transformCameraController().mapCompositionToOutput(
+        if (!context.cameraController().mapCompositionToOutput(
                 comp_x,
                 comp_y,
                 composition->width,
@@ -139,26 +139,26 @@ bool TransformOverlayController::routePointerEvent(
     }
 
     const TransformOverlayRectInteraction interaction =
-        host.transformViewportOverlay().submitPointerEvent(event, output_x, output_y);
-    if (!handleTransformOverlayInteraction(host, interaction)) {
+        context.viewportOverlay().submitPointerEvent(event, output_x, output_y);
+    if (!handleTransformOverlayInteraction(context, interaction)) {
         return false;
     }
     if (static_cast<EnginePointerEventType>(event.phase) == ENGINE_POINTER_CANCEL &&
         m_settings.enabled != 0u &&
         m_settings.mode !=
             static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT)) {
-        if (!cancelGizmoTransformDrag(host)) {
+        if (!cancelGizmoTransformDrag(context)) {
             return false;
         }
     }
     if (m_settings.enabled != 0u) {
-        host.transformBrushInput().markOverlayDirty();
-        host.transformRequestFrame();
+        context.brushInput().markOverlayDirty();
+        context.requestFrame();
     }
     return true;
 }
 bool TransformOverlayController::handleTransformOverlayInteraction(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const TransformOverlayRectInteraction& interaction)
 {
@@ -170,22 +170,22 @@ bool TransformOverlayController::handleTransformOverlayInteraction(
     }
 
     if (interaction.drag_canceled) {
-        return cancelRectTransformDrag(host);
+        return cancelRectTransformDrag(context);
     }
     if (interaction.drag_began) {
-        return beginRectTransformDrag(host, interaction);
+        return beginRectTransformDrag(context, interaction);
     }
     if (m_rectTransformDragState.active) {
         if (interaction.drag_ended) {
             return endRectTransformDrag();
         }
-        return updateRectTransformDrag(host, interaction);
+        return updateRectTransformDrag(context, interaction);
     }
     return true;
 }
 
 bool TransformOverlayController::beginRectTransformDrag(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const TransformOverlayRectInteraction& interaction)
 {
@@ -198,7 +198,7 @@ bool TransformOverlayController::beginRectTransformDrag(
     std::uint32_t source_width = 0u;
     std::uint32_t source_height = 0u;
     RasterIntRect source_bounds{0, 0, 0, 0};
-    if (!resolveActiveTransformLayer(host,
+    if (!resolveActiveTransformLayer(context,
             &composition,
             &layer,
             &source_width,
@@ -209,7 +209,7 @@ bool TransformOverlayController::beginRectTransformDrag(
 
     float composition_x = 0.0f;
     float composition_y = 0.0f;
-    if (!mapOutputPointToComposition(host,
+    if (!mapOutputPointToComposition(context,
             interaction.output_x,
             interaction.output_y,
             false,
@@ -302,11 +302,11 @@ bool TransformOverlayController::beginRectTransformDrag(
             center_y + start_transform.position[1] + anchor_y + rotated_y;
     }
 
-    return updateRectTransformDrag(host, interaction);
+    return updateRectTransformDrag(context, interaction);
 }
 
 bool TransformOverlayController::updateRectTransformDrag(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const TransformOverlayRectInteraction& interaction)
 {
@@ -315,7 +315,7 @@ bool TransformOverlayController::updateRectTransformDrag(
     }
 
     Composition* composition = find_composition_by_id(
-        host.transformProjectDocument(),
+        context.projectDocument(),
         m_rectTransformDragState.composition_id);
     if (!composition) {
         m_rectTransformDragState = RectTransformDragState{};
@@ -329,7 +329,7 @@ bool TransformOverlayController::updateRectTransformDrag(
 
     float composition_x = 0.0f;
     float composition_y = 0.0f;
-    if (!mapOutputPointToComposition(host,
+    if (!mapOutputPointToComposition(context,
             interaction.output_x,
             interaction.output_y,
             false,
@@ -355,7 +355,7 @@ bool TransformOverlayController::updateRectTransformDrag(
                 start.position[1] +
                 (composition_y - m_rectTransformDragState.start_composition_y);
             if (snap_enabled) {
-                snapRectMoveToCompositionBounds(host,
+                snapRectMoveToCompositionBounds(context,
                     *composition,
                     next,
                     m_rectTransformDragState.source_width,
@@ -438,7 +438,7 @@ bool TransformOverlayController::updateRectTransformDrag(
                     break;
             }
             if (snap_enabled) {
-                snapTransformPointToCompositionBounds(host,
+                snapTransformPointToCompositionBounds(context,
                     *composition,
                     snap_x,
                     snap_y,
@@ -502,7 +502,7 @@ bool TransformOverlayController::updateRectTransformDrag(
             return true;
     }
 
-    if (!applyLayerTransformWithCacheInvalidation(host,
+    if (!applyLayerTransformWithCacheInvalidation(context,
             *composition,
             *layer,
             next)) {
@@ -517,19 +517,19 @@ bool TransformOverlayController::endRectTransformDrag()
     return true;
 }
 
-bool TransformOverlayController::cancelRectTransformDrag(TransformOverlayHost& host)
+bool TransformOverlayController::cancelRectTransformDrag(TransformOverlayContext& context)
 {
     if (!m_rectTransformDragState.active) {
         return true;
     }
     Composition* composition = find_composition_by_id(
-        host.transformProjectDocument(),
+        context.projectDocument(),
         m_rectTransformDragState.composition_id);
     Layer* layer = composition
         ? find_layer_by_id(*composition, m_rectTransformDragState.layer_id)
         : nullptr;
     if (composition && layer) {
-        if (!applyLayerTransformWithCacheInvalidation(host,*composition,
+        if (!applyLayerTransformWithCacheInvalidation(context,*composition,
                 *layer,
                 m_rectTransformDragState.start_transform)) {
             return false;
@@ -540,7 +540,7 @@ bool TransformOverlayController::cancelRectTransformDrag(TransformOverlayHost& h
 }
 
 bool TransformOverlayController::handleTransformGizmoInteraction(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const TransformOverlayGizmoInteraction& interaction)
 {
@@ -552,13 +552,13 @@ bool TransformOverlayController::handleTransformGizmoInteraction(
     }
 
     if (interaction.drag_began) {
-        if (!beginGizmoTransformDrag(host)) {
+        if (!beginGizmoTransformDrag(context)) {
             return false;
         }
     }
     if (m_gizmoTransformDragState.active &&
         (interaction.dragging || interaction.drag_ended)) {
-        if (!updateGizmoTransformDrag(host, interaction)) {
+        if (!updateGizmoTransformDrag(context, interaction)) {
             return false;
         }
     }
@@ -568,13 +568,13 @@ bool TransformOverlayController::handleTransformGizmoInteraction(
     return true;
 }
 
-bool TransformOverlayController::beginGizmoTransformDrag(TransformOverlayHost& host)
+bool TransformOverlayController::beginGizmoTransformDrag(TransformOverlayContext& context)
 {
     Composition* composition = nullptr;
     Layer* layer = nullptr;
     std::uint32_t source_width = 0u;
     std::uint32_t source_height = 0u;
-    if (!resolveActiveTransformLayer(host,
+    if (!resolveActiveTransformLayer(context,
             &composition,
             &layer,
             &source_width,
@@ -593,7 +593,7 @@ bool TransformOverlayController::beginGizmoTransformDrag(TransformOverlayHost& h
 }
 
 bool TransformOverlayController::updateGizmoTransformDrag(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const TransformOverlayGizmoInteraction& interaction)
 {
@@ -602,7 +602,7 @@ bool TransformOverlayController::updateGizmoTransformDrag(
     }
 
     Composition* composition = find_composition_by_id(
-        host.transformProjectDocument(),
+        context.projectDocument(),
         m_gizmoTransformDragState.composition_id);
     if (!composition) {
         m_gizmoTransformDragState = GizmoTransformDragState{};
@@ -616,7 +616,7 @@ bool TransformOverlayController::updateGizmoTransformDrag(
 
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(host,
+    if (!buildCompositionOutputMatrix(context,
             *composition,
             &composition_to_output,
             &output_to_composition)) {
@@ -650,7 +650,7 @@ bool TransformOverlayController::updateGizmoTransformDrag(
             &next)) {
         return true;
     }
-    if (!applyLayerTransformWithCacheInvalidation(host,
+    if (!applyLayerTransformWithCacheInvalidation(context,
             *composition,
             *layer,
             next)) {
@@ -665,19 +665,19 @@ bool TransformOverlayController::endGizmoTransformDrag()
     return true;
 }
 
-bool TransformOverlayController::cancelGizmoTransformDrag(TransformOverlayHost& host)
+bool TransformOverlayController::cancelGizmoTransformDrag(TransformOverlayContext& context)
 {
     if (!m_gizmoTransformDragState.active) {
         return true;
     }
     Composition* composition = find_composition_by_id(
-        host.transformProjectDocument(),
+        context.projectDocument(),
         m_gizmoTransformDragState.composition_id);
     Layer* layer = composition
         ? find_layer_by_id(*composition, m_gizmoTransformDragState.layer_id)
         : nullptr;
     if (composition && layer) {
-        if (!applyLayerTransformWithCacheInvalidation(host,*composition,
+        if (!applyLayerTransformWithCacheInvalidation(context,*composition,
                 *layer,
                 m_gizmoTransformDragState.start_transform)) {
             return false;
@@ -688,7 +688,7 @@ bool TransformOverlayController::cancelGizmoTransformDrag(TransformOverlayHost& 
 }
 
 bool TransformOverlayController::buildCompositionOutputMatrix(
-    const TransformOverlayHost& host,
+    const TransformOverlayContext& context,
 
     const Composition& composition,
     glm::mat3* out_composition_to_output,
@@ -699,8 +699,8 @@ bool TransformOverlayController::buildCompositionOutputMatrix(
         return false;
     }
 
-    const int output_width = host.transformOutputWidth();
-    const int output_height = host.transformOutputHeight();
+    const int output_width = context.outputWidth();
+    const int output_height = context.outputHeight();
     if (output_width <= 0 || output_height <= 0) {
         return false;
     }
@@ -711,7 +711,7 @@ bool TransformOverlayController::buildCompositionOutputMatrix(
     float x1_y = 0.0f;
     float y1_x = 0.0f;
     float y1_y = 0.0f;
-    if (!host.transformCameraController().mapCompositionToOutput(
+    if (!context.cameraController().mapCompositionToOutput(
             0.0,
             0.0,
             composition.width,
@@ -720,7 +720,7 @@ bool TransformOverlayController::buildCompositionOutputMatrix(
             output_height,
             &origin_x,
             &origin_y) ||
-        !host.transformCameraController().mapCompositionToOutput(
+        !context.cameraController().mapCompositionToOutput(
             1.0,
             0.0,
             composition.width,
@@ -729,7 +729,7 @@ bool TransformOverlayController::buildCompositionOutputMatrix(
             output_height,
             &x1_x,
             &x1_y) ||
-        !host.transformCameraController().mapCompositionToOutput(
+        !context.cameraController().mapCompositionToOutput(
             0.0,
             1.0,
             composition.width,
@@ -759,7 +759,7 @@ bool TransformOverlayController::buildCompositionOutputMatrix(
 }
 
 bool TransformOverlayController::mapOutputPointToComposition(
-    const TransformOverlayHost& host,
+    const TransformOverlayContext& context,
 
     float output_x,
     float output_y,
@@ -770,8 +770,8 @@ bool TransformOverlayController::mapOutputPointToComposition(
     if (!out_composition_x || !out_composition_y) {
         return false;
     }
-    const int output_width = host.transformOutputWidth();
-    const int output_height = host.transformOutputHeight();
+    const int output_width = context.outputWidth();
+    const int output_height = context.outputHeight();
     if (output_width <= 0 || output_height <= 0) {
         return false;
     }
@@ -784,7 +784,7 @@ bool TransformOverlayController::mapOutputPointToComposition(
     output_event.y = output_y;
 
     EnginePointerEvent composition_event = output_event;
-    if (!host.transformCameraController().mapOutputPointerToComposition(
+    if (!context.cameraController().mapOutputPointerToComposition(
             output_event,
             output_width,
             output_height,
@@ -799,7 +799,7 @@ bool TransformOverlayController::mapOutputPointToComposition(
 }
 
 bool TransformOverlayController::snapTransformPointToCompositionBounds(
-    const TransformOverlayHost& host,
+    const TransformOverlayContext& context,
 
     const Composition& composition,
     bool snap_x,
@@ -812,7 +812,7 @@ bool TransformOverlayController::snapTransformPointToCompositionBounds(
     }
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(host,
+    if (!buildCompositionOutputMatrix(context,
             composition,
             &composition_to_output,
             &output_to_composition)) {
@@ -865,7 +865,7 @@ bool TransformOverlayController::snapTransformPointToCompositionBounds(
 }
 
 bool TransformOverlayController::snapRectMoveToCompositionBounds(
-    const TransformOverlayHost& host,
+    const TransformOverlayContext& context,
 
     const Composition& composition,
     const LayerTransform& transform,
@@ -918,7 +918,7 @@ bool TransformOverlayController::snapRectMoveToCompositionBounds(
 
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(host,
+    if (!buildCompositionOutputMatrix(context,
             composition,
             &composition_to_output,
             &output_to_composition)) {
@@ -1019,7 +1019,7 @@ bool TransformOverlayController::resolveRectHandleLocalPoint(
 }
 
 bool TransformOverlayController::resolveActiveTransformLayer(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     Composition** out_composition,
     Layer** out_layer,
@@ -1041,9 +1041,9 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     const std::uint32_t target_composition_id =
         m_settings.active_composition_id != 0u
             ? m_settings.active_composition_id
-            : host.transformProjectDocument().active_composition_id;
+            : context.projectDocument().active_composition_id;
     Composition* composition = find_composition_by_id(
-        host.transformProjectDocument(),
+        context.projectDocument(),
         target_composition_id);
     if (!composition) {
         return false;
@@ -1068,7 +1068,7 @@ bool TransformOverlayController::resolveActiveTransformLayer(
         source_height = raster->height;
     } else if (const CompositionLayerContent* content = composition_content(*layer)) {
         const Composition* source = find_composition_by_id(
-            host.transformProjectDocument(),
+            context.projectDocument(),
             content->source_composition_id);
         if (source) {
             source_width = source->width;
@@ -1080,7 +1080,7 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     }
 
     if (out_source_bounds) {
-        if (!resolveTransformOverlaySourceBounds(host,
+        if (!resolveTransformOverlaySourceBounds(context,
                 *composition,
                 *layer,
                 source_width,
@@ -1269,7 +1269,7 @@ bool TransformOverlayController::decomposeLayerToCompositionMatrix(
 }
 
 bool TransformOverlayController::applyLayerTransformWithCacheInvalidation(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
     Composition& composition,
     Layer& layer,
     const LayerTransform& transform)
@@ -1280,7 +1280,7 @@ bool TransformOverlayController::applyLayerTransformWithCacheInvalidation(
         layer.transform.rotation_radians != transform.rotation_radians ||
         layer.transform.anchor != transform.anchor;
     if (!AnimationAPP::set_layer_properties(
-            host.transformProjectDocument(),
+            context.projectDocument(),
             composition.id,
             layer.id,
             transform,
@@ -1288,14 +1288,14 @@ bool TransformOverlayController::applyLayerTransformWithCacheInvalidation(
         return false;
     }
     if (changed) {
-        host.transformFrameCacheInvalidator().invalidateCompositionAndParents(composition.id);
-        host.transformRequestFrame();
+        context.frameCacheInvalidator().invalidateCompositionAndParents(composition.id);
+        context.requestFrame();
     }
     return true;
 }
-bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
+bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& context)
 {
-    if (!host.transformOutputValid()) {
+    if (!context.outputValid()) {
         return false;
     }
 
@@ -1303,10 +1303,10 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
 
     BrushTipPreview brush_preview;
     if (!overlay_enabled &&
-        host.transformBrushInput().buildActiveBrushTipPreview(host.transformBrushInputHost(), &brush_preview)) {
-        host.transformViewportOverlay().setBrushTipPreview(brush_preview);
+        context.brushInput().buildActiveBrushTipPreview(context.brushInputDeps(), &brush_preview)) {
+        context.viewportOverlay().setBrushTipPreview(brush_preview);
     } else {
-        host.transformViewportOverlay().clearBrushTipPreview();
+        context.viewportOverlay().clearBrushTipPreview();
     }
 
     TransformOverlayRectGeometry rect_geometry = {};
@@ -1324,7 +1324,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
         std::uint32_t source_width = 0u;
         std::uint32_t source_height = 0u;
         RasterIntRect source_bounds{0, 0, 0, 0};
-        if (resolveActiveTransformLayer(host,
+        if (resolveActiveTransformLayer(context,
                 &active_composition,
                 &active_layer,
                 &source_width,
@@ -1339,7 +1339,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
                     &layer_to_composition)) {
                 glm::mat3 composition_to_output(1.0f);
                 glm::mat3 output_to_composition(1.0f);
-                if (buildCompositionOutputMatrix(host,
+                if (buildCompositionOutputMatrix(context,
                         *active_composition,
                         &composition_to_output,
                         &output_to_composition)) {
@@ -1432,9 +1432,9 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
                             pivot_to_output.x,     pivot_to_output.y,     0.0f, 1.0f,
                         };
                         const float output_width =
-                            static_cast<float>(host.transformOutputWidth());
+                            static_cast<float>(context.outputWidth());
                         const float output_height =
-                            static_cast<float>(host.transformOutputHeight());
+                            static_cast<float>(context.outputHeight());
                         if (output_width > 0.0f && output_height > 0.0f) {
                             gizmo_geometry.projection = {
                                 2.0f / output_width, 0.0f, 0.0f, 0.0f,
@@ -1460,18 +1460,18 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayHost& host)
             }
         }
     }
-    host.transformViewportOverlay().setTransformRectGeometry(rect_geometry);
-    host.transformViewportOverlay().setTransformGizmoGeometry(gizmo_geometry);
-    host.transformViewportOverlay().render(host.transformOutputFramebuffer(), nullptr);
+    context.viewportOverlay().setTransformRectGeometry(rect_geometry);
+    context.viewportOverlay().setTransformGizmoGeometry(gizmo_geometry);
+    context.viewportOverlay().render(context.outputFramebuffer(), nullptr);
     const TransformOverlayGizmoInteraction gizmo_interaction =
-        host.transformViewportOverlay().consumeTransformGizmoInteraction();
-    if (!handleTransformGizmoInteraction(host, gizmo_interaction)) {
+        context.viewportOverlay().consumeTransformGizmoInteraction();
+    if (!handleTransformGizmoInteraction(context, gizmo_interaction)) {
         return false;
     }
     return true;
 }
 bool TransformOverlayController::resolveTransformOverlaySourceBounds(
-    TransformOverlayHost& host,
+    TransformOverlayContext& context,
 
     const Composition& composition,
     const Layer& layer,
@@ -1524,7 +1524,7 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             return true;
         }
         const RasterLayerRuntimeState* source_state =
-            host.transformRasterLayerRuntimes().findByDrawingId(drawing_id);
+            context.rasterLayerRuntimes().findByDrawingId(drawing_id);
         if (!source_state) {
             return true;
         }
@@ -1562,12 +1562,12 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             *out_source_bounds = m_transformContentBoundsCache.bounds;
             return true;
         }
-        source_framebuffer = host.transformThumbnailRenderer().renderRasterPayloadSource(
+        source_framebuffer = context.thumbnailRenderer().renderRasterPayloadSource(
             *source_state,
-            &host.transformLayerCompositePass());
+            &context.layerCompositePass());
     } else if (const CompositionLayerContent* content = composition_content(layer)) {
         const Composition* source = find_composition_by_id(
-            host.transformProjectDocument(),
+            context.projectDocument(),
             content->source_composition_id);
         if (!source || source->width == 0u || source->height == 0u) {
             return true;
@@ -1613,16 +1613,16 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             return true;
         }
         const RasterLayerRuntimeLookup lookup =
-            host.transformRasterLayerRuntimes().lookup();
-        if (!host.transformCompositionRenderer().renderComposition(
-                host.transformProjectDocument(),
+            context.rasterLayerRuntimes().lookup();
+        if (!context.compositionRenderer().renderComposition(
+                context.projectDocument(),
                 source->id,
                 source_frame,
                 lookup)) {
             cache_resolved_bounds(source_bounds, false);
             return true;
         }
-        source_framebuffer = host.transformCompositionRenderer().currentOutput();
+        source_framebuffer = context.compositionRenderer().currentOutput();
     } else {
         return true;
     }
@@ -1670,6 +1670,8 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
+
+
 
 
 
