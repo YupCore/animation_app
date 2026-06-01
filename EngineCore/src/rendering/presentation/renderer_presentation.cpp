@@ -55,7 +55,7 @@ bool RendererPresentation::setViewport(int x, int y, int width, int height)
         outputValid() &&
         width == outputWidth() &&
         height == outputHeight();
-    glViewport(x, y, width, height);
+    GlHelpers::setViewport(x, y, width, height);
     if (size_unchanged) {
         return true;
     }
