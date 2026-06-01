@@ -4,6 +4,7 @@
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"
+#include "rendering/gl/gl_helpers.h"
 
 #include <cstdint>
 
@@ -53,28 +54,7 @@ inline std::uint64_t framebuffer_desc_revision(const Framebuffer& framebuffer) {
 inline bool copy_framebuffer_color(
     const Framebuffer& source,
     Framebuffer& destination) {
-    if (!source.isValid() || !destination.isValid()) {
-        return false;
-    }
-    if (source.getWidth() != destination.getWidth() ||
-        source.getHeight() != destination.getHeight()) {
-        return false;
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, source.getID());
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.getID());
-    glBlitFramebuffer(
-        0,
-        0,
-        source.getWidth(),
-        source.getHeight(),
-        0,
-        0,
-        destination.getWidth(),
-        destination.getHeight(),
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
-    return true;
+    return GlHelpers::copyFramebufferColor(source, destination);
 }
 
 } // namespace AnimationAPP

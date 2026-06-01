@@ -36,8 +36,6 @@ public:
     int outputHeight() const { return m_outputFBO.getHeight(); }
 
 private:
-    bool readOutputFramebufferPixels(void* dst, int stride);
-
     Framebuffer m_outputFBO;
     PresentPass m_presentPass;
     ReadbackBuffer m_readbackBuffer;

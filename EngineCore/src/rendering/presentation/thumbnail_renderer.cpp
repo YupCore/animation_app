@@ -1,6 +1,7 @@
 #include "rendering/presentation/thumbnail_renderer.h"
 
 #include "platform/log.h"
+
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
@@ -259,37 +260,8 @@ bool ThumbnailRenderer::readFramebufferPixels(
     void* dst,
     int stride)
 {
-    if (!dst || !framebuffer.isValid()) {
-        return false;
-    }
-
-    const int width = framebuffer.getWidth();
-    const int height = framebuffer.getHeight();
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
-
-    const int row_bytes = (stride > 0) ? stride : width * 4;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer.getID());
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-
-    if (!m_readbackBuffer.ensure_size(width, height, 4)) {
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        return false;
-    }
-    std::uint8_t* scratch = m_readbackBuffer.data();
-    if (!scratch) {
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        return false;
-    }
-    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, scratch);
-    const bool copied = m_readbackBuffer.copy_to(dst, width, height, 4, row_bytes);
-
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    return copied;
+    return GlHelpers::readFramebufferRgba8TopToBottom(
+        framebuffer, m_readbackBuffer, dst, stride);
 }
 
 }  // namespace AnimationAPP

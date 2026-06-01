@@ -2,9 +2,12 @@
 
 #include "core/gl_includes.h"
 
+#include <cstdint>
+
 namespace AnimationAPP {
 
 class Framebuffer;
+struct ReadbackBuffer;
 
 class GlHelpers {
 public:
@@ -81,6 +84,45 @@ public:
     static void popDebugGroup();
     static void labelObject(GLenum identifier, GLuint name, const char* label);
     static void drawFullscreenTriangle();
+
+    // Framebuffer readback
+    static bool readFramebufferRgba8TopToBottom(
+        const Framebuffer& src,
+        ReadbackBuffer& scratch,
+        void* dst,
+        int stride);
+
+    static bool readFramebufferFloatRgbaRect(
+        const Framebuffer& src,
+        int x,
+        int y,
+        int width,
+        int height,
+        float* out);
+
+    static bool readFramebufferFloatRgbaPixel(
+        const Framebuffer& src,
+        int x,
+        int y,
+        float* out);
+
+    // Framebuffer blit / copy
+    static bool copyFramebufferColor(
+        const Framebuffer& src,
+        Framebuffer& dst);
+
+    static bool blitFramebufferColor(
+        const Framebuffer& src,
+        int src_x,
+        int src_y,
+        int src_w,
+        int src_h,
+        const Framebuffer& dst,
+        int dst_x,
+        int dst_y,
+        int dst_w,
+        int dst_h,
+        GLenum filter = GL_NEAREST);
 };
 
 } // namespace AnimationAPP

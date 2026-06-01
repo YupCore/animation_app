@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_debug.h"
 
 #include <vector>
@@ -295,6 +296,127 @@ void GlHelpers::drawFullscreenTriangle() {
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+}
+
+// -----------------------------------------------------------------------
+// Framebuffer readback
+// -----------------------------------------------------------------------
+
+bool GlHelpers::readFramebufferRgba8TopToBottom(
+    const Framebuffer& src,
+    ReadbackBuffer& scratch,
+    void* dst,
+    int stride)
+{
+    if (!dst || !src.isValid()) return false;
+
+    const int w = src.getWidth();
+    const int h = src.getHeight();
+    if (w <= 0 || h <= 0) return false;
+
+    const int row_bytes = (stride > 0) ? stride : w * 4;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+
+    if (!scratch.ensure_size(w, h, 4)) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
+    }
+    std::uint8_t* pixels = scratch.data();
+    if (!pixels) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return false;
+    }
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    const bool copied = scratch.copy_to(dst, w, h, 4, row_bytes);
+
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    return copied;
+}
+
+bool GlHelpers::readFramebufferFloatRgbaRect(
+    const Framebuffer& src,
+    int x,
+    int y,
+    int width,
+    int height,
+    float* out)
+{
+    if (!out || !src.isValid()) return false;
+    if (width <= 0 || height <= 0) return false;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(x, y, width, height, GL_RGBA, GL_FLOAT, out);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    return true;
+}
+
+bool GlHelpers::readFramebufferFloatRgbaPixel(
+    const Framebuffer& src,
+    int x,
+    int y,
+    float* out)
+{
+    return readFramebufferFloatRgbaRect(src, x, y, 1, 1, out);
+}
+
+// -----------------------------------------------------------------------
+// Framebuffer blit / copy
+// -----------------------------------------------------------------------
+
+bool GlHelpers::copyFramebufferColor(
+    const Framebuffer& src,
+    Framebuffer& dst)
+{
+    if (!src.isValid() || !dst.isValid()) return false;
+    if (src.getWidth() != dst.getWidth() ||
+        src.getHeight() != dst.getHeight()) {
+        return false;
+    }
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
+    glBlitFramebuffer(
+        0, 0,
+        src.getWidth(), src.getHeight(),
+        0, 0,
+        dst.getWidth(), dst.getHeight(),
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
+    return true;
+}
+
+bool GlHelpers::blitFramebufferColor(
+    const Framebuffer& src,
+    int src_x,
+    int src_y,
+    int src_w,
+    int src_h,
+    const Framebuffer& dst,
+    int dst_x,
+    int dst_y,
+    int dst_w,
+    int dst_h,
+    GLenum filter)
+{
+    if (!src.isValid() || !dst.isValid()) return false;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
+    glBlitFramebuffer(
+        src_x, src_y, src_x + src_w, src_y + src_h,
+        dst_x, dst_y, dst_x + dst_w, dst_y + dst_h,
+        GL_COLOR_BUFFER_BIT,
+        filter);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
+    return true;
 }
 
 } // namespace AnimationAPP

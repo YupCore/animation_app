@@ -1,5 +1,6 @@
 #include "rendering/composition/composition_compositor.h"
 
+
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -154,18 +155,13 @@ void CompositionCompositor::finalize(
 
     if (preserve_output_target && final_output != &output_target) {
         GlHelpers::setOverwriteState(false);
-        GlHelpers::bindFramebuffer(*final_output, false, GL_READ_FRAMEBUFFER);
-        GlHelpers::bindFramebuffer(output_target, false, GL_DRAW_FRAMEBUFFER);
-        glBlitFramebuffer(
-            0,
-            0,
-            final_output->getWidth(),
-            final_output->getHeight(),
-            0,
-            0,
-            output_target.getWidth(),
-            output_target.getHeight(),
-            GL_COLOR_BUFFER_BIT,
+        GlHelpers::blitFramebufferColor(
+            *final_output,
+            0, 0,
+            final_output->getWidth(), final_output->getHeight(),
+            output_target,
+            0, 0,
+            output_target.getWidth(), output_target.getHeight(),
             GL_NEAREST);
         if (session) {
             session->current_target = &output_target;

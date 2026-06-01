@@ -1,6 +1,7 @@
 #include "rendering/passes/alpha_bounds_gpu_reducer.h"
 
 #include "platform/log.h"
+
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "utils/utilities.h"
@@ -203,11 +204,7 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
 
     const Framebuffer& final_level = m_boundsFBOs.back();
     float bounds_values[4] = {1.0f, 1.0f, 0.0f, 0.0f};
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, final_level.getID());
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, bounds_values);
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    GlHelpers::readFramebufferFloatRgbaPixel(final_level, 0, 0, bounds_values);
     render_debug_log_gl_errors("AlphaBoundsGpuReducer::findAlphaBounds readback");
 
     if (!(bounds_values[2] > bounds_values[0]) ||
