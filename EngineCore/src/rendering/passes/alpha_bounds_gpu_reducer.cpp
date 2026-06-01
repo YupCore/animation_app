@@ -166,17 +166,20 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
     }
 
     Framebuffer& first_level = m_boundsFBOs.front();
-    GlHelpers::bindFramebuffer(first_level, true);
-    GlHelpers::setOverwriteState(false);
-    m_boundsInitShader.use();
-    m_boundsInitShader.setInt(m_boundsInitCanvasUniform, 0);
-    m_boundsInitShader.setVec2(
-        m_boundsInitSourceSizeUniform,
-        static_cast<float>(source_width),
-        static_cast<float>(source_height));
-    GlHelpers::bindTexture2D(
-        GlHelpers::kSourceTextureUnit, source_texture->getID());
-    m_triangle.draw();
+    const GlHelpers::FullscreenTextureBinding init_bindings[] = {
+        {GlHelpers::kSourceTextureUnit, source_texture->getID()},
+    };
+    GlHelpers::runFullscreenPass(
+        m_triangle, first_level, GlHelpers::BlendMode::Overwrite,
+        init_bindings, 1,
+        [&]() {
+            m_boundsInitShader.use();
+            m_boundsInitShader.setInt(m_boundsInitCanvasUniform, 0);
+            m_boundsInitShader.setVec2(
+                m_boundsInitSourceSizeUniform,
+                static_cast<float>(source_width),
+                static_cast<float>(source_height));
+        });
 
     for (std::size_t index = 1; index < m_boundsFBOs.size(); ++index) {
         Framebuffer& previous = m_boundsFBOs[index - 1u];
@@ -185,17 +188,20 @@ bool AlphaBoundsGpuReducer::findAlphaBounds(
         if (!previous_texture || !previous_texture->isValid()) {
             return false;
         }
-        GlHelpers::bindFramebuffer(current, true);
-        GlHelpers::setOverwriteState(false);
-        m_boundsReduceShader.use();
-        m_boundsReduceShader.setInt(m_boundsReduceSourceUniform, 0);
-        m_boundsReduceShader.setIVec2(
-            m_boundsReduceSourceSizeUniform,
-            previous.getWidth(),
-            previous.getHeight());
-        GlHelpers::bindTexture2D(
-            GlHelpers::kSourceTextureUnit, previous_texture->getID());
-        m_triangle.draw();
+        const GlHelpers::FullscreenTextureBinding reduce_bindings[] = {
+            {GlHelpers::kSourceTextureUnit, previous_texture->getID()},
+        };
+        GlHelpers::runFullscreenPass(
+            m_triangle, current, GlHelpers::BlendMode::Overwrite,
+            reduce_bindings, 1,
+            [&]() {
+                m_boundsReduceShader.use();
+                m_boundsReduceShader.setInt(m_boundsReduceSourceUniform, 0);
+                m_boundsReduceShader.setIVec2(
+                    m_boundsReduceSourceSizeUniform,
+                    previous.getWidth(),
+                    previous.getHeight());
+            });
     }
 
     const Framebuffer& final_level = m_boundsFBOs.back();

@@ -2,11 +2,14 @@
 
 #include "core/gl_includes.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 
 namespace AnimationAPP {
 
 class Framebuffer;
+class FullscreenTriangle;
 struct ReadbackBuffer;
 
 class GlHelpers {
@@ -83,7 +86,35 @@ public:
     static void pushDebugGroup(const char* label);
     static void popDebugGroup();
     static void labelObject(GLenum identifier, GLuint name, const char* label);
-    static void drawFullscreenTriangle();
+    enum class BlendMode {
+        Overwrite,
+        AlphaOver,
+        PremultipliedAlphaOver,
+        Additive,
+        Max,
+    };
+
+    struct FullscreenTextureBinding {
+        GLuint unit;
+        GLuint texture_id;
+    };
+
+    // Fullscreen pass helper (uses shared VAO — requires acquired shared state)
+    static bool runFullscreenPass(
+        const Framebuffer& target,
+        BlendMode blend,
+        const FullscreenTextureBinding* bindings,
+        std::size_t binding_count,
+        const std::function<void()>& setup_and_draw);
+
+    // Fullscreen pass helper with explicit FullscreenTriangle (own VAO)
+    static bool runFullscreenPass(
+        const FullscreenTriangle& triangle,
+        const Framebuffer& target,
+        BlendMode blend,
+        const FullscreenTextureBinding* bindings,
+        std::size_t binding_count,
+        const std::function<void()>& setup_and_draw);
 
     // Framebuffer readback
     static bool readFramebufferRgba8TopToBottom(

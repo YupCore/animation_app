@@ -229,27 +229,30 @@ bool ThumbnailRenderer::renderFromFramebuffer(
         return false;
     }
 
-    GlHelpers::bindFramebuffer(m_outputFBO, true);
-    GlHelpers::setOverwriteState(false);
-    m_shader.use();
-    m_shader.setInt(m_canvasUniform, 0);
-    m_shader.setVec2(
-        m_cropMinUniform,
-        static_cast<float>(crop_bounds.min_x) / static_cast<float>(source_width),
-        static_cast<float>(crop_bounds.min_y) / static_cast<float>(source_height));
-    m_shader.setVec2(
-        m_cropMaxUniform,
-        static_cast<float>(crop_bounds.max_x_exclusive) /
-            static_cast<float>(source_width),
-        static_cast<float>(crop_bounds.max_y_exclusive) /
-            static_cast<float>(source_height));
-    m_shader.setVec2(
-        m_sourceSizeUniform,
-        static_cast<float>(source_width),
-        static_cast<float>(source_height));
-    GlHelpers::bindTexture2D(
-        GlHelpers::kSourceTextureUnit, source_texture->getID());
-    m_triangle.draw();
+    const GlHelpers::FullscreenTextureBinding tex_bindings[] = {
+        {GlHelpers::kSourceTextureUnit, source_texture->getID()},
+    };
+    GlHelpers::runFullscreenPass(
+        m_triangle, m_outputFBO, GlHelpers::BlendMode::Overwrite,
+        tex_bindings, 1,
+        [&]() {
+            m_shader.use();
+            m_shader.setInt(m_canvasUniform, 0);
+            m_shader.setVec2(
+                m_cropMinUniform,
+                static_cast<float>(crop_bounds.min_x) / static_cast<float>(source_width),
+                static_cast<float>(crop_bounds.min_y) / static_cast<float>(source_height));
+            m_shader.setVec2(
+                m_cropMaxUniform,
+                static_cast<float>(crop_bounds.max_x_exclusive) /
+                    static_cast<float>(source_width),
+                static_cast<float>(crop_bounds.max_y_exclusive) /
+                    static_cast<float>(source_height));
+            m_shader.setVec2(
+                m_sourceSizeUniform,
+                static_cast<float>(source_width),
+                static_cast<float>(source_height));
+        });
     render_debug_log_gl_errors("ThumbnailRenderer::renderFromFramebuffer draw");
 
     return readFramebufferPixels(m_outputFBO, out_pixels, output_size * 4);

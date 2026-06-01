@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_debug.h"
 
@@ -65,6 +66,28 @@ void destroy_fullscreen_triangle() {
     if (state.fullscreen_triangle_vao != 0) {
         glDeleteVertexArrays(1, &state.fullscreen_triangle_vao);
         state.fullscreen_triangle_vao = 0;
+    }
+}
+
+namespace {
+
+void apply_blend_mode(GlHelpers::BlendMode mode) {
+    switch (mode) {
+        case GlHelpers::BlendMode::Overwrite:
+            GlHelpers::setOverwriteState(false);
+            break;
+        case GlHelpers::BlendMode::AlphaOver:
+            GlHelpers::setAlphaOverBlendState(false);
+            break;
+        case GlHelpers::BlendMode::PremultipliedAlphaOver:
+            GlHelpers::setPremultipliedAlphaOverBlendState(false);
+            break;
+        case GlHelpers::BlendMode::Additive:
+            GlHelpers::setAdditiveBlendState(false);
+            break;
+        case GlHelpers::BlendMode::Max:
+            GlHelpers::setMaxBlendState(false);
+            break;
     }
 }
 
@@ -296,6 +319,51 @@ void GlHelpers::drawFullscreenTriangle() {
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+}
+
+// -----------------------------------------------------------------------
+// Fullscreen pass execution
+// -----------------------------------------------------------------------
+
+bool GlHelpers::runFullscreenPass(
+    const Framebuffer& target,
+    BlendMode blend,
+    const FullscreenTextureBinding* bindings,
+    std::size_t binding_count,
+    const std::function<void()>& setup_and_draw)
+{
+    if (!sharedStateReady()) return false;
+    if (!target.isValid()) return false;
+
+    bindFramebuffer(target, true);
+    apply_blend_mode(blend);
+    for (std::size_t i = 0; i < binding_count; ++i) {
+        bindTexture2D(bindings[i].unit, bindings[i].texture_id);
+    }
+    setup_and_draw();
+    drawFullscreenTriangle();
+    return true;
+}
+
+bool GlHelpers::runFullscreenPass(
+    const FullscreenTriangle& triangle,
+    const Framebuffer& target,
+    BlendMode blend,
+    const FullscreenTextureBinding* bindings,
+    std::size_t binding_count,
+    const std::function<void()>& setup_and_draw)
+{
+    if (!triangle.isValid()) return false;
+    if (!target.isValid()) return false;
+
+    bindFramebuffer(target, true);
+    apply_blend_mode(blend);
+    for (std::size_t i = 0; i < binding_count; ++i) {
+        bindTexture2D(bindings[i].unit, bindings[i].texture_id);
+    }
+    setup_and_draw();
+    triangle.draw();
+    return true;
 }
 
 // -----------------------------------------------------------------------

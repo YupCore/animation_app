@@ -93,11 +93,10 @@ bool PresentPass::presentToOutput(
         return false;
     }
 
-    GlHelpers::bindFramebuffer(output_target, true);
     if (render_debug_enabled()) {
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         ENGINE_LOG(
-            "[render.debug] PresentPass::present source_tex=%u source_size=%dx%d output_fbo=%u output_size=%dx%d status=0x%x",
+            "[render.debug] PresentPass::presentToOutput source_tex=%u source_size=%dx%d output_fbo=%u output_size=%dx%d status=0x%x",
             source_texture->getID(),
             composition_output.getWidth(),
             composition_output.getHeight(),
@@ -106,48 +105,49 @@ bool PresentPass::presentToOutput(
             output_target.getHeight(),
             status);
     }
-    GlHelpers::setOverwriteState(false);
 
-    m_shader.use();
-    m_shader.setInt(m_uCanvas, 0);
-    m_shader.setInt(
-        m_uSamplingMode,
-        m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
-    m_shader.setInt(
-        m_uTransparencyBackgroundMode,
-        m_transparency_background_mode == TransparencyBackgroundMode::Solid
-            ? 1
-            : 0);
-    m_shader.setVec3(
-        m_uTransparencyBackgroundColor,
-        m_transparency_background_color[0],
-        m_transparency_background_color[1],
-        m_transparency_background_color[2]);
-    m_shader.setVec2(
-        m_uSourceSize,
-        static_cast<float>(composition_output.getWidth()),
-        static_cast<float>(composition_output.getHeight()));
-
-    PresentOutputRect dest = {
-        0,
-        0,
-        output_target.getWidth(),
-        output_target.getHeight(),
+    const GlHelpers::FullscreenTextureBinding tex_bindings[] = {
+        {GlHelpers::kSourceTextureUnit, source_texture->getID()},
     };
-    if (output_rect && output_rect->isValid()) {
-        dest = *output_rect;
-    }
-    m_shader.setVec4(
-        m_uDestRect,
-        static_cast<float>(dest.left),
-        static_cast<float>(dest.bottom),
-        static_cast<float>(dest.width),
-        static_cast<float>(dest.height));
+    GlHelpers::runFullscreenPass(
+        output_target, GlHelpers::BlendMode::Overwrite,
+        tex_bindings, 1,
+        [&]() {
+            m_shader.use();
+            m_shader.setInt(m_uCanvas, 0);
+            m_shader.setInt(
+                m_uSamplingMode,
+                m_sampling_mode == ViewportSamplingMode::Filtered ? 1 : 0);
+            m_shader.setInt(
+                m_uTransparencyBackgroundMode,
+                m_transparency_background_mode == TransparencyBackgroundMode::Solid
+                    ? 1
+                    : 0);
+            m_shader.setVec3(
+                m_uTransparencyBackgroundColor,
+                m_transparency_background_color[0],
+                m_transparency_background_color[1],
+                m_transparency_background_color[2]);
+            m_shader.setVec2(
+                m_uSourceSize,
+                static_cast<float>(composition_output.getWidth()),
+                static_cast<float>(composition_output.getHeight()));
 
-    GlHelpers::bindTexture2D(
-        GlHelpers::kSourceTextureUnit, source_texture->getID());
-
-    GlHelpers::drawFullscreenTriangle();
+            PresentOutputRect dest = {
+                0, 0,
+                output_target.getWidth(),
+                output_target.getHeight(),
+            };
+            if (output_rect && output_rect->isValid()) {
+                dest = *output_rect;
+            }
+            m_shader.setVec4(
+                m_uDestRect,
+                static_cast<float>(dest.left),
+                static_cast<float>(dest.bottom),
+                static_cast<float>(dest.width),
+                static_cast<float>(dest.height));
+        });
     render_debug_log_gl_errors("PresentPass::presentToOutput draw");
 
     return true;

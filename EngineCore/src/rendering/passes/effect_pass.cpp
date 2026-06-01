@@ -80,25 +80,26 @@ bool EffectPass::applyColorMultiply(
     return false;
   }
 
-  GlHelpers::bindFramebuffer(dst, true);
-  GlHelpers::setOverwriteState(false);
+  const GlHelpers::FullscreenTextureBinding tex_bindings[] = {
+      {GlHelpers::kSourceTextureUnit, src_texture->getID()},
+  };
+  GlHelpers::runFullscreenPass(
+      dst, GlHelpers::BlendMode::Overwrite,
+      tex_bindings, 1,
+      [&]() {
+          m_shader.use();
+          m_shader.setInt(m_u_source_texture, 0);
+          m_shader.setMat4(m_u_uv_transform, glm::value_ptr(uv_transform));
 
-  m_shader.use();
-  m_shader.setInt(m_u_source_texture, 0);
-  m_shader.setMat4(m_u_uv_transform, glm::value_ptr(uv_transform));
-
-  const glm::vec4 multiply = effect.enabled
-                                 ? glm::vec4(
-                                       effect.param0,
-                                       effect.param1,
-                                       effect.param2,
-                                       effect.param3)
-                                 : glm::vec4(1.0f);
-  m_shader.setVec4(m_u_multiply, multiply.x, multiply.y, multiply.z, multiply.w);
-
-  GlHelpers::bindTexture2D(
-      GlHelpers::kSourceTextureUnit, src_texture->getID());
-  GlHelpers::drawFullscreenTriangle();
+          const glm::vec4 multiply = effect.enabled
+                                         ? glm::vec4(
+                                               effect.param0,
+                                               effect.param1,
+                                               effect.param2,
+                                               effect.param3)
+                                         : glm::vec4(1.0f);
+          m_shader.setVec4(m_u_multiply, multiply.x, multiply.y, multiply.z, multiply.w);
+      });
   return glGetError() == GL_NO_ERROR;
 }
 
