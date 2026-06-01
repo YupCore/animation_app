@@ -3,8 +3,6 @@
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/render_debug.h"
-#include "rendering/render_target_desc.h"
-#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -164,27 +162,6 @@ std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
     return hash;
 }
 
-LayerCompositeTintMode onion_tint_mode_for(OnionSkinColorMode mode) {
-    switch (mode) {
-        case OnionSkinColorMode::Color:
-            return LayerCompositeTintMode::Color;
-        case OnionSkinColorMode::HalfColor:
-            return LayerCompositeTintMode::HalfColor;
-        case OnionSkinColorMode::Monochrome:
-            return LayerCompositeTintMode::Monochrome;
-    }
-    return LayerCompositeTintMode::Monochrome;
-}
-
-float onion_opacity_for_depth(const OnionSkinSettings& settings, std::size_t depth) {
-    const float start = std::clamp(settings.opacity_start, 0.0f, 1.0f);
-    if (!settings.opacity_levels_enabled) {
-        return start;
-    }
-    const float step = std::clamp(settings.opacity_step, 0.0f, 1.0f);
-    return std::clamp(start - (step * static_cast<float>(depth)), 0.0f, 1.0f);
-}
-
 std::uint64_t build_composition_settings_revision(const Composition& composition) {
     std::uint64_t hash = 1469598103934665603ull;
     hash = hash_combine(hash, composition.width);
@@ -199,144 +176,15 @@ std::uint64_t build_composition_settings_revision(const Composition& composition
     return hash;
 }
 
-void collect_onion_drawings(
-    const Composition& composition,
-    const Layer& layer,
-    FrameTime frame,
-    std::vector<DrawingId>* out_previous_drawings,
-    std::vector<DrawingId>* out_next_drawings) {
-    if (!out_previous_drawings || !out_next_drawings) {
-        return;
-    }
-    out_previous_drawings->clear();
-    out_next_drawings->clear();
-
-    if (!composition.onion_skin.enabled ||
-        layer.id != composition.active_layer_id) {
-        return;
-    }
-    const RasterLayer* raster = raster_content(layer);
-    if (!raster || raster->width == 0u || raster->height == 0u) {
-        return;
-    }
-
-    collect_raster_drawings_for_onion_skin(
-        *raster,
-        frame,
-        static_cast<std::int64_t>(composition.duration_frames),
-        composition.onion_skin,
-        out_previous_drawings,
-        out_next_drawings);
-}
-
-bool ensure_effect_chain_targets(
-    Framebuffer* effect_output,
-    Framebuffer* effect_scratch,
-    int width,
-    int height) {
-    if (!effect_output || !effect_scratch) {
-        return false;
-    }
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
-
-    const FramebufferDesc desc = make_composition_output_desc(width, height);
-    return ensure_framebuffer_target(*effect_output, "LayerEffectOutput", desc) &&
-           ensure_framebuffer_target(*effect_scratch, "LayerEffectScratch", desc);
-}
-
-bool execute_layer_effect_chain(
-    EffectPass* effect_pass,
-    const Layer& layer,
-    const Framebuffer& layer_source,
-    Framebuffer* effect_output,
-    Framebuffer* effect_scratch,
-    const Framebuffer** out_effect_result) {
-    if (!out_effect_result) {
-        return false;
-    }
-    if (!layer_source.isValid()) {
-        return false;
-    }
-    if (!layer.effect_stack.has_enabled_effects()) {
-        *out_effect_result = &layer_source;
-        return true;
-    }
-    if (!effect_pass) {
-        return false;
-    }
-
-    const int width = layer_source.getWidth();
-    const int height = layer_source.getHeight();
-    if (!ensure_effect_chain_targets(effect_output, effect_scratch, width, height)) {
-        return false;
-    }
-
-    const glm::mat4 uv_transform(1.0f);
-    const Framebuffer* current_src = &layer_source;
-    Framebuffer* current_dst = effect_output;
-    bool applied_effect = false;
-
-    for (const Effect& effect : layer.effect_stack.effects) {
-        if (!effect.enabled) {
-            continue;
-        }
-        if (effect.type != EffectType::kColorMultiply) {
-            return false;
-        }
-        if (!effect_pass->applyColorMultiply(
-                *current_src,
-                *current_dst,
-                effect,
-                uv_transform)) {
-            return false;
-        }
-        applied_effect = true;
-        current_src = current_dst;
-        current_dst = (current_dst == effect_output) ? effect_scratch : effect_output;
-    }
-
-    if (!applied_effect) {
-        *out_effect_result = &layer_source;
-        return true;
-    }
-
-    *out_effect_result = current_src;
-    return true;
-}
-
-bool apply_mask_hook(
-    const RasterLayerSourceResult& source,
-    const Framebuffer** in_out_framebuffer) {
-    if (!in_out_framebuffer || !*in_out_framebuffer || !(*in_out_framebuffer)->isValid()) {
-        return false;
-    }
-    (void)source;
-    // Phase 04 seam only. Real mask pass wiring deferred.
-    return true;
-}
-
-bool apply_adjustment_hook(
-    const RasterLayerSourceResult& source,
-    const Framebuffer& source_framebuffer) {
-    if (!source_framebuffer.isValid()) {
-        return false;
-    }
-    (void)source;
-    // Phase 04 seam only. Adjustment layer behavior deferred.
-    return true;
-}
-
 } // namespace
 
 CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
     EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
-      m_effect_pass(effect_pass),
       m_raster_source_resolver(layer_composite_pass),
-      m_compositor(layer_composite_pass) {}
+      m_compositor(layer_composite_pass),
+      m_layer_post_processor(effect_pass) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
@@ -348,8 +196,7 @@ bool CompositionRenderer::initialize() {
 
 void CompositionRenderer::shutdown() {
     m_compositor.shutdown();
-    m_effect_output.destroy();
-    m_effect_scratch.destroy();
+    m_layer_post_processor.shutdown();
     m_raster_source_resolver.shutdown();
     m_composition_source_resolver.shutdown();
 }
@@ -638,21 +485,21 @@ bool CompositionRenderer::renderCompositionToTarget(
             return false;
         }
 
-        const Framebuffer* effect_source = nullptr;
-        if (!execute_layer_effect_chain(
-                m_effect_pass,
-                *source.layer,
-                *child_output,
-                &m_effect_output,
-                &m_effect_scratch,
-                &effect_source)) {
+        const Framebuffer* processed_source = nullptr;
+        if (!m_layer_post_processor.process(
+                LayerPostProcessRequest{
+                    source.layer,
+                    nullptr,
+                    child_output,
+                },
+                &processed_source)) {
             return false;
         }
-        if (!effect_source || !effect_source->isValid()) {
+        if (!processed_source || !processed_source->isValid()) {
             return false;
         }
 
-        const Texture* source_texture = effect_source->getColorTexture();
+        const Texture* source_texture = processed_source->getColorTexture();
         const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
         if (layer_texture == 0u) {
             return false;
@@ -684,26 +531,18 @@ bool CompositionRenderer::renderCompositionToTarget(
             return true;
         }
 
-        const glm::vec4 previous_tint(
-            composition.onion_skin.previous_tint_rgba[0],
-            composition.onion_skin.previous_tint_rgba[1],
-            composition.onion_skin.previous_tint_rgba[2],
-            composition.onion_skin.previous_tint_rgba[3]);
-        const glm::vec4 next_tint(
-            composition.onion_skin.next_tint_rgba[0],
-            composition.onion_skin.next_tint_rgba[1],
-            composition.onion_skin.next_tint_rgba[2],
-            composition.onion_skin.next_tint_rgba[3]);
-        const LayerCompositeTintMode onion_tint_mode =
-            onion_tint_mode_for(composition.onion_skin.color_mode);
-        std::vector<DrawingId> previous_onion_drawings;
-        std::vector<DrawingId> next_onion_drawings;
-        collect_onion_drawings(
-            composition,
-            layer,
-            frame,
-            &previous_onion_drawings,
-            &next_onion_drawings);
+        RasterLayerOverlayPlan overlay_plan;
+        if (!m_overlay_planner.buildRasterLayerPlan(
+                composition,
+                layer,
+                frame,
+                include_onion_skin,
+                &overlay_plan)) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderComposition - failed to build overlay plan for layer %u",
+                source.identity.layer_id);
+            return false;
+        }
 
         auto composite_runtime_source = [&](const Framebuffer& source_framebuffer,
                                             LayerCompositeState composite_state) -> bool {
@@ -727,46 +566,31 @@ bool CompositionRenderer::renderCompositionToTarget(
                     composite_state.source_texture_height);
             }
 
-            const Framebuffer* mask_source = &source_framebuffer;
-            if (!apply_mask_hook(source, &mask_source)) {
+            const Framebuffer* processed_source = nullptr;
+            if (!m_layer_post_processor.process(
+                    LayerPostProcessRequest{
+                        source.layer,
+                        &source,
+                        &source_framebuffer,
+                    },
+                    &processed_source)) {
                 ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - mask hook failed for layer %u",
+                    "CompositionRenderer::renderComposition - post-process failed for layer %u",
                     source.identity.layer_id);
                 return false;
             }
-
-            const Framebuffer* effect_source = nullptr;
-            if (!execute_layer_effect_chain(
-                    m_effect_pass,
-                    *source.layer,
-                    *mask_source,
-                    &m_effect_output,
-                    &m_effect_scratch,
-                    &effect_source)) {
+            if (!processed_source || !processed_source->isValid()) {
                 ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - effect chain failed for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-            if (!effect_source || !effect_source->isValid()) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - missing effect source for layer %u",
-                    source.identity.layer_id);
-                return false;
-            }
-
-            if (!apply_adjustment_hook(source, *effect_source)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - adjustment hook failed for layer %u",
+                    "CompositionRenderer::renderComposition - missing post-processed source for layer %u",
                     source.identity.layer_id);
                 return false;
             }
 
             composite_state.source_texture_width =
-                static_cast<std::uint32_t>(effect_source->getWidth());
+                static_cast<std::uint32_t>(processed_source->getWidth());
             composite_state.source_texture_height =
-                static_cast<std::uint32_t>(effect_source->getHeight());
-            const Texture* source_texture = effect_source->getColorTexture();
+                static_cast<std::uint32_t>(processed_source->getHeight());
+            const Texture* source_texture = processed_source->getColorTexture();
             const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
             if (layer_texture == 0u) {
                 ENGINE_LOG_ERROR(
@@ -785,8 +609,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                 render_debug_log_texture_summary(
                     label,
                     layer_texture,
-                    effect_source->getWidth(),
-                    effect_source->getHeight());
+                    processed_source->getWidth(),
+                    processed_source->getHeight());
             }
 
             if (!m_compositor.compositeTexture(
@@ -803,12 +627,13 @@ bool CompositionRenderer::renderCompositionToTarget(
             return true;
         };
 
-        auto composite_onion_drawing = [&](DrawingId drawing_id,
-                                           const glm::vec4& tint,
-                                           float onion_opacity) -> bool {
+        auto composite_overlay_insert = [&](const LayerOverlayInsert& overlay) -> bool {
+            if (overlay.kind != LayerOverlayInsertKind::RasterDrawing) {
+                return false;
+            }
             LayerCompositeState onion_state = source.composite_state;
             onion_state.opacity =
-                std::clamp(onion_state.opacity * onion_opacity, 0.0f, 1.0f);
+                std::clamp(onion_state.opacity * overlay.opacity, 0.0f, 1.0f);
 
             const Framebuffer* overlay_source = nullptr;
             if (!m_raster_source_resolver.resolveDrawingFramebuffer(
@@ -816,7 +641,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     runtime_lookup,
                     source.identity.composition_id,
                     source.identity.layer_id,
-                    drawing_id,
+                    overlay.drawing_id,
                     true,
                     &overlay_source)) {
                 return false;
@@ -834,8 +659,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         onion_state,
                         overlay_source),
                     overlay_texture_id,
-                    onion_tint_mode,
-                    tint,
+                    overlay.tint_mode,
+                    overlay.tint,
                     &composite_session);
             };
             if (overlay_source && overlay_source->isValid()) {
@@ -844,42 +669,16 @@ bool CompositionRenderer::renderCompositionToTarget(
             return true;
         };
 
-        if (include_onion_skin) {
-            for (auto it = previous_onion_drawings.rbegin();
-                 it != previous_onion_drawings.rend();
-                 ++it) {
-                const std::size_t depth =
-                    static_cast<std::size_t>(
-                        std::distance(previous_onion_drawings.begin(), it.base())) -
-                    1u;
-                if (!composite_onion_drawing(
-                        *it,
-                        previous_tint,
-                        onion_opacity_for_depth(composition.onion_skin, depth))) {
-                    ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - previous onion composite failed for layer %u drawing=%llu",
-                        source.identity.layer_id,
-                        static_cast<unsigned long long>(*it));
-                    return false;
-                }
+        for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
+            if (overlay.placement != LayerOverlayPlacement::BeforeLayer) {
+                continue;
             }
-            for (auto it = next_onion_drawings.rbegin();
-                 it != next_onion_drawings.rend();
-                 ++it) {
-                const std::size_t depth =
-                    static_cast<std::size_t>(
-                        std::distance(next_onion_drawings.begin(), it.base())) -
-                    1u;
-                if (!composite_onion_drawing(
-                        *it,
-                        next_tint,
-                        onion_opacity_for_depth(composition.onion_skin, depth))) {
-                    ENGINE_LOG_ERROR(
-                        "CompositionRenderer::renderComposition - next onion composite failed for layer %u drawing=%llu",
-                        source.identity.layer_id,
-                        static_cast<unsigned long long>(*it));
-                    return false;
-                }
+            if (!composite_overlay_insert(overlay)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - overlay composite failed for layer %u drawing=%llu",
+                    source.identity.layer_id,
+                    static_cast<unsigned long long>(overlay.drawing_id));
+                return false;
             }
         }
 
@@ -891,15 +690,26 @@ bool CompositionRenderer::renderCompositionToTarget(
                 &resolved_source)) {
             return false;
         }
-        if (!resolved_source) {
-            return true;
-        }
-        if (!composite_runtime_source(
+        if (resolved_source &&
+            !composite_runtime_source(
                 *resolved_source,
                 RasterLayerSourceResolver::compositeStateForFramebuffer(
                     source.composite_state,
                     *resolved_source))) {
             return false;
+        }
+
+        for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
+            if (overlay.placement != LayerOverlayPlacement::AfterLayer) {
+                continue;
+            }
+            if (!composite_overlay_insert(overlay)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - overlay composite failed for layer %u drawing=%llu",
+                    source.identity.layer_id,
+                    static_cast<unsigned long long>(overlay.drawing_id));
+                return false;
+            }
         }
 
         if (render_debug_enabled()) {
