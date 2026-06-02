@@ -47,7 +47,6 @@ public:
         int screen_height);
 
     void setSamplingMode(ViewportSamplingMode mode) { m_sampling_mode = mode; }
-    ViewportSamplingMode samplingMode() const { return m_sampling_mode; }
     void setTransparencyBackground(
         TransparencyBackgroundMode mode,
         float r,

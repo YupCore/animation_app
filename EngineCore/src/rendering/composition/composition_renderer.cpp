@@ -725,8 +725,4 @@ const RenderPlan& CompositionRenderer::lastRenderPlan() const {
     return m_render_plan;
 }
 
-std::string CompositionRenderer::debugDescribeLastRenderPlan() const {
-    return m_render_plan.debugDump();
-}
-
 } // namespace AnimationAPP

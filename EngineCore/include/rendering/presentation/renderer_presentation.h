@@ -16,7 +16,6 @@ public:
 
     bool setViewport(int x, int y, int width, int height);
     bool setSamplingMode(ViewportSamplingMode mode);
-    ViewportSamplingMode samplingMode() const { return m_presentPass.samplingMode(); }
     void setTransparencyBackground(
         TransparencyBackgroundMode mode,
         float r,

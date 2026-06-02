@@ -43,7 +43,6 @@ public:
     const RendererFramePlanInfo& info() const { return m_info; }
     const std::vector<RendererFrameNode>& nodes() const { return m_nodes; }
     std::vector<RendererFrameNode>& mutableNodes() { return m_nodes; }
-    bool empty() const { return m_nodes.empty(); }
     std::size_t size() const { return m_nodes.size(); }
 
     std::string debugDump() const;

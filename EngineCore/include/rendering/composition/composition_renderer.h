@@ -55,8 +55,6 @@ public:
 
     const Framebuffer* currentOutput() const;
     const RenderPlan& lastRenderPlan() const;
-    std::string debugDescribeLastRenderPlan() const;
-
 private:
     bool renderChildComposition(
         const CompositionChildRenderRequest& request,

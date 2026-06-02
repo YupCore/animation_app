@@ -171,7 +171,7 @@ public:
     }
     void clearCommittedStrokeTileChanges() { m_strokeTileHistory.clearCommitted(); }
     std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
-    const BrushSettings& getBrushSettings() const { return brushSettings(); }
+    const BrushSettings& getBrushSettings() const { return m_brushToolState->settings(); }
     glm::vec2 getLastPointPos() const {
         if (!m_strokeState.currentStroke.empty()) {
             return m_strokeState.currentStroke.back().position;
@@ -182,7 +182,7 @@ public:
         if (usesBoundedWorkspace()) {
             return m_brushPrograms.quadMesh() && m_brushPrograms.quadMesh()->isValid() &&
                    m_brushSettingsUBO &&
-                   brushRuntimeResources().noiseMap && brushRuntimeResources().noiseMap->isValid() &&
+                   m_brushToolState->resources().noiseMap && m_brushToolState->resources().noiseMap->isValid() &&
                    m_brushPrograms.composite_shader.isValid();
         }
         return m_paintTargets.scratch && m_paintTargets.scratch->isValid() &&
@@ -192,7 +192,7 @@ public:
     bool isDrawing() const { return m_isDrawing; }
     bool needsContinuousRendering() const {
         return m_isDrawing &&
-               (brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f);
+               (m_brushToolState->settings().airbrush.enabled || m_brushToolState->settings().dabsPerSecond > 0.0f);
     }
 private:
     RasterPaintTargets m_paintTargets;
@@ -245,18 +245,12 @@ private:
 
     // Refactored helpers
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
-    BrushToolState& brushToolState();
-    const BrushToolState& brushToolState() const;
-
     // Phase 3: Internal split of update() and endStroke deduplication
     void buildPendingStampInstances(bool applyFadeOutOverride);
     RasterIntRect computeLayerDirtyRect(std::size_t wordsPerStamp, bool sweptSoftMask) const;
     bool renderFilterStampsSequentially(int totalInstances, std::size_t wordsPerStamp, glm::vec2 instanceTranslation, PaintLayerUpdateResult& result);
     void renderBatchedStamps(int totalInstances, std::size_t wordsPerStamp, RasterIntRect sc_rect, bool sweptSoftMask);
     bool applyEndFadeRerender(RasterIntRect& fade_dirty);
-    const BrushSettings& brushSettings() const;
-    BrushRuntimeResources& brushRuntimeResources();
-    const BrushRuntimeResources& brushRuntimeResources() const;
 };
 
 } // namespace AnimationAPP

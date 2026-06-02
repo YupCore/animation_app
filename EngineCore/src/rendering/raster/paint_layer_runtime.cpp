@@ -33,7 +33,7 @@ namespace AnimationAPP {
     {
         m_ownedBrushToolState = std::make_unique<BrushToolState>();
         m_brushToolState = m_ownedBrushToolState.get();
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         bindHelperDependencies();
     }
 
@@ -69,9 +69,9 @@ namespace AnimationAPP {
             m_brushToolState = m_ownedBrushToolState.get();
         }
         bindHelperDependencies();
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_brushDrawCache.invalidate();
-        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
         initializeRasterPaintPassResources();
         other.m_strokeState.runtimeResources = nullptr;
         other.m_brushToolState = nullptr;
@@ -114,9 +114,9 @@ namespace AnimationAPP {
                 m_brushToolState = m_ownedBrushToolState.get();
             }
             bindHelperDependencies();
-            m_strokeState.runtimeResources = &brushRuntimeResources();
+            m_strokeState.runtimeResources = &m_brushToolState->resources();
             m_brushDrawCache.invalidate();
-            m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+            m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
             initializeRasterPaintPassResources();
             other.m_strokeState.runtimeResources = nullptr;
             other.m_brushToolState = nullptr;
@@ -184,7 +184,7 @@ namespace AnimationAPP {
             return false;
         }
         reset_stroke_state(m_strokeState, width, height);
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         ENGINE_LOG("PaintLayerRuntime layer workspace initialized: %dx%d", width, height);
         return true;
     }
@@ -220,7 +220,7 @@ namespace AnimationAPP {
         m_strokeState.inputHistory.clear();
         m_instanceData.clear();
         reset_stroke_state(m_strokeState, m_width, m_height);
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = false;
         m_backupValid = false;
@@ -270,10 +270,10 @@ namespace AnimationAPP {
     bool PaintLayerRuntime::reloadBrushRuntimeResources()
     {
         if (m_brushToolState == m_ownedBrushToolState.get() &&
-            !brushToolState().reloadResources()) {
+            !m_brushToolState->reloadResources()) {
             return false;
         }
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         return true;
     }
 
@@ -283,7 +283,7 @@ namespace AnimationAPP {
             !m_brushPrograms.colorQuadMesh() || !m_brushPrograms.colorMixQuadMesh() ||
             !m_brushPrograms.blurQuadMesh() || !m_brushPrograms.smudgeQuadMesh() ||
             !m_brushPrograms.softMaskSegmentMesh() ||
-            !brushRuntimeResources().noiseMap ||
+            !m_brushToolState->resources().noiseMap ||
             !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
             !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid() ||
             !m_brushPrograms.filter_apply_shader.isValid() ||
@@ -296,8 +296,8 @@ namespace AnimationAPP {
             &m_paintTargets,
             &m_brushDrawCache,
             m_brushSettingsUBO.get(),
-            &brushRuntimeResources(),
-            brushRuntimeResources().noiseMap.get(),
+            &m_brushToolState->resources(),
+            m_brushToolState->resources().noiseMap.get(),
             m_brushPrograms.quadMesh(),
             m_brushPrograms.colorQuadMesh(),
             m_brushPrograms.colorMixQuadMesh(),
@@ -339,10 +339,10 @@ namespace AnimationAPP {
             return false;
         }
         if (!m_paintTargets.selectScratchFormat(
-                brush_uses_color_scratch(brushSettings()))) {
+                brush_uses_color_scratch(m_brushToolState->settings()))) {
             return false;
         }
-        if (brush_samples_layer_color(brushSettings()) &&
+        if (brush_samples_layer_color(m_brushToolState->settings()) &&
             !m_paintTargets.ensureLiveSamplingTargets()) {
             return false;
         }
@@ -358,7 +358,7 @@ namespace AnimationAPP {
             [this]() { return rebuildWorkspaceWindowTargets(); });
         m_strokeTileHistory.setLayerSize(getLayerWidth(), getLayerHeight());
         m_strokeTileHistory.setCanonicalRuntime(canonical);
-        (void)brushToolState().setBakeContext(
+        (void)m_brushToolState->setBakeContext(
             &m_brushPrograms,
             m_brushSettingsUBO.get(),
             m_brushPrograms.quadMesh());
@@ -374,7 +374,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::updateUBO()
     {
-        m_brushSettingsUBO->update(make_brush_settings_layout(brushSettings()));
+        m_brushSettingsUBO->update(make_brush_settings_layout(m_brushToolState->settings()));
     }
 
     static float calculateSpeed(const StrokePoint& p1, const StrokePoint& p2) {
@@ -396,17 +396,17 @@ namespace AnimationAPP {
 
         if (applyFadeOutOverride) {
             const std::size_t reserveWordsPerStamp = packed_words_per_brush_stamp(
-                brushSettings(),
+                m_brushToolState->settings(),
                 m_strokeState.usesSweptSoftMask,
                 m_paintTargets.scratch_stores_color);
             m_instanceData.reserve(m_strokeState.strokeStamps.size() * reserveWordsPerStamp);
 
-            bool needsSizeFade = brushSettings().sizeFade.forceFadeOut &&
-                                  std::abs(brushSettings().sizeFade.end - 1.0f) > 0.001f;
-            bool needsOpacityFade = brushSettings().opacityFade.forceFadeOut &&
-                                     std::abs(brushSettings().opacityFade.end - 1.0f) > 0.001f;
+            bool needsSizeFade = m_brushToolState->settings().sizeFade.forceFadeOut &&
+                                  std::abs(m_brushToolState->settings().sizeFade.end - 1.0f) > 0.001f;
+            bool needsOpacityFade = m_brushToolState->settings().opacityFade.forceFadeOut &&
+                                     std::abs(m_brushToolState->settings().opacityFade.end - 1.0f) > 0.001f;
             float totalDistance = m_strokeState.strokeTotalDistance;
-            float brushBaseSize = brushSettings().size.baseValue;
+            float brushBaseSize = m_brushToolState->settings().size.baseValue;
             bool hasPreviousSoftSegment = false;
             glm::vec2 previousSoftPos(0.0f);
             float previousSoftSize = 1.0f;
@@ -416,10 +416,10 @@ namespace AnimationAPP {
 
             for (const auto& stamp : m_strokeState.strokeStamps) {
                 float sizeFadeMult = needsSizeFade
-                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, brushSettings().sizeFade, brushBaseSize)
+                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, m_brushToolState->settings().sizeFade, brushBaseSize)
                     : 1.0f;
                 float opacityFadeMult = needsOpacityFade
-                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, brushSettings().opacityFade, brushBaseSize)
+                    ? compute_end_fade_multiplier(stamp.distance, totalDistance, m_brushToolState->settings().opacityFade, brushBaseSize)
                     : 1.0f;
                 const float fadedSize = stamp.size * sizeFadeMult;
                 const float fadedOpacity = stamp.opacity * opacityFadeMult;
@@ -443,7 +443,7 @@ namespace AnimationAPP {
                 } else if (m_paintTargets.scratch_stores_color) {
                     append_packed_brush_stamp_for_settings(
                         m_instanceData,
-                        brushSettings(),
+                        m_brushToolState->settings(),
                         stamp,
                         fadedSize,
                         fadedOpacity);
@@ -465,10 +465,10 @@ namespace AnimationAPP {
         }
 
         // === Airbrush Mode: Emit extra stamps when stationary ===
-        if ((brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f) &&
+        if ((m_brushToolState->settings().airbrush.enabled || m_brushToolState->settings().dabsPerSecond > 0.0f) &&
             m_strokeState.currentStroke.size() > 0) {
             emit_timed_dab_if_due(
-                brushSettings(),
+                m_brushToolState->settings(),
                 m_strokeState,
                 m_strokeState.lastStrokePoint.timestamp,
                 m_instanceData);
@@ -492,7 +492,7 @@ namespace AnimationAPP {
                             currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
                         }
                         emit_brush_stamp(
-                            brushSettings(),
+                            m_brushToolState->settings(),
                             m_strokeState,
                             m_instanceData,
                             m_strokeState.deferredFirstPoint.position,
@@ -512,7 +512,7 @@ namespace AnimationAPP {
                         float strokeAngle = std::atan2(direction.y, direction.x);
                         float currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
                         emit_brush_stamp(
-                            brushSettings(),
+                            m_brushToolState->settings(),
                             m_strokeState,
                             m_instanceData,
                             m_strokeState.deferredFirstPoint.position,
@@ -537,7 +537,7 @@ namespace AnimationAPP {
                     }
                     float strokeAngle = std::atan2(direction.y, direction.x);
                     emit_brush_stamp(
-                        brushSettings(),
+                        m_brushToolState->settings(),
                         m_strokeState,
                         m_instanceData,
                         m_strokeState.deferredFirstPoint.position,
@@ -556,7 +556,7 @@ namespace AnimationAPP {
                     currentSpeed = normalizeSpeed(calculateSpeed(m_strokeState.currentStroke[0], m_strokeState.currentStroke[1]));
                 }
                 emit_brush_stamp(
-                    brushSettings(),
+                    m_brushToolState->settings(),
                     m_strokeState,
                     m_instanceData,
                     p.position,
@@ -589,7 +589,7 @@ namespace AnimationAPP {
                 const auto& p2 = m_strokeState.currentStroke[i2];
                 const auto& p3 = m_strokeState.currentStroke[i3];
                 sample_stroke_segment_catmull_rom(
-                    brushSettings(),
+                    m_brushToolState->settings(),
                     m_strokeState,
                     p0, p1, p2, p3,
                     m_instanceData);
@@ -618,7 +618,7 @@ namespace AnimationAPP {
                 } else if (m_paintTargets.scratch_stores_color) {
                     append_packed_brush_stamp_for_settings(
                         m_instanceData,
-                        brushSettings(),
+                        m_brushToolState->settings(),
                         s,
                         s.size,
                         s.opacity);
@@ -646,7 +646,7 @@ namespace AnimationAPP {
             m_instanceData,
             wordsPerStamp,
             sweptSoftMask,
-            brushSettings(),
+            m_brushToolState->settings(),
             getLayerWidth(),
             getLayerHeight());
         if (raster_rect_empty(layer_dirty)) {
@@ -667,12 +667,12 @@ namespace AnimationAPP {
     {
         (void)result;
         const bool sourceDrivenFilterBrush =
-            brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur ||
-            brushSettings().type == BrushType::Liquify;
+            m_brushToolState->settings().type == BrushType::Smudge ||
+            m_brushToolState->settings().type == BrushType::Blur ||
+            m_brushToolState->settings().type == BrushType::Liquify;
         const bool liveCanvasSampleBrush =
-            brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur;
+            m_brushToolState->settings().type == BrushType::Smudge ||
+            m_brushToolState->settings().type == BrushType::Blur;
         const RasterIntRect workspace_bounds{0, 0, m_width, m_height};
         const RasterIntRect workspace_rect = getWorkspaceRect();
         const std::uint32_t* draw_words = m_instanceData.data();
@@ -725,7 +725,7 @@ namespace AnimationAPP {
             std::memcpy(&stampSize, stampData + packed_stamp::kSizeWord, sizeof(float));
 
             const float stampRadius = stamp_write_radius_px(
-                brushSettings(), stampData, stampSize);
+                m_brushToolState->settings(), stampData, stampSize);
             const int stampScX = std::max(0, static_cast<int>(std::floor(stampX - stampRadius)));
             const int stampScY = std::max(0, static_cast<int>(std::floor(stampY - stampRadius)));
             const int stampScMaxX = std::min(m_width, static_cast<int>(std::ceil(stampX + stampRadius)));
@@ -750,7 +750,7 @@ namespace AnimationAPP {
                 updateUBO();
             }
             m_rasterPaintPass.renderBrushInstances(
-                stampData, wordsPerStamp, 1, m_projection, brushSettings());
+                stampData, wordsPerStamp, 1, m_projection, m_brushToolState->settings());
             render_debug_log_texture_summary(
                 "scratch after stamp",
                 m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
@@ -759,7 +759,7 @@ namespace AnimationAPP {
                 m_width, m_height);
             if (sourceDrivenFilterBrush) {
                 m_rasterPaintPass.applyFilterScratchToWorkViaTemp(
-                    stampScX, stampScY, stampScW, stampScH, brushSettings());
+                    stampScX, stampScY, stampScW, stampScH, m_brushToolState->settings());
                 render_debug_log_texture_summary(
                     "live_next after source-driven composite",
                     m_paintTargets.live_next && m_paintTargets.live_next->getColorTexture()
@@ -785,7 +785,7 @@ namespace AnimationAPP {
                 }
             } else {
                 m_rasterPaintPass.compositeToCanvas(
-                    stampScX, stampScY, stampScW, stampScH, brushSettings());
+                    stampScX, stampScY, stampScW, stampScH, m_brushToolState->settings());
                 render_debug_log_texture_summary(
                     "work_dest after color-mix composite",
                     m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
@@ -812,7 +812,7 @@ namespace AnimationAPP {
                 m_instanceData.size(),
                 totalInstances,
                 m_projection,
-                brushSettings());
+                m_brushToolState->settings());
         } else {
             updateUBO();
             m_rasterPaintPass.renderBrushInstances(
@@ -820,7 +820,7 @@ namespace AnimationAPP {
                 m_instanceData.size(),
                 totalInstances,
                 m_projection,
-                brushSettings());
+                m_brushToolState->settings());
         }
         render_debug_log_texture_summary(
             "scratch after batched stamp",
@@ -830,7 +830,7 @@ namespace AnimationAPP {
             m_width, m_height);
         m_rasterPaintPass.compositeToCanvas(
             sc_rect.x, sc_rect.y, sc_rect.width, sc_rect.height,
-            brushSettings());
+            m_brushToolState->settings());
         render_debug_log_texture_summary(
             "work_dest after batched composite",
             m_paintTargets.work_dest && m_paintTargets.work_dest->getColorTexture()
@@ -841,10 +841,10 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::applyEndFadeRerender(RasterIntRect& fade_dirty)
     {
-        bool needsSizeFade = brushSettings().sizeFade.forceFadeOut &&
-                              std::abs(brushSettings().sizeFade.end - 1.0f) > 0.001f;
-        bool needsOpacityFade = brushSettings().opacityFade.forceFadeOut &&
-                                 std::abs(brushSettings().opacityFade.end - 1.0f) > 0.001f;
+        bool needsSizeFade = m_brushToolState->settings().sizeFade.forceFadeOut &&
+                              std::abs(m_brushToolState->settings().sizeFade.end - 1.0f) > 0.001f;
+        bool needsOpacityFade = m_brushToolState->settings().opacityFade.forceFadeOut &&
+                                 std::abs(m_brushToolState->settings().opacityFade.end - 1.0f) > 0.001f;
 
         if ((!needsSizeFade && !needsOpacityFade) ||
             m_strokeState.strokeStamps.empty()) {
@@ -854,8 +854,8 @@ namespace AnimationAPP {
         if (usesBoundedWorkspace() &&
             !m_workspaceWindow.ensureForWriteRect(
                 fade_dirty,
-                brushSettings(),
-                brush_samples_layer_color(brushSettings()))) {
+                m_brushToolState->settings(),
+                brush_samples_layer_color(m_brushToolState->settings()))) {
             ENGINE_LOG("PaintLayerRuntime::endStroke - failed to prepare fade workspace");
             return false;
         }
@@ -868,7 +868,7 @@ namespace AnimationAPP {
 
         const bool sweptSoftMask = m_strokeState.usesSweptSoftMask;
         const std::size_t wordsPerStamp = packed_words_per_brush_stamp(
-            brushSettings(),
+            m_brushToolState->settings(),
             sweptSoftMask,
             m_paintTargets.scratch_stores_color);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
@@ -885,7 +885,7 @@ namespace AnimationAPP {
                     m_instanceData.size(),
                     totalInstances,
                     m_projection,
-                    brushSettings());
+                    m_brushToolState->settings());
             } else {
                 updateUBO();
                 m_rasterPaintPass.renderBrushInstances(
@@ -893,7 +893,7 @@ namespace AnimationAPP {
                     m_instanceData.size(),
                     totalInstances,
                     m_projection,
-                    brushSettings());
+                    m_brushToolState->settings());
             }
 
             const int sc_x = fade_dirty.x - (usesBoundedWorkspace() ? workspace_rect.x : 0);
@@ -901,7 +901,7 @@ namespace AnimationAPP {
             m_rasterPaintPass.compositeToCanvas(
                 sc_x, sc_y,
                 fade_dirty.width, fade_dirty.height,
-                brushSettings());
+                m_brushToolState->settings());
 
             if (usesBoundedWorkspace()) {
                 PaintLayerUpdateResult ignored;
@@ -1018,15 +1018,15 @@ namespace AnimationAPP {
             event.input_flags,
             timestamp);
 
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
-            brushSettings(),
+            m_brushToolState->settings(),
             m_paintTargets.scratch_stores_color,
-            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
+            m_brushToolState->resources().brushTexture || m_brushToolState->resources().brushTextureArray);
 
         const BrushStampShape shape = compute_brush_stamp_shape(
-            brushSettings(),
+            m_brushToolState->settings(),
             &m_strokeState,
             position,
             pressure,
@@ -1046,19 +1046,19 @@ namespace AnimationAPP {
         preview.rotation = shape.rotation;
         preview.layer_index = shape.layerIndex;
 
-        if (brushRuntimeResources().brushTipOutlineTextureArray &&
-            brushRuntimeResources().brushTipOutlineTextureArray->isValid()) {
+        if (m_brushToolState->resources().brushTipOutlineTextureArray &&
+            m_brushToolState->resources().brushTipOutlineTextureArray->isValid()) {
             preview.outline_texture_array =
-                brushRuntimeResources().brushTipOutlineTextureArray->getID();
-            preview.tip_width = brushRuntimeResources().brushTipOutlineTextureArray->getWidth();
-            preview.tip_height = brushRuntimeResources().brushTipOutlineTextureArray->getHeight();
+                m_brushToolState->resources().brushTipOutlineTextureArray->getID();
+            preview.tip_width = m_brushToolState->resources().brushTipOutlineTextureArray->getWidth();
+            preview.tip_height = m_brushToolState->resources().brushTipOutlineTextureArray->getHeight();
             preview.tip_layers =
-                brushRuntimeResources().brushTipOutlineTextureArray->getLayerCount();
-        } else if (brushRuntimeResources().brushTipOutlineTexture &&
-                   brushRuntimeResources().brushTipOutlineTexture->isValid()) {
-            preview.outline_texture = brushRuntimeResources().brushTipOutlineTexture->getID();
-            preview.tip_width = brushRuntimeResources().brushTipOutlineTexture->getWidth();
-            preview.tip_height = brushRuntimeResources().brushTipOutlineTexture->getHeight();
+                m_brushToolState->resources().brushTipOutlineTextureArray->getLayerCount();
+        } else if (m_brushToolState->resources().brushTipOutlineTexture &&
+                   m_brushToolState->resources().brushTipOutlineTexture->isValid()) {
+            preview.outline_texture = m_brushToolState->resources().brushTipOutlineTexture->getID();
+            preview.tip_width = m_brushToolState->resources().brushTipOutlineTexture->getWidth();
+            preview.tip_height = m_brushToolState->resources().brushTipOutlineTexture->getHeight();
             preview.tip_layers = 1;
         }
 
@@ -1091,12 +1091,12 @@ namespace AnimationAPP {
         m_sourceDrivenRealtimeQuality = 0.0f;
         m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
         reset_stroke_state(m_strokeState, getLayerWidth(), getLayerHeight());
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
-            brushSettings(),
+            m_brushToolState->settings(),
             m_paintTargets.scratch_stores_color,
-            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
+            m_brushToolState->resources().brushTexture || m_brushToolState->resources().brushTextureArray);
         m_strokeState.currentStroke.clear();
         m_strokeState.inputHistory.clear();
         if (m_paintTargets.scratch) {
@@ -1119,7 +1119,7 @@ namespace AnimationAPP {
         m_strokeTileHistory.beginStroke();
 
         if (usesBoundedWorkspace()) {
-            const float radius = std::max(1.0f, brushSettings().size.baseValue) * 0.5f + 8.0f;
+            const float radius = std::max(1.0f, m_brushToolState->settings().size.baseValue) * 0.5f + 8.0f;
             const RasterIntRect initial_write = rect_from_float_bounds(
                 point.position - glm::vec2(radius),
                 point.position + glm::vec2(radius),
@@ -1127,25 +1127,25 @@ namespace AnimationAPP {
                 getLayerHeight());
             if (!m_workspaceWindow.ensureForWriteRect(
                     initial_write,
-                    brushSettings(),
-                    brush_samples_layer_color(brushSettings()))) {
+                    m_brushToolState->settings(),
+                    brush_samples_layer_color(m_brushToolState->settings()))) {
                 ENGINE_LOG("PaintLayerRuntime::beginStroke - workspace setup failed");
                 return;
             }
         }
 
         if (!m_paintTargets.selectScratchFormat(
-                brush_uses_color_scratch(brushSettings()))) {
+                brush_uses_color_scratch(m_brushToolState->settings()))) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
         const bool sourceDrivenFilterBrush =
-            brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur ||
-            brushSettings().type == BrushType::Liquify;
+            m_brushToolState->settings().type == BrushType::Smudge ||
+            m_brushToolState->settings().type == BrushType::Blur ||
+            m_brushToolState->settings().type == BrushType::Liquify;
         const bool liveCanvasSampleBrush =
-            brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur;
+            m_brushToolState->settings().type == BrushType::Smudge ||
+            m_brushToolState->settings().type == BrushType::Blur;
         m_sourceDrivenRealtimeQuality = 0.0f;
         m_rasterPaintPass.setSourceDrivenRealtimeQuality(0.0f);
         if (sourceDrivenFilterBrush && !m_paintTargets.ensureLiveSamplingTargets()) {
@@ -1154,9 +1154,9 @@ namespace AnimationAPP {
         }
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
-            brushSettings(),
+            m_brushToolState->settings(),
             m_paintTargets.scratch_stores_color,
-            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
+            m_brushToolState->resources().brushTexture || m_brushToolState->resources().brushTextureArray);
         m_strokeState.hasPreviousSmudgeDab = false;
         m_strokeState.previousSmudgeDabPos = point.position;
 
@@ -1192,9 +1192,9 @@ namespace AnimationAPP {
             ENGINE_LOG(
                 "[render.debug] PaintLayerRuntime::beginStroke brush='%s' type=%d smudge_mode=%d pos=(%.2f,%.2f) "
                 "scratch_color=%d clean_tex=%u work_tex=%u scratch_tex=%u canvas_sample_tex=%u underlay_fbo=%u underlay_tex=%u",
-                brushSettings().name.c_str(),
-                static_cast<int>(brushSettings().type),
-                static_cast<int>(brushSettings().smudge.mode),
+                m_brushToolState->settings().name.c_str(),
+                static_cast<int>(m_brushToolState->settings().type),
+                static_cast<int>(m_brushToolState->settings().smudge.mode),
                 point.position.x,
                 point.position.y,
                 m_paintTargets.scratch_stores_color ? 1 : 0,
@@ -1215,34 +1215,34 @@ namespace AnimationAPP {
                     ? m_canvasSampleUnderlay->getColorTexture()->getID()
                     : 0);
         }
-        if (brushSettings().dabsPerSecond > 0.0f) {
+        if (m_brushToolState->settings().dabsPerSecond > 0.0f) {
             m_strokeState.nextTimedDabTime =
-                point.timestamp + (1.0 / static_cast<double>(brushSettings().dabsPerSecond));
+                point.timestamp + (1.0 / static_cast<double>(m_brushToolState->settings().dabsPerSecond));
         }
 
         // Force-fade rerender works only when per-stamp color does not depend on
         // live PaintLayerRuntime sampling.
         const bool hasColorMixSampling =
-            std::abs(brushSettings().colorMix.darken.baseValue) > 0.001f ||
-            std::abs(brushSettings().colorMix.mix.baseValue) > 0.001f ||
-            brushSettings().colorMix.pressureDarken ||
-            brushSettings().colorMix.pressureMix;
+            std::abs(m_brushToolState->settings().colorMix.darken.baseValue) > 0.001f ||
+            std::abs(m_brushToolState->settings().colorMix.mix.baseValue) > 0.001f ||
+            m_brushToolState->settings().colorMix.pressureDarken ||
+            m_brushToolState->settings().colorMix.pressureMix;
         const bool hasLivePaintLayerSampling =
-            brushSettings().type == BrushType::Smudge ||
-            brushSettings().type == BrushType::Blur ||
-            brushSettings().type == BrushType::Liquify;
+            m_brushToolState->settings().type == BrushType::Smudge ||
+            m_brushToolState->settings().type == BrushType::Blur ||
+            m_brushToolState->settings().type == BrushType::Liquify;
         const bool allowsFadeRerender = !hasColorMixSampling && !hasLivePaintLayerSampling;
 
         // Cache fade-out need for Conditional Single Storage optimization.
         m_strokeState.needsFadeOut = allowsFadeRerender &&
-                                     ((brushSettings().sizeFade.forceFadeOut &&
-                                       std::abs(brushSettings().sizeFade.end - 1.0f) > 0.001f) ||
-                                      (brushSettings().opacityFade.forceFadeOut &&
-                                       std::abs(brushSettings().opacityFade.end - 1.0f) > 0.001f));
+                                     ((m_brushToolState->settings().sizeFade.forceFadeOut &&
+                                       std::abs(m_brushToolState->settings().sizeFade.end - 1.0f) > 0.001f) ||
+                                      (m_brushToolState->settings().opacityFade.forceFadeOut &&
+                                       std::abs(m_brushToolState->settings().opacityFade.end - 1.0f) > 0.001f));
         
         // For direction-driven rotation modes: defer first stamp until a tangent exists.
-        if (brushSettings().rotationMode == RotationMode::StrokeDirection ||
-            brushSettings().rotationMode == RotationMode::DrawingAngle) {
+        if (m_brushToolState->settings().rotationMode == RotationMode::StrokeDirection ||
+            m_brushToolState->settings().rotationMode == RotationMode::DrawingAngle) {
             m_strokeState.firstStampDeferred = true;
             m_strokeState.deferredFirstPoint = point;
         } else {
@@ -1256,7 +1256,7 @@ namespace AnimationAPP {
             return;
         }
 
-        if (brushSettings().precision.useWeightedSmoothing) {
+        if (m_brushToolState->settings().precision.useWeightedSmoothing) {
             // Weighted Moving Average (WMA) Stabilizer
             m_strokeState.inputHistory.push_back(point);
             if (m_strokeState.inputHistory.size() > 10) { // Keep last 10 points
@@ -1279,7 +1279,7 @@ namespace AnimationAPP {
         } 
         else {
             // Simple Exponential Smoothing (Legacy/Fast)
-            float smoothFactor = glm::clamp(brushSettings().smoothing, 0.0f, 0.95f);
+            float smoothFactor = glm::clamp(m_brushToolState->settings().smoothing, 0.0f, 0.95f);
             float baseAlpha = 1.0f - smoothFactor;
 
             if (dt <= 0.0001f) dt = 1.0f / TARGET_SMOOTHING_FPS;
@@ -1288,8 +1288,8 @@ namespace AnimationAPP {
             float adjustedAlpha = 1.0f - std::pow(1.0f - baseAlpha, dt / targetDt);
             const float brushSize = std::max(
                 1.0f,
-                brushSettings().size.compute(
-                    getInputValue(brushSettings().size.source, point.pressure, 0.0f, glm::length(point.tilt))));
+                m_brushToolState->settings().size.compute(
+                    getInputValue(m_brushToolState->settings().size.source, point.pressure, 0.0f, glm::length(point.tilt))));
             const float sampleDistance = glm::distance(m_strokeState.filteredPos, point.position);
             const float denseDistance = std::max(1.0f, brushSize * 0.20f);
             const float sparseDistance = std::max(denseDistance + 1.0f, brushSize * 1.25f);
@@ -1307,10 +1307,10 @@ namespace AnimationAPP {
         p.position = m_strokeState.filteredPos;
 
         // === Precision: Limit Pressure Delta ===
-        if (brushSettings().precision.maxPressureDelta < 1.0f && !m_strokeState.currentStroke.empty()) {
+        if (m_brushToolState->settings().precision.maxPressureDelta < 1.0f && !m_strokeState.currentStroke.empty()) {
             float lastPressure = m_strokeState.currentStroke.back().pressure;
             float delta = p.pressure - lastPressure;
-            float maxDelta = brushSettings().precision.maxPressureDelta;
+            float maxDelta = m_brushToolState->settings().precision.maxPressureDelta;
             
             // Allow larger jumps if maxDelta is high, smooth more if low
             // Here we clamp per-event change
@@ -1347,17 +1347,17 @@ namespace AnimationAPP {
             return result;
         }
 
-        m_strokeState.runtimeResources = &brushRuntimeResources();
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
         m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
-            brushSettings(),
+            m_brushToolState->settings(),
             m_paintTargets.scratch_stores_color,
-            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
+            m_brushToolState->resources().brushTexture || m_brushToolState->resources().brushTextureArray);
 
         // Reserve memory to prevent stuttering from reallocations
         constexpr size_t TYPICAL_STROKE_STAMPS = 200;
         const std::size_t reserveWordsPerStamp = packed_words_per_brush_stamp(
-            brushSettings(),
+            m_brushToolState->settings(),
             m_strokeState.usesSweptSoftMask,
             m_paintTargets.scratch_stores_color);
         if (m_instanceData.capacity() < TYPICAL_STROKE_STAMPS * reserveWordsPerStamp) {
@@ -1379,7 +1379,7 @@ namespace AnimationAPP {
 
         const bool sweptSoftMask = m_strokeState.usesSweptSoftMask;
         const std::size_t wordsPerStamp = packed_words_per_brush_stamp(
-            brushSettings(),
+            m_brushToolState->settings(),
             sweptSoftMask,
             m_paintTargets.scratch_stores_color);
         int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
@@ -1417,7 +1417,7 @@ namespace AnimationAPP {
                 m_strokeState.dirtyMax.x, m_strokeState.dirtyMax.y,
                 m_paintTargets.scratch_stores_color ? 1 : 0,
                 sweptSoftMask ? 1 : 0,
-                brushSettings().name.c_str());
+                m_brushToolState->settings().name.c_str());
         }
 
         if (totalInstances > 0) {
@@ -1425,18 +1425,18 @@ namespace AnimationAPP {
 
             if (usesBoundedWorkspace()) {
                 RasterIntRect workspace_rect = layer_dirty;
-                if (brush_samples_layer_color(brushSettings())) {
+                if (brush_samples_layer_color(m_brushToolState->settings())) {
                     const RasterIntRect source_sampling_rect =
                         source_sampling_rect_from_packed_instances(
-                            m_instanceData, wordsPerStamp, sweptSoftMask, brushSettings(),
+                            m_instanceData, wordsPerStamp, sweptSoftMask, m_brushToolState->settings(),
                             getLayerWidth(), getLayerHeight());
                     if (!raster_rect_empty(source_sampling_rect)) {
                         workspace_rect = source_sampling_rect;
                     }
                 }
                 if (!m_workspaceWindow.ensureForWriteRect(
-                        workspace_rect, brushSettings(),
-                        brush_samples_layer_color(brushSettings()))) {
+                        workspace_rect, m_brushToolState->settings(),
+                        brush_samples_layer_color(m_brushToolState->settings()))) {
                     ENGINE_LOG("PaintLayerRuntime::update - failed to prepare bounded workspace");
                     return result;
                 }
@@ -1458,7 +1458,7 @@ namespace AnimationAPP {
             result.changed_tiles =
                 raster_tiles_for_rect(result.dirty_rect, getLayerWidth(), getLayerHeight());
 
-            if (brush_samples_layer_color(brushSettings())) {
+            if (brush_samples_layer_color(m_brushToolState->settings())) {
                 renderFilterStampsSequentially(
                     totalInstances, wordsPerStamp, instance_translation, result);
             } else {
@@ -1585,7 +1585,7 @@ namespace AnimationAPP {
         m_brushPrograms.shutdown();
         m_brushSettingsUBO.reset();
         if (m_brushToolState == m_ownedBrushToolState.get()) {
-            brushToolState().releaseGpuResourcesForContextLoss();
+            m_brushToolState->releaseGpuResourcesForContextLoss();
         }
         m_brushDrawCache.invalidate();
     }
@@ -1658,7 +1658,7 @@ namespace AnimationAPP {
 
     int PaintLayerRuntime::applyBrushSettings(const BrushSettings& settings)
     {
-        const int status = brushToolState().applySettings(settings);
+        const int status = m_brushToolState->applySettings(settings);
         if (status != 0) {
             return status;
         }
@@ -1674,8 +1674,8 @@ namespace AnimationAPP {
             brush_tool_state = m_ownedBrushToolState.get();
         }
         m_brushToolState = brush_tool_state;
-        m_strokeState.runtimeResources = &brushRuntimeResources();
-        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
+        m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
         return refreshBrushToolState();
     }
 
@@ -1684,9 +1684,9 @@ namespace AnimationAPP {
         if (!m_brushToolState) {
             return setBrushToolState(nullptr);
         }
-        m_strokeState.runtimeResources = &brushRuntimeResources();
-        m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
-        if (!brushToolState().setBakeContext(
+        m_strokeState.runtimeResources = &m_brushToolState->resources();
+        m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
+        if (!m_brushToolState->setBakeContext(
                 &m_brushPrograms,
                 m_brushSettingsUBO.get(),
                 m_brushPrograms.quadMesh())) {
@@ -1698,37 +1698,6 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
         return true;
-    }
-
-    BrushToolState& PaintLayerRuntime::brushToolState()
-    {
-        if (!m_brushToolState) {
-            if (!m_ownedBrushToolState) {
-                m_ownedBrushToolState = std::make_unique<BrushToolState>();
-            }
-            m_brushToolState = m_ownedBrushToolState.get();
-        }
-        return *m_brushToolState;
-    }
-
-    const BrushToolState& PaintLayerRuntime::brushToolState() const
-    {
-        return const_cast<PaintLayerRuntime*>(this)->brushToolState();
-    }
-
-    const BrushSettings& PaintLayerRuntime::brushSettings() const
-    {
-        return brushToolState().settings();
-    }
-
-    BrushRuntimeResources& PaintLayerRuntime::brushRuntimeResources()
-    {
-        return brushToolState().resources();
-    }
-
-    const BrushRuntimeResources& PaintLayerRuntime::brushRuntimeResources() const
-    {
-        return brushToolState().resources();
     }
 
     void PaintLayerRuntime::setCanvasSampleUnderlay(const Framebuffer* underlay)

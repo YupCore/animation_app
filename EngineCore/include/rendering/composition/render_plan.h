@@ -52,7 +52,6 @@ public:
     const RenderPlanInfo& info() const { return m_info; }
     const std::vector<RenderNode>& nodes() const { return m_nodes; }
     std::vector<RenderNode>& mutableNodes() { return m_nodes; }
-    bool empty() const { return m_nodes.empty(); }
     std::size_t size() const { return m_nodes.size(); }
 
     std::string debugDump() const;
