@@ -549,6 +549,34 @@ bool EngineInstance::setPropertyKeyframeInterpolation(
         interpolation);
 }
 
+bool EngineInstance::setPropertyKeyframeTangents(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationTangentMode in_tangent_mode,
+    AnimationTangentMode out_tangent_mode,
+    float in_tangent_slope,
+    float out_tangent_slope)
+{
+    return m_projectSession.setPropertyKeyframeTangents(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index,
+        frames,
+        frame_count,
+        in_tangent_mode,
+        out_tangent_mode,
+        in_tangent_slope,
+        out_tangent_slope);
+}
+
 bool EngineInstance::deleteLayer(
     std::uint32_t composition_id,
     std::uint32_t layer_id)

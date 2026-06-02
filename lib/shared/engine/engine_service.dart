@@ -65,7 +65,8 @@ enum EngineCommandType {
   setPropertyKeyframe(45),
   deletePropertyKeyframes(46),
   movePropertyKeyframes(47),
-  setKeyframeInterpolation(48);
+  setKeyframeInterpolation(48),
+  setKeyframeTangents(49);
 
   const EngineCommandType(this.value);
   final int value;
@@ -1508,14 +1509,13 @@ class EngineService extends _$EngineService {
     required List<int> frames,
   }) async {
     _requireProjectReady();
-    final writer =
-        BinaryWriter()
-          ..writeU32(_commandPayloadVersion)
-          ..writeU32(compositionId)
-          ..writeU32(layerId)
-          ..writeU32(domain.value)
-          ..writeU32(slotIndex)
-          ..writeU32(componentIndex);
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(compositionId)
+      ..writeU32(layerId)
+      ..writeU32(domain.value)
+      ..writeU32(slotIndex)
+      ..writeU32(componentIndex);
     writer.writeList<int>(frames, (frame) {
       if (frame < 0) {
         throw ArgumentError.value(frame, 'frame', 'must be >= 0');
@@ -1539,14 +1539,13 @@ class EngineService extends _$EngineService {
     required int frameDelta,
   }) async {
     _requireProjectReady();
-    final writer =
-        BinaryWriter()
-          ..writeU32(_commandPayloadVersion)
-          ..writeU32(compositionId)
-          ..writeU32(layerId)
-          ..writeU32(domain.value)
-          ..writeU32(slotIndex)
-          ..writeU32(componentIndex);
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(compositionId)
+      ..writeU32(layerId)
+      ..writeU32(domain.value)
+      ..writeU32(slotIndex)
+      ..writeU32(componentIndex);
     writer.writeList<int>(frames, (frame) {
       if (frame < 0) {
         throw ArgumentError.value(frame, 'frame', 'must be >= 0');
@@ -1571,14 +1570,13 @@ class EngineService extends _$EngineService {
     required EngineAnimationInterpolationMode interpolation,
   }) async {
     _requireProjectReady();
-    final writer =
-        BinaryWriter()
-          ..writeU32(_commandPayloadVersion)
-          ..writeU32(compositionId)
-          ..writeU32(layerId)
-          ..writeU32(domain.value)
-          ..writeU32(slotIndex)
-          ..writeU32(componentIndex);
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(compositionId)
+      ..writeU32(layerId)
+      ..writeU32(domain.value)
+      ..writeU32(slotIndex)
+      ..writeU32(componentIndex);
     writer.writeList<int>(frames, (frame) {
       if (frame < 0) {
         throw ArgumentError.value(frame, 'frame', 'must be >= 0');
@@ -1589,6 +1587,44 @@ class EngineService extends _$EngineService {
     await _invokeEngineStatusCommand(
       EngineCommandType.setKeyframeInterpolation,
       operation: 'setKeyframeInterpolation',
+      payload: writer.toBytes(),
+    );
+  }
+
+  Future<void> setKeyframeTangents({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required EngineAnimationTangentMode inTangentMode,
+    required EngineAnimationTangentMode outTangentMode,
+    required double inTangentSlope,
+    required double outTangentSlope,
+  }) async {
+    _requireProjectReady();
+    final writer = BinaryWriter()
+      ..writeU32(_commandPayloadVersion)
+      ..writeU32(compositionId)
+      ..writeU32(layerId)
+      ..writeU32(domain.value)
+      ..writeU32(slotIndex)
+      ..writeU32(componentIndex);
+    writer.writeList<int>(frames, (frame) {
+      if (frame < 0) {
+        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+      }
+      writer.writeI64(frame);
+    });
+    writer
+      ..writeU32(inTangentMode.value)
+      ..writeU32(outTangentMode.value)
+      ..writeF32(inTangentSlope)
+      ..writeF32(outTangentSlope);
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setKeyframeTangents,
+      operation: 'setKeyframeTangents',
       payload: writer.toBytes(),
     );
   }
@@ -1780,7 +1816,6 @@ class EngineService extends _$EngineService {
     }
     return responsePayload;
   }
-
 
   Future<void> _invokeSnapshotCommand(
     EngineCommandType type, {

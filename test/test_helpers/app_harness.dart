@@ -1847,6 +1847,66 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setKeyframeTangents({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required EngineAnimationTangentMode inTangentMode,
+    required EngineAnimationTangentMode outTangentMode,
+    required double inTangentSlope,
+    required double outTangentSlope,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex < 0) {
+      return;
+    }
+    final keyframes = [
+      for (final keyframe in channels[channelIndex].keyframes)
+        frames.contains(keyframe.frameIndex)
+            ? EngineAnimationKeyframeSnapshot(
+                compositionId: keyframe.compositionId,
+                layerId: keyframe.layerId,
+                domain: keyframe.domain,
+                slotIndex: keyframe.slotIndex,
+                componentIndex: keyframe.componentIndex,
+                frameIndex: keyframe.frameIndex,
+                value: keyframe.value,
+                interpolation: keyframe.interpolation,
+                inTangentMode: inTangentMode,
+                outTangentMode: outTangentMode,
+                inTangentSlope: inTangentSlope,
+                outTangentSlope: outTangentSlope,
+              )
+            : keyframe,
+    ];
+    channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      keyframes: keyframes,
+    );
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
   Future<Uint8List> setRasterExposureFrameRangeForUndo({
     required int compositionId,
     required int layerId,

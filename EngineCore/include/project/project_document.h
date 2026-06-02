@@ -207,6 +207,19 @@ bool set_layer_property_keyframe_interpolation(
     const FrameIndex* frames,
     std::size_t frame_count,
     AnimationInterpolationMode interpolation);
+bool set_layer_property_keyframe_tangents(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationTangentMode in_tangent_mode,
+    AnimationTangentMode out_tangent_mode,
+    float in_tangent_slope,
+    float out_tangent_slope);
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

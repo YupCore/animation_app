@@ -424,6 +424,38 @@ struct SetKeyframeInterpolationCommandPayloadV1 {
     }
 };
 
+struct SetKeyframeTangentsCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+    std::uint32_t in_tangent_mode = 0u;
+    std::uint32_t out_tangent_mode = 0u;
+    float in_tangent_slope = 0.0f;
+    float out_tangent_slope = 0.0f;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames,
+            self.in_tangent_mode,
+            self.out_tangent_mode,
+            self.in_tangent_slope,
+            self.out_tangent_slope);
+    }
+};
+
 struct LayerMoveCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -941,6 +973,28 @@ bool DecodeInterpolationMode(
     }
 }
 
+bool DecodeTangentMode(
+    std::uint32_t value,
+    AnimationAPP::AnimationTangentMode* out_tangent_mode)
+{
+    if (!out_tangent_mode) {
+        return false;
+    }
+    switch (value) {
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::Auto):
+            *out_tangent_mode = AnimationAPP::AnimationTangentMode::Auto;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::Continuous):
+            *out_tangent_mode = AnimationAPP::AnimationTangentMode::Continuous;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::Manual):
+            *out_tangent_mode = AnimationAPP::AnimationTangentMode::Manual;
+            return true;
+        default:
+            return false;
+    }
+}
+
 template <typename TPayload>
 EngineStatus ValidatePropertyAddressPayload(
     const TPayload& payload,
@@ -1363,6 +1417,49 @@ EngineStatus ApplySetKeyframeInterpolationCommand(
             frames.size(),
             interpolation)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe interpolation");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplySetKeyframeTangentsCommand(
+    AnimationAPP::EngineInstance* engine,
+    const SetKeyframeTangentsCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    AnimationAPP::AnimationTangentMode in_tangent_mode;
+    AnimationAPP::AnimationTangentMode out_tangent_mode;
+    if (!DecodeTangentMode(payload.in_tangent_mode, &in_tangent_mode) ||
+        !DecodeTangentMode(payload.out_tangent_mode, &out_tangent_mode) ||
+        !std::isfinite(payload.in_tangent_slope) ||
+        !std::isfinite(payload.out_tangent_slope)) {
+        SetLastError(std::string(context) + ": invalid keyframe tangents");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    std::vector<AnimationAPP::FrameIndex> frames;
+    validation = DecodeFrameVector(payload.frames, context, &frames);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!engine->setPropertyKeyframeTangents(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            frames.data(),
+            frames.size(),
+            in_tangent_mode,
+            out_tangent_mode,
+            payload.in_tangent_slope,
+            payload.out_tangent_slope)) {
+        SetLastError(std::string(context) + ": renderer rejected keyframe tangents");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
@@ -2339,6 +2436,23 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                 status = ApplySetKeyframeInterpolationCommand(
                     engine,
                     interpolation_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_KEYFRAME_TANGENTS: {
+            SetKeyframeTangentsCommandPayloadV1 tangent_payload;
+            const char* context = "engine_post_command: set keyframe tangents";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                tangent_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplySetKeyframeTangentsCommand(
+                    engine,
+                    tangent_payload,
                     context);
             }
             response.statusCode = static_cast<int>(status);

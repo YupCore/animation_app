@@ -157,6 +157,60 @@ void main() {
     );
   });
 
+  testWidgets('timeline switches into graph editor mode', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: 1,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 48,
+                  ),
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 24,
+                    value: 96,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('timeline-graph-canvas')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-command-strip')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('label column appears before order column', (
     WidgetTester tester,
   ) async {

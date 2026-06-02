@@ -1693,6 +1693,63 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  void setViewMode(TimelineViewMode viewMode) {
+    if (state.viewMode == viewMode) {
+      return;
+    }
+    state = state.copyWith(viewMode: viewMode, errorMessage: () => null);
+  }
+
+  void setGraphView(TimelineGraphView graphView) {
+    if (state.graphView == graphView) {
+      return;
+    }
+    state = state.copyWith(graphView: graphView, errorMessage: () => null);
+  }
+
+  void setGraphSelectedOnly(bool selectedOnly) {
+    if (state.graphSelectedOnly == selectedOnly) {
+      return;
+    }
+    state = state.copyWith(
+      graphSelectedOnly: selectedOnly,
+      errorMessage: () => null,
+    );
+  }
+
+  void setGraphSnapToFrames(bool snapToFrames) {
+    if (state.graphSnapToFrames == snapToFrames) {
+      return;
+    }
+    state = state.copyWith(
+      graphSnapToFrames: snapToFrames,
+      errorMessage: () => null,
+    );
+  }
+
+  void toggleGraphChannelVisibility(TimelineGraphChannelAddress address) {
+    final hidden = Set<TimelineGraphChannelAddress>.from(
+      state.hiddenGraphChannels,
+    );
+    if (!hidden.add(address)) {
+      hidden.remove(address);
+    }
+    state = state.copyWith(
+      hiddenGraphChannels: hidden,
+      errorMessage: () => null,
+    );
+  }
+
+  void showAllGraphChannels() {
+    if (state.hiddenGraphChannels.isEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      hiddenGraphChannels: const <TimelineGraphChannelAddress>{},
+      errorMessage: () => null,
+    );
+  }
+
   void selectProperty({
     required int layerId,
     required TimelineTransformPropertyId propertyId,
@@ -2183,6 +2240,222 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
+  Future<void> transformSelectedGraphKeyframes({
+    required Map<TimelineGraphChannelAddress, double> valueDeltaByChannel,
+    int frameDelta = 0,
+  }) async {
+    if (state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final touchedProperties = {
+      for (final selection in state.selectedKeyframes)
+        TimelineAnimatedPropertySelection(
+          layerId: selection.layerId,
+          propertyId: selection.propertyId,
+        ),
+      for (final address in valueDeltaByChannel.keys)
+        TimelineAnimatedPropertySelection(
+          layerId: address.layerId,
+          propertyId: address.propertyId,
+        ),
+    };
+    if (touchedProperties.isEmpty) {
+      return;
+    }
+    final desired = _cloneChannelSnapshots(
+      _captureSnapshotsForProperties(touchedProperties),
+    );
+    final selectedFramesByProperty = _selectedKeyframesByProperty();
+    for (final channel in desired) {
+      final propertySelection = TimelineAnimatedPropertySelection(
+        layerId: channel.layerId,
+        propertyId: channel.propertyId,
+      );
+      final selectedFrames = selectedFramesByProperty[propertySelection];
+      if (selectedFrames == null || selectedFrames.isEmpty) {
+        continue;
+      }
+      final valueDelta = valueDeltaByChannel[channel.graphAddress];
+      if ((valueDelta == null || valueDelta == 0.0) && frameDelta == 0) {
+        continue;
+      }
+      final currentKeyframes = List<EngineAnimationKeyframeSnapshot>.from(
+        channel.keyframes,
+      );
+      channel.keyframes
+        ..clear()
+        ..addAll(
+          [
+            for (final keyframe in currentKeyframes)
+              selectedFrames.contains(keyframe.frameIndex)
+                  ? EngineAnimationKeyframeSnapshot(
+                      compositionId: keyframe.compositionId,
+                      layerId: keyframe.layerId,
+                      domain: keyframe.domain,
+                      slotIndex: keyframe.slotIndex,
+                      componentIndex: keyframe.componentIndex,
+                      frameIndex: keyframe.frameIndex + frameDelta,
+                      value: keyframe.value + (valueDelta ?? 0.0),
+                      interpolation: keyframe.interpolation,
+                      inTangentMode: keyframe.inTangentMode,
+                      outTangentMode: keyframe.outTangentMode,
+                      inTangentSlope: keyframe.inTangentSlope,
+                      outTangentSlope: keyframe.outTangentSlope,
+                    )
+                  : _copyKeyframe(keyframe),
+          ]..sort((left, right) => left.frameIndex.compareTo(right.frameIndex)),
+        );
+      if (!_channelKeyframesValid(
+        keyframes: channel.keyframes,
+        durationFrames: state.durationFrames,
+      )) {
+        state = state.copyWith(
+          errorMessage: () => 'Graph edit failed: invalid keyframe target.',
+        );
+        return;
+      }
+    }
+
+    final nextSelection = {
+      for (final selection in state.selectedKeyframes)
+        TimelineKeyframeSelection(
+          layerId: selection.layerId,
+          propertyId: selection.propertyId,
+          frameIndex: selection.frameIndex + frameDelta,
+        ),
+    };
+    await _commitChannelSnapshotEdit(
+      compositionId: compositionId,
+      label: 'Edit Graph Keys',
+      touchedProperties: touchedProperties,
+      desired: desired,
+      nextSelection: nextSelection,
+    );
+  }
+
+  Future<void> setGraphKeyframeTangents({
+    required TimelineGraphChannelAddress channelAddress,
+    required int frameIndex,
+    required EngineAnimationTangentMode inTangentMode,
+    required EngineAnimationTangentMode outTangentMode,
+    required double inTangentSlope,
+    required double outTangentSlope,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final touchedProperties = {
+      TimelineAnimatedPropertySelection(
+        layerId: channelAddress.layerId,
+        propertyId: channelAddress.propertyId,
+      ),
+    };
+    final desired = _cloneChannelSnapshots(
+      _captureSnapshotsForProperties(touchedProperties),
+    );
+    var updated = false;
+    for (final channel in desired) {
+      if (channel.graphAddress != channelAddress) {
+        continue;
+      }
+      final currentKeyframes = List<EngineAnimationKeyframeSnapshot>.from(
+        channel.keyframes,
+      );
+      final nextKeyframes = <EngineAnimationKeyframeSnapshot>[];
+      var channelUpdated = false;
+      for (final keyframe in currentKeyframes) {
+        if (keyframe.frameIndex == frameIndex) {
+          channelUpdated = true;
+          nextKeyframes.add(
+            EngineAnimationKeyframeSnapshot(
+              compositionId: keyframe.compositionId,
+              layerId: keyframe.layerId,
+              domain: keyframe.domain,
+              slotIndex: keyframe.slotIndex,
+              componentIndex: keyframe.componentIndex,
+              frameIndex: keyframe.frameIndex,
+              value: keyframe.value,
+              interpolation: EngineAnimationInterpolationMode.manualBezier,
+              inTangentMode: inTangentMode,
+              outTangentMode: outTangentMode,
+              inTangentSlope: inTangentSlope,
+              outTangentSlope: outTangentSlope,
+            ),
+          );
+        } else {
+          nextKeyframes.add(_copyKeyframe(keyframe));
+        }
+      }
+      if (channelUpdated) {
+        updated = true;
+      }
+      channel.keyframes
+        ..clear()
+        ..addAll(nextKeyframes);
+    }
+    if (!updated) {
+      return;
+    }
+    await _commitChannelSnapshotEdit(
+      compositionId: compositionId,
+      label: 'Edit Keyframe Tangents',
+      touchedProperties: touchedProperties,
+      desired: desired,
+    );
+  }
+
+  Future<void> applyInterpolationPresetToSelectedKeyframes(
+    TimelineGraphInterpolationPreset preset,
+  ) async {
+    if (state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final touchedProperties = {
+      for (final selection in state.selectedKeyframes)
+        TimelineAnimatedPropertySelection(
+          layerId: selection.layerId,
+          propertyId: selection.propertyId,
+        ),
+    };
+    final desired = _cloneChannelSnapshots(
+      _captureSnapshotsForProperties(touchedProperties),
+    );
+    final selectedFramesByProperty = _selectedKeyframesByProperty();
+    for (final channel in desired) {
+      final propertySelection = TimelineAnimatedPropertySelection(
+        layerId: channel.layerId,
+        propertyId: channel.propertyId,
+      );
+      final selectedFrames = selectedFramesByProperty[propertySelection];
+      if (selectedFrames == null || selectedFrames.isEmpty) {
+        continue;
+      }
+      final nextKeyframes = _applyInterpolationPresetToChannel(
+        channel.keyframes,
+        selectedFrames: selectedFrames,
+        preset: preset,
+      );
+      channel.keyframes
+        ..clear()
+        ..addAll(nextKeyframes);
+    }
+    await _commitChannelSnapshotEdit(
+      compositionId: compositionId,
+      label: 'Graph Interpolation',
+      touchedProperties: touchedProperties,
+      desired: desired,
+    );
+  }
+
   Future<void> setLayerProperties(
     EngineLayerSnapshot layer, {
     required TimelineLayerProperties properties,
@@ -2582,6 +2855,227 @@ class TimelinePanelController extends _$TimelinePanelController {
     ];
   }
 
+  List<_TimelineChannelSnapshot> _cloneChannelSnapshots(
+    List<_TimelineChannelSnapshot> snapshots,
+  ) {
+    return [
+      for (final snapshot in snapshots)
+        _TimelineChannelSnapshot(
+          layerId: snapshot.layerId,
+          propertyId: snapshot.propertyId,
+          componentIndex: snapshot.componentIndex,
+          keyframes: [
+            for (final keyframe in snapshot.keyframes) _copyKeyframe(keyframe),
+          ],
+        ),
+    ];
+  }
+
+  EngineAnimationKeyframeSnapshot _copyKeyframe(
+    EngineAnimationKeyframeSnapshot keyframe,
+  ) {
+    return EngineAnimationKeyframeSnapshot(
+      compositionId: keyframe.compositionId,
+      layerId: keyframe.layerId,
+      domain: keyframe.domain,
+      slotIndex: keyframe.slotIndex,
+      componentIndex: keyframe.componentIndex,
+      frameIndex: keyframe.frameIndex,
+      value: keyframe.value,
+      interpolation: keyframe.interpolation,
+      inTangentMode: keyframe.inTangentMode,
+      outTangentMode: keyframe.outTangentMode,
+      inTangentSlope: keyframe.inTangentSlope,
+      outTangentSlope: keyframe.outTangentSlope,
+    );
+  }
+
+  bool _channelKeyframesValid({
+    required List<EngineAnimationKeyframeSnapshot> keyframes,
+    required int durationFrames,
+  }) {
+    if (keyframes.isEmpty) {
+      return true;
+    }
+    var previousFrame = -1;
+    for (final keyframe in keyframes) {
+      if (keyframe.frameIndex < 0 ||
+          keyframe.frameIndex >= durationFrames ||
+          keyframe.frameIndex <= previousFrame ||
+          !keyframe.value.isFinite ||
+          !keyframe.inTangentSlope.isFinite ||
+          !keyframe.outTangentSlope.isFinite) {
+        return false;
+      }
+      previousFrame = keyframe.frameIndex;
+    }
+    return true;
+  }
+
+  Future<void> _commitChannelSnapshotEdit({
+    required int compositionId,
+    required String label,
+    required Set<TimelineAnimatedPropertySelection> touchedProperties,
+    required List<_TimelineChannelSnapshot> desired,
+    Set<TimelineKeyframeSelection>? nextSelection,
+  }) async {
+    final before = _captureSnapshotsForProperties(touchedProperties);
+    try {
+      await _applyChannelSnapshots(
+        compositionId,
+        desired,
+        touchedProperties: touchedProperties,
+      );
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => '$label failed: $error');
+      return;
+    }
+    final after = _captureSnapshotsForProperties(touchedProperties);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: label,
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: touchedProperties,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: touchedProperties,
+                ),
+          ),
+        );
+    if (nextSelection != null) {
+      state = state.copyWith(
+        selectedKeyframes: nextSelection,
+        errorMessage: () => null,
+      );
+    } else {
+      state = state.copyWith(errorMessage: () => null);
+    }
+  }
+
+  List<EngineAnimationKeyframeSnapshot> _applyInterpolationPresetToChannel(
+    List<EngineAnimationKeyframeSnapshot> keyframes, {
+    required Set<int> selectedFrames,
+    required TimelineGraphInterpolationPreset preset,
+  }) {
+    if (keyframes.isEmpty) {
+      return const <EngineAnimationKeyframeSnapshot>[];
+    }
+    final working = [for (final keyframe in keyframes) _copyKeyframe(keyframe)];
+    for (var index = 0; index < working.length; index += 1) {
+      final keyframe = working[index];
+      if (!selectedFrames.contains(keyframe.frameIndex)) {
+        continue;
+      }
+      final previous = index > 0 ? working[index - 1] : null;
+      final next = index + 1 < working.length ? working[index + 1] : null;
+      final incomingSlope = _segmentSlope(previous, keyframe);
+      final outgoingSlope = _segmentSlope(keyframe, next);
+      final interpolation = switch (preset) {
+        TimelineGraphInterpolationPreset.hold =>
+          EngineAnimationInterpolationMode.hold,
+        TimelineGraphInterpolationPreset.linear =>
+          EngineAnimationInterpolationMode.linear,
+        TimelineGraphInterpolationPreset.autoBezier =>
+          EngineAnimationInterpolationMode.autoBezier,
+        TimelineGraphInterpolationPreset.continuousBezier =>
+          EngineAnimationInterpolationMode.continuousBezier,
+        TimelineGraphInterpolationPreset.easeIn ||
+        TimelineGraphInterpolationPreset.easeOut ||
+        TimelineGraphInterpolationPreset.easeInOut =>
+          EngineAnimationInterpolationMode.manualBezier,
+      };
+      final tangentMode = switch (preset) {
+        TimelineGraphInterpolationPreset.autoBezier =>
+          EngineAnimationTangentMode.auto,
+        TimelineGraphInterpolationPreset.continuousBezier =>
+          EngineAnimationTangentMode.continuous,
+        _ => EngineAnimationTangentMode.manual,
+      };
+      working[index] = EngineAnimationKeyframeSnapshot(
+        compositionId: keyframe.compositionId,
+        layerId: keyframe.layerId,
+        domain: keyframe.domain,
+        slotIndex: keyframe.slotIndex,
+        componentIndex: keyframe.componentIndex,
+        frameIndex: keyframe.frameIndex,
+        value: keyframe.value,
+        interpolation: interpolation,
+        inTangentMode: tangentMode,
+        outTangentMode: tangentMode,
+        inTangentSlope: switch (preset) {
+          TimelineGraphInterpolationPreset.hold ||
+          TimelineGraphInterpolationPreset.linear => 0.0,
+          TimelineGraphInterpolationPreset.autoBezier ||
+          TimelineGraphInterpolationPreset.continuousBezier => _autoKeySlope(
+            previous,
+            keyframe,
+            next,
+          ),
+          TimelineGraphInterpolationPreset.easeIn => 0.0,
+          TimelineGraphInterpolationPreset.easeOut => incomingSlope,
+          TimelineGraphInterpolationPreset.easeInOut => 0.0,
+        },
+        outTangentSlope: switch (preset) {
+          TimelineGraphInterpolationPreset.hold ||
+          TimelineGraphInterpolationPreset.linear => 0.0,
+          TimelineGraphInterpolationPreset.autoBezier ||
+          TimelineGraphInterpolationPreset.continuousBezier => _autoKeySlope(
+            previous,
+            keyframe,
+            next,
+          ),
+          TimelineGraphInterpolationPreset.easeIn => outgoingSlope,
+          TimelineGraphInterpolationPreset.easeOut => 0.0,
+          TimelineGraphInterpolationPreset.easeInOut => 0.0,
+        },
+      );
+    }
+    return working;
+  }
+
+  double _segmentSlope(
+    EngineAnimationKeyframeSnapshot? start,
+    EngineAnimationKeyframeSnapshot? end,
+  ) {
+    if (start == null || end == null) {
+      return 0.0;
+    }
+    final frameDelta = end.frameIndex - start.frameIndex;
+    if (frameDelta <= 0) {
+      return 0.0;
+    }
+    return (end.value - start.value) / frameDelta;
+  }
+
+  double _autoKeySlope(
+    EngineAnimationKeyframeSnapshot? previous,
+    EngineAnimationKeyframeSnapshot current,
+    EngineAnimationKeyframeSnapshot? next,
+  ) {
+    final incoming = _segmentSlope(previous, current);
+    final outgoing = _segmentSlope(current, next);
+    if (previous == null) {
+      return outgoing;
+    }
+    if (next == null) {
+      return incoming;
+    }
+    if (incoming == 0.0 || outgoing == 0.0 || incoming.sign != outgoing.sign) {
+      return 0.0;
+    }
+    return (incoming + outgoing) / 2;
+  }
+
   List<_TimelineChannelSnapshot> _captureSelectedKeyChannelSnapshots(
     Set<TimelineKeyframeSelection> selection,
   ) {
@@ -2748,6 +3242,45 @@ class TimelinePanelController extends _$TimelinePanelController {
               );
         }
       }
+      final framesByTangents =
+          <_TimelineChannelAddress, Map<_TimelineTangentWrite, List<int>>>{};
+      for (final entry in translated) {
+        final address = _TimelineChannelAddress(
+          layerId: entry.layerId,
+          propertyId: entry.propertyId,
+          componentIndex: entry.componentIndex,
+        );
+        framesByTangents
+            .putIfAbsent(address, () => <_TimelineTangentWrite, List<int>>{})
+            .putIfAbsent(
+              _TimelineTangentWrite(
+                inTangentMode: entry.keyframe.inTangentMode,
+                outTangentMode: entry.keyframe.outTangentMode,
+                inTangentSlope: entry.keyframe.inTangentSlope,
+                outTangentSlope: entry.keyframe.outTangentSlope,
+              ),
+              () => <int>[],
+            )
+            .add(entry.targetFrameIndex);
+      }
+      for (final addressEntry in framesByTangents.entries) {
+        for (final tangentEntry in addressEntry.value.entries) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .setKeyframeTangents(
+                compositionId: compositionId,
+                layerId: addressEntry.key.layerId,
+                domain: addressEntry.key.propertyId.domain,
+                slotIndex: addressEntry.key.propertyId.slotIndex,
+                componentIndex: addressEntry.key.componentIndex,
+                frames: tangentEntry.value,
+                inTangentMode: tangentEntry.key.inTangentMode,
+                outTangentMode: tangentEntry.key.outTangentMode,
+                inTangentSlope: tangentEntry.key.inTangentSlope,
+                outTangentSlope: tangentEntry.key.outTangentSlope,
+              );
+        }
+      }
     } catch (error) {
       state = state.copyWith(errorMessage: () => '$label failed: $error');
       return;
@@ -2854,9 +3387,21 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
       final framesByInterpolation =
           <EngineAnimationInterpolationMode, List<int>>{};
+      final framesByTangents = <_TimelineTangentWrite, List<int>>{};
       for (final keyframe in desiredFrames.values) {
         framesByInterpolation
             .putIfAbsent(keyframe.interpolation, () => <int>[])
+            .add(keyframe.frameIndex);
+        framesByTangents
+            .putIfAbsent(
+              _TimelineTangentWrite(
+                inTangentMode: keyframe.inTangentMode,
+                outTangentMode: keyframe.outTangentMode,
+                inTangentSlope: keyframe.inTangentSlope,
+                outTangentSlope: keyframe.outTangentSlope,
+              ),
+              () => <int>[],
+            )
             .add(keyframe.frameIndex);
       }
       for (final entry in framesByInterpolation.entries) {
@@ -2870,6 +3415,22 @@ class TimelinePanelController extends _$TimelinePanelController {
               componentIndex: address.componentIndex,
               frames: entry.value,
               interpolation: entry.key,
+            );
+      }
+      for (final entry in framesByTangents.entries) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setKeyframeTangents(
+              compositionId: compositionId,
+              layerId: address.layerId,
+              domain: address.propertyId.domain,
+              slotIndex: address.propertyId.slotIndex,
+              componentIndex: address.componentIndex,
+              frames: entry.value,
+              inTangentMode: entry.key.inTangentMode,
+              outTangentMode: entry.key.outTangentMode,
+              inTangentSlope: entry.key.inTangentSlope,
+              outTangentSlope: entry.key.outTangentSlope,
             );
       }
     }
@@ -3928,6 +4489,12 @@ class _TimelineChannelSnapshot {
     propertyId: propertyId,
     componentIndex: componentIndex,
   );
+
+  TimelineGraphChannelAddress get graphAddress => TimelineGraphChannelAddress(
+    layerId: layerId,
+    propertyId: propertyId,
+    componentIndex: componentIndex,
+  );
 }
 
 class _TimelineChannelAddress {
@@ -3951,6 +4518,37 @@ class _TimelineChannelAddress {
 
   @override
   int get hashCode => Object.hash(layerId, propertyId, componentIndex);
+}
+
+class _TimelineTangentWrite {
+  const _TimelineTangentWrite({
+    required this.inTangentMode,
+    required this.outTangentMode,
+    required this.inTangentSlope,
+    required this.outTangentSlope,
+  });
+
+  final EngineAnimationTangentMode inTangentMode;
+  final EngineAnimationTangentMode outTangentMode;
+  final double inTangentSlope;
+  final double outTangentSlope;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _TimelineTangentWrite &&
+        other.inTangentMode == inTangentMode &&
+        other.outTangentMode == outTangentMode &&
+        other.inTangentSlope == inTangentSlope &&
+        other.outTangentSlope == outTangentSlope;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    inTangentMode,
+    outTangentMode,
+    inTangentSlope,
+    outTangentSlope,
+  );
 }
 
 class _TimelineClipboardWrite {

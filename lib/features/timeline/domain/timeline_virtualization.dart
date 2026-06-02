@@ -14,6 +14,49 @@ const double timelineExpandedLayerSectionExtent =
 
 enum TimelineVisibleRowKind { layer, propertyGroup, property }
 
+class TimelineGraphChannelAddress {
+  const TimelineGraphChannelAddress({
+    required this.layerId,
+    required this.propertyId,
+    required this.componentIndex,
+  });
+
+  final int layerId;
+  final TimelineTransformPropertyId propertyId;
+  final int componentIndex;
+
+  String get componentLabel {
+    return switch (propertyId) {
+      TimelineTransformPropertyId.anchorPoint ||
+      TimelineTransformPropertyId.position ||
+      TimelineTransformPropertyId.scale => componentIndex == 0 ? 'X' : 'Y',
+      TimelineTransformPropertyId.rotation => 'Rot',
+      TimelineTransformPropertyId.opacity => 'Opacity',
+    };
+  }
+
+  String get shortLabel {
+    return switch (propertyId) {
+      TimelineTransformPropertyId.anchorPoint => 'Anchor $componentLabel',
+      TimelineTransformPropertyId.position => 'Position $componentLabel',
+      TimelineTransformPropertyId.scale => 'Scale $componentLabel',
+      TimelineTransformPropertyId.rotation => 'Rotation',
+      TimelineTransformPropertyId.opacity => 'Opacity',
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineGraphChannelAddress &&
+        other.layerId == layerId &&
+        other.propertyId == propertyId &&
+        other.componentIndex == componentIndex;
+  }
+
+  @override
+  int get hashCode => Object.hash(layerId, propertyId, componentIndex);
+}
+
 enum TimelineTransformPropertyId {
   anchorPoint(
     label: 'Anchor Point',
@@ -297,4 +340,26 @@ bool timelinePropertyHasKeyAtFrame({
     groups: groups,
     propertyId: propertyId,
   ).containsKey(frameIndex);
+}
+
+Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
+  required int layerId,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  TimelineTransformPropertyId? propertyId,
+}) sync* {
+  for (final candidate in TimelineTransformPropertyId.values) {
+    if (propertyId != null && candidate != propertyId) {
+      continue;
+    }
+    for (final channel in timelineChannelsForProperty(
+      groups: groups,
+      propertyId: candidate,
+    )) {
+      yield TimelineGraphChannelAddress(
+        layerId: layerId,
+        propertyId: candidate,
+        componentIndex: channel.componentIndex,
+      );
+    }
+  }
 }

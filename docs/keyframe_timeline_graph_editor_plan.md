@@ -351,6 +351,58 @@ Exit criteria:
 - The feature survives save/load, undo/redo, composition switches, and playback.
 - Timeline and graph editor stay responsive with many keyed properties.
 
+## Phase 7: Subframe timing and true free-time graph edits
+
+Goal: support real non-snapped time edits in the graph editor instead of a frame-only approximation.
+
+Why this is separate:
+
+- V1 stores key times as frame indices.
+- The Phase 5 `Time snap toggle` is still useful as a graph-editor control target, but true `Free` behavior needs native subframe time, not just Flutter drag math.
+- Do not hide subframe time inside widget-local offsets or fake preview state. Playback truth, serialization, undo/redo, and graph editing all need the same authored time model.
+
+Required native model changes:
+
+- Replace frame-index-only key timing with a durable time representation that can express subframe positions cleanly.
+- Keep evaluation numerically stable at exact frame samples and during scrubbing between frames.
+- Version project serialization cleanly so authored animation data can expand without ambiguous old/new key layouts.
+- Keep interpolation and tangent semantics attached to the authored keys, not to editor-only wrappers.
+
+Required bridge changes:
+
+- Extend timeline snapshot structs so Flutter receives authored key times with enough precision for graph editing.
+- Extend explicit keyframe edit commands to move, create, paste, and retime keys at subframe positions.
+- Keep malformed-payload validation strict; do not quietly quantize malformed or out-of-range time data.
+
+Required Flutter changes:
+
+- Make graph-editor `Snap` round time edits to whole frames and `Free` preserve subframe key times.
+- Update selection, marquee, copy/paste, numeric readout, and tangent editing to operate on subframe-authored keys without desyncing dope-sheet state.
+- Decide how the dope sheet presents subframe-authored keys in a frame-based lane view:
+  - either show them at fractional positions within the frame width
+  - or intentionally keep the dope sheet frame-snapped while the graph editor exposes the finer timing
+- Keep inspector and viewport key commits honest when the current time is not on an exact frame.
+
+Required tests:
+
+- Native unit tests:
+  - subframe serialization round-trip
+  - subframe evaluation at integer and fractional sample times
+  - move/paste/delete validation for close neighboring keys
+- Bridge tests:
+  - subframe snapshot decode
+  - malformed time payload rejection
+- Flutter widget/controller tests:
+  - snap vs free graph drag behavior
+  - selection sync when keys share the same frame but different subframe times
+  - copy/paste and undo/redo with subframe offsets
+
+Exit criteria:
+
+- `Free` time editing in the graph editor produces stable subframe-authored keys.
+- Playback, save/load, undo/redo, and composition switches preserve subframe timing correctly.
+- The dope sheet and graph editor remain selection-synchronized even when keys are not frame-aligned.
+
 ## Recommended milestone cuts
 
 If schedule gets tight, cut these first:
@@ -381,7 +433,9 @@ Do not cut these from the first serious milestone:
 4. Refactor Flutter timeline rows into a shared tree model.
 5. Ship dope-sheet keyframe editing.
 6. Add graph editor mode.
-7. Polish, test, and only then consider effect-parameter animation or motion paths.
+7. Polish, test, and harden the frame-indexed release.
+8. Add subframe timing and true free-time graph edits.
+9. Only then consider effect-parameter animation or motion paths.
 
 ## First implementation pass I would recommend
 
@@ -394,5 +448,6 @@ If you want my default scope when coding starts, this is it:
 - Dope Sheet first, then Graph Editor mode
 - Value graph in first release
 - Speed graph right after if the first release is stable
+- No subframe key timing in the first release
 - No motion-path overlays yet
 - No effect-parameter animation yet

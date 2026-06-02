@@ -307,6 +307,168 @@ void main() {
   );
 
   test(
+    'graph key transforms update selected channel values and frames together',
+    () async {
+      final layer = _layer(id: 12);
+      final animatedGroups = [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          valuesByFrame: const {
+            2: [10, 20],
+            6: [30, 40],
+          },
+        ),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 2;
+      fakeEngine.animatedPropertyGroupOverrides[12] = animatedGroups;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups,
+        ),
+      );
+
+      await controller.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.position,
+        frameIndex: 2,
+      );
+      await controller.transformSelectedGraphKeyframes(
+        frameDelta: 2,
+        valueDeltaByChannel: {
+          const TimelineGraphChannelAddress(
+            layerId: 12,
+            propertyId: TimelineTransformPropertyId.position,
+            componentIndex: 0,
+          ): 5,
+          const TimelineGraphChannelAddress(
+            layerId: 12,
+            propertyId: TimelineTransformPropertyId.position,
+            componentIndex: 1,
+          ): -3,
+        },
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.selectedKeyframes, {
+        const TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          frameIndex: 4,
+        ),
+      });
+      final groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      final channels = timelineChannelsForProperty(
+        groups: groups,
+        propertyId: TimelineTransformPropertyId.position,
+      ).toList();
+      expect(channels[0].keyframes.first.frameIndex, 4);
+      expect(channels[0].keyframes.first.value, 15);
+      expect(channels[1].keyframes.first.frameIndex, 4);
+      expect(channels[1].keyframes.first.value, 17);
+    },
+  );
+
+  test(
+    'graph presets and tangent edits update interpolation metadata',
+    () async {
+      final layer = _layer(id: 12);
+      final animatedGroups = [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          valuesByFrame: const {
+            2: [10, 20],
+            6: [30, 40],
+          },
+        ),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 2;
+      fakeEngine.animatedPropertyGroupOverrides[12] = animatedGroups;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups,
+        ),
+      );
+
+      controller.setViewMode(TimelineViewMode.graphEditor);
+      controller.setGraphView(TimelineGraphView.speed);
+      controller.setGraphSelectedOnly(false);
+      controller.setGraphSnapToFrames(false);
+      await controller.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.position,
+        frameIndex: 2,
+      );
+      await controller.applyInterpolationPresetToSelectedKeyframes(
+        TimelineGraphInterpolationPreset.easeInOut,
+      );
+      await controller.setGraphKeyframeTangents(
+        channelAddress: const TimelineGraphChannelAddress(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          componentIndex: 0,
+        ),
+        frameIndex: 2,
+        inTangentMode: EngineAnimationTangentMode.manual,
+        outTangentMode: EngineAnimationTangentMode.manual,
+        inTangentSlope: 1.5,
+        outTangentSlope: -0.25,
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.viewMode, TimelineViewMode.graphEditor);
+      expect(state.graphView, TimelineGraphView.speed);
+      expect(state.graphSelectedOnly, isFalse);
+      expect(state.graphSnapToFrames, isFalse);
+      final groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      final xChannel = timelineChannelsForProperty(
+        groups: groups,
+        propertyId: TimelineTransformPropertyId.position,
+      ).firstWhere((channel) => channel.componentIndex == 0);
+      final keyframe = xChannel.keyframes.firstWhere(
+        (entry) => entry.frameIndex == 2,
+      );
+      expect(
+        keyframe.interpolation,
+        EngineAnimationInterpolationMode.manualBezier,
+      );
+      expect(keyframe.inTangentMode, EngineAnimationTangentMode.manual);
+      expect(keyframe.outTangentMode, EngineAnimationTangentMode.manual);
+      expect(keyframe.inTangentSlope, 1.5);
+      expect(keyframe.outTangentSlope, -0.25);
+    },
+  );
+
+  test(
     'refreshActiveCompositionLayers clears rows when project is not ready',
     () async {
       final fakeEngine = _TimelineEngineService(
@@ -3306,6 +3468,66 @@ class _TimelineEngineService extends EngineService {
                 outTangentMode: keyframe.outTangentMode,
                 inTangentSlope: keyframe.inTangentSlope,
                 outTangentSlope: keyframe.outTangentSlope,
+              )
+            : keyframe,
+    ];
+    channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      keyframes: keyframes,
+    );
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
+  Future<void> setKeyframeTangents({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required EngineAnimationTangentMode inTangentMode,
+    required EngineAnimationTangentMode outTangentMode,
+    required double inTangentSlope,
+    required double outTangentSlope,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex < 0) {
+      return;
+    }
+    final keyframes = [
+      for (final keyframe in channels[channelIndex].keyframes)
+        frames.contains(keyframe.frameIndex)
+            ? EngineAnimationKeyframeSnapshot(
+                compositionId: keyframe.compositionId,
+                layerId: keyframe.layerId,
+                domain: keyframe.domain,
+                slotIndex: keyframe.slotIndex,
+                componentIndex: keyframe.componentIndex,
+                frameIndex: keyframe.frameIndex,
+                value: keyframe.value,
+                interpolation: keyframe.interpolation,
+                inTangentMode: inTangentMode,
+                outTangentMode: outTangentMode,
+                inTangentSlope: inTangentSlope,
+                outTangentSlope: outTangentSlope,
               )
             : keyframe,
     ];

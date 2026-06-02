@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_metrics.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_editor.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_time_axis.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_tracks_view.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_zoom_navigator.dart';
@@ -47,6 +49,9 @@ class TimelineScroller extends ConsumerWidget {
       pixelsPerFrame: pixelsPerFrame,
       fpsNumerator: fpsNumerator,
       fpsDenominator: fpsDenominator,
+    );
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
     );
     final contentWidth = timelineContentWidth(
       durationFrames: durationFrames,
@@ -115,29 +120,40 @@ class TimelineScroller extends ConsumerWidget {
                                       ),
                                     ),
                                     Expanded(
-                                      child: AnimatedBuilder(
-                                        animation: horizontalScrollController,
-                                        builder: (context, _) {
-                                          final frameWindow =
-                                              timelineVisibleFrameWindow(
-                                                durationFrames: durationFrames,
-                                                pixelsPerFrame: pixelsPerFrame,
-                                                viewportWidth: viewportWidth,
-                                                horizontalScrollOffset:
-                                                    horizontalScrollController
-                                                            .hasClients
-                                                        ? horizontalScrollController
-                                                              .offset
-                                                        : 0.0,
-                                              );
-                                          return TimelineTrackViewport(
-                                            controller:
-                                                verticalScrollController,
-                                            searchQuery: searchQuery,
-                                            visibleFrameWindow: frameWindow,
-                                          );
-                                        },
-                                      ),
+                                      child:
+                                          viewMode ==
+                                              TimelineViewMode.graphEditor
+                                          ? TimelineGraphViewport(
+                                              contentWidth: contentWidth,
+                                            )
+                                          : AnimatedBuilder(
+                                              animation:
+                                                  horizontalScrollController,
+                                              builder: (context, _) {
+                                                final frameWindow =
+                                                    timelineVisibleFrameWindow(
+                                                      durationFrames:
+                                                          durationFrames,
+                                                      pixelsPerFrame:
+                                                          pixelsPerFrame,
+                                                      viewportWidth:
+                                                          viewportWidth,
+                                                      horizontalScrollOffset:
+                                                          horizontalScrollController
+                                                              .hasClients
+                                                          ? horizontalScrollController
+                                                                .offset
+                                                          : 0.0,
+                                                    );
+                                                return TimelineTrackViewport(
+                                                  controller:
+                                                      verticalScrollController,
+                                                  searchQuery: searchQuery,
+                                                  visibleFrameWindow:
+                                                      frameWindow,
+                                                );
+                                              },
+                                            ),
                                     ),
                                   ],
                                 ),

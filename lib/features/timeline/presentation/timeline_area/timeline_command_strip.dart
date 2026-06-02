@@ -1,4 +1,5 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_popovers.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -15,6 +16,7 @@ class TimelineCommandStrip extends ConsumerWidget {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (
+          state.viewMode,
           state.activeLayerId,
           state.layers,
           state.rasterLayerTimelinesByLayerId,
@@ -27,10 +29,10 @@ class TimelineCommandStrip extends ConsumerWidget {
         ),
       ),
     );
-    final activeLayer = timeline.$2.where((layer) => layer.id == timeline.$1);
-    final rasterTimeline = timeline.$3[timeline.$1];
+    final activeLayer = timeline.$3.where((layer) => layer.id == timeline.$2);
+    final rasterTimeline = timeline.$4[timeline.$2];
     final layer = activeLayer.isEmpty ? null : activeLayer.first;
-    final frameInLayer = layer?.containsFrame(timeline.$6) ?? false;
+    final frameInLayer = layer?.containsFrame(timeline.$7) ?? false;
     final paintLayerSelected = layer?.kind == EngineLayerKind.raster;
     final enabled = paintLayerSelected && rasterTimeline != null;
     final celEnabled = enabled && frameInLayer;
@@ -59,19 +61,41 @@ class TimelineCommandStrip extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       TimelineCommandGroup(
+                        label: 'View',
+                        children: [
+                          TimelineModeButton(
+                            label: 'Dope',
+                            selected: timeline.$1 == TimelineViewMode.dopeSheet,
+                            enabled: true,
+                            onTap: () async => ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .setViewMode(TimelineViewMode.dopeSheet),
+                          ),
+                          TimelineModeButton(
+                            label: 'Graph',
+                            selected:
+                                timeline.$1 == TimelineViewMode.graphEditor,
+                            enabled: true,
+                            onTap: () async => ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .setViewMode(TimelineViewMode.graphEditor),
+                          ),
+                        ],
+                      ),
+                      TimelineCommandGroup(
                         label: 'Transport',
                         children: [
                           TimelinePlaybackButton(
                             key: const ValueKey('timeline-playback-toggle'),
-                            active: timeline.$4,
+                            active: timeline.$5,
                             onTap: () => ref
                                 .read(timelinePanelControllerProvider.notifier)
                                 .togglePlayback(),
                           ),
                           TimelineFrameReadout(
-                            frameIndex: timeline.$6,
-                            fpsNumerator: timeline.$7,
-                            fpsDenominator: timeline.$8,
+                            frameIndex: timeline.$7,
+                            fpsNumerator: timeline.$8,
+                            fpsDenominator: timeline.$9,
                           ),
                         ],
                       ),
@@ -130,7 +154,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                       if (layer != null)
                         TimelineLayerRangePopoverButton(
                           layer: layer,
-                          durationFrames: timeline.$9,
+                          durationFrames: timeline.$10,
                         ),
                       if (paintLayerSelected && rasterTimeline != null)
                         TimelineExposurePopoverButton(
@@ -148,7 +172,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                   bottom: 0,
                   width: 166,
                   child: TimelineOnionSkinHeaderControls(
-                    onionSkin: timeline.$5,
+                    onionSkin: timeline.$6,
                   ),
                 ),
             ],

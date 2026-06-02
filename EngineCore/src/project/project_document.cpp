@@ -1600,6 +1600,67 @@ bool set_layer_property_keyframe_interpolation(
   return true;
 }
 
+bool set_layer_property_keyframe_tangents(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationTangentMode in_tangent_mode,
+    AnimationTangentMode out_tangent_mode,
+    float in_tangent_slope,
+    float out_tangent_slope) {
+  if (!frames || frame_count == 0u ||
+      !std::isfinite(in_tangent_slope) ||
+      !std::isfinite(out_tangent_slope)) {
+    return false;
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+  (void)channel_id;
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition) {
+    return false;
+  }
+
+  AnimationChannel* channel = find_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel) {
+    return true;
+  }
+
+  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  for (AnimationKeyframe& keyframe : channel->keyframes) {
+    if (selected_frames.count(keyframe.frame) == 0u) {
+      continue;
+    }
+    keyframe.in_tangent_mode = in_tangent_mode;
+    keyframe.out_tangent_mode = out_tangent_mode;
+    keyframe.in_tangent_slope = in_tangent_slope;
+    keyframe.out_tangent_slope = out_tangent_slope;
+  }
+  mark_layer_animation_changed(*composition, *layer);
+  return true;
+}
+
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

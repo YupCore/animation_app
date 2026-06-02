@@ -9,6 +9,20 @@ enum PreviewBackPressureReason {
   presentationBusy,
 }
 
+enum TimelineViewMode { dopeSheet, graphEditor }
+
+enum TimelineGraphView { value, speed }
+
+enum TimelineGraphInterpolationPreset {
+  hold,
+  linear,
+  autoBezier,
+  continuousBezier,
+  easeIn,
+  easeOut,
+  easeInOut,
+}
+
 class TimelinePanelState {
   static const double absoluteMinPixelsPerFrame = 0.001;
   static const double minPixelsPerFrame = 4;
@@ -25,6 +39,11 @@ class TimelinePanelState {
   final TimelineAnimatedPropertySelection? selectedProperty;
   final Set<TimelineKeyframeSelection> selectedKeyframes;
   final List<TimelineClipboardKeyframe> keyframeClipboard;
+  final TimelineViewMode viewMode;
+  final TimelineGraphView graphView;
+  final bool graphSelectedOnly;
+  final bool graphSnapToFrames;
+  final Set<TimelineGraphChannelAddress> hiddenGraphChannels;
   final int activeFrame;
   final int durationFrames;
   final int fpsNumerator;
@@ -64,6 +83,11 @@ class TimelinePanelState {
     required this.selectedProperty,
     required this.selectedKeyframes,
     required this.keyframeClipboard,
+    required this.viewMode,
+    required this.graphView,
+    required this.graphSelectedOnly,
+    required this.graphSnapToFrames,
+    required this.hiddenGraphChannels,
     required this.activeFrame,
     required this.durationFrames,
     required this.fpsNumerator,
@@ -102,6 +126,11 @@ class TimelinePanelState {
     selectedProperty: null,
     selectedKeyframes: {},
     keyframeClipboard: [],
+    viewMode: TimelineViewMode.dopeSheet,
+    graphView: TimelineGraphView.value,
+    graphSelectedOnly: true,
+    graphSnapToFrames: true,
+    hiddenGraphChannels: {},
     activeFrame: 0,
     durationFrames: 1,
     fpsNumerator: 1,
@@ -140,6 +169,11 @@ class TimelinePanelState {
     TimelineAnimatedPropertySelection? Function()? selectedProperty,
     Set<TimelineKeyframeSelection>? selectedKeyframes,
     List<TimelineClipboardKeyframe>? keyframeClipboard,
+    TimelineViewMode? viewMode,
+    TimelineGraphView? graphView,
+    bool? graphSelectedOnly,
+    bool? graphSnapToFrames,
+    Set<TimelineGraphChannelAddress>? hiddenGraphChannels,
     int? activeFrame,
     int? durationFrames,
     int? fpsNumerator,
@@ -183,6 +217,11 @@ class TimelinePanelState {
           : this.selectedProperty,
       selectedKeyframes: selectedKeyframes ?? this.selectedKeyframes,
       keyframeClipboard: keyframeClipboard ?? this.keyframeClipboard,
+      viewMode: viewMode ?? this.viewMode,
+      graphView: graphView ?? this.graphView,
+      graphSelectedOnly: graphSelectedOnly ?? this.graphSelectedOnly,
+      graphSnapToFrames: graphSnapToFrames ?? this.graphSnapToFrames,
+      hiddenGraphChannels: hiddenGraphChannels ?? this.hiddenGraphChannels,
       activeFrame: activeFrame ?? this.activeFrame,
       durationFrames: durationFrames ?? this.durationFrames,
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,
