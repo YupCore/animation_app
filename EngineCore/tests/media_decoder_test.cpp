@@ -156,7 +156,10 @@ TEST(MediaDecoderTest, RejectsNullArguments) {
     std::vector<std::uint8_t> out;
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
         static_cast<const char*>(nullptr), nullptr));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(nullptr, source, "png"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8(
+        static_cast<std::vector<std::uint8_t>*>(nullptr), source, "png"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8(
+        static_cast<const char*>(nullptr), source, "png"));
     EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, nullptr));
     EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, ""));
 }

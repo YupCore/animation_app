@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/png_io.h"
+#include "io/media_decoder.h"
 #include "project/project_document.h"
 
 #include <cstdint>

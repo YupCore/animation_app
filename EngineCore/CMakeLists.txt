@@ -84,16 +84,7 @@ endif()
 add_subdirectory(vendor/libzip EXCLUDE_FROM_ALL)
 
 # libpng setup
-set(PNG_SHARED OFF CACHE BOOL "Disable libpng shared library" FORCE)
-set(PNG_STATIC ON CACHE BOOL "Enable libpng static library" FORCE)
-set(PNG_FRAMEWORK OFF CACHE BOOL "Disable libpng framework" FORCE)
-set(PNG_TESTS OFF CACHE BOOL "Disable libpng tests" FORCE)
-set(PNG_TOOLS OFF CACHE BOOL "Disable libpng tools" FORCE)
-set(PNG_EXECUTABLES OFF CACHE BOOL "Disable libpng executables" FORCE)
-set(SKIP_INSTALL_ALL ON CACHE BOOL "Skip libpng install" FORCE)
-
-# Point libpng to our vendored zlib
-add_subdirectory(vendor/lpng1653 EXCLUDE_FROM_ALL)
+# (Removed in ffmpeg plan Phase D: media_decoder is the single image path.)
 
 if(ENGINECORE_BUILD_TESTS)
     set(BUILD_GMOCK OFF CACHE BOOL "Build GoogleMock" FORCE)
@@ -196,7 +187,6 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
-        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lpng1653
         ${FFMPEG_INCLUDE_DIR}
 )
 
@@ -260,7 +250,6 @@ if(PLATFORM_ANDROID)
         android
         nlohmann_json::nlohmann_json
         libzip::zip
-        png_static
     )
 else() # Desktop
     find_package(OpenGL REQUIRED)
@@ -273,7 +262,6 @@ else() # Desktop
         glad
         nlohmann_json::nlohmann_json
         libzip::zip
-        png_static
         zlibstatic
         ${FFMPEG_IMPORT_LIBS}
     )

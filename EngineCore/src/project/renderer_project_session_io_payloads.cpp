@@ -1,6 +1,6 @@
 #include "project/renderer_project_session.h"
 
-#include "io/png_io.h"
+#include "io/media_decoder.h"
 #include "io/project_runtime_payload_io.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
@@ -180,7 +180,7 @@ namespace AnimationAPP
         if (!export_raster_runtime_srgb_rgba8(*active_state, &image.pixels)) {
             return false;
         }
-        return write_png_rgba8(path.c_str(), image);
+        return write_image_rgba8(path.c_str(), image);
     }
 
     bool RendererProjectSession::loadActiveRasterLayerFromFile(Renderer& renderer, const std::string& path)
@@ -194,7 +194,7 @@ namespace AnimationAPP
             return false;
         }
         ImageRgba8 image;
-        if (!read_png_rgba8(path.c_str(), &image) ||
+        if (!read_image_rgba8(path.c_str(), &image) ||
             image.width != static_cast<int>(active_state->width) ||
             image.height != static_cast<int>(active_state->height)) {
             return false;

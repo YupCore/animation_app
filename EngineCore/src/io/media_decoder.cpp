@@ -629,4 +629,25 @@ bool write_image_rgba8(
     return encode_single_frame(image, *mapping, out_bytes);
 }
 
+bool write_image_rgba8(
+    const char* path,
+    const ImageRgba8& image,
+    const char* format_hint) {
+    if (!path || !*path) {
+        return false;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!write_image_rgba8(&bytes, image, format_hint)) {
+        return false;
+    }
+    FILE* fp = std::fopen(path, "wb");
+    if (!fp) {
+        return false;
+    }
+    const bool ok =
+        std::fwrite(bytes.data(), 1u, bytes.size(), fp) == bytes.size();
+    std::fclose(fp);
+    return ok;
+}
+
 } // namespace AnimationAPP

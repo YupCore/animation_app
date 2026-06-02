@@ -1,5 +1,7 @@
 #include "io/project_io.h"
 
+#include "io/media_decoder.h"
+
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -441,7 +443,7 @@ bool save_project(
         }
 
         std::vector<std::uint8_t> png_bytes;
-        if (!write_png_rgba8(&png_bytes, image)) {
+        if (!write_image_rgba8(&png_bytes, image)) {
             return false;
         }
         if (png_bytes.size() >
@@ -583,7 +585,7 @@ bool load_project(
         }
 
         ImageRgba8 image;
-        if (!read_png_rgba8(
+        if (!read_image_rgba8(
                 bytes.data() + cursor,
                 static_cast<std::size_t>(chunk.png_bytes),
                 &image)) {

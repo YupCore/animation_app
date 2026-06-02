@@ -9,7 +9,6 @@
 #include <fstream>
 #include <filesystem>
 #include <glm.hpp>
-#include <png.h>
 
 namespace fs = std::filesystem;
 
@@ -224,122 +223,6 @@ namespace AnimationAPP
             uint32_t fH = (flipH > 0.5f) ? 1u : 0u;
             uint32_t fV = (flipV > 0.5f) ? 1u : 0u;
             return (layer << 24) | (maskLayer << 16) | (seed << 2) | (fH << 1) | fV;
-        }
-
-        inline int ChannelsToColorType(int channels) {
-            switch (channels) {
-            case 1: return PNG_COLOR_TYPE_GRAY;
-            case 2: return PNG_COLOR_TYPE_GRAY_ALPHA;
-            case 3: return PNG_COLOR_TYPE_RGB;
-            case 4: return PNG_COLOR_TYPE_RGBA;
-            default: return -1;
-            }
-        }
-
-        struct PngMemoryWriter {
-            std::vector<uint8_t>* buffer;
-        };
-
-        static void PngWriteCallback(png_structp png, png_bytep data, png_size_t length) {
-            auto* writer = static_cast<PngMemoryWriter*>(png_get_io_ptr(png));
-            writer->buffer->insert(writer->buffer->end(), data, data + length);
-        }
-
-        static void PngFlushCallback(png_structp) {}
-
-        inline bool WritePNG(
-            const char* filename,
-            const uint8_t* pixels,
-            int width, int height, int channels,
-            bool flipVertical = false)
-        {
-            int colorType = ChannelsToColorType(channels);
-            if (colorType < 0) return false;
-
-            FILE* fp = fopen(filename, "wb");
-            if (!fp) return false;
-
-            png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
-            if (!png) { fclose(fp); return false; }
-
-            png_infop info = png_create_info_struct(png);
-            if (!info) { png_destroy_write_struct(&png, nullptr); fclose(fp); return false; }
-
-            if (setjmp(png_jmpbuf(png))) {
-                png_destroy_write_struct(&png, &info);
-                fclose(fp);
-                return false;
-            }
-
-            png_init_io(png, fp);
-            png_set_compression_level(png, 9);
-            png_set_filter(png, 0, PNG_ALL_FILTERS);
-            png_set_compression_mem_level(png, 9);
-            png_set_compression_window_bits(png, 15);
-
-            png_set_IHDR(png, info, width, height, 8, colorType,
-                PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
-            png_write_info(png, info);
-
-            const size_t stride = width * channels;
-            std::vector<png_bytep> rows(height);
-            for (int y = 0; y < height; ++y) {
-                int srcY = flipVertical ? (height - 1 - y) : y;
-                rows[y] = const_cast<png_bytep>(&pixels[srcY * stride]);
-            }
-
-            png_write_image(png, rows.data());
-            png_write_end(png, nullptr);
-            png_destroy_write_struct(&png, &info);
-            fclose(fp);
-            return true;
-        }
-
-        inline bool WritePNG(
-            std::vector<uint8_t>& output,
-            const uint8_t* pixels,
-            int width, int height, int channels,
-            bool flipVertical = false)
-        {
-            int colorType = ChannelsToColorType(channels);
-            if (colorType < 0) return false;
-
-            output.clear();
-
-            png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
-            if (!png) return false;
-
-            png_infop info = png_create_info_struct(png);
-            if (!info) { png_destroy_write_struct(&png, nullptr); return false; }
-
-            if (setjmp(png_jmpbuf(png))) {
-                png_destroy_write_struct(&png, &info);
-                return false;
-            }
-
-            PngMemoryWriter writer{ &output };
-            png_set_write_fn(png, &writer, PngWriteCallback, PngFlushCallback);
-
-            png_set_compression_level(png, 9);
-            png_set_filter(png, 0, PNG_ALL_FILTERS);
-            png_set_compression_mem_level(png, 9);
-            png_set_compression_window_bits(png, 15);
-
-            png_set_IHDR(png, info, width, height, 8, colorType,
-                PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
-            png_write_info(png, info);
-
-            const size_t stride = width * channels;
-            std::vector<png_bytep> rows(height);
-            for (int y = 0; y < height; ++y) {
-                int srcY = flipVertical ? (height - 1 - y) : y;
-                rows[y] = const_cast<png_bytep>(&pixels[srcY * stride]);
-            }
-
-            png_write_image(png, rows.data());
-            png_write_end(png, nullptr);
-            png_destroy_write_struct(&png, &info);
-            return true;
         }
     }
 }

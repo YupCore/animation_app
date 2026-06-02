@@ -35,4 +35,11 @@ bool write_image_rgba8(
     const ImageRgba8& image,
     const char* format_hint = "png");
 
+// Encode a single RGBA8 image directly to a file. Same `format_hint` rules as
+// the in-memory variant.
+bool write_image_rgba8(
+    const char* path,
+    const ImageRgba8& image,
+    const char* format_hint = "png");
+
 } // namespace AnimationAPP

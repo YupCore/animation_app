@@ -1,7 +1,6 @@
 #include "project/renderer_project_session.h"
 
 #include "core/undo_transport.h"
-#include "io/png_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "platform/log.h"
 #include "rendering/render_target_utils.h"

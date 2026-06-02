@@ -3,7 +3,7 @@
 #include "wgl_test_context.h"
 
 #include "engine_api.h"
-#include "io/png_io.h"
+#include "io/media_decoder.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/gl/shader.h"
@@ -2799,7 +2799,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
 
     const std::filesystem::path tip_png =
         uniquePath("brush_preview_ellipse_image_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), image));
 
     AnimationAPP::PaintLayerRuntime runtime;
     ASSERT_TRUE(runtime.initialize(80, 80));
@@ -2873,7 +2873,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewRgbaAlphaMaskUsesAlphaChannelForCachedOu
 
     const std::filesystem::path tip_png =
         uniquePath("brush_preview_rgba_alpha_mask_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), image));
 
     AnimationAPP::PaintLayerRuntime runtime;
     ASSERT_TRUE(runtime.initialize(80, 80));
@@ -5774,7 +5774,7 @@ TEST_F(WglOpenGLFixture, EraserStrokeUsesBrushTipTextureCoverage) {
 
     const std::filesystem::path tip_png =
         uniquePath("eraser_texture_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip_png.string().c_str(), tip));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), tip));
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
@@ -5850,7 +5850,7 @@ TEST_F(WglOpenGLFixture, TextureBrushSourceImageColorIgnoresSelectedBrushColor) 
 
     const std::filesystem::path tip_png =
         uniquePath("source_image_texture_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(tip_png.string().c_str(), tip));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), tip));
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
@@ -7620,7 +7620,7 @@ TEST_F(WglOpenGLFixture, ImportThenPaintWorkflowKeepsRasterEditable) {
 
     const std::filesystem::path import_png =
         uniquePath("phase11_import_then_paint", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(import_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(import_png.string().c_str(), image));
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     auto render_center_pixel = [&]() {
@@ -8067,7 +8067,7 @@ TEST_F(WglOpenGLFixture, DuplicateDrawingUndoRedoRestoresPinnedPixelsWhenSourceC
                 }
             }
             const std::filesystem::path png_path = uniquePath(stem, ".png");
-            EXPECT_TRUE(AnimationAPP::write_png_rgba8(png_path.string().c_str(), image));
+            EXPECT_TRUE(AnimationAPP::write_image_rgba8(png_path.string().c_str(), image));
             return png_path;
         };
 
@@ -8205,7 +8205,7 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
 
     const std::filesystem::path import_png =
         uniquePath("delete_layer_unused_payload", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(import_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(import_png.string().c_str(), image));
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
@@ -8334,7 +8334,7 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
 
     const std::filesystem::path import_png =
         uniquePath("phase_frame_thumbnail_thin_content", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(import_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(import_png.string().c_str(), image));
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
@@ -8864,7 +8864,7 @@ TEST_F(WglOpenGLFixture, ViewportPanMovesPresentedImageInDisplayDirection) {
 
     const std::filesystem::path image_png =
         uniquePath("viewport_pan_display_direction", ".png");
-    ASSERT_TRUE(AnimationAPP::write_png_rgba8(image_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8(image_png.string().c_str(), image));
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(image_png.string().c_str(), false));
 
     auto read_frame = [&]() {
@@ -9879,3 +9879,4 @@ TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRer
 }
 
 #endif
+

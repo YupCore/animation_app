@@ -1,5 +1,6 @@
 #include "io/project_runtime_payload_io.h"
 
+#include "io/media_decoder.h"
 #include "io/project_io.h"
 #include "rendering/raster/paint_layer_runtime.h"
 
@@ -298,7 +299,7 @@ bool import_png_to_active_paint_payload(
         return false;
     }
     ImageRgba8 decoded;
-    if (!read_png_rgba8(path, &decoded)) {
+    if (!read_image_rgba8(path, &decoded)) {
         return false;
     }
 
