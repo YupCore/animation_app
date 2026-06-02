@@ -168,6 +168,10 @@ Recommended command surface:
 
 These can stay explicit binary engine commands. Do not hide them behind a generic string command router.
 
+Bridge safety rule for existing editor UI:
+
+- Until the explicit keyframe commands above are wired through Flutter, existing inspector and viewport transform edits that still call `setLayerProperties` must be current-frame aware for already-animated transform/opacity channels. They must update or create the key at the active frame instead of silently writing only the static fallback lane.
+
 Primary seams:
 
 - `EngineCore/include/engine_api.h`

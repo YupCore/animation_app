@@ -1128,9 +1128,13 @@ bool TransformOverlayController::buildLayerToCompositionMatrixForSource(
         return false;
     }
 
+    const EvaluatedLayerProperties properties =
+        evaluate_layer_properties(layer, composition.active_frame);
+    const LayerTransform& transform = properties.transform;
+
     glm::mat3 translation_to_position(1.0f);
-    translation_to_position[2][0] = layer.transform.position[0];
-    translation_to_position[2][1] = layer.transform.position[1];
+    translation_to_position[2][0] = transform.position[0];
+    translation_to_position[2][1] = transform.position[1];
 
     glm::mat3 translation_to_center(1.0f);
     translation_to_center[2][0] =
@@ -1139,11 +1143,11 @@ bool TransformOverlayController::buildLayerToCompositionMatrixForSource(
         (static_cast<float>(composition.height) - static_cast<float>(source_height)) * 0.5f;
 
     glm::mat3 translation_to_anchor(1.0f);
-    translation_to_anchor[2][0] = layer.transform.anchor[0];
-    translation_to_anchor[2][1] = layer.transform.anchor[1];
+    translation_to_anchor[2][0] = transform.anchor[0];
+    translation_to_anchor[2][1] = transform.anchor[1];
 
-    const float c = std::cos(layer.transform.rotation_radians);
-    const float s = std::sin(layer.transform.rotation_radians);
+    const float c = std::cos(transform.rotation_radians);
+    const float s = std::sin(transform.rotation_radians);
     glm::mat3 rotation(1.0f);
     rotation[0][0] = c;
     rotation[1][0] = -s;
@@ -1151,12 +1155,12 @@ bool TransformOverlayController::buildLayerToCompositionMatrixForSource(
     rotation[1][1] = c;
 
     glm::mat3 scale(1.0f);
-    scale[0][0] = layer.transform.scale[0];
-    scale[1][1] = layer.transform.scale[1];
+    scale[0][0] = transform.scale[0];
+    scale[1][1] = transform.scale[1];
 
     glm::mat3 translation_from_anchor(1.0f);
-    translation_from_anchor[2][0] = -layer.transform.anchor[0];
-    translation_from_anchor[2][1] = -layer.transform.anchor[1];
+    translation_from_anchor[2][0] = -transform.anchor[0];
+    translation_from_anchor[2][1] = -transform.anchor[1];
 
     const glm::mat3 layer_to_composition =
         translation_to_center *
@@ -1681,7 +1685,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
-
 
 
 

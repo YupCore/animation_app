@@ -16,6 +16,7 @@ bool build_composition_layer_composite_state(
     const Layer& layer,
     const Composition& parent,
     const Composition& source,
+    FrameTime frame,
     LayerCompositeState* out_state) {
     if (!out_state || layer.kind != LayerKind::Composition) {
         return false;
@@ -24,8 +25,11 @@ bool build_composition_layer_composite_state(
         return false;
     }
 
+    const EvaluatedLayerProperties properties =
+        evaluate_layer_properties(layer, frame);
+    const LayerTransform& transform = properties.transform;
     out_state->layer_id = layer.id;
-    out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
+    out_state->opacity = std::clamp(properties.opacity, 0.0f, 1.0f);
     out_state->source_width = source.width;
     out_state->source_height = source.height;
     out_state->source_origin = glm::vec2(0.0f);
@@ -33,8 +37,8 @@ bool build_composition_layer_composite_state(
     out_state->source_texture_height = source.height;
 
     glm::mat3 translation_to_position(1.0f);
-    translation_to_position[2][0] = layer.transform.position[0];
-    translation_to_position[2][1] = layer.transform.position[1];
+    translation_to_position[2][0] = transform.position[0];
+    translation_to_position[2][1] = transform.position[1];
 
     glm::mat3 translation_to_center(1.0f);
     translation_to_center[2][0] =
@@ -43,11 +47,11 @@ bool build_composition_layer_composite_state(
         (static_cast<float>(parent.height) - static_cast<float>(source.height)) * 0.5f;
 
     glm::mat3 translation_to_anchor(1.0f);
-    translation_to_anchor[2][0] = layer.transform.anchor[0];
-    translation_to_anchor[2][1] = layer.transform.anchor[1];
+    translation_to_anchor[2][0] = transform.anchor[0];
+    translation_to_anchor[2][1] = transform.anchor[1];
 
-    const float c = std::cos(layer.transform.rotation_radians);
-    const float s = std::sin(layer.transform.rotation_radians);
+    const float c = std::cos(transform.rotation_radians);
+    const float s = std::sin(transform.rotation_radians);
     glm::mat3 rotation(1.0f);
     rotation[0][0] = c;
     rotation[1][0] = -s;
@@ -55,12 +59,12 @@ bool build_composition_layer_composite_state(
     rotation[1][1] = c;
 
     glm::mat3 scale(1.0f);
-    scale[0][0] = layer.transform.scale[0];
-    scale[1][1] = layer.transform.scale[1];
+    scale[0][0] = transform.scale[0];
+    scale[1][1] = transform.scale[1];
 
     glm::mat3 translation_from_anchor(1.0f);
-    translation_from_anchor[2][0] = -layer.transform.anchor[0];
-    translation_from_anchor[2][1] = -layer.transform.anchor[1];
+    translation_from_anchor[2][0] = -transform.anchor[0];
+    translation_from_anchor[2][1] = -transform.anchor[1];
 
     const glm::mat3 layer_to_composition =
         translation_to_center *
@@ -130,6 +134,7 @@ bool CompositionLayerSourceResolver::resolveLayer(
             layer,
             parent,
             *source_composition,
+            frame,
             &result.composite_state)) {
         return false;
     }

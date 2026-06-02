@@ -11,6 +11,7 @@ namespace AnimationAPP {
 inline bool buildLayerCompositeState(
     const Layer& layer,
     const Composition& composition,
+    FrameTime frame,
     LayerCompositeState* out_state) {
     if (!out_state) {
         return false;
@@ -20,8 +21,10 @@ inline bool buildLayerCompositeState(
         return false;
     }
 
+    const EvaluatedLayerProperties properties =
+        evaluate_layer_properties(layer, frame);
     out_state->layer_id = layer.id;
-    out_state->opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
+    out_state->opacity = std::clamp(properties.opacity, 0.0f, 1.0f);
     out_state->source_width = raster->width;
     out_state->source_height = raster->height;
     out_state->source_origin = glm::vec2(0.0f);
@@ -32,6 +35,7 @@ inline bool buildLayerCompositeState(
     if (!build_layer_to_composition_matrix(
             layer,
             composition,
+            frame,
             &layer_to_composition)) {
         return false;
     }

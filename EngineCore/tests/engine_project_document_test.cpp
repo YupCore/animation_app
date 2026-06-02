@@ -170,6 +170,63 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(address.component_index, 3u);
 }
 
+TEST(EngineProjectDocumentTest, LayerAnimationChannelAddressMappingStaysStable) {
+  const AnimationAPP::PropertyAddress position_x =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::PositionX);
+  EXPECT_EQ(position_x.composition_id, 7u);
+  EXPECT_EQ(position_x.layer_id, 11u);
+  EXPECT_EQ(position_x.domain, AnimationAPP::PropertyDomain::LayerTransform);
+  EXPECT_EQ(position_x.slot_index, 1u);
+  EXPECT_EQ(position_x.component_index, 0u);
+
+  const AnimationAPP::PropertyAddress opacity =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::Opacity);
+  EXPECT_EQ(opacity.domain, AnimationAPP::PropertyDomain::LayerOpacity);
+  EXPECT_EQ(opacity.slot_index, 0u);
+  EXPECT_EQ(opacity.component_index, 0u);
+}
+
+TEST(EngineProjectDocumentTest, EvaluateLayerPropertiesUsesAnimatedChannelValues) {
+  AnimationAPP::Layer layer;
+  layer.opacity = 0.25f;
+  layer.transform.position = {10.0f, 20.0f};
+  layer.transform.scale = {1.0f, 1.0f};
+
+  AnimationAPP::AnimationChannel position_x;
+  position_x.domain = AnimationAPP::PropertyDomain::LayerTransform;
+  position_x.slot_index = 1u;
+  position_x.component_index = 0u;
+  position_x.keyframes.push_back(
+      {0, 10.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+  position_x.keyframes.push_back(
+      {10, 30.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+
+  AnimationAPP::AnimationChannel opacity;
+  opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
+  opacity.slot_index = 0u;
+  opacity.component_index = 0u;
+  opacity.keyframes.push_back(
+      {0, 0.25f, AnimationAPP::AnimationInterpolationMode::Hold});
+  opacity.keyframes.push_back(
+      {5, 0.75f, AnimationAPP::AnimationInterpolationMode::Hold});
+
+  layer.animation.channels.push_back(position_x);
+  layer.animation.channels.push_back(opacity);
+
+  const AnimationAPP::EvaluatedLayerProperties evaluated =
+      AnimationAPP::evaluate_layer_properties(layer, AnimationAPP::FrameTime{5});
+  EXPECT_TRUE(evaluated.has_animated_value);
+  EXPECT_FLOAT_EQ(evaluated.transform.position[0], 20.0f);
+  EXPECT_FLOAT_EQ(evaluated.transform.position[1], 20.0f);
+  EXPECT_FLOAT_EQ(evaluated.opacity, 0.75f);
+}
+
 TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
@@ -192,6 +249,126 @@ TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet)
 
   ASSERT_TRUE(AnimationAPP::set_default_composition(document, detached->id));
   EXPECT_EQ(AnimationAPP::find_default_composition(document)->id, detached->id);
+}
+
+TEST(EngineProjectDocumentTest, LayerAnimationRoundTripsThroughProjectSerialization) {
+  AnimationAPP::ProjectDocument source =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(source);
+  ASSERT_NE(composition, nullptr);
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      source,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  const std::uint32_t layer_id = layer->id;
+
+  AnimationAPP::AnimationChannel rotation;
+  rotation.domain = AnimationAPP::PropertyDomain::LayerTransform;
+  rotation.slot_index = 3u;
+  rotation.component_index = 0u;
+  rotation.keyframes.push_back(
+      {0, 0.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+  rotation.keyframes.push_back(
+      {12, 1.5707963f, AnimationAPP::AnimationInterpolationMode::Linear});
+
+  AnimationAPP::AnimationChannel opacity;
+  opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
+  opacity.slot_index = 0u;
+  opacity.component_index = 0u;
+  opacity.keyframes.push_back(
+      {0, 1.0f, AnimationAPP::AnimationInterpolationMode::Hold});
+  opacity.keyframes.push_back(
+      {8, 0.5f, AnimationAPP::AnimationInterpolationMode::Hold});
+
+  layer->animation.channels.push_back(rotation);
+  layer->animation.channels.push_back(opacity);
+
+  std::vector<std::uint8_t> payload;
+  std::string error;
+  ASSERT_TRUE(Encode(source, payload, &error)) << error;
+
+  AnimationAPP::ProjectDocument decoded;
+  ASSERT_TRUE(Decode(payload.data(), payload.size(), decoded, &error))
+      << error;
+
+  composition = AnimationAPP::find_default_composition(decoded);
+  ASSERT_NE(composition, nullptr);
+  layer = AnimationAPP::find_layer_by_id(*composition, layer_id);
+  ASSERT_NE(layer, nullptr);
+  ASSERT_EQ(layer->animation.channels.size(), 2u);
+  EXPECT_EQ(layer->animation.channels[0].keyframes.size(), 2u);
+  EXPECT_EQ(layer->animation.channels[1].keyframes.size(), 2u);
+
+  const AnimationAPP::EvaluatedLayerProperties evaluated =
+      AnimationAPP::evaluate_layer_properties(*layer, AnimationAPP::FrameTime{8});
+  EXPECT_NEAR(
+      evaluated.transform.rotation_radians,
+      1.5707963f * (8.0f / 12.0f),
+      1e-5f);
+  EXPECT_FLOAT_EQ(evaluated.opacity, 0.5f);
+}
+
+TEST(EngineProjectDocumentTest, SetLayerPropertiesWritesKeysForAnimatedChannelsAtActiveFrame) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+  composition->active_frame = AnimationAPP::FrameTime{5};
+
+  AnimationAPP::Layer* layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(layer, nullptr);
+  layer->transform.position = {10.0f, 20.0f};
+  layer->opacity = 0.25f;
+
+  AnimationAPP::AnimationChannel position_x;
+  position_x.domain = AnimationAPP::PropertyDomain::LayerTransform;
+  position_x.slot_index = 1u;
+  position_x.component_index = 0u;
+  position_x.keyframes.push_back(
+      {0, 10.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+  position_x.keyframes.push_back(
+      {10, 30.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+
+  AnimationAPP::AnimationChannel opacity;
+  opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
+  opacity.slot_index = 0u;
+  opacity.component_index = 0u;
+  opacity.keyframes.push_back(
+      {0, 0.25f, AnimationAPP::AnimationInterpolationMode::Hold});
+
+  layer->animation.channels.push_back(position_x);
+  layer->animation.channels.push_back(opacity);
+
+  AnimationAPP::LayerTransform next_transform = layer->transform;
+  next_transform.position[0] = 80.0f;
+  next_transform.position[1] = 45.0f;
+  ASSERT_TRUE(AnimationAPP::set_layer_properties(
+      document,
+      composition->id,
+      layer->id,
+      next_transform,
+      0.6f));
+
+  ASSERT_EQ(layer->animation.channels[0].keyframes.size(), 3u);
+  EXPECT_EQ(layer->animation.channels[0].keyframes[1].frame, 5);
+  EXPECT_FLOAT_EQ(layer->animation.channels[0].keyframes[1].value, 80.0f);
+  ASSERT_EQ(layer->animation.channels[1].keyframes.size(), 2u);
+  EXPECT_EQ(layer->animation.channels[1].keyframes[1].frame, 5);
+  EXPECT_FLOAT_EQ(layer->animation.channels[1].keyframes[1].value, 0.6f);
+  EXPECT_FLOAT_EQ(layer->transform.position[0], 10.0f);
+  EXPECT_FLOAT_EQ(layer->transform.position[1], 45.0f);
+
+  const AnimationAPP::EvaluatedLayerProperties evaluated =
+      AnimationAPP::evaluate_layer_properties(*layer, composition->active_frame);
+  EXPECT_FLOAT_EQ(evaluated.transform.position[0], 80.0f);
+  EXPECT_FLOAT_EQ(evaluated.transform.position[1], 45.0f);
+  EXPECT_FLOAT_EQ(evaluated.opacity, 0.6f);
 }
 
 TEST(EngineProjectDocumentTest, CompositionLayerRejectsCycles) {

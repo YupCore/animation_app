@@ -33,11 +33,13 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateClampsOpacity) {
   layer.opacity = 2.5f;
 
   AnimationAPP::LayerCompositeState state;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
   EXPECT_FLOAT_EQ(state.opacity, 1.0f);
 
   layer.opacity = -0.3f;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
   EXPECT_FLOAT_EQ(state.opacity, 0.0f);
 }
 
@@ -47,11 +49,13 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsInvalidPayload) {
 
   layer.kind = AnimationAPP::LayerKind::Composition;
   AnimationAPP::LayerCompositeState state;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
 
   layer.kind = AnimationAPP::LayerKind::Raster;
   layer.content.raster.width = 0u;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
 }
 
 TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
@@ -63,7 +67,8 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
   layer.transform.anchor = {0.0f, 0.0f};
 
   AnimationAPP::LayerCompositeState state;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
 
   // Inverse translation appears in the homogeneous row.
   EXPECT_NEAR(state.composition_to_layer[2][0], -32.0f, 1e-4f);
@@ -82,6 +87,7 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayloa
   ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
       composition.layers[0],
       composition,
+      AnimationAPP::FrameTime{0},
       &state));
 
   EXPECT_NEAR(state.composition_to_layer[2][0], -16.0f, 1e-4f);
@@ -100,6 +106,7 @@ TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
   ASSERT_TRUE(AnimationAPP::build_layer_rect(
       composition.layers[0],
       composition,
+      AnimationAPP::FrameTime{0},
       &rect));
 
   EXPECT_NEAR(rect.top_left.x, 16.0f, 1e-4f);
@@ -120,7 +127,8 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsSingularTransform) 
   layer.transform.scale = {0.0f, 1.0f};
 
   AnimationAPP::LayerCompositeState state;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(layer, composition, &state));
+  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
+      layer, composition, AnimationAPP::FrameTime{0}, &state));
 }
 
 }  // namespace

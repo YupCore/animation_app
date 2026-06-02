@@ -521,6 +521,53 @@ bool composition_reaches(
   return false;
 }
 
+bool upsert_animation_keyframe(
+    AnimationChannel& channel,
+    FrameIndex frame,
+    float value) {
+  for (AnimationKeyframe& keyframe : channel.keyframes) {
+    if (keyframe.frame != frame) {
+      continue;
+    }
+    keyframe.value = value;
+    return true;
+  }
+
+  AnimationKeyframe keyframe;
+  keyframe.frame = frame;
+  keyframe.value = value;
+  auto it = std::lower_bound(
+      channel.keyframes.begin(),
+      channel.keyframes.end(),
+      frame,
+      [](const AnimationKeyframe& lhs, FrameIndex rhs) {
+        return lhs.frame < rhs;
+      });
+  channel.keyframes.insert(it, keyframe);
+  return true;
+}
+
+bool write_animated_or_static_property(
+    Layer& layer,
+    FrameIndex frame,
+    LayerAnimationChannelId channel_id,
+    float value,
+    float* fallback_value) {
+  if (!fallback_value) {
+    return false;
+  }
+  AnimationChannel* channel = find_animation_channel(
+      layer.animation,
+      layer_animation_channel_domain(channel_id),
+      layer_animation_channel_slot_index(channel_id),
+      layer_animation_channel_component_index(channel_id));
+  if (!channel || channel->keyframes.empty()) {
+    *fallback_value = value;
+    return true;
+  }
+  return upsert_animation_keyframe(*channel, frame, value);
+}
+
 }  // namespace
 
 const ExposureSpan* find_exposure_span(
@@ -1069,17 +1116,69 @@ bool set_layer_properties(
   }
 
   const float clamped_opacity = std::clamp(opacity, 0.0f, 1.0f);
-  const bool changed = layer->transform.position != transform.position ||
-      layer->transform.scale != transform.scale ||
-      layer->transform.rotation_radians != transform.rotation_radians ||
-      layer->transform.anchor != transform.anchor ||
-      layer->opacity != clamped_opacity;
+  const EvaluatedLayerProperties evaluated =
+      evaluate_layer_properties(*layer, composition->active_frame);
+  const bool changed =
+      evaluated.transform.position != transform.position ||
+      evaluated.transform.scale != transform.scale ||
+      evaluated.transform.rotation_radians != transform.rotation_radians ||
+      evaluated.transform.anchor != transform.anchor ||
+      evaluated.opacity != clamped_opacity;
   if (!changed) {
     return true;
   }
 
-  layer->transform = transform;
-  layer->opacity = clamped_opacity;
+  const FrameIndex active_frame = composition->active_frame.frame_index;
+  if (!write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::PositionX,
+          transform.position[0],
+          &layer->transform.position[0]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::PositionY,
+          transform.position[1],
+          &layer->transform.position[1]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::ScaleX,
+          transform.scale[0],
+          &layer->transform.scale[0]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::ScaleY,
+          transform.scale[1],
+          &layer->transform.scale[1]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::Rotation,
+          transform.rotation_radians,
+          &layer->transform.rotation_radians) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::AnchorX,
+          transform.anchor[0],
+          &layer->transform.anchor[0]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::AnchorY,
+          transform.anchor[1],
+          &layer->transform.anchor[1]) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::Opacity,
+          clamped_opacity,
+          &layer->opacity)) {
+    return false;
+  }
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;

@@ -52,9 +52,11 @@ std::size_t count_raster_layers(const Composition& composition) {
         }));
 }
 
-bool is_renderable_layer(const Layer& layer) {
+bool is_renderable_layer(const Layer& layer, FrameTime frame) {
+    const EvaluatedLayerProperties properties =
+        evaluate_layer_properties(layer, frame);
     return layer.visible &&
-           layer.opacity > 0.0f &&
+           properties.opacity > 0.0f &&
            (layer.kind == LayerKind::Raster ||
             layer.kind == LayerKind::Composition);
 }
@@ -113,6 +115,38 @@ std::uint64_t build_layer_stack_revision(
         hash = hash_combine(hash, layer.transform_revision);
         hash = hash_combine(hash, layer.content_revision);
         hash = hash_combine(hash, layer.mask_stack_revision);
+        hash = hash_combine(
+            hash,
+            static_cast<std::uint64_t>(layer.animation.channels.size()));
+        for (const AnimationChannel& channel : layer.animation.channels) {
+            hash = hash_combine(hash, static_cast<std::uint64_t>(channel.domain));
+            hash = hash_combine(hash, channel.slot_index);
+            hash = hash_combine(hash, channel.component_index);
+            hash = hash_combine(
+                hash,
+                static_cast<std::uint64_t>(channel.keyframes.size()));
+            for (const AnimationKeyframe& keyframe : channel.keyframes) {
+                hash = hash_combine(
+                    hash,
+                    static_cast<std::uint64_t>(keyframe.frame));
+                hash = hash_combine(hash, float_bits(keyframe.value));
+                hash = hash_combine(
+                    hash,
+                    static_cast<std::uint64_t>(keyframe.interpolation));
+                hash = hash_combine(
+                    hash,
+                    static_cast<std::uint64_t>(keyframe.in_tangent_mode));
+                hash = hash_combine(
+                    hash,
+                    static_cast<std::uint64_t>(keyframe.out_tangent_mode));
+                hash = hash_combine(
+                    hash,
+                    float_bits(keyframe.in_tangent_slope));
+                hash = hash_combine(
+                    hash,
+                    float_bits(keyframe.out_tangent_slope));
+            }
+        }
         hash = hash_combine(hash, layer.effect_stack.revision);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
         if (const RasterLayer* raster = raster_content(layer)) {
@@ -561,7 +595,7 @@ bool CompositionRenderer::renderCompositionToTarget(
 
     for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
-        if (!is_renderable_layer(layer)) {
+        if (!is_renderable_layer(layer, frame)) {
             continue;
         }
 

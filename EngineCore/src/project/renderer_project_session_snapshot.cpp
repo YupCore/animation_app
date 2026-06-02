@@ -102,6 +102,8 @@ namespace AnimationAPP
 
         for (std::size_t index = 0u; index < composition->layers.size(); ++index) {
             const Layer& layer = composition->layers[index];
+            const EvaluatedLayerProperties evaluated =
+                evaluate_layer_properties(layer, composition->active_frame);
             EngineLayerSummary summary = engine_layer_summary_defaults_v1();
             summary.composition_id = composition->id;
             summary.layer_id = layer.id;
@@ -118,16 +120,16 @@ namespace AnimationAPP
             summary.start_frame = layer.frame_range.start_frame;
             summary.end_frame_exclusive =
                 layer.frame_range.end_frame_exclusive;
-            summary.position_x = layer.transform.position[0];
-            summary.position_y = layer.transform.position[1];
-            summary.scale_x = layer.transform.scale[0];
-            summary.scale_y = layer.transform.scale[1];
+            summary.position_x = evaluated.transform.position[0];
+            summary.position_y = evaluated.transform.position[1];
+            summary.scale_x = evaluated.transform.scale[0];
+            summary.scale_y = evaluated.transform.scale[1];
             constexpr float kRadiansToDegrees = 57.29577951308232f;
             summary.rotation_degrees =
-                layer.transform.rotation_radians * kRadiansToDegrees;
-            summary.anchor_x = layer.transform.anchor[0];
-            summary.anchor_y = layer.transform.anchor[1];
-            summary.opacity = layer.opacity;
+                evaluated.transform.rotation_radians * kRadiansToDegrees;
+            summary.anchor_x = evaluated.transform.anchor[0];
+            summary.anchor_y = evaluated.transform.anchor[1];
+            summary.opacity = evaluated.opacity;
             const std::size_t copy_size = std::min(
                 layer.name.size(),
                 static_cast<std::size_t>(

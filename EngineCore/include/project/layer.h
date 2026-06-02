@@ -4,6 +4,7 @@
 #include "project/effect.h"
 #include "project/frame_range.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -64,6 +65,103 @@ struct LayerTransform {
     archive(
         self.position, self.scale, self.rotation_radians, self.anchor);
   }
+};
+
+enum class AnimationInterpolationMode : std::uint8_t {
+  Hold = 0u,
+  Linear = 1u,
+  AutoBezier = 2u,
+  ContinuousBezier = 3u,
+  ManualBezier = 4u,
+};
+
+enum class AnimationTangentMode : std::uint8_t {
+  Auto = 0u,
+  Continuous = 1u,
+  Manual = 2u,
+};
+
+struct AnimationKeyframe {
+  friend zpp::serializer::access;
+
+  FrameIndex frame = 0;
+  float value = 0.0f;
+  AnimationInterpolationMode interpolation =
+      AnimationInterpolationMode::Linear;
+  AnimationTangentMode in_tangent_mode = AnimationTangentMode::Auto;
+  AnimationTangentMode out_tangent_mode = AnimationTangentMode::Auto;
+  float in_tangent_slope = 0.0f;
+  float out_tangent_slope = 0.0f;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t interpolation_value =
+        static_cast<std::uint8_t>(self.interpolation);
+    std::uint8_t in_tangent_mode_value =
+        static_cast<std::uint8_t>(self.in_tangent_mode);
+    std::uint8_t out_tangent_mode_value =
+        static_cast<std::uint8_t>(self.out_tangent_mode);
+    archive(
+        self.frame,
+        self.value,
+        interpolation_value,
+        in_tangent_mode_value,
+        out_tangent_mode_value,
+        self.in_tangent_slope,
+        self.out_tangent_slope);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.interpolation =
+          static_cast<AnimationInterpolationMode>(interpolation_value);
+      self.in_tangent_mode =
+          static_cast<AnimationTangentMode>(in_tangent_mode_value);
+      self.out_tangent_mode =
+          static_cast<AnimationTangentMode>(out_tangent_mode_value);
+    }
+  }
+};
+
+struct AnimationChannel {
+  friend zpp::serializer::access;
+
+  PropertyDomain domain = PropertyDomain::LayerTransform;
+  std::uint32_t slot_index = 0u;
+  std::uint32_t component_index = 0u;
+  std::vector<AnimationKeyframe> keyframes;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t domain_value = static_cast<std::uint8_t>(self.domain);
+    archive(
+        domain_value,
+        self.slot_index,
+        self.component_index,
+        self.keyframes);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.domain = static_cast<PropertyDomain>(domain_value);
+    }
+  }
+};
+
+struct LayerAnimation {
+  friend zpp::serializer::access;
+
+  std::vector<AnimationChannel> channels;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.channels);
+  }
+};
+
+enum class LayerAnimationChannelId : std::uint8_t {
+  AnchorX = 0u,
+  AnchorY = 1u,
+  PositionX = 2u,
+  PositionY = 3u,
+  ScaleX = 4u,
+  ScaleY = 5u,
+  Rotation = 6u,
+  Opacity = 7u,
 };
 
 struct ExposureSpan {
@@ -190,6 +288,7 @@ struct Layer {
   bool locked = false;
   float opacity = 1.0f;
   LayerTransform transform;
+  LayerAnimation animation;
   FrameRange frame_range;
   LayerContent content;
   std::uint64_t render_revision = 0u;
@@ -210,6 +309,7 @@ struct Layer {
         self.locked,
         self.opacity,
         self.transform,
+        self.animation,
         self.frame_range,
         self.content,
         self.render_revision,
@@ -224,6 +324,208 @@ struct Layer {
     }
   }
 };
+
+struct EvaluatedLayerProperties {
+  LayerTransform transform;
+  float opacity = 1.0f;
+  bool has_animated_value = false;
+};
+
+inline PropertyDomain layer_animation_channel_domain(
+    LayerAnimationChannelId channel_id) {
+  return channel_id == LayerAnimationChannelId::Opacity
+      ? PropertyDomain::LayerOpacity
+      : PropertyDomain::LayerTransform;
+}
+
+inline std::uint32_t layer_animation_channel_slot_index(
+    LayerAnimationChannelId channel_id) {
+  switch (channel_id) {
+    case LayerAnimationChannelId::AnchorX:
+    case LayerAnimationChannelId::AnchorY:
+      return 0u;
+    case LayerAnimationChannelId::PositionX:
+    case LayerAnimationChannelId::PositionY:
+      return 1u;
+    case LayerAnimationChannelId::ScaleX:
+    case LayerAnimationChannelId::ScaleY:
+      return 2u;
+    case LayerAnimationChannelId::Rotation:
+      return 3u;
+    case LayerAnimationChannelId::Opacity:
+      return 0u;
+  }
+  return 0u;
+}
+
+inline std::uint32_t layer_animation_channel_component_index(
+    LayerAnimationChannelId channel_id) {
+  switch (channel_id) {
+    case LayerAnimationChannelId::AnchorX:
+    case LayerAnimationChannelId::PositionX:
+    case LayerAnimationChannelId::ScaleX:
+      return 0u;
+    case LayerAnimationChannelId::AnchorY:
+    case LayerAnimationChannelId::PositionY:
+    case LayerAnimationChannelId::ScaleY:
+      return 1u;
+    case LayerAnimationChannelId::Rotation:
+    case LayerAnimationChannelId::Opacity:
+      return 0u;
+  }
+  return 0u;
+}
+
+inline PropertyAddress make_layer_animation_property_address(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    LayerAnimationChannelId channel_id) {
+  PropertyAddress address;
+  address.composition_id = composition_id;
+  address.layer_id = layer_id;
+  address.domain = layer_animation_channel_domain(channel_id);
+  address.slot_index = layer_animation_channel_slot_index(channel_id);
+  address.component_index = layer_animation_channel_component_index(channel_id);
+  return address;
+}
+
+inline const AnimationChannel* find_animation_channel(
+    const LayerAnimation& animation,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  for (const AnimationChannel& channel : animation.channels) {
+    if (channel.domain == domain &&
+        channel.slot_index == slot_index &&
+        channel.component_index == component_index) {
+      return &channel;
+    }
+  }
+  return nullptr;
+}
+
+inline AnimationChannel* find_animation_channel(
+    LayerAnimation& animation,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  for (AnimationChannel& channel : animation.channels) {
+    if (channel.domain == domain &&
+        channel.slot_index == slot_index &&
+        channel.component_index == component_index) {
+      return &channel;
+    }
+  }
+  return nullptr;
+}
+
+inline float evaluate_animation_channel(
+    const AnimationChannel& channel,
+    FrameTime frame,
+    float fallback_value) {
+  if (channel.keyframes.empty()) {
+    return fallback_value;
+  }
+
+  const AnimationKeyframe* previous = &channel.keyframes.front();
+  if (frame.frame_index <= previous->frame) {
+    return previous->value;
+  }
+
+  for (std::size_t index = 1u; index < channel.keyframes.size(); ++index) {
+    const AnimationKeyframe& next = channel.keyframes[index];
+    if (frame.frame_index > next.frame) {
+      previous = &next;
+      continue;
+    }
+    if (frame.frame_index == next.frame) {
+      return next.value;
+    }
+
+    const FrameIndex frame_delta = next.frame - previous->frame;
+    if (frame_delta <= 0) {
+      return next.value;
+    }
+    if (previous->interpolation == AnimationInterpolationMode::Hold) {
+      return previous->value;
+    }
+
+    const float t = std::clamp(
+        static_cast<float>(frame.frame_index - previous->frame) /
+            static_cast<float>(frame_delta),
+        0.0f,
+        1.0f);
+    if (previous->interpolation == AnimationInterpolationMode::Linear) {
+      return previous->value + (next.value - previous->value) * t;
+    }
+
+    const float dt = static_cast<float>(frame_delta);
+    const float m0 = previous->out_tangent_slope * dt;
+    const float m1 = next.in_tangent_slope * dt;
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+    const float h10 = t3 - 2.0f * t2 + t;
+    const float h01 = -2.0f * t3 + 3.0f * t2;
+    const float h11 = t3 - t2;
+    return h00 * previous->value +
+           h10 * m0 +
+           h01 * next.value +
+           h11 * m1;
+  }
+
+  return channel.keyframes.back().value;
+}
+
+inline EvaluatedLayerProperties evaluate_layer_properties(
+    const Layer& layer,
+    FrameTime frame) {
+  EvaluatedLayerProperties properties;
+  properties.transform = layer.transform;
+  properties.opacity = layer.opacity;
+
+  const auto evaluate_channel =
+      [&layer, frame, &properties](
+          LayerAnimationChannelId channel_id,
+          float fallback_value) {
+        const AnimationChannel* channel = find_animation_channel(
+            layer.animation,
+            layer_animation_channel_domain(channel_id),
+            layer_animation_channel_slot_index(channel_id),
+            layer_animation_channel_component_index(channel_id));
+        if (!channel || channel->keyframes.empty()) {
+          return fallback_value;
+        }
+        properties.has_animated_value = true;
+        return evaluate_animation_channel(*channel, frame, fallback_value);
+      };
+
+  properties.transform.anchor[0] = evaluate_channel(
+      LayerAnimationChannelId::AnchorX,
+      properties.transform.anchor[0]);
+  properties.transform.anchor[1] = evaluate_channel(
+      LayerAnimationChannelId::AnchorY,
+      properties.transform.anchor[1]);
+  properties.transform.position[0] = evaluate_channel(
+      LayerAnimationChannelId::PositionX,
+      properties.transform.position[0]);
+  properties.transform.position[1] = evaluate_channel(
+      LayerAnimationChannelId::PositionY,
+      properties.transform.position[1]);
+  properties.transform.scale[0] = evaluate_channel(
+      LayerAnimationChannelId::ScaleX,
+      properties.transform.scale[0]);
+  properties.transform.scale[1] = evaluate_channel(
+      LayerAnimationChannelId::ScaleY,
+      properties.transform.scale[1]);
+  properties.transform.rotation_radians = evaluate_channel(
+      LayerAnimationChannelId::Rotation,
+      properties.transform.rotation_radians);
+  properties.opacity = evaluate_channel(
+      LayerAnimationChannelId::Opacity,
+      properties.opacity);
+  return properties;
+}
 
 inline RasterLayerContent* raster_content(Layer& layer) {
   return layer.kind == LayerKind::Raster ? &layer.content.raster : nullptr;

@@ -92,6 +92,7 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     if (!build_layer_to_composition_matrix(
             *layer,
             *composition,
+            composition->active_frame,
             &layer_to_composition)) {
         return false;
     }
@@ -258,6 +259,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
         if (!buildLayerCompositeState(
                 *layer,
                 *composition,
+                composition->active_frame,
                 &composite_state)) {
             return false;
         }
@@ -611,4 +613,3 @@ bool Renderer::ensureActivePaintLayerRuntimeForEdit()
 }
 
 } // namespace AnimationAPP
-
