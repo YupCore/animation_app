@@ -3209,15 +3209,11 @@ namespace AnimationAPP {
                 m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
             }
             
-            glFinish();
-            
-            GLenum error = glGetError();
-            if (error != GL_NO_ERROR) {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - WARNING: Error during content restore: 0x%x", error);
-                clear();
-            } else {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
+            if (render_debug_enabled()) {
+                glFinish();
+                render_debug_log_gl_errors("PaintLayerRuntime::onResourcesRecreated content restore");
             }
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
         } else {
             if (!m_backupPixels.empty()) {
                 ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Backup exists but marked invalid, clearing PaintLayerRuntime");

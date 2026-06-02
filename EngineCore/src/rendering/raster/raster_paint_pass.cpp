@@ -243,39 +243,8 @@ void RasterPaintPass::renderBrushInstances(
         settings.type == BrushType::Smudge ||
         settings.type == BrushType::Blur ||
         settings.type == BrushType::Liquify;
-    if (!writes_filter_result && render_debug_enabled()) {
-        const GLboolean blend_enabled = glIsEnabled(GL_BLEND);
-        GLint blend_src_rgb = 0;
-        GLint blend_dst_rgb = 0;
-        GLint blend_src_alpha = 0;
-        GLint blend_dst_alpha = 0;
-        GLint blend_equation_rgb = 0;
-        GLint blend_equation_alpha = 0;
-        glGetIntegerv(GL_BLEND_SRC_RGB, &blend_src_rgb);
-        glGetIntegerv(GL_BLEND_DST_RGB, &blend_dst_rgb);
-        glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend_src_alpha);
-        glGetIntegerv(GL_BLEND_DST_ALPHA, &blend_dst_alpha);
-        glGetIntegerv(GL_BLEND_EQUATION_RGB, &blend_equation_rgb);
-        glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &blend_equation_alpha);
-        if (blend_enabled != GL_TRUE ||
-            blend_src_rgb != GL_ONE ||
-            blend_dst_rgb != GL_ONE ||
-            blend_src_alpha != GL_ONE ||
-            blend_dst_alpha != GL_ONE ||
-            blend_equation_rgb != GL_FUNC_ADD ||
-            blend_equation_alpha != GL_FUNC_ADD) {
-            ENGINE_LOG(
-                "[render.debug] RasterPaintPass::renderBrushInstances resetting scratch blend "
-                "enabled=%d src_rgb=0x%x dst_rgb=0x%x src_a=0x%x dst_a=0x%x eq_rgb=0x%x eq_a=0x%x",
-                blend_enabled == GL_TRUE ? 1 : 0,
-                blend_src_rgb,
-                blend_dst_rgb,
-                blend_src_alpha,
-                blend_dst_alpha,
-                blend_equation_rgb,
-                blend_equation_alpha);
-        }
-    }
+    // This pass owns the brush additive blend state via ScopedBlendState below.
+    // No glGet* needed — if another pass left it wrong, that's the other pass's bug.
     const ScopedBlendState blend_state(
         writes_filter_result
             ? GlHelpers::BlendMode::Overwrite
@@ -319,10 +288,6 @@ void RasterPaintPass::renderBrushInstances(
     }
 
     if (render_debug_enabled()) {
-        GLint draw_fbo = 0;
-        GLint viewport[4] = {0, 0, 0, 0};
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
-        glGetIntegerv(GL_VIEWPORT, viewport);
         float stamp_x = 0.0f;
         float stamp_y = 0.0f;
         float stamp_size = 0.0f;
@@ -336,7 +301,7 @@ void RasterPaintPass::renderBrushInstances(
         const GLuint canvas_tex = texture_id(canvas_sample_source);
         ENGINE_LOG(
             "[render.debug] RasterPaintPass::renderBrushInstances brush='%s' type=%d smudge_mode=%d "
-            "instances=%d words=%zu shader=%u draw_fbo=%d viewport=(%d,%d %dx%d) "
+            "instances=%d words=%zu shader=%u "
             "scratch_fbo=%u scratch_tex=%u scratch_color=%d canvas_source_fbo=%u canvas_source_tex=%u "
             "work_dest_tex=%u canvas_sample_tex=%u stamp=(%.2f,%.2f size=%.2f)",
             settings.name.c_str(),
@@ -345,11 +310,6 @@ void RasterPaintPass::renderBrushInstances(
             instance_count,
             word_count,
             brush_shader->getID(),
-            draw_fbo,
-            viewport[0],
-            viewport[1],
-            viewport[2],
-            viewport[3],
             m_targets->scratch ? m_targets->scratch->getID() : 0,
             scratch_tex,
             m_targets->scratch_stores_color ? 1 : 0,

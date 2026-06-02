@@ -421,19 +421,6 @@ void render_debug_log_texture_summary(
                 : (gx * (width - 1)) / (kGridX - 1);
             float rgba[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             glReadPixels(x, y, 1, 1, GL_RGBA, GL_FLOAT, rgba);
-            const GLenum read_error = glGetError();
-            if (read_error != GL_NO_ERROR) {
-                ENGINE_LOG_ERROR(
-                    "[render.debug] texture label=%s read failed x=%d y=%d code=0x%x name=%s",
-                    label ? label : "<null>",
-                    x,
-                    y,
-                    read_error,
-                    gl_error_name(read_error));
-                glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
-                GlHelpers::unbindScratchFramebuffer();
-                return;
-            }
 
             if (gx == kGridX / 2 && gy == kGridY / 2) {
                 center[0] = rgba[0];
@@ -467,6 +454,17 @@ void render_debug_log_texture_summary(
                 (rgba[0] < 0.95f || rgba[1] < 0.95f || rgba[2] < 0.95f)) {
                 ++nonwhite_samples;
             }
+        }
+    }
+
+    if (render_debug_gl_verbose_enabled()) {
+        const GLenum read_error = glGetError();
+        if (read_error != GL_NO_ERROR) {
+            ENGINE_LOG_ERROR(
+                "[render.debug] texture label=%s glReadPixels failed code=0x%x name=%s",
+                label ? label : "<null>",
+                read_error,
+                gl_error_name(read_error));
         }
     }
 

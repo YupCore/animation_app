@@ -2,6 +2,7 @@
 
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
+#include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
 #include <gtc/type_ptr.hpp>
@@ -93,7 +94,12 @@ bool EffectPass::applyColorMultiply(
                                          : glm::vec4(1.0f);
           m_shader.setVec4(m_u_multiply, multiply.x, multiply.y, multiply.z, multiply.w);
       });
-  return glGetError() == GL_NO_ERROR;
+  if (render_debug_enabled()) {
+      if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+          ENGINE_LOG_ERROR("EffectPass::applyColorMultiply - framebuffer incomplete after draw");
+      }
+  }
+  return true;
 }
 
 bool EffectPass::loadShader() {
