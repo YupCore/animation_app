@@ -417,6 +417,130 @@ struct LayerPropertiesCommandPayloadV1ForTest {
     }
 };
 
+struct PropertyAnimationAddressCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index);
+    }
+};
+
+struct SetPropertyKeyframeCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::int64_t frame_index = 0;
+    float value = 0.0f;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frame_index,
+            self.value);
+    }
+};
+
+struct PropertyKeyframeFramesCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames);
+    }
+};
+
+struct MovePropertyKeyframesCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+    std::int64_t frame_delta = 0;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames,
+            self.frame_delta);
+    }
+};
+
+struct SetKeyframeInterpolationCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+    std::uint32_t interpolation = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames,
+            self.interpolation);
+    }
+};
+
 struct LayerMoveCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -2993,6 +3117,201 @@ TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.raster_layer_count, 1u);
     EXPECT_EQ(timeline.exposure_count, 0u);
+}
+
+TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 48u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 6), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION,
+            PropertyAnimationAddressCommandPayloadV1ForTest{
+                1u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerTransform),
+                0u,
+                0u}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_PROPERTY_KEYFRAME,
+            SetPropertyKeyframeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerTransform),
+                0u,
+                0u,
+                12,
+                42.0f}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_KEYFRAME_INTERPOLATION,
+            SetKeyframeInterpolationCommandPayloadV1ForTest{
+                1u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerTransform),
+                0u,
+                0u,
+                {12},
+                static_cast<std::uint32_t>(
+                    AnimationAPP::AnimationInterpolationMode::Hold)}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_MOVE_PROPERTY_KEYFRAMES,
+            MovePropertyKeyframesCommandPayloadV1ForTest{
+                1u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerTransform),
+                0u,
+                0u,
+                {12},
+                -2}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(timeline.animated_property_group_count, 1u);
+    ASSERT_EQ(timeline.animated_property_channel_count, 1u);
+    ASSERT_EQ(timeline.keyframe_count, 2u);
+
+    std::vector<EngineAnimatedPropertyGroup> groups(
+        timeline.animated_property_group_count,
+        engine_animated_property_group_defaults_v1());
+    std::vector<EngineAnimatedPropertyChannel> channels(
+        timeline.animated_property_channel_count,
+        engine_animated_property_channel_defaults_v1());
+    std::vector<EngineAnimationKeyframeSummary> keyframes(
+        timeline.keyframe_count,
+        engine_animation_keyframe_summary_defaults_v1());
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            groups.data(),
+            static_cast<std::uint32_t>(groups.size()),
+            channels.data(),
+            static_cast<std::uint32_t>(channels.size()),
+            keyframes.data(),
+            static_cast<std::uint32_t>(keyframes.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_EQ(groups[0].layer_id, layer_id);
+    EXPECT_EQ(groups[0].channel_count, 1u);
+    ASSERT_EQ(channels.size(), 1u);
+    EXPECT_EQ(channels[0].component_index, 0u);
+    EXPECT_EQ(channels[0].keyframe_count, 2u);
+    ASSERT_EQ(keyframes.size(), 2u);
+    EXPECT_EQ(keyframes[0].frame_index, 6);
+    EXPECT_FLOAT_EQ(keyframes[0].value, 0.0f);
+    EXPECT_EQ(keyframes[1].frame_index, 10);
+    EXPECT_FLOAT_EQ(keyframes[1].value, 42.0f);
+    EXPECT_EQ(
+        keyframes[1].interpolation,
+        static_cast<std::uint32_t>(
+            AnimationAPP::AnimationInterpolationMode::Hold));
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_PROPERTY_KEYFRAMES,
+            PropertyKeyframeFramesCommandPayloadV1ForTest{
+                1u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerTransform),
+                0u,
+                0u,
+                {6, 10}}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(timeline.animated_property_group_count, 0u);
+    EXPECT_EQ(timeline.animated_property_channel_count, 0u);
+    EXPECT_EQ(timeline.keyframe_count, 0u);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {

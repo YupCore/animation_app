@@ -369,7 +369,13 @@ bool EngineInstance::getCompositionTimeline(
     EngineRasterLayerTimeline* out_layers,
     std::uint32_t layer_capacity,
     EngineExposureSpanSummary* out_exposures,
-    std::uint32_t exposure_capacity) const
+    std::uint32_t exposure_capacity,
+    EngineAnimatedPropertyGroup* out_property_groups,
+    std::uint32_t property_group_capacity,
+    EngineAnimatedPropertyChannel* out_property_channels,
+    std::uint32_t property_channel_capacity,
+    EngineAnimationKeyframeSummary* out_keyframes,
+    std::uint32_t keyframe_capacity) const
 {
     return m_projectSession.getCompositionTimeline(
         composition_id,
@@ -377,7 +383,13 @@ bool EngineInstance::getCompositionTimeline(
         out_layers,
         layer_capacity,
         out_exposures,
-        exposure_capacity);
+        exposure_capacity,
+        out_property_groups,
+        property_group_capacity,
+        out_property_channels,
+        property_channel_capacity,
+        out_keyframes,
+        keyframe_capacity);
 }
 
 bool EngineInstance::renameLayer(
@@ -435,6 +447,106 @@ bool EngineInstance::setLayerProperties(
         layer_id,
         transform,
         opacity);
+}
+
+bool EngineInstance::togglePropertyAnimation(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index)
+{
+    return m_projectSession.togglePropertyAnimation(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index);
+}
+
+bool EngineInstance::setPropertyKeyframe(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    FrameTime frame,
+    float value)
+{
+    return m_projectSession.setPropertyKeyframe(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index,
+        frame,
+        value);
+}
+
+bool EngineInstance::deletePropertyKeyframes(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count)
+{
+    return m_projectSession.deletePropertyKeyframes(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index,
+        frames,
+        frame_count);
+}
+
+bool EngineInstance::movePropertyKeyframes(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    FrameIndex frame_delta)
+{
+    return m_projectSession.movePropertyKeyframes(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index,
+        frames,
+        frame_count,
+        frame_delta);
+}
+
+bool EngineInstance::setPropertyKeyframeInterpolation(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationInterpolationMode interpolation)
+{
+    return m_projectSession.setPropertyKeyframeInterpolation(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        domain,
+        slot_index,
+        component_index,
+        frames,
+        frame_count,
+        interpolation);
 }
 
 bool EngineInstance::deleteLayer(

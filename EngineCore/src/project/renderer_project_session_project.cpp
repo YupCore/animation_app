@@ -749,6 +749,151 @@ namespace AnimationAPP
         return true;
     }
 
+    bool RendererProjectSession::togglePropertyAnimation(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::toggle_layer_property_animation(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                domain,
+                slot_index,
+                component_index)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::setPropertyKeyframe(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        FrameTime frame,
+        float value)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::set_layer_property_keyframe(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                domain,
+                slot_index,
+                component_index,
+                frame,
+                value)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::deletePropertyKeyframes(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::delete_layer_property_keyframes(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                domain,
+                slot_index,
+                component_index,
+                frames,
+                frame_count)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::movePropertyKeyframes(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count,
+        FrameIndex frame_delta)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::move_layer_property_keyframes(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                domain,
+                slot_index,
+                component_index,
+                frames,
+                frame_count,
+                frame_delta)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::setPropertyKeyframeInterpolation(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count,
+        AnimationInterpolationMode interpolation)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        if (!AnimationAPP::set_layer_property_keyframe_interpolation(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                domain,
+                slot_index,
+                component_index,
+                frames,
+                frame_count,
+                interpolation)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
     bool RendererProjectSession::deleteLayer(Renderer& renderer, 
         std::uint32_t composition_id,
         std::uint32_t layer_id)
@@ -784,4 +929,3 @@ namespace AnimationAPP
     }
 
 } // namespace AnimationAPP
-

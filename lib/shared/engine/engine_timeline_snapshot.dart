@@ -64,6 +64,61 @@ enum EnginePrePostBehavior {
   }
 }
 
+enum EngineAnimatedPropertyDomain {
+  layerTransform(0),
+  layerOpacity(1);
+
+  const EngineAnimatedPropertyDomain(this.value);
+  final int value;
+
+  static EngineAnimatedPropertyDomain fromValue(int value) {
+    for (final domain in EngineAnimatedPropertyDomain.values) {
+      if (domain.value == value) {
+        return domain;
+      }
+    }
+    throw const FormatException('unsupported animated property domain');
+  }
+}
+
+enum EngineAnimationInterpolationMode {
+  hold(0),
+  linear(1),
+  autoBezier(2),
+  continuousBezier(3),
+  manualBezier(4);
+
+  const EngineAnimationInterpolationMode(this.value);
+  final int value;
+
+  static EngineAnimationInterpolationMode fromValue(int value) {
+    for (final interpolation in EngineAnimationInterpolationMode.values) {
+      if (interpolation.value == value) {
+        return interpolation;
+      }
+    }
+    throw const FormatException('unsupported animation interpolation');
+  }
+}
+
+enum EngineAnimationTangentMode {
+  auto(0),
+  continuous(1),
+  manual(2);
+
+  const EngineAnimationTangentMode(this.value);
+  final int value;
+
+  static EngineAnimationTangentMode fromValue(int value) {
+    for (final mode in EngineAnimationTangentMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported animation tangent mode');
+  }
+}
+
 class EngineExposureSpanSnapshot {
   const EngineExposureSpanSnapshot({
     required this.compositionId,
@@ -397,6 +452,305 @@ class EngineRasterLayerTimelineSnapshot {
   );
 }
 
+class EngineAnimationKeyframeSnapshot {
+  const EngineAnimationKeyframeSnapshot({
+    required this.compositionId,
+    required this.layerId,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentIndex,
+    required this.frameIndex,
+    required this.value,
+    required this.interpolation,
+    required this.inTangentMode,
+    required this.outTangentMode,
+    required this.inTangentSlope,
+    required this.outTangentSlope,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentIndex;
+  final int frameIndex;
+  final double value;
+  final EngineAnimationInterpolationMode interpolation;
+  final EngineAnimationTangentMode inTangentMode;
+  final EngineAnimationTangentMode outTangentMode;
+  final double inTangentSlope;
+  final double outTangentSlope;
+
+  factory EngineAnimationKeyframeSnapshot.fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final layerId = map['layerId'];
+    final domain = map['domain'];
+    final slotIndex = map['slotIndex'];
+    final componentIndex = map['componentIndex'];
+    final frameIndex = map['frameIndex'];
+    final value = map['value'];
+    final interpolation = map['interpolation'];
+    final inTangentMode = map['inTangentMode'];
+    final outTangentMode = map['outTangentMode'];
+    final inTangentSlope = map['inTangentSlope'];
+    final outTangentSlope = map['outTangentSlope'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('keyframe compositionId must be > 0');
+    }
+    if (layerId is! int || layerId <= 0) {
+      throw const FormatException('keyframe layerId must be > 0');
+    }
+    if (domain is! int) {
+      throw const FormatException('keyframe domain must be int');
+    }
+    if (slotIndex is! int || slotIndex < 0) {
+      throw const FormatException('keyframe slotIndex must be >= 0');
+    }
+    if (componentIndex is! int || componentIndex < 0) {
+      throw const FormatException('keyframe componentIndex must be >= 0');
+    }
+    if (frameIndex is! int || frameIndex < 0) {
+      throw const FormatException('keyframe frameIndex must be >= 0');
+    }
+    if (value is! num ||
+        interpolation is! int ||
+        inTangentMode is! int ||
+        outTangentMode is! int ||
+        inTangentSlope is! num ||
+        outTangentSlope is! num) {
+      throw const FormatException('keyframe payload invalid');
+    }
+    return EngineAnimationKeyframeSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: EngineAnimatedPropertyDomain.fromValue(domain),
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      frameIndex: frameIndex,
+      value: value.toDouble(),
+      interpolation: EngineAnimationInterpolationMode.fromValue(interpolation),
+      inTangentMode: EngineAnimationTangentMode.fromValue(inTangentMode),
+      outTangentMode: EngineAnimationTangentMode.fromValue(outTangentMode),
+      inTangentSlope: inTangentSlope.toDouble(),
+      outTangentSlope: outTangentSlope.toDouble(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineAnimationKeyframeSnapshot &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex &&
+        other.componentIndex == componentIndex &&
+        other.frameIndex == frameIndex &&
+        other.value == value &&
+        other.interpolation == interpolation &&
+        other.inTangentMode == inTangentMode &&
+        other.outTangentMode == outTangentMode &&
+        other.inTangentSlope == inTangentSlope &&
+        other.outTangentSlope == outTangentSlope;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    compositionId,
+    layerId,
+    domain,
+    slotIndex,
+    componentIndex,
+    frameIndex,
+    value,
+    interpolation,
+    inTangentMode,
+    outTangentMode,
+    inTangentSlope,
+    outTangentSlope,
+  );
+}
+
+class EngineAnimatedPropertyChannelSnapshot {
+  const EngineAnimatedPropertyChannelSnapshot({
+    required this.compositionId,
+    required this.layerId,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentIndex,
+    required this.keyframes,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentIndex;
+  final List<EngineAnimationKeyframeSnapshot> keyframes;
+
+  factory EngineAnimatedPropertyChannelSnapshot.fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final layerId = map['layerId'];
+    final domain = map['domain'];
+    final slotIndex = map['slotIndex'];
+    final componentIndex = map['componentIndex'];
+    final keyframeCount = map['keyframeCount'];
+    final keyframeList = map['keyframes'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('animated channel compositionId must be > 0');
+    }
+    if (layerId is! int || layerId <= 0) {
+      throw const FormatException('animated channel layerId must be > 0');
+    }
+    if (domain is! int ||
+        slotIndex is! int ||
+        slotIndex < 0 ||
+        componentIndex is! int ||
+        componentIndex < 0) {
+      throw const FormatException('animated channel address invalid');
+    }
+    if (keyframeList is! List) {
+      throw const FormatException('animated channel keyframes missing');
+    }
+    if (keyframeCount is! int || keyframeCount != keyframeList.length) {
+      throw const FormatException('animated channel keyframeCount mismatch');
+    }
+    final parsedKeyframes = <EngineAnimationKeyframeSnapshot>[];
+    for (final entry in keyframeList) {
+      if (entry is! Map<dynamic, dynamic>) {
+        throw const FormatException('invalid animated keyframe entry');
+      }
+      final keyframe = EngineAnimationKeyframeSnapshot.fromMethodChannelMap(
+        entry,
+      );
+      if (keyframe.compositionId != compositionId ||
+          keyframe.layerId != layerId ||
+          keyframe.domain.value != domain ||
+          keyframe.slotIndex != slotIndex ||
+          keyframe.componentIndex != componentIndex) {
+        throw const FormatException('animated keyframe parent mismatch');
+      }
+      parsedKeyframes.add(keyframe);
+    }
+    return EngineAnimatedPropertyChannelSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: EngineAnimatedPropertyDomain.fromValue(domain),
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      keyframes: List.unmodifiable(parsedKeyframes),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineAnimatedPropertyChannelSnapshot &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex &&
+        other.componentIndex == componentIndex &&
+        _listEquals(other.keyframes, keyframes);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    compositionId,
+    layerId,
+    domain,
+    slotIndex,
+    componentIndex,
+    Object.hashAll(keyframes),
+  );
+}
+
+class EngineAnimatedPropertyGroupSnapshot {
+  const EngineAnimatedPropertyGroupSnapshot({
+    required this.compositionId,
+    required this.layerId,
+    required this.domain,
+    required this.slotIndex,
+    required this.channels,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final List<EngineAnimatedPropertyChannelSnapshot> channels;
+
+  factory EngineAnimatedPropertyGroupSnapshot.fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final layerId = map['layerId'];
+    final domain = map['domain'];
+    final slotIndex = map['slotIndex'];
+    final channelCount = map['channelCount'];
+    final channelList = map['channels'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('animated group compositionId must be > 0');
+    }
+    if (layerId is! int || layerId <= 0) {
+      throw const FormatException('animated group layerId must be > 0');
+    }
+    if (domain is! int || slotIndex is! int || slotIndex < 0) {
+      throw const FormatException('animated group address invalid');
+    }
+    if (channelList is! List) {
+      throw const FormatException('animated group channels missing');
+    }
+    if (channelCount is! int || channelCount != channelList.length) {
+      throw const FormatException('animated group channelCount mismatch');
+    }
+    final parsedChannels = <EngineAnimatedPropertyChannelSnapshot>[];
+    for (final entry in channelList) {
+      if (entry is! Map<dynamic, dynamic>) {
+        throw const FormatException('invalid animated channel entry');
+      }
+      final channel = EngineAnimatedPropertyChannelSnapshot.fromMethodChannelMap(
+        entry,
+      );
+      if (channel.compositionId != compositionId ||
+          channel.layerId != layerId ||
+          channel.domain.value != domain ||
+          channel.slotIndex != slotIndex) {
+        throw const FormatException('animated channel parent mismatch');
+      }
+      parsedChannels.add(channel);
+    }
+    return EngineAnimatedPropertyGroupSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: EngineAnimatedPropertyDomain.fromValue(domain),
+      slotIndex: slotIndex,
+      channels: List.unmodifiable(parsedChannels),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineAnimatedPropertyGroupSnapshot &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex &&
+        _listEquals(other.channels, channels);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    compositionId,
+    layerId,
+    domain,
+    slotIndex,
+    Object.hashAll(channels),
+  );
+}
+
 class EngineCompositionTimelineSnapshot {
   const EngineCompositionTimelineSnapshot({
     required this.compositionId,
@@ -407,6 +761,7 @@ class EngineCompositionTimelineSnapshot {
     required this.fpsDenominator,
     this.onionSkin = EngineOnionSkinSettingsSnapshot.neutral,
     required this.rasterLayers,
+    required this.animatedPropertyGroups,
   });
 
   final int compositionId;
@@ -417,6 +772,7 @@ class EngineCompositionTimelineSnapshot {
   final int fpsDenominator;
   final EngineOnionSkinSettingsSnapshot onionSkin;
   final List<EngineRasterLayerTimelineSnapshot> rasterLayers;
+  final List<EngineAnimatedPropertyGroupSnapshot> animatedPropertyGroups;
 
   Map<int, EngineRasterLayerTimelineSnapshot> get rasterLayersByLayerId => {
     for (final layer in rasterLayers) layer.layerId: layer,
@@ -433,6 +789,10 @@ class EngineCompositionTimelineSnapshot {
     final fpsDenominator = map['fpsDenominator'];
     final rasterLayerCount = map['rasterLayerCount'];
     final rasterLayerList = map['rasterLayers'];
+    final animatedPropertyGroupCount = map['animatedPropertyGroupCount'];
+    final animatedPropertyChannelCount = map['animatedPropertyChannelCount'];
+    final keyframeCount = map['keyframeCount'];
+    final animatedPropertyGroupList = map['animatedPropertyGroups'];
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('timeline compositionId must be > 0');
     }
@@ -458,6 +818,23 @@ class EngineCompositionTimelineSnapshot {
         rasterLayerCount != rasterLayerList.length) {
       throw const FormatException('timeline rasterLayerCount mismatch');
     }
+    if (animatedPropertyGroupList is! List) {
+      throw const FormatException('timeline animatedPropertyGroups missing');
+    }
+    if (animatedPropertyGroupCount is! int ||
+        animatedPropertyGroupCount != animatedPropertyGroupList.length) {
+      throw const FormatException(
+        'timeline animatedPropertyGroupCount mismatch',
+      );
+    }
+    if (animatedPropertyChannelCount is! int || animatedPropertyChannelCount < 0) {
+      throw const FormatException(
+        'timeline animatedPropertyChannelCount invalid',
+      );
+    }
+    if (keyframeCount is! int || keyframeCount < 0) {
+      throw const FormatException('timeline keyframeCount invalid');
+    }
 
     final rasterLayers = <EngineRasterLayerTimelineSnapshot>[];
     for (final entry in rasterLayerList) {
@@ -472,6 +849,33 @@ class EngineCompositionTimelineSnapshot {
       }
       rasterLayers.add(layer);
     }
+    final animatedPropertyGroups = <EngineAnimatedPropertyGroupSnapshot>[];
+    var countedChannels = 0;
+    var countedKeyframes = 0;
+    for (final entry in animatedPropertyGroupList) {
+      if (entry is! Map<dynamic, dynamic>) {
+        throw const FormatException('invalid animated property group entry');
+      }
+      final group = EngineAnimatedPropertyGroupSnapshot.fromMethodChannelMap(
+        entry,
+      );
+      if (group.compositionId != compositionId) {
+        throw const FormatException('animated property group parent mismatch');
+      }
+      countedChannels += group.channels.length;
+      for (final channel in group.channels) {
+        countedKeyframes += channel.keyframes.length;
+      }
+      animatedPropertyGroups.add(group);
+    }
+    if (countedChannels != animatedPropertyChannelCount) {
+      throw const FormatException(
+        'timeline animatedPropertyChannelCount mismatch',
+      );
+    }
+    if (countedKeyframes != keyframeCount) {
+      throw const FormatException('timeline keyframeCount mismatch');
+    }
 
     return EngineCompositionTimelineSnapshot(
       compositionId: compositionId,
@@ -482,6 +886,7 @@ class EngineCompositionTimelineSnapshot {
       fpsDenominator: fpsDenominator,
       onionSkin: EngineOnionSkinSettingsSnapshot.fromMethodChannelMap(map),
       rasterLayers: List.unmodifiable(rasterLayers),
+      animatedPropertyGroups: List.unmodifiable(animatedPropertyGroups),
     );
   }
 
@@ -516,7 +921,8 @@ class EngineCompositionTimelineSnapshot {
         other.fpsNumerator == fpsNumerator &&
         other.fpsDenominator == fpsDenominator &&
         other.onionSkin == onionSkin &&
-        _listEquals(other.rasterLayers, rasterLayers);
+        _listEquals(other.rasterLayers, rasterLayers) &&
+        _listEquals(other.animatedPropertyGroups, animatedPropertyGroups);
   }
 
   @override
@@ -529,6 +935,7 @@ class EngineCompositionTimelineSnapshot {
     fpsDenominator,
     onionSkin,
     Object.hashAll(rasterLayers),
+    Object.hashAll(animatedPropertyGroups),
   );
 }
 

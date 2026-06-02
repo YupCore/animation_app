@@ -60,7 +60,12 @@ enum EngineCommandType {
   clearExposureForUndo(40),
   setRasterExposureFrameRangeForUndo(41),
   batchEditRasterExposuresForUndo(42),
-  releaseNativeUndoToken(43);
+  releaseNativeUndoToken(43),
+  togglePropertyAnimation(44),
+  setPropertyKeyframe(45),
+  deletePropertyKeyframes(46),
+  movePropertyKeyframes(47),
+  setKeyframeInterpolation(48);
 
   const EngineCommandType(this.value);
   final int value;
@@ -1444,6 +1449,150 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<void> togglePropertyAnimation({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+  }) async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.togglePropertyAnimation,
+      operation: 'togglePropertyAnimation',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(domain.value)
+                ..writeU32(slotIndex)
+                ..writeU32(componentIndex))
+              .toBytes(),
+    );
+  }
+
+  Future<void> setPropertyKeyframe({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required int frameIndex,
+    required double value,
+  }) async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setPropertyKeyframe,
+      operation: 'setPropertyKeyframe',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(domain.value)
+                ..writeU32(slotIndex)
+                ..writeU32(componentIndex)
+                ..writeI64(frameIndex)
+                ..writeF32(value))
+              .toBytes(),
+    );
+  }
+
+  Future<void> deletePropertyKeyframes({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+  }) async {
+    _requireProjectReady();
+    final writer =
+        BinaryWriter()
+          ..writeU32(_commandPayloadVersion)
+          ..writeU32(compositionId)
+          ..writeU32(layerId)
+          ..writeU32(domain.value)
+          ..writeU32(slotIndex)
+          ..writeU32(componentIndex);
+    writer.writeList<int>(frames, (frame) {
+      if (frame < 0) {
+        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+      }
+      writer.writeI64(frame);
+    });
+    await _invokeEngineStatusCommand(
+      EngineCommandType.deletePropertyKeyframes,
+      operation: 'deletePropertyKeyframes',
+      payload: writer.toBytes(),
+    );
+  }
+
+  Future<void> movePropertyKeyframes({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required int frameDelta,
+  }) async {
+    _requireProjectReady();
+    final writer =
+        BinaryWriter()
+          ..writeU32(_commandPayloadVersion)
+          ..writeU32(compositionId)
+          ..writeU32(layerId)
+          ..writeU32(domain.value)
+          ..writeU32(slotIndex)
+          ..writeU32(componentIndex);
+    writer.writeList<int>(frames, (frame) {
+      if (frame < 0) {
+        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+      }
+      writer.writeI64(frame);
+    });
+    writer.writeI64(frameDelta);
+    await _invokeEngineStatusCommand(
+      EngineCommandType.movePropertyKeyframes,
+      operation: 'movePropertyKeyframes',
+      payload: writer.toBytes(),
+    );
+  }
+
+  Future<void> setKeyframeInterpolation({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required EngineAnimationInterpolationMode interpolation,
+  }) async {
+    _requireProjectReady();
+    final writer =
+        BinaryWriter()
+          ..writeU32(_commandPayloadVersion)
+          ..writeU32(compositionId)
+          ..writeU32(layerId)
+          ..writeU32(domain.value)
+          ..writeU32(slotIndex)
+          ..writeU32(componentIndex);
+    writer.writeList<int>(frames, (frame) {
+      if (frame < 0) {
+        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+      }
+      writer.writeI64(frame);
+    });
+    writer.writeU32(interpolation.value);
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setKeyframeInterpolation,
+      operation: 'setKeyframeInterpolation',
+      payload: writer.toBytes(),
+    );
+  }
+
   Future<void> deleteLayer({
     required int compositionId,
     required int layerId,
@@ -1631,6 +1780,7 @@ class EngineService extends _$EngineService {
     }
     return responsePayload;
   }
+
 
   Future<void> _invokeSnapshotCommand(
     EngineCommandType type, {

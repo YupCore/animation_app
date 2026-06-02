@@ -16,6 +16,9 @@ static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list 
 static_assert(sizeof(EngineLayerSummary) == 224, "Layer summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
+static_assert(sizeof(EngineAnimatedPropertyGroup) == 40, "Animated property group wire size drifted");
+static_assert(sizeof(EngineAnimatedPropertyChannel) == 40, "Animated property channel wire size drifted");
+static_assert(sizeof(EngineAnimationKeyframeSummary) == 64, "Animation keyframe summary wire size drifted");
 static_assert(sizeof(EngineExposureSpanSummary) == 48, "Exposure span summary wire size drifted");
 static_assert(sizeof(EnginePaintLayerExposureOptionsParams) == 48, "Paint layer exposure options wire size drifted");
 static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range params wire size drifted");

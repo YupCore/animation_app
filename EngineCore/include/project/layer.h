@@ -376,6 +376,65 @@ inline std::uint32_t layer_animation_channel_component_index(
   return 0u;
 }
 
+inline bool try_get_layer_animation_channel_id(
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    LayerAnimationChannelId* out_channel_id) {
+  if (!out_channel_id) {
+    return false;
+  }
+  if (domain == PropertyDomain::LayerOpacity &&
+      slot_index == 0u &&
+      component_index == 0u) {
+    *out_channel_id = LayerAnimationChannelId::Opacity;
+    return true;
+  }
+  if (domain != PropertyDomain::LayerTransform) {
+    return false;
+  }
+  switch (slot_index) {
+    case 0u:
+      if (component_index == 0u) {
+        *out_channel_id = LayerAnimationChannelId::AnchorX;
+        return true;
+      }
+      if (component_index == 1u) {
+        *out_channel_id = LayerAnimationChannelId::AnchorY;
+        return true;
+      }
+      return false;
+    case 1u:
+      if (component_index == 0u) {
+        *out_channel_id = LayerAnimationChannelId::PositionX;
+        return true;
+      }
+      if (component_index == 1u) {
+        *out_channel_id = LayerAnimationChannelId::PositionY;
+        return true;
+      }
+      return false;
+    case 2u:
+      if (component_index == 0u) {
+        *out_channel_id = LayerAnimationChannelId::ScaleX;
+        return true;
+      }
+      if (component_index == 1u) {
+        *out_channel_id = LayerAnimationChannelId::ScaleY;
+        return true;
+      }
+      return false;
+    case 3u:
+      if (component_index == 0u) {
+        *out_channel_id = LayerAnimationChannelId::Rotation;
+        return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
 inline PropertyAddress make_layer_animation_property_address(
     std::uint32_t composition_id,
     std::uint32_t layer_id,

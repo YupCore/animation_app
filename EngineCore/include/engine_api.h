@@ -128,6 +128,9 @@ typedef struct {
 #define ENGINE_ONION_SKIN_SETTINGS_VERSION_1 1u
 #define ENGINE_COMPOSITION_TIMELINE_VERSION_1 1u
 #define ENGINE_RASTER_LAYER_TIMELINE_VERSION_1 1u
+#define ENGINE_ANIMATED_PROPERTY_GROUP_VERSION_1 1u
+#define ENGINE_ANIMATED_PROPERTY_CHANNEL_VERSION_1 1u
+#define ENGINE_ANIMATION_KEYFRAME_SUMMARY_VERSION_1 1u
 #define ENGINE_EXPOSURE_SPAN_SUMMARY_VERSION_1 1u
 #define ENGINE_PAINT_LAYER_EXPOSURE_OPTIONS_VERSION_1 1u
 #define ENGINE_LAYER_FRAME_RANGE_PARAMS_VERSION_1 1u
@@ -458,8 +461,9 @@ typedef struct {
     float onion_opacity_step;
     float onion_previous_tint_rgba[4];
     float onion_next_tint_rgba[4];
-    uint32_t reserved0;
-    uint64_t reserved1;
+    uint32_t animated_property_group_count;
+    uint32_t animated_property_channel_count;
+    uint32_t keyframe_count;
 } EngineCompositionTimeline;
 
 static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(void) {
@@ -491,8 +495,9 @@ static inline EngineCompositionTimeline engine_composition_timeline_defaults_v1(
     timeline.onion_next_tint_rgba[1] = onion.next_tint_rgba[1];
     timeline.onion_next_tint_rgba[2] = onion.next_tint_rgba[2];
     timeline.onion_next_tint_rgba[3] = onion.next_tint_rgba[3];
-    timeline.reserved0 = 0u;
-    timeline.reserved1 = 0u;
+    timeline.animated_property_group_count = 0u;
+    timeline.animated_property_channel_count = 0u;
+    timeline.keyframe_count = 0u;
     return timeline;
 }
 
@@ -527,6 +532,98 @@ static inline EngineRasterLayerTimeline engine_raster_layer_timeline_defaults_v1
     layer.reserved0 = 0u;
     layer.reserved1 = 0u;
     return layer;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t domain;
+    uint32_t slot_index;
+    uint32_t channel_start_index;
+    uint32_t channel_count;
+    uint64_t reserved0;
+} EngineAnimatedPropertyGroup;
+
+static inline EngineAnimatedPropertyGroup engine_animated_property_group_defaults_v1(void) {
+    EngineAnimatedPropertyGroup group = {0};
+    group.struct_size = (uint32_t)sizeof(EngineAnimatedPropertyGroup);
+    group.version = ENGINE_ANIMATED_PROPERTY_GROUP_VERSION_1;
+    group.composition_id = 0u;
+    group.layer_id = 0u;
+    group.domain = 0u;
+    group.slot_index = 0u;
+    group.channel_start_index = 0u;
+    group.channel_count = 0u;
+    group.reserved0 = 0u;
+    return group;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t domain;
+    uint32_t slot_index;
+    uint32_t component_index;
+    uint32_t keyframe_start_index;
+    uint32_t keyframe_count;
+    uint32_t reserved0;
+} EngineAnimatedPropertyChannel;
+
+static inline EngineAnimatedPropertyChannel engine_animated_property_channel_defaults_v1(void) {
+    EngineAnimatedPropertyChannel channel = {0};
+    channel.struct_size = (uint32_t)sizeof(EngineAnimatedPropertyChannel);
+    channel.version = ENGINE_ANIMATED_PROPERTY_CHANNEL_VERSION_1;
+    channel.composition_id = 0u;
+    channel.layer_id = 0u;
+    channel.domain = 0u;
+    channel.slot_index = 0u;
+    channel.component_index = 0u;
+    channel.keyframe_start_index = 0u;
+    channel.keyframe_count = 0u;
+    channel.reserved0 = 0u;
+    return channel;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t domain;
+    uint32_t slot_index;
+    uint32_t component_index;
+    uint32_t reserved0;
+    int64_t frame_index;
+    float value;
+    uint32_t interpolation;
+    uint32_t in_tangent_mode;
+    uint32_t out_tangent_mode;
+    float in_tangent_slope;
+    float out_tangent_slope;
+} EngineAnimationKeyframeSummary;
+
+static inline EngineAnimationKeyframeSummary engine_animation_keyframe_summary_defaults_v1(void) {
+    EngineAnimationKeyframeSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineAnimationKeyframeSummary);
+    summary.version = ENGINE_ANIMATION_KEYFRAME_SUMMARY_VERSION_1;
+    summary.composition_id = 0u;
+    summary.layer_id = 0u;
+    summary.domain = 0u;
+    summary.slot_index = 0u;
+    summary.component_index = 0u;
+    summary.reserved0 = 0u;
+    summary.frame_index = 0;
+    summary.value = 0.0f;
+    summary.interpolation = 0u;
+    summary.in_tangent_mode = 0u;
+    summary.out_tangent_mode = 0u;
+    summary.in_tangent_slope = 0.0f;
+    summary.out_tangent_slope = 0.0f;
+    return summary;
 }
 
 typedef struct {
@@ -940,6 +1037,11 @@ typedef enum {
     ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE_FOR_UNDO = 41,
     ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES_FOR_UNDO = 42,
     ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN = 43,
+    ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION = 44,
+    ENGINE_COMMAND_SET_PROPERTY_KEYFRAME = 45,
+    ENGINE_COMMAND_DELETE_PROPERTY_KEYFRAMES = 46,
+    ENGINE_COMMAND_MOVE_PROPERTY_KEYFRAMES = 47,
+    ENGINE_COMMAND_SET_KEYFRAME_INTERPOLATION = 48,
 } EngineCommandType;
 
 typedef struct {
@@ -1015,7 +1117,7 @@ EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
-EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity);
+EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity, EngineAnimatedPropertyGroup* out_property_groups, uint32_t property_group_capacity, EngineAnimatedPropertyChannel* out_property_channels, uint32_t property_channel_capacity, EngineAnimationKeyframeSummary* out_keyframes, uint32_t keyframe_capacity);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);
 void engine_release_command_response_payload(void);

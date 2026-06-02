@@ -889,7 +889,10 @@ static flutter::EncodableMap RasterLayerTimelineMap(
 static flutter::EncodableMap CompositionTimelineMap(
     const EngineCompositionTimeline& timeline,
     const std::vector<EngineRasterLayerTimeline>& layers,
-    const std::vector<EngineExposureSpanSummary>& exposures) {
+    const std::vector<EngineExposureSpanSummary>& exposures,
+    const std::vector<EngineAnimatedPropertyGroup>& property_groups,
+    const std::vector<EngineAnimatedPropertyChannel>& property_channels,
+    const std::vector<EngineAnimationKeyframeSummary>& keyframes) {
   flutter::EncodableList layer_list;
   layer_list.reserve(layers.size());
   for (const EngineRasterLayerTimeline& layer : layers) {
@@ -908,6 +911,84 @@ static flutter::EncodableMap CompositionTimelineMap(
         flutter::EncodableValue(static_cast<double>(
             timeline.onion_next_tint_rgba[index])));
   }
+  flutter::EncodableList property_group_list;
+  property_group_list.reserve(property_groups.size());
+  for (const EngineAnimatedPropertyGroup& group : property_groups) {
+    flutter::EncodableList property_channel_list;
+    property_channel_list.reserve(group.channel_count);
+    for (uint32_t channel_offset = 0u;
+         channel_offset < group.channel_count &&
+         group.channel_start_index + channel_offset < property_channels.size();
+         ++channel_offset) {
+      const EngineAnimatedPropertyChannel& channel =
+          property_channels[group.channel_start_index + channel_offset];
+      flutter::EncodableList keyframe_list;
+      keyframe_list.reserve(channel.keyframe_count);
+      for (uint32_t keyframe_offset = 0u;
+           keyframe_offset < channel.keyframe_count &&
+           channel.keyframe_start_index + keyframe_offset < keyframes.size();
+           ++keyframe_offset) {
+        const EngineAnimationKeyframeSummary& keyframe =
+            keyframes[channel.keyframe_start_index + keyframe_offset];
+        keyframe_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+            {flutter::EncodableValue("compositionId"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.composition_id))},
+            {flutter::EncodableValue("layerId"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.layer_id))},
+            {flutter::EncodableValue("domain"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.domain))},
+            {flutter::EncodableValue("slotIndex"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.slot_index))},
+            {flutter::EncodableValue("componentIndex"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.component_index))},
+            {flutter::EncodableValue("frameIndex"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.frame_index))},
+            {flutter::EncodableValue("value"),
+             flutter::EncodableValue(static_cast<double>(keyframe.value))},
+            {flutter::EncodableValue("interpolation"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.interpolation))},
+            {flutter::EncodableValue("inTangentMode"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.in_tangent_mode))},
+            {flutter::EncodableValue("outTangentMode"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.out_tangent_mode))},
+            {flutter::EncodableValue("inTangentSlope"),
+             flutter::EncodableValue(static_cast<double>(keyframe.in_tangent_slope))},
+            {flutter::EncodableValue("outTangentSlope"),
+             flutter::EncodableValue(static_cast<double>(keyframe.out_tangent_slope))},
+        }));
+      }
+      property_channel_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+          {flutter::EncodableValue("compositionId"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.composition_id))},
+          {flutter::EncodableValue("layerId"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.layer_id))},
+          {flutter::EncodableValue("domain"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.domain))},
+          {flutter::EncodableValue("slotIndex"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.slot_index))},
+          {flutter::EncodableValue("componentIndex"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.component_index))},
+          {flutter::EncodableValue("keyframeCount"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.keyframe_count))},
+          {flutter::EncodableValue("keyframes"),
+           flutter::EncodableValue(keyframe_list)},
+      }));
+    }
+    property_group_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("compositionId"),
+         flutter::EncodableValue(static_cast<int64_t>(group.composition_id))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(group.layer_id))},
+        {flutter::EncodableValue("domain"),
+         flutter::EncodableValue(static_cast<int64_t>(group.domain))},
+        {flutter::EncodableValue("slotIndex"),
+         flutter::EncodableValue(static_cast<int64_t>(group.slot_index))},
+        {flutter::EncodableValue("channelCount"),
+         flutter::EncodableValue(static_cast<int64_t>(group.channel_count))},
+        {flutter::EncodableValue("channels"),
+         flutter::EncodableValue(property_channel_list)},
+    }));
+  }
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),
        flutter::EncodableValue(static_cast<int64_t>(timeline.composition_id))},
@@ -925,6 +1006,14 @@ static flutter::EncodableMap CompositionTimelineMap(
        flutter::EncodableValue(static_cast<int64_t>(timeline.raster_layer_count))},
       {flutter::EncodableValue("exposureCount"),
        flutter::EncodableValue(static_cast<int64_t>(timeline.exposure_count))},
+      {flutter::EncodableValue("animatedPropertyGroupCount"),
+       flutter::EncodableValue(static_cast<int64_t>(
+           timeline.animated_property_group_count))},
+      {flutter::EncodableValue("animatedPropertyChannelCount"),
+       flutter::EncodableValue(static_cast<int64_t>(
+           timeline.animated_property_channel_count))},
+      {flutter::EncodableValue("keyframeCount"),
+       flutter::EncodableValue(static_cast<int64_t>(timeline.keyframe_count))},
       {flutter::EncodableValue("onionEnabled"),
        flutter::EncodableValue(timeline.onion_enabled != 0u)},
       {flutter::EncodableValue("onionPreviousCount"),
@@ -947,6 +1036,8 @@ static flutter::EncodableMap CompositionTimelineMap(
        flutter::EncodableValue(static_cast<int64_t>(timeline.onion_sampling))},
       {flutter::EncodableValue("rasterLayers"),
        flutter::EncodableValue(layer_list)},
+      {flutter::EncodableValue("animatedPropertyGroups"),
+       flutter::EncodableValue(property_group_list)},
   };
 }
 
@@ -1023,8 +1114,12 @@ static EngineStatus ReadCompositionTimelineFromEngine(
     uint32_t composition_id,
     EngineCompositionTimeline* out_timeline,
     std::vector<EngineRasterLayerTimeline>* out_layers,
-    std::vector<EngineExposureSpanSummary>* out_exposures) {
-  if (!engine || !out_timeline || !out_layers || !out_exposures) {
+    std::vector<EngineExposureSpanSummary>* out_exposures,
+    std::vector<EngineAnimatedPropertyGroup>* out_property_groups,
+    std::vector<EngineAnimatedPropertyChannel>* out_property_channels,
+    std::vector<EngineAnimationKeyframeSummary>* out_keyframes) {
+  if (!engine || !out_timeline || !out_layers || !out_exposures ||
+      !out_property_groups || !out_property_channels || !out_keyframes) {
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
   EngineCompositionTimeline timeline =
@@ -1033,6 +1128,12 @@ static EngineStatus ReadCompositionTimelineFromEngine(
       engine,
       composition_id,
       &timeline,
+      nullptr,
+      0u,
+      nullptr,
+      0u,
+      nullptr,
+      0u,
       nullptr,
       0u,
       nullptr,
@@ -1049,6 +1150,20 @@ static EngineStatus ReadCompositionTimelineFromEngine(
   for (EngineExposureSpanSummary& exposure : exposures) {
     exposure = engine_exposure_span_summary_defaults_v1();
   }
+  std::vector<EngineAnimatedPropertyGroup> property_groups(
+      timeline.animated_property_group_count);
+  for (EngineAnimatedPropertyGroup& group : property_groups) {
+    group = engine_animated_property_group_defaults_v1();
+  }
+  std::vector<EngineAnimatedPropertyChannel> property_channels(
+      timeline.animated_property_channel_count);
+  for (EngineAnimatedPropertyChannel& channel : property_channels) {
+    channel = engine_animated_property_channel_defaults_v1();
+  }
+  std::vector<EngineAnimationKeyframeSummary> keyframes(timeline.keyframe_count);
+  for (EngineAnimationKeyframeSummary& keyframe : keyframes) {
+    keyframe = engine_animation_keyframe_summary_defaults_v1();
+  }
   status = engine_get_composition_timeline(
       engine,
       composition_id,
@@ -1056,7 +1171,13 @@ static EngineStatus ReadCompositionTimelineFromEngine(
       layers.empty() ? nullptr : layers.data(),
       static_cast<uint32_t>(layers.size()),
       exposures.empty() ? nullptr : exposures.data(),
-      static_cast<uint32_t>(exposures.size()));
+      static_cast<uint32_t>(exposures.size()),
+      property_groups.empty() ? nullptr : property_groups.data(),
+      static_cast<uint32_t>(property_groups.size()),
+      property_channels.empty() ? nullptr : property_channels.data(),
+      static_cast<uint32_t>(property_channels.size()),
+      keyframes.empty() ? nullptr : keyframes.data(),
+      static_cast<uint32_t>(keyframes.size()));
   if (status != ENGINE_STATUS_OK) {
     return status;
   }
@@ -1064,6 +1185,9 @@ static EngineStatus ReadCompositionTimelineFromEngine(
   *out_timeline = timeline;
   *out_layers = std::move(layers);
   *out_exposures = std::move(exposures);
+  *out_property_groups = std::move(property_groups);
+  *out_property_channels = std::move(property_channels);
+  *out_keyframes = std::move(keyframes);
   return ENGINE_STATUS_OK;
 }
 
@@ -3621,14 +3745,20 @@ void EnginePlugin::HandleLifecycleCall(
     EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
     std::vector<EngineRasterLayerTimeline> layers;
     std::vector<EngineExposureSpanSummary> exposures;
+    std::vector<EngineAnimatedPropertyGroup> property_groups;
+    std::vector<EngineAnimatedPropertyChannel> property_channels;
+    std::vector<EngineAnimationKeyframeSummary> keyframes;
     try {
-      RunEngineTaskSync([this, composition_id, &status, &timeline, &layers, &exposures]() {
+      RunEngineTaskSync([this, composition_id, &status, &timeline, &layers, &exposures, &property_groups, &property_channels, &keyframes]() {
         status = ReadCompositionTimelineFromEngine(
             engine_,
             composition_id,
             &timeline,
             &layers,
-            &exposures);
+            &exposures,
+            &property_groups,
+            &property_channels,
+            &keyframes);
       });
     } catch (const std::exception& e) {
       result->Error("COMPOSITION_TIMELINE_FAILED", e.what());
@@ -3646,7 +3776,13 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionTimeline"),
-         flutter::EncodableValue(CompositionTimelineMap(timeline, layers, exposures))},
+         flutter::EncodableValue(CompositionTimelineMap(
+             timeline,
+             layers,
+             exposures,
+             property_groups,
+             property_channels,
+             keyframes))},
     }));
 
   } else if (name == "getProjectSnapshot") {

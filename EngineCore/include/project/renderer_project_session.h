@@ -112,7 +112,13 @@ private:
         EngineRasterLayerTimeline* out_layers,
         std::uint32_t layer_capacity,
         EngineExposureSpanSummary* out_exposures,
-        std::uint32_t exposure_capacity) const;
+        std::uint32_t exposure_capacity,
+        EngineAnimatedPropertyGroup* out_property_groups,
+        std::uint32_t property_group_capacity,
+        EngineAnimatedPropertyChannel* out_property_channels,
+        std::uint32_t property_channel_capacity,
+        EngineAnimationKeyframeSummary* out_keyframes,
+        std::uint32_t keyframe_capacity) const;
     bool updateCompositionSettings(
         Renderer& renderer,
         std::uint32_t composition_id,
@@ -174,6 +180,51 @@ private:
         std::uint32_t layer_id,
         const LayerTransform& transform,
         float opacity);
+    bool togglePropertyAnimation(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index);
+    bool setPropertyKeyframe(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        FrameTime frame,
+        float value);
+    bool deletePropertyKeyframes(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count);
+    bool movePropertyKeyframes(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count,
+        FrameIndex frame_delta);
+    bool setPropertyKeyframeInterpolation(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        PropertyDomain domain,
+        std::uint32_t slot_index,
+        std::uint32_t component_index,
+        const FrameIndex* frames,
+        std::size_t frame_count,
+        AnimationInterpolationMode interpolation);
     bool deleteLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

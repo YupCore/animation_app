@@ -150,7 +150,13 @@ namespace AnimationAPP
         EngineRasterLayerTimeline* out_layers,
         std::uint32_t layer_capacity,
         EngineExposureSpanSummary* out_exposures,
-        std::uint32_t exposure_capacity) const
+        std::uint32_t exposure_capacity,
+        EngineAnimatedPropertyGroup* out_property_groups,
+        std::uint32_t property_group_capacity,
+        EngineAnimatedPropertyChannel* out_property_channels,
+        std::uint32_t property_channel_capacity,
+        EngineAnimationKeyframeSummary* out_keyframes,
+        std::uint32_t keyframe_capacity) const
     {
         if (!m_hasActiveProject || !out_timeline) {
             return false;
@@ -161,6 +167,15 @@ namespace AnimationAPP
         if (!out_exposures && exposure_capacity != 0u) {
             return false;
         }
+        if (!out_property_groups && property_group_capacity != 0u) {
+            return false;
+        }
+        if (!out_property_channels && property_channel_capacity != 0u) {
+            return false;
+        }
+        if (!out_keyframes && keyframe_capacity != 0u) {
+            return false;
+        }
         const Composition* composition = find_composition_by_id(
             m_projectDocument,
             composition_id);
@@ -168,16 +183,61 @@ namespace AnimationAPP
             return false;
         }
 
+        struct AnimatedChannelRef {
+            const Layer* layer = nullptr;
+            const AnimationChannel* channel = nullptr;
+        };
+        struct AnimatedGroupRef {
+            const Layer* layer = nullptr;
+            PropertyDomain domain = PropertyDomain::LayerTransform;
+            std::uint32_t slot_index = 0u;
+            std::vector<AnimatedChannelRef> channels;
+        };
+
         std::uint32_t raster_layer_count = 0u;
         std::uint32_t exposure_count = 0u;
+        std::uint32_t property_group_count = 0u;
+        std::uint32_t property_channel_count = 0u;
+        std::uint32_t keyframe_count = 0u;
+        std::vector<AnimatedGroupRef> animated_groups;
         for (const Layer& layer : composition->layers) {
             const RasterLayer* raster = raster_content(layer);
             if (!raster) {
-                continue;
+            } else {
+                ++raster_layer_count;
+                exposure_count += static_cast<std::uint32_t>(
+                    raster->exposures.size());
             }
-            ++raster_layer_count;
-            exposure_count += static_cast<std::uint32_t>(
-                raster->exposures.size());
+            for (const AnimationChannel& channel : layer.animation.channels) {
+                LayerAnimationChannelId channel_id;
+                if (channel.keyframes.empty() ||
+                    !try_get_layer_animation_channel_id(
+                        channel.domain,
+                        channel.slot_index,
+                        channel.component_index,
+                        &channel_id)) {
+                    continue;
+                }
+                (void)channel_id;
+                AnimatedGroupRef* matching_group = nullptr;
+                for (AnimatedGroupRef& group : animated_groups) {
+                    if (group.layer == &layer &&
+                        group.domain == channel.domain &&
+                        group.slot_index == channel.slot_index) {
+                        matching_group = &group;
+                        break;
+                    }
+                }
+                if (!matching_group) {
+                    animated_groups.push_back(
+                        AnimatedGroupRef{&layer, channel.domain, channel.slot_index, {}});
+                    matching_group = &animated_groups.back();
+                    ++property_group_count;
+                }
+                matching_group->channels.push_back(AnimatedChannelRef{&layer, &channel});
+                ++property_channel_count;
+                keyframe_count += static_cast<std::uint32_t>(channel.keyframes.size());
+            }
         }
 
         EngineCompositionTimeline timeline =
@@ -190,6 +250,9 @@ namespace AnimationAPP
         timeline.fps_denominator = composition->fps_den;
         timeline.raster_layer_count = raster_layer_count;
         timeline.exposure_count = exposure_count;
+        timeline.animated_property_group_count = property_group_count;
+        timeline.animated_property_channel_count = property_channel_count;
+        timeline.keyframe_count = keyframe_count;
         timeline.onion_enabled = composition->onion_skin.enabled ? 1u : 0u;
         timeline.onion_previous_count = composition->onion_skin.previous_count;
         timeline.onion_next_count = composition->onion_skin.next_count;
@@ -216,7 +279,21 @@ namespace AnimationAPP
         if (out_exposures && exposure_capacity < exposure_count) {
             return false;
         }
-        if (!out_layers && !out_exposures) {
+        if (out_property_groups && property_group_capacity < property_group_count) {
+            return false;
+        }
+        if (out_property_channels &&
+            property_channel_capacity < property_channel_count) {
+            return false;
+        }
+        if (out_keyframes && keyframe_capacity < keyframe_count) {
+            return false;
+        }
+        if (!out_layers &&
+            !out_exposures &&
+            !out_property_groups &&
+            !out_property_channels &&
+            !out_keyframes) {
             return true;
         }
 
@@ -266,6 +343,67 @@ namespace AnimationAPP
                     raster->exposures.size());
             }
             ++raster_index;
+        }
+
+        std::uint32_t property_group_index = 0u;
+        std::uint32_t property_channel_index = 0u;
+        std::uint32_t keyframe_index = 0u;
+        for (const AnimatedGroupRef& group : animated_groups) {
+            if (out_property_groups) {
+                EngineAnimatedPropertyGroup summary =
+                    engine_animated_property_group_defaults_v1();
+                summary.composition_id = composition->id;
+                summary.layer_id = group.layer->id;
+                summary.domain = static_cast<std::uint32_t>(group.domain);
+                summary.slot_index = group.slot_index;
+                summary.channel_start_index = property_channel_index;
+                summary.channel_count =
+                    static_cast<std::uint32_t>(group.channels.size());
+                out_property_groups[property_group_index] = summary;
+            }
+            ++property_group_index;
+
+            for (const AnimatedChannelRef& channel_ref : group.channels) {
+                const AnimationChannel& channel = *channel_ref.channel;
+                if (out_property_channels) {
+                    EngineAnimatedPropertyChannel summary =
+                        engine_animated_property_channel_defaults_v1();
+                    summary.composition_id = composition->id;
+                    summary.layer_id = channel_ref.layer->id;
+                    summary.domain = static_cast<std::uint32_t>(channel.domain);
+                    summary.slot_index = channel.slot_index;
+                    summary.component_index = channel.component_index;
+                    summary.keyframe_start_index = keyframe_index;
+                    summary.keyframe_count =
+                        static_cast<std::uint32_t>(channel.keyframes.size());
+                    out_property_channels[property_channel_index] = summary;
+                }
+                ++property_channel_index;
+
+                for (const AnimationKeyframe& keyframe : channel.keyframes) {
+                    if (out_keyframes) {
+                        EngineAnimationKeyframeSummary summary =
+                            engine_animation_keyframe_summary_defaults_v1();
+                        summary.composition_id = composition->id;
+                        summary.layer_id = channel_ref.layer->id;
+                        summary.domain = static_cast<std::uint32_t>(channel.domain);
+                        summary.slot_index = channel.slot_index;
+                        summary.component_index = channel.component_index;
+                        summary.frame_index = keyframe.frame;
+                        summary.value = keyframe.value;
+                        summary.interpolation =
+                            static_cast<std::uint32_t>(keyframe.interpolation);
+                        summary.in_tangent_mode =
+                            static_cast<std::uint32_t>(keyframe.in_tangent_mode);
+                        summary.out_tangent_mode =
+                            static_cast<std::uint32_t>(keyframe.out_tangent_mode);
+                        summary.in_tangent_slope = keyframe.in_tangent_slope;
+                        summary.out_tangent_slope = keyframe.out_tangent_slope;
+                        out_keyframes[keyframe_index] = summary;
+                    }
+                    ++keyframe_index;
+                }
+            }
         }
         return true;
     }

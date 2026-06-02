@@ -1,9 +1,11 @@
 #include "project/project_document.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cctype>
 #include <cstddef>
+#include <set>
 #include <limits>
 #include <string>
 #include <utility>
@@ -566,6 +568,108 @@ bool write_animated_or_static_property(
     return true;
   }
   return upsert_animation_keyframe(*channel, frame, value);
+}
+
+bool resolve_supported_layer_animation_channel(
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    LayerAnimationChannelId* out_channel_id) {
+  return try_get_layer_animation_channel_id(
+      domain,
+      slot_index,
+      component_index,
+      out_channel_id);
+}
+
+AnimationChannel* ensure_animation_channel(
+    LayerAnimation& animation,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  if (AnimationChannel* existing = find_animation_channel(
+          animation,
+          domain,
+          slot_index,
+          component_index)) {
+    return existing;
+  }
+
+  AnimationChannel channel;
+  channel.domain = domain;
+  channel.slot_index = slot_index;
+  channel.component_index = component_index;
+  auto it = std::lower_bound(
+      animation.channels.begin(),
+      animation.channels.end(),
+      channel,
+      [](const AnimationChannel& lhs, const AnimationChannel& rhs) {
+        if (lhs.domain != rhs.domain) {
+          return static_cast<std::uint8_t>(lhs.domain) <
+              static_cast<std::uint8_t>(rhs.domain);
+        }
+        if (lhs.slot_index != rhs.slot_index) {
+          return lhs.slot_index < rhs.slot_index;
+        }
+        return lhs.component_index < rhs.component_index;
+      });
+  it = animation.channels.insert(it, channel);
+  return &(*it);
+}
+
+Layer* find_editable_layer_for_animation(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    Composition** out_composition) {
+  if (out_composition) {
+    *out_composition = nullptr;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition || composition->duration_frames == 0u) {
+    return nullptr;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer || layer->locked) {
+    return nullptr;
+  }
+  if (out_composition) {
+    *out_composition = composition;
+  }
+  return layer;
+}
+
+float evaluated_layer_channel_value(
+    const Layer& layer,
+    FrameTime frame,
+    LayerAnimationChannelId channel_id) {
+  const EvaluatedLayerProperties properties =
+      evaluate_layer_properties(layer, frame);
+  switch (channel_id) {
+    case LayerAnimationChannelId::AnchorX:
+      return properties.transform.anchor[0];
+    case LayerAnimationChannelId::AnchorY:
+      return properties.transform.anchor[1];
+    case LayerAnimationChannelId::PositionX:
+      return properties.transform.position[0];
+    case LayerAnimationChannelId::PositionY:
+      return properties.transform.position[1];
+    case LayerAnimationChannelId::ScaleX:
+      return properties.transform.scale[0];
+    case LayerAnimationChannelId::ScaleY:
+      return properties.transform.scale[1];
+    case LayerAnimationChannelId::Rotation:
+      return properties.transform.rotation_radians;
+    case LayerAnimationChannelId::Opacity:
+      return properties.opacity;
+  }
+  return 0.0f;
+}
+
+void mark_layer_animation_changed(Composition& composition, Layer& layer) {
+  ++layer.transform_revision;
+  ++layer.render_revision;
+  ++composition.render_revision;
 }
 
 }  // namespace
@@ -1182,6 +1286,317 @@ bool set_layer_properties(
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;
+  return true;
+}
+
+bool toggle_layer_property_animation(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition) {
+    return false;
+  }
+
+  AnimationChannel* channel = find_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (channel && !channel->keyframes.empty()) {
+    layer->animation.channels.erase(
+        std::remove_if(
+            layer->animation.channels.begin(),
+            layer->animation.channels.end(),
+            [domain, slot_index, component_index](const AnimationChannel& entry) {
+              return entry.domain == domain &&
+                  entry.slot_index == slot_index &&
+                  entry.component_index == component_index;
+            }),
+        layer->animation.channels.end());
+    mark_layer_animation_changed(*composition, *layer);
+    return true;
+  }
+
+  channel = ensure_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel) {
+    return false;
+  }
+  const FrameTime frame = composition->active_frame;
+  channel->keyframes.clear();
+  if (!upsert_animation_keyframe(
+          *channel,
+          frame.frame_index,
+          evaluated_layer_channel_value(*layer, frame, channel_id))) {
+    return false;
+  }
+  mark_layer_animation_changed(*composition, *layer);
+  return true;
+}
+
+bool set_layer_property_keyframe(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    FrameTime frame,
+    float value) {
+  if (!std::isfinite(value) || frame.frame_index < 0) {
+    return false;
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+  (void)channel_id;
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition ||
+      frame.frame_index >= static_cast<FrameIndex>(composition->duration_frames)) {
+    return false;
+  }
+
+  AnimationChannel* channel = ensure_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel || !upsert_animation_keyframe(*channel, frame.frame_index, value)) {
+    return false;
+  }
+  mark_layer_animation_changed(*composition, *layer);
+  return true;
+}
+
+bool delete_layer_property_keyframes(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count) {
+  if (!frames || frame_count == 0u) {
+    return false;
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+  (void)channel_id;
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition) {
+    return false;
+  }
+
+  AnimationChannel* channel = find_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel) {
+    return true;
+  }
+
+  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  channel->keyframes.erase(
+      std::remove_if(
+          channel->keyframes.begin(),
+          channel->keyframes.end(),
+          [&selected_frames](const AnimationKeyframe& keyframe) {
+            return selected_frames.count(keyframe.frame) > 0u;
+          }),
+      channel->keyframes.end());
+  if (channel->keyframes.empty()) {
+    layer->animation.channels.erase(
+        std::remove_if(
+            layer->animation.channels.begin(),
+            layer->animation.channels.end(),
+            [domain, slot_index, component_index](const AnimationChannel& entry) {
+              return entry.domain == domain &&
+                  entry.slot_index == slot_index &&
+                  entry.component_index == component_index;
+            }),
+        layer->animation.channels.end());
+  }
+  mark_layer_animation_changed(*composition, *layer);
+  return true;
+}
+
+bool move_layer_property_keyframes(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    FrameIndex frame_delta) {
+  if (!frames || frame_count == 0u || frame_delta == 0) {
+    return false;
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+  (void)channel_id;
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition) {
+    return false;
+  }
+
+  AnimationChannel* channel = find_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel) {
+    return true;
+  }
+
+  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  std::set<FrameIndex> target_frames;
+  for (const AnimationKeyframe& keyframe : channel->keyframes) {
+    if (selected_frames.count(keyframe.frame) == 0u) {
+      continue;
+    }
+    const FrameIndex moved_frame = keyframe.frame + frame_delta;
+    if (moved_frame < 0 ||
+        moved_frame >= static_cast<FrameIndex>(composition->duration_frames) ||
+        !target_frames.insert(moved_frame).second) {
+      return false;
+    }
+  }
+
+  for (const AnimationKeyframe& keyframe : channel->keyframes) {
+    if (selected_frames.count(keyframe.frame) != 0u) {
+      continue;
+    }
+    if (target_frames.count(keyframe.frame) != 0u) {
+      return false;
+    }
+  }
+
+  for (AnimationKeyframe& keyframe : channel->keyframes) {
+    if (selected_frames.count(keyframe.frame) == 0u) {
+      continue;
+    }
+    keyframe.frame += frame_delta;
+  }
+  std::sort(
+      channel->keyframes.begin(),
+      channel->keyframes.end(),
+      [](const AnimationKeyframe& lhs, const AnimationKeyframe& rhs) {
+        return lhs.frame < rhs.frame;
+      });
+  mark_layer_animation_changed(*composition, *layer);
+  return true;
+}
+
+bool set_layer_property_keyframe_interpolation(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationInterpolationMode interpolation) {
+  if (!frames || frame_count == 0u) {
+    return false;
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return false;
+  }
+  (void)channel_id;
+
+  Composition* composition = nullptr;
+  Layer* layer = find_editable_layer_for_animation(
+      document,
+      composition_id,
+      layer_id,
+      &composition);
+  if (!layer || !composition) {
+    return false;
+  }
+
+  AnimationChannel* channel = find_animation_channel(
+      layer->animation,
+      domain,
+      slot_index,
+      component_index);
+  if (!channel) {
+    return true;
+  }
+
+  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  for (AnimationKeyframe& keyframe : channel->keyframes) {
+    if (selected_frames.count(keyframe.frame) == 0u) {
+      continue;
+    }
+    keyframe.interpolation = interpolation;
+  }
+  mark_layer_animation_changed(*composition, *layer);
   return true;
 }
 

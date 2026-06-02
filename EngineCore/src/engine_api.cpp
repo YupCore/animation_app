@@ -1195,7 +1195,13 @@ EngineStatus engine_get_composition_timeline(
     EngineRasterLayerTimeline* out_layers,
     uint32_t layer_capacity,
     EngineExposureSpanSummary* out_exposures,
-    uint32_t exposure_capacity) {
+    uint32_t exposure_capacity,
+    EngineAnimatedPropertyGroup* out_property_groups,
+    uint32_t property_group_capacity,
+    EngineAnimatedPropertyChannel* out_property_channels,
+    uint32_t property_channel_capacity,
+    EngineAnimationKeyframeSummary* out_keyframes,
+    uint32_t keyframe_capacity) {
     if (!handle) {
         SetLastError("engine_get_composition_timeline: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -1224,6 +1230,18 @@ EngineStatus engine_get_composition_timeline(
         SetLastError("engine_get_composition_timeline: exposure buffer missing");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (!out_property_groups && property_group_capacity != 0u) {
+        SetLastError("engine_get_composition_timeline: property group buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_property_channels && property_channel_capacity != 0u) {
+        SetLastError("engine_get_composition_timeline: property channel buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_keyframes && keyframe_capacity != 0u) {
+        SetLastError("engine_get_composition_timeline: keyframe buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
 
     auto* engine = EngineFromHandle(handle);
     EngineCompositionTimeline count_timeline =
@@ -1231,6 +1249,12 @@ EngineStatus engine_get_composition_timeline(
     if (!engine->getCompositionTimeline(
             composition_id,
             &count_timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
             nullptr,
             0u,
             nullptr,
@@ -1248,13 +1272,36 @@ EngineStatus engine_get_composition_timeline(
         SetLastError("engine_get_composition_timeline: exposure buffer too small");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (out_property_groups &&
+        property_group_capacity < count_timeline.animated_property_group_count) {
+        *out_timeline = count_timeline;
+        SetLastError("engine_get_composition_timeline: property group buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_property_channels &&
+        property_channel_capacity < count_timeline.animated_property_channel_count) {
+        *out_timeline = count_timeline;
+        SetLastError("engine_get_composition_timeline: property channel buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_keyframes && keyframe_capacity < count_timeline.keyframe_count) {
+        *out_timeline = count_timeline;
+        SetLastError("engine_get_composition_timeline: keyframe buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
     if (!engine->getCompositionTimeline(
             composition_id,
             out_timeline,
             out_layers,
             layer_capacity,
             out_exposures,
-            exposure_capacity)) {
+            exposure_capacity,
+            out_property_groups,
+            property_group_capacity,
+            out_property_channels,
+            property_channel_capacity,
+            out_keyframes,
+            keyframe_capacity)) {
         SetLastError("engine_get_composition_timeline: renderer failed to write timeline");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

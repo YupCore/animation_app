@@ -162,6 +162,51 @@ bool set_layer_properties(
     std::uint32_t layer_id,
     const LayerTransform& transform,
     float opacity);
+bool toggle_layer_property_animation(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index);
+bool set_layer_property_keyframe(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    FrameTime frame,
+    float value);
+bool delete_layer_property_keyframes(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count);
+bool move_layer_property_keyframes(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    FrameIndex frame_delta);
+bool set_layer_property_keyframe_interpolation(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index,
+    const FrameIndex* frames,
+    std::size_t frame_count,
+    AnimationInterpolationMode interpolation);
 bool delete_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,

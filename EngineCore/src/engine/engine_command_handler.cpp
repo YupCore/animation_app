@@ -300,6 +300,130 @@ struct LayerPropertiesCommandPayloadV1 {
     }
 };
 
+struct PropertyAnimationAddressCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index);
+    }
+};
+
+struct SetPropertyKeyframeCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::int64_t frame_index = 0;
+    float value = 0.0f;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frame_index,
+            self.value);
+    }
+};
+
+struct PropertyKeyframeFramesCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames);
+    }
+};
+
+struct MovePropertyKeyframesCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+    std::int64_t frame_delta = 0;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames,
+            self.frame_delta);
+    }
+};
+
+struct SetKeyframeInterpolationCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::vector<std::int64_t> frames;
+    std::uint32_t interpolation = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.frames,
+            self.interpolation);
+    }
+};
+
 struct LayerMoveCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -770,6 +894,105 @@ EngineStatus ApplyRasterExposureFrameRangeCommand(
     return ENGINE_STATUS_OK;
 }
 
+bool DecodePropertyDomain(
+    std::uint32_t value,
+    AnimationAPP::PropertyDomain* out_domain)
+{
+    if (!out_domain) {
+        return false;
+    }
+    switch (value) {
+        case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerTransform):
+            *out_domain = AnimationAPP::PropertyDomain::LayerTransform;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerOpacity):
+            *out_domain = AnimationAPP::PropertyDomain::LayerOpacity;
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool DecodeInterpolationMode(
+    std::uint32_t value,
+    AnimationAPP::AnimationInterpolationMode* out_interpolation)
+{
+    if (!out_interpolation) {
+        return false;
+    }
+    switch (value) {
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationInterpolationMode::Hold):
+            *out_interpolation = AnimationAPP::AnimationInterpolationMode::Hold;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationInterpolationMode::Linear):
+            *out_interpolation = AnimationAPP::AnimationInterpolationMode::Linear;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationInterpolationMode::AutoBezier):
+            *out_interpolation = AnimationAPP::AnimationInterpolationMode::AutoBezier;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationInterpolationMode::ContinuousBezier):
+            *out_interpolation = AnimationAPP::AnimationInterpolationMode::ContinuousBezier;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationInterpolationMode::ManualBezier):
+            *out_interpolation = AnimationAPP::AnimationInterpolationMode::ManualBezier;
+            return true;
+        default:
+            return false;
+    }
+}
+
+template <typename TPayload>
+EngineStatus ValidatePropertyAddressPayload(
+    const TPayload& payload,
+    const char* context,
+    AnimationAPP::PropertyDomain* out_domain)
+{
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    AnimationAPP::PropertyDomain domain;
+    if (!DecodePropertyDomain(payload.domain, &domain)) {
+        SetLastError(std::string(context) + ": unsupported property domain");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    AnimationAPP::LayerAnimationChannelId channel_id;
+    if (!AnimationAPP::try_get_layer_animation_channel_id(
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            &channel_id)) {
+        SetLastError(std::string(context) + ": unsupported property address");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    (void)channel_id;
+    if (out_domain) {
+        *out_domain = domain;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus DecodeFrameVector(
+    const std::vector<std::int64_t>& encoded_frames,
+    const char* context,
+    std::vector<AnimationAPP::FrameIndex>* out_frames)
+{
+    if (!out_frames || encoded_frames.empty()) {
+        SetLastError(std::string(context) + ": keyframe selection is empty");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    out_frames->clear();
+    out_frames->reserve(encoded_frames.size());
+    for (std::int64_t frame : encoded_frames) {
+        if (frame < 0) {
+            SetLastError(std::string(context) + ": keyframe frame must be >= 0");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        out_frames->push_back(frame);
+    }
+    return ENGINE_STATUS_OK;
+}
+
 struct RasterCelBatchEditResolvedPayload {
     RasterCelEditOperation operation = RasterCelEditOperation::Move;
     std::array<RasterCelEditSpan, kMaxRasterCelEditSpans> spans{};
@@ -987,6 +1210,159 @@ EngineStatus ApplyLayerPropertiesCommand(
             transform,
             clamped_opacity)) {
         SetLastError(std::string(context) + ": renderer rejected layer properties");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyTogglePropertyAnimationCommand(
+    AnimationAPP::EngineInstance* engine,
+    const PropertyAnimationAddressCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!engine->togglePropertyAnimation(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index)) {
+        SetLastError(std::string(context) + ": renderer rejected property animation toggle");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplySetPropertyKeyframeCommand(
+    AnimationAPP::EngineInstance* engine,
+    const SetPropertyKeyframeCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (payload.frame_index < 0 || !std::isfinite(payload.value)) {
+        SetLastError(std::string(context) + ": keyframe frame/value invalid");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!engine->setPropertyKeyframe(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            AnimationAPP::FrameTime{payload.frame_index},
+            payload.value)) {
+        SetLastError(std::string(context) + ": renderer rejected property keyframe");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyDeletePropertyKeyframesCommand(
+    AnimationAPP::EngineInstance* engine,
+    const PropertyKeyframeFramesCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    std::vector<AnimationAPP::FrameIndex> frames;
+    validation = DecodeFrameVector(payload.frames, context, &frames);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!engine->deletePropertyKeyframes(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            frames.data(),
+            frames.size())) {
+        SetLastError(std::string(context) + ": renderer rejected keyframe delete");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyMovePropertyKeyframesCommand(
+    AnimationAPP::EngineInstance* engine,
+    const MovePropertyKeyframesCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (payload.frame_delta == 0) {
+        SetLastError(std::string(context) + ": frame delta must be non-zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    std::vector<AnimationAPP::FrameIndex> frames;
+    validation = DecodeFrameVector(payload.frames, context, &frames);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!engine->movePropertyKeyframes(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            frames.data(),
+            frames.size(),
+            payload.frame_delta)) {
+        SetLastError(std::string(context) + ": renderer rejected keyframe move");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplySetKeyframeInterpolationCommand(
+    AnimationAPP::EngineInstance* engine,
+    const SetKeyframeInterpolationCommandPayloadV1& payload,
+    const char* context) {
+    AnimationAPP::PropertyDomain domain;
+    EngineStatus validation =
+        ValidatePropertyAddressPayload(payload, context, &domain);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    AnimationAPP::AnimationInterpolationMode interpolation;
+    if (!DecodeInterpolationMode(payload.interpolation, &interpolation)) {
+        SetLastError(std::string(context) + ": unsupported keyframe interpolation");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    std::vector<AnimationAPP::FrameIndex> frames;
+    validation = DecodeFrameVector(payload.frames, context, &frames);
+    if (validation != ENGINE_STATUS_OK) {
+        return validation;
+    }
+    if (!engine->setPropertyKeyframeInterpolation(
+            payload.composition_id,
+            payload.layer_id,
+            domain,
+            payload.slot_index,
+            payload.component_index,
+            frames.data(),
+            frames.size(),
+            interpolation)) {
+        SetLastError(std::string(context) + ": renderer rejected keyframe interpolation");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
@@ -1878,6 +2254,91 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
                 status = ApplyLayerPropertiesCommand(
                     engine,
                     properties_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION: {
+            PropertyAnimationAddressCommandPayloadV1 toggle_payload;
+            const char* context = "engine_post_command: toggle property animation";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                toggle_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyTogglePropertyAnimationCommand(
+                    engine,
+                    toggle_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_PROPERTY_KEYFRAME: {
+            SetPropertyKeyframeCommandPayloadV1 keyframe_payload;
+            const char* context = "engine_post_command: set property keyframe";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                keyframe_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplySetPropertyKeyframeCommand(
+                    engine,
+                    keyframe_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_DELETE_PROPERTY_KEYFRAMES: {
+            PropertyKeyframeFramesCommandPayloadV1 delete_payload;
+            const char* context = "engine_post_command: delete property keyframes";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                delete_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyDeletePropertyKeyframesCommand(
+                    engine,
+                    delete_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_MOVE_PROPERTY_KEYFRAMES: {
+            MovePropertyKeyframesCommandPayloadV1 move_payload;
+            const char* context = "engine_post_command: move property keyframes";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                move_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyMovePropertyKeyframesCommand(
+                    engine,
+                    move_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_KEYFRAME_INTERPOLATION: {
+            SetKeyframeInterpolationCommandPayloadV1 interpolation_payload;
+            const char* context = "engine_post_command: set keyframe interpolation";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                interpolation_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplySetKeyframeInterpolationCommand(
+                    engine,
+                    interpolation_payload,
                     context);
             }
             response.statusCode = static_cast<int>(status);
