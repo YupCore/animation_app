@@ -118,7 +118,6 @@ typedef struct {
     void  (*log_callback)(int level, const char* msg);
 } EngineInitParams;
 
-#define ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS (1u << 0)
 #define ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1 1u
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
@@ -1107,7 +1106,6 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
 EngineStatus engine_get_project_snapshot(void* handle, EngineProjectSnapshot* out_snapshot, EngineCompositionSummary* out_compositions, uint32_t composition_capacity);
 EngineStatus engine_save_project(void* handle, const char* path);
 EngineStatus engine_load_project(void* handle, const char* path);
-EngineStatus engine_import_image(void* handle, const char* path, uint32_t flags);
 EngineStatus engine_create_composition(void* handle, const EngineCompositionSettingsParams* params, uint32_t* out_composition_id);
 EngineStatus engine_update_composition_settings(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_rename_composition(void* handle, uint32_t composition_id, const char* name);

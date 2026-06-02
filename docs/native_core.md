@@ -72,7 +72,7 @@ The clangd MCP server re-reads file content and sends `textDocument/didChange` t
 - Project state is represented by `ProjectDocument`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs. Width, height, fps, duration, and background are composition fields only; do not add duplicate project-level format state.
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
 - Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ThumbnailRenderer`, `ReadbackBuffer`, and direct GL resource wrappers.
-- Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches. The C ABI also has `engine_import_image`, but the current Flutter method channel does not expose an import-image method yet.
+- Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches.
 - Native brush presets and brush asset cache use the app preference root through `Utilities::getPrefDir(...)`. On Windows this should resolve under `%APPDATA%\AnimationAPP\`, currently `brushes/` and `brush_cache/`.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
 - ImGui is still vendored, built, and may be used by `Renderer` for debug overlays and in-viewport tooling. It is not the production editor UI.

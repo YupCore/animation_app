@@ -71,10 +71,6 @@ TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
     EXPECT_EQ(params.version, ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1);
 }
 
-TEST(EngineStatusTest, ImportImageFlagConstantsStayStableForBridge) {
-    EXPECT_EQ(ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS, 1u);
-}
-
 TEST(EngineStatusTest, ExposureCreationModeConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT, 0);
     EXPECT_EQ(ENGINE_EXPOSURE_CREATION_SINGLE_FRAME, 1);

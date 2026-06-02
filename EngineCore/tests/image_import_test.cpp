@@ -271,46 +271,4 @@ TEST_F(WglRendererFixture, InvalidImportPathLeavesProjectUnchanged) {
     std::filesystem::remove(after_project, ec);
 }
 
-TEST_F(WglRendererFixture, EngineImportImageReportsExplicitFailureStatus) {
-    AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
-    const std::string docs_base = std::filesystem::temp_directory_path().string();
-    EngineInitParams params{};
-    params.viewport_width = 64;
-    params.viewport_height = 64;
-    params.assets_path = assets_base.c_str();
-    params.docs_path = docs_base.c_str();
-    params.log_callback = nullptr;
-    ASSERT_TRUE(renderer.initEngine(&params));
-
-    AnimationAPP::CompositionCreateParams settings{};
-    settings.width = 8u;
-    settings.height = 8u;
-    settings.fps_num = 24u;
-    settings.fps_den = 1u;
-    settings.duration_frames = 48u;
-    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
-    ASSERT_TRUE(renderer.createProject(settings));
-
-    const EngineStatus invalid_flags_status =
-        engine_import_image(&renderer, "D:/source/animation_app/EngineCore/tests/no_file.png", 2u);
-    EXPECT_EQ(invalid_flags_status, ENGINE_STATUS_INVALID_ARGUMENT);
-    const char* invalid_flags_error = engine_last_error();
-    ASSERT_NE(invalid_flags_error, nullptr);
-    EXPECT_NE(
-        std::string(invalid_flags_error).find("unsupported flags"),
-        std::string::npos);
-
-    const EngineStatus missing_path_status = engine_import_image(
-        &renderer,
-        "D:/source/animation_app/EngineCore/tests/does_not_exist_import.png",
-        ENGINE_IMPORT_IMAGE_FLAG_FIT_TO_LAYER_BOUNDS);
-    EXPECT_EQ(missing_path_status, ENGINE_STATUS_ENGINE_FAILURE);
-    const char* missing_path_error = engine_last_error();
-    ASSERT_NE(missing_path_error, nullptr);
-    EXPECT_NE(
-        std::string(missing_path_error).find("failed to import image"),
-        std::string::npos);
-}
-
 #endif
