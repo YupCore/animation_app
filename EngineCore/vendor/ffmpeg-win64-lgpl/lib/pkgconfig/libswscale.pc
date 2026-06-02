@@ -1,0 +1,14 @@
+prefix=/d/source/ffmpeg-win64-lgpl
+exec_prefix=${prefix}
+libdir=/d/source/ffmpeg-win64-lgpl/lib
+includedir=/d/source/ffmpeg-win64-lgpl/include
+
+Name: libswscale
+Description: FFmpeg image rescaling library
+Version: 9.5.101
+Requires: 
+Requires.private: libavutil >= 60.26.101
+Conflicts:
+Libs: -L${libdir}  -lswscale 
+Libs.private: -lm -latomic
+Cflags: -I${includedir}

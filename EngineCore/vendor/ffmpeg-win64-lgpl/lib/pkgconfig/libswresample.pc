@@ -1,0 +1,14 @@
+prefix=/d/source/ffmpeg-win64-lgpl
+exec_prefix=${prefix}
+libdir=/d/source/ffmpeg-win64-lgpl/lib
+includedir=/d/source/ffmpeg-win64-lgpl/include
+
+Name: libswresample
+Description: FFmpeg audio resampling library
+Version: 6.3.101
+Requires: 
+Requires.private: libavutil >= 60.26.101
+Conflicts:
+Libs: -L${libdir}  -lswresample 
+Libs.private: -lm -latomic
+Cflags: -I${includedir}
