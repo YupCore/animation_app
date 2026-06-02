@@ -19,6 +19,38 @@ set(ASSETS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 set(JSON_BuildTests OFF CACHE INTERNAL "" FORCE)
 add_subdirectory(vendor/json EXCLUDE_FROM_ALL)
 
+# ffmpeg setup (Windows prebuilt, dynamic link)
+# Vendored prebuilt at vendor/ffmpeg-win64-lgpl/. MSVC-style .lib import
+# libraries live in bin/ alongside the versioned runtime DLLs. Other platforms
+# are not wired up; ffmpeg is a Windows-only dependency for now.
+if(WIN32)
+    set(FFMPEG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/ffmpeg-win64-lgpl")
+    set(FFMPEG_BIN_DIR "${FFMPEG_DIR}/bin")
+    set(FFMPEG_INCLUDE_DIR "${FFMPEG_DIR}/include")
+
+    set(FFMPEG_IMPORT_LIBS
+        "${FFMPEG_BIN_DIR}/avformat.lib"
+        "${FFMPEG_BIN_DIR}/avcodec.lib"
+        "${FFMPEG_BIN_DIR}/avutil.lib"
+        "${FFMPEG_BIN_DIR}/swscale.lib"
+        "${FFMPEG_BIN_DIR}/swresample.lib"
+    )
+
+    # Runtime DLLs to copy next to AnimationAPP.dll after build.
+    # Versioned file names match the prebuilt tree; update if the vendor is
+    # refreshed to a new ffmpeg release.
+    set(FFMPEG_RUNTIME_DLLS
+        "${FFMPEG_BIN_DIR}/avformat-62.dll"
+        "${FFMPEG_BIN_DIR}/avcodec-62.dll"
+        "${FFMPEG_BIN_DIR}/avutil-60.dll"
+        "${FFMPEG_BIN_DIR}/swscale-9.dll"
+        "${FFMPEG_BIN_DIR}/swresample-6.dll"
+    )
+else()
+    set(FFMPEG_IMPORT_LIBS "")
+    set(FFMPEG_RUNTIME_DLLS "")
+endif()
+
 # zlib setup
 
 option(ZLIB_BUILD_EXAMPLES "Build ZLib examples" OFF)
@@ -138,6 +170,18 @@ else()
     set_target_properties(${PROJECT_NAME} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
 
+# Copy the ffmpeg runtime DLLs next to the engine shared library so the loader
+# can find them at runtime. FFMPEG_RUNTIME_DLLS is empty on non-Windows, so
+# this is a no-op there.
+if(FFMPEG_RUNTIME_DLLS)
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${FFMPEG_RUNTIME_DLLS}
+            $<TARGET_FILE_DIR:${PROJECT_NAME}>
+        COMMENT "Copying ffmpeg runtime DLLs to engine output directory"
+    )
+endif()
+
 # --- INCLUDE DIRECTORIES ---
 target_include_directories(${PROJECT_NAME}
     PUBLIC
@@ -154,6 +198,7 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lpng1653
+        ${FFMPEG_INCLUDE_DIR}
 )
 
 # --- RELEASE OPTIMIZATIONS (SIZE & PERFORMANCE) ---
@@ -231,6 +276,7 @@ else() # Desktop
         libzip::zip
         png_static
         zlibstatic
+        ${FFMPEG_IMPORT_LIBS}
     )
 endif()
 

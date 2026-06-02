@@ -54,5 +54,18 @@ add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
   COMMENT "Copying EngineCore assets to output directory"
 )
 
+# Copy ffmpeg runtime DLLs next to the application executable so the dynamic
+# loader can find them when the engine shared library is loaded.
+add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avformat-62.dll"
+    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avcodec-62.dll"
+    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avutil-60.dll"
+    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/swscale-9.dll"
+    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/swresample-6.dll"
+    $<TARGET_FILE_DIR:${BINARY_NAME}>
+  COMMENT "Copying ffmpeg runtime DLLs to application output directory"
+)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

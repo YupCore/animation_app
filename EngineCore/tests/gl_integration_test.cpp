@@ -7905,7 +7905,19 @@ TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLi
 
         auto capture_timeline = [&]() {
             TimelineSnapshot snapshot;
-            EXPECT_TRUE(renderer.getCompositionTimeline(1u, &snapshot.timeline, nullptr, 0u, nullptr, 0u));
+            EXPECT_TRUE(renderer.getCompositionTimeline(
+                1u,
+                &snapshot.timeline,
+                nullptr,
+                0u,
+                nullptr,
+                0u,
+                nullptr,
+                0u,
+                nullptr,
+                0u,
+                nullptr,
+                0u));
             snapshot.layers.assign(
                 snapshot.timeline.raster_layer_count,
                 engine_raster_layer_timeline_defaults_v1());
@@ -7918,7 +7930,13 @@ TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLi
                 snapshot.layers.data(),
                 static_cast<std::uint32_t>(snapshot.layers.size()),
                 snapshot.exposures.data(),
-                static_cast<std::uint32_t>(snapshot.exposures.size())));
+                static_cast<std::uint32_t>(snapshot.exposures.size()),
+                nullptr,
+                0u,
+                nullptr,
+                0u,
+                nullptr,
+                0u));
             return snapshot;
         };
 
@@ -8191,7 +8209,19 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
-    ASSERT_TRUE(renderer.getCompositionTimeline(1u, &timeline, nullptr, 0u, nullptr, 0u));
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u));
     ASSERT_EQ(timeline.exposure_count, 1u);
     std::vector<EngineRasterLayerTimeline> layers(timeline.raster_layer_count);
     std::vector<EngineExposureSpanSummary> exposures(timeline.exposure_count);
@@ -8201,7 +8231,13 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
         layers.data(),
         static_cast<std::uint32_t>(layers.size()),
         exposures.data(),
-        static_cast<std::uint32_t>(exposures.size())));
+        static_cast<std::uint32_t>(exposures.size()),
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u));
     ASSERT_EQ(exposures.size(), 1u);
     const AnimationAPP::DrawingId drawing_id =
         static_cast<AnimationAPP::DrawingId>(exposures[0].drawing_id);
@@ -8302,7 +8338,19 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
     ASSERT_TRUE(renderer.importImageToActiveRasterLayer(import_png.string().c_str(), false));
 
     EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
-    ASSERT_TRUE(renderer.getCompositionTimeline(1u, &timeline, nullptr, 0u, nullptr, 0u));
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u));
     ASSERT_EQ(timeline.exposure_count, 1u);
     std::vector<EngineRasterLayerTimeline> layers(timeline.raster_layer_count);
     std::vector<EngineExposureSpanSummary> exposures(timeline.exposure_count);
@@ -8312,7 +8360,13 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
         layers.data(),
         static_cast<std::uint32_t>(layers.size()),
         exposures.data(),
-        static_cast<std::uint32_t>(exposures.size())));
+        static_cast<std::uint32_t>(exposures.size()),
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u));
     ASSERT_EQ(exposures.size(), 1u);
     ASSERT_EQ(exposures[0].is_blank, 0u);
 
