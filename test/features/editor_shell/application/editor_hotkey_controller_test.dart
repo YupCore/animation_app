@@ -8,6 +8,7 @@ import 'package:animation_app/features/editor_shell/domain/project_startup_state
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -537,6 +538,161 @@ void main() {
     expect(moveCalls.single.layerId, 11);
     expect(moveCalls.single.beforeLayerId, 0);
   });
+
+  testWidgets('timeline U J K shortcuts reveal and jump animated properties', (
+    tester,
+  ) async {
+    final frameCalls = <EngineSetActiveFrameCall>[];
+    final layer = _layer(id: 12);
+    final animatedGroups = {
+      12: [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          valuesByFrame: const {
+            2: [10, 20],
+            6: [30, 40],
+          },
+        ),
+      ],
+    };
+    final container = ProviderContainer(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          animatedPropertyGroups: animatedGroups,
+          activeFrameCalls: frameCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 12,
+            layers: [layer],
+          ),
+          timeline: _timelineWithAnimatedGroups(
+            activeLayerId: 12,
+            activeFrame: 4,
+            animatedPropertyGroups: animatedGroups[12]!,
+          ),
+        );
+    await _pumpHotkeyHost(tester, container);
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.viewport);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyU);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyJ);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyK);
+    expect(frameCalls, isEmpty);
+    expect(
+      container.read(timelinePanelControllerProvider).selectedProperty,
+      isNull,
+    );
+
+    container
+        .read(activeEditorWindowControllerProvider.notifier)
+        .activate(EditorDockPanelId.timeline);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyU);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyJ);
+    await _sendShortcut(tester, LogicalKeyboardKey.keyK);
+    await tester.pumpAndSettle();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.expandedLayerIds, contains(12));
+    expect(
+      state.selectedProperty?.propertyId,
+      TimelineTransformPropertyId.position,
+    );
+    expect(frameCalls.map((call) => call.frameIndex), [2, 6]);
+    expect(state.activeFrame, 6);
+  });
+}
+
+EngineLayerSnapshot _layer({int compositionId = 1, required int id}) {
+  return EngineLayerSnapshot(
+    compositionId: compositionId,
+    id: id,
+    order: 0,
+    kind: EngineLayerKind.raster,
+    name: 'Paint $id',
+    visible: true,
+    locked: false,
+    fxCount: 0,
+    sourceCompositionId: 0,
+    startFrame: 0,
+    endFrameExclusive: 60,
+  );
+}
+
+EngineCompositionTimelineSnapshot _timelineWithAnimatedGroups({
+  int compositionId = 1,
+  required int activeLayerId,
+  int activeFrame = 0,
+  int durationFrames = 60,
+  List<EngineAnimatedPropertyGroupSnapshot> animatedPropertyGroups = const [],
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: compositionId,
+    activeLayerId: activeLayerId,
+    activeFrame: activeFrame,
+    durationFrames: durationFrames,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: const [],
+    animatedPropertyGroups: animatedPropertyGroups,
+  );
+}
+
+EngineAnimatedPropertyGroupSnapshot _animatedGroup({
+  int compositionId = 1,
+  required int layerId,
+  required TimelineTransformPropertyId propertyId,
+  required Map<int, List<double>> valuesByFrame,
+}) {
+  final sortedFrames = valuesByFrame.keys.toList()..sort();
+  return EngineAnimatedPropertyGroupSnapshot(
+    compositionId: compositionId,
+    layerId: layerId,
+    domain: propertyId.domain,
+    slotIndex: propertyId.slotIndex,
+    channels: [
+      for (
+        var componentIndex = 0;
+        componentIndex < propertyId.componentCount;
+        componentIndex += 1
+      )
+        EngineAnimatedPropertyChannelSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          domain: propertyId.domain,
+          slotIndex: propertyId.slotIndex,
+          componentIndex: componentIndex,
+          keyframes: [
+            for (final frameIndex in sortedFrames)
+              EngineAnimationKeyframeSnapshot(
+                compositionId: compositionId,
+                layerId: layerId,
+                domain: propertyId.domain,
+                slotIndex: propertyId.slotIndex,
+                componentIndex: componentIndex,
+                frameIndex: frameIndex,
+                value: valuesByFrame[frameIndex]![componentIndex],
+                interpolation: EngineAnimationInterpolationMode.linear,
+                inTangentMode: EngineAnimationTangentMode.auto,
+                outTangentMode: EngineAnimationTangentMode.auto,
+                inTangentSlope: 0,
+                outTangentSlope: 0,
+              ),
+          ],
+        ),
+    ],
+  );
 }
 
 Future<void> _pumpHotkeyHost(
@@ -608,18 +764,4 @@ class _FakeExitClient extends EditorAppExitClient {
   Future<void> quitEditor() async {
     quitCalls++;
   }
-}
-
-EngineLayerSnapshot _layer({required int id}) {
-  return EngineLayerSnapshot(
-    compositionId: 1,
-    id: id,
-    order: 0,
-    kind: EngineLayerKind.raster,
-    name: 'Layer $id',
-    visible: true,
-    locked: false,
-    fxCount: 0,
-    sourceCompositionId: 0,
-  );
 }

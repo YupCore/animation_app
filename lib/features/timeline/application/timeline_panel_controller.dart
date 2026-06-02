@@ -8,6 +8,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
@@ -63,6 +64,11 @@ class TimelinePanelController extends _$TimelinePanelController {
       selectedLayerIds: keepCurrentRows ? state.selectedLayerIds : const {},
       expandedLayerIds: keepCurrentRows ? state.expandedLayerIds : const {},
       selectedCels: keepCurrentRows ? state.selectedCels : const {},
+      selectedProperty: keepCurrentRows
+          ? () => state.selectedProperty
+          : () => null,
+      selectedKeyframes: keepCurrentRows ? state.selectedKeyframes : const {},
+      keyframeClipboard: keepCurrentRows ? state.keyframeClipboard : const [],
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
@@ -140,6 +146,12 @@ class TimelinePanelController extends _$TimelinePanelController {
       selectedLayerIds: retainedCels.isEmpty ? selectedLayerIds : const {},
       expandedLayerIds: retainedExpanded,
       selectedCels: retainedCels,
+      selectedProperty: sameComposition
+          ? () => _retainedSelectedProperty(availableLayerIds)
+          : () => null,
+      selectedKeyframes: sameComposition
+          ? _retainedSelectedKeyframes(availableLayerIds)
+          : const {},
       durationFrames: durationFrames,
       activeFrame: _clampFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
@@ -575,6 +587,8 @@ class TimelinePanelController extends _$TimelinePanelController {
           activeLayerId: 0,
           selectedLayerIds: const {},
           selectedCels: const {},
+          selectedProperty: () => null,
+          selectedKeyframes: const {},
           errorMessage: () => null,
         );
       }
@@ -711,6 +725,8 @@ class TimelinePanelController extends _$TimelinePanelController {
           activeLayerId: layer.id,
           selectedLayerIds: {layer.id},
           selectedCels: const {},
+          selectedProperty: () => null,
+          selectedKeyframes: const {},
           errorMessage: () => null,
         );
       }
@@ -738,6 +754,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         activeLayerId: nextActiveLayerId,
         selectedLayerIds: selectedLayerIds,
         selectedCels: const {},
+        selectedProperty: () => null,
+        selectedKeyframes: const {},
         errorMessage: () => null,
       );
     }
@@ -754,6 +772,8 @@ class TimelinePanelController extends _$TimelinePanelController {
           activeLayerId: nextActiveLayerId,
           selectedLayerIds: selectedLayerIds,
           selectedCels: const {},
+          selectedProperty: () => null,
+          selectedKeyframes: const {},
           errorMessage: () => null,
         );
       }
@@ -794,6 +814,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         activeLayerId: layer.id,
         selectedLayerIds: selectedLayerIds,
         selectedCels: const {},
+        selectedProperty: () => null,
+        selectedKeyframes: const {},
         errorMessage: () => null,
       );
     }
@@ -807,6 +829,8 @@ class TimelinePanelController extends _$TimelinePanelController {
           activeLayerId: layer.id,
           selectedLayerIds: selectedLayerIds,
           selectedCels: const {},
+          selectedProperty: () => null,
+          selectedKeyframes: const {},
           errorMessage: () => null,
         );
       }
@@ -1168,6 +1192,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> deleteSelection() async {
+    if (state.selectedKeyframes.isNotEmpty) {
+      await deleteSelectedKeyframes();
+      return;
+    }
     if (state.selectedCels.isNotEmpty) {
       await deleteSelectedCels();
       return;
@@ -1230,12 +1258,18 @@ class TimelinePanelController extends _$TimelinePanelController {
         activeLayerId: exposure.layerId,
         selectedLayerIds: const {},
         selectedCels: selected,
+        selectedProperty: () => null,
+        selectedKeyframes: const {},
         errorMessage: () => null,
       );
     }
   }
 
   Future<void> copySelectedCels() async {
+    if (state.selectedKeyframes.isNotEmpty) {
+      await copySelectedKeyframes();
+      return;
+    }
     final cels = _effectiveCelSelection();
     if (cels.isEmpty) {
       state = state.copyWith(
@@ -1251,6 +1285,10 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> pasteCelsAtActiveFrame() async {
+    if (state.selectedProperty != null && state.keyframeClipboard.isNotEmpty) {
+      await pasteKeyframesAtActiveFrame();
+      return;
+    }
     final compositionId = state.activeCompositionId;
     if (compositionId == null || state.celClipboard.isEmpty) {
       return;
@@ -1624,6 +1662,527 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(expandedLayerIds: next);
   }
 
+  void revealAnimatedPropertiesForActiveLayer() {
+    final layerId = state.activeLayerId;
+    if (layerId <= 0) {
+      return;
+    }
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    if (groups.isEmpty) {
+      return;
+    }
+    final firstAnimatedProperty = TimelineTransformPropertyId.values.firstWhere(
+      (propertyId) =>
+          timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+      orElse: () => TimelineTransformPropertyId.position,
+    );
+    final expandedLayerIds = Set<int>.from(state.expandedLayerIds)
+      ..add(layerId);
+    state = state.copyWith(
+      expandedLayerIds: expandedLayerIds,
+      selectedProperty: () => TimelineAnimatedPropertySelection(
+        layerId: layerId,
+        propertyId: firstAnimatedProperty,
+      ),
+      selectedKeyframes: _keyframeSelectionsAtFrame(
+        layerId: layerId,
+        propertyId: firstAnimatedProperty,
+        frameIndex: state.activeFrame,
+      ),
+      errorMessage: () => null,
+    );
+  }
+
+  void selectProperty({
+    required int layerId,
+    required TimelineTransformPropertyId propertyId,
+  }) {
+    if (!state.layers.any((layer) => layer.id == layerId)) {
+      return;
+    }
+    final selectedProperty = TimelineAnimatedPropertySelection(
+      layerId: layerId,
+      propertyId: propertyId,
+    );
+    final existingSelection = {
+      for (final keyframe in state.selectedKeyframes)
+        if (keyframe.layerId == layerId && keyframe.propertyId == propertyId)
+          keyframe,
+    };
+    state = state.copyWith(
+      selectedProperty: () => selectedProperty,
+      selectedKeyframes: existingSelection.isNotEmpty
+          ? existingSelection
+          : _keyframeSelectionsAtFrame(
+              layerId: layerId,
+              propertyId: propertyId,
+              frameIndex: state.activeFrame,
+            ),
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> togglePropertyAnimationForLayer({
+    required EngineLayerSnapshot layer,
+    required TimelineTransformPropertyId propertyId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || layer.locked) {
+      return;
+    }
+    final before = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    if (state.activeLayerId != layer.id) {
+      await selectLayer(layer);
+    }
+    try {
+      for (
+        var componentIndex = 0;
+        componentIndex < propertyId.componentCount;
+        componentIndex += 1
+      ) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .togglePropertyAnimation(
+              compositionId: compositionId,
+              layerId: layer.id,
+              domain: propertyId.domain,
+              slotIndex: propertyId.slotIndex,
+              componentIndex: componentIndex,
+            );
+      }
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Property animation command failed: $error',
+      );
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: before.isEmpty ? 'Enable Animation' : 'Disable Animation',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: {
+                    TimelineAnimatedPropertySelection(
+                      layerId: layer.id,
+                      propertyId: propertyId,
+                    ),
+                  },
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: {
+                    TimelineAnimatedPropertySelection(
+                      layerId: layer.id,
+                      propertyId: propertyId,
+                    ),
+                  },
+                ),
+          ),
+        );
+    state = state.copyWith(
+      selectedProperty: () => TimelineAnimatedPropertySelection(
+        layerId: layer.id,
+        propertyId: propertyId,
+      ),
+      selectedKeyframes: _keyframeSelectionsAtFrame(
+        layerId: layer.id,
+        propertyId: propertyId,
+        frameIndex: state.activeFrame,
+      ),
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> toggleSelectedPropertyKeyAtCurrentFrame() async {
+    final selection = state.selectedProperty;
+    if (selection == null) {
+      return;
+    }
+    final layer = _layerById(selection.layerId);
+    if (layer == null) {
+      return;
+    }
+    await togglePropertyKeyAtCurrentFrame(
+      layer: layer,
+      propertyId: selection.propertyId,
+    );
+  }
+
+  Future<void> togglePropertyKeyAtCurrentFrame({
+    required EngineLayerSnapshot layer,
+    required TimelineTransformPropertyId propertyId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || layer.locked) {
+      return;
+    }
+    final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
+    if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
+      await togglePropertyAnimationForLayer(
+        layer: layer,
+        propertyId: propertyId,
+      );
+      return;
+    }
+    final before = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final frames = [state.activeFrame];
+    final existingChannels = before;
+    try {
+      if (timelinePropertyHasKeyAtFrame(
+        groups: groups,
+        propertyId: propertyId,
+        frameIndex: state.activeFrame,
+      )) {
+        for (final channel in existingChannels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .deletePropertyKeyframes(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frames: frames,
+              );
+        }
+      } else {
+        for (final channel in existingChannels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .setPropertyKeyframe(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frameIndex: state.activeFrame,
+                value: _layerPropertyComponentValue(
+                  layer,
+                  propertyId,
+                  channel.componentIndex,
+                ),
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Keyframe command failed: $error',
+      );
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label:
+                timelinePropertyHasKeyAtFrame(
+                  groups: groups,
+                  propertyId: propertyId,
+                  frameIndex: state.activeFrame,
+                )
+                ? 'Delete Keyframe'
+                : 'Add Keyframe',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: {
+                    TimelineAnimatedPropertySelection(
+                      layerId: layer.id,
+                      propertyId: propertyId,
+                    ),
+                  },
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: {
+                    TimelineAnimatedPropertySelection(
+                      layerId: layer.id,
+                      propertyId: propertyId,
+                    ),
+                  },
+                ),
+          ),
+        );
+    state = state.copyWith(
+      selectedProperty: () => TimelineAnimatedPropertySelection(
+        layerId: layer.id,
+        propertyId: propertyId,
+      ),
+      selectedKeyframes: _keyframeSelectionsAtFrame(
+        layerId: layer.id,
+        propertyId: propertyId,
+        frameIndex: state.activeFrame,
+      ),
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> jumpToPreviousKeyframe() async {
+    await _jumpToAdjacentKeyframe(direction: -1);
+  }
+
+  Future<void> jumpToNextKeyframe() async {
+    await _jumpToAdjacentKeyframe(direction: 1);
+  }
+
+  Future<void> jumpToPropertyKeyframe({
+    required int layerId,
+    required TimelineTransformPropertyId propertyId,
+    required int direction,
+  }) async {
+    await _jumpToAdjacentKeyframe(
+      direction: direction,
+      propertySelection: TimelineAnimatedPropertySelection(
+        layerId: layerId,
+        propertyId: propertyId,
+      ),
+    );
+  }
+
+  Future<void> selectKeyframe({
+    required EngineLayerSnapshot layer,
+    required TimelineTransformPropertyId propertyId,
+    required int frameIndex,
+    bool toggle = false,
+    bool additive = false,
+  }) async {
+    if (state.activeLayerId != layer.id) {
+      await selectLayer(layer);
+    }
+    final selectedKey = TimelineKeyframeSelection(
+      layerId: layer.id,
+      propertyId: propertyId,
+      frameIndex: frameIndex,
+    );
+    final nextSelection = additive || toggle
+        ? Set<TimelineKeyframeSelection>.from(state.selectedKeyframes)
+        : <TimelineKeyframeSelection>{};
+    if (toggle && nextSelection.contains(selectedKey)) {
+      nextSelection.remove(selectedKey);
+    } else {
+      nextSelection.add(selectedKey);
+    }
+    state = state.copyWith(
+      selectedProperty: () => TimelineAnimatedPropertySelection(
+        layerId: layer.id,
+        propertyId: propertyId,
+      ),
+      selectedKeyframes: nextSelection,
+      selectedCels: const {},
+      errorMessage: () => null,
+    );
+    if (state.activeFrame != frameIndex) {
+      await setActiveFrame(frameIndex);
+    }
+  }
+
+  Future<void> moveSelectedKeyframesBy(int frameDelta) async {
+    if (frameDelta == 0 || state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final grouped = _selectedKeyframesByProperty();
+    if (grouped.isEmpty) {
+      return;
+    }
+    final before = _captureSelectedKeyChannelSnapshots(state.selectedKeyframes);
+    try {
+      for (final entry in grouped.entries) {
+        final propertySelection = entry.key;
+        final layer = _layerById(propertySelection.layerId);
+        if (layer == null || layer.locked) {
+          continue;
+        }
+        final channels = _capturePropertyChannelSnapshots(
+          propertySelection.layerId,
+          propertySelection.propertyId,
+        );
+        final frames = entry.value.toList()..sort();
+        for (final channel in channels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .movePropertyKeyframes(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frames: frames,
+                frameDelta: frameDelta,
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Move keyframes failed: $error',
+      );
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final movedSelection = {
+      for (final selection in state.selectedKeyframes)
+        TimelineKeyframeSelection(
+          layerId: selection.layerId,
+          propertyId: selection.propertyId,
+          frameIndex: selection.frameIndex + frameDelta,
+        ),
+    };
+    final after = _captureSelectedKeyChannelSnapshots(movedSelection);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Move Keyframes',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: grouped.keys.toSet(),
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: grouped.keys.toSet(),
+                ),
+          ),
+        );
+    state = state.copyWith(selectedKeyframes: movedSelection);
+  }
+
+  Future<void> deleteSelectedKeyframes() async {
+    if (state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final grouped = _selectedKeyframesByProperty();
+    final before = _captureSelectedKeyChannelSnapshots(state.selectedKeyframes);
+    try {
+      for (final entry in grouped.entries) {
+        final propertySelection = entry.key;
+        final channels = _capturePropertyChannelSnapshots(
+          propertySelection.layerId,
+          propertySelection.propertyId,
+        );
+        final frames = entry.value.toList()..sort();
+        for (final channel in channels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .deletePropertyKeyframes(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frames: frames,
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(
+        errorMessage: () => 'Delete keyframes failed: $error',
+      );
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = _captureSelectedKeyChannelSnapshots(const {});
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: 'Delete Keyframes',
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: grouped.keys.toSet(),
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: grouped.keys.toSet(),
+                ),
+          ),
+        );
+    state = state.copyWith(
+      selectedKeyframes: const {},
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> copySelectedKeyframes() async {
+    if (state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      keyframeClipboard: _clipboardFromSelectedKeyframes(
+        state.selectedKeyframes,
+      ),
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> pasteKeyframesAtActiveFrame() async {
+    await _pasteClipboardKeyframes(
+      clipboard: state.keyframeClipboard,
+      anchorFrame: state.activeFrame,
+      label: 'Paste Keyframes',
+    );
+  }
+
+  Future<void> duplicateSelectedKeyframes() async {
+    if (state.selectedKeyframes.isEmpty) {
+      return;
+    }
+    final clipboard = _clipboardFromSelectedKeyframes(state.selectedKeyframes);
+    if (clipboard.isEmpty) {
+      return;
+    }
+    var minFrame = clipboard.first.keyframe.frameIndex;
+    var maxFrame = clipboard.first.keyframe.frameIndex;
+    for (final entry in clipboard) {
+      if (entry.keyframe.frameIndex < minFrame) {
+        minFrame = entry.keyframe.frameIndex;
+      }
+      if (entry.keyframe.frameIndex > maxFrame) {
+        maxFrame = entry.keyframe.frameIndex;
+      }
+    }
+    await _pasteClipboardKeyframes(
+      clipboard: clipboard,
+      anchorFrame: minFrame + (maxFrame - minFrame + 1),
+      label: 'Duplicate Keyframes',
+    );
+  }
+
   Future<void> setLayerProperties(
     EngineLayerSnapshot layer, {
     required TimelineLayerProperties properties,
@@ -1904,12 +2463,492 @@ class TimelinePanelController extends _$TimelinePanelController {
     await _refreshLayersAndTimelineAfter('layer range command', compositionId);
   }
 
+  TimelineAnimatedPropertySelection? _retainedSelectedProperty(
+    Set<int> availableLayerIds,
+  ) {
+    final selectedProperty = state.selectedProperty;
+    if (selectedProperty == null ||
+        !availableLayerIds.contains(selectedProperty.layerId)) {
+      return null;
+    }
+    return selectedProperty;
+  }
+
+  Set<TimelineKeyframeSelection> _retainedSelectedKeyframes(
+    Set<int> availableLayerIds,
+  ) {
+    final retained = <TimelineKeyframeSelection>{};
+    for (final selection in state.selectedKeyframes) {
+      if (!availableLayerIds.contains(selection.layerId)) {
+        continue;
+      }
+      final groups =
+          state.animatedPropertyGroupsByLayerId[selection.layerId] ?? const [];
+      if (!timelinePropertyHasKeyAtFrame(
+        groups: groups,
+        propertyId: selection.propertyId,
+        frameIndex: selection.frameIndex,
+      )) {
+        continue;
+      }
+      retained.add(selection);
+    }
+    return retained;
+  }
+
+  EngineLayerSnapshot? _layerById(int layerId) {
+    for (final layer in state.layers) {
+      if (layer.id == layerId) {
+        return layer;
+      }
+    }
+    return null;
+  }
+
+  Set<TimelineKeyframeSelection> _keyframeSelectionsAtFrame({
+    required int layerId,
+    required TimelineTransformPropertyId propertyId,
+    required int frameIndex,
+  }) {
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    if (!timelinePropertyHasKeyAtFrame(
+      groups: groups,
+      propertyId: propertyId,
+      frameIndex: frameIndex,
+    )) {
+      return const {};
+    }
+    return {
+      TimelineKeyframeSelection(
+        layerId: layerId,
+        propertyId: propertyId,
+        frameIndex: frameIndex,
+      ),
+    };
+  }
+
+  Map<TimelineAnimatedPropertySelection, Set<int>>
+  _selectedKeyframesByProperty() {
+    final grouped = <TimelineAnimatedPropertySelection, Set<int>>{};
+    for (final selection in state.selectedKeyframes) {
+      final propertySelection = TimelineAnimatedPropertySelection(
+        layerId: selection.layerId,
+        propertyId: selection.propertyId,
+      );
+      grouped
+          .putIfAbsent(propertySelection, () => <int>{})
+          .add(selection.frameIndex);
+    }
+    return grouped;
+  }
+
+  List<_TimelineChannelSnapshot> _captureSnapshotsForProperties(
+    Iterable<TimelineAnimatedPropertySelection> selections,
+  ) {
+    final snapshots = <_TimelineChannelSnapshot>[];
+    final visited = <TimelineAnimatedPropertySelection>{};
+    for (final selection in selections) {
+      if (!visited.add(selection)) {
+        continue;
+      }
+      snapshots.addAll(
+        _capturePropertyChannelSnapshots(
+          selection.layerId,
+          selection.propertyId,
+        ),
+      );
+    }
+    return snapshots;
+  }
+
+  List<_TimelineChannelSnapshot> _capturePropertyChannelSnapshots(
+    int layerId,
+    TimelineTransformPropertyId propertyId,
+  ) {
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    return [
+      for (final channel in timelineChannelsForProperty(
+        groups: groups,
+        propertyId: propertyId,
+      ))
+        _TimelineChannelSnapshot(
+          layerId: layerId,
+          propertyId: propertyId,
+          componentIndex: channel.componentIndex,
+          keyframes: List<EngineAnimationKeyframeSnapshot>.unmodifiable(
+            channel.keyframes,
+          ),
+        ),
+    ];
+  }
+
+  List<_TimelineChannelSnapshot> _captureSelectedKeyChannelSnapshots(
+    Set<TimelineKeyframeSelection> selection,
+  ) {
+    final grouped = <TimelineAnimatedPropertySelection, Set<int>>{};
+    for (final keyframe in selection) {
+      final propertySelection = TimelineAnimatedPropertySelection(
+        layerId: keyframe.layerId,
+        propertyId: keyframe.propertyId,
+      );
+      grouped
+          .putIfAbsent(propertySelection, () => <int>{})
+          .add(keyframe.frameIndex);
+    }
+    final snapshots = <_TimelineChannelSnapshot>[];
+    for (final entry in grouped.entries) {
+      for (final channel in _capturePropertyChannelSnapshots(
+        entry.key.layerId,
+        entry.key.propertyId,
+      )) {
+        snapshots.add(
+          _TimelineChannelSnapshot(
+            layerId: channel.layerId,
+            propertyId: channel.propertyId,
+            componentIndex: channel.componentIndex,
+            keyframes: List<EngineAnimationKeyframeSnapshot>.unmodifiable(
+              channel.keyframes.where(
+                (keyframe) => entry.value.contains(keyframe.frameIndex),
+              ),
+            ),
+          ),
+        );
+      }
+    }
+    return snapshots;
+  }
+
+  List<TimelineClipboardKeyframe> _clipboardFromSelectedKeyframes(
+    Set<TimelineKeyframeSelection> selection,
+  ) {
+    final clipboard = <TimelineClipboardKeyframe>[];
+    for (final channel in _captureSelectedKeyChannelSnapshots(selection)) {
+      for (final keyframe in channel.keyframes) {
+        clipboard.add(
+          TimelineClipboardKeyframe(
+            layerId: channel.layerId,
+            propertyId: channel.propertyId,
+            componentIndex: channel.componentIndex,
+            keyframe: keyframe,
+          ),
+        );
+      }
+    }
+    clipboard.sort(
+      (left, right) =>
+          left.keyframe.frameIndex.compareTo(right.keyframe.frameIndex),
+    );
+    return List<TimelineClipboardKeyframe>.unmodifiable(clipboard);
+  }
+
+  Future<void> _pasteClipboardKeyframes({
+    required List<TimelineClipboardKeyframe> clipboard,
+    required int anchorFrame,
+    required String label,
+  }) async {
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0 || clipboard.isEmpty) {
+      return;
+    }
+    var sourceAnchor = clipboard.first.keyframe.frameIndex;
+    for (final entry in clipboard) {
+      if (entry.keyframe.frameIndex < sourceAnchor) {
+        sourceAnchor = entry.keyframe.frameIndex;
+      }
+    }
+    final targetProperties = <TimelineAnimatedPropertySelection>{};
+    final nextSelection = <TimelineKeyframeSelection>{};
+    final translated = <_TimelineClipboardWrite>[];
+    for (final entry in clipboard) {
+      final layer = _layerById(entry.layerId);
+      if (layer == null || layer.locked) {
+        state = state.copyWith(
+          errorMessage: () => 'Paste keyframes failed: invalid target layer.',
+        );
+        return;
+      }
+      final frameIndex =
+          anchorFrame + (entry.keyframe.frameIndex - sourceAnchor);
+      if (frameIndex < 0 || frameIndex >= state.durationFrames) {
+        state = state.copyWith(
+          errorMessage: () =>
+              'Paste keyframes failed: target frame out of range.',
+        );
+        return;
+      }
+      translated.add(
+        _TimelineClipboardWrite(
+          layerId: entry.layerId,
+          propertyId: entry.propertyId,
+          componentIndex: entry.componentIndex,
+          keyframe: entry.keyframe,
+          targetFrameIndex: frameIndex,
+        ),
+      );
+      targetProperties.add(
+        TimelineAnimatedPropertySelection(
+          layerId: entry.layerId,
+          propertyId: entry.propertyId,
+        ),
+      );
+      nextSelection.add(
+        TimelineKeyframeSelection(
+          layerId: entry.layerId,
+          propertyId: entry.propertyId,
+          frameIndex: frameIndex,
+        ),
+      );
+    }
+    final before = _captureSnapshotsForProperties(targetProperties);
+    try {
+      for (final entry in translated) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setPropertyKeyframe(
+              compositionId: compositionId,
+              layerId: entry.layerId,
+              domain: entry.propertyId.domain,
+              slotIndex: entry.propertyId.slotIndex,
+              componentIndex: entry.componentIndex,
+              frameIndex: entry.targetFrameIndex,
+              value: entry.keyframe.value,
+            );
+      }
+      final framesByInterpolation =
+          <
+            _TimelineChannelAddress,
+            Map<EngineAnimationInterpolationMode, List<int>>
+          >{};
+      for (final entry in translated) {
+        final address = _TimelineChannelAddress(
+          layerId: entry.layerId,
+          propertyId: entry.propertyId,
+          componentIndex: entry.componentIndex,
+        );
+        framesByInterpolation
+            .putIfAbsent(
+              address,
+              () => <EngineAnimationInterpolationMode, List<int>>{},
+            )
+            .putIfAbsent(entry.keyframe.interpolation, () => <int>[])
+            .add(entry.targetFrameIndex);
+      }
+      for (final addressEntry in framesByInterpolation.entries) {
+        for (final interpolationEntry in addressEntry.value.entries) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .setKeyframeInterpolation(
+                compositionId: compositionId,
+                layerId: addressEntry.key.layerId,
+                domain: addressEntry.key.propertyId.domain,
+                slotIndex: addressEntry.key.propertyId.slotIndex,
+                componentIndex: addressEntry.key.componentIndex,
+                frames: interpolationEntry.value,
+                interpolation: interpolationEntry.key,
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => '$label failed: $error');
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = _captureSnapshotsForProperties(targetProperties);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: label,
+            undo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  before,
+                  touchedProperties: targetProperties,
+                ),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyChannelSnapshots(
+                  compositionId,
+                  after,
+                  touchedProperties: targetProperties,
+                ),
+          ),
+        );
+    final firstSelection = nextSelection.isEmpty ? null : nextSelection.first;
+    state = state.copyWith(
+      selectedProperty: firstSelection == null
+          ? () => null
+          : () => TimelineAnimatedPropertySelection(
+              layerId: firstSelection.layerId,
+              propertyId: firstSelection.propertyId,
+            ),
+      selectedKeyframes: nextSelection,
+      keyframeClipboard: clipboard,
+      errorMessage: () => null,
+    );
+  }
+
+  Future<void> _applyChannelSnapshots(
+    int compositionId,
+    List<_TimelineChannelSnapshot> desired, {
+    required Set<TimelineAnimatedPropertySelection> touchedProperties,
+  }) async {
+    final targetProperties = {
+      ...touchedProperties,
+      for (final channel in desired)
+        TimelineAnimatedPropertySelection(
+          layerId: channel.layerId,
+          propertyId: channel.propertyId,
+        ),
+    };
+    final current = _captureSnapshotsForProperties(targetProperties);
+    final currentByAddress = {
+      for (final channel in current) channel.address: channel,
+    };
+    final desiredByAddress = {
+      for (final channel in desired) channel.address: channel,
+    };
+    final allAddresses = {...currentByAddress.keys, ...desiredByAddress.keys};
+    for (final address in allAddresses) {
+      final currentFrames = {
+        for (final keyframe
+            in currentByAddress[address]?.keyframes ??
+                const <EngineAnimationKeyframeSnapshot>[])
+          keyframe.frameIndex: keyframe,
+      };
+      final desiredFrames = {
+        for (final keyframe
+            in desiredByAddress[address]?.keyframes ??
+                const <EngineAnimationKeyframeSnapshot>[])
+          keyframe.frameIndex: keyframe,
+      };
+      final deleteFrames = [
+        for (final frame in currentFrames.keys)
+          if (!desiredFrames.containsKey(frame)) frame,
+      ];
+      if (deleteFrames.isNotEmpty) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .deletePropertyKeyframes(
+              compositionId: compositionId,
+              layerId: address.layerId,
+              domain: address.propertyId.domain,
+              slotIndex: address.propertyId.slotIndex,
+              componentIndex: address.componentIndex,
+              frames: deleteFrames,
+            );
+      }
+      for (final keyframe in desiredFrames.values) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setPropertyKeyframe(
+              compositionId: compositionId,
+              layerId: address.layerId,
+              domain: address.propertyId.domain,
+              slotIndex: address.propertyId.slotIndex,
+              componentIndex: address.componentIndex,
+              frameIndex: keyframe.frameIndex,
+              value: keyframe.value,
+            );
+      }
+      final framesByInterpolation =
+          <EngineAnimationInterpolationMode, List<int>>{};
+      for (final keyframe in desiredFrames.values) {
+        framesByInterpolation
+            .putIfAbsent(keyframe.interpolation, () => <int>[])
+            .add(keyframe.frameIndex);
+      }
+      for (final entry in framesByInterpolation.entries) {
+        await ref
+            .read(engineServiceProvider.notifier)
+            .setKeyframeInterpolation(
+              compositionId: compositionId,
+              layerId: address.layerId,
+              domain: address.propertyId.domain,
+              slotIndex: address.propertyId.slotIndex,
+              componentIndex: address.componentIndex,
+              frames: entry.value,
+              interpolation: entry.key,
+            );
+      }
+    }
+    await _refreshTimelineOnly(compositionId);
+  }
+
+  Future<void> _jumpToAdjacentKeyframe({
+    required int direction,
+    TimelineAnimatedPropertySelection? propertySelection,
+  }) async {
+    final targetProperty = propertySelection ?? state.selectedProperty;
+    if (targetProperty != null) {
+      final groups =
+          state.animatedPropertyGroupsByLayerId[targetProperty.layerId] ??
+          const [];
+      final frames = timelineKeyframesByFrame(
+        groups: groups,
+        propertyId: targetProperty.propertyId,
+      ).keys;
+      final targetFrame = _adjacentFrame(frames, state.activeFrame, direction);
+      if (targetFrame != null) {
+        state = state.copyWith(
+          selectedProperty: () => targetProperty,
+          selectedKeyframes: {
+            TimelineKeyframeSelection(
+              layerId: targetProperty.layerId,
+              propertyId: targetProperty.propertyId,
+              frameIndex: targetFrame,
+            ),
+          },
+        );
+        await setActiveFrame(targetFrame);
+      }
+      return;
+    }
+    final activeLayerId = state.activeLayerId;
+    if (activeLayerId <= 0) {
+      return;
+    }
+    final groups =
+        state.animatedPropertyGroupsByLayerId[activeLayerId] ?? const [];
+    final frames = <int>{};
+    for (final propertyId in TimelineTransformPropertyId.values) {
+      frames.addAll(
+        timelineKeyframesByFrame(groups: groups, propertyId: propertyId).keys,
+      );
+    }
+    final targetFrame = _adjacentFrame(frames, state.activeFrame, direction);
+    if (targetFrame != null) {
+      await setActiveFrame(targetFrame);
+    }
+  }
+
+  double _layerPropertyComponentValue(
+    EngineLayerSnapshot layer,
+    TimelineTransformPropertyId propertyId,
+    int componentIndex,
+  ) {
+    return switch (propertyId) {
+      TimelineTransformPropertyId.anchorPoint =>
+        componentIndex == 0 ? layer.anchorX : layer.anchorY,
+      TimelineTransformPropertyId.position =>
+        componentIndex == 0 ? layer.positionX : layer.positionY,
+      TimelineTransformPropertyId.scale =>
+        componentIndex == 0 ? layer.scaleX : layer.scaleY,
+      TimelineTransformPropertyId.rotation => layer.rotationDegrees,
+      TimelineTransformPropertyId.opacity => layer.opacity,
+    };
+  }
+
   void clearLayers() {
     _stopPlaybackTimer();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&
         state.expandedLayerIds.isEmpty &&
+        state.selectedProperty == null &&
+        state.selectedKeyframes.isEmpty &&
+        state.keyframeClipboard.isEmpty &&
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
@@ -2422,6 +3461,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = state.copyWith(
       activeLayerId: timeline.activeLayerId,
       selectedCels: retainedCels,
+      selectedProperty: () => _retainedSelectedProperty(
+        state.layers.map((layer) => layer.id).toSet(),
+      ),
+      selectedKeyframes: _retainedSelectedKeyframes(
+        state.layers.map((layer) => layer.id).toSet(),
+      ),
       durationFrames: timeline.durationFrames,
       activeFrame: _clampFrame(timeline.activeFrame, timeline.durationFrames),
       fpsNumerator: timeline.fpsNumerator,
@@ -2863,6 +3908,87 @@ class TimelinePanelController extends _$TimelinePanelController {
       timelinePlaybackElapsedOverrideForTesting?.call() ??
       _playbackStopwatch?.elapsed ??
       Duration.zero;
+}
+
+class _TimelineChannelSnapshot {
+  const _TimelineChannelSnapshot({
+    required this.layerId,
+    required this.propertyId,
+    required this.componentIndex,
+    required this.keyframes,
+  });
+
+  final int layerId;
+  final TimelineTransformPropertyId propertyId;
+  final int componentIndex;
+  final List<EngineAnimationKeyframeSnapshot> keyframes;
+
+  _TimelineChannelAddress get address => _TimelineChannelAddress(
+    layerId: layerId,
+    propertyId: propertyId,
+    componentIndex: componentIndex,
+  );
+}
+
+class _TimelineChannelAddress {
+  const _TimelineChannelAddress({
+    required this.layerId,
+    required this.propertyId,
+    required this.componentIndex,
+  });
+
+  final int layerId;
+  final TimelineTransformPropertyId propertyId;
+  final int componentIndex;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _TimelineChannelAddress &&
+        other.layerId == layerId &&
+        other.propertyId == propertyId &&
+        other.componentIndex == componentIndex;
+  }
+
+  @override
+  int get hashCode => Object.hash(layerId, propertyId, componentIndex);
+}
+
+class _TimelineClipboardWrite {
+  const _TimelineClipboardWrite({
+    required this.layerId,
+    required this.propertyId,
+    required this.componentIndex,
+    required this.keyframe,
+    required this.targetFrameIndex,
+  });
+
+  final int layerId;
+  final TimelineTransformPropertyId propertyId;
+  final int componentIndex;
+  final EngineAnimationKeyframeSnapshot keyframe;
+  final int targetFrameIndex;
+}
+
+int? _adjacentFrame(Iterable<int> frames, int activeFrame, int direction) {
+  int? candidate;
+  for (final frame in frames) {
+    if (direction < 0) {
+      if (frame >= activeFrame) {
+        continue;
+      }
+      if (candidate == null || frame > candidate) {
+        candidate = frame;
+      }
+      continue;
+    }
+    if (frame <= activeFrame) {
+      continue;
+    }
+    if (candidate == null || frame < candidate) {
+      candidate = frame;
+    }
+  }
+  return candidate;
 }
 
 void _releaseNativeUndoTokenBestEffort(Ref ref, Uint8List? token) {

@@ -1,12 +1,32 @@
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
 
 enum LayerTransformEditorLayout { inspector, timelineTree }
+
+class LayerTransformEditorPropertyState {
+  const LayerTransformEditorPropertyState({
+    this.animated = false,
+    this.selected = false,
+    this.keyAtCurrentFrame = false,
+    this.canJumpToPreviousKey = false,
+    this.canJumpToNextKey = false,
+  });
+
+  static const empty = LayerTransformEditorPropertyState();
+
+  final bool animated;
+  final bool selected;
+  final bool keyAtCurrentFrame;
+  final bool canJumpToPreviousKey;
+  final bool canJumpToNextKey;
+}
 
 class LayerTransformEditorValue {
   const LayerTransformEditorValue({
@@ -92,6 +112,12 @@ class LayerTransformEditor extends StatefulWidget {
     this.layout = LayerTransformEditorLayout.inspector,
     this.timelineLeadingWidth = 0,
     this.onCollapse,
+    this.propertyStates = const {},
+    this.onSelectProperty,
+    this.onTogglePropertyAnimation,
+    this.onTogglePropertyKeyframe,
+    this.onPreviousPropertyKeyframe,
+    this.onNextPropertyKeyframe,
     super.key,
   });
 
@@ -108,6 +134,13 @@ class LayerTransformEditor extends StatefulWidget {
   final LayerTransformEditorLayout layout;
   final double timelineLeadingWidth;
   final VoidCallback? onCollapse;
+  final Map<TimelineTransformPropertyId, LayerTransformEditorPropertyState>
+  propertyStates;
+  final ValueChanged<TimelineTransformPropertyId>? onSelectProperty;
+  final ValueChanged<TimelineTransformPropertyId>? onTogglePropertyAnimation;
+  final ValueChanged<TimelineTransformPropertyId>? onTogglePropertyKeyframe;
+  final ValueChanged<TimelineTransformPropertyId>? onPreviousPropertyKeyframe;
+  final ValueChanged<TimelineTransformPropertyId>? onNextPropertyKeyframe;
 
   @override
   State<LayerTransformEditor> createState() => _LayerTransformEditorState();
@@ -176,6 +209,34 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           label: 'Anchor Point',
           showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
+          propertyState: _propertyState(
+            TimelineTransformPropertyId.anchorPoint,
+          ),
+          onPropertyTap: widget.onSelectProperty == null
+              ? null
+              : () => widget.onSelectProperty!(
+                  TimelineTransformPropertyId.anchorPoint,
+                ),
+          onToggleAnimation: widget.onTogglePropertyAnimation == null
+              ? null
+              : () => widget.onTogglePropertyAnimation!(
+                  TimelineTransformPropertyId.anchorPoint,
+                ),
+          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+              ? null
+              : () => widget.onTogglePropertyKeyframe!(
+                  TimelineTransformPropertyId.anchorPoint,
+                ),
+          onPreviousKey: widget.onPreviousPropertyKeyframe == null
+              ? null
+              : () => widget.onPreviousPropertyKeyframe!(
+                  TimelineTransformPropertyId.anchorPoint,
+                ),
+          onNextKey: widget.onNextPropertyKeyframe == null
+              ? null
+              : () => widget.onNextPropertyKeyframe!(
+                  TimelineTransformPropertyId.anchorPoint,
+                ),
           left: _field(
             id: '${widget.keyPrefix}-anchor-x',
             value: _draft.anchorX,
@@ -200,6 +261,32 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           label: 'Position',
           showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
+          propertyState: _propertyState(TimelineTransformPropertyId.position),
+          onPropertyTap: widget.onSelectProperty == null
+              ? null
+              : () => widget.onSelectProperty!(
+                  TimelineTransformPropertyId.position,
+                ),
+          onToggleAnimation: widget.onTogglePropertyAnimation == null
+              ? null
+              : () => widget.onTogglePropertyAnimation!(
+                  TimelineTransformPropertyId.position,
+                ),
+          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+              ? null
+              : () => widget.onTogglePropertyKeyframe!(
+                  TimelineTransformPropertyId.position,
+                ),
+          onPreviousKey: widget.onPreviousPropertyKeyframe == null
+              ? null
+              : () => widget.onPreviousPropertyKeyframe!(
+                  TimelineTransformPropertyId.position,
+                ),
+          onNextKey: widget.onNextPropertyKeyframe == null
+              ? null
+              : () => widget.onNextPropertyKeyframe!(
+                  TimelineTransformPropertyId.position,
+                ),
           left: _field(
             id: '${widget.keyPrefix}-position-x',
             value: _draft.positionX,
@@ -225,6 +312,31 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
           unit: '%',
+          propertyState: _propertyState(TimelineTransformPropertyId.scale),
+          onPropertyTap: widget.onSelectProperty == null
+              ? null
+              : () =>
+                    widget.onSelectProperty!(TimelineTransformPropertyId.scale),
+          onToggleAnimation: widget.onTogglePropertyAnimation == null
+              ? null
+              : () => widget.onTogglePropertyAnimation!(
+                  TimelineTransformPropertyId.scale,
+                ),
+          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+              ? null
+              : () => widget.onTogglePropertyKeyframe!(
+                  TimelineTransformPropertyId.scale,
+                ),
+          onPreviousKey: widget.onPreviousPropertyKeyframe == null
+              ? null
+              : () => widget.onPreviousPropertyKeyframe!(
+                  TimelineTransformPropertyId.scale,
+                ),
+          onNextKey: widget.onNextPropertyKeyframe == null
+              ? null
+              : () => widget.onNextPropertyKeyframe!(
+                  TimelineTransformPropertyId.scale,
+                ),
           leadingControl: _ScaleLinkButton(
             key: ValueKey('${widget.keyPrefix}-scale-link'),
             linked: _scaleLinked,
@@ -255,6 +367,32 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           label: 'Rotation',
           showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
+          propertyState: _propertyState(TimelineTransformPropertyId.rotation),
+          onPropertyTap: widget.onSelectProperty == null
+              ? null
+              : () => widget.onSelectProperty!(
+                  TimelineTransformPropertyId.rotation,
+                ),
+          onToggleAnimation: widget.onTogglePropertyAnimation == null
+              ? null
+              : () => widget.onTogglePropertyAnimation!(
+                  TimelineTransformPropertyId.rotation,
+                ),
+          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+              ? null
+              : () => widget.onTogglePropertyKeyframe!(
+                  TimelineTransformPropertyId.rotation,
+                ),
+          onPreviousKey: widget.onPreviousPropertyKeyframe == null
+              ? null
+              : () => widget.onPreviousPropertyKeyframe!(
+                  TimelineTransformPropertyId.rotation,
+                ),
+          onNextKey: widget.onNextPropertyKeyframe == null
+              ? null
+              : () => widget.onNextPropertyKeyframe!(
+                  TimelineTransformPropertyId.rotation,
+                ),
           field: _field(
             id: '${widget.keyPrefix}-rotation',
             value: _draft.rotationDegrees,
@@ -272,6 +410,32 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           showStopwatch: widget.showStopwatch,
           fieldWidth: fieldWidth,
           unit: '%',
+          propertyState: _propertyState(TimelineTransformPropertyId.opacity),
+          onPropertyTap: widget.onSelectProperty == null
+              ? null
+              : () => widget.onSelectProperty!(
+                  TimelineTransformPropertyId.opacity,
+                ),
+          onToggleAnimation: widget.onTogglePropertyAnimation == null
+              ? null
+              : () => widget.onTogglePropertyAnimation!(
+                  TimelineTransformPropertyId.opacity,
+                ),
+          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+              ? null
+              : () => widget.onTogglePropertyKeyframe!(
+                  TimelineTransformPropertyId.opacity,
+                ),
+          onPreviousKey: widget.onPreviousPropertyKeyframe == null
+              ? null
+              : () => widget.onPreviousPropertyKeyframe!(
+                  TimelineTransformPropertyId.opacity,
+                ),
+          onNextKey: widget.onNextPropertyKeyframe == null
+              ? null
+              : () => widget.onNextPropertyKeyframe!(
+                  TimelineTransformPropertyId.opacity,
+                ),
           field: _field(
             id: '${widget.keyPrefix}-opacity',
             value: _draft.opacity,
@@ -290,13 +454,20 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
     );
   }
 
+  LayerTransformEditorPropertyState _propertyState(
+    TimelineTransformPropertyId propertyId,
+  ) {
+    return widget.propertyStates[propertyId] ??
+        LayerTransformEditorPropertyState.empty;
+  }
+
   Widget _buildTimelineHeader() {
     return SizedBox(
       height: AppDims.timelineTransformTreeRowHeight,
       child: Row(
         children: [
           SizedBox(width: widget.timelineLeadingWidth),
-          _TransformIconAction(
+          _PropertyIconAction(
             width: 16,
             enabled: widget.onCollapse != null,
             onPressed: widget.onCollapse,
@@ -423,8 +594,14 @@ class _PairRow extends StatelessWidget {
     required this.label,
     required this.showStopwatch,
     required this.fieldWidth,
+    required this.propertyState,
     required this.left,
     required this.right,
+    this.onPropertyTap,
+    this.onToggleAnimation,
+    this.onToggleKeyframe,
+    this.onPreviousKey,
+    this.onNextKey,
     this.unit,
     this.leadingControl,
   });
@@ -434,8 +611,14 @@ class _PairRow extends StatelessWidget {
   final String label;
   final bool showStopwatch;
   final double fieldWidth;
+  final LayerTransformEditorPropertyState propertyState;
   final _FieldModel left;
   final _FieldModel right;
+  final VoidCallback? onPropertyTap;
+  final VoidCallback? onToggleAnimation;
+  final VoidCallback? onToggleKeyframe;
+  final VoidCallback? onPreviousKey;
+  final VoidCallback? onNextKey;
   final String? unit;
   final Widget? leadingControl;
 
@@ -446,6 +629,12 @@ class _PairRow extends StatelessWidget {
       timelineLeadingWidth: timelineLeadingWidth,
       label: label,
       showStopwatch: showStopwatch,
+      propertyState: propertyState,
+      onPropertyTap: onPropertyTap,
+      onToggleAnimation: onToggleAnimation,
+      onToggleKeyframe: onToggleKeyframe,
+      onPreviousKey: onPreviousKey,
+      onNextKey: onNextKey,
       leadingControl: leadingControl,
       values: Row(
         mainAxisSize: MainAxisSize.min,
@@ -473,7 +662,13 @@ class _SingleRow extends StatelessWidget {
     required this.label,
     required this.showStopwatch,
     required this.fieldWidth,
+    required this.propertyState,
     required this.field,
+    this.onPropertyTap,
+    this.onToggleAnimation,
+    this.onToggleKeyframe,
+    this.onPreviousKey,
+    this.onNextKey,
     this.unit,
   });
 
@@ -482,7 +677,13 @@ class _SingleRow extends StatelessWidget {
   final String label;
   final bool showStopwatch;
   final double fieldWidth;
+  final LayerTransformEditorPropertyState propertyState;
   final _FieldModel field;
+  final VoidCallback? onPropertyTap;
+  final VoidCallback? onToggleAnimation;
+  final VoidCallback? onToggleKeyframe;
+  final VoidCallback? onPreviousKey;
+  final VoidCallback? onNextKey;
   final String? unit;
 
   @override
@@ -492,6 +693,12 @@ class _SingleRow extends StatelessWidget {
       timelineLeadingWidth: timelineLeadingWidth,
       label: label,
       showStopwatch: showStopwatch,
+      propertyState: propertyState,
+      onPropertyTap: onPropertyTap,
+      onToggleAnimation: onToggleAnimation,
+      onToggleKeyframe: onToggleKeyframe,
+      onPreviousKey: onPreviousKey,
+      onNextKey: onNextKey,
       values: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -512,7 +719,13 @@ class _PropertyRow extends StatelessWidget {
     required this.timelineLeadingWidth,
     required this.label,
     required this.showStopwatch,
+    required this.propertyState,
     required this.values,
+    this.onPropertyTap,
+    this.onToggleAnimation,
+    this.onToggleKeyframe,
+    this.onPreviousKey,
+    this.onNextKey,
     this.leadingControl,
   });
 
@@ -520,7 +733,13 @@ class _PropertyRow extends StatelessWidget {
   final double timelineLeadingWidth;
   final String label;
   final bool showStopwatch;
+  final LayerTransformEditorPropertyState propertyState;
   final Widget values;
+  final VoidCallback? onPropertyTap;
+  final VoidCallback? onToggleAnimation;
+  final VoidCallback? onToggleKeyframe;
+  final VoidCallback? onPreviousKey;
+  final VoidCallback? onNextKey;
   final Widget? leadingControl;
 
   bool get _isTimelineTree => layout == LayerTransformEditorLayout.timelineTree;
@@ -528,35 +747,87 @@ class _PropertyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return SizedBox(
-      height: _isTimelineTree ? AppDims.timelineTransformTreeRowHeight : null,
-      child: Row(
-        children: [
-          if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
-          SizedBox(
-            width: _isTimelineTree ? 93 : 122,
-            child: Row(
-              children: [
-                if (showStopwatch)
-                  SvgPicture.asset(
-                    CustomIcon.stopwatch,
-                    width: 12,
-                    height: 12,
-                    colorFilter: ColorFilter.mode(
-                      colors.mutedForeground.withValues(alpha: 0.62),
-                      BlendMode.srcIn,
+    final highlighted = propertyState.selected;
+    return Container(
+      decoration: highlighted
+          ? BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            )
+          : null,
+      child: SizedBox(
+        height: _isTimelineTree ? AppDims.timelineTransformTreeRowHeight : null,
+        child: Row(
+          children: [
+            if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
+            SizedBox(
+              width: _isTimelineTree ? 134 : 162,
+              child: Row(
+                children: [
+                  if (showStopwatch)
+                    _PropertyIconAction(
+                      tooltip: propertyState.animated
+                          ? 'Disable animation'
+                          : 'Enable animation',
+                      enabled: onToggleAnimation != null,
+                      selected: propertyState.animated,
+                      onPressed: onToggleAnimation,
+                      child: SvgPicture.asset(
+                        CustomIcon.stopwatch,
+                        width: 12,
+                        height: 12,
+                        colorFilter: const ColorFilter.mode(
+                          Color(0xFFFFFFFF),
+                          BlendMode.srcIn,
+                        ),
+                      ),
+                    ),
+                  if (showStopwatch) const SizedBox(width: 2),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onPropertyTap,
+                      child: Text(label).xSmall.singleLine.ellipsis.foreground,
                     ),
                   ),
-                if (showStopwatch) const SizedBox(width: 5),
-                Expanded(
-                  child: Text(label).xSmall.singleLine.ellipsis.foreground,
-                ),
-              ],
+                  if (onPreviousKey != null)
+                    _PropertyIconAction(
+                      tooltip: 'Previous key',
+                      enabled:
+                          propertyState.canJumpToPreviousKey &&
+                          onPreviousKey != null,
+                      onPressed: onPreviousKey,
+                      child: const Icon(LucideIcons.chevronLeft, size: 11),
+                    ),
+                  if (onNextKey != null)
+                    _PropertyIconAction(
+                      tooltip: 'Next key',
+                      enabled:
+                          propertyState.canJumpToNextKey && onNextKey != null,
+                      onPressed: onNextKey,
+                      child: const Icon(LucideIcons.chevronRight, size: 11),
+                    ),
+                  if (onToggleKeyframe != null)
+                    _PropertyIconAction(
+                      tooltip: propertyState.keyAtCurrentFrame
+                          ? 'Remove key at current frame'
+                          : 'Add key at current frame',
+                      enabled:
+                          propertyState.animated && onToggleKeyframe != null,
+                      selected: propertyState.keyAtCurrentFrame,
+                      onPressed: onToggleKeyframe,
+                      child: const _KeyDiamondIcon(),
+                    ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(width: 14, child: leadingControl ?? const SizedBox.shrink()),
-          values,
-        ],
+            SizedBox(
+              width: 14,
+              child: leadingControl ?? const SizedBox.shrink(),
+            ),
+            values,
+          ],
+        ),
       ),
     );
   }
@@ -577,7 +848,7 @@ class _ScaleLinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return _TransformIconAction(
+    return _PropertyIconAction(
       enabled: enabled,
       onPressed: onTap,
       child: Opacity(
@@ -652,31 +923,40 @@ class _TransformTextActionState extends State<_TransformTextAction> {
   }
 }
 
-class _TransformIconAction extends StatefulWidget {
-  const _TransformIconAction({
+class _PropertyIconAction extends StatefulWidget {
+  const _PropertyIconAction({
     required this.enabled,
     required this.onPressed,
     required this.child,
+    this.tooltip,
+    this.selected = false,
     this.width = 14,
   });
 
   final bool enabled;
   final VoidCallback? onPressed;
   final Widget child;
+  final String? tooltip;
+  final bool selected;
   final double width;
 
   @override
-  State<_TransformIconAction> createState() => _TransformIconActionState();
+  State<_PropertyIconAction> createState() => _PropertyIconActionState();
 }
 
-class _TransformIconActionState extends State<_TransformIconAction> {
+class _PropertyIconActionState extends State<_PropertyIconAction> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final enabled = widget.enabled && widget.onPressed != null;
-    return MouseRegion(
+    final background = widget.selected
+        ? Color.lerp(colors.editorControlSurfaceRaised, colors.primary, 0.5)!
+        : _hovered && enabled
+        ? colors.editorValueText.withValues(alpha: 0.12)
+        : Colors.transparent;
+    final body = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) {
         if (enabled) {
@@ -697,20 +977,45 @@ class _TransformIconActionState extends State<_TransformIconAction> {
           width: widget.width,
           height: 16,
           decoration: BoxDecoration(
-            color: _hovered && enabled
-                ? colors.editorValueText.withValues(alpha: 0.12)
-                : Colors.transparent,
+            color: background,
             borderRadius: BorderRadius.circular(AppDims.radiusSm),
           ),
           child: IconTheme.merge(
             data: IconThemeData(
-              color: enabled
+              color: widget.selected
+                  ? colors.foreground
+                  : enabled
                   ? (_hovered ? colors.primary : colors.editorValueText)
                   : colors.mutedForeground.withValues(alpha: 0.45),
               size: 11,
             ),
             child: Center(child: widget.child),
           ),
+        ),
+      ),
+    );
+    final tooltip = widget.tooltip;
+    if (tooltip == null || tooltip.isEmpty) {
+      return body;
+    }
+    return AppTooltip(message: tooltip, child: body);
+  }
+}
+
+class _KeyDiamondIcon extends StatelessWidget {
+  const _KeyDiamondIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Transform.rotate(
+      angle: 0.7853981633974483,
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          border: Border.all(color: colors.foreground, width: 1),
         ),
       ),
     );

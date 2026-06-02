@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/layer_transform_editor.dart';
@@ -35,6 +36,37 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
         child: const Center(child: Text('No layer selected.')),
       );
     }
+    final propertyUiState = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[activeLayer.id] ?? const [];
+        return {
+          for (final propertyId in TimelineTransformPropertyId.values)
+            propertyId: LayerTransformEditorPropertyState(
+              animated: timelinePropertyIsAnimated(
+                groups: groups,
+                propertyId: propertyId,
+              ),
+              selected:
+                  state.selectedProperty?.layerId == activeLayer.id &&
+                  state.selectedProperty?.propertyId == propertyId,
+              keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
+                groups: groups,
+                propertyId: propertyId,
+                frameIndex: state.activeFrame,
+              ),
+              canJumpToPreviousKey: timelineKeyframesByFrame(
+                groups: groups,
+                propertyId: propertyId,
+              ).keys.any((frame) => frame < state.activeFrame),
+              canJumpToNextKey: timelineKeyframesByFrame(
+                groups: groups,
+                propertyId: propertyId,
+              ).keys.any((frame) => frame > state.activeFrame),
+            ),
+        };
+      }),
+    );
 
     return ColoredBox(
       color: colors.panel,
@@ -51,6 +83,7 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
           showReset: true,
           showStopwatch: true,
           readOnly: activeLayer.locked,
+          propertyStates: propertyUiState,
           value: LayerTransformEditorValue(
             anchorX: activeLayer.anchorX,
             anchorY: activeLayer.anchorY,
@@ -68,6 +101,51 @@ class RightLayerPropertiesPanel extends ConsumerWidget {
                   .resetLayerProperties(
                     activeLayer,
                     beforeProperties: _timelinePropertiesFromValue(before),
+                  ),
+            );
+          },
+          onSelectProperty: (propertyId) => ref
+              .read(timelinePanelControllerProvider.notifier)
+              .selectProperty(layerId: activeLayer.id, propertyId: propertyId),
+          onTogglePropertyAnimation: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .togglePropertyAnimationForLayer(
+                    layer: activeLayer,
+                    propertyId: propertyId,
+                  ),
+            );
+          },
+          onTogglePropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .togglePropertyKeyAtCurrentFrame(
+                    layer: activeLayer,
+                    propertyId: propertyId,
+                  ),
+            );
+          },
+          onPreviousPropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: activeLayer.id,
+                    propertyId: propertyId,
+                    direction: -1,
+                  ),
+            );
+          },
+          onNextPropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: activeLayer.id,
+                    propertyId: propertyId,
+                    direction: 1,
                   ),
             );
           },

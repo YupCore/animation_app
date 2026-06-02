@@ -1546,6 +1546,307 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> togglePropertyAnimation({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+  }) async {
+    final groups = List<EngineAnimatedPropertyGroupSnapshot>.from(
+      animatedPropertyGroupOverrides[layerId] ?? const [],
+    );
+    final groupIndex = groups.indexWhere(
+      (group) => group.domain == domain && group.slotIndex == slotIndex,
+    );
+    final channels = groupIndex >= 0
+        ? List<EngineAnimatedPropertyChannelSnapshot>.from(
+            groups[groupIndex].channels,
+          )
+        : <EngineAnimatedPropertyChannelSnapshot>[];
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex >= 0 && channels[channelIndex].keyframes.isNotEmpty) {
+      channels.removeAt(channelIndex);
+    } else {
+      final layer = timelineLayers.firstWhere((entry) => entry.id == layerId);
+      channels.removeWhere(
+        (channel) => channel.componentIndex == componentIndex,
+      );
+      channels.add(
+        EngineAnimatedPropertyChannelSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          domain: domain,
+          slotIndex: slotIndex,
+          componentIndex: componentIndex,
+          keyframes: [
+            EngineAnimationKeyframeSnapshot(
+              compositionId: compositionId,
+              layerId: layerId,
+              domain: domain,
+              slotIndex: slotIndex,
+              componentIndex: componentIndex,
+              frameIndex: activeFrame,
+              value: _propertyValueFor(
+                layer,
+                domain: domain,
+                slotIndex: slotIndex,
+                componentIndex: componentIndex,
+              ),
+              interpolation: EngineAnimationInterpolationMode.linear,
+              inTangentMode: EngineAnimationTangentMode.auto,
+              outTangentMode: EngineAnimationTangentMode.auto,
+              inTangentSlope: 0,
+              outTangentSlope: 0,
+            ),
+          ],
+        ),
+      );
+    }
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
+  Future<void> setPropertyKeyframe({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required int frameIndex,
+    required double value,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    final keyframes = channelIndex >= 0
+        ? List<EngineAnimationKeyframeSnapshot>.from(
+            channels[channelIndex].keyframes,
+          )
+        : <EngineAnimationKeyframeSnapshot>[];
+    keyframes.removeWhere((keyframe) => keyframe.frameIndex == frameIndex);
+    keyframes.add(
+      EngineAnimationKeyframeSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+        frameIndex: frameIndex,
+        value: value,
+        interpolation: EngineAnimationInterpolationMode.linear,
+        inTangentMode: EngineAnimationTangentMode.auto,
+        outTangentMode: EngineAnimationTangentMode.auto,
+        inTangentSlope: 0,
+        outTangentSlope: 0,
+      ),
+    );
+    keyframes.sort(
+      (left, right) => left.frameIndex.compareTo(right.frameIndex),
+    );
+    if (channelIndex >= 0) {
+      channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+        keyframes: keyframes,
+      );
+    } else {
+      channels.add(
+        EngineAnimatedPropertyChannelSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          domain: domain,
+          slotIndex: slotIndex,
+          componentIndex: componentIndex,
+          keyframes: keyframes,
+        ),
+      );
+    }
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
+  Future<void> deletePropertyKeyframes({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex < 0) {
+      return;
+    }
+    final keyframes = channels[channelIndex].keyframes
+        .where((keyframe) => !frames.contains(keyframe.frameIndex))
+        .toList(growable: false);
+    if (keyframes.isEmpty) {
+      channels.removeAt(channelIndex);
+    } else {
+      channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+        keyframes: keyframes,
+      );
+    }
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
+  Future<void> movePropertyKeyframes({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required int frameDelta,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex < 0) {
+      return;
+    }
+    final keyframes = [
+      for (final keyframe in channels[channelIndex].keyframes)
+        if (frames.contains(keyframe.frameIndex))
+          EngineAnimationKeyframeSnapshot(
+            compositionId: keyframe.compositionId,
+            layerId: keyframe.layerId,
+            domain: keyframe.domain,
+            slotIndex: keyframe.slotIndex,
+            componentIndex: keyframe.componentIndex,
+            frameIndex: keyframe.frameIndex + frameDelta,
+            value: keyframe.value,
+            interpolation: keyframe.interpolation,
+            inTangentMode: keyframe.inTangentMode,
+            outTangentMode: keyframe.outTangentMode,
+            inTangentSlope: keyframe.inTangentSlope,
+            outTangentSlope: keyframe.outTangentSlope,
+          )
+        else
+          keyframe,
+    ]..sort((left, right) => left.frameIndex.compareTo(right.frameIndex));
+    channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      keyframes: keyframes,
+    );
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
+  Future<void> setKeyframeInterpolation({
+    required int compositionId,
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+    required List<int> frames,
+    required EngineAnimationInterpolationMode interpolation,
+  }) async {
+    final channels = _channelsFor(
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+    );
+    final channelIndex = channels.indexWhere(
+      (channel) => channel.componentIndex == componentIndex,
+    );
+    if (channelIndex < 0) {
+      return;
+    }
+    final keyframes = [
+      for (final keyframe in channels[channelIndex].keyframes)
+        frames.contains(keyframe.frameIndex)
+            ? EngineAnimationKeyframeSnapshot(
+                compositionId: keyframe.compositionId,
+                layerId: keyframe.layerId,
+                domain: keyframe.domain,
+                slotIndex: keyframe.slotIndex,
+                componentIndex: keyframe.componentIndex,
+                frameIndex: keyframe.frameIndex,
+                value: keyframe.value,
+                interpolation: interpolation,
+                inTangentMode: keyframe.inTangentMode,
+                outTangentMode: keyframe.outTangentMode,
+                inTangentSlope: keyframe.inTangentSlope,
+                outTangentSlope: keyframe.outTangentSlope,
+              )
+            : keyframe,
+    ];
+    channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+      compositionId: compositionId,
+      layerId: layerId,
+      domain: domain,
+      slotIndex: slotIndex,
+      componentIndex: componentIndex,
+      keyframes: keyframes,
+    );
+    _writeAnimatedChannels(
+      layerId: layerId,
+      compositionId: compositionId,
+      domain: domain,
+      slotIndex: slotIndex,
+      channels: channels,
+    );
+  }
+
+  @override
   Future<Uint8List> setRasterExposureFrameRangeForUndo({
     required int compositionId,
     required int layerId,
@@ -1648,6 +1949,71 @@ class _HarnessEngineService extends EngineService {
           orElse: () => snapshot.compositions.first,
         )
         .durationFrames;
+  }
+
+  List<EngineAnimatedPropertyChannelSnapshot> _channelsFor({
+    required int layerId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+  }) {
+    final groups = animatedPropertyGroupOverrides[layerId] ?? const [];
+    for (final group in groups) {
+      if (group.domain == domain && group.slotIndex == slotIndex) {
+        return List<EngineAnimatedPropertyChannelSnapshot>.from(group.channels);
+      }
+    }
+    return <EngineAnimatedPropertyChannelSnapshot>[];
+  }
+
+  void _writeAnimatedChannels({
+    required int layerId,
+    required int compositionId,
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required List<EngineAnimatedPropertyChannelSnapshot> channels,
+  }) {
+    final groups =
+        List<EngineAnimatedPropertyGroupSnapshot>.from(
+          animatedPropertyGroupOverrides[layerId] ?? const [],
+        )..removeWhere(
+          (group) => group.domain == domain && group.slotIndex == slotIndex,
+        );
+    if (channels.isNotEmpty) {
+      groups.add(
+        EngineAnimatedPropertyGroupSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          domain: domain,
+          slotIndex: slotIndex,
+          channels: channels,
+        ),
+      );
+    }
+    if (groups.isEmpty) {
+      animatedPropertyGroupOverrides.remove(layerId);
+    } else {
+      animatedPropertyGroupOverrides[layerId] = groups;
+    }
+  }
+
+  double _propertyValueFor(
+    EngineLayerSnapshot layer, {
+    required EngineAnimatedPropertyDomain domain,
+    required int slotIndex,
+    required int componentIndex,
+  }) {
+    return switch ((domain, slotIndex, componentIndex)) {
+      (EngineAnimatedPropertyDomain.layerTransform, 0, 0) => layer.anchorX,
+      (EngineAnimatedPropertyDomain.layerTransform, 0, 1) => layer.anchorY,
+      (EngineAnimatedPropertyDomain.layerTransform, 1, 0) => layer.positionX,
+      (EngineAnimatedPropertyDomain.layerTransform, 1, 1) => layer.positionY,
+      (EngineAnimatedPropertyDomain.layerTransform, 2, 0) => layer.scaleX,
+      (EngineAnimatedPropertyDomain.layerTransform, 2, 1) => layer.scaleY,
+      (EngineAnimatedPropertyDomain.layerTransform, 3, _) =>
+        layer.rotationDegrees,
+      (EngineAnimatedPropertyDomain.layerOpacity, 0, _) => layer.opacity,
+      _ => 0,
+    };
   }
 }
 

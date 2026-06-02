@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
@@ -507,7 +508,7 @@ class _TimelinePropertyGroupTrackRow extends ConsumerWidget {
   }
 }
 
-class _TimelinePropertyTrackRow extends ConsumerWidget {
+class _TimelinePropertyTrackRow extends ConsumerStatefulWidget {
   const _TimelinePropertyTrackRow({
     required this.layer,
     required this.propertyId,
@@ -525,47 +526,72 @@ class _TimelinePropertyTrackRow extends ConsumerWidget {
   final List<EngineAnimatedPropertyGroupSnapshot> animatedGroups;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TimelinePropertyTrackRow> createState() =>
+      _TimelinePropertyTrackRowState();
+}
+
+class _TimelinePropertyTrackRowState
+    extends ConsumerState<_TimelinePropertyTrackRow> {
+  double? _dragStartGlobalDx;
+  int _dragFrameDelta = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final active = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => state.activeLayerId == layer.id,
+        (state) => state.activeLayerId == widget.layer.id,
       ),
     );
     final selected = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => state.selectedLayerIds.contains(layer.id),
+        (state) => state.selectedLayerIds.contains(widget.layer.id),
       ),
     );
-    final activeFrame = ref.watch(
-      timelinePanelControllerProvider.select((state) => state.activeFrame),
+    final propertySelected = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) =>
+            state.selectedProperty?.layerId == widget.layer.id &&
+            state.selectedProperty?.propertyId == widget.propertyId,
+      ),
+    );
+    final selectedKeyframes = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.selectedKeyframes,
+      ),
     );
     final keyedFrames = _keyframesByFrame(
       timelineChannelsForProperty(
-        groups: animatedGroups,
-        propertyId: propertyId,
+        groups: widget.animatedGroups,
+        propertyId: widget.propertyId,
       ),
     );
     return GestureDetector(
       key: ValueKey(
-        'timeline-property-track-row-${layer.id}-${propertyId.name}',
+        'timeline-property-track-row-${widget.layer.id}-${widget.propertyId.name}',
       ),
       behavior: HitTestBehavior.opaque,
       onTapDown: (details) {
         final controller = ref.read(timelinePanelControllerProvider.notifier);
-        unawaited(controller.selectLayer(layer));
+        unawaited(controller.selectLayer(widget.layer));
+        controller.selectProperty(
+          layerId: widget.layer.id,
+          propertyId: widget.propertyId,
+        );
         final frame =
             ((details.localPosition.dx - AppDims.timelineFrameStartGutter) /
-                    pixelsPerFrame)
+                    widget.pixelsPerFrame)
                 .floor()
-                .clamp(0, durationFrames - 1)
+                .clamp(0, widget.durationFrames - 1)
                 .toInt();
-        _setActiveFrame(ref, frame, durationFrames);
+        _setActiveFrame(ref, frame, widget.durationFrames);
       },
       child: Container(
         height: AppDims.timelineTransformTreeRowHeight,
         color: colors.trackItem.withValues(
-          alpha: active
+          alpha: propertySelected
+              ? 0.78
+              : active
               ? 0.7
               : selected
               ? 0.6
@@ -586,26 +612,65 @@ class _TimelinePropertyTrackRow extends ConsumerWidget {
               if (timelineFrameRangeIntersects(
                 startFrame: entry.key,
                 endFrameExclusive: entry.key + 1,
-                window: visibleFrameWindow,
-              ))
-                Positioned(
-                  left:
-                      AppDims.timelineFrameStartGutter +
-                      (entry.key * pixelsPerFrame) -
-                      (_diamondSize(entry.value.length) / 2),
-                  top:
-                      (AppDims.timelineTransformTreeRowHeight -
-                          _diamondSize(entry.value.length)) /
-                      2,
-                  child: _TimelinePropertyKeyDiamond(
-                    key: ValueKey(
-                      'timeline-keyframe-${layer.id}-${propertyId.name}-${entry.key}',
-                    ),
-                    selected: activeFrame == entry.key,
-                    stacked: entry.value.length > 1,
-                    size: _diamondSize(entry.value.length),
-                  ),
+                window: widget.visibleFrameWindow,
+              )) ...[
+                Builder(
+                  builder: (context) {
+                    final keySelection = TimelineKeyframeSelection(
+                      layerId: widget.layer.id,
+                      propertyId: widget.propertyId,
+                      frameIndex: entry.key,
+                    );
+                    final selectedKey = selectedKeyframes.contains(
+                      keySelection,
+                    );
+                    final previewFrame = _previewFrameFor(
+                      frameIndex: entry.key,
+                      selected: selectedKey,
+                    );
+                    return Positioned(
+                      left:
+                          AppDims.timelineFrameStartGutter +
+                          (previewFrame * widget.pixelsPerFrame) -
+                          (_diamondSize(entry.value.length) / 2),
+                      top:
+                          (AppDims.timelineTransformTreeRowHeight -
+                              _diamondSize(entry.value.length)) /
+                          2,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (_) {
+                          unawaited(
+                            ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .selectKeyframe(
+                                  layer: widget.layer,
+                                  propertyId: widget.propertyId,
+                                  frameIndex: entry.key,
+                                  toggle: _isControlPressed(),
+                                  additive: _isShiftPressed(),
+                                ),
+                          );
+                        },
+                        onPanStart: (details) =>
+                            _beginKeyDrag(details.globalPosition.dx),
+                        onPanUpdate: (details) =>
+                            _updateKeyDrag(details.globalPosition.dx),
+                        onPanEnd: (_) => _commitKeyDrag(),
+                        onPanCancel: _cancelKeyDrag,
+                        child: _TimelinePropertyKeyDiamond(
+                          key: ValueKey(
+                            'timeline-keyframe-${widget.layer.id}-${widget.propertyId.name}-${entry.key}',
+                          ),
+                          selected: selectedKey,
+                          stacked: entry.value.length > 1,
+                          size: _diamondSize(entry.value.length),
+                        ),
+                      ),
+                    );
+                  },
                 ),
+              ],
           ],
         ),
       ),
@@ -633,6 +698,55 @@ class _TimelinePropertyTrackRow extends ConsumerWidget {
   }
 
   double _diamondSize(int keyCount) => keyCount > 1 ? 10 : 8;
+
+  int _previewFrameFor({required int frameIndex, required bool selected}) {
+    if (_dragStartGlobalDx == null || !selected) {
+      return frameIndex;
+    }
+    return frameIndex + _dragFrameDelta;
+  }
+
+  void _beginKeyDrag(double globalDx) {
+    _dragStartGlobalDx = globalDx;
+    _dragFrameDelta = 0;
+  }
+
+  void _updateKeyDrag(double globalDx) {
+    final startDx = _dragStartGlobalDx;
+    if (startDx == null) {
+      return;
+    }
+    final nextDelta = ((globalDx - startDx) / widget.pixelsPerFrame).round();
+    if (nextDelta == _dragFrameDelta) {
+      return;
+    }
+    setState(() {
+      _dragFrameDelta = nextDelta;
+    });
+  }
+
+  void _cancelKeyDrag() {
+    if (_dragStartGlobalDx == null && _dragFrameDelta == 0) {
+      return;
+    }
+    setState(() {
+      _dragStartGlobalDx = null;
+      _dragFrameDelta = 0;
+    });
+  }
+
+  void _commitKeyDrag() {
+    final frameDelta = _dragFrameDelta;
+    _cancelKeyDrag();
+    if (frameDelta == 0) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .moveSelectedKeyframesBy(frameDelta),
+    );
+  }
 }
 
 class _TimelinePropertyKeyDiamond extends StatelessWidget {

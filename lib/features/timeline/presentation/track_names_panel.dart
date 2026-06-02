@@ -1550,6 +1550,37 @@ class _TimelineLayerTableRowState
   }
 
   Widget _buildTransformPanel(ColorScheme colors) {
+    final propertyUiState = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        return {
+          for (final propertyId in TimelineTransformPropertyId.values)
+            propertyId: LayerTransformEditorPropertyState(
+              animated: timelinePropertyIsAnimated(
+                groups: groups,
+                propertyId: propertyId,
+              ),
+              selected:
+                  state.selectedProperty?.layerId == widget.layer.id &&
+                  state.selectedProperty?.propertyId == propertyId,
+              keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
+                groups: groups,
+                propertyId: propertyId,
+                frameIndex: state.activeFrame,
+              ),
+              canJumpToPreviousKey: timelineKeyframesByFrame(
+                groups: groups,
+                propertyId: propertyId,
+              ).keys.any((frame) => frame < state.activeFrame),
+              canJumpToNextKey: timelineKeyframesByFrame(
+                groups: groups,
+                propertyId: propertyId,
+              ).keys.any((frame) => frame > state.activeFrame),
+            ),
+        };
+      }),
+    );
     return SizedBox(
       width: widget.tableWidth,
       child: ColoredBox(
@@ -1563,11 +1594,57 @@ class _TimelineLayerTableRowState
           ),
           readOnly: widget.layer.locked,
           showStopwatch: true,
+          propertyStates: propertyUiState,
           value: _layerTransformValueFromLayer(widget.layer),
           onCollapse: () {
             ref
                 .read(timelinePanelControllerProvider.notifier)
                 .toggleLayerExpanded(widget.layer.id);
+          },
+          onSelectProperty: (propertyId) => ref
+              .read(timelinePanelControllerProvider.notifier)
+              .selectProperty(layerId: widget.layer.id, propertyId: propertyId),
+          onTogglePropertyAnimation: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .togglePropertyAnimationForLayer(
+                    layer: widget.layer,
+                    propertyId: propertyId,
+                  ),
+            );
+          },
+          onTogglePropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .togglePropertyKeyAtCurrentFrame(
+                    layer: widget.layer,
+                    propertyId: propertyId,
+                  ),
+            );
+          },
+          onPreviousPropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: widget.layer.id,
+                    propertyId: propertyId,
+                    direction: -1,
+                  ),
+            );
+          },
+          onNextPropertyKeyframe: (propertyId) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: widget.layer.id,
+                    propertyId: propertyId,
+                    direction: 1,
+                  ),
+            );
           },
           onResetValue: (before) {
             unawaited(

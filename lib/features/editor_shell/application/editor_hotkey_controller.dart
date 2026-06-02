@@ -147,6 +147,31 @@ class EditorHotkeyDispatcher {
           return KeyEventResult.ignored;
         }
         _ref.read(timelinePanelControllerProvider.notifier).togglePlayback();
+      case HotkeyCommandId.timelineRevealAnimatedProperties:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        _ref
+            .read(timelinePanelControllerProvider.notifier)
+            .revealAnimatedPropertiesForActiveLayer();
+      case HotkeyCommandId.timelinePreviousKeyframe:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToPreviousKeyframe(),
+        );
+      case HotkeyCommandId.timelineNextKeyframe:
+        if (!_timelineActive) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(
+          _ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToNextKeyframe(),
+        );
       case HotkeyCommandId.selectToolSelection:
         unawaited(_selectTool(ToolId.cursor));
       case HotkeyCommandId.selectToolTransform:

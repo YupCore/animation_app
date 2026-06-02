@@ -253,3 +253,48 @@ Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
     }
   }
 }
+
+bool timelinePropertyIsAnimated({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineTransformPropertyId propertyId,
+}) {
+  return timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  ).isNotEmpty;
+}
+
+Map<int, List<EngineAnimationKeyframeSnapshot>> timelineKeyframesByFrame({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineTransformPropertyId propertyId,
+}) {
+  final frames = <int, List<EngineAnimationKeyframeSnapshot>>{};
+  for (final channel in timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    for (final keyframe in channel.keyframes) {
+      frames
+          .putIfAbsent(
+            keyframe.frameIndex,
+            () => <EngineAnimationKeyframeSnapshot>[],
+          )
+          .add(keyframe);
+    }
+  }
+  return Map<int, List<EngineAnimationKeyframeSnapshot>>.fromEntries(
+    frames.entries.toList()
+      ..sort((left, right) => left.key.compareTo(right.key)),
+  );
+}
+
+bool timelinePropertyHasKeyAtFrame({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineTransformPropertyId propertyId,
+  required int frameIndex,
+}) {
+  return timelineKeyframesByFrame(
+    groups: groups,
+    propertyId: propertyId,
+  ).containsKey(frameIndex);
+}
