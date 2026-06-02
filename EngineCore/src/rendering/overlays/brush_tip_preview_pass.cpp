@@ -129,7 +129,7 @@ bool BrushTipPreviewPass::render(
         static_cast<float>(output_target.getHeight()) - preview.output_position.y;
     PreviewBounds bounds;
     if (!computePreviewBounds(
-            framebuffer_preview,
+            preview,
             output_target.getWidth(),
             output_target.getHeight(),
             &bounds)) {
@@ -142,7 +142,7 @@ bool BrushTipPreviewPass::render(
     const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
     GlHelpers::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
-    GlHelpers::setAlphaOverBlendState(false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::AlphaOver, false);
 
     m_shader.use();
     m_shader.setInt(m_uTipTexture, 0);
@@ -170,9 +170,13 @@ bool BrushTipPreviewPass::render(
             ? m_underlaySnapshot.getColorTexture()->getID()
             : 0u);
 
-    GlHelpers::setScissorRect(bounds.x, bounds.y, bounds.width, bounds.height);
+    const ScopedScissor scissor(
+        output_target.getHeight(),
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height);
     m_triangle.draw();
-    GlHelpers::disableScissor();
     render_debug_log_gl_errors("BrushTipPreviewPass::render");
     return true;
 }

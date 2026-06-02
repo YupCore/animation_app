@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 
 #include <gtc/type_ptr.hpp>
 
@@ -275,11 +276,11 @@ void RasterPaintPass::renderBrushInstances(
                 blend_equation_alpha);
         }
     }
-    if (writes_filter_result) {
-        GlHelpers::setOverwriteState(false);
-    } else {
-        setupBrushBlendState();
-    }
+    const ScopedBlendState blend_state(
+        writes_filter_result
+            ? GlHelpers::BlendMode::Overwrite
+            : GlHelpers::BlendMode::Additive,
+        false);
     const bool source_driven_filter =
         settings.type == BrushType::Smudge ||
         settings.type == BrushType::Blur ||
@@ -462,7 +463,6 @@ void RasterPaintPass::renderBrushInstances(
         mesh->updateInstanceData(words, word_count * sizeof(uint32_t));
         mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instance_count);
     }
-    setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
 
@@ -510,7 +510,7 @@ void RasterPaintPass::renderSoftMaskSegments(
         &m_draw_cache->cached_instance_translation_x,
         &m_draw_cache->cached_instance_translation_y,
         shader_changed);
-    GlHelpers::setMaxBlendState();
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Max, false);
 
     if (m_soft_mask_segment_mesh) {
         m_soft_mask_segment_mesh->updateInstanceData(
@@ -522,7 +522,6 @@ void RasterPaintPass::renderSoftMaskSegments(
             instance_count);
     }
 
-    setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
 
@@ -540,16 +539,16 @@ void RasterPaintPass::compositeToCanvas(
     GlHelpers::pushDebugGroup("RasterPaintPass::compositeToCanvas");
 
     GlHelpers::bindFramebuffer(*m_targets->work_dest);
-    GlHelpers::setOverwriteState(false);
-
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-    }
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const std::optional<ScopedScissor> scissor_state =
+        (sc_w > 0 && sc_h > 0)
+            ? std::optional<ScopedScissor>(std::in_place,
+                                           m_targets->height,
+                                           sc_x,
+                                           sc_y,
+                                           sc_w,
+                                           sc_h)
+            : std::nullopt;
 
     m_brush_settings_ubo->bindBase(0);
 
@@ -570,10 +569,6 @@ void RasterPaintPass::compositeToCanvas(
     }
 
     m_fullscreen_triangle.draw();
-
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::disableScissor();
-    }
 
     GlHelpers::popDebugGroup();
 }
@@ -624,8 +619,8 @@ void RasterPaintPass::composeCanvasSampleRect(
     }
 
     GlHelpers::bindFramebuffer(*m_targets->canvas_sample, true);
-    GlHelpers::setOverwriteState(false);
-    GlHelpers::enableTopLeftScissor(
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const ScopedScissor scissor(
         m_targets->height,
         sc_x,
         sc_y,
@@ -658,8 +653,6 @@ void RasterPaintPass::composeCanvasSampleRect(
 
     m_fullscreen_triangle.draw();
 
-    GlHelpers::disableScissor();
-    setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
 
@@ -701,10 +694,9 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
             m_targets->scratch_stores_color ? 1 : 0);
     }
 
-    GlHelpers::setOverwriteState(false);
     GlHelpers::bindFramebuffer(*m_targets->live_next);
-    GlHelpers::setOverwriteState(false);
-    GlHelpers::enableTopLeftScissor(
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const ScopedScissor scissor(
         m_targets->height,
         sc_x,
         sc_y,
@@ -727,8 +719,6 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
 
     m_fullscreen_triangle.draw();
 
-    GlHelpers::disableScissor();
-
     const GlHelpers::GlRect gl_rect = GlHelpers::topLeftRectToGlRect(
         m_targets->height,
         sc_x,
@@ -742,7 +732,6 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
         gl_rect.x, gl_rect.y, gl_rect.width, gl_rect.height,
         GL_NEAREST);
 
-    setupBrushBlendState();
     GlHelpers::popDebugGroup();
 }
 
@@ -753,21 +742,19 @@ void RasterPaintPass::clearScratchRect(int sc_x, int sc_y, int sc_w, int sc_h) {
     GlHelpers::pushDebugGroup("RasterPaintPass::clearScratchRect");
 
     GlHelpers::bindFramebuffer(*m_targets->scratch, false);
-    GlHelpers::setOverwriteState(false);
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-    }
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const std::optional<ScopedScissor> scissor_state =
+        (sc_w > 0 && sc_h > 0)
+            ? std::optional<ScopedScissor>(std::in_place,
+                                           m_targets->height,
+                                           sc_x,
+                                           sc_y,
+                                           sc_w,
+                                           sc_h)
+            : std::nullopt;
 
     GlHelpers::clearColorBuffer(0.0f, 0.0f, 0.0f, 0.0f);
 
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::disableScissor();
-    }
     GlHelpers::popDebugGroup();
 }
 
@@ -778,24 +765,22 @@ void RasterPaintPass::clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int s
     GlHelpers::pushDebugGroup("RasterPaintPass::clearFilterScratchRect");
 
     GlHelpers::bindFramebuffer(m_targets->filter_scratch_storage);
-    GlHelpers::setOverwriteState(false);
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::enableTopLeftScissor(
-            m_targets->height,
-            sc_x,
-            sc_y,
-            sc_w,
-            sc_h);
-    }
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const std::optional<ScopedScissor> scissor_state =
+        (sc_w > 0 && sc_h > 0)
+            ? std::optional<ScopedScissor>(std::in_place,
+                                           m_targets->height,
+                                           sc_x,
+                                           sc_y,
+                                           sc_w,
+                                           sc_h)
+            : std::nullopt;
 
     const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     const GLfloat invalid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     glClearBufferfv(GL_COLOR, 0, transparent);
     glClearBufferfv(GL_COLOR, 1, invalid);
 
-    if (sc_w > 0 && sc_h > 0) {
-        GlHelpers::disableScissor();
-    }
     GlHelpers::popDebugGroup();
 }
 
@@ -806,10 +791,6 @@ bool RasterPaintPass::hasRequiredState() const {
            m_color_mix_quad_mesh != nullptr && m_blur_quad_mesh != nullptr &&
            m_smudge_quad_mesh != nullptr && m_soft_mask_segment_mesh != nullptr &&
            m_fullscreen_triangle.isValid();
-}
-
-void RasterPaintPass::setupBrushBlendState() {
-    GlHelpers::setAdditiveBlendState();
 }
 
 } // namespace AnimationAPP

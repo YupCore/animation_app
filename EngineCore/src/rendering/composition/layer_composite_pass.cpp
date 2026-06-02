@@ -166,29 +166,14 @@ SourceScissorMode compute_source_scissor(
         return SourceScissorMode::SkipDraw;
     }
 
-    const GlHelpers::GlRect gl_rect = GlHelpers::topLeftRectToGlRect(
-        target.getHeight(),
-        min_x_px,
-        min_y_top_px,
-        max_x_px - min_x_px,
-        max_y_top_px - min_y_top_px);
-    out_rect->x = gl_rect.x;
-    out_rect->y = gl_rect.y;
-    out_rect->width = gl_rect.width;
-    out_rect->height = gl_rect.height;
+    out_rect->x = min_x_px;
+    out_rect->y = min_y_top_px;
+    out_rect->width = max_x_px - min_x_px;
+    out_rect->height = max_y_top_px - min_y_top_px;
     return SourceScissorMode::Applied;
 }
 
-SourceScissorMode apply_source_scissor(const LayerCompositeState& state, const Framebuffer& target) {
-    ScissorRect rect;
-    const SourceScissorMode mode = compute_source_scissor(state, target, &rect);
-    if (mode != SourceScissorMode::Applied) {
-        return mode;
-    }
-    GlHelpers::setScissorRect(rect.x, rect.y, rect.width, rect.height);
-    return SourceScissorMode::Applied;
-}
-}
+} // namespace
 
 bool LayerCompositePass::initialize() {
     if (!m_triangle.initialize()) {
@@ -248,7 +233,7 @@ void LayerCompositePass::beginCompositionTarget(
             background_rgba.b,
             background_rgba.a);
     }
-    GlHelpers::setOverwriteState(false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
     GlHelpers::clearColorBuffer(
         background_rgba.r,
         background_rgba.g,
@@ -380,7 +365,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     }
 
     GlHelpers::bindFramebuffer(target, true);
-    GlHelpers::setOverwriteState(false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
 
     m_shader.use();
     m_shader.setInt(m_uLayerTexture, 0);
@@ -426,14 +411,24 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         GlHelpers::kScratchTextureUnit,
         destination_texture ? destination_texture->getID() : request.sourceTextureId());
 
+    ScissorRect scissor_rect{};
     const SourceScissorMode scissor_mode =
-        use_destination ? SourceScissorMode::None : apply_source_scissor(state, target);
+        use_destination
+            ? SourceScissorMode::None
+            : compute_source_scissor(state, target, &scissor_rect);
     if (scissor_mode == SourceScissorMode::SkipDraw) {
         return true;
     }
-    m_triangle.draw();
     if (scissor_mode == SourceScissorMode::Applied) {
-        GlHelpers::disableScissor();
+        const ScopedScissor scissor(
+            target.getHeight(),
+            scissor_rect.x,
+            scissor_rect.y,
+            scissor_rect.width,
+            scissor_rect.height);
+        m_triangle.draw();
+    } else {
+        m_triangle.draw();
     }
     render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerInternal draw");
     return true;

@@ -277,10 +277,6 @@ private:
                                    int height,
                                    float layer_index,
                                    std::vector<std::uint8_t>* out_coverage);
-    /**
-     * @brief Setup OpenGL blend state for brush accumulation
-     */
-    void setupBrushBlendState();
 
     /**
      * @brief Create or recreate the instanced rendering Mesh

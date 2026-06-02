@@ -127,7 +127,6 @@ private:
     glm::vec2 m_instance_translation = glm::vec2(0.0f);
 
     bool hasRequiredState() const;
-    static void setupBrushBlendState();
 };
 
 } // namespace AnimationAPP

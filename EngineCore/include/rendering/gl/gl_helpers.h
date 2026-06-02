@@ -181,4 +181,129 @@ public:
         int height);
 };
 
+// ---------------------------------------------------------------------------
+// RAII state helpers
+//
+// Every pass that mutates blend / scissor / pixel-store / FBO state is
+// expected to do it through one of these Scoped* types. The constructors
+// capture the current GL state, the destructors restore it. This replaces
+// the old "call enable() then draw() then call disable()" pairing which
+// silently leaks state when an early return or exception skips the disable.
+// ---------------------------------------------------------------------------
+
+// Saves GL_PACK_ALIGNMENT, sets the requested value, restores on destruction.
+class ScopedPackAlignment {
+public:
+    explicit ScopedPackAlignment(GLint alignment);
+    ~ScopedPackAlignment();
+
+    ScopedPackAlignment(const ScopedPackAlignment&) = delete;
+    ScopedPackAlignment& operator=(const ScopedPackAlignment&) = delete;
+
+private:
+    GLint m_previous;
+};
+
+// Saves GL_UNPACK_ALIGNMENT, sets the requested value, restores on destruction.
+class ScopedUnpackAlignment {
+public:
+    explicit ScopedUnpackAlignment(GLint alignment);
+    ~ScopedUnpackAlignment();
+
+    ScopedUnpackAlignment(const ScopedUnpackAlignment&) = delete;
+    ScopedUnpackAlignment& operator=(const ScopedUnpackAlignment&) = delete;
+
+private:
+    GLint m_previous;
+};
+
+// Enables scissor test, sets the rect, and on destruction restores the
+// previous scissor enable state and the previous scissor box.
+class ScopedScissor {
+public:
+    ScopedScissor(int target_height, int x, int y, int w, int h);
+    ~ScopedScissor();
+
+    ScopedScissor(const ScopedScissor&) = delete;
+    ScopedScissor& operator=(const ScopedScissor&) = delete;
+    ScopedScissor(ScopedScissor&& other) noexcept;
+    ScopedScissor& operator=(ScopedScissor&& other) noexcept;
+
+private:
+    GLboolean m_was_enabled;
+    GLint m_prev_x;
+    GLint m_prev_y;
+    GLsizei m_prev_w;
+    GLsizei m_prev_h;
+    bool m_active;
+};
+
+// Sets the blend state for the requested mode (including sRGB) and on
+// destruction restores GL_BLEND enable, the blend funcs/equations, and
+// GL_FRAMEBUFFER_SRGB.
+class ScopedBlendState {
+public:
+    ScopedBlendState(
+        GlHelpers::BlendMode mode,
+        bool framebuffer_srgb = false);
+    ~ScopedBlendState();
+
+    ScopedBlendState(const ScopedBlendState&) = delete;
+    ScopedBlendState& operator=(const ScopedBlendState&) = delete;
+    ScopedBlendState(ScopedBlendState&& other) noexcept;
+    ScopedBlendState& operator=(ScopedBlendState&& other) noexcept;
+
+private:
+    GLboolean m_was_blend_enabled;
+    GLboolean m_was_scissor_enabled;
+    GLboolean m_was_depth_enabled;
+    GLboolean m_was_cull_enabled;
+    GLboolean m_was_srgb_enabled;
+    GLint m_prev_src_rgb;
+    GLint m_prev_dst_rgb;
+    GLint m_prev_src_alpha;
+    GLint m_prev_dst_alpha;
+    GLint m_prev_equation_rgb;
+    GLint m_prev_equation_alpha;
+    GLboolean m_prev_color_mask[4];
+    bool m_active;
+};
+
+// Disables scissor/depth/cull, sets color mask to all-true, and on
+// destruction restores each capability and the color mask.
+class ScopedCommonDrawState {
+public:
+    explicit ScopedCommonDrawState(bool scissor_enabled = false);
+    ~ScopedCommonDrawState();
+
+    ScopedCommonDrawState(const ScopedCommonDrawState&) = delete;
+    ScopedCommonDrawState& operator=(const ScopedCommonDrawState&) = delete;
+    ScopedCommonDrawState(ScopedCommonDrawState&& other) noexcept;
+    ScopedCommonDrawState& operator=(ScopedCommonDrawState&& other) noexcept;
+
+private:
+    GLboolean m_was_scissor_enabled;
+    GLboolean m_was_depth_enabled;
+    GLboolean m_was_cull_enabled;
+    GLboolean m_prev_color_mask[4];
+    bool m_active;
+};
+
+// Binds the FBO at construction and restores the default framebuffer
+// (FBO 0) at destruction. Use this at the top of a pass to make the
+// FBO the currently bound one without leaving a pass-local binding active.
+class ScopedFramebuffer {
+public:
+    explicit ScopedFramebuffer(Framebuffer& fbo);
+    ~ScopedFramebuffer();
+
+    ScopedFramebuffer(const ScopedFramebuffer&) = delete;
+    ScopedFramebuffer& operator=(const ScopedFramebuffer&) = delete;
+    ScopedFramebuffer(ScopedFramebuffer&& other) noexcept;
+    ScopedFramebuffer& operator=(ScopedFramebuffer&& other) noexcept;
+
+private:
+    bool m_bound;
+};
+
 } // namespace AnimationAPP

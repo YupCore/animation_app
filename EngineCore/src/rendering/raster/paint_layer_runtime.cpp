@@ -1080,7 +1080,6 @@ namespace AnimationAPP {
 
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();
-        setupBrushBlendState();
         GlHelpers::bindDefaultFramebuffer();
 
         ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
@@ -1118,7 +1117,6 @@ namespace AnimationAPP {
             return false;
         }
 
-        setupBrushBlendState();
         createMesh();
         createBrushUBO();
 
@@ -1613,7 +1611,7 @@ namespace AnimationAPP {
             runtime.brushTexture->bind(GlHelpers::kBrushTextureUnit);
         }
 
-        GlHelpers::setOverwriteState(false);
+        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
 
         std::vector<std::uint32_t> stamp;
         stamp.reserve(packed_stamp::kCoverageStampWordCount);
@@ -1721,11 +1719,6 @@ namespace AnimationAPP {
             height,
             outline,
             runtime.brushTipOutlineTexture);
-    }
-
-    void PaintLayerRuntime::setupBrushBlendState()
-    {
-        GlHelpers::setAdditiveBlendState();
     }
 
     bool PaintLayerRuntime::usesColorScratch() const
@@ -2206,7 +2199,7 @@ namespace AnimationAPP {
         if (m_usesBoundedWorkspace && (!m_paintTargets.buffer_a || !m_paintTargets.buffer_b)) {
             return;
         }
-        glDisable(GL_FRAMEBUFFER_SRGB);
+        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
         if (m_paintTargets.coverage_scratch) {
             GlHelpers::clearFramebuffer(*m_paintTargets.coverage_scratch, 0, 0, 0, 0);
         }
@@ -3233,10 +3226,6 @@ namespace AnimationAPP {
             }
             clear();
         }
-
-        // Reset GL State for brush rendering
-        setupBrushBlendState();
-
         ENGINE_LOG("PaintLayerRuntime restoration complete");
     }
 
@@ -3433,4 +3422,3 @@ namespace AnimationAPP {
         ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
     }
 } // namespace AnimationAPP
-

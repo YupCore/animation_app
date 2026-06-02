@@ -74,25 +74,7 @@ std::size_t texture_byte_count(const TextureDesc& desc)
         static_cast<std::size_t>(component_bytes);
 }
 
-class ScopedUnpackAlignment {
-public:
-    explicit ScopedUnpackAlignment(GLint alignment)
-    {
-        glGetIntegerv(GL_UNPACK_ALIGNMENT, &m_previous);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
-    }
-
-    ~ScopedUnpackAlignment()
-    {
-        glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
-    }
-
-    ScopedUnpackAlignment(const ScopedUnpackAlignment&) = delete;
-    ScopedUnpackAlignment& operator=(const ScopedUnpackAlignment&) = delete;
-
-private:
-    GLint m_previous = 4;
-};
+// ScopedUnpackAlignment now lives in rendering/gl/gl_helpers.h.
 
 } // namespace
 

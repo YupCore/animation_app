@@ -154,7 +154,6 @@ void CompositionCompositor::finalize(
     }
 
     if (preserve_output_target && final_output != &output_target) {
-        GlHelpers::setOverwriteState(false);
         GlHelpers::blitFramebufferColor(
             *final_output,
             0, 0,
