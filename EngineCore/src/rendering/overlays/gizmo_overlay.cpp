@@ -170,8 +170,7 @@ bool GizmoOverlay::wantsPointerCapture() const {
         return false;
     }
     if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
-        return m_activeTarget != TransformOverlayRectTarget::None ||
-               m_hoverTarget != TransformOverlayRectTarget::None;
+        return m_activeTarget != TransformOverlayRectTarget::None;
     }
     if (!m_context) {
         return false;

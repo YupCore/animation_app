@@ -35,6 +35,13 @@ namespace AnimationAPP
             rebuilt_runtimes.transferMatchingRuntimesFrom(*transfer_source);
         }
         m_rasterLayerRuntimes = std::move(rebuilt_runtimes);
+
+        Composition* active_composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!active_composition || active_composition->active_layer_id == 0u) {
+            return true;
+        }
         return renderer.ensureActivePaintLayerRuntimeForEdit();
     }
 

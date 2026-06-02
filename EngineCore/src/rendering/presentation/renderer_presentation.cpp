@@ -5,6 +5,7 @@
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 
 namespace AnimationAPP
 {
@@ -70,8 +71,8 @@ bool RendererPresentation::setViewport(int x, int y, int width, int height)
             outputValid() ? 1 : 0);
     }
 
-    m_outputFBO.destroy();
-    if (!m_outputFBO.create(
+    if (!ensure_framebuffer_target(
+            m_outputFBO,
             "RendererOutputCanvas",
             make_output_rgba8_desc(width, height))) {
         ENGINE_LOG_ERROR(

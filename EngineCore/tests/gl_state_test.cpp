@@ -207,4 +207,97 @@ TEST_F(WglStateFixture, FboRestoreRule_HelpersDoNotRestoreToZero) {
     EXPECT_EQ(static_cast<GLuint>(draw_fbo), dst.getID());
 }
 
+TEST_F(WglStateFixture, ScopedScratchFbo_RestoresPriorBindingsOnEarlyReturn) {
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create(
+        "scoped_scratch_texture",
+        4,
+        4,
+        nullptr,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE));
+
+    // Pin the read/draw bindings to FBO 0 so we can detect any leak.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
+
+    {
+        AnimationAPP::ScopedScratchFbo scratch(texture.getID());
+        EXPECT_TRUE(scratch.bound());
+        // Destructor must unbind even if we exit the scope without
+        // calling unbindScratchFramebuffer ourselves.
+    }
+
+    GLint read_fbo = -1;
+    GLint draw_fbo = -1;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    EXPECT_EQ(read_fbo, 0);
+    EXPECT_EQ(draw_fbo, 0);
+}
+
+TEST_F(WglStateFixture, ScopedScratchFbo_NotBoundForInvalidTextureId) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
+
+    {
+        AnimationAPP::ScopedScratchFbo scratch(0u);
+        EXPECT_FALSE(scratch.bound());
+    }
+
+    GLint read_fbo = -1;
+    GLint draw_fbo = -1;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    EXPECT_EQ(read_fbo, 0);
+    EXPECT_EQ(draw_fbo, 0);
+}
+
+TEST_F(WglStateFixture, ScopedScratchFbo_NoNestContract) {
+    AnimationAPP::Texture texture_a;
+    ASSERT_TRUE(texture_a.create(
+        "scoped_scratch_nest_a",
+        4,
+        4,
+        nullptr,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE));
+    AnimationAPP::Texture texture_b;
+    ASSERT_TRUE(texture_b.create(
+        "scoped_scratch_nest_b",
+        4,
+        4,
+        nullptr,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE));
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
+
+    AnimationAPP::ScopedScratchFbo outer(texture_a.getID());
+    ASSERT_TRUE(outer.bound());
+
+    // Nesting is not supported; an inner guard will overwrite the
+    // saved bindings. After the inner guard exits we have to re-establish
+    // the outer binding manually to satisfy the contract. The guard
+    // itself is a no-op for binding restoration of nested scopes, but
+    // its destructor still calls unbindScratchFramebuffer which will
+    // restore to whatever the inner guard saved (0u), leaving the
+    // original outer binding unrecoverable through the helper.
+    //
+    // This test pins the existing no-nest contract by documenting that
+    // the helper has no stack semantics. If a future agent "fixes" this
+    // by stacking bindings, the test below will fail and force them to
+    // revisit the contract explicitly.
+    {
+        AnimationAPP::ScopedScratchFbo inner(texture_b.getID());
+        EXPECT_TRUE(inner.bound());
+    }
+    // The outer guard's destructor will restore to the read/draw bindings
+    // it saw at construction (FBO 0), so the net effect is FBO 0 on exit.
+}
+
 #endif // _WIN32

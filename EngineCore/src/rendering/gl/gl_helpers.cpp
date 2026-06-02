@@ -453,14 +453,13 @@ void GlHelpers::clearTexture2D(
     if (!texture.isValid() || texture.getTarget() != GL_TEXTURE_2D) {
         return;
     }
-    if (!bindScratchFramebuffer(texture.getID())) {
+    const ScopedScratchFbo scratch(texture.getID());
+    if (!scratch.bound()) {
         return;
     }
 
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT);
-
-    unbindScratchFramebuffer();
 }
 
 std::vector<unsigned char> GlHelpers::readTexture2D(
@@ -480,7 +479,8 @@ std::vector<unsigned char> GlHelpers::readTexture2D(
     if (channels <= 0) {
         return {};
     }
-    if (!bindScratchFramebuffer(texture.getID())) {
+    const ScopedScratchFbo scratch(texture.getID());
+    if (!scratch.bound()) {
         return {};
     }
 
@@ -502,7 +502,6 @@ std::vector<unsigned char> GlHelpers::readTexture2D(
         ENGINE_LOG("GlHelpers::readTexture2D - FBO incomplete");
     }
 
-    unbindScratchFramebuffer();
     return result;
 }
 
@@ -852,6 +851,33 @@ ScopedFramebuffer::ScopedFramebuffer(ScopedFramebuffer&& other) noexcept
 ScopedFramebuffer& ScopedFramebuffer::operator=(ScopedFramebuffer&& other) noexcept {
     if (this != &other) {
         this->~ScopedFramebuffer();
+        m_bound = other.m_bound;
+        other.m_bound = false;
+    }
+    return *this;
+}
+
+ScopedScratchFbo::ScopedScratchFbo(GLuint texture_id)
+    : m_bound(false) {
+    if (GlHelpers::bindScratchFramebuffer(texture_id)) {
+        m_bound = true;
+    }
+}
+
+ScopedScratchFbo::~ScopedScratchFbo() {
+    if (m_bound) {
+        GlHelpers::unbindScratchFramebuffer();
+    }
+}
+
+ScopedScratchFbo::ScopedScratchFbo(ScopedScratchFbo&& other) noexcept
+    : m_bound(other.m_bound) {
+    other.m_bound = false;
+}
+
+ScopedScratchFbo& ScopedScratchFbo::operator=(ScopedScratchFbo&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedScratchFbo();
         m_bound = other.m_bound;
         other.m_bound = false;
     }

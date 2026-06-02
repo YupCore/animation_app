@@ -59,9 +59,9 @@ bool TransformOverlayController::setSettings(
         (!next_enabled ||
          !next_rect_mode ||
          settings.active_composition_id !=
-             m_settings.active_composition_id ||
+             m_rectTransformDragState.composition_id ||
          settings.active_layer_id !=
-             m_settings.active_layer_id)) {
+             m_rectTransformDragState.layer_id)) {
         if (!cancelRectTransformDrag(context)) {
             return false;
         }
@@ -70,8 +70,9 @@ bool TransformOverlayController::setSettings(
         (!next_enabled || next_rect_mode ||
          settings.mode != m_settings.mode ||
          settings.active_composition_id !=
-             m_settings.active_composition_id ||
-         settings.active_layer_id != m_settings.active_layer_id)) {
+             m_gizmoTransformDragState.composition_id ||
+         settings.active_layer_id !=
+             m_gizmoTransformDragState.layer_id)) {
         if (!cancelGizmoTransformDrag(context)) {
             return false;
         }

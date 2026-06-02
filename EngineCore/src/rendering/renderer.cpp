@@ -83,6 +83,22 @@ struct DirtyState {
     }
 };
 
+void commitDirtyFlags(
+    const DirtyState& dirty_state,
+    RendererBrushInput& brush_input,
+    ViewportCameraController& camera_controller,
+    bool& content_dirty) {
+    if (dirty_state.content_dirty) {
+        content_dirty = false;
+    }
+    if (dirty_state.camera_dirty) {
+        camera_controller.clearDirty();
+    }
+    if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
+        brush_input.clearDirtyState();
+    }
+}
+
 } // namespace
 
 Renderer::Renderer(RendererProjectSession& project_session)
@@ -178,6 +194,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
     dirty_state.runtime_continuous =
         active_canvas && active_canvas->needsContinuousRendering();
+
     if (!dirty_state.needsPresentation()) {
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -192,15 +209,7 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
                 dirty_state.runtime_continuous ? 1 : 0,
                 paint_update.painted ? 1 : 0);
         }
-        if (dirty_state.content_dirty) {
-            m_contentDirty = false;
-        }
-        if (dirty_state.camera_dirty) {
-            m_cameraController.clearDirty();
-        }
-        if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
-            m_brushInput.clearDirtyState();
-        }
+        commitDirtyFlags(dirty_state, m_brushInput, m_cameraController, m_contentDirty);
         GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kUnchanged;
     }
@@ -211,18 +220,11 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
             if (!presentCompositionWithOverlay(composition_output)) {
                 ENGINE_LOG_ERROR(
                     "Renderer::render - failed to refresh composition underlay + overlay");
+                commitDirtyFlags(dirty_state, m_brushInput, m_cameraController, m_contentDirty);
                 GlHelpers::bindDefaultFramebuffer();
                 return RenderFrameResult::kFailed;
             }
-            if (dirty_state.content_dirty) {
-                m_contentDirty = false;
-            }
-            if (dirty_state.camera_dirty) {
-                m_cameraController.clearDirty();
-            }
-            if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
-                m_brushInput.clearDirtyState();
-            }
+            commitDirtyFlags(dirty_state, m_brushInput, m_cameraController, m_contentDirty);
             GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("Renderer::render overlay-only-publish end");
             return RenderFrameResult::kOverlayOnlyPublished;
@@ -235,19 +237,11 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
 
     if (!renderActiveCompositionFrame()) {
         ENGINE_LOG_ERROR("Renderer::render - failed to render active composition");
+        commitDirtyFlags(dirty_state, m_brushInput, m_cameraController, m_contentDirty);
         GlHelpers::bindDefaultFramebuffer();
         return RenderFrameResult::kFailed;
     }
-    if (dirty_state.content_dirty) {
-        m_contentDirty = false;
-    }
-    if (dirty_state.camera_dirty) {
-        m_cameraController.clearDirty();
-    }
-    if (dirty_state.stroke_input_dirty || dirty_state.overlay_dirty) {
-        m_brushInput.clearDirtyState();
-    }
-
+    commitDirtyFlags(dirty_state, m_brushInput, m_cameraController, m_contentDirty);
     GlHelpers::bindDefaultFramebuffer();
     render_debug_log_gl_errors("Renderer::render end");
     if (!dirty_state.content_dirty && dirty_state.camera_dirty) {

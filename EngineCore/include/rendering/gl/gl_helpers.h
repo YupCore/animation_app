@@ -364,4 +364,27 @@ private:
     bool m_bound;
 };
 
+// Binds the shared scratch FBO with `texture_id` attached to
+// GL_COLOR_ATTACHMENT0 at construction and unbinds it at destruction. This
+// mirrors the ScopedPackAlignment / ScopedBlendState family: the previous
+// read/draw framebuffer bindings are saved internally and restored even if
+// the caller takes an early return. The constructor returns success via
+// `bound()`; on failure the destructor is a no-op. Do not nest two
+// ScopedScratchFbo instances in the same scope.
+class ScopedScratchFbo {
+public:
+    explicit ScopedScratchFbo(GLuint texture_id);
+    ~ScopedScratchFbo();
+
+    ScopedScratchFbo(const ScopedScratchFbo&) = delete;
+    ScopedScratchFbo& operator=(const ScopedScratchFbo&) = delete;
+    ScopedScratchFbo(ScopedScratchFbo&& other) noexcept;
+    ScopedScratchFbo& operator=(ScopedScratchFbo&& other) noexcept;
+
+    [[nodiscard]] bool bound() const { return m_bound; }
+
+private:
+    bool m_bound;
+};
+
 } // namespace AnimationAPP

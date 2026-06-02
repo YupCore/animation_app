@@ -570,7 +570,10 @@ namespace AnimationAPP {
         }
 
         size_t strokeSize = m_strokeState.currentStroke.size();
-        size_t startIndex = (m_strokeState.lastDrawnIndex == 0) ? 0 : m_strokeState.lastDrawnIndex - 1;
+        size_t startIndex = m_strokeState.lastDrawnIndex;
+        if (m_strokeState.finishingStroke && startIndex > 0) {
+            --startIndex;
+        }
 
         size_t limit = strokeSize - 1;
         if (m_isDrawing && !m_strokeState.finishingStroke && strokeSize > 2) {
