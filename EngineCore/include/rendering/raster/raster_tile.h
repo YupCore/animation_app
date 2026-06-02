@@ -1,8 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
+#include <glm.hpp>
 
 namespace AnimationAPP {
 
@@ -104,6 +106,58 @@ inline std::vector<RasterTileCoord> raster_tiles_for_rect(
         }
     }
     return coords;
+}
+
+inline RasterIntRect rect_from_float_bounds(
+    glm::vec2 min_point,
+    glm::vec2 max_point,
+    int width,
+    int height) {
+    const int x = std::max(0, static_cast<int>(std::floor(min_point.x)));
+    const int y = std::max(0, static_cast<int>(std::floor(min_point.y)));
+    const int max_x = std::min(width, static_cast<int>(std::ceil(max_point.x)));
+    const int max_y = std::min(height, static_cast<int>(std::ceil(max_point.y)));
+    return RasterIntRect{x, y, std::max(0, max_x - x), std::max(0, max_y - y)};
+}
+
+inline RasterIntRect inflate_rect(RasterIntRect rect, int amount) {
+    if (raster_rect_empty(rect) || amount <= 0) {
+        return rect;
+    }
+    return RasterIntRect{
+        rect.x - amount,
+        rect.y - amount,
+        rect.width + amount * 2,
+        rect.height + amount * 2,
+    };
+}
+
+inline RasterIntRect align_rect_to_tiles(RasterIntRect rect, int layer_width, int layer_height) {
+    rect = raster_rect_intersection(rect, raster_layer_bounds(layer_width, layer_height));
+    if (raster_rect_empty(rect)) {
+        return rect;
+    }
+    const int x0 = (rect.x / kRasterTileSize) * kRasterTileSize;
+    const int y0 = (rect.y / kRasterTileSize) * kRasterTileSize;
+    const int x1 =
+        ((rect.x + rect.width + kRasterTileSize - 1) / kRasterTileSize) *
+        kRasterTileSize;
+    const int y1 =
+        ((rect.y + rect.height + kRasterTileSize - 1) / kRasterTileSize) *
+        kRasterTileSize;
+    return raster_rect_intersection(
+        RasterIntRect{x0, y0, x1 - x0, y1 - y0},
+        raster_layer_bounds(layer_width, layer_height));
+}
+
+inline bool rect_contains(RasterIntRect outer, RasterIntRect inner) {
+    if (raster_rect_empty(inner)) {
+        return true;
+    }
+    return inner.x >= outer.x &&
+           inner.y >= outer.y &&
+           inner.x + inner.width <= outer.x + outer.width &&
+           inner.y + inner.height <= outer.y + outer.height;
 }
 
 } // namespace AnimationAPP

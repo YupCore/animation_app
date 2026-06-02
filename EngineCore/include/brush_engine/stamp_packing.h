@@ -7,6 +7,11 @@
 
 namespace AnimationAPP {
 
+struct BrushSettingsLayout;
+
+struct BrushSettings;
+struct BrushStamp;
+
 namespace packed_stamp {
 
 // Color/smudge stamp packed word indices.
@@ -206,5 +211,19 @@ void append_packed_soft_segment(
     float startFlow,
     float endOpacity,
     float endFlow);
+
+BrushSettingsLayout make_brush_settings_layout(const BrushSettings& brush_settings);
+
+void append_packed_brush_stamp_for_settings(
+    std::vector<std::uint32_t>& buffer,
+    const BrushSettings& settings,
+    const BrushStamp& stamp,
+    float size,
+    float opacity);
+
+std::size_t packed_words_per_brush_stamp(
+    const BrushSettings& settings,
+    bool swept_soft_mask,
+    bool scratch_stores_color);
 
 } // namespace AnimationAPP

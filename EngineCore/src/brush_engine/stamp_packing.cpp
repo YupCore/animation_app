@@ -2,6 +2,8 @@
 
 #include "core/constants.h"
 #include "utils/utilities.h"
+#include "brush_engine/brush.h"
+#include "brush_engine/stroke_pipeline.h"
 
 #include <algorithm>
 
@@ -352,6 +354,221 @@ void append_packed_soft_segment(
     buffer.push_back(Utilities::floatToUint(endSize));
     buffer.push_back(Utilities::packUnorms(startOpacity, startFlow));
     buffer.push_back(Utilities::packUnorms(endOpacity, endFlow));
+}
+
+BrushSettingsLayout make_brush_settings_layout(const BrushSettings& brush_settings)
+{
+    BrushSettingsLayout settings{};
+    settings.bufferUniformColor = brush_settings.color;
+    settings.bufferUniformStrokeOpacity = 1.0f;
+    settings.bufferUniformSharpness = brush_settings.sharpness.baseValue;
+    settings.bufferUniformHardness = brush_settings.hardness.baseValue;
+    settings.bufferUniformMode = brush_settings.type == BrushType::Eraser
+        ? -1
+        : static_cast<int>(brush_settings.blendMode);
+    settings.bufferUniformAccumulationMode =
+        static_cast<int>(brush_settings.accumulationMode);
+    settings.bufferUniformSoftness = brush_settings.softness.baseValue;
+    settings.bufferUniformSharpnessThreshold = brush_settings.sharpnessThreshold;
+    settings.bufferUniformAntiAliasing = brush_settings.precision.antiAliasing;
+    settings.bufferUniformTipShape0 = glm::vec4(
+        brush_settings.hfade,
+        brush_settings.vfade,
+        brush_settings.density,
+        brush_settings.randomness);
+    settings.bufferUniformTipShape1 = glm::vec4(
+        brush_settings.superellipsePower,
+        brush_settings.spikeCount,
+        brush_settings.spikeDepth,
+        static_cast<float>(brush_settings.dabShape));
+    return settings;
+}
+
+void append_packed_brush_stamp_for_settings(
+    std::vector<std::uint32_t>& buffer,
+    const BrushSettings& settings,
+    const BrushStamp& stamp,
+    float size,
+    float opacity)
+{
+    if (settings.type == BrushType::Blur) {
+        append_packed_blur_stamp(
+            buffer,
+            stamp.position,
+            size,
+            stamp.rotation,
+            stamp.maskRotation,
+            opacity,
+            stamp.flow,
+            stamp.aspect,
+            stamp.maskScale,
+            stamp.layerIndex,
+            stamp.maskLayerIndex,
+            stamp.flipH,
+            stamp.flipV,
+            stamp.smudgePickup,
+            stamp.smudgeRadius,
+            stamp.hardness,
+            stamp.softness,
+            stamp.sharpness,
+            stamp.maskOpacity,
+            stamp.maskFlow,
+            stamp.maskRatio,
+            stamp.maskScatter,
+            stamp.maskFlipH,
+            stamp.maskFlipV,
+            stamp.seed);
+        return;
+    }
+    if (settings.type == BrushType::Liquify) {
+        append_packed_smudge_stamp(
+            buffer,
+            stamp.position,
+            size,
+            stamp.rotation,
+            stamp.maskRotation,
+            opacity,
+            stamp.flow,
+            stamp.aspect,
+            stamp.maskScale,
+            stamp.layerIndex,
+            stamp.maskLayerIndex,
+            stamp.flipH,
+            stamp.flipV,
+            glm::vec4(0.0f),
+            stamp.smudgePickup,
+            0.0f,
+            stamp.smudgeRadius,
+            0.0f,
+            stamp.strokeDirection,
+            stamp.previousDabOffset,
+            stamp.hardness,
+            stamp.softness,
+            stamp.sharpness,
+            stamp.maskOpacity,
+            stamp.maskFlow,
+            stamp.maskRatio,
+            stamp.maskScatter,
+            stamp.maskFlipH,
+            stamp.maskFlipV,
+            stamp.seed);
+        return;
+    }
+    if (settings.type == BrushType::Smudge) {
+        append_packed_smudge_stamp(
+            buffer,
+            stamp.position,
+            size,
+            stamp.rotation,
+            stamp.maskRotation,
+            opacity,
+            stamp.flow,
+            stamp.aspect,
+            stamp.maskScale,
+            stamp.layerIndex,
+            stamp.maskLayerIndex,
+            stamp.flipH,
+            stamp.flipV,
+            stamp.paintColor,
+            stamp.smudgePickup,
+            stamp.smudgeLength,
+            stamp.smudgeRadius,
+            stamp.smudgeColorBlend,
+            stamp.strokeDirection,
+            stamp.previousDabOffset,
+            stamp.hardness,
+            stamp.softness,
+            stamp.sharpness,
+            stamp.maskOpacity,
+            stamp.maskFlow,
+            stamp.maskRatio,
+            stamp.maskScatter,
+            stamp.maskFlipH,
+            stamp.maskFlipV,
+            stamp.seed);
+        return;
+    }
+    if (!settings.colorMix.isDefault()) {
+        append_packed_color_mix_stamp(
+            buffer,
+            stamp.position,
+            size,
+            stamp.rotation,
+            stamp.maskRotation,
+            opacity,
+            stamp.flow,
+            stamp.aspect,
+            stamp.maskScale,
+            stamp.layerIndex,
+            stamp.maskLayerIndex,
+            stamp.flipH,
+            stamp.flipV,
+            stamp.paintColor,
+            stamp.mixAmount,
+            stamp.darkenAmount,
+            stamp.hardness,
+            stamp.softness,
+            stamp.sharpness,
+            stamp.maskOpacity,
+            stamp.maskFlow,
+            stamp.maskRatio,
+            stamp.maskScatter,
+            stamp.maskFlipH,
+            stamp.maskFlipV,
+            stamp.seed);
+        return;
+    }
+    append_packed_color_stamp(
+        buffer,
+        stamp.position,
+        size,
+        stamp.rotation,
+        stamp.maskRotation,
+        opacity,
+        stamp.flow,
+        stamp.aspect,
+        stamp.maskScale,
+        stamp.layerIndex,
+        stamp.maskLayerIndex,
+        stamp.flipH,
+        stamp.flipV,
+        stamp.paintColor,
+        stamp.hardness,
+        stamp.softness,
+        stamp.sharpness,
+        stamp.maskOpacity,
+        stamp.maskFlow,
+        stamp.maskRatio,
+        stamp.maskScatter,
+        stamp.maskFlipH,
+        stamp.maskFlipV,
+        stamp.seed);
+}
+
+std::size_t packed_words_per_brush_stamp(
+    const BrushSettings& settings,
+    bool swept_soft_mask,
+    bool scratch_stores_color)
+{
+    if (swept_soft_mask) {
+        return PACKED_SOFT_SEGMENT_SIZE;
+    }
+    if (!scratch_stores_color) {
+        return PACKED_COVERAGE_STAMP_SIZE;
+    }
+    if (settings.type == BrushType::Blur) {
+        return PACKED_BLUR_STAMP_SIZE;
+    }
+    if (settings.type == BrushType::Smudge) {
+        return PACKED_SMUDGE_STAMP_SIZE;
+    }
+    if (settings.type == BrushType::Liquify) {
+        return PACKED_SMUDGE_STAMP_SIZE;
+    }
+    if (!settings.colorMix.isDefault()) {
+        return PACKED_COLOR_MIX_STAMP_SIZE;
+    }
+    return PACKED_COLOR_STAMP_SIZE;
 }
 
 } // namespace AnimationAPP

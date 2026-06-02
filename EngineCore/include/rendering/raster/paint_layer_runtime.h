@@ -209,9 +209,6 @@ public:
         return m_isDrawing &&
                (brushSettings().airbrush.enabled || brushSettings().dabsPerSecond > 0.0f);
     }
-    static void debugResetGpuReadbackCount();
-    static std::uint64_t debugGpuReadbackCount();
-
 private:
     RasterPaintTargets m_paintTargets;
     BrushProgramSet m_brushPrograms;

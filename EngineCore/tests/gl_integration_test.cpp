@@ -10,6 +10,7 @@
 #include "rendering/gl/texture.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/paint_layer_pixel_io.h"
 #include "rendering/overlays/brush_tip_preview_pass.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/composition/frame_cache.h"
@@ -9255,7 +9256,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     brush.color = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
     ASSERT_EQ(renderer.applyBrushSettings(brush), 0);
 
-    AnimationAPP::PaintLayerRuntime::debugResetGpuReadbackCount();
+    AnimationAPP::debugPaintLayerGpuReadbackCountReset();
 
     auto pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
@@ -9275,7 +9276,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     std::vector<std::uint8_t> snapshot;
     ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&snapshot));
     ASSERT_EQ(snapshot.size(), 24u);
-    EXPECT_EQ(AnimationAPP::PaintLayerRuntime::debugGpuReadbackCount(), 0u);
+    EXPECT_EQ(AnimationAPP::debugPaintLayerGpuReadbackCount(), 0u);
     std::vector<std::uint8_t> consumed_again;
     ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&consumed_again));
     EXPECT_TRUE(consumed_again.empty());

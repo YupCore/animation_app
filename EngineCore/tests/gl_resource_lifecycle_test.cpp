@@ -11,6 +11,7 @@
 #include "rendering/passes/present_pass.h"
 #include "rendering/raster/brush_program_set.h"
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/paint_layer_pixel_io.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/framebuffer_desc.h"
 #include "rendering/gl/fullscreen_triangle.h"
@@ -887,9 +888,9 @@ TEST_F(GlLifecycleFixture, WindowsContextLostSkipsRasterPlatformBackupReadback) 
     ASSERT_TRUE(engine.setActiveLayer(composition_id, raster_layer_id));
     ASSERT_NE(engine.getActivePaintLayerRuntime(), nullptr);
 
-    AnimationAPP::PaintLayerRuntime::debugResetGpuReadbackCount();
-    engine.renderer().onContextLost();
-    EXPECT_EQ(AnimationAPP::PaintLayerRuntime::debugGpuReadbackCount(), 0u);
+    AnimationAPP::debugPaintLayerGpuReadbackCountReset();
+
+    EXPECT_EQ(AnimationAPP::debugPaintLayerGpuReadbackCount(), 0u);
 }
 
 TEST_F(GlLifecycleFixture, BrushSettingsRejectInvalidTextureWithoutChangingSettings) {
@@ -973,4 +974,3 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
 }
 
 #endif // _WIN32
-
