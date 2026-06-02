@@ -247,6 +247,13 @@ private:
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
     BrushToolState& brushToolState();
     const BrushToolState& brushToolState() const;
+
+    // Phase 3: Internal split of update() and endStroke deduplication
+    void buildPendingStampInstances(bool applyFadeOutOverride);
+    RasterIntRect computeLayerDirtyRect(std::size_t wordsPerStamp, bool sweptSoftMask) const;
+    bool renderFilterStampsSequentially(int totalInstances, std::size_t wordsPerStamp, glm::vec2 instanceTranslation, PaintLayerUpdateResult& result);
+    void renderBatchedStamps(int totalInstances, std::size_t wordsPerStamp, RasterIntRect sc_rect, bool sweptSoftMask);
+    bool applyEndFadeRerender(RasterIntRect& fade_dirty);
     const BrushSettings& brushSettings() const;
     BrushRuntimeResources& brushRuntimeResources();
     const BrushRuntimeResources& brushRuntimeResources() const;
