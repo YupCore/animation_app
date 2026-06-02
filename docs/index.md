@@ -14,7 +14,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `lib/` (154): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
-- `docs/` (51): repo guidance and generated project index
+- `docs/` (52): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (22): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -596,7 +596,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (51)
+- `docs/` (52)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -625,7 +625,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `legacy_docs/` (5)
+  - `legacy_docs/` (6)
+    - `gl_state_refactor_plan.md`
     - `layer_transform_gizmo_plan.md`
     - `layer_transform_gizmo_review_pass_plan.md`
     - `native_gl_refactor_plan.md`
@@ -636,9 +637,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
-  - `gl_state_refactor_plan.md`
   - `index.md`
   - `native_core.md`
+  - `paint_layer_runtime_breakup_plan.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (22)
