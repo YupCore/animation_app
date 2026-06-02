@@ -3,9 +3,8 @@
 #include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset_store.h"
 #include "io/animated_brush_tip_loader.h"
+#include "io/media_decoder.h"
 #include "engine/engine_instance.h"
-
-#include <stb_image.h>
 
 #include <algorithm>
 #include <array>
@@ -1776,28 +1775,24 @@ bool BuildStaticAssetPreview(
     const BrushAssetPreviewRequestPayloadV1& request,
     const std::string& path,
     BrushAssetPreviewResponsePayloadV1* out_response) {
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    stbi_set_flip_vertically_on_load(false);
-    std::uint8_t* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
-    if (!pixels) {
+    ImageRgba8 decoded;
+    if (!read_image_rgba8(path.c_str(), &decoded) || decoded.width <= 0 ||
+        decoded.height <= 0) {
         return false;
     }
     out_response->name = FileStemFromPath(path);
-    out_response->width = static_cast<std::uint32_t>(width);
-    out_response->height = static_cast<std::uint32_t>(height);
+    out_response->width = static_cast<std::uint32_t>(decoded.width);
+    out_response->height = static_cast<std::uint32_t>(decoded.height);
     out_response->layer_count = 1u;
     out_response->preview_frame_count = 1u;
     out_response->selection_mode = static_cast<std::uint32_t>(
         AnimationAPP::LayerSelectionMode::Random);
     out_response->frames.push_back(MakePreviewFrame(
-        pixels,
-        width,
-        height,
+        decoded.pixels.data(),
+        decoded.width,
+        decoded.height,
         4,
         static_cast<int>(request.output_size)));
-    stbi_image_free(pixels);
     return !out_response->frames.empty() &&
            !out_response->frames.front().rgba8.empty();
 }

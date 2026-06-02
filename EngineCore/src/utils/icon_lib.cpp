@@ -1,7 +1,7 @@
 #include "utils/icon_lib.h"
 #include "core/gl_includes.h"
-#include <stb_image.h>
 
+#include "io/media_decoder.h"
 #include "utils/utilities.h"
 
 namespace AnimationAPP
@@ -24,11 +24,9 @@ namespace AnimationAPP
 
         if (AnimationAPP::Utilities::LoadFile(filepath.c_str(), fileData))
         {
-            int w, h, c;
-            std::uint8_t* data = stbi_load_from_memory(fileData.data(), fileData.size(), & w, &h, &c, 4);
-
-            if (!data)
-            {
+            ImageRgba8 decoded;
+            if (!read_image_rgba8(fileData.data(), fileData.size(), &decoded) ||
+                decoded.width <= 0 || decoded.height <= 0) {
                 return false;
             }
 
@@ -36,17 +34,15 @@ namespace AnimationAPP
             auto& iconData = s_Icons[name];
             iconData.second = filepath;
 
-            bool success = iconData.first.create(iconData.second, w, h, data);
-
-            stbi_image_free(data);
-            return success;
+            return iconData.first.create(iconData.second, decoded.width, decoded.height,
+                                         decoded.pixels.data());
         }
         else
         {
 			ENGINE_LOG("IconLib::LoadIcon - Failed to load icon file: %s", filepath.c_str());
             return false;
         }
-      
+
     }
 
     bool IconLib::LoadIconFromMem(const std::string& name, unsigned char* fileData, int len)
@@ -56,11 +52,13 @@ namespace AnimationAPP
         if (it != s_Icons.end() && it->second.first.isValid())
             return true;
 
-        int w, h, c;
-        std::uint8_t* data = stbi_load_from_memory(fileData, len, &w, &h, &c, 4);
+        if (!fileData || len <= 0) {
+            return false;
+        }
 
-        if (!data)
-        {
+        ImageRgba8 decoded;
+        if (!read_image_rgba8(fileData, static_cast<std::size_t>(len), &decoded) ||
+            decoded.width <= 0 || decoded.height <= 0) {
             return false;
         }
 
@@ -68,10 +66,8 @@ namespace AnimationAPP
         auto& iconData = s_Icons[name];
         iconData.second = name + std::to_string(len);
 
-        bool success = iconData.first.create(iconData.second, w, h, data);
-
-        stbi_image_free(data);
-        return success;
+        return iconData.first.create(iconData.second, decoded.width, decoded.height,
+                                     decoded.pixels.data());
     }
 
 
@@ -91,20 +87,17 @@ namespace AnimationAPP
         for (auto& pair : s_Icons)
         {
             pair.second.first.destroy();
-            
+
             std::vector<uint8_t> fileData;
             if (AnimationAPP::Utilities::LoadFile(pair.second.second.c_str(), fileData))
             {
-                int w, h, c;
-                std::uint8_t* data = stbi_load_from_memory(fileData.data(), fileData.size(), &w, &h, &c, 4);
-
-                if (data)
-                {
-                    if (!pair.second.first.create(pair.first, w, h, data))
-                    {
-						ENGINE_LOG("Failed to recreate icon texture for %s", pair.first.c_str());
+                ImageRgba8 decoded;
+                if (read_image_rgba8(fileData.data(), fileData.size(), &decoded) &&
+                    decoded.width > 0 && decoded.height > 0) {
+                    if (!pair.second.first.create(pair.first, decoded.width, decoded.height,
+                                                  decoded.pixels.data())) {
+                        ENGINE_LOG("Failed to recreate icon texture for %s", pair.first.c_str());
                     }
-                    stbi_image_free(data);
                 }
             } else {
                  ENGINE_LOG("Skipping reload for %s (might be memory-loaded)", pair.first.c_str());

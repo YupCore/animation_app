@@ -2,6 +2,7 @@
 
 #include "brush_engine/brush_preset_store.h"
 #include "brush_engine/stamp_packing.h"
+#include "io/media_decoder.h"
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/raster/brush_program_set.h"
@@ -14,7 +15,6 @@
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
 #include <queue>
-#include <stb_image.h>
 #include <utility>
 
 namespace AnimationAPP {
@@ -257,31 +257,29 @@ bool BrushToolState::loadNoiseMap() {
         return false;
     }
 
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    std::uint8_t* pixels = stbi_load_from_memory(
-        file_data.data(),
-        static_cast<int>(file_data.size()),
-        &width,
-        &height,
-        &channels,
-        3);
-    if (!pixels) {
+    ImageRgba8 decoded;
+    if (!read_image_rgba8(file_data.data(), file_data.size(), &decoded)) {
+        return false;
+    }
+    if (decoded.width <= 0 || decoded.height <= 0 ||
+        decoded.pixels.size() != static_cast<std::size_t>(decoded.width) *
+                                     static_cast<std::size_t>(decoded.height) * 4u) {
         return false;
     }
 
+    // The brush shader samples noise as (r + g + b) / 3.0 and ignores alpha,
+    // so the GL format choice is purely a memory-layout decision. Upload as
+    // RGBA8 directly from the MediaDecoder buffer — no repack needed.
     auto noise_map = std::make_shared<Texture>();
     const bool created = noise_map->create(
         "NoiseMap",
-        width,
-        height,
-        pixels,
-        GL_RGB8,
-        GL_RGB,
+        decoded.width,
+        decoded.height,
+        decoded.pixels.data(),
+        GL_RGBA8,
+        GL_RGBA,
         GL_UNSIGNED_BYTE,
         GpuResourceRestorePolicy::Rebuildable);
-    stbi_image_free(pixels);
     if (!created) {
         return false;
     }

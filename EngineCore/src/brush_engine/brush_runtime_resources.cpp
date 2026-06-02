@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <stb_image.h>
 
 #include "assets/asset_resolver.h"
 #include "io/animated_brush_tip_loader.h"
+#include "io/media_decoder.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 
@@ -91,37 +91,19 @@ std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path)
         return nullptr;
     }
 
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    std::uint8_t* pixels = stbi_load_from_memory(
-        file_data.data(),
-        static_cast<int>(file_data.size()),
-        &width,
-        &height,
-        &channels,
-        0);
-    if (!pixels) {
+    ImageRgba8 decoded;
+    if (!read_image_rgba8(file_data.data(), file_data.size(), &decoded)) {
         ENGINE_LOG("Failed to decode brush texture file: %s", resolved_path.c_str());
         return nullptr;
     }
 
-    GLenum internal_format = GL_RGB8;
-    GLenum format = GL_RGB;
-    if (channels == 1) {
-        format = GL_RED;
-        internal_format = GL_R8;
-    } else if (channels == 4) {
-        format = GL_RGBA;
-        internal_format = GL_RGBA8;
-    }
-
+    // MediaDecoder always returns RGBA8.
     TextureDesc desc;
     desc.target = GL_TEXTURE_2D;
-    desc.width = width;
-    desc.height = height;
-    desc.internal_format = internal_format;
-    desc.format = format;
+    desc.width = decoded.width;
+    desc.height = decoded.height;
+    desc.internal_format = GL_RGBA8;
+    desc.format = GL_RGBA;
     desc.type = GL_UNSIGNED_BYTE;
     desc.usage_intent = ResourceUsageIntent::SourceTexture;
     desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
@@ -130,8 +112,7 @@ std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path)
     const bool created = texture->create(
         std::filesystem::path(resolved_path).stem().generic_string(),
         desc,
-        pixels);
-    stbi_image_free(pixels);
+        decoded.pixels.data());
 
     if (!created) {
         ENGINE_LOG("Failed to create brush texture GPU resource: %s", resolved_path.c_str());

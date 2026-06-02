@@ -37,7 +37,6 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/stb
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
@@ -82,7 +81,6 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
-            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/stb
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer

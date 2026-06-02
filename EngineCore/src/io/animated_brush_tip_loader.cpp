@@ -1,11 +1,10 @@
 #include "io/animated_brush_tip_loader.h"
 
 #include "core/byte_io.h"
+#include "io/media_decoder.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
 #include "utils/zip_util.h"
-
-#include <stb_image.h>
 
 #include <algorithm>
 #include <cctype>
@@ -345,29 +344,20 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
     AnimatedBrushTipMetadata metadata = parseMetadataFromString(
         std::string(metadata_bytes.begin(), metadata_bytes.end()));
 
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    stbi_set_flip_vertically_on_load(false);
-    uint8_t* pixels = stbi_load_from_memory(
-        texture_bytes.data(), static_cast<int>(texture_bytes.size()), &width, &height, &channels, 0);
-    if (!pixels) {
+    ImageRgba8 decoded;
+    if (!read_image_rgba8(texture_bytes.data(), texture_bytes.size(), &decoded) ||
+        decoded.width <= 0 || decoded.height <= 0) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to decode PNG");
         return std::nullopt;
     }
-
-    if (channels != 1 && channels != 3 && channels != 4) {
-        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Unsupported channel count: %d", channels);
-        stbi_image_free(pixels);
-        return std::nullopt;
-    }
+    const int width = decoded.width;
+    const int height = decoded.height;
 
     if (metadata.cellWidth > 0 && width != metadata.cellWidth) {
         ENGINE_LOG(
             "AnimatedBrushTipLoader::decodeABTT - Width mismatch metadata=%d png=%d",
             metadata.cellWidth,
             width);
-        stbi_image_free(pixels);
         return std::nullopt;
     }
     if (metadata.cellWidth <= 0) {
@@ -376,14 +366,12 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
 
     if (metadata.cellHeight <= 0) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Invalid cell height in metadata");
-        stbi_image_free(pixels);
         return std::nullopt;
     }
 
     const int inferred_layers = height / metadata.cellHeight;
     if (inferred_layers <= 0) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Invalid inferred layer count");
-        stbi_image_free(pixels);
         return std::nullopt;
     }
     if (height % metadata.cellHeight != 0) {
@@ -401,17 +389,10 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
         metadata.cellCount = inferred_layers;
     }
 
-    const std::size_t pixel_count = static_cast<std::size_t>(width) *
-                                    static_cast<std::size_t>(height) *
-                                    static_cast<std::size_t>(channels);
-    std::vector<uint8_t> layer_pixels;
-    layer_pixels.assign(pixels, pixels + pixel_count);
-    stbi_image_free(pixels);
-
     AnimatedBrushTipDecoded result;
     static_cast<AnimatedBrushTipMetadata&>(result) = std::move(metadata);
-    result.bytesPerPixel = channels;
-    result.layerPixels = std::move(layer_pixels);
+    result.bytesPerPixel = 4;
+    result.layerPixels = std::move(decoded.pixels);
     result.selectionMode =
         result.dimensions.empty() ? LayerSelectionMode::Random : result.dimensions[0].selection;
     return result;
