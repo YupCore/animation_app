@@ -17,6 +17,7 @@ class CompositionRenderer;
 class Framebuffer;
 class FrameCacheInvalidator;
 class LayerCompositePass;
+class Renderer;
 class RendererBrushInput;
 class ThumbnailRenderer;
 class ViewportCameraController;
@@ -24,44 +25,23 @@ class ViewportOverlay;
 class RasterLayerRuntimeTable;
 
 struct TransformOverlayContext {
+    Renderer* renderer = nullptr;
     ProjectDocument* project_document = nullptr;
-    RasterLayerRuntimeTable* raster_layer_runtimes = nullptr;
     CompositionRenderer* composition_renderer = nullptr;
-    ThumbnailRenderer* thumbnail_renderer = nullptr;
-    LayerCompositePass* layer_composite_pass = nullptr;
-    ViewportCameraController* camera_controller = nullptr;
-    ViewportOverlay* viewport_overlay = nullptr;
-    RendererBrushInput* brush_input = nullptr;
-    RendererBrushInputDeps* brush_input_deps = nullptr;
-    Framebuffer* output_framebuffer = nullptr;
     FrameCacheInvalidator* frame_cache_invalidator = nullptr;
+    ViewportCameraController* camera_controller = nullptr;
     int output_width = 0;
     int output_height = 0;
     bool output_valid = false;
-    void* user_data = nullptr;
-    void (*request_frame)(void* user_data) = nullptr;
 
     ProjectDocument& projectDocument() const { return *project_document; }
-    RasterLayerRuntimeTable& rasterLayerRuntimes() const { return *raster_layer_runtimes; }
     CompositionRenderer& compositionRenderer() const { return *composition_renderer; }
-    ThumbnailRenderer& thumbnailRenderer() const { return *thumbnail_renderer; }
-    LayerCompositePass& layerCompositePass() const { return *layer_composite_pass; }
-    ViewportCameraController& cameraController() const { return *camera_controller; }
-    ViewportOverlay& viewportOverlay() const { return *viewport_overlay; }
-    RendererBrushInput& brushInput() const { return *brush_input; }
-    RendererBrushInputDeps& brushInputDeps() const { return *brush_input_deps; }
-    Framebuffer& outputFramebuffer() const { return *output_framebuffer; }
     FrameCacheInvalidator& frameCacheInvalidator() const { return *frame_cache_invalidator; }
-    bool outputValid() const { return output_valid; }
+    ViewportCameraController& cameraController() const { return *camera_controller; }
     int outputWidth() const { return output_width; }
     int outputHeight() const { return output_height; }
-
-    void requestFrame() const
-    {
-        if (request_frame) {
-            request_frame(user_data);
-        }
-    }
+    bool outputValid() const { return output_valid; }
+    void requestFrame() const;
 };
 
 class TransformOverlayController {

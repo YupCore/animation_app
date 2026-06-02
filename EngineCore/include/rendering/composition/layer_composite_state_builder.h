@@ -8,7 +8,7 @@
 
 namespace AnimationAPP {
 
-inline bool buildLayerCompositeStateForPayload(
+inline bool buildLayerCompositeState(
     const Layer& layer,
     const Composition& composition,
     LayerCompositeState* out_state) {
@@ -37,16 +37,6 @@ inline bool buildLayerCompositeStateForPayload(
     }
     out_state->composition_to_layer = glm::inverse(layer_to_composition);
     return true;
-}
-
-inline bool buildLayerCompositeState(
-    const Layer& layer,
-    const Composition& composition,
-    LayerCompositeState* out_state) {
-    return buildLayerCompositeStateForPayload(
-        layer,
-        composition,
-        out_state);
 }
 
 } // namespace AnimationAPP

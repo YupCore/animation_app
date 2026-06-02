@@ -3,6 +3,7 @@
 #include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
+#include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>
@@ -207,30 +208,6 @@ RenderNodeKind render_node_kind_from_step(LayerStepKind kind) {
         return RenderNodeKind::CompositeItem;
     }
     return RenderNodeKind::RenderLayer;
-}
-
-void write_source_metadata(
-    const Framebuffer* framebuffer,
-    RenderNode* node) {
-    if (!node || !framebuffer || !framebuffer->isValid()) {
-        return;
-    }
-    node->source_fbo_id = framebuffer->getID();
-    node->source_width = static_cast<std::uint32_t>(framebuffer->getWidth());
-    node->source_height = static_cast<std::uint32_t>(framebuffer->getHeight());
-    const Texture* source_texture = framebuffer->getColorTexture();
-    node->source_texture_id = source_texture ? source_texture->getID() : 0u;
-}
-
-void write_target_metadata(
-    const Framebuffer* framebuffer,
-    RenderNode* node) {
-    if (!node || !framebuffer || !framebuffer->isValid()) {
-        return;
-    }
-    node->target_fbo_id = framebuffer->getID();
-    node->target_width = static_cast<std::uint32_t>(framebuffer->getWidth());
-    node->target_height = static_cast<std::uint32_t>(framebuffer->getHeight());
 }
 
 struct LayerExecutionState {
@@ -645,10 +622,10 @@ bool CompositionRenderer::renderCompositionToTarget(
             node.output_placement = step.output_placement;
             node.from_cache = step.from_cache;
 
-            write_source_metadata(step.input_framebuffer, &node);
+            writeSourceMetadata(step.input_framebuffer, &node.fb_metadata);
 
             if (step.kind != LayerStepKind::CompositeItem) {
-                write_target_metadata(step.output_framebuffer, &node);
+                writeTargetMetadata(step.output_framebuffer, &node.fb_metadata);
                 continue;
             }
 
@@ -678,8 +655,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
 
-            write_source_metadata(output->source_framebuffer, &node);
-            write_target_metadata(execution.composite_session.current_target, &node);
+            writeSourceMetadata(output->source_framebuffer, &node.fb_metadata);
+            writeTargetMetadata(execution.composite_session.current_target, &node.fb_metadata);
 
             if (!m_compositor.compositeTexture(
                     output->composite_state,

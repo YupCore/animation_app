@@ -3,6 +3,7 @@
 #include "platform/log.h"
 #include "platform/time.h"
 #include "rendering/composition/composition_renderer.h"
+#include "rendering/renderer.h"
 #include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/overlays/viewport_overlay.h"
@@ -26,6 +27,11 @@ constexpr std::uint32_t kTransformBoundsSourceRaster = 1u;
 constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
 
 } // namespace
+
+void TransformOverlayContext::requestFrame() const
+{
+    renderer->requestFrame();
+}
 
 void TransformOverlayController::releaseContextResources()
 {
@@ -81,11 +87,11 @@ bool TransformOverlayController::setSettings(
         m_gizmoTransformDragState = GizmoTransformDragState{};
     }
     if (next_enabled) {
-        context.brushInput().clearBrushPreview(context.viewportOverlay());
+        context.renderer->m_brushInput.clearBrushPreview(context.renderer->m_viewportOverlay);
     }
     m_settings = settings;
-    context.viewportOverlay().setTransformOverlaySettings(settings);
-    context.brushInput().markOverlayDirty();
+    context.renderer->m_viewportOverlay.setTransformOverlaySettings(settings);
+    context.renderer->m_brushInput.markOverlayDirty();
     context.requestFrame();
     return true;
 }
@@ -140,7 +146,7 @@ bool TransformOverlayController::routePointerEvent(
     }
 
     const TransformOverlayRectInteraction interaction =
-        context.viewportOverlay().submitPointerEvent(event, output_x, output_y);
+        context.renderer->m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
     if (!handleTransformOverlayInteraction(context, interaction)) {
         return false;
     }
@@ -153,7 +159,7 @@ bool TransformOverlayController::routePointerEvent(
         }
     }
     if (m_settings.enabled != 0u) {
-        context.brushInput().markOverlayDirty();
+        context.renderer->m_brushInput.markOverlayDirty();
         context.requestFrame();
     }
     return true;
@@ -1303,11 +1309,15 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
     const bool overlay_enabled = m_settings.enabled != 0u;
 
     BrushTipPreview brush_preview;
-    if (!overlay_enabled &&
-        context.brushInput().buildActiveBrushTipPreview(context.brushInputDeps(), &brush_preview)) {
-        context.viewportOverlay().setBrushTipPreview(brush_preview);
+    if (!overlay_enabled) {
+        RendererBrushInputDeps brush_input_deps = context.renderer->makeBrushInputDeps();
+        if (context.renderer->m_brushInput.buildActiveBrushTipPreview(brush_input_deps, &brush_preview)) {
+            context.renderer->m_viewportOverlay.setBrushTipPreview(brush_preview);
+        } else {
+            context.renderer->m_viewportOverlay.clearBrushTipPreview();
+        }
     } else {
-        context.viewportOverlay().clearBrushTipPreview();
+        context.renderer->m_viewportOverlay.clearBrushTipPreview();
     }
 
     TransformOverlayRectGeometry rect_geometry = {};
@@ -1461,11 +1471,11 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
             }
         }
     }
-    context.viewportOverlay().setTransformRectGeometry(rect_geometry);
-    context.viewportOverlay().setTransformGizmoGeometry(gizmo_geometry);
-    context.viewportOverlay().render(context.outputFramebuffer(), nullptr);
+    context.renderer->m_viewportOverlay.setTransformRectGeometry(rect_geometry);
+    context.renderer->m_viewportOverlay.setTransformGizmoGeometry(gizmo_geometry);
+    context.renderer->m_viewportOverlay.render(context.renderer->m_presentation.outputFramebuffer(), nullptr);
     const TransformOverlayGizmoInteraction gizmo_interaction =
-        context.viewportOverlay().consumeTransformGizmoInteraction();
+        context.renderer->m_viewportOverlay.consumeTransformGizmoInteraction();
     if (!handleTransformGizmoInteraction(context, gizmo_interaction)) {
         return false;
     }
@@ -1525,7 +1535,7 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             return true;
         }
         const RasterLayerRuntimeState* source_state =
-            context.rasterLayerRuntimes().findByDrawingId(drawing_id);
+            context.renderer->m_projectSession.rasterLayerRuntimes().findByDrawingId(drawing_id);
         if (!source_state) {
             return true;
         }
@@ -1563,9 +1573,9 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             *out_source_bounds = m_transformContentBoundsCache.bounds;
             return true;
         }
-        source_framebuffer = context.thumbnailRenderer().renderRasterPayloadSource(
+        source_framebuffer = context.renderer->m_thumbnailRenderer.renderRasterPayloadSource(
             *source_state,
-            &context.layerCompositePass());
+            &context.renderer->m_layerCompositePass);
     } else if (const CompositionLayerContent* content = composition_content(layer)) {
         const Composition* source = find_composition_by_id(
             context.projectDocument(),
@@ -1614,7 +1624,7 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
             return true;
         }
         const RasterLayerRuntimeLookup lookup =
-            context.rasterLayerRuntimes().lookup();
+            context.renderer->m_projectSession.rasterLayerRuntimes().lookup();
         if (!context.compositionRenderer().renderComposition(
                 context.projectDocument(),
                 source->id,

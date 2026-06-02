@@ -19,14 +19,14 @@ TEST(RendererFramePlanTest, DebugDumpContainsOrderedOuterNodes) {
     AnimationAPP::RendererFrameNode& present =
         plan.append(AnimationAPP::RendererFrameNodeKind::PresentComposition);
     present.composition_id = 3u;
-    present.source_fbo_id = 12u;
-    present.source_texture_id = 88u;
-    present.target_fbo_id = 21u;
+    present.fb_metadata.source_fbo_id = 12u;
+    present.fb_metadata.source_texture_id = 88u;
+    present.fb_metadata.target_fbo_id = 21u;
 
     AnimationAPP::RendererFrameNode& overlay =
         plan.append(AnimationAPP::RendererFrameNodeKind::RenderOverlay);
     overlay.composition_id = 3u;
-    overlay.target_fbo_id = 21u;
+    overlay.fb_metadata.target_fbo_id = 21u;
 
     AnimationAPP::RendererFrameNode& readback =
         plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
@@ -48,20 +48,20 @@ TEST(RendererFramePlanTest, FramePlan_WorkAndTraceAreSeparate) {
     plan.clear(AnimationAPP::RendererFramePlanInfo{});
     AnimationAPP::RendererFrameNode& present =
         plan.append(AnimationAPP::RendererFrameNodeKind::PresentComposition);
-    present.target_fbo_id = 44u;
+    present.fb_metadata.target_fbo_id = 44u;
     plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
 
     AnimationAPP::RendererFrameTrace trace;
     trace.resize(plan.size());
     trace.markExecuted(1u);
 
-    EXPECT_EQ(plan.nodes()[0].target_fbo_id, 44u);
+    EXPECT_EQ(plan.nodes()[0].fb_metadata.target_fbo_id, 44u);
     EXPECT_FALSE(trace.wasExecuted(0u));
     EXPECT_TRUE(trace.wasExecuted(1u));
 
     std::vector<AnimationAPP::RendererFrameNode>& nodes = plan.mutableNodes();
-    nodes[0].target_fbo_id = 99u;
-    EXPECT_EQ(plan.nodes()[0].target_fbo_id, 99u);
+    nodes[0].fb_metadata.target_fbo_id = 99u;
+    EXPECT_EQ(plan.nodes()[0].fb_metadata.target_fbo_id, 99u);
     EXPECT_FALSE(trace.wasExecuted(0u));
     EXPECT_TRUE(trace.wasExecuted(1u));
 }

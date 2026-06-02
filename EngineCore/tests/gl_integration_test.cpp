@@ -6117,6 +6117,80 @@ TEST_F(WglOpenGLFixture, BlurStrokeRefreshesCanvasSampleBetweenSequentialStamps)
         << "Later source-driven stamps must sample pixels written by earlier stamps";
 }
 
+TEST_F(WglOpenGLFixture, StandardStrokeKeepsBridgeSegmentAcrossIncrementalUpdates) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 96;
+
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(kSize, kSize));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Incremental Hard Round";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(12.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(0.01f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(canvas->applyBrushSettings(brush), 0);
+
+    canvas->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(12.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(28.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.016),
+        0.016f);
+    EXPECT_TRUE(canvas->update().painted);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(44.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.032),
+        0.016f);
+    EXPECT_TRUE(canvas->update().painted);
+    canvas->continueStroke(AnimationAPP::StrokePoint(
+        glm::vec2(60.0f, 48.0f),
+        1.0f,
+        glm::vec2(0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.048),
+        0.016f);
+    EXPECT_TRUE(canvas->update().painted);
+    canvas->endStroke();
+
+    std::vector<std::uint8_t> output;
+    ASSERT_TRUE(canvas->exportSrgbRgba8(&output));
+    const auto alpha_at = [&](int x, int y) {
+        return output[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
+    };
+
+    EXPECT_GT(alpha_at(20, 48), 180u);
+    EXPECT_GT(alpha_at(36, 48), 180u)
+        << "Incremental updates must not drop the bridge segment between stroke batches";
+}
+
 TEST_F(WglOpenGLFixture, LiquifyStrokeSamplesUpdatedWorkDestBetweenSequentialStamps) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

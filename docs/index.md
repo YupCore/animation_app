@@ -10,7 +10,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (300): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (302): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (154): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (53): Flutter widget and controller tests
@@ -35,9 +35,9 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (300)
-  - `include/` (97)
-    - `rendering/` (59)
+- `EngineCore/` (302)
+  - `include/` (99)
+    - `rendering/` (61)
       - `raster/` (15)
         - `brush_program_set.h`
         - `brush_tool_state.h`
@@ -90,17 +90,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `renderer_presentation.h`
         - `thumbnail_renderer.h`
       - `color_space.h`
+      - `frame_node_metadata.h`
       - `layer_composite_types.h`
       - `layer_render_output.h`
       - `layer_transform_math.h`
+      - `plan_list.h`
       - `render_debug.h`
       - `render_target_desc.h`
       - `render_target_utils.h`
       - `renderer.h`
       - `renderer_brush_input.h`
       - `renderer_frame_plan.h`
-      - `viewport_camera_controller.h`
-      - `viewport_camera_math.h`
+      - `...` (+0 dirs, +2 files)
     - `brush_engine/` (8)
       - `brush.h`
       - `brush_preset.h`

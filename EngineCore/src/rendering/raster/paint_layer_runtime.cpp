@@ -570,7 +570,11 @@ namespace AnimationAPP {
         }
 
         size_t strokeSize = m_strokeState.currentStroke.size();
-        size_t startIndex = m_strokeState.lastDrawnIndex;
+        // Re-sample the previous anchor segment when new points arrive.
+        // Catmull-Rom segment i depends on points i-1..i+2, so starting at
+        // lastDrawnIndex skips the bridge between update batches.
+        size_t startIndex =
+            (m_strokeState.lastDrawnIndex == 0) ? 0 : m_strokeState.lastDrawnIndex - 1;
         if (m_strokeState.finishingStroke && startIndex > 0) {
             --startIndex;
         }

@@ -79,7 +79,7 @@ bool RasterLayerSourceResolver::resolveLayer(
     }
 
     LayerCompositeState state;
-    if (!buildLayerCompositeStateForPayload(layer, composition, &state)) {
+    if (!buildLayerCompositeState(layer, composition, &state)) {
         return false;
     }
 

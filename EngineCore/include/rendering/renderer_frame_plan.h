@@ -1,5 +1,8 @@
 #pragma once
 
+#include "rendering/frame_node_metadata.h"
+#include "rendering/plan_list.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -25,31 +28,17 @@ struct RendererFramePlanInfo {
 struct RendererFrameNode {
     RendererFrameNodeKind kind = RendererFrameNodeKind::PresentComposition;
     std::uint32_t composition_id = 0u;
-    std::uint32_t source_fbo_id = 0u;
-    std::uint32_t source_texture_id = 0u;
-    std::uint32_t source_width = 0u;
-    std::uint32_t source_height = 0u;
-    std::uint32_t target_fbo_id = 0u;
-    std::uint32_t target_width = 0u;
-    std::uint32_t target_height = 0u;
+    FramebufferMetadata fb_metadata;
     int readback_stride = 0;
 };
 
-class RendererFramePlan {
+class RendererFramePlan
+    : public PlanList<RendererFrameNode, RendererFrameNodeKind, RendererFramePlanInfo> {
 public:
-    void clear(const RendererFramePlanInfo& info);
-    RendererFrameNode& append(RendererFrameNodeKind kind);
-
-    const RendererFramePlanInfo& info() const { return m_info; }
-    const std::vector<RendererFrameNode>& nodes() const { return m_nodes; }
-    std::vector<RendererFrameNode>& mutableNodes() { return m_nodes; }
-    std::size_t size() const { return m_nodes.size(); }
+    using PlanList::PlanList;
+    using base = PlanList<RendererFrameNode, RendererFrameNodeKind, RendererFramePlanInfo>;
 
     std::string debugDump() const;
-
-private:
-    RendererFramePlanInfo m_info;
-    std::vector<RendererFrameNode> m_nodes;
 };
 
 // Observability side of the frame plan. Records which nodes from the most

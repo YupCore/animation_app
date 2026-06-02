@@ -156,6 +156,8 @@ public:
 
 private:
     friend class RendererProjectSession;
+    friend class RendererBrushInput;
+    friend class TransformOverlayController;
     void invalidateActiveCompositionFrameCache();
 
     int m_viewportWidth  = 0;

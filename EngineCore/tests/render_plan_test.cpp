@@ -22,7 +22,7 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     render_layer.layer_id = 31u;
     render_layer.layer_index = 0u;
     render_layer.layer_kind = AnimationAPP::LayerKind::Raster;
-    render_layer.target_fbo_id = 11u;
+    render_layer.fb_metadata.target_fbo_id = 11u;
     render_layer.from_cache = true;
 
     AnimationAPP::RenderNode& composite =
@@ -32,8 +32,8 @@ TEST(RenderPlanTest, DebugDumpContainsOrderedNodesAndFrameInfo) {
     composite.layer_index = 0u;
     composite.output_placement =
         AnimationAPP::LayerRenderOutputPlacement::OverlayAfterLayer;
-    composite.source_texture_id = 41u;
-    composite.target_fbo_id = 99u;
+    composite.fb_metadata.source_texture_id = 41u;
+    composite.fb_metadata.target_fbo_id = 99u;
 
     AnimationAPP::RenderNode& apply_effects =
         plan.append(AnimationAPP::RenderNodeKind::ApplyEffects);
@@ -57,11 +57,11 @@ TEST(RenderPlanTest, MutableNodesAllowsExecutionMetadataWriteback) {
 
     std::vector<AnimationAPP::RenderNode>& nodes = plan.mutableNodes();
     ASSERT_EQ(nodes.size(), 1u);
-    nodes[0].source_texture_id = 17u;
-    nodes[0].target_fbo_id = 73u;
+    nodes[0].fb_metadata.source_texture_id = 17u;
+    nodes[0].fb_metadata.target_fbo_id = 73u;
 
-    EXPECT_EQ(plan.nodes()[0].source_texture_id, 17u);
-    EXPECT_EQ(plan.nodes()[0].target_fbo_id, 73u);
+    EXPECT_EQ(plan.nodes()[0].fb_metadata.source_texture_id, 17u);
+    EXPECT_EQ(plan.nodes()[0].fb_metadata.target_fbo_id, 73u);
 }
 
 } // namespace

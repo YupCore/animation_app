@@ -1,7 +1,9 @@
 #pragma once
 
 #include "project/layer.h"
+#include "rendering/frame_node_metadata.h"
 #include "rendering/layer_render_output.h"
+#include "rendering/plan_list.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -35,30 +37,14 @@ struct RenderNode {
         LayerRenderOutputPlacement::LayerContent;
     bool preserve_output_target = false;
     bool from_cache = false;
-    std::uint32_t source_width = 0u;
-    std::uint32_t source_height = 0u;
-    std::uint32_t source_texture_id = 0u;
-    std::uint32_t source_fbo_id = 0u;
-    std::uint32_t target_fbo_id = 0u;
-    std::uint32_t target_width = 0u;
-    std::uint32_t target_height = 0u;
+    FramebufferMetadata fb_metadata;
 };
 
-class RenderPlan {
+class RenderPlan : public PlanList<RenderNode, RenderNodeKind, RenderPlanInfo> {
 public:
-    void clear(const RenderPlanInfo& info);
-    RenderNode& append(RenderNodeKind kind);
-
-    const RenderPlanInfo& info() const { return m_info; }
-    const std::vector<RenderNode>& nodes() const { return m_nodes; }
-    std::vector<RenderNode>& mutableNodes() { return m_nodes; }
-    std::size_t size() const { return m_nodes.size(); }
+    using base = PlanList<RenderNode, RenderNodeKind, RenderPlanInfo>;
 
     std::string debugDump() const;
-
-private:
-    RenderPlanInfo m_info;
-    std::vector<RenderNode> m_nodes;
 };
 
 } // namespace AnimationAPP

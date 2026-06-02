@@ -56,58 +56,37 @@ const char* output_placement_name(LayerRenderOutputPlacement placement) {
     return "Unknown";
 }
 
+void format_node_line(
+    char* out,
+    std::size_t out_size,
+    std::size_t index,
+    const RenderNode& node) {
+    std::snprintf(
+        out,
+        out_size,
+        "\n  [%zu] kind=%s comp=%u layer=%u layer_index=%zu layer_kind=%s placement=%s src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u cached=%u preserve=%u",
+        index,
+        node_kind_name(node.kind),
+        node.composition_id,
+        node.layer_id,
+        node.layer_index,
+        layer_kind_name(node.layer_kind),
+        output_placement_name(node.output_placement),
+        node.fb_metadata.source_texture_id,
+        node.fb_metadata.source_fbo_id,
+        node.fb_metadata.source_width,
+        node.fb_metadata.source_height,
+        node.fb_metadata.target_fbo_id,
+        node.fb_metadata.target_width,
+        node.fb_metadata.target_height,
+        node.from_cache ? 1u : 0u,
+        node.preserve_output_target ? 1u : 0u);
+}
+
 } // namespace
 
-void RenderPlan::clear(const RenderPlanInfo& info) {
-    m_info = info;
-    m_nodes.clear();
-}
-
-RenderNode& RenderPlan::append(RenderNodeKind kind) {
-    RenderNode node;
-    node.kind = kind;
-    m_nodes.push_back(node);
-    return m_nodes.back();
-}
-
 std::string RenderPlan::debugDump() const {
-    char header[256];
-    std::snprintf(
-        header,
-        sizeof(header),
-        "RenderPlan comp=%u frame=%lld output=%ux%u nodes=%zu",
-        m_info.composition_id,
-        static_cast<long long>(m_info.frame_index),
-        m_info.output_width,
-        m_info.output_height,
-        m_nodes.size());
-    std::string dump(header);
-    for (std::size_t i = 0u; i < m_nodes.size(); ++i) {
-        const RenderNode& node = m_nodes[i];
-        char line[512];
-        std::snprintf(
-            line,
-            sizeof(line),
-            "\n  [%zu] kind=%s comp=%u layer=%u layer_index=%zu layer_kind=%s placement=%s src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u cached=%u preserve=%u",
-            i,
-            node_kind_name(node.kind),
-            node.composition_id,
-            node.layer_id,
-            node.layer_index,
-            layer_kind_name(node.layer_kind),
-            output_placement_name(node.output_placement),
-            node.source_texture_id,
-            node.source_fbo_id,
-            node.source_width,
-            node.source_height,
-            node.target_fbo_id,
-            node.target_width,
-            node.target_height,
-            node.from_cache ? 1u : 0u,
-            node.preserve_output_target ? 1u : 0u);
-        dump += line;
-    }
-    return dump;
+    return base::debugDump("RenderPlan", &node_kind_name, &format_node_line);
 }
 
 } // namespace AnimationAPP

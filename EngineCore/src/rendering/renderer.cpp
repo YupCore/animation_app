@@ -1,6 +1,7 @@
 #include "rendering/renderer.h"
 
 #include "platform/log.h"
+#include "rendering/frame_node_metadata.h"
 #include "rendering/gl/gl_helpers.h"
 #include "platform/time.h"
 #include "rendering/render_debug.h"
@@ -12,30 +13,6 @@
 namespace AnimationAPP
 {
 namespace {
-
-void write_source_metadata(
-    const Framebuffer* framebuffer,
-    RendererFrameNode* node) {
-    if (!node || !framebuffer || !framebuffer->isValid()) {
-        return;
-    }
-    node->source_fbo_id = framebuffer->getID();
-    node->source_width = static_cast<std::uint32_t>(framebuffer->getWidth());
-    node->source_height = static_cast<std::uint32_t>(framebuffer->getHeight());
-    const Texture* source_texture = framebuffer->getColorTexture();
-    node->source_texture_id = source_texture ? source_texture->getID() : 0u;
-}
-
-void write_target_metadata(
-    const Framebuffer* framebuffer,
-    RendererFrameNode* node) {
-    if (!node || !framebuffer || !framebuffer->isValid()) {
-        return;
-    }
-    node->target_fbo_id = framebuffer->getID();
-    node->target_width = static_cast<std::uint32_t>(framebuffer->getWidth());
-    node->target_height = static_cast<std::uint32_t>(framebuffer->getHeight());
-}
 
 RendererFrameNode* find_frame_node(
     RendererFramePlan* plan,
@@ -271,26 +248,16 @@ std::int64_t Renderer::activeFrameIndex() const
 TransformOverlayContext Renderer::makeTransformOverlayContext(
     RendererBrushInputDeps* brush_input_deps)
 {
+    (void)brush_input_deps;
     TransformOverlayContext context;
+    context.renderer = this;
     context.project_document = &m_projectSession.m_projectDocument;
-    context.raster_layer_runtimes = &m_projectSession.m_rasterLayerRuntimes;
     context.composition_renderer = &m_compositionRenderer;
-    context.thumbnail_renderer = &m_thumbnailRenderer;
-    context.layer_composite_pass = &m_layerCompositePass;
-    context.camera_controller = &m_cameraController;
-    context.viewport_overlay = &m_viewportOverlay;
-    context.brush_input = &m_brushInput;
-    context.brush_input_deps = brush_input_deps;
-    context.output_framebuffer = &m_presentation.outputFramebuffer();
     context.frame_cache_invalidator = &m_frameCacheInvalidator;
+    context.camera_controller = &m_cameraController;
     context.output_width = presentationOutputWidth();
     context.output_height = presentationOutputHeight();
     context.output_valid = m_presentation.outputValid();
-    context.user_data = this;
-    context.request_frame =
-        [](void* user_data) {
-            static_cast<Renderer*>(user_data)->requestFrame();
-        };
     return context;
 }
 
@@ -506,21 +473,21 @@ bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_outp
         RendererFrameNode& present_node =
             outer_plan.append(RendererFrameNodeKind::PresentComposition);
         present_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-        write_source_metadata(composition_output, &present_node);
-        write_target_metadata(&m_presentation.outputFramebuffer(), &present_node);
+        writeSourceMetadata(composition_output, &present_node.fb_metadata);
+        writeTargetMetadata(&m_presentation.outputFramebuffer(), &present_node.fb_metadata);
         present_rect = resolvePresentOutputRect();
     }
 
     RendererFrameNode& overlay_node =
         outer_plan.append(RendererFrameNodeKind::RenderOverlay);
     overlay_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-    write_target_metadata(&m_presentation.outputFramebuffer(), &overlay_node);
+    writeTargetMetadata(&m_presentation.outputFramebuffer(), &overlay_node.fb_metadata);
 
     RendererFrameNode& readback_node =
         outer_plan.append(RendererFrameNodeKind::ReadbackOutput);
     readback_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-    write_source_metadata(&m_presentation.outputFramebuffer(), &readback_node);
-    write_target_metadata(&m_presentation.outputFramebuffer(), &readback_node);
+    writeSourceMetadata(&m_presentation.outputFramebuffer(), &readback_node.fb_metadata);
+    writeTargetMetadata(&m_presentation.outputFramebuffer(), &readback_node.fb_metadata);
 
     m_lastFrameTrace.resize(outer_plan.size());
     if (!executeRendererFramePlan(
@@ -576,8 +543,8 @@ bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
 
     readback_node->readback_stride = stride;
     m_lastFrameTrace.reset(readback_node_index);
-    write_source_metadata(&m_presentation.outputFramebuffer(), readback_node);
-    write_target_metadata(&m_presentation.outputFramebuffer(), readback_node);
+    writeSourceMetadata(&m_presentation.outputFramebuffer(), &readback_node->fb_metadata);
+    writeTargetMetadata(&m_presentation.outputFramebuffer(), &readback_node->fb_metadata);
 
     if (!executeRendererFramePlan(
             &m_lastFramePlan,
