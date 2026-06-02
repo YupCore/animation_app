@@ -1,16 +1,17 @@
 #pragma once
 
 #include "engine_api.h"
-#include "rendering/gl/mesh.h"
 #include "rendering/gl/uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stroke_pipeline.h"
 #include "rendering/raster/brush_tool_state.h"
 #include "rendering/raster/brush_program_set.h"
+#include "rendering/raster/paint_workspace_window.h"
 #include "rendering/overlays/brush_tip_preview.h"
 #include "rendering/raster/raster_paint_pass.h"
 #include "rendering/raster/raster_paint_targets.h"
 #include "rendering/raster/raster_tile.h"
+#include "rendering/raster/stroke_tile_history.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 #include <cassert>
 #include <cstdint>
@@ -21,22 +22,6 @@
 namespace AnimationAPP {
 
 struct PaintEditSessionContext;
-
-struct PaintLayerUpdateResult {
-    bool painted = false;
-    bool stroke_active = false;
-    RasterIntRect dirty_rect;
-    std::vector<RasterTileCoord> changed_tiles;
-};
-
-struct PaintStrokeTileChange {
-    RasterTileCoord coord;
-    RasterIntRect bounds;
-    bool before_present = false;
-    bool after_present = false;
-    Framebuffer before_framebuffer;
-    Framebuffer after_framebuffer;
-};
 
 /**
  * @brief PaintLayerRuntime for 2D painting operations
@@ -170,21 +155,21 @@ public:
 
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
-    int getLayerWidth() const { return m_layerWidth > 0 ? m_layerWidth : m_width; }
-    int getLayerHeight() const { return m_layerHeight > 0 ? m_layerHeight : m_height; }
-    int getWorkspaceWidth() const { return m_width; }
-    int getWorkspaceHeight() const { return m_height; }
-    RasterIntRect getWorkspaceRect() const { return m_workspaceRect; }
-    bool usesBoundedWorkspace() const { return m_usesBoundedWorkspace; }
-    void setCanonicalRuntime(TiledRasterRuntime* runtime) { m_canonicalRuntime = runtime; }
+    int getLayerWidth() const { return m_workspaceWindow.layerWidth() > 0 ? m_workspaceWindow.layerWidth() : m_width; }
+    int getLayerHeight() const { return m_workspaceWindow.layerHeight() > 0 ? m_workspaceWindow.layerHeight() : m_height; }
+    int getWorkspaceWidth() const { return m_workspaceWindow.targetWidth(); }
+    int getWorkspaceHeight() const { return m_workspaceWindow.targetHeight(); }
+    RasterIntRect getWorkspaceRect() const { return m_workspaceWindow.workspaceRect(); }
+    bool usesBoundedWorkspace() const { return m_workspaceWindow.usesBoundedWorkspace(); }
+    void setCanonicalRuntime(TiledRasterRuntime* runtime);
     bool refreshWorkspaceFromCanonical();
     std::vector<PaintStrokeTileChange>& committedStrokeTileChanges() {
-        return m_committedStrokeTileChanges;
+        return m_strokeTileHistory.committed();
     }
     const std::vector<PaintStrokeTileChange>& committedStrokeTileChanges() const {
-        return m_committedStrokeTileChanges;
+        return m_strokeTileHistory.committed();
     }
-    void clearCommittedStrokeTileChanges() { m_committedStrokeTileChanges.clear(); }
+    void clearCommittedStrokeTileChanges() { m_strokeTileHistory.clearCommitted(); }
     std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
     const BrushSettings& getBrushSettings() const { return brushSettings(); }
     glm::vec2 getLastPointPos() const {
@@ -194,10 +179,10 @@ public:
         return glm::vec2(0.0f);
 	}
 	bool isValid() const {
-        if (m_usesBoundedWorkspace) {
-            return m_quadMesh && m_quadMesh->isValid() &&
+        if (usesBoundedWorkspace()) {
+            return m_brushPrograms.quadMesh() && m_brushPrograms.quadMesh()->isValid() &&
                    m_brushSettingsUBO &&
-                   m_noiseMap && m_noiseMap->isValid() &&
+                   brushRuntimeResources().noiseMap && brushRuntimeResources().noiseMap->isValid() &&
                    m_brushPrograms.composite_shader.isValid();
         }
         return m_paintTargets.scratch && m_paintTargets.scratch->isValid() &&
@@ -217,13 +202,10 @@ private:
 
     std::unique_ptr<UniformBuffer<BrushSettingsLayout>> m_brushSettingsUBO;
 
-    std::unique_ptr<Texture> m_noiseMap; // For dissolve blend mode
-
     std::unique_ptr<BrushToolState> m_ownedBrushToolState;
     BrushToolState* m_brushToolState = nullptr;
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
     bool m_canvasSampleCacheValid = false;
-    TiledRasterRuntime* m_canonicalRuntime = nullptr;
 
     std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
@@ -240,67 +222,29 @@ private:
 
     int m_width;
     int m_height;
-    int m_layerWidth = 0;
-    int m_layerHeight = 0;
-    bool m_usesBoundedWorkspace = false;
-    RasterIntRect m_workspaceRect;
     glm::mat4 m_projection = glm::mat4(1.0f);
-    std::vector<PaintStrokeTileChange> m_activeStrokeTileChanges;
-    std::vector<PaintStrokeTileChange> m_committedStrokeTileChanges;
+    PaintWorkspaceWindow m_workspaceWindow;
+    StrokeTileHistory m_strokeTileHistory;
 
     /**
      * @brief Initialize shaders for rendering
      */
     bool initializeRasterPaintPassResources();
-    bool loadNoiseMap();
     bool reloadBrushRuntimeResources();
-    bool rebuildBrushTipOutlineCache(BrushRuntimeResources& runtime,
-                                     const BrushSettings& settings);
     bool initializeSharedResources();
-    bool ensureWorkspaceForRect(RasterIntRect write_rect);
-    bool rebuildWorkspace(RasterIntRect workspace_rect);
-    bool importWorkspacePixels(const std::uint8_t* pixels, int width, int height);
-    bool flushWorkspaceDirtyRect(RasterIntRect dirty_rect, PaintLayerUpdateResult* result);
-    bool copyCanonicalToWorkspace();
-    bool snapshotStrokeTile(RasterTileCoord coord, Framebuffer* target);
-    bool recordStrokeTileBefore(RasterTileCoord coord);
-    bool recordStrokeTileAfter(RasterTileCoord coord);
-    bool finalizeStrokeTileHistory();
-    RasterIntRect workspaceRectForWriteRect(RasterIntRect write_rect) const;
-    RasterIntRect inflateForSourceSampling(RasterIntRect write_rect) const;
-    bool bakeBrushTipCoverageLayer(const BrushRuntimeResources& runtime,
-                                   const BrushSettings& settings,
-                                   int width,
-                                   int height,
-                                   float layer_index,
-                                   std::vector<std::uint8_t>* out_coverage);
+    bool rebuildWorkspaceWindowTargets();
+    void bindHelperDependencies();
 
     /**
      * @brief Create or recreate the instanced rendering Mesh
      */
-    void createMesh();
-
-    /**
-     * @brief Create or recreate the brush settings UBO
-     */
     void createBrushUBO();
-
-    // Instanced rendering resources
-    std::unique_ptr<Mesh> m_quadMesh;
-    std::unique_ptr<Mesh> m_colorQuadMesh;
-    std::unique_ptr<Mesh> m_colorMixQuadMesh;
-    std::unique_ptr<Mesh> m_blurQuadMesh;
-    std::unique_ptr<Mesh> m_smudgeQuadMesh;
-    std::unique_ptr<Mesh> m_softMaskSegmentMesh;
     std::vector<uint32_t> m_instanceData;  // Packed coverage or color/smudge stamp words.
     
     void updateUBO();
 
     // Refactored helpers
     float getInputValue(InputSource src, float pressure, float speed, float tiltMag) const;
-    bool usesColorScratch() const;
-    bool samplesPaintLayerColor() const;
-    bool usesSweptSoftMask() const;
     BrushToolState& brushToolState();
     const BrushToolState& brushToolState() const;
     const BrushSettings& brushSettings() const;
@@ -309,4 +253,3 @@ private:
 };
 
 } // namespace AnimationAPP
-

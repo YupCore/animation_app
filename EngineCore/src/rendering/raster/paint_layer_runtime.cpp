@@ -1,14 +1,13 @@
 #include <cmath>
-#include <utility>
 #include <algorithm>
 #include <limits>
-#include <queue>
+#include <utility>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/type_ptr.hpp>
-#include <stb_image.h>
 #include <cstdlib>
 #include <cstring>
 
+#include "core/brush_settings_utils.h"
 #include "platform/log.h"
 #include "rendering/color_space.h"
 #include "rendering/raster/paint_layer_runtime.h"
@@ -26,172 +25,6 @@
 
 namespace AnimationAPP {
 
-    namespace {
-
-        void coverage_to_outline(
-            const std::uint8_t* coverage,
-            int width,
-            int height,
-            std::vector<std::uint8_t>& outline)
-        {
-            outline.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
-            if (!coverage || width <= 0 || height <= 0) {
-                return;
-            }
-
-            const std::size_t pixel_count =
-                static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-            std::vector<std::uint8_t> inside(pixel_count, 0u);
-            std::vector<std::uint8_t> outside(pixel_count, 0u);
-            std::queue<int> pending;
-
-            for (std::size_t i = 0; i < pixel_count; ++i) {
-                inside[i] = coverage[i] > 8u ? 1u : 0u;
-            }
-
-            const auto enqueue_outside = [&](int x, int y) {
-                if (x < 0 || y < 0 || x >= width || y >= height) {
-                    return;
-                }
-                const int index = y * width + x;
-                if (inside[static_cast<std::size_t>(index)] ||
-                    outside[static_cast<std::size_t>(index)]) {
-                    return;
-                }
-                outside[static_cast<std::size_t>(index)] = 1u;
-                pending.push(index);
-            };
-
-            for (int x = 0; x < width; ++x) {
-                enqueue_outside(x, 0);
-                enqueue_outside(x, height - 1);
-            }
-            for (int y = 0; y < height; ++y) {
-                enqueue_outside(0, y);
-                enqueue_outside(width - 1, y);
-            }
-
-            while (!pending.empty()) {
-                const int index = pending.front();
-                pending.pop();
-                const int x = index % width;
-                const int y = index / width;
-                enqueue_outside(x - 1, y);
-                enqueue_outside(x + 1, y);
-                enqueue_outside(x, y - 1);
-                enqueue_outside(x, y + 1);
-            }
-
-            const auto solid_at = [&](int x, int y) -> bool {
-                if (x < 0 || y < 0 || x >= width || y >= height) {
-                    return false;
-                }
-                return outside[static_cast<std::size_t>(y * width + x)] == 0u;
-            };
-
-            for (int y = 0; y < height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    bool has_solid = false;
-                    bool has_empty = false;
-                    for (int oy = -1; oy <= 1; ++oy) {
-                        for (int ox = -1; ox <= 1; ++ox) {
-                            const bool solid = solid_at(x + ox, y + oy);
-                            has_solid = has_solid || solid;
-                            has_empty = has_empty || !solid;
-                        }
-                    }
-                    if (has_solid && has_empty) {
-                        outline[static_cast<std::size_t>(y * width + x)] = 255u;
-                    }
-                }
-            }
-        }
-
-        void clear_brush_tip_outline_cache(BrushRuntimeResources& runtime)
-        {
-            runtime.brushTipOutlineTexture.reset();
-            runtime.brushTipOutlineTextureArray.reset();
-        }
-
-        bool create_outline_texture(
-            const char* name,
-            int width,
-            int height,
-            const std::vector<std::uint8_t>& outline,
-            std::shared_ptr<Texture>& out_texture)
-        {
-            auto texture = std::make_shared<Texture>();
-            TextureDesc desc;
-            desc.target = GL_TEXTURE_2D;
-            desc.width = width;
-            desc.height = height;
-            desc.internal_format = GL_R8;
-            desc.format = GL_RED;
-            desc.type = GL_UNSIGNED_BYTE;
-            desc.usage_intent = ResourceUsageIntent::SourceTexture;
-            desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
-            if (!texture->create(name, desc, outline.data())) {
-                return false;
-            }
-            texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-            out_texture = std::move(texture);
-            return true;
-        }
-
-        bool create_outline_texture_array(
-            const char* name,
-            int width,
-            int height,
-            int layers,
-            const std::vector<std::uint8_t>& outline,
-            std::shared_ptr<Texture>& out_texture_array)
-        {
-            auto texture_array = std::make_shared<Texture>();
-            TextureDesc desc;
-            desc.target = GL_TEXTURE_2D_ARRAY;
-            desc.width = width;
-            desc.height = height;
-            desc.layer_count = layers;
-            desc.internal_format = GL_R8;
-            desc.format = GL_RED;
-            desc.type = GL_UNSIGNED_BYTE;
-            desc.usage_intent = ResourceUsageIntent::SourceTexture;
-            desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
-            if (!texture_array->create(name, desc, outline.data())) {
-                return false;
-            }
-            texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
-            out_texture_array = std::move(texture_array);
-            return true;
-        }
-
-        bool is_analytic_brush_tip_preview(
-            const BrushSettings& settings,
-            const BrushRuntimeResources& runtime)
-        {
-            return settings.dabShape == DabShape::Ellipse &&
-                   !runtime.brushTexture &&
-                   !runtime.brushTextureArray &&
-                   !runtime.maskTexture &&
-                   !runtime.maskTextureArray &&
-                   settings.density >= 0.999f &&
-                   settings.randomness <= 0.001f &&
-                   settings.hfade >= 0.999f &&
-                   settings.vfade >= 0.999f;
-        }
-
-        PaintStrokeTileChange* find_tile_change(
-            std::vector<PaintStrokeTileChange>& changes,
-            RasterTileCoord coord) {
-            for (PaintStrokeTileChange& change : changes) {
-                if (change.coord == coord) {
-                    return &change;
-                }
-            }
-            return nullptr;
-        }
-    }
-
     #pragma region Constructors Destructors
     PaintLayerRuntime::PaintLayerRuntime()
         : m_isDrawing(false)
@@ -201,6 +34,7 @@ namespace AnimationAPP {
         m_ownedBrushToolState = std::make_unique<BrushToolState>();
         m_brushToolState = m_ownedBrushToolState.get();
         m_strokeState.runtimeResources = &brushRuntimeResources();
+        bindHelperDependencies();
     }
 
     PaintLayerRuntime::PaintLayerRuntime(PaintLayerRuntime&& other) noexcept
@@ -209,7 +43,6 @@ namespace AnimationAPP {
         , m_brushDrawCache(other.m_brushDrawCache)
         , m_rasterPaintPass(std::move(other.m_rasterPaintPass))
         , m_brushSettingsUBO(std::exchange(other.m_brushSettingsUBO, nullptr))
-        , m_noiseMap(std::move(other.m_noiseMap))
         , m_ownedBrushToolState(std::move(other.m_ownedBrushToolState))
         , m_brushToolState(other.m_brushToolState)
         , m_canvasSampleUnderlay(std::exchange(other.m_canvasSampleUnderlay, nullptr))
@@ -226,32 +59,23 @@ namespace AnimationAPP {
         , m_isDrawing(std::exchange(other.m_isDrawing, false))
         , m_width(std::exchange(other.m_width, 0))
         , m_height(std::exchange(other.m_height, 0))
-        , m_layerWidth(std::exchange(other.m_layerWidth, 0))
-        , m_layerHeight(std::exchange(other.m_layerHeight, 0))
-        , m_usesBoundedWorkspace(std::exchange(other.m_usesBoundedWorkspace, false))
-        , m_workspaceRect(std::exchange(other.m_workspaceRect, RasterIntRect{}))
         , m_projection(other.m_projection)
-        , m_activeStrokeTileChanges(std::move(other.m_activeStrokeTileChanges))
-        , m_committedStrokeTileChanges(std::move(other.m_committedStrokeTileChanges))
-        , m_quadMesh(std::move(other.m_quadMesh))
-        , m_colorQuadMesh(std::move(other.m_colorQuadMesh))
-        , m_colorMixQuadMesh(std::move(other.m_colorMixQuadMesh))
-        , m_blurQuadMesh(std::move(other.m_blurQuadMesh))
-        , m_smudgeQuadMesh(std::move(other.m_smudgeQuadMesh))
-        , m_softMaskSegmentMesh(std::move(other.m_softMaskSegmentMesh))
+        , m_workspaceWindow(std::move(other.m_workspaceWindow))
+        , m_strokeTileHistory(std::move(other.m_strokeTileHistory))
         , m_instanceData(std::move(other.m_instanceData))
     {
         if (!m_brushToolState) {
             m_ownedBrushToolState = std::make_unique<BrushToolState>();
             m_brushToolState = m_ownedBrushToolState.get();
         }
+        bindHelperDependencies();
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        initializeRasterPaintPassResources();
         other.m_strokeState.runtimeResources = nullptr;
         other.m_brushToolState = nullptr;
         other.m_rasterPaintPass.shutdown();
-        initializeRasterPaintPassResources();
     }
 
     PaintLayerRuntime& PaintLayerRuntime::operator=(PaintLayerRuntime&& other) noexcept
@@ -264,7 +88,6 @@ namespace AnimationAPP {
             m_brushDrawCache = other.m_brushDrawCache;
             m_rasterPaintPass = std::move(other.m_rasterPaintPass);
             m_brushSettingsUBO = std::exchange(other.m_brushSettingsUBO, nullptr);
-            m_noiseMap = std::move(other.m_noiseMap);
             m_ownedBrushToolState = std::move(other.m_ownedBrushToolState);
             m_brushToolState = other.m_brushToolState;
             m_canvasSampleUnderlay = std::exchange(other.m_canvasSampleUnderlay, nullptr);
@@ -281,32 +104,23 @@ namespace AnimationAPP {
             m_isDrawing = std::exchange(other.m_isDrawing, false);
             m_width = std::exchange(other.m_width, 0);
             m_height = std::exchange(other.m_height, 0);
-            m_layerWidth = std::exchange(other.m_layerWidth, 0);
-            m_layerHeight = std::exchange(other.m_layerHeight, 0);
-            m_usesBoundedWorkspace = std::exchange(other.m_usesBoundedWorkspace, false);
-            m_workspaceRect = std::exchange(other.m_workspaceRect, RasterIntRect{});
             m_projection = other.m_projection;
-            m_activeStrokeTileChanges = std::move(other.m_activeStrokeTileChanges);
-            m_committedStrokeTileChanges = std::move(other.m_committedStrokeTileChanges);
-            m_quadMesh = std::move(other.m_quadMesh);
-            m_colorQuadMesh = std::move(other.m_colorQuadMesh);
-            m_colorMixQuadMesh = std::move(other.m_colorMixQuadMesh);
-            m_blurQuadMesh = std::move(other.m_blurQuadMesh);
-            m_smudgeQuadMesh = std::move(other.m_smudgeQuadMesh);
-            m_softMaskSegmentMesh = std::move(other.m_softMaskSegmentMesh);
+            m_workspaceWindow = std::move(other.m_workspaceWindow);
+            m_strokeTileHistory = std::move(other.m_strokeTileHistory);
             m_instanceData = std::move(other.m_instanceData);
 
             if (!m_brushToolState) {
                 m_ownedBrushToolState = std::make_unique<BrushToolState>();
                 m_brushToolState = m_ownedBrushToolState.get();
             }
+            bindHelperDependencies();
             m_strokeState.runtimeResources = &brushRuntimeResources();
             m_brushDrawCache.invalidate();
             m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+            initializeRasterPaintPassResources();
             other.m_strokeState.runtimeResources = nullptr;
             other.m_brushToolState = nullptr;
             other.m_rasterPaintPass.shutdown();
-            initializeRasterPaintPassResources();
         }
         return *this;
     }
@@ -325,9 +139,9 @@ namespace AnimationAPP {
             return false;
         }
         shutdown();
-        m_usesBoundedWorkspace = false;
-        m_layerWidth = width;
-        m_layerHeight = height;
+        m_workspaceWindow.setBounded(false);
+        m_workspaceWindow.setLayerSize(width, height);
+        m_strokeTileHistory.setLayerSize(width, height);
 
         m_width = width;
         m_height = height;
@@ -361,16 +175,15 @@ namespace AnimationAPP {
             return false;
         }
         shutdown();
-        m_usesBoundedWorkspace = true;
-        m_layerWidth = width;
-        m_layerHeight = height;
+        m_workspaceWindow.setBounded(true);
+        m_workspaceWindow.setLayerSize(width, height);
+        m_strokeTileHistory.setLayerSize(width, height);
         m_width = 0;
         m_height = 0;
-        m_workspaceRect = RasterIntRect{};
         if (!initializeSharedResources()) {
             return false;
         }
-        reset_stroke_state(m_strokeState, m_layerWidth, m_layerHeight);
+        reset_stroke_state(m_strokeState, width, height);
         m_strokeState.runtimeResources = &brushRuntimeResources();
         ENGINE_LOG("PaintLayerRuntime layer workspace initialized: %dx%d", width, height);
         return true;
@@ -378,7 +191,7 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::resize(int width, int height)
     {
-        if (m_usesBoundedWorkspace) {
+        if (usesBoundedWorkspace()) {
             return initializeLayerWorkspace(width, height);
         }
         if (width <= 0 || height <= 0) {
@@ -422,26 +235,16 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::shutdown()
     {
-        m_quadMesh.reset();
-        m_colorQuadMesh.reset();
-        m_colorMixQuadMesh.reset();
-        m_blurQuadMesh.reset();
-        m_smudgeQuadMesh.reset();
-        m_softMaskSegmentMesh.reset();
         m_brushSettingsUBO.reset();
-        m_noiseMap.reset();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.shutdown();
-        m_workspaceRect = RasterIntRect{};
         m_width = 0;
         m_height = 0;
-        m_layerWidth = 0;
-        m_layerHeight = 0;
-        m_usesBoundedWorkspace = false;
-        m_activeStrokeTileChanges.clear();
-        m_committedStrokeTileChanges.clear();
+        m_workspaceWindow.reset();
+        m_strokeTileHistory.beginStroke();
+        m_strokeTileHistory.clearCommitted();
     }
 
     bool PaintLayerRuntime::initializeSharedResources()
@@ -451,61 +254,16 @@ namespace AnimationAPP {
             return false;
         }
 
-        createMesh();
         createBrushUBO();
 
         checkGLError("PaintLayerRuntime::initializeSharedResources - After resource creation");
 
-        if (!loadNoiseMap()) {
-            ENGINE_LOG("PaintLayerRuntime initialization FAILED: could not load \"assets/textures/noise.png\"");
-            return false;
-        }
+        bindHelperDependencies();
 
         if (!refreshBrushToolState()) {
             ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to bind brush tool state");
             return false;
         }
-        return true;
-    }
-
-    bool PaintLayerRuntime::loadNoiseMap()
-    {
-        std::vector<std::uint8_t> file_data;
-        if (!Utilities::LoadFile("assets/textures/noise.png", file_data)) {
-            return false;
-        }
-
-        int width = 0;
-        int height = 0;
-        int channels = 0;
-        std::uint8_t* pixels = stbi_load_from_memory(
-            file_data.data(),
-            static_cast<int>(file_data.size()),
-            &width,
-            &height,
-            &channels,
-            3);
-        if (!pixels) {
-            return false;
-        }
-
-        auto noise_map = std::make_unique<Texture>();
-        const bool created = noise_map->create(
-            "NoiseMap",
-            width,
-            height,
-            pixels,
-            GL_RGB8,
-            GL_RGB,
-            GL_UNSIGNED_BYTE,
-            GpuResourceRestorePolicy::Rebuildable);
-        stbi_image_free(pixels);
-        if (!created) {
-            return false;
-        }
-
-        noise_map->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
-        m_noiseMap = std::move(noise_map);
         return true;
     }
 
@@ -515,18 +273,17 @@ namespace AnimationAPP {
             !brushToolState().reloadResources()) {
             return false;
         }
-        if (!rebuildBrushTipOutlineCache(brushRuntimeResources(), brushSettings())) {
-            return false;
-        }
         m_strokeState.runtimeResources = &brushRuntimeResources();
         return true;
     }
 
     bool PaintLayerRuntime::initializeRasterPaintPassResources()
     {
-        if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_quadMesh ||
-            !m_colorQuadMesh || !m_colorMixQuadMesh || !m_blurQuadMesh ||
-            !m_smudgeQuadMesh || !m_softMaskSegmentMesh || !m_noiseMap ||
+        if (m_width <= 0 || m_height <= 0 || !m_brushSettingsUBO || !m_brushPrograms.quadMesh() ||
+            !m_brushPrograms.colorQuadMesh() || !m_brushPrograms.colorMixQuadMesh() ||
+            !m_brushPrograms.blurQuadMesh() || !m_brushPrograms.smudgeQuadMesh() ||
+            !m_brushPrograms.softMaskSegmentMesh() ||
+            !brushRuntimeResources().noiseMap ||
             !m_paintTargets.scratch || !m_paintTargets.buffer_a ||
             !m_paintTargets.buffer_b || !m_brushPrograms.composite_shader.isValid() ||
             !m_brushPrograms.filter_apply_shader.isValid() ||
@@ -540,89 +297,37 @@ namespace AnimationAPP {
             &m_brushDrawCache,
             m_brushSettingsUBO.get(),
             &brushRuntimeResources(),
-            m_noiseMap.get(),
-            m_quadMesh.get(),
-            m_colorQuadMesh.get(),
-            m_colorMixQuadMesh.get(),
-            m_blurQuadMesh.get(),
-            m_smudgeQuadMesh.get(),
-            m_softMaskSegmentMesh.get());
+            brushRuntimeResources().noiseMap.get(),
+            m_brushPrograms.quadMesh(),
+            m_brushPrograms.colorQuadMesh(),
+            m_brushPrograms.colorMixQuadMesh(),
+            m_brushPrograms.blurQuadMesh(),
+            m_brushPrograms.smudgeQuadMesh(),
+            m_brushPrograms.softMaskSegmentMesh());
     }
 
-    bool PaintLayerRuntime::importWorkspacePixels(
-        const std::uint8_t* pixels,
-        int width,
-        int height)
+    std::vector<PaintStrokeTileChange> PaintLayerRuntime::consumeCommittedStrokeTileChanges()
     {
-        if (!pixels || width <= 0 || height <= 0 ||
-            !m_paintTargets.clean_source || !m_paintTargets.work_dest) {
-            return false;
-        }
-        std::vector<std::uint8_t> pixel_copy(
-            static_cast<std::size_t>(width) *
-            static_cast<std::size_t>(height) *
-            4u);
-        std::memcpy(pixel_copy.data(), pixels, pixel_copy.size());
-        flip_rows_rgba8(&pixel_copy, width, height);
-        std::vector<float> linear_pixels =
-            srgbBytesToLinearFloats(pixel_copy.data(), width, height);
-        m_paintTargets.clean_source->getColorTexture()->update(
-            linear_pixels.data(),
-            0,
-            0,
-            width,
-            height);
-        m_paintTargets.work_dest->getColorTexture()->update(
-            linear_pixels.data(),
-            0,
-            0,
-            width,
-            height);
-        return true;
+        return m_strokeTileHistory.consumeCommitted();
     }
 
-    RasterIntRect PaintLayerRuntime::inflateForSourceSampling(RasterIntRect write_rect) const
+    void PaintLayerRuntime::setCanonicalRuntime(TiledRasterRuntime* runtime)
     {
-        if (!samplesPaintLayerColor()) {
-            return write_rect;
-        }
-        return inflate_rect(
-            write_rect,
-            static_cast<int>(std::ceil(stamp_source_padding_px(
-                brushSettings(),
-                nullptr,
-                brushSettings().size.baseValue))));
+        m_workspaceWindow.setCanonicalRuntime(runtime);
+        m_strokeTileHistory.setCanonicalRuntime(runtime);
     }
 
-    RasterIntRect PaintLayerRuntime::workspaceRectForWriteRect(RasterIntRect write_rect) const
+    bool PaintLayerRuntime::refreshWorkspaceFromCanonical()
     {
-        const int layer_width = getLayerWidth();
-        const int layer_height = getLayerHeight();
-        RasterIntRect read_rect = inflateForSourceSampling(write_rect);
-        return align_rect_to_tiles(read_rect, layer_width, layer_height);
+        return m_workspaceWindow.refreshFromCanonical();
     }
 
-    bool PaintLayerRuntime::rebuildWorkspace(RasterIntRect workspace_rect)
+    bool PaintLayerRuntime::rebuildWorkspaceWindowTargets()
     {
-        if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
-            return false;
-        }
-        workspace_rect = raster_rect_intersection(
-            workspace_rect,
-            raster_layer_bounds(getLayerWidth(), getLayerHeight()));
-        if (raster_rect_empty(workspace_rect)) {
-            return false;
-        }
-
         m_rasterPaintPass.shutdown();
-        m_paintTargets.shutdown();
         m_canvasSampleCacheValid = false;
-        if (!m_paintTargets.initialize(workspace_rect.width, workspace_rect.height)) {
-            return false;
-        }
-        m_width = workspace_rect.width;
-        m_height = workspace_rect.height;
-        m_workspaceRect = workspace_rect;
+        m_width = m_workspaceWindow.targetWidth();
+        m_height = m_workspaceWindow.targetHeight();
         m_projection = glm::ortho(
             0.0f,
             static_cast<float>(m_width),
@@ -633,712 +338,30 @@ namespace AnimationAPP {
         if (!initializeRasterPaintPassResources()) {
             return false;
         }
-        if (!copyCanonicalToWorkspace()) {
+        if (!m_paintTargets.selectScratchFormat(
+                brush_uses_color_scratch(brushSettings()))) {
             return false;
         }
-        if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
-            return false;
-        }
-        if (samplesPaintLayerColor() && !m_paintTargets.ensureLiveSamplingTargets()) {
-            return false;
-        }
-        return true;
-    }
-
-    bool PaintLayerRuntime::copyCanonicalToWorkspace()
-    {
-        if (!m_canonicalRuntime ||
-            !m_canonicalRuntime->isInitialized() ||
-            !m_paintTargets.clean_source ||
-            !m_paintTargets.work_dest ||
-            !m_paintTargets.clean_source->isValid() ||
-            !m_paintTargets.work_dest->isValid() ||
-            raster_rect_empty(m_workspaceRect)) {
-            return false;
-        }
-        GlHelpers::clearFramebuffer(
-            *m_paintTargets.clean_source, 0.0f, 0.0f, 0.0f, 0.0f);
-        GlHelpers::clearFramebuffer(
-            *m_paintTargets.work_dest, 0.0f, 0.0f, 0.0f, 0.0f);
-        const RasterIntRect local_rect{0, 0, m_workspaceRect.width, m_workspaceRect.height};
-        if (!m_canonicalRuntime->copyRectToFramebuffer(
-                m_workspaceRect,
-                *m_paintTargets.clean_source,
-                local_rect)) {
-            return false;
-        }
-        GlHelpers::blitFramebufferColor(
-            *m_paintTargets.clean_source,
-            0, 0, m_workspaceRect.width, m_workspaceRect.height,
-            *m_paintTargets.work_dest,
-            0, 0, m_workspaceRect.width, m_workspaceRect.height,
-            GL_NEAREST);
-        return true;
-    }
-
-    bool PaintLayerRuntime::refreshWorkspaceFromCanonical()
-    {
-        if (!m_usesBoundedWorkspace) {
-            return true;
-        }
-        if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
-            return false;
-        }
-        if (raster_rect_empty(m_workspaceRect)) {
-            return true;
-        }
-        return rebuildWorkspace(m_workspaceRect);
-    }
-
-    bool PaintLayerRuntime::ensureWorkspaceForRect(RasterIntRect write_rect)
-    {
-        if (!m_usesBoundedWorkspace) {
-            return true;
-        }
-        RasterIntRect workspace_rect = workspaceRectForWriteRect(write_rect);
-        if (raster_rect_empty(workspace_rect)) {
-            return false;
-        }
-        if (m_paintTargets.clean_source &&
-            m_paintTargets.clean_source->isValid() &&
-            rect_contains(m_workspaceRect, workspace_rect)) {
-            return true;
-        }
-        return rebuildWorkspace(workspace_rect);
-    }
-
-    bool PaintLayerRuntime::flushWorkspaceDirtyRect(
-        RasterIntRect dirty_rect,
-        PaintLayerUpdateResult* result)
-    {
-        if (!m_usesBoundedWorkspace) {
-            return true;
-        }
-        if (!m_canonicalRuntime || !m_paintTargets.work_dest || !m_paintTargets.work_dest->isValid()) {
-            return false;
-        }
-        dirty_rect = raster_rect_intersection(
-            dirty_rect,
-            raster_layer_bounds(getLayerWidth(), getLayerHeight()));
-        dirty_rect = raster_rect_intersection(dirty_rect, m_workspaceRect);
-        if (raster_rect_empty(dirty_rect)) {
-            return true;
-        }
-
-        const RasterIntRect local_dirty{
-            dirty_rect.x - m_workspaceRect.x,
-            dirty_rect.y - m_workspaceRect.y,
-            dirty_rect.width,
-            dirty_rect.height,
-        };
-        const std::vector<RasterTileCoord> changed_tiles =
-            raster_tiles_for_rect(dirty_rect, getLayerWidth(), getLayerHeight());
-        for (RasterTileCoord coord : changed_tiles) {
-            if (!recordStrokeTileBefore(coord)) {
-                return false;
-            }
-        }
-        if (!m_canonicalRuntime->copyFramebufferRectToTiles(
-                *m_paintTargets.work_dest,
-                local_dirty,
-                dirty_rect)) {
-            return false;
-        }
-        if (result) {
-            result->dirty_rect = dirty_rect;
-            result->changed_tiles = changed_tiles;
-        }
-        return true;
-    }
-
-    bool PaintLayerRuntime::snapshotStrokeTile(RasterTileCoord coord, Framebuffer* target)
-    {
-        if (!target || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
-            return false;
-        }
-        const RasterIntRect bounds =
-            raster_tile_bounds(coord, getLayerWidth(), getLayerHeight());
-        if (raster_rect_empty(bounds)) {
-            return false;
-        }
-        if (!target->create(
-                "BrushStrokeUndoTile",
-                make_linear_canvas_desc(bounds.width, bounds.height))) {
-            return false;
-        }
-        return m_canonicalRuntime->copyTileToFramebuffer(coord, *target);
-    }
-
-    bool PaintLayerRuntime::recordStrokeTileBefore(RasterTileCoord coord)
-    {
-        if (!m_isDrawing || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
-            return true;
-        }
-        if (find_tile_change(m_activeStrokeTileChanges, coord)) {
-            return true;
-        }
-        PaintStrokeTileChange change;
-        change.coord = coord;
-        change.bounds =
-            raster_tile_bounds(coord, getLayerWidth(), getLayerHeight());
-        if (raster_rect_empty(change.bounds)) {
-            return true;
-        }
-        change.before_present = m_canonicalRuntime->findTile(coord) != nullptr;
-        if (change.before_present &&
-            !snapshotStrokeTile(coord, &change.before_framebuffer)) {
-            return false;
-        }
-        m_activeStrokeTileChanges.push_back(std::move(change));
-        return true;
-    }
-
-    bool PaintLayerRuntime::recordStrokeTileAfter(RasterTileCoord coord)
-    {
-        if (!m_isDrawing || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
-            return true;
-        }
-        PaintStrokeTileChange* change =
-            find_tile_change(m_activeStrokeTileChanges, coord);
-        if (!change) {
-            if (!recordStrokeTileBefore(coord)) {
-                return false;
-            }
-            change = find_tile_change(m_activeStrokeTileChanges, coord);
-            if (!change) {
-                return false;
-            }
-        }
-        change->after_present = m_canonicalRuntime->findTile(coord) != nullptr;
-        if (change->after_present &&
-            !snapshotStrokeTile(coord, &change->after_framebuffer)) {
+        if (brush_samples_layer_color(brushSettings()) &&
+            !m_paintTargets.ensureLiveSamplingTargets()) {
             return false;
         }
         return true;
     }
 
-    bool PaintLayerRuntime::finalizeStrokeTileHistory()
+    void PaintLayerRuntime::bindHelperDependencies()
     {
-        m_committedStrokeTileChanges.clear();
-        for (PaintStrokeTileChange& change : m_activeStrokeTileChanges) {
-            if (!recordStrokeTileAfter(change.coord)) {
-                m_committedStrokeTileChanges.clear();
-                m_activeStrokeTileChanges.clear();
-                return false;
-            }
-            if (!change.before_present && !change.after_present) {
-                continue;
-            }
-            m_committedStrokeTileChanges.push_back(std::move(change));
-        }
-        m_activeStrokeTileChanges.clear();
-        return true;
-    }
-
-    std::vector<PaintStrokeTileChange> PaintLayerRuntime::consumeCommittedStrokeTileChanges()
-    {
-        std::vector<PaintStrokeTileChange> changes =
-            std::move(m_committedStrokeTileChanges);
-        m_committedStrokeTileChanges.clear();
-        return changes;
-    }
-
-    bool PaintLayerRuntime::bakeBrushTipCoverageLayer(
-        const BrushRuntimeResources& runtime,
-        const BrushSettings& settings,
-        int width,
-        int height,
-        float layer_index,
-        std::vector<std::uint8_t>* out_coverage)
-    {
-        if (!out_coverage || width <= 0 || height <= 0 || !m_brushSettingsUBO ||
-            !m_quadMesh || !m_quadMesh->isValid()) {
-            return false;
-        }
-
-        BrushSettings bake_settings = settings;
-        bake_settings.maskingBrush.enabled = false;
-        bake_settings.colorMix = ColorMixSettings{};
-        bake_settings.type =
-            (runtime.brushTexture || runtime.brushTextureArray)
-                ? BrushType::Texture
-                : BrushType::Standard;
-
-        m_brushSettingsUBO->update(make_brush_settings_layout(bake_settings));
-        m_brushSettingsUBO->bindBase(0);
-
-        Framebuffer coverage_target;
-        if (!coverage_target.create(
-                "BrushTipCoverageBake",
-                width,
-                height,
-                false,
-                GL_R8,
-                GL_RED,
-                GL_UNSIGNED_BYTE,
-                GL_NEAREST,
-                GL_CLAMP_TO_EDGE)) {
-            return false;
-        }
-        GlHelpers::bindFramebuffer(coverage_target, true);
-        GlHelpers::clearFramebuffer(coverage_target, 0.0f, 0.0f, 0.0f, 0.0f);
-        GlHelpers::bindFramebuffer(coverage_target, true);
-
-        const BrushProgramSelection program =
-            m_brushPrograms.currentBrushProgram(bake_settings, false);
-        Shader* shader = program.shader;
-        const BrushShaderUniformLocations* uniforms = program.uniforms;
-        if (!shader || !uniforms) {
-            return false;
-        }
-
-        shader->use();
-        const glm::mat4 projection =
-            glm::ortho(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
-        shader->setMat4(uniforms->u_projection, glm::value_ptr(projection));
-        shader->setVec2(
-            uniforms->u_canvas_texel_size,
-            width > 0 ? 1.0f / static_cast<float>(width) : 0.0f,
-            height > 0 ? 1.0f / static_cast<float>(height) : 0.0f);
-        shader->setVec2(uniforms->u_instance_translation, 0.0f, 0.0f);
-
-        const bool use_texture_array =
-            runtime.brushTextureArray && runtime.brushTextureArray->isValid();
-        const bool use_texture =
-            !use_texture_array && runtime.brushTexture && runtime.brushTexture->isValid();
-        shader->setInt(uniforms->u_use_texture, use_texture ? 1 : 0);
-        shader->setInt(uniforms->u_use_texture_array, use_texture_array ? 1 : 0);
-        shader->setInt(
-            uniforms->u_layer_count,
-            use_texture_array ? runtime.brushTextureArray->getLayerCount() : 0);
-
-        const int brush_tip_channels =
-            use_texture_array && runtime.brushTextureArray
-                ? runtime.brushTextureArray->getChannelCount()
-                : (use_texture && runtime.brushTexture
-                    ? runtime.brushTexture->getChannelCount()
-                    : 0);
-        const bool bake_uses_alpha_coverage = brush_tip_channels >= 4;
-        shader->setInt(
-            uniforms->u_tip_color_mode,
-            (bake_uses_alpha_coverage || uses_source_image_tip_color(bake_settings)) ? 1 : 0);
-        shader->setInt(uniforms->u_brush_tip_channels, brush_tip_channels);
-        shader->setInt(uniforms->u_masking_enabled, 0);
-        shader->setInt(uniforms->u_mask_use_texture, 0);
-        shader->setInt(uniforms->u_mask_use_texture_array, 0);
-        shader->setInt(uniforms->u_mask_layer_count, 0);
-        shader->setInt(uniforms->u_mask_composite_op, 0);
-
-        if (use_texture_array) {
-            runtime.brushTextureArray->bind(GlHelpers::kScratchTextureUnit);
-        } else if (use_texture) {
-            runtime.brushTexture->bind(GlHelpers::kBrushTextureUnit);
-        }
-
-        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
-
-        std::vector<std::uint32_t> stamp;
-        stamp.reserve(packed_stamp::kCoverageStampWordCount);
-        append_packed_coverage_stamp(
-            stamp,
-            glm::vec2(static_cast<float>(width) * 0.5f, static_cast<float>(height) * 0.5f),
-            static_cast<float>(width),
-            0.0f,
-            0.0f,
-            1.0f,
-            1.0f,
-            height > 0 ? static_cast<float>(height) / static_cast<float>(width) : 1.0f,
-            1.0f,
-            layer_index,
-            0.0f,
-            0.0f,
-            0.0f,
-            std::clamp(bake_settings.hardness.baseValue, 0.0f, 1.0f),
-            std::clamp(bake_settings.softness.baseValue, 0.0f, 1.0f),
-            std::clamp(bake_settings.sharpness.baseValue, 0.0f, 32.0f),
-            1.0f,
-            1.0f,
-            1.0f,
-            glm::vec2(0.0f),
-            0.0f,
-            0.0f,
-            0u);
-
-        m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
-        m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, 1);
-
-        Texture* coverage_texture = coverage_target.getColorTexture();
-        *out_coverage = coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
-        GlHelpers::bindDefaultFramebuffer();
-        m_brushDrawCache.invalidate();
-        m_rasterPaintPass.resetDrawCache();
-        return !out_coverage->empty();
-    }
-
-    bool PaintLayerRuntime::rebuildBrushTipOutlineCache(
-        BrushRuntimeResources& runtime,
-        const BrushSettings& settings)
-    {
-        clear_brush_tip_outline_cache(runtime);
-        if (is_analytic_brush_tip_preview(settings, runtime)) {
-            return true;
-        }
-
-        int width = 128;
-        int height = 128;
-        int layers = 1;
-        if (runtime.brushTextureArray && runtime.brushTextureArray->isValid()) {
-            width = runtime.brushTextureArray->getWidth();
-            height = runtime.brushTextureArray->getHeight();
-            layers = runtime.brushTextureArray->getLayerCount();
-        } else if (runtime.brushTexture && runtime.brushTexture->isValid()) {
-            width = runtime.brushTexture->getWidth();
-            height = runtime.brushTexture->getHeight();
-        }
-
-        const std::size_t layer_pixels =
-            static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-        if (width <= 0 || height <= 0 || layers <= 0 || layer_pixels == 0u) {
-            return false;
-        }
-
-        if (layers > 1) {
-            std::vector<std::uint8_t> all_outlines(layer_pixels * static_cast<std::size_t>(layers));
-            std::vector<std::uint8_t> coverage;
-            std::vector<std::uint8_t> outline;
-            for (int layer = 0; layer < layers; ++layer) {
-                if (!bakeBrushTipCoverageLayer(
-                        runtime,
-                        settings,
-                        width,
-                        height,
-                        static_cast<float>(layer),
-                        &coverage)) {
-                    return false;
-                }
-                coverage_to_outline(coverage.data(), width, height, outline);
-                std::copy(
-                    outline.begin(),
-                    outline.end(),
-                    all_outlines.begin() + layer_pixels * static_cast<std::size_t>(layer));
-            }
-            return create_outline_texture_array(
-                "BrushTipOutlineArray",
-                width,
-                height,
-                layers,
-                all_outlines,
-                runtime.brushTipOutlineTextureArray);
-        }
-
-        std::vector<std::uint8_t> coverage;
-        if (!bakeBrushTipCoverageLayer(runtime, settings, width, height, 0.0f, &coverage)) {
-            return false;
-        }
-        std::vector<std::uint8_t> outline;
-        coverage_to_outline(coverage.data(), width, height, outline);
-        return create_outline_texture(
-            runtime.brushTexture ? "BrushTipOutline" : "BrushTipProceduralOutline",
-            width,
-            height,
-            outline,
-            runtime.brushTipOutlineTexture);
-    }
-
-    bool PaintLayerRuntime::usesColorScratch() const
-    {
-        return brushSettings().type == BrushType::Smudge ||
-               brushSettings().type == BrushType::Blur ||
-               brushSettings().type == BrushType::Liquify ||
-               uses_source_image_tip_color(brushSettings()) ||
-               !brushSettings().colorDynamics.isDefault() ||
-               (!uses_source_image_tip_color(brushSettings()) &&
-                !brushSettings().colorMix.isDefault());
-    }
-
-    bool PaintLayerRuntime::samplesPaintLayerColor() const
-    {
-        return brushSettings().type == BrushType::Smudge ||
-               brushSettings().type == BrushType::Blur ||
-               brushSettings().type == BrushType::Liquify ||
-               (!uses_source_image_tip_color(brushSettings()) &&
-                !brushSettings().colorMix.isDefault());
-    }
-
-    bool PaintLayerRuntime::usesSweptSoftMask() const
-    {
-        return brushSettings().accumulationMode == AccumulationMode::SweptSoftMask &&
-               !m_paintTargets.scratch_stores_color &&
-               brushSettings().type == BrushType::Standard &&
-               brushSettings().dabShape == DabShape::Ellipse &&
-               !brushSettings().maskingBrush.enabled &&
-               !brushRuntimeResources().brushTexture &&
-               !brushRuntimeResources().brushTextureArray &&
-               brushSettings().colorDynamics.isDefault() &&
-               brushSettings().colorMix.isDefault();
-    }
-
-    void PaintLayerRuntime::createMesh()
-    {
-        m_quadMesh = std::make_unique<Mesh>();
-        m_quadMesh->setName("BrushMesh");
-        m_colorQuadMesh = std::make_unique<Mesh>();
-        m_colorQuadMesh->setName("BrushColorMesh");
-        m_colorMixQuadMesh = std::make_unique<Mesh>();
-        m_colorMixQuadMesh->setName("BrushColorMixMesh");
-        m_blurQuadMesh = std::make_unique<Mesh>();
-        m_blurQuadMesh->setName("BrushBlurMesh");
-        m_smudgeQuadMesh = std::make_unique<Mesh>();
-        m_smudgeQuadMesh->setName("BrushSmudgeMesh");
-        m_softMaskSegmentMesh = std::make_unique<Mesh>();
-        m_softMaskSegmentMesh->setName("SoftMaskSegmentMesh");
-        
-        // Packed stamp layouts use fixed13.3 position pairs plus variant-only
-        // parameter words to keep hot instance uploads tight.
-
-        constexpr std::size_t coverageStride =
-            packed_stamp::kCoverageStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> coverageAttribs{
-            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverageStride, (void*)0, 1},
-            {1,
-             1,
-             GL_FLOAT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageSizeWord * sizeof(uint32_t)),
-             1},
-            {2,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageRotationPackedWord * sizeof(uint32_t)),
-             1},
-            {3,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageOpacityFlowWord * sizeof(uint32_t)),
-             1},
-            {4,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageAspectMaskScaleWord * sizeof(uint32_t)),
-             1},
-            {5,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageFlagsWord * sizeof(uint32_t)),
-             1},
-            {6,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageMaterialHardnessSoftnessWord * sizeof(uint32_t)),
-             1},
-            {7,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageMaterialSharpnessMaskRatioWord * sizeof(uint32_t)),
-             1},
-            {8,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageMaskOpacityFlowWord * sizeof(uint32_t)),
-             1},
-            {9,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageMaskScatterWord * sizeof(uint32_t)),
-             1},
-            {10,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)coverageStride,
-             (void*)(packed_stamp::kCoverageMaskMirrorFlagsWord * sizeof(uint32_t)),
-             1}
-        };
-
-        constexpr std::size_t softSegmentStride =
-            packed_stamp::kSoftSegmentWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> softSegmentAttribs{
-            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)softSegmentStride, (void*)0, 1},
-            {1,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentEndPositionWord * sizeof(uint32_t)),
-             1},
-            {2,
-             1,
-             GL_FLOAT,
-             GL_FALSE,
-             (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentStartSizeWord * sizeof(uint32_t)),
-             1},
-            {3,
-             1,
-             GL_FLOAT,
-             GL_FALSE,
-             (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentEndSizeWord * sizeof(uint32_t)),
-             1},
-            {4,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentStartOpacityFlowWord * sizeof(uint32_t)),
-             1},
-            {5,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)softSegmentStride,
-             (void*)(packed_stamp::kSegmentEndOpacityFlowWord * sizeof(uint32_t)),
-             1}
-        };
-
-        auto makeCommonAttribs = [](std::size_t stride) {
-            return std::vector<VertexAttribute>{
-            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
-            {1,
-             1,
-             GL_FLOAT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kSizeWord * sizeof(uint32_t)),
-             1},
-            // RotationPacked (uint) - loc 2
-            {2,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kRotationPackedWord * sizeof(uint32_t)),
-             1},
-            // OpacityFlow (uint) - loc 3
-            {3,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kOpacityFlowWord * sizeof(uint32_t)),
-             1},
-            // AspectMaskScale (uint) - loc 4
-            {4,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kAspectMaskScaleWord * sizeof(uint32_t)),
-             1},
-            // PackedFlags (uint) - loc 5
-            {5,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kFlagsWord * sizeof(uint32_t)),
-             1},
-            {6,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMaterialHardnessSoftnessWord * sizeof(uint32_t)),
-             1},
-            {7,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMaterialSharpnessMaskRatioWord * sizeof(uint32_t)),
-             1},
-            {8,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMaskOpacityFlowWord * sizeof(uint32_t)),
-             1},
-            {9,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMaskScatterWord * sizeof(uint32_t)),
-             1},
-            {10,
-             1,
-             GL_UNSIGNED_INT,
-             GL_FALSE,
-             (GLsizei)stride,
-             (void*)(packed_stamp::kMaskMirrorFlagsWord * sizeof(uint32_t)),
-             1},
-            };
-        };
-
-        const auto appendUintAttrib = [](std::vector<VertexAttribute>& attribs,
-                                         std::size_t stride,
-                                         GLuint location,
-                                         std::size_t word) {
-            attribs.push_back({
-                location,
-                1,
-                GL_UNSIGNED_INT,
-                GL_FALSE,
-                (GLsizei)stride,
-                (void*)(word * sizeof(uint32_t)),
-                1});
-        };
-
-        constexpr std::size_t colorStride =
-            packed_stamp::kColorStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> colorAttribs = makeCommonAttribs(colorStride);
-        appendUintAttrib(colorAttribs, colorStride, 11, packed_stamp::kPaintColorWord);
-
-        constexpr std::size_t colorMixStride =
-            packed_stamp::kColorMixStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> colorMixAttribs = makeCommonAttribs(colorMixStride);
-        appendUintAttrib(colorMixAttribs, colorMixStride, 11, packed_stamp::kPaintColorWord);
-        appendUintAttrib(colorMixAttribs, colorMixStride, 12, packed_stamp::kMixDarkenWord);
-
-        constexpr std::size_t blurStride =
-            packed_stamp::kBlurStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> blurAttribs = makeCommonAttribs(blurStride);
-        appendUintAttrib(blurAttribs, blurStride, 11, packed_stamp::kBlurStrengthRadiusWord);
-
-        constexpr std::size_t smudgeStride =
-            packed_stamp::kSmudgeStampWordCount * sizeof(uint32_t);
-        std::vector<VertexAttribute> smudgeAttribs = makeCommonAttribs(smudgeStride);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 11, packed_stamp::kPaintColorWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 12, packed_stamp::kSmudgePickupLengthWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 13, packed_stamp::kSmudgeRadiusBlendWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 14, packed_stamp::kStrokeDirectionWord);
-        appendUintAttrib(smudgeAttribs, smudgeStride, 15, packed_stamp::kPreviousDabOffsetWord);
-        
-        // Initialize with empty capacity
-        m_quadMesh->setInstanceData(nullptr, 0, coverageAttribs, GL_STREAM_DRAW);
-        m_colorQuadMesh->setInstanceData(nullptr, 0, colorAttribs, GL_STREAM_DRAW);
-        m_colorMixQuadMesh->setInstanceData(nullptr, 0, colorMixAttribs, GL_STREAM_DRAW);
-        m_blurQuadMesh->setInstanceData(nullptr, 0, blurAttribs, GL_STREAM_DRAW);
-        m_smudgeQuadMesh->setInstanceData(nullptr, 0, smudgeAttribs, GL_STREAM_DRAW);
-        m_softMaskSegmentMesh->setInstanceData(nullptr, 0, softSegmentAttribs, GL_STREAM_DRAW);
+        TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
+        m_workspaceWindow.bind(
+            &m_paintTargets,
+            canonical,
+            [this]() { return rebuildWorkspaceWindowTargets(); });
+        m_strokeTileHistory.setLayerSize(getLayerWidth(), getLayerHeight());
+        m_strokeTileHistory.setCanonicalRuntime(canonical);
+        (void)brushToolState().setBakeContext(
+            &m_brushPrograms,
+            m_brushSettingsUBO.get(),
+            m_brushPrograms.quadMesh());
     }
 
     void PaintLayerRuntime::createBrushUBO()
@@ -1473,7 +496,10 @@ namespace AnimationAPP {
 
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
-        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
+            brushSettings(),
+            m_paintTargets.scratch_stores_color,
+            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
 
         const BrushStampShape shape = compute_brush_stamp_shape(
             brushSettings(),
@@ -1520,7 +546,7 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::clear(float r, float g, float b, float a)
     {
-        if (m_usesBoundedWorkspace && (!m_paintTargets.buffer_a || !m_paintTargets.buffer_b)) {
+        if (usesBoundedWorkspace() && (!m_paintTargets.buffer_a || !m_paintTargets.buffer_b)) {
             return;
         }
         const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
@@ -1543,7 +569,10 @@ namespace AnimationAPP {
         reset_stroke_state(m_strokeState, getLayerWidth(), getLayerHeight());
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
-        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
+            brushSettings(),
+            m_paintTargets.scratch_stores_color,
+            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
         m_strokeState.currentStroke.clear();
         m_strokeState.inputHistory.clear();
         if (m_paintTargets.scratch) {
@@ -1563,23 +592,26 @@ namespace AnimationAPP {
         mix_seed(static_cast<std::uint32_t>(std::lround(point.position.y * 16.0f)));
         mix_seed(static_cast<std::uint32_t>(std::lround(point.timestamp * 1000000.0)));
         m_strokeState.rngState = stroke_seed == 0u ? 0x6D2B79F5u : stroke_seed;
-        m_activeStrokeTileChanges.clear();
-        m_committedStrokeTileChanges.clear();
+        m_strokeTileHistory.beginStroke();
 
-        if (m_usesBoundedWorkspace) {
+        if (usesBoundedWorkspace()) {
             const float radius = std::max(1.0f, brushSettings().size.baseValue) * 0.5f + 8.0f;
             const RasterIntRect initial_write = rect_from_float_bounds(
                 point.position - glm::vec2(radius),
                 point.position + glm::vec2(radius),
                 getLayerWidth(),
                 getLayerHeight());
-            if (!ensureWorkspaceForRect(initial_write)) {
+            if (!m_workspaceWindow.ensureForWriteRect(
+                    initial_write,
+                    brushSettings(),
+                    brush_samples_layer_color(brushSettings()))) {
                 ENGINE_LOG("PaintLayerRuntime::beginStroke - workspace setup failed");
                 return;
             }
         }
 
-        if (!m_paintTargets.selectScratchFormat(usesColorScratch())) {
+        if (!m_paintTargets.selectScratchFormat(
+                brush_uses_color_scratch(brushSettings()))) {
             ENGINE_LOG("PaintLayerRuntime::beginStroke - Scratch framebuffer format setup failed");
             return;
         }
@@ -1597,7 +629,10 @@ namespace AnimationAPP {
             return;
         }
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
-        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
+            brushSettings(),
+            m_paintTargets.scratch_stores_color,
+            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
         m_strokeState.hasPreviousSmudgeDab = false;
         m_strokeState.previousSmudgeDabPos = point.position;
 
@@ -1609,9 +644,9 @@ namespace AnimationAPP {
             GL_NEAREST);
         if (liveCanvasSampleBrush) {
             const int workspaceOffsetX =
-                m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                usesBoundedWorkspace() ? getWorkspaceRect().x : 0;
             const int workspaceOffsetY =
-                m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                usesBoundedWorkspace() ? getWorkspaceRect().y : 0;
             m_rasterPaintPass.composeCanvasSampleRect(
                 m_canvasSampleUnderlay,
                 0,
@@ -1790,7 +825,10 @@ namespace AnimationAPP {
 
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_strokeState.scratchStoresColor = m_paintTargets.scratch_stores_color;
-        m_strokeState.usesSweptSoftMask = usesSweptSoftMask();
+        m_strokeState.usesSweptSoftMask = brush_uses_swept_soft_mask(
+            brushSettings(),
+            m_paintTargets.scratch_stores_color,
+            brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
 
         // Reserve memory to prevent stuttering from reallocations
         // Packed coverage or color/smudge stamp words, typical stroke = 200 stamps.
@@ -2068,9 +1106,9 @@ namespace AnimationAPP {
                     getLayerWidth(),
                     getLayerHeight());
             }
-            if (m_usesBoundedWorkspace) {
-                RasterIntRect workspace_rect = workspaceRectForWriteRect(layer_dirty);
-                if (samplesPaintLayerColor()) {
+            if (usesBoundedWorkspace()) {
+                RasterIntRect workspace_rect = layer_dirty;
+                if (brush_samples_layer_color(brushSettings())) {
                     const RasterIntRect source_sampling_rect =
                         source_sampling_rect_from_packed_instances(
                             m_instanceData,
@@ -2080,17 +1118,13 @@ namespace AnimationAPP {
                             getLayerWidth(),
                             getLayerHeight());
                     if (!raster_rect_empty(source_sampling_rect)) {
-                        workspace_rect = align_rect_to_tiles(
-                            source_sampling_rect,
-                            getLayerWidth(),
-                            getLayerHeight());
+                        workspace_rect = source_sampling_rect;
                     }
                 }
-                if (raster_rect_empty(workspace_rect) ||
-                    ((!m_paintTargets.clean_source ||
-                      !m_paintTargets.clean_source->isValid() ||
-                      !rect_contains(m_workspaceRect, workspace_rect)) &&
-                     !rebuildWorkspace(workspace_rect))) {
+                if (!m_workspaceWindow.ensureForWriteRect(
+                        workspace_rect,
+                        brushSettings(),
+                        brush_samples_layer_color(brushSettings()))) {
                     ENGINE_LOG("PaintLayerRuntime::update - failed to prepare bounded workspace");
                     return result;
                 }
@@ -2100,14 +1134,11 @@ namespace AnimationAPP {
                 return result;
             }
             GlHelpers::bindFramebuffer(*m_paintTargets.scratch);
-            const glm::vec2 instance_translation = m_usesBoundedWorkspace
-                ? glm::vec2(
-                    static_cast<float>(m_workspaceRect.x),
-                    static_cast<float>(m_workspaceRect.y))
-                : glm::vec2(0.0f);
+            const RasterIntRect workspace_rect = getWorkspaceRect();
+            const glm::vec2 instance_translation = m_workspaceWindow.instanceTranslation();
             m_rasterPaintPass.setInstanceTranslation(instance_translation);
-            int scX = layer_dirty.x - (m_usesBoundedWorkspace ? m_workspaceRect.x : 0);
-            int scY = layer_dirty.y - (m_usesBoundedWorkspace ? m_workspaceRect.y : 0);
+            int scX = layer_dirty.x - (usesBoundedWorkspace() ? workspace_rect.x : 0);
+            int scY = layer_dirty.y - (usesBoundedWorkspace() ? workspace_rect.y : 0);
             int scW = layer_dirty.width;
             int scH = layer_dirty.height;
             result.dirty_rect = layer_dirty;
@@ -2115,7 +1146,7 @@ namespace AnimationAPP {
                 raster_tiles_for_rect(result.dirty_rect, getLayerWidth(), getLayerHeight());
             const std::uint32_t* draw_words = m_instanceData.data();
 
-            if (samplesPaintLayerColor()) {
+            if (brush_samples_layer_color(brushSettings())) {
                 const bool sourceDrivenFilterBrush =
                     brushSettings().type == BrushType::Smudge ||
                     brushSettings().type == BrushType::Blur ||
@@ -2146,9 +1177,9 @@ namespace AnimationAPP {
                     m_rasterPaintPass.setSourceDrivenRealtimeQuality(previewQuality);
                     if (liveCanvasSampleBrush && !m_canvasSampleCacheValid) {
                         const int workspaceOffsetX =
-                            m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                            usesBoundedWorkspace() ? workspace_rect.x : 0;
                         const int workspaceOffsetY =
-                            m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                            usesBoundedWorkspace() ? workspace_rect.y : 0;
                         m_rasterPaintPass.composeCanvasSampleRect(
                             m_canvasSampleUnderlay,
                             0,
@@ -2237,9 +1268,9 @@ namespace AnimationAPP {
                             m_height);
                         if (liveCanvasSampleBrush) {
                             const int workspaceOffsetX =
-                                m_usesBoundedWorkspace ? m_workspaceRect.x : 0;
+                                usesBoundedWorkspace() ? workspace_rect.x : 0;
                             const int workspaceOffsetY =
-                                m_usesBoundedWorkspace ? m_workspaceRect.y : 0;
+                                usesBoundedWorkspace() ? workspace_rect.y : 0;
                             RasterIntRect refreshLocal = raster_rect_intersection(
                                 RasterIntRect{stampScX, stampScY, stampScW, stampScH},
                                 workspace_bounds);
@@ -2307,8 +1338,11 @@ namespace AnimationAPP {
 
             GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
-            if (m_usesBoundedWorkspace &&
-                !flushWorkspaceDirtyRect(layer_dirty, &result)) {
+            if (usesBoundedWorkspace() &&
+                !m_workspaceWindow.flushDirtyRect(
+                    layer_dirty,
+                    &m_strokeTileHistory,
+                    &result)) {
                 ENGINE_LOG("PaintLayerRuntime::update - failed to flush bounded workspace");
                 return result;
             }
@@ -2342,7 +1376,11 @@ namespace AnimationAPP {
                 m_strokeState.dirtyMax,
                 getLayerWidth(),
                 getLayerHeight());
-            if (m_usesBoundedWorkspace && !ensureWorkspaceForRect(fade_dirty)) {
+            if (usesBoundedWorkspace() &&
+                !m_workspaceWindow.ensureForWriteRect(
+                    fade_dirty,
+                    brushSettings(),
+                    brush_samples_layer_color(brushSettings()))) {
                 ENGINE_LOG("PaintLayerRuntime::endStroke - failed to prepare fade workspace");
                 m_isDrawing = false;
                 resetStroke();
@@ -2354,7 +1392,10 @@ namespace AnimationAPP {
 
             // Rebuild packed instance data with end fade applied
             m_instanceData.clear();
-            const bool sweptSoftMask = usesSweptSoftMask();
+            const bool sweptSoftMask = brush_uses_swept_soft_mask(
+                brushSettings(),
+                m_paintTargets.scratch_stores_color,
+                brushRuntimeResources().brushTexture || brushRuntimeResources().brushTextureArray);
             const std::size_t reserveWordsPerStamp = packed_words_per_brush_stamp(
                 brushSettings(),
                 sweptSoftMask,
@@ -2425,11 +1466,8 @@ namespace AnimationAPP {
             int totalInstances = static_cast<int>(m_instanceData.size() / wordsPerStamp);
 
             if (totalInstances > 0) {
-                const glm::vec2 instance_translation = m_usesBoundedWorkspace
-                    ? glm::vec2(
-                        static_cast<float>(m_workspaceRect.x),
-                        static_cast<float>(m_workspaceRect.y))
-                    : glm::vec2(0.0f);
+                const RasterIntRect workspace_rect = getWorkspaceRect();
+                const glm::vec2 instance_translation = m_workspaceWindow.instanceTranslation();
                 m_rasterPaintPass.setInstanceTranslation(instance_translation);
                 if (sweptSoftMask) {
                     updateUBO();
@@ -2449,23 +1487,26 @@ namespace AnimationAPP {
                         brushSettings());
                 }
 
-                const int sc_x = fade_dirty.x - (m_usesBoundedWorkspace ? m_workspaceRect.x : 0);
-                const int sc_y = fade_dirty.y - (m_usesBoundedWorkspace ? m_workspaceRect.y : 0);
+                const int sc_x = fade_dirty.x - (usesBoundedWorkspace() ? workspace_rect.x : 0);
+                const int sc_y = fade_dirty.y - (usesBoundedWorkspace() ? workspace_rect.y : 0);
                 m_rasterPaintPass.compositeToCanvas(
                     sc_x,
                     sc_y,
                     fade_dirty.width,
                     fade_dirty.height,
                     brushSettings());
-                if (m_usesBoundedWorkspace) {
+                if (usesBoundedWorkspace()) {
                     PaintLayerUpdateResult ignored;
-                    (void)flushWorkspaceDirtyRect(fade_dirty, &ignored);
+                    (void)m_workspaceWindow.flushDirtyRect(
+                        fade_dirty,
+                        &m_strokeTileHistory,
+                        &ignored);
                 }
             }
         }
 
         m_paintTargets.swapCanvasPingPong();
-        if (!finalizeStrokeTileHistory()) {
+        if (!m_strokeTileHistory.finalize()) {
             ENGINE_LOG("PaintLayerRuntime::endStroke - failed to finalize tile undo history");
         }
 
@@ -2487,14 +1528,14 @@ namespace AnimationAPP {
     {
         ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
 
-        if (m_usesBoundedWorkspace) {
-            TiledRasterRuntime* canonical = m_canonicalRuntime;
-            const int layer_width = m_layerWidth;
-            const int layer_height = m_layerHeight;
+        if (usesBoundedWorkspace()) {
+            TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
+            const int layer_width = getLayerWidth();
+            const int layer_height = getLayerHeight();
             if (!initializeLayerWorkspace(layer_width, layer_height)) {
                 ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate bounded workspace resources");
             }
-            m_canonicalRuntime = canonical;
+            setCanonicalRuntime(canonical);
             return;
         }
 
@@ -2506,12 +1547,8 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate brush program set");
             return;
         }
-        createMesh();
         createBrushUBO();
-        if (!loadNoiseMap()) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload noise map");
-            return;
-        }
+        bindHelperDependencies();
         if (!reloadBrushRuntimeResources()) {
             ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload brush runtime resources");
             return;
@@ -2554,14 +1591,7 @@ namespace AnimationAPP {
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();
-        m_quadMesh.reset();
-        m_colorQuadMesh.reset();
-        m_colorMixQuadMesh.reset();
-        m_blurQuadMesh.reset();
-        m_smudgeQuadMesh.reset();
-        m_softMaskSegmentMesh.reset();
         m_brushSettingsUBO.reset();
-        m_noiseMap.reset();
         if (m_brushToolState == m_ownedBrushToolState.get()) {
             brushToolState().releaseGpuResourcesForContextLoss();
         }
@@ -2574,8 +1604,8 @@ namespace AnimationAPP {
             return false;
         }
         out_pixels->clear();
-        if (m_usesBoundedWorkspace && m_canonicalRuntime) {
-            return m_canonicalRuntime->exportSrgbRgba8(out_pixels);
+        if (usesBoundedWorkspace() && m_workspaceWindow.canonicalRuntime()) {
+            return m_workspaceWindow.canonicalRuntime()->exportSrgbRgba8(out_pixels);
         }
         if (!isValid()) {
             return false;
@@ -2664,12 +1694,14 @@ namespace AnimationAPP {
         }
         m_strokeState.runtimeResources = &brushRuntimeResources();
         m_rasterPaintPass.setBrushRuntimeResources(&brushRuntimeResources());
+        if (!brushToolState().setBakeContext(
+                &m_brushPrograms,
+                m_brushSettingsUBO.get(),
+                m_brushPrograms.quadMesh())) {
+            return false;
+        }
         if (m_brushSettingsUBO) {
             updateUBO();
-        }
-        if (m_brushSettingsUBO && m_quadMesh && m_quadMesh->isValid() &&
-            !rebuildBrushTipOutlineCache(brushRuntimeResources(), brushSettings())) {
-            return false;
         }
         m_brushDrawCache.invalidate();
         m_rasterPaintPass.resetDrawCache();

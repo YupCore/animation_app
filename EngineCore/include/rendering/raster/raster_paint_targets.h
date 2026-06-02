@@ -46,6 +46,7 @@ struct RasterPaintTargets {
 
     bool selectScratchFormat(bool stores_color);
     bool ensureLiveSamplingTargets();
+    bool importLinearLayerPixels(const std::uint8_t* srgb, int source_width, int source_height);
     void swapCanvasPingPong();
 
 private:

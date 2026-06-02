@@ -1,5 +1,6 @@
 #include "rendering/raster/brush_program_set.h"
 
+#include "brush_engine/stamp_packing.h"
 #include "core/brush_settings_utils.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
@@ -260,6 +261,144 @@ bool load_brush_shader_variant(
 
 } // namespace
 
+bool BrushProgramSet::createInstanceMeshes() {
+    quad_mesh = std::make_unique<Mesh>();
+    quad_mesh->setName("BrushMesh");
+    color_quad_mesh = std::make_unique<Mesh>();
+    color_quad_mesh->setName("BrushColorMesh");
+    color_mix_quad_mesh = std::make_unique<Mesh>();
+    color_mix_quad_mesh->setName("BrushColorMixMesh");
+    blur_quad_mesh = std::make_unique<Mesh>();
+    blur_quad_mesh->setName("BrushBlurMesh");
+    smudge_quad_mesh = std::make_unique<Mesh>();
+    smudge_quad_mesh->setName("BrushSmudgeMesh");
+    soft_mask_segment_mesh = std::make_unique<Mesh>();
+    soft_mask_segment_mesh->setName("SoftMaskSegmentMesh");
+
+    constexpr std::size_t coverage_stride =
+        packed_stamp::kCoverageStampWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> coverage_attribs{
+        {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride, (void*)0, 1},
+        {1, 1, GL_FLOAT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageSizeWord * sizeof(std::uint32_t)), 1},
+        {2, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageRotationPackedWord * sizeof(std::uint32_t)), 1},
+        {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageOpacityFlowWord * sizeof(std::uint32_t)), 1},
+        {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageAspectMaskScaleWord * sizeof(std::uint32_t)), 1},
+        {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageFlagsWord * sizeof(std::uint32_t)), 1},
+        {6, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageMaterialHardnessSoftnessWord * sizeof(std::uint32_t)), 1},
+        {7, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageMaterialSharpnessMaskRatioWord * sizeof(std::uint32_t)), 1},
+        {8, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageMaskOpacityFlowWord * sizeof(std::uint32_t)), 1},
+        {9, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageMaskScatterWord * sizeof(std::uint32_t)), 1},
+        {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)coverage_stride,
+         (void*)(packed_stamp::kCoverageMaskMirrorFlagsWord * sizeof(std::uint32_t)), 1},
+    };
+
+    constexpr std::size_t soft_segment_stride =
+        packed_stamp::kSoftSegmentWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> soft_segment_attribs{
+        {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)soft_segment_stride, (void*)0, 1},
+        {1, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)soft_segment_stride,
+         (void*)(packed_stamp::kSegmentEndPositionWord * sizeof(std::uint32_t)), 1},
+        {2, 1, GL_FLOAT, GL_FALSE, (GLsizei)soft_segment_stride,
+         (void*)(packed_stamp::kSegmentStartSizeWord * sizeof(std::uint32_t)), 1},
+        {3, 1, GL_FLOAT, GL_FALSE, (GLsizei)soft_segment_stride,
+         (void*)(packed_stamp::kSegmentEndSizeWord * sizeof(std::uint32_t)), 1},
+        {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)soft_segment_stride,
+         (void*)(packed_stamp::kSegmentStartOpacityFlowWord * sizeof(std::uint32_t)), 1},
+        {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)soft_segment_stride,
+         (void*)(packed_stamp::kSegmentEndOpacityFlowWord * sizeof(std::uint32_t)), 1},
+    };
+
+    auto make_common_attribs = [](std::size_t stride) {
+        return std::vector<VertexAttribute>{
+            {0, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride, (void*)0, 1},
+            {1, 1, GL_FLOAT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kSizeWord * sizeof(std::uint32_t)), 1},
+            {2, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kRotationPackedWord * sizeof(std::uint32_t)), 1},
+            {3, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kOpacityFlowWord * sizeof(std::uint32_t)), 1},
+            {4, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kAspectMaskScaleWord * sizeof(std::uint32_t)), 1},
+            {5, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kFlagsWord * sizeof(std::uint32_t)), 1},
+            {6, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kMaterialHardnessSoftnessWord * sizeof(std::uint32_t)), 1},
+            {7, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kMaterialSharpnessMaskRatioWord * sizeof(std::uint32_t)), 1},
+            {8, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kMaskOpacityFlowWord * sizeof(std::uint32_t)), 1},
+            {9, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kMaskScatterWord * sizeof(std::uint32_t)), 1},
+            {10, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(packed_stamp::kMaskMirrorFlagsWord * sizeof(std::uint32_t)), 1},
+        };
+    };
+
+    const auto append_uint_attrib = [](std::vector<VertexAttribute>& attribs,
+                                       std::size_t stride,
+                                       GLuint location,
+                                       std::size_t word) {
+        attribs.push_back(
+            {location, 1, GL_UNSIGNED_INT, GL_FALSE, (GLsizei)stride,
+             (void*)(word * sizeof(std::uint32_t)), 1});
+    };
+
+    constexpr std::size_t color_stride =
+        packed_stamp::kColorStampWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> color_attribs = make_common_attribs(color_stride);
+    append_uint_attrib(color_attribs, color_stride, 11, packed_stamp::kPaintColorWord);
+
+    constexpr std::size_t color_mix_stride =
+        packed_stamp::kColorMixStampWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> color_mix_attribs = make_common_attribs(color_mix_stride);
+    append_uint_attrib(
+        color_mix_attribs, color_mix_stride, 11, packed_stamp::kPaintColorWord);
+    append_uint_attrib(
+        color_mix_attribs, color_mix_stride, 12, packed_stamp::kMixDarkenWord);
+
+    constexpr std::size_t blur_stride =
+        packed_stamp::kBlurStampWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> blur_attribs = make_common_attribs(blur_stride);
+    append_uint_attrib(
+        blur_attribs, blur_stride, 11, packed_stamp::kBlurStrengthRadiusWord);
+
+    constexpr std::size_t smudge_stride =
+        packed_stamp::kSmudgeStampWordCount * sizeof(std::uint32_t);
+    std::vector<VertexAttribute> smudge_attribs = make_common_attribs(smudge_stride);
+    append_uint_attrib(smudge_attribs, smudge_stride, 11, packed_stamp::kPaintColorWord);
+    append_uint_attrib(
+        smudge_attribs, smudge_stride, 12, packed_stamp::kSmudgePickupLengthWord);
+    append_uint_attrib(
+        smudge_attribs, smudge_stride, 13, packed_stamp::kSmudgeRadiusBlendWord);
+    append_uint_attrib(
+        smudge_attribs, smudge_stride, 14, packed_stamp::kStrokeDirectionWord);
+    append_uint_attrib(
+        smudge_attribs, smudge_stride, 15, packed_stamp::kPreviousDabOffsetWord);
+
+    quad_mesh->setInstanceData(nullptr, 0, coverage_attribs, GL_STREAM_DRAW);
+    color_quad_mesh->setInstanceData(nullptr, 0, color_attribs, GL_STREAM_DRAW);
+    color_mix_quad_mesh->setInstanceData(nullptr, 0, color_mix_attribs, GL_STREAM_DRAW);
+    blur_quad_mesh->setInstanceData(nullptr, 0, blur_attribs, GL_STREAM_DRAW);
+    smudge_quad_mesh->setInstanceData(nullptr, 0, smudge_attribs, GL_STREAM_DRAW);
+    soft_mask_segment_mesh->setInstanceData(
+        nullptr, 0, soft_segment_attribs, GL_STREAM_DRAW);
+    return quad_mesh->isValid() &&
+           color_quad_mesh->isValid() &&
+           color_mix_quad_mesh->isValid() &&
+           blur_quad_mesh->isValid() &&
+           smudge_quad_mesh->isValid() &&
+           soft_mask_segment_mesh->isValid();
+}
+
 bool BrushProgramSet::initialize() {
     composite_shader.destroy();
     filter_apply_shader.destroy();
@@ -348,7 +487,7 @@ bool BrushProgramSet::initialize() {
     source_over_shader.setInt("uHasDestination", 0);
     source_over_shader.setInt("uOutputPremul", 0);
 
-    return true;
+    return createInstanceMeshes();
 }
 
 bool BrushProgramSet::recreate() {
@@ -369,6 +508,12 @@ void BrushProgramSet::shutdown() {
     filter_apply_uniforms = FilterApplyUniformLocations{};
     source_over_shader.destroy();
     source_over_uniforms = SourceOverUniformLocations{};
+    quad_mesh.reset();
+    color_quad_mesh.reset();
+    color_mix_quad_mesh.reset();
+    blur_quad_mesh.reset();
+    smudge_quad_mesh.reset();
+    soft_mask_segment_mesh.reset();
 }
 
 BrushProgramSelection BrushProgramSet::currentBrushProgram(

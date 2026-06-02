@@ -1,9 +1,11 @@
 #pragma once
 
 #include "brush_engine/brush.h"
+#include "rendering/gl/mesh.h"
 #include "rendering/gl/shader.h"
 
 #include <array>
+#include <memory>
 
 namespace AnimationAPP {
 
@@ -82,10 +84,17 @@ struct BrushProgramSet {
     FilterApplyUniformLocations filter_apply_uniforms;
     Shader source_over_shader;
     SourceOverUniformLocations source_over_uniforms;
+    std::unique_ptr<Mesh> quad_mesh;
+    std::unique_ptr<Mesh> color_quad_mesh;
+    std::unique_ptr<Mesh> color_mix_quad_mesh;
+    std::unique_ptr<Mesh> blur_quad_mesh;
+    std::unique_ptr<Mesh> smudge_quad_mesh;
+    std::unique_ptr<Mesh> soft_mask_segment_mesh;
 
     bool initialize();
     bool recreate();
     void shutdown();
+    bool createInstanceMeshes();
     BrushProgramSelection currentBrushProgram(
         const BrushSettings& settings,
         bool scratch_stores_color) const;
@@ -94,6 +103,12 @@ struct BrushProgramSet {
     const FilterApplyUniformLocations& filterApplyUniforms() const;
     const SourceOverUniformLocations& sourceOverUniforms() const;
     void bindBrushShaderStaticUniforms(Shader& shader);
+    Mesh* quadMesh() const { return quad_mesh.get(); }
+    Mesh* colorQuadMesh() const { return color_quad_mesh.get(); }
+    Mesh* colorMixQuadMesh() const { return color_mix_quad_mesh.get(); }
+    Mesh* blurQuadMesh() const { return blur_quad_mesh.get(); }
+    Mesh* smudgeQuadMesh() const { return smudge_quad_mesh.get(); }
+    Mesh* softMaskSegmentMesh() const { return soft_mask_segment_mesh.get(); }
 
 private:
     static BrushShaderVariant selectBrushVariant(

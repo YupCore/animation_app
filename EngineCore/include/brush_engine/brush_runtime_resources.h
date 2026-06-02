@@ -21,6 +21,7 @@ struct BrushRuntimeResources {
     std::shared_ptr<Texture> brushTextureArray;
     std::shared_ptr<Texture> brushTipOutlineTexture;
     std::shared_ptr<Texture> brushTipOutlineTextureArray;
+    std::shared_ptr<Texture> noiseMap;
     LayerSelectionMode layerSelection = LayerSelectionMode::Random;
     int stampCounter = 0;
     std::vector<GIHDimensionInfo> gihDimensions;
