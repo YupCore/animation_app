@@ -1563,7 +1563,6 @@ namespace AnimationAPP {
             }
             
             if (render_debug_enabled()) {
-                glFinish();
                 render_debug_log_gl_errors("PaintLayerRuntime::onResourcesRecreated content restore");
             }
             ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");

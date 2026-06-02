@@ -230,6 +230,20 @@ void GlHelpers::clearColorBuffer(float r, float g, float b, float a) {
     clearBoundBuffers(r, g, b, a, false);
 }
 
+void GlHelpers::clearColorAttachment(
+    GLint attachment,
+    float r,
+    float g,
+    float b,
+    float a) {
+    const GLfloat value[4] = {r, g, b, a};
+    glClearBufferfv(GL_COLOR, attachment, value);
+}
+
+GLenum GlHelpers::checkBoundFramebuffer() {
+    return glCheckFramebufferStatus(GL_FRAMEBUFFER);
+}
+
 void GlHelpers::pushDebugGroup(const char* label) {
     render_debug_push_gl_group(label);
 }

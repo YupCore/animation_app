@@ -735,10 +735,8 @@ void RasterPaintPass::clearFilterScratchRect(int sc_x, int sc_y, int sc_w, int s
                                            sc_h)
             : std::nullopt;
 
-    const GLfloat transparent[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    const GLfloat invalid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    glClearBufferfv(GL_COLOR, 0, transparent);
-    glClearBufferfv(GL_COLOR, 1, invalid);
+    GlHelpers::clearColorAttachment(0, 0.0f, 0.0f, 0.0f, 0.0f);
+    GlHelpers::clearColorAttachment(1, 0.0f, 0.0f, 0.0f, 0.0f);
 
     GlHelpers::popDebugGroup();
 }

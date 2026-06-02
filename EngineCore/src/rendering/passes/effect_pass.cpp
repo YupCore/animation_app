@@ -95,7 +95,7 @@ bool EffectPass::applyColorMultiply(
           m_shader.setVec4(m_u_multiply, multiply.x, multiply.y, multiply.z, multiply.w);
       });
   if (render_debug_enabled()) {
-      if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      if (GlHelpers::checkBoundFramebuffer() != GL_FRAMEBUFFER_COMPLETE) {
           ENGINE_LOG_ERROR("EffectPass::applyColorMultiply - framebuffer incomplete after draw");
       }
   }

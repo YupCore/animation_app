@@ -92,7 +92,7 @@ bool PresentPass::presentToOutput(
     }
 
     if (render_debug_enabled()) {
-        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        const GLenum status = GlHelpers::checkBoundFramebuffer();
         ENGINE_LOG(
             "[render.debug] PresentPass::presentToOutput source_tex=%u source_size=%dx%d output_fbo=%u output_size=%dx%d status=0x%x",
             source_texture->getID(),

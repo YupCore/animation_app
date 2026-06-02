@@ -221,7 +221,7 @@ void LayerCompositePass::beginCompositionTarget(
     const glm::vec4& background_rgba) {
     GlHelpers::bindFramebuffer(target, true);
     if (render_debug_enabled()) {
-        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        const GLenum status = GlHelpers::checkBoundFramebuffer();
         ENGINE_LOG(
             "[render.debug] LayerCompositePass::begin target_fbo=%u size=%dx%d status=0x%x bg=(%.3f,%.3f,%.3f,%.3f)",
             target.getID(),

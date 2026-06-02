@@ -97,6 +97,23 @@ public:
     static void disableScissor();
 
     static void clearColorBuffer(float r, float g, float b, float a);
+
+    // Clears a single color attachment of the currently bound FBO to the
+    // given RGBA value. Use this when an FBO has multiple color attachments
+    // and only one (or a subset) needs to be cleared without disturbing the
+    // rest.
+    static void clearColorAttachment(
+        GLint attachment,
+        float r,
+        float g,
+        float b,
+        float a);
+
+    // Returns the completeness status of the currently bound framebuffer
+    // (GL_FRAMEBUFFER). Wrap glCheckFramebufferStatus so callers in passes
+    // and composition code do not have to reach into raw GL.
+    [[nodiscard]] static GLenum checkBoundFramebuffer();
+
     static void pushDebugGroup(const char* label);
     static void popDebugGroup();
     static void labelObject(GLenum identifier, GLuint name, const char* label);
