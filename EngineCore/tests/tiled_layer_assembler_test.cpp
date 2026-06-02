@@ -28,15 +28,9 @@ std::string shaderAssetsBasePath() {
 }
 
 std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint texture_id, int x, int y) {
-    GLuint fbo = 0u;
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(
-        GL_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        texture_id,
-        0);
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
+        return {};
+    }
 
     std::vector<unsigned char> pixel;
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
@@ -49,8 +43,7 @@ std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint texture_id, int x
         }
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &fbo);
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
     return pixel;
 }
 

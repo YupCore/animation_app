@@ -3,6 +3,7 @@
 #include "brush_engine/brush_preset_store.h"
 #include "generated/images.h"
 #include "platform/log.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "utils/icon_lib.h"
 
@@ -40,6 +41,8 @@ void Renderer::shutdown()
     m_presentation.shutdown();
     m_effectPass.shutdown();
     m_layerCompositePass.shutdown();
+
+    GlHelpers::shutdownScratchFbo();
 }
 
 bool Renderer::initializeOverlay()
@@ -79,6 +82,7 @@ void Renderer::onContextLost()
     m_effectPass.shutdown();
     m_layerCompositePass.shutdown();
     m_viewportOverlay.shutdown();
+    GlHelpers::shutdownScratchFbo();
 }
 
 void Renderer::onContextRestored()

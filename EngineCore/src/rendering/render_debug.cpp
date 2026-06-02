@@ -1,6 +1,7 @@
 #include "rendering/render_debug.h"
 
 #include "platform/log.h"
+#include "rendering/gl/gl_helpers.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -366,26 +367,20 @@ void render_debug_log_texture_summary(
         return;
     }
 
-    GLint previous_read_fbo = 0;
-    GLint previous_draw_fbo = 0;
-    GLint previous_viewport[4] = {0, 0, 0, 0};
     GLint previous_pack_alignment = 4;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read_fbo);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous_draw_fbo);
-    glGetIntegerv(GL_VIEWPORT, previous_viewport);
     glGetIntegerv(GL_PACK_ALIGNMENT, &previous_pack_alignment);
 
-    GLuint probe_fbo = 0;
-    glGenFramebuffers(1, &probe_fbo);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, probe_fbo);
-    glFramebufferTexture2D(
-        GL_READ_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        texture_id,
-        0);
+    if (!GlHelpers::bindScratchFramebuffer(texture_id)) {
+        ENGINE_LOG_ERROR(
+            "[render.debug] texture label=%s scratch fbo unavailable texture=%u size=%dx%d",
+            label ? label : "<null>",
+            texture_id,
+            width,
+            height);
+        return;
+    }
 
-    const GLenum status = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         ENGINE_LOG_ERROR(
             "[render.debug] texture label=%s fbo incomplete status=0x%x texture=%u size=%dx%d",
@@ -394,15 +389,8 @@ void render_debug_log_texture_summary(
             texture_id,
             width,
             height);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previous_read_fbo));
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previous_draw_fbo));
-        glViewport(
-            previous_viewport[0],
-            previous_viewport[1],
-            previous_viewport[2],
-            previous_viewport[3]);
+        GlHelpers::unbindScratchFramebuffer();
         glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
-        glDeleteFramebuffers(1, &probe_fbo);
         render_debug_log_gl_errors("render_debug_log_texture_summary incomplete");
         return;
     }
@@ -443,14 +431,7 @@ void render_debug_log_texture_summary(
                     read_error,
                     gl_error_name(read_error));
                 glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previous_read_fbo));
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previous_draw_fbo));
-                glViewport(
-                    previous_viewport[0],
-                    previous_viewport[1],
-                    previous_viewport[2],
-                    previous_viewport[3]);
-                glDeleteFramebuffers(1, &probe_fbo);
+                GlHelpers::unbindScratchFramebuffer();
                 return;
             }
 
@@ -490,14 +471,7 @@ void render_debug_log_texture_summary(
     }
 
     glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previous_read_fbo));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previous_draw_fbo));
-    glViewport(
-        previous_viewport[0],
-        previous_viewport[1],
-        previous_viewport[2],
-        previous_viewport[3]);
-    glDeleteFramebuffers(1, &probe_fbo);
+    GlHelpers::unbindScratchFramebuffer();
 
     const float inv_samples = samples > 0 ? 1.0f / static_cast<float>(samples) : 0.0f;
     ENGINE_LOG(

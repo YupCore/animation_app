@@ -5,11 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 namespace AnimationAPP {
 
 class Framebuffer;
 class FullscreenTriangle;
+class Texture;
 struct ReadbackBuffer;
 
 class GlHelpers {
@@ -142,6 +144,41 @@ public:
         int dst_w,
         int dst_h,
         GLenum filter = GL_NEAREST);
+
+    // -----------------------------------------------------------------------
+    // Shared scratch framebuffer (single FBO reused across texture
+    // clear/read/probe paths instead of glGen/glDelete per call).
+    //
+    // bindScratchFramebuffer attaches `texture_id` to GL_COLOR_ATTACHMENT0 of
+    // a lazily-created scratch FBO bound as GL_FRAMEBUFFER. It saves the
+    // previous read/draw framebuffer bindings so they can be restored by
+    // unbindScratchFramebuffer(). Bind/unbind do not nest; the helper is
+    // intended for short-lived scopes within a single function.
+    //
+    // Returns false if the texture_id is zero or the scratch FBO cannot be
+    // created.
+    // -----------------------------------------------------------------------
+    [[nodiscard]] static bool bindScratchFramebuffer(GLuint texture_id);
+    static void unbindScratchFramebuffer();
+
+    // Releases the scratch FBO. Renderer::shutdown calls this; tests can call
+    // it manually for clean teardown.
+    static void shutdownScratchFbo();
+
+    // High-level Texture helpers that share the scratch FBO. Both no-op on
+    // invalid or non-GL_TEXTURE_2D textures.
+    static void clearTexture2D(
+        const Texture& texture,
+        float r,
+        float g,
+        float b,
+        float a);
+    [[nodiscard]] static std::vector<unsigned char> readTexture2D(
+        const Texture& texture,
+        int x,
+        int y,
+        int width,
+        int height);
 };
 
 } // namespace AnimationAPP

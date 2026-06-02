@@ -225,15 +225,9 @@ uint32_t packRgba8(float r, float g, float b, float a) {
 }
 
 std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint textureId, int x, int y) {
-    GLuint fbo = 0;
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(
-        GL_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        textureId,
-        0);
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(textureId)) {
+        return {};
+    }
 
     std::vector<unsigned char> pixel;
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
@@ -246,8 +240,7 @@ std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint textureId, int x,
         }
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &fbo);
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
     return pixel;
 }
 

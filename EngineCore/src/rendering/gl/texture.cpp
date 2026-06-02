@@ -283,17 +283,7 @@ void Texture::clear(float r, float g, float b, float a)
         return;
     }
 
-    // Use FBO-based clear for GPU efficiency (avoids CPU allocation)
-    GLuint tempFBO;
-    glGenFramebuffers(1, &tempFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, tempFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_desc.target, m_textureID, 0);
-    
-    glClearColor(r, g, b, a);
-    glClear(GL_COLOR_BUFFER_BIT);
-    
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &tempFBO);
+    GlHelpers::clearTexture2D(*this, r, g, b, a);
     updateBackupClear(r, g, b, a);
 
     checkGLError("Texture::clear");
@@ -324,43 +314,7 @@ std::vector<unsigned char> Texture::read(int x, int y, int width, int height) co
         return {};
     }
 
-    int channels = getChannelCount();
-    
-    // Create temporary FBO for reading
-    GLuint tempFBO;
-    glGenFramebuffers(1, &tempFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, tempFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_desc.target, m_textureID, 0);
-
-    std::vector<unsigned char> result;
-    
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-        size_t dataSize = static_cast<size_t>(width) * height * channels;
-        result.resize(dataSize);
-
-        // Ensure tight packing for non-4-byte-aligned rows (crucial for RGB/Red formats)
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        
-        // Read directly using the texture's internal format
-        glReadPixels(x, y, width, height, m_desc.format, GL_UNSIGNED_BYTE, result.data());
-        
-        // Restore default alignment
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
-
-        GLenum error = glGetError();
-        if (error != GL_NO_ERROR) {
-            ENGINE_LOG("Texture::read - glReadPixels failed: 0x%x (format: 0x%x)", error, m_desc.format);
-            result.clear();
-        }
-    } else {
-        ENGINE_LOG("Texture::read - FBO incomplete");
-    }
-
-    // Cleanup
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &tempFBO);
-
-    return result;
+    return GlHelpers::readTexture2D(*this, x, y, width, height);
 }
 
 void Texture::bind(int unit) const

@@ -3,6 +3,7 @@
 #include "platform/log.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/gl/fullscreen_triangle.h"
+#include "rendering/gl/texture.h"
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_debug.h"
 
@@ -59,6 +60,27 @@ void apply_blend_mode(GlHelpers::BlendMode mode) {
             GlHelpers::setMaxBlendState(false);
             break;
     }
+}
+
+// Shared scratch framebuffer state. One FBO is lazily created and reused for
+// every texture clear/read/probe path; the previous read/draw FBO bindings are
+// stashed here so unbindScratchFramebuffer() can restore them.
+GLuint s_scratch_fbo = 0u;
+GLint s_scratch_prev_read_fbo = 0;
+GLint s_scratch_prev_draw_fbo = 0;
+bool s_scratch_in_use = false;
+
+bool ensure_scratch_fbo() {
+    if (s_scratch_fbo != 0u) {
+        return true;
+    }
+    glGenFramebuffers(1, &s_scratch_fbo);
+    if (s_scratch_fbo == 0u) {
+        ENGINE_LOG("GlHelpers - failed to create scratch FBO");
+        return false;
+    }
+    GlHelpers::labelObject(GL_FRAMEBUFFER, s_scratch_fbo, "gl_helpers.scratch_fbo");
+    return true;
 }
 
 } // namespace
@@ -386,6 +408,114 @@ bool GlHelpers::blitFramebufferColor(
         filter);
     glBindFramebuffer(GL_FRAMEBUFFER, 0u);
     return true;
+}
+
+// -----------------------------------------------------------------------
+// Shared scratch framebuffer
+// -----------------------------------------------------------------------
+
+bool GlHelpers::bindScratchFramebuffer(GLuint texture_id) {
+    if (texture_id == 0u) {
+        return false;
+    }
+    if (!ensure_scratch_fbo()) {
+        return false;
+    }
+
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &s_scratch_prev_read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_scratch_prev_draw_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_scratch_fbo);
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        texture_id,
+        0);
+    s_scratch_in_use = true;
+    return true;
+}
+
+void GlHelpers::unbindScratchFramebuffer() {
+    if (!s_scratch_in_use) {
+        return;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_read_fbo));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_draw_fbo));
+    s_scratch_in_use = false;
+}
+
+void GlHelpers::shutdownScratchFbo() {
+    if (s_scratch_fbo != 0u) {
+        glDeleteFramebuffers(1, &s_scratch_fbo);
+        s_scratch_fbo = 0u;
+    }
+    s_scratch_in_use = false;
+    s_scratch_prev_read_fbo = 0;
+    s_scratch_prev_draw_fbo = 0;
+}
+
+void GlHelpers::clearTexture2D(
+    const Texture& texture,
+    float r,
+    float g,
+    float b,
+    float a)
+{
+    if (!texture.isValid() || texture.getTarget() != GL_TEXTURE_2D) {
+        return;
+    }
+    if (!bindScratchFramebuffer(texture.getID())) {
+        return;
+    }
+
+    glClearColor(r, g, b, a);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    unbindScratchFramebuffer();
+}
+
+std::vector<unsigned char> GlHelpers::readTexture2D(
+    const Texture& texture,
+    int x,
+    int y,
+    int width,
+    int height)
+{
+    if (!texture.isValid() || texture.getTarget() != GL_TEXTURE_2D) {
+        return {};
+    }
+    if (width <= 0 || height <= 0) {
+        return {};
+    }
+    const int channels = texture.getChannelCount();
+    if (channels <= 0) {
+        return {};
+    }
+    if (!bindScratchFramebuffer(texture.getID())) {
+        return {};
+    }
+
+    std::vector<unsigned char> result;
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        const std::size_t data_size =
+            static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) *
+            static_cast<std::size_t>(channels);
+        result.resize(data_size);
+
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(
+            x, y, width, height,
+            texture.getDesc().format,
+            GL_UNSIGNED_BYTE,
+            result.data());
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    } else {
+        ENGINE_LOG("GlHelpers::readTexture2D - FBO incomplete");
+    }
+
+    unbindScratchFramebuffer();
+    return result;
 }
 
 } // namespace AnimationAPP
