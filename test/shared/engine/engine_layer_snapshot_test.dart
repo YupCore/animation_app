@@ -63,4 +63,75 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test('EngineLayerSnapshot parses media layer fields', () {
+    final layer = EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
+      'compositionId': 1,
+      'id': 11,
+      'order': 1,
+      'kind': EngineLayerKind.media.value,
+      'name': 'Shot 010',
+      'labelSlot': 2,
+      'visible': true,
+      'locked': true,
+      'fxCount': 1,
+      'sourceCompositionId': 0,
+      'mediaSourceType': EngineMediaSourceType.video.value,
+      'mediaWidth': 1920,
+      'mediaHeight': 1080,
+      'mediaDurationFrames': 240,
+      'mediaFpsNumerator': 30000,
+      'mediaFpsDenominator': 1001,
+      'mediaResolved': false,
+      'mediaMissing': true,
+      'startFrame': 5,
+      'endFrameExclusive': 85,
+      'anchorX': 960.0,
+      'anchorY': 540.0,
+      'positionX': 0.0,
+      'positionY': 0.0,
+      'scaleX': 1.0,
+      'scaleY': 1.0,
+      'rotationDegrees': 0.0,
+      'opacity': 0.75,
+    });
+
+    expect(layer.kind, EngineLayerKind.media);
+    expect(layer.mediaSourceType, EngineMediaSourceType.video);
+    expect(layer.mediaWidth, 1920);
+    expect(layer.mediaHeight, 1080);
+    expect(layer.mediaDurationFrames, 240);
+    expect(layer.mediaFpsNumerator, 30000);
+    expect(layer.mediaFpsDenominator, 1001);
+    expect(layer.mediaResolved, isFalse);
+    expect(layer.mediaMissing, isTrue);
+  });
+
+  test('EngineLayerSnapshot rejects stale legacy layer kind values', () {
+    expect(
+      () => EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
+        'compositionId': 1,
+        'id': 10,
+        'order': 0,
+        'kind': 2,
+        'name': 'Legacy Video',
+        'labelSlot': 0,
+        'visible': true,
+        'locked': false,
+        'fxCount': 0,
+        'sourceCompositionId': 0,
+        'startFrame': 0,
+        'endFrameExclusive': 120,
+        'anchorX': 0.0,
+        'anchorY': 0.0,
+        'positionX': 0.0,
+        'positionY': 0.0,
+        'scaleX': 1.0,
+        'scaleY': 1.0,
+        'rotationDegrees': 0.0,
+        'opacity': 1.0,
+      }),
+      throwsA(isA<FormatException>()),
+    );
+  });
 }

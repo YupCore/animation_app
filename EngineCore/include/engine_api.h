@@ -142,8 +142,15 @@ typedef struct {
 
 typedef enum {
     ENGINE_LAYER_KIND_RASTER = 0,
+    ENGINE_LAYER_KIND_MEDIA = 1,
     ENGINE_LAYER_KIND_COMPOSITION = 7,
 } EngineLayerKind;
+
+typedef enum {
+    ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE = 0,
+    ENGINE_MEDIA_SOURCE_TYPE_IMAGE_SEQUENCE = 1,
+    ENGINE_MEDIA_SOURCE_TYPE_VIDEO = 2,
+} EngineMediaSourceType;
 
 typedef enum {
     ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT = 0,
@@ -325,6 +332,14 @@ typedef struct {
     uint32_t locked;
     uint32_t fx_count;
     uint32_t source_composition_id;
+    uint32_t media_source_type; // EngineMediaSourceType for media layers.
+    uint32_t media_width;
+    uint32_t media_height;
+    uint32_t media_duration_frames;
+    uint32_t media_fps_numerator;
+    uint32_t media_fps_denominator;
+    uint32_t media_resolved;
+    uint32_t media_missing;
     char name[ENGINE_LAYER_SUMMARY_NAME_CAPACITY];
     uint32_t label_slot;
     uint32_t reserved0;
@@ -352,6 +367,14 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.locked = 0u;
     summary.fx_count = 0u;
     summary.source_composition_id = 0u;
+    summary.media_source_type = ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE;
+    summary.media_width = 0u;
+    summary.media_height = 0u;
+    summary.media_duration_frames = 0u;
+    summary.media_fps_numerator = 0u;
+    summary.media_fps_denominator = 0u;
+    summary.media_resolved = 0u;
+    summary.media_missing = 0u;
     summary.name[0] = '\0';
     summary.label_slot = 0u;
     summary.reserved0 = 0u;

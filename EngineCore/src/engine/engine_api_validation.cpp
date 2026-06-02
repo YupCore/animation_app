@@ -13,7 +13,7 @@ static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted
 static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settings params wire size drifted");
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
-static_assert(sizeof(EngineLayerSummary) == 224, "Layer summary wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 256, "Layer summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineAnimatedPropertyGroup) == 40, "Animated property group wire size drifted");

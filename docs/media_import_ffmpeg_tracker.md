@@ -22,7 +22,7 @@ Update rule:
 |---:|---|---|---|---|---|
 | 1 | Done | Native cache | Byte-budgeted frame cache and gated preview cache | Media under paint layers cannot create persistent composition-frame cache entries | `FrameCache` now enforces byte budgets and default preview/layer-source gate; verification rerun passed on native cache/render checks |
 | 2 | Done | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` | `AssetResolver` now exposes `getMediaCacheRoot()`, `getDiskFrameCacheRoot()`, `makeDisposableCachePath`, and `AssetFileRevision sourceFileRevision(...)`; new roots are distinct from `brush_cache/`; `file://` media URIs still resolve to original paths; 26 new resolver tests pass in both `engine_core_tests` and `engine_gl_tests`; full ctest preset (698 tests) green |
-| 3 | Todo | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata |  |
+| 3 | Done | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata | Native layer model now serializes `MediaLayerContent`, C ABI layer summaries expose media metadata/resolution flags, and Dart snapshots reject stale legacy kind `2`; targeted native + Dart checks passed |
 | 4 | Todo | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass |  |
 | 5 | Todo | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback |  |
 | 6 | Todo | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing |  |
@@ -99,7 +99,39 @@ Notes:
 
 ### Phase 3
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/project/layer.h`
+- `EngineCore/include/engine_api.h`
+- `EngineCore/src/engine/engine_api_validation.cpp`
+- `EngineCore/src/io/project_io.cpp`
+- `EngineCore/src/project/renderer_project_session_snapshot.cpp`
+- `EngineCore/src/rendering/composition/render_plan.cpp`
+- `EngineCore/tests/engine_command_test.cpp`
+- `EngineCore/tests/engine_project_document_test.cpp`
+- `EngineCore/tests/engine_status_test.cpp`
+- `EngineCore/tests/project_io_test.cpp`
+- `windows/runner/engine_plugin.cpp`
+- `lib/shared/engine/engine_layer_snapshot.dart`
+- `lib/features/timeline/presentation/track_names_panel.dart`
+- `test/shared/engine/engine_layer_snapshot_test.dart`
+
+Checks:
+
+- `flutter analyze lib/shared/engine/engine_layer_snapshot.dart lib/features/timeline/presentation/track_names_panel.dart`
+- `flutter test test/shared/engine/engine_layer_snapshot_test.dart`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"MediaLayerSerializationRoundTripPreservesMetadata|LoadedMediaLayerSummaryIncludesMediaMetadata|MediaEnumsStayStable\" --output-on-failure"`
+- `EngineCore/out/build/x64-debug-tests/tests/engine_core_tests.exe --gtest_filter=EngineProjectDocumentTest.MediaLayerSerializationRoundTripPreservesMetadata:EngineProjectDocumentTest.InvalidLegacyLayerKindCannotBeSerialized`
+- `EngineCore/out/build/x64-debug-tests/tests/engine_gl_tests.exe --gtest_filter=EngineProjectDocumentTest.MediaLayerSerializationRoundTripPreservesMetadata:EngineProjectDocumentTest.InvalidLegacyLayerKindCannotBeSerialized`
+
+Notes:
+
+- `LayerKind::Media` now owns one durable media payload; stale `Image` / `Video` kind values are rejected instead of silently decoding.
+- `EngineLayerSummary` now carries media source type, dimensions, duration, FPS, and cheap resolved/missing flags for Flutter.
+- Project save/load now validates active media-layer metadata without introducing decoder/runtime objects into `ProjectDocument`.
 
 ### Phase 4
 

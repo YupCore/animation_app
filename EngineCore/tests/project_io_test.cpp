@@ -824,6 +824,113 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     std::filesystem::remove(file_path, ec);
 }
 
+TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* root =
+        AnimationAPP::find_default_composition(source_document);
+    ASSERT_NE(root, nullptr);
+
+    AnimationAPP::Layer media_layer;
+    media_layer.id = AnimationAPP::next_layer_id(*root);
+    media_layer.name = "Media Clip";
+    media_layer.kind = AnimationAPP::LayerKind::Media;
+    media_layer.visible = true;
+    media_layer.locked = false;
+    media_layer.opacity = 1.0f;
+    media_layer.frame_range.start_frame = 0;
+    media_layer.frame_range.end_frame_exclusive = 96;
+    media_layer.transform.anchor = {960.0f, 540.0f};
+    media_layer.render_revision = 1u;
+    media_layer.transform_revision = 1u;
+    media_layer.content_revision = 1u;
+    media_layer.mask_stack_revision = 1u;
+
+    AnimationAPP::MediaLayerContent& media = media_layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::ImageSequence;
+    media.primary_uri = "file:///D:/sequences/shotA_0001.png";
+    media.sequence_pattern = "shotA_%04d.png";
+    media.sequence_entries = {
+        "file:///D:/sequences/shotA_0001.png",
+        "file:///D:/sequences/shotA_0002.png",
+        "file:///D:/sequences/shotA_0003.png",
+    };
+    media.width = 2048u;
+    media.height = 1152u;
+    media.interpret_fps_num = 24u;
+    media.interpret_fps_den = 1u;
+    media.duration_frames = 72u;
+    media.source_in_frame = 0;
+    media.source_out_frame_exclusive = 72;
+    media.source_in_seconds = 0.0;
+    media.source_out_seconds = 3.0;
+    media.playback_rate = 1.0f;
+    media.timing_mode = AnimationAPP::MediaTimingMode::UseCompositionFps;
+    media.source_revision = 77u;
+    media.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+
+    root->layers.push_back(media_layer);
+    root->active_layer_id = media_layer.id;
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_rgba8 = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_media_roundtrip");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_rgba8 = write_collect_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+    EXPECT_TRUE(sink_context.payloads.empty());
+
+    const AnimationAPP::Composition* loaded_root =
+        AnimationAPP::find_default_composition(loaded_document);
+    ASSERT_NE(loaded_root, nullptr);
+    ASSERT_EQ(loaded_root->layers.size(), 1u);
+    const AnimationAPP::Layer& loaded_layer = loaded_root->layers.front();
+    EXPECT_EQ(loaded_layer.kind, AnimationAPP::LayerKind::Media);
+    EXPECT_EQ(loaded_layer.name, "Media Clip");
+    EXPECT_EQ(loaded_layer.frame_range.end_frame_exclusive, 96);
+
+    const AnimationAPP::MediaLayerContent* loaded_media =
+        AnimationAPP::media_content(loaded_layer);
+    ASSERT_NE(loaded_media, nullptr);
+    EXPECT_EQ(
+        loaded_media->source_type,
+        AnimationAPP::MediaSourceType::ImageSequence);
+    EXPECT_EQ(
+        loaded_media->primary_uri,
+        "file:///D:/sequences/shotA_0001.png");
+    EXPECT_EQ(loaded_media->sequence_pattern, "shotA_%04d.png");
+    ASSERT_EQ(loaded_media->sequence_entries.size(), 3u);
+    EXPECT_EQ(
+        loaded_media->sequence_entries[2],
+        "file:///D:/sequences/shotA_0003.png");
+    EXPECT_EQ(loaded_media->width, 2048u);
+    EXPECT_EQ(loaded_media->height, 1152u);
+    EXPECT_EQ(loaded_media->interpret_fps_num, 24u);
+    EXPECT_EQ(loaded_media->interpret_fps_den, 1u);
+    EXPECT_EQ(loaded_media->duration_frames, 72u);
+    EXPECT_EQ(
+        loaded_media->timing_mode,
+        AnimationAPP::MediaTimingMode::UseCompositionFps);
+    EXPECT_EQ(loaded_media->source_revision, 77u);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
 TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();

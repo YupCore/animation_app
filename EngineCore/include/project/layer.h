@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -27,14 +29,77 @@ constexpr DrawingId kInvalidDrawingId =
 
 enum class LayerKind : std::uint8_t {
   Raster = 0u,
-  Image = 1u,
-  Video = 2u,
+  Media = 1u,
   Text = 3u,
   Shape = 4u,
   Adjustment = 5u,
   Audio = 6u,
   Composition = 7u,
 };
+
+inline bool is_supported_layer_kind(LayerKind kind) {
+  switch (kind) {
+    case LayerKind::Raster:
+    case LayerKind::Media:
+    case LayerKind::Text:
+    case LayerKind::Shape:
+    case LayerKind::Adjustment:
+    case LayerKind::Audio:
+    case LayerKind::Composition:
+      return true;
+  }
+  return false;
+}
+
+enum class MediaSourceType : std::uint8_t {
+  StaticImage = 0u,
+  ImageSequence = 1u,
+  Video = 2u,
+};
+
+inline bool is_supported_media_source_type(MediaSourceType type) {
+  switch (type) {
+    case MediaSourceType::StaticImage:
+    case MediaSourceType::ImageSequence:
+    case MediaSourceType::Video:
+      return true;
+  }
+  return false;
+}
+
+enum class MediaAlphaMode : std::uint8_t {
+  Opaque = 0u,
+  Straight = 1u,
+  Premultiplied = 2u,
+};
+
+inline bool is_supported_media_alpha_mode(MediaAlphaMode mode) {
+  switch (mode) {
+    case MediaAlphaMode::Opaque:
+    case MediaAlphaMode::Straight:
+    case MediaAlphaMode::Premultiplied:
+      return true;
+  }
+  return false;
+}
+
+enum class MediaTimingMode : std::uint8_t {
+  PreserveSourceTiming = 0u,
+  UseCompositionFps = 1u,
+  InterpretAsFps = 2u,
+  StretchToLayerRange = 3u,
+};
+
+inline bool is_supported_media_timing_mode(MediaTimingMode mode) {
+  switch (mode) {
+    case MediaTimingMode::PreserveSourceTiming:
+    case MediaTimingMode::UseCompositionFps:
+    case MediaTimingMode::InterpretAsFps:
+    case MediaTimingMode::StretchToLayerRange:
+      return true;
+  }
+  return false;
+}
 
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
@@ -272,15 +337,91 @@ struct CompositionLayerContent {
   }
 };
 
+struct MediaLayerContent {
+  friend zpp::serializer::access;
+
+  MediaSourceType source_type = MediaSourceType::StaticImage;
+  std::string primary_uri;
+  std::string sequence_pattern;
+  std::vector<std::string> sequence_entries;
+  std::uint32_t stream_index = 0u;
+  std::uint32_t width = 0u;
+  std::uint32_t height = 0u;
+  std::uint32_t source_fps_num = 0u;
+  std::uint32_t source_fps_den = 0u;
+  std::uint32_t interpret_fps_num = 0u;
+  std::uint32_t interpret_fps_den = 0u;
+  std::uint32_t duration_frames = 0u;
+  std::int64_t source_in_frame = 0;
+  std::int64_t source_out_frame_exclusive = 0;
+  double source_in_seconds = 0.0;
+  double source_out_seconds = 0.0;
+  float playback_rate = 1.0f;
+  MediaTimingMode timing_mode = MediaTimingMode::UseCompositionFps;
+  std::uint64_t source_revision = 0u;
+  MediaAlphaMode alpha_mode = MediaAlphaMode::Straight;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t source_type_value =
+        static_cast<std::uint8_t>(self.source_type);
+    std::uint8_t timing_mode_value =
+        static_cast<std::uint8_t>(self.timing_mode);
+    std::uint8_t alpha_mode_value =
+        static_cast<std::uint8_t>(self.alpha_mode);
+    archive(
+        source_type_value,
+        self.primary_uri,
+        self.sequence_pattern,
+        self.sequence_entries,
+        self.stream_index,
+        self.width,
+        self.height,
+        self.source_fps_num,
+        self.source_fps_den,
+        self.interpret_fps_num,
+        self.interpret_fps_den,
+        self.duration_frames,
+        self.source_in_frame,
+        self.source_out_frame_exclusive,
+        self.source_in_seconds,
+        self.source_out_seconds,
+        self.playback_rate,
+        timing_mode_value,
+        self.source_revision,
+        alpha_mode_value);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.source_type = static_cast<MediaSourceType>(source_type_value);
+      self.timing_mode = static_cast<MediaTimingMode>(timing_mode_value);
+      self.alpha_mode = static_cast<MediaAlphaMode>(alpha_mode_value);
+    }
+    if (!is_supported_media_source_type(self.source_type)) {
+      throw std::runtime_error("unsupported media source type");
+    }
+    if (!is_supported_media_timing_mode(self.timing_mode)) {
+      throw std::runtime_error("unsupported media timing mode");
+    }
+    if (!is_supported_media_alpha_mode(self.alpha_mode)) {
+      throw std::runtime_error("unsupported media alpha mode");
+    }
+    if (!std::isfinite(self.source_in_seconds) ||
+        !std::isfinite(self.source_out_seconds) ||
+        !std::isfinite(self.playback_rate)) {
+      throw std::runtime_error("media timing values must be finite");
+    }
+  }
+};
+
 struct LayerContent {
   friend zpp::serializer::access;
 
   RasterLayerContent raster;
+  MediaLayerContent media;
   CompositionLayerContent composition;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    archive(self.raster, self.composition);
+    archive(self.raster, self.media, self.composition);
   }
 };
 
@@ -308,6 +449,9 @@ struct Layer {
   static void serialize(Archive& archive, Self& self) {
     archive(self.id, self.name, self.label_slot);
 
+    if (!is_supported_layer_kind(self.kind)) {
+      throw std::runtime_error("unsupported layer kind");
+    }
     std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
     std::uint8_t visible = self.visible ? 1u : 0u;
     archive(
@@ -328,6 +472,9 @@ struct Layer {
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.kind = static_cast<LayerKind>(kind);
       self.visible = visible != 0u;
+    }
+    if (!is_supported_layer_kind(self.kind)) {
+      throw std::runtime_error("unsupported layer kind");
     }
   }
 };
@@ -613,6 +760,46 @@ inline CompositionLayerContent* composition_content(Layer& layer) {
 
 inline const CompositionLayerContent* composition_content(const Layer& layer) {
   return layer.kind == LayerKind::Composition ? &layer.content.composition : nullptr;
+}
+
+inline MediaLayerContent* media_content(Layer& layer) {
+  return layer.kind == LayerKind::Media ? &layer.content.media : nullptr;
+}
+
+inline const MediaLayerContent* media_content(const Layer& layer) {
+  return layer.kind == LayerKind::Media ? &layer.content.media : nullptr;
+}
+
+inline bool media_content_schema_valid(const MediaLayerContent& content) {
+  if (!is_supported_media_source_type(content.source_type) ||
+      !is_supported_media_timing_mode(content.timing_mode) ||
+      !is_supported_media_alpha_mode(content.alpha_mode)) {
+    return false;
+  }
+  if (content.primary_uri.empty() || content.width == 0u ||
+      content.height == 0u || content.duration_frames == 0u ||
+      content.source_in_frame < 0 ||
+      content.source_out_frame_exclusive <= content.source_in_frame ||
+      !std::isfinite(content.source_in_seconds) ||
+      !std::isfinite(content.source_out_seconds) ||
+      content.source_out_seconds < content.source_in_seconds ||
+      !std::isfinite(content.playback_rate) ||
+      content.playback_rate <= 0.0f) {
+    return false;
+  }
+  if (content.timing_mode == MediaTimingMode::PreserveSourceTiming &&
+      (content.source_fps_num == 0u || content.source_fps_den == 0u)) {
+    return false;
+  }
+  if (content.source_type == MediaSourceType::Video &&
+      (content.source_fps_num == 0u || content.source_fps_den == 0u)) {
+    return false;
+  }
+  if (content.timing_mode == MediaTimingMode::InterpretAsFps &&
+      (content.interpret_fps_num == 0u || content.interpret_fps_den == 0u)) {
+    return false;
+  }
+  return true;
 }
 
 enum class ExposureResolveState : std::uint8_t {

@@ -142,8 +142,7 @@ TEST(EngineProjectDocumentTest, EmptyCompositionSerializationRoundTrip) {
 
 TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Raster), 0u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Image), 1u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Video), 2u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Media), 1u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Text), 3u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Shape), 4u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Adjustment), 5u);
@@ -168,6 +167,145 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(address.domain, AnimationAPP::PropertyDomain::LayerEffectParameter);
   EXPECT_EQ(address.slot_index, 2u);
   EXPECT_EQ(address.component_index, 3u);
+}
+
+TEST(EngineProjectDocumentTest, MediaEnumsStayStable) {
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaSourceType::StaticImage),
+      0u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaSourceType::ImageSequence),
+      1u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaSourceType::Video),
+      2u);
+
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaAlphaMode::Opaque),
+      0u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaAlphaMode::Straight),
+      1u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaAlphaMode::Premultiplied),
+      2u);
+
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(
+          AnimationAPP::MediaTimingMode::PreserveSourceTiming),
+      0u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(
+          AnimationAPP::MediaTimingMode::UseCompositionFps),
+      1u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaTimingMode::InterpretAsFps),
+      2u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(
+          AnimationAPP::MediaTimingMode::StretchToLayerRange),
+      3u);
+}
+
+TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadata) {
+  AnimationAPP::ProjectDocument source =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(
+      source);
+  ASSERT_NE(composition, nullptr);
+
+  AnimationAPP::Layer layer;
+  layer.id = 99u;
+  layer.name = "Media 99";
+  layer.kind = AnimationAPP::LayerKind::Media;
+  layer.visible = true;
+  layer.locked = true;
+  layer.opacity = 0.8f;
+  layer.frame_range.start_frame = 4;
+  layer.frame_range.end_frame_exclusive = 76;
+  layer.transform.position = {12.0f, -8.0f};
+  layer.transform.anchor = {960.0f, 540.0f};
+  layer.render_revision = 3u;
+  layer.transform_revision = 4u;
+  layer.content_revision = 5u;
+  layer.mask_stack_revision = 6u;
+
+  AnimationAPP::MediaLayerContent& media = layer.content.media;
+  media.source_type = AnimationAPP::MediaSourceType::Video;
+  media.primary_uri = "file:///D:/media/shot001.mov";
+  media.stream_index = 2u;
+  media.width = 1920u;
+  media.height = 1080u;
+  media.source_fps_num = 24000u;
+  media.source_fps_den = 1001u;
+  media.interpret_fps_num = 24u;
+  media.interpret_fps_den = 1u;
+  media.duration_frames = 144u;
+  media.source_in_frame = 10;
+  media.source_out_frame_exclusive = 154;
+  media.source_in_seconds = 0.417;
+  media.source_out_seconds = 6.417;
+  media.playback_rate = 0.5f;
+  media.timing_mode = AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+  media.source_revision = 123456789u;
+  media.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+
+  composition->layers.push_back(layer);
+  composition->active_layer_id = layer.id;
+
+  std::vector<std::uint8_t> payload;
+  std::string error;
+  ASSERT_TRUE(Encode(source, payload, &error)) << error;
+
+  AnimationAPP::ProjectDocument decoded;
+  ASSERT_TRUE(Decode(payload.data(), payload.size(), decoded, &error)) << error;
+
+  AnimationAPP::Composition* decoded_composition =
+      AnimationAPP::find_default_composition(decoded);
+  ASSERT_NE(decoded_composition, nullptr);
+  ASSERT_EQ(decoded_composition->layers.size(), 1u);
+  const AnimationAPP::Layer& decoded_layer = decoded_composition->layers.front();
+  EXPECT_EQ(decoded_layer.kind, AnimationAPP::LayerKind::Media);
+  EXPECT_TRUE(decoded_layer.visible);
+  EXPECT_TRUE(decoded_layer.locked);
+  EXPECT_FLOAT_EQ(decoded_layer.opacity, 0.8f);
+  EXPECT_EQ(decoded_layer.frame_range.start_frame, 4);
+  EXPECT_EQ(decoded_layer.frame_range.end_frame_exclusive, 76);
+
+  const AnimationAPP::MediaLayerContent* decoded_media =
+      AnimationAPP::media_content(decoded_layer);
+  ASSERT_NE(decoded_media, nullptr);
+  EXPECT_EQ(decoded_media->source_type, AnimationAPP::MediaSourceType::Video);
+  EXPECT_EQ(decoded_media->primary_uri, "file:///D:/media/shot001.mov");
+  EXPECT_EQ(decoded_media->stream_index, 2u);
+  EXPECT_EQ(decoded_media->width, 1920u);
+  EXPECT_EQ(decoded_media->height, 1080u);
+  EXPECT_EQ(decoded_media->source_fps_num, 24000u);
+  EXPECT_EQ(decoded_media->source_fps_den, 1001u);
+  EXPECT_EQ(decoded_media->interpret_fps_num, 24u);
+  EXPECT_EQ(decoded_media->interpret_fps_den, 1u);
+  EXPECT_EQ(decoded_media->duration_frames, 144u);
+  EXPECT_EQ(decoded_media->source_in_frame, 10);
+  EXPECT_EQ(decoded_media->source_out_frame_exclusive, 154);
+  EXPECT_DOUBLE_EQ(decoded_media->source_in_seconds, 0.417);
+  EXPECT_DOUBLE_EQ(decoded_media->source_out_seconds, 6.417);
+  EXPECT_FLOAT_EQ(decoded_media->playback_rate, 0.5f);
+  EXPECT_EQ(
+      decoded_media->timing_mode,
+      AnimationAPP::MediaTimingMode::PreserveSourceTiming);
+  EXPECT_EQ(decoded_media->source_revision, 123456789u);
+  EXPECT_EQ(
+      decoded_media->alpha_mode,
+      AnimationAPP::MediaAlphaMode::Straight);
+}
+
+TEST(EngineProjectDocumentTest, InvalidLegacyLayerKindCannotBeSerialized) {
+  AnimationAPP::Layer layer;
+  layer.kind = static_cast<AnimationAPP::LayerKind>(2u);
+
+  std::vector<std::uint8_t> payload;
+  std::string error;
+  EXPECT_FALSE(Encode(layer, payload, &error));
 }
 
 TEST(EngineProjectDocumentTest, LayerAnimationChannelAddressMappingStaysStable) {

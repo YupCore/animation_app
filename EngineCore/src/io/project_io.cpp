@@ -18,7 +18,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 12u;
+constexpr std::uint32_t kProjectFileVersion = 13u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -211,6 +211,9 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             return false;
         }
         for (const Layer& layer : composition.layers) {
+            if (!is_supported_layer_kind(layer.kind)) {
+                return false;
+            }
             if (!layer.frame_range.is_valid()) {
                 return false;
             }
@@ -220,6 +223,12 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
             }
             if (const CompositionLayerContent* content = composition_content(layer)) {
                 if (!find_composition_by_id(document, content->source_composition_id)) {
+                    return false;
+                }
+                continue;
+            }
+            if (const MediaLayerContent* content = media_content(layer)) {
+                if (!media_content_schema_valid(*content)) {
                     return false;
                 }
                 continue;

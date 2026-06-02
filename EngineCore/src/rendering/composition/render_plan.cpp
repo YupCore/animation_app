@@ -26,10 +26,8 @@ const char* layer_kind_name(LayerKind kind) {
     switch (kind) {
     case LayerKind::Raster:
         return "Raster";
-    case LayerKind::Image:
-        return "Image";
-    case LayerKind::Video:
-        return "Video";
+    case LayerKind::Media:
+        return "Media";
     case LayerKind::Text:
         return "Text";
     case LayerKind::Shape:

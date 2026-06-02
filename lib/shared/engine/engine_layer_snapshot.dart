@@ -2,8 +2,7 @@ import 'package:flutter/services.dart';
 
 enum EngineLayerKind {
   raster(0),
-  image(1),
-  video(2),
+  media(1),
   text(3),
   shape(4),
   adjustment(5),
@@ -20,6 +19,24 @@ enum EngineLayerKind {
       }
     }
     throw const FormatException('unsupported layer kind');
+  }
+}
+
+enum EngineMediaSourceType {
+  staticImage(0),
+  imageSequence(1),
+  video(2);
+
+  const EngineMediaSourceType(this.value);
+  final int value;
+
+  static EngineMediaSourceType fromValue(int value) {
+    for (final type in EngineMediaSourceType.values) {
+      if (type.value == value) {
+        return type;
+      }
+    }
+    throw const FormatException('unsupported media source type');
   }
 }
 
@@ -45,6 +62,14 @@ class EngineLayerSnapshot {
     this.scaleY = 1,
     this.rotationDegrees = 0,
     this.opacity = 1,
+    this.mediaSourceType,
+    this.mediaWidth = 0,
+    this.mediaHeight = 0,
+    this.mediaDurationFrames = 0,
+    this.mediaFpsNumerator = 0,
+    this.mediaFpsDenominator = 0,
+    this.mediaResolved = false,
+    this.mediaMissing = false,
   });
 
   final int compositionId;
@@ -67,6 +92,14 @@ class EngineLayerSnapshot {
   final double scaleY;
   final double rotationDegrees;
   final double opacity;
+  final EngineMediaSourceType? mediaSourceType;
+  final int mediaWidth;
+  final int mediaHeight;
+  final int mediaDurationFrames;
+  final int mediaFpsNumerator;
+  final int mediaFpsDenominator;
+  final bool mediaResolved;
+  final bool mediaMissing;
 
   int get durationFrames => endFrameExclusive - startFrame;
 
@@ -95,6 +128,14 @@ class EngineLayerSnapshot {
     final scaleY = map['scaleY'];
     final rotationDegrees = map['rotationDegrees'];
     final opacity = map['opacity'];
+    final mediaSourceType = map['mediaSourceType'] ?? 0;
+    final mediaWidth = map['mediaWidth'] ?? 0;
+    final mediaHeight = map['mediaHeight'] ?? 0;
+    final mediaDurationFrames = map['mediaDurationFrames'] ?? 0;
+    final mediaFpsNumerator = map['mediaFpsNumerator'] ?? 0;
+    final mediaFpsDenominator = map['mediaFpsDenominator'] ?? 0;
+    final mediaResolved = map['mediaResolved'] ?? false;
+    final mediaMissing = map['mediaMissing'] ?? false;
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('layer compositionId must be > 0');
     }
@@ -159,6 +200,40 @@ class EngineLayerSnapshot {
     if (opacity is! num || !opacity.isFinite) {
       throw const FormatException('layer opacity must be finite number');
     }
+    if (mediaSourceType is! int) {
+      throw const FormatException('layer mediaSourceType must be int');
+    }
+    if (mediaWidth is! int || mediaWidth < 0) {
+      throw const FormatException('layer mediaWidth must be >= 0');
+    }
+    if (mediaHeight is! int || mediaHeight < 0) {
+      throw const FormatException('layer mediaHeight must be >= 0');
+    }
+    if (mediaDurationFrames is! int || mediaDurationFrames < 0) {
+      throw const FormatException('layer mediaDurationFrames must be >= 0');
+    }
+    if (mediaFpsNumerator is! int || mediaFpsNumerator < 0) {
+      throw const FormatException('layer mediaFpsNumerator must be >= 0');
+    }
+    if (mediaFpsDenominator is! int || mediaFpsDenominator < 0) {
+      throw const FormatException('layer mediaFpsDenominator must be >= 0');
+    }
+    if (mediaResolved is! bool) {
+      throw const FormatException('layer mediaResolved must be bool');
+    }
+    if (mediaMissing is! bool) {
+      throw const FormatException('layer mediaMissing must be bool');
+    }
+
+    EngineMediaSourceType? parsedMediaSourceType;
+    if (kind == EngineLayerKind.media.value) {
+      parsedMediaSourceType = EngineMediaSourceType.fromValue(mediaSourceType);
+      if (mediaWidth <= 0 || mediaHeight <= 0 || mediaDurationFrames <= 0) {
+        throw const FormatException(
+          'media layers must include positive media dimensions and duration',
+        );
+      }
+    }
 
     return EngineLayerSnapshot(
       compositionId: compositionId,
@@ -181,6 +256,14 @@ class EngineLayerSnapshot {
       scaleY: scaleY.toDouble(),
       rotationDegrees: rotationDegrees.toDouble(),
       opacity: opacity.toDouble(),
+      mediaSourceType: parsedMediaSourceType,
+      mediaWidth: mediaWidth,
+      mediaHeight: mediaHeight,
+      mediaDurationFrames: mediaDurationFrames,
+      mediaFpsNumerator: mediaFpsNumerator,
+      mediaFpsDenominator: mediaFpsDenominator,
+      mediaResolved: mediaResolved,
+      mediaMissing: mediaMissing,
     );
   }
 
@@ -206,11 +289,19 @@ class EngineLayerSnapshot {
         other.scaleX == scaleX &&
         other.scaleY == scaleY &&
         other.rotationDegrees == rotationDegrees &&
-        other.opacity == opacity;
+        other.opacity == opacity &&
+        other.mediaSourceType == mediaSourceType &&
+        other.mediaWidth == mediaWidth &&
+        other.mediaHeight == mediaHeight &&
+        other.mediaDurationFrames == mediaDurationFrames &&
+        other.mediaFpsNumerator == mediaFpsNumerator &&
+        other.mediaFpsDenominator == mediaFpsDenominator &&
+        other.mediaResolved == mediaResolved &&
+        other.mediaMissing == mediaMissing;
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     compositionId,
     id,
     order,
@@ -231,7 +322,15 @@ class EngineLayerSnapshot {
     scaleY,
     rotationDegrees,
     opacity,
-  );
+    mediaSourceType,
+    mediaWidth,
+    mediaHeight,
+    mediaDurationFrames,
+    mediaFpsNumerator,
+    mediaFpsDenominator,
+    mediaResolved,
+    mediaMissing,
+  ]);
 }
 
 class EngineCompositionLayerList {

@@ -107,6 +107,15 @@ bool load_saved_project_document(
     return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
 }
 
+bool read_unexpected_raster_layer(
+    void*,
+    std::uint32_t,
+    std::uint32_t,
+    AnimationAPP::DrawingId,
+    AnimationAPP::ImageRgba8*) {
+    return false;
+}
+
 EnginePointerEvent output_pointer_event(
     EnginePointerEventType type,
     float output_x,
@@ -2711,6 +2720,101 @@ TEST_F(EngineCommandFixture, CompositionLayerListAndMutationsUseNativeDocument) 
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(list.layer_count, 0u);
+}
+
+TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
+    create_engine();
+
+    AnimationAPP::ProjectDocument document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* root =
+        AnimationAPP::find_default_composition(document);
+    ASSERT_NE(root, nullptr);
+
+    AnimationAPP::Layer media_layer;
+    media_layer.id = AnimationAPP::next_layer_id(*root);
+    media_layer.name = "Shot 010";
+    media_layer.kind = AnimationAPP::LayerKind::Media;
+    media_layer.visible = true;
+    media_layer.locked = true;
+    media_layer.opacity = 0.75f;
+    media_layer.frame_range.start_frame = 5;
+    media_layer.frame_range.end_frame_exclusive = 85;
+    media_layer.transform.anchor = {960.0f, 540.0f};
+    media_layer.render_revision = 1u;
+    media_layer.transform_revision = 1u;
+    media_layer.content_revision = 1u;
+    media_layer.mask_stack_revision = 1u;
+
+    AnimationAPP::MediaLayerContent& media = media_layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::Video;
+    media.primary_uri = "file:///D:/missing/shot010.mov";
+    media.width = 1920u;
+    media.height = 1080u;
+    media.source_fps_num = 30000u;
+    media.source_fps_den = 1001u;
+    media.duration_frames = 240u;
+    media.source_in_frame = 0;
+    media.source_out_frame_exclusive = 240;
+    media.source_in_seconds = 0.0;
+    media.source_out_seconds = 8.0;
+    media.playback_rate = 1.0f;
+    media.timing_mode = AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+    media.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+
+    root->layers.push_back(media_layer);
+    root->active_layer_id = media_layer.id;
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_rgba8 = read_unexpected_raster_layer;
+
+    const std::filesystem::path save_path =
+        std::filesystem::path(m_docs_path) / "media_summary_roundtrip.aapp";
+    ASSERT_TRUE(AnimationAPP::save_project(document, source, save_path.string().c_str()));
+
+    ASSERT_EQ(engine_load_project(m_handle, save_path.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionLayerList list = engine_composition_layer_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_layers(m_handle, root->id, &list, nullptr, 0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(list.layer_count, 1u);
+    ASSERT_EQ(list.active_layer_id, media_layer.id);
+
+    std::array<EngineLayerSummary, 1> layers{
+        engine_layer_summary_defaults_v1()};
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            root->id,
+            &list,
+            layers.data(),
+            static_cast<std::uint32_t>(layers.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const EngineLayerSummary& summary = layers.front();
+    EXPECT_EQ(summary.layer_id, media_layer.id);
+    EXPECT_EQ(summary.kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_MEDIA));
+    EXPECT_EQ(summary.visible, 1u);
+    EXPECT_EQ(summary.locked, 1u);
+    EXPECT_EQ(summary.source_composition_id, 0u);
+    EXPECT_EQ(
+        summary.media_source_type,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO));
+    EXPECT_EQ(summary.media_width, 1920u);
+    EXPECT_EQ(summary.media_height, 1080u);
+    EXPECT_EQ(summary.media_duration_frames, 240u);
+    EXPECT_EQ(summary.media_fps_numerator, 30000u);
+    EXPECT_EQ(summary.media_fps_denominator, 1001u);
+    EXPECT_EQ(summary.media_resolved, 0u);
+    EXPECT_EQ(summary.media_missing, 1u);
+    EXPECT_EQ(summary.start_frame, 5);
+    EXPECT_EQ(summary.end_frame_exclusive, 85);
+    EXPECT_STREQ(summary.name, "Shot 010");
 }
 
 TEST_F(EngineCommandFixture, LayerFrameRangeCommandRejectsMalformedBridgePayloads) {

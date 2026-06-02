@@ -1,10 +1,61 @@
 #include "project/renderer_project_session.h"
+#include "assets/asset_resolver.h"
 
 #include <algorithm>
 #include <cstring>
 
 namespace AnimationAPP
 {
+
+    namespace
+    {
+
+        void fill_media_resolution_flags(
+            const MediaLayerContent& content,
+            std::uint32_t* out_resolved,
+            std::uint32_t* out_missing)
+        {
+            if (out_resolved) {
+                *out_resolved = 0u;
+            }
+            if (out_missing) {
+                *out_missing = 0u;
+            }
+
+            if (content.primary_uri.empty()) {
+                if (out_missing) {
+                    *out_missing = 1u;
+                }
+                return;
+            }
+
+            const AssetURI uri = AssetURI::parse(content.primary_uri);
+            if (!uri.isValid()) {
+                if (out_missing) {
+                    *out_missing = 1u;
+                }
+                return;
+            }
+
+            AssetResolver& resolver = AssetResolver::instance();
+            if (uri.isLocal()) {
+                const AssetFileRevision revision = resolver.sourceFileRevision(uri);
+                if (revision.valid) {
+                    if (out_resolved) {
+                        *out_resolved = 1u;
+                    }
+                } else if (out_missing) {
+                    *out_missing = 1u;
+                }
+                return;
+            }
+
+            if (!resolver.resolve(uri).empty() && out_resolved) {
+                *out_resolved = 1u;
+            }
+        }
+
+    } // namespace
 
     bool RendererProjectSession::getProjectSnapshot(
         EngineProjectSnapshot* out_snapshot,
@@ -116,6 +167,18 @@ namespace AnimationAPP
             if (const CompositionLayerContent* content =
                     composition_content(layer)) {
                 summary.source_composition_id = content->source_composition_id;
+            } else if (const MediaLayerContent* content = media_content(layer)) {
+                summary.media_source_type =
+                    static_cast<std::uint32_t>(content->source_type);
+                summary.media_width = content->width;
+                summary.media_height = content->height;
+                summary.media_duration_frames = content->duration_frames;
+                summary.media_fps_numerator = content->source_fps_num;
+                summary.media_fps_denominator = content->source_fps_den;
+                fill_media_resolution_flags(
+                    *content,
+                    &summary.media_resolved,
+                    &summary.media_missing);
             }
             summary.start_frame = layer.frame_range.start_frame;
             summary.end_frame_exclusive =
