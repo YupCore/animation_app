@@ -1562,7 +1562,13 @@ TEST_F(EngineCommandFixture, UndoSnapshotCommandsRestoreLayerAndFrameState) {
             &raster_timeline,
             1u,
             &exposure,
-            1u),
+            1u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.exposure_count, 1u);
@@ -1585,7 +1591,13 @@ TEST_F(EngineCommandFixture, UndoSnapshotCommandsRestoreLayerAndFrameState) {
             &raster_timeline,
             1u,
             &exposure,
-            1u),
+            1u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.exposure_count, 0u);
@@ -1608,7 +1620,13 @@ TEST_F(EngineCommandFixture, UndoSnapshotCommandsRestoreLayerAndFrameState) {
             &raster_timeline,
             1u,
             &exposure,
-            1u),
+            1u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.exposure_count, 1u);
@@ -1901,7 +1919,13 @@ TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandUpdatesTimeline) {
             raster_timelines,
             1u,
             exposures,
-            2u),
+            2u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(timeline.exposure_count, 1u);
@@ -1962,7 +1986,13 @@ TEST_F(EngineCommandFixture, PaintExposureOptionsCarryCreationSettingsToTimeline
             layers,
             1u,
             exposures,
-            8u),
+            8u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -3009,6 +3039,12 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
             nullptr,
             0u,
             nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
             0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -3029,6 +3065,12 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
             m_handle,
             1u,
             &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
             nullptr,
             0u,
             nullptr,
@@ -3058,7 +3100,13 @@ TEST_F(EngineCommandFixture, DeleteRasterLayerRemovesTimelineAndNewLayerStartsCl
             raster_timelines,
             1u,
             exposures,
-            8u),
+            8u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     ASSERT_EQ(timeline.raster_layer_count, 1u);
@@ -3109,6 +3157,12 @@ TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs)
             m_handle,
             1u,
             &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
             nullptr,
             0u,
             nullptr,
