@@ -50,7 +50,7 @@ std::string RendererFramePlan::debugDump() const {
         std::snprintf(
             line,
             sizeof(line),
-            "\n  [%zu] kind=%s comp=%u src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u stride=%d executed=%u",
+            "\n  [%zu] kind=%s comp=%u src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u stride=%d",
             i,
             node_kind_name(node.kind),
             node.composition_id,
@@ -61,8 +61,32 @@ std::string RendererFramePlan::debugDump() const {
             node.target_fbo_id,
             node.target_width,
             node.target_height,
-            node.readback_stride,
-            node.executed ? 1u : 0u);
+            node.readback_stride);
+        dump += line;
+    }
+    return dump;
+}
+
+std::string RendererFrameTrace::debugDump(const RendererFramePlan& plan) const {
+    char header[256];
+    std::snprintf(
+        header,
+        sizeof(header),
+        "RendererFrameTrace plan_nodes=%zu trace_nodes=%zu",
+        plan.nodes().size(),
+        m_executed.size());
+    std::string dump(header);
+    for (std::size_t i = 0u; i < plan.nodes().size(); ++i) {
+        const RendererFrameNode& node = plan.nodes()[i];
+        char line[512];
+        std::snprintf(
+            line,
+            sizeof(line),
+            "\n  [%zu] kind=%s comp=%u executed=%u",
+            i,
+            node_kind_name(node.kind),
+            node.composition_id,
+            wasExecuted(i) ? 1u : 0u);
         dump += line;
     }
     return dump;

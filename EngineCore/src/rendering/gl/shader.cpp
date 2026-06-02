@@ -289,49 +289,62 @@ void Shader::setMat4(const char* name, const float* matrix)
     glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, matrix);
 }
 
-// Location-based setters (no string lookup)
+// Location-based setters (no string lookup).
+// A negative `location` (GL returns -1 for unknown uniform names) is a
+// silent no-op here. Callers that want to know about missing uniforms
+// should use requireUniform() (which logs and asserts) or
+// getUniformLocation() (silent) and branch explicitly.
 void Shader::setInt(GLint location, int value) const
 {
+    if (location < 0) return;
     glUniform1i(location, value);
 }
 
 void Shader::setFloat(GLint location, float value) const
 {
+    if (location < 0) return;
     glUniform1f(location, value);
 }
 
 void Shader::setVec2(GLint location, float x, float y) const
 {
+    if (location < 0) return;
     glUniform2f(location, x, y);
 }
 
 void Shader::setVec3(GLint location, float x, float y, float z) const
 {
+    if (location < 0) return;
     glUniform3f(location, x, y, z);
 }
 
 void Shader::setVec4(GLint location, float x, float y, float z, float w) const
 {
+    if (location < 0) return;
     glUniform4f(location, x, y, z, w);
 }
 
 void Shader::setIVec2(GLint location, int x, int y) const
 {
+    if (location < 0) return;
     glUniform2i(location, x, y);
 }
 
 void Shader::setIVec4(GLint location, int x, int y, int z, int w) const
 {
+    if (location < 0) return;
     glUniform4i(location, x, y, z, w);
 }
 
 void Shader::setMat3(GLint location, const float* matrix) const
 {
+    if (location < 0) return;
     glUniformMatrix3fv(location, 1, GL_FALSE, matrix);
 }
 
 void Shader::setMat4(GLint location, const float* matrix) const
 {
+    if (location < 0) return;
     glUniformMatrix4fv(location, 1, GL_FALSE, matrix);
 }
 

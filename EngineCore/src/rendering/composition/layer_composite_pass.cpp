@@ -233,7 +233,7 @@ void LayerCompositePass::beginCompositionTarget(
             background_rgba.b,
             background_rgba.a);
     }
-    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
     GlHelpers::clearColorBuffer(
         background_rgba.r,
         background_rgba.g,
@@ -365,7 +365,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     }
 
     GlHelpers::bindFramebuffer(target, true);
-    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
 
     m_shader.use();
     m_shader.setInt(m_uLayerTexture, 0);

@@ -1,5 +1,11 @@
 #version 330
 
+// Output color encoding: sRGB (linearToSrgb on the canvas rgb below).
+// The present framebuffer is GL_RGBA8 with sRGB encoding implied by
+// linearToSrgb(). All upstream composition / paint work happens in
+// linear-RGB; this shader is the sRGB encode step. Do not write linear
+// RGB to FragColor here.
+
 in vec2 fragmentUv;
 out vec4 FragColor;
 

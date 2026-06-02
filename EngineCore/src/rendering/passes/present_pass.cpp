@@ -168,7 +168,7 @@ bool PresentPass::presentToScreen(
     }
 
     GlHelpers::bindDefaultFramebuffer(screen_width, screen_height);
-    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
 
     m_shader.use();
     m_shader.setInt(m_uCanvas, 0);

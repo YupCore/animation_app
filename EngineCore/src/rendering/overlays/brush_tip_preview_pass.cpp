@@ -142,7 +142,7 @@ bool BrushTipPreviewPass::render(
     const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
 
     GlHelpers::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
-    const ScopedBlendState blend_state(GlHelpers::BlendMode::AlphaOver, false);
+    const ScopedBlendState blend_state(GlHelpers::BlendMode::AlphaOver);
 
     m_shader.use();
     m_shader.setInt(m_uTipTexture, 0);

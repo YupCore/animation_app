@@ -367,9 +367,6 @@ void render_debug_log_texture_summary(
         return;
     }
 
-    GLint previous_pack_alignment = 4;
-    glGetIntegerv(GL_PACK_ALIGNMENT, &previous_pack_alignment);
-
     if (!GlHelpers::bindScratchFramebuffer(texture_id)) {
         ENGINE_LOG_ERROR(
             "[render.debug] texture label=%s scratch fbo unavailable texture=%u size=%dx%d",
@@ -390,7 +387,6 @@ void render_debug_log_texture_summary(
             width,
             height);
         GlHelpers::unbindScratchFramebuffer();
-        glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
         render_debug_log_gl_errors("render_debug_log_texture_summary incomplete");
         return;
     }
@@ -410,17 +406,18 @@ void render_debug_log_texture_summary(
     float sum_b = 0.0f;
     float center[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    for (int gy = 0; gy < kGridY; ++gy) {
-        const int y = kGridY == 1
-            ? 0
-            : (gy * (height - 1)) / (kGridY - 1);
-        for (int gx = 0; gx < kGridX; ++gx) {
-            const int x = kGridX == 1
+    {
+        const ScopedPackAlignment pack_alignment(1);
+        for (int gy = 0; gy < kGridY; ++gy) {
+            const int y = kGridY == 1
                 ? 0
-                : (gx * (width - 1)) / (kGridX - 1);
-            float rgba[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            glReadPixels(x, y, 1, 1, GL_RGBA, GL_FLOAT, rgba);
+                : (gy * (height - 1)) / (kGridY - 1);
+            for (int gx = 0; gx < kGridX; ++gx) {
+                const int x = kGridX == 1
+                    ? 0
+                    : (gx * (width - 1)) / (kGridX - 1);
+                float rgba[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                glReadPixels(x, y, 1, 1, GL_RGBA, GL_FLOAT, rgba);
 
             if (gx == kGridX / 2 && gy == kGridY / 2) {
                 center[0] = rgba[0];
@@ -456,6 +453,7 @@ void render_debug_log_texture_summary(
             }
         }
     }
+    }
 
     if (render_debug_gl_verbose_enabled()) {
         const GLenum read_error = glGetError();
@@ -468,7 +466,6 @@ void render_debug_log_texture_summary(
         }
     }
 
-    glPixelStorei(GL_PACK_ALIGNMENT, previous_pack_alignment);
     GlHelpers::unbindScratchFramebuffer();
 
     const float inv_samples = samples > 0 ? 1.0f / static_cast<float>(samples) : 0.0f;

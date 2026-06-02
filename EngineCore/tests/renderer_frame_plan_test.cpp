@@ -27,7 +27,6 @@ TEST(RendererFramePlanTest, DebugDumpContainsOrderedOuterNodes) {
         plan.append(AnimationAPP::RendererFrameNodeKind::RenderOverlay);
     overlay.composition_id = 3u;
     overlay.target_fbo_id = 21u;
-    overlay.executed = true;
 
     AnimationAPP::RendererFrameNode& readback =
         plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
@@ -42,7 +41,6 @@ TEST(RendererFramePlanTest, DebugDumpContainsOrderedOuterNodes) {
     EXPECT_NE(dump.find("[1] kind=RenderOverlay"), std::string::npos);
     EXPECT_NE(dump.find("[2] kind=ReadbackOutput"), std::string::npos);
     EXPECT_NE(dump.find("stride=4096"), std::string::npos);
-    EXPECT_NE(dump.find("executed=1"), std::string::npos);
 }
 
 TEST(RendererFramePlanTest, MutableNodesAllowsExecutionMetadataWriteback) {
@@ -53,10 +51,55 @@ TEST(RendererFramePlanTest, MutableNodesAllowsExecutionMetadataWriteback) {
     std::vector<AnimationAPP::RendererFrameNode>& nodes = plan.mutableNodes();
     ASSERT_EQ(nodes.size(), 1u);
     nodes[0].target_fbo_id = 44u;
-    nodes[0].executed = true;
 
     EXPECT_EQ(plan.nodes()[0].target_fbo_id, 44u);
-    EXPECT_TRUE(plan.nodes()[0].executed);
+}
+
+TEST(RendererFrameTraceTest, MarkAndResetRoundTrip) {
+    AnimationAPP::RendererFrameTrace trace;
+    trace.resize(3u);
+
+    EXPECT_FALSE(trace.wasExecuted(0u));
+    EXPECT_FALSE(trace.wasExecuted(1u));
+    EXPECT_FALSE(trace.wasExecuted(2u));
+
+    trace.markExecuted(1u);
+    EXPECT_TRUE(trace.wasExecuted(1u));
+    EXPECT_FALSE(trace.wasExecuted(0u));
+    EXPECT_FALSE(trace.wasExecuted(2u));
+
+    trace.reset(1u);
+    EXPECT_FALSE(trace.wasExecuted(1u));
+
+    trace.markExecuted(0u);
+    trace.markExecuted(2u);
+    EXPECT_TRUE(trace.wasExecuted(0u));
+    EXPECT_TRUE(trace.wasExecuted(2u));
+
+    trace.resize(3u);
+    EXPECT_FALSE(trace.wasExecuted(0u));
+    EXPECT_FALSE(trace.wasExecuted(2u));
+}
+
+TEST(RendererFrameTraceTest, DebugDumpIncludesExecutedFlag) {
+    AnimationAPP::RendererFramePlan plan;
+    plan.clear(AnimationAPP::RendererFramePlanInfo{});
+    AnimationAPP::RendererFrameNode& present =
+        plan.append(AnimationAPP::RendererFrameNodeKind::PresentComposition);
+    present.composition_id = 7u;
+    plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
+
+    AnimationAPP::RendererFrameTrace trace;
+    trace.resize(plan.size());
+    trace.markExecuted(0u);
+
+    const std::string dump = trace.debugDump(plan);
+    EXPECT_NE(dump.find("RendererFrameTrace plan_nodes=2 trace_nodes=2"),
+              std::string::npos);
+    EXPECT_NE(dump.find("[0] kind=PresentComposition comp=7 executed=1"),
+              std::string::npos);
+    EXPECT_NE(dump.find("[1] kind=ReadbackOutput"), std::string::npos);
+    EXPECT_NE(dump.find("executed=0"), std::string::npos);
 }
 
 } // namespace

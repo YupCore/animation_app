@@ -1611,7 +1611,7 @@ namespace AnimationAPP {
             runtime.brushTexture->bind(GlHelpers::kBrushTextureUnit);
         }
 
-        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
 
         std::vector<std::uint32_t> stamp;
         stamp.reserve(packed_stamp::kCoverageStampWordCount);
@@ -2199,7 +2199,7 @@ namespace AnimationAPP {
         if (m_usesBoundedWorkspace && (!m_paintTargets.buffer_a || !m_paintTargets.buffer_b)) {
             return;
         }
-        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite, false);
+        const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
         if (m_paintTargets.coverage_scratch) {
             GlHelpers::clearFramebuffer(*m_paintTargets.coverage_scratch, 0, 0, 0, 0);
         }

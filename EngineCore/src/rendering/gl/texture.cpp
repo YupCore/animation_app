@@ -56,6 +56,7 @@ bool encode_clear_component(GLenum type, float value, unsigned char* dst)
         return true;
     }
     default:
+        ENGINE_LOG("encode_clear_component - Unsupported type 0x%x", type);
         return false;
     }
 }
@@ -80,7 +81,6 @@ std::size_t texture_byte_count(const TextureDesc& desc)
 
 Texture::Texture()
     : m_textureID(0)
-    , m_created(false)
 {
 }
 
@@ -92,7 +92,6 @@ Texture::~Texture()
 Texture::Texture(Texture&& other) noexcept
     : m_textureID(std::exchange(other.m_textureID, 0))
     , m_desc(other.m_desc)
-    , m_created(std::exchange(other.m_created, false))
     , m_name(std::move(other.m_name))
     , m_backupData(std::move(other.m_backupData))
 {
@@ -106,7 +105,6 @@ Texture& Texture::operator=(Texture&& other) noexcept
 
         m_textureID = std::exchange(other.m_textureID, 0);
         m_desc = other.m_desc;
-        m_created = std::exchange(other.m_created, false);
         m_name = std::move(other.m_name);
         m_backupData = std::move(other.m_backupData);
         other.m_desc = TextureDesc{};
@@ -201,8 +199,6 @@ bool Texture::create(
 
     checkGLError("Texture::create");
 
-    m_created = true;
-
     m_backupData.clear();
     if (restore_policy_keeps_cpu_payload(m_desc.restore_policy)) {
         const std::size_t byte_count = texture_byte_count(m_desc);
@@ -233,7 +229,7 @@ bool Texture::create(
 
 void Texture::update(const void* data, int x, int y, int width, int height)
 {
-    if (!m_created || m_textureID == 0) {
+    if (m_textureID == 0) {
         ENGINE_LOG("Texture::update - Texture not created");
         return;
     }
@@ -257,7 +253,7 @@ void Texture::update(const void* data, int x, int y, int width, int height)
 
 void Texture::clear(float r, float g, float b, float a)
 {
-    if (!m_created || m_textureID == 0) {
+    if (m_textureID == 0) {
         return;
     }
     if (m_desc.target != GL_TEXTURE_2D) {
@@ -273,7 +269,7 @@ void Texture::clear(float r, float g, float b, float a)
 
 std::vector<unsigned char> Texture::read(int x, int y, int width, int height) const
 {
-    if (!m_created || m_textureID == 0) {
+    if (m_textureID == 0) {
         ENGINE_LOG("Texture::read - Texture not created");
         return {};
     }
@@ -313,7 +309,6 @@ void Texture::destroy()
         glDeleteTextures(1, &m_textureID);
         m_textureID = 0;
     }
-    m_created = false;
 }
 
 bool Texture::recreate()
@@ -365,7 +360,7 @@ int Texture::getChannelCount() const
     return channel_count(m_desc.format);
 }
 
-uint64_t Texture::getMemorySize() const
+uint64_t Texture::getApproximateMemorySize() const
 {
     int bytesPerPixel = 4; // Default to 4 (e.g., GL_RGBA8)
     switch (m_desc.internal_format) {
@@ -475,6 +470,9 @@ void Texture::updateBackupClear(float r, float g, float b, float a)
                 values[channel],
                 pixel.data() + static_cast<std::size_t>(channel) *
                     static_cast<std::size_t>(component_bytes))) {
+            ENGINE_LOG(
+                "Texture::updateBackupClear - Failed to encode clear for type 0x%x",
+                m_desc.type);
             return;
         }
     }

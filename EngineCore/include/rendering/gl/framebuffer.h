@@ -50,6 +50,17 @@ public:
 
     // Getters
     GLuint getID() const { return m_fboID; }
+
+    /**
+     * @brief Get the FBO's primary color attachment.
+     *
+     * Pointer stability: the returned Texture* is stable across
+     * recreate() / create() / destroy() cycles. The Texture is held by
+     * value inside the Framebuffer, so its address does not change. The
+     * underlying GL handle inside the Texture does change, but pointers
+     * to the Texture object itself stay valid as long as the Framebuffer
+     * lives.
+     */
     Texture* getColorTexture() { return &m_colorTexture; }
     const Texture* getColorTexture() const { return &m_colorTexture; }
     Texture* getColorTexture(size_t attachmentIndex);
@@ -66,7 +77,6 @@ private:
     GLuint m_depthRBO;
     Texture m_colorTexture;
     std::vector<Texture> m_additionalColorTextures;
-    bool m_created;
 
     FramebufferDesc m_desc;
 

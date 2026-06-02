@@ -98,7 +98,10 @@ namespace AnimationAPP {
         // Filtering and wrapping
         void setParameters(GLenum minFilter, GLenum magFilter, GLenum wrapS, GLenum wrapT);
 
-        uint64_t getMemorySize() const;
+        // Returns a rough byte count for budget/diagnostics purposes only. The
+        // value is approximate: it does not include padding, mip levels, or
+        // driver-specific padding. Do not use it for memory limits.
+        uint64_t getApproximateMemorySize() const;
 
         void setName(const std::string& name) { m_name = name; }
 
@@ -106,7 +109,6 @@ namespace AnimationAPP {
         GLuint m_textureID;
         TextureDesc m_desc;
 
-        bool m_created;
         std::string m_name;
         std::vector<unsigned char> m_backupData;
 

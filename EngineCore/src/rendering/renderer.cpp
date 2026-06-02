@@ -39,14 +39,18 @@ void write_target_metadata(
 
 RendererFrameNode* find_frame_node(
     RendererFramePlan* plan,
-    RendererFrameNodeKind kind) {
+    RendererFrameNodeKind kind,
+    std::size_t* out_index = nullptr) {
     if (!plan) {
         return nullptr;
     }
     std::vector<RendererFrameNode>& nodes = plan->mutableNodes();
-    for (RendererFrameNode& node : nodes) {
-        if (node.kind == kind) {
-            return &node;
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].kind == kind) {
+            if (out_index) {
+                *out_index = i;
+            }
+            return &nodes[i];
         }
     }
     return nullptr;
@@ -441,6 +445,7 @@ bool Renderer::renderActiveCompositionFrame()
 
 bool Renderer::executeRendererFramePlan(
     RendererFramePlan* plan,
+    RendererFrameTrace* trace,
     const Framebuffer* composition_output,
     const PresentOutputRect* present_rect,
     void* readback_dst,
@@ -451,8 +456,9 @@ bool Renderer::executeRendererFramePlan(
     }
 
     std::vector<RendererFrameNode>& nodes = plan->mutableNodes();
-    for (RendererFrameNode& node : nodes) {
-        if (node.executed) {
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        RendererFrameNode& node = nodes[i];
+        if (trace && trace->wasExecuted(i)) {
             continue;
         }
         switch (node.kind) {
@@ -478,7 +484,9 @@ bool Renderer::executeRendererFramePlan(
             }
             break;
         }
-        node.executed = true;
+        if (trace) {
+            trace->markExecuted(i);
+        }
     }
     return true;
 }
@@ -520,8 +528,10 @@ bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_outp
     write_source_metadata(&m_presentation.outputFramebuffer(), &readback_node);
     write_target_metadata(&m_presentation.outputFramebuffer(), &readback_node);
 
+    m_lastFrameTrace.resize(outer_plan.size());
     if (!executeRendererFramePlan(
             &outer_plan,
+            &m_lastFrameTrace,
             composition_output,
             has_present ? &present_rect : nullptr,
             nullptr,
@@ -543,8 +553,12 @@ bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
         return false;
     }
 
+    std::size_t readback_node_index = 0u;
     RendererFrameNode* readback_node =
-        find_frame_node(&m_lastFramePlan, RendererFrameNodeKind::ReadbackOutput);
+        find_frame_node(
+            &m_lastFramePlan,
+            RendererFrameNodeKind::ReadbackOutput,
+            &readback_node_index);
     if (!readback_node) {
         const Composition* active_composition = find_composition_by_id(
             m_projectSession.m_projectDocument,
@@ -557,20 +571,23 @@ bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
             static_cast<std::uint32_t>(std::max(0, m_presentation.outputWidth())),
             static_cast<std::uint32_t>(std::max(0, m_presentation.outputHeight())),
         });
+        m_lastFrameTrace.resize(m_lastFramePlan.size());
         RendererFrameNode& fallback_readback =
             m_lastFramePlan.append(RendererFrameNodeKind::ReadbackOutput);
         fallback_readback.composition_id =
             m_projectSession.m_projectDocument.active_composition_id;
         readback_node = &fallback_readback;
+        readback_node_index = m_lastFramePlan.size() - 1u;
     }
 
     readback_node->readback_stride = stride;
-    readback_node->executed = false;
+    m_lastFrameTrace.reset(readback_node_index);
     write_source_metadata(&m_presentation.outputFramebuffer(), readback_node);
     write_target_metadata(&m_presentation.outputFramebuffer(), readback_node);
 
     if (!executeRendererFramePlan(
             &m_lastFramePlan,
+            &m_lastFrameTrace,
             nullptr,
             nullptr,
             dst,

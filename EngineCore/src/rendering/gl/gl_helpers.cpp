@@ -7,7 +7,8 @@
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_debug.h"
 
-#include <vector>
+#include <array>
+#include <cassert>
 
 namespace AnimationAPP {
 namespace {
@@ -20,16 +21,15 @@ void set_capability(GLenum cap, bool enabled) {
     }
 }
 
-void apply_common_draw_state(bool framebuffer_srgb) {
+void apply_common_draw_state() {
     set_capability(GL_SCISSOR_TEST, false);
     set_capability(GL_DEPTH_TEST, false);
     set_capability(GL_CULL_FACE, false);
-    set_capability(GL_FRAMEBUFFER_SRGB, framebuffer_srgb);
+    set_capability(GL_FRAMEBUFFER_SRGB, false);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
 void apply_blend_state(
-    bool framebuffer_srgb,
     GLenum src_rgb,
     GLenum dst_rgb,
     GLenum src_alpha,
@@ -39,7 +39,7 @@ void apply_blend_state(
     set_capability(GL_BLEND, true);
     glBlendFuncSeparate(src_rgb, dst_rgb, src_alpha, dst_alpha);
     glBlendEquationSeparate(rgb_equation, alpha_equation);
-    apply_common_draw_state(framebuffer_srgb);
+    apply_common_draw_state();
 }
 
 // Shared scratch framebuffer state. One FBO is lazily created and reused for
@@ -76,13 +76,13 @@ void GlHelpers::bindFramebuffer(
     glBindFramebuffer(bind_mode, framebuffer.getID());
     if (bind_mode == GL_FRAMEBUFFER || bind_mode == GL_DRAW_FRAMEBUFFER) {
         const size_t attachment_count = framebuffer.getColorAttachmentCount();
-        std::vector<GLenum> draw_buffers;
-        draw_buffers.reserve(attachment_count);
+        assert(attachment_count <= kMaxFramebufferColorAttachments);
+        std::array<GLenum, kMaxFramebufferColorAttachments> draw_buffers{};
         for (size_t i = 0; i < attachment_count; ++i) {
-            draw_buffers.push_back(static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i));
+            draw_buffers[i] = static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i);
         }
         glDrawBuffers(
-            static_cast<GLsizei>(draw_buffers.size()),
+            static_cast<GLsizei>(attachment_count),
             draw_buffers.data());
     }
     if (set_viewport &&
@@ -136,14 +136,13 @@ void GlHelpers::clearBoundBuffers(
     glClear(clear_bits);
 }
 
-void GlHelpers::setOverwriteState(bool framebuffer_srgb) {
+void GlHelpers::setOverwriteState() {
     set_capability(GL_BLEND, false);
-    apply_common_draw_state(framebuffer_srgb);
+    apply_common_draw_state();
 }
 
-void GlHelpers::setAlphaOverBlendState(bool framebuffer_srgb) {
+void GlHelpers::setAlphaOverBlendState() {
     apply_blend_state(
-        framebuffer_srgb,
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,
         GL_ONE,
@@ -152,9 +151,8 @@ void GlHelpers::setAlphaOverBlendState(bool framebuffer_srgb) {
         GL_FUNC_ADD);
 }
 
-void GlHelpers::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) {
+void GlHelpers::setPremultipliedAlphaOverBlendState() {
     apply_blend_state(
-        framebuffer_srgb,
         GL_ONE,
         GL_ONE_MINUS_SRC_ALPHA,
         GL_ONE,
@@ -163,9 +161,8 @@ void GlHelpers::setPremultipliedAlphaOverBlendState(bool framebuffer_srgb) {
         GL_FUNC_ADD);
 }
 
-void GlHelpers::setAdditiveBlendState(bool framebuffer_srgb) {
+void GlHelpers::setAdditiveBlendState() {
     apply_blend_state(
-        framebuffer_srgb,
         GL_ONE,
         GL_ONE,
         GL_ONE,
@@ -174,9 +171,8 @@ void GlHelpers::setAdditiveBlendState(bool framebuffer_srgb) {
         GL_FUNC_ADD);
 }
 
-void GlHelpers::setMaxBlendState(bool framebuffer_srgb) {
+void GlHelpers::setMaxBlendState() {
     apply_blend_state(
-        framebuffer_srgb,
         GL_ONE,
         GL_ONE,
         GL_ONE,
@@ -260,7 +256,7 @@ bool GlHelpers::runFullscreenPass(
     if (!target.isValid()) return false;
 
     bindFramebuffer(target, true);
-    const ScopedBlendState blend_state(blend, false);
+    const ScopedBlendState blend_state(blend);
     for (std::size_t i = 0; i < binding_count; ++i) {
         bindTexture2D(bindings[i].unit, bindings[i].texture_id);
     }
@@ -625,9 +621,7 @@ void restore_blend_state(
 
 } // namespace
 
-ScopedBlendState::ScopedBlendState(
-    GlHelpers::BlendMode mode,
-    bool framebuffer_srgb)
+ScopedBlendState::ScopedBlendState(GlHelpers::BlendMode mode)
     : m_was_blend_enabled(GL_FALSE),
       m_was_scissor_enabled(GL_FALSE),
       m_was_depth_enabled(GL_FALSE),
@@ -656,19 +650,19 @@ ScopedBlendState::ScopedBlendState(
         m_prev_color_mask);
     switch (mode) {
         case GlHelpers::BlendMode::Overwrite:
-            GlHelpers::setOverwriteState(framebuffer_srgb);
+            GlHelpers::setOverwriteState();
             break;
         case GlHelpers::BlendMode::AlphaOver:
-            GlHelpers::setAlphaOverBlendState(framebuffer_srgb);
+            GlHelpers::setAlphaOverBlendState();
             break;
         case GlHelpers::BlendMode::PremultipliedAlphaOver:
-            GlHelpers::setPremultipliedAlphaOverBlendState(framebuffer_srgb);
+            GlHelpers::setPremultipliedAlphaOverBlendState();
             break;
         case GlHelpers::BlendMode::Additive:
-            GlHelpers::setAdditiveBlendState(framebuffer_srgb);
+            GlHelpers::setAdditiveBlendState();
             break;
         case GlHelpers::BlendMode::Max:
-            GlHelpers::setMaxBlendState(framebuffer_srgb);
+            GlHelpers::setMaxBlendState();
             break;
     }
 }

@@ -3326,9 +3326,9 @@ TEST_F(WglOpenGLFixture, RendererOuterFramePlanKeepsPresentOverlayReadbackInSing
     EXPECT_EQ(
         after_render_plan.nodes()[2].kind,
         AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
-    EXPECT_TRUE(after_render_plan.nodes()[0].executed);
-    EXPECT_TRUE(after_render_plan.nodes()[1].executed);
-    EXPECT_FALSE(after_render_plan.nodes()[2].executed);
+    EXPECT_TRUE(renderer.renderer().lastFrameTrace().wasExecuted(0u));
+    EXPECT_TRUE(renderer.renderer().lastFrameTrace().wasExecuted(1u));
+    EXPECT_FALSE(renderer.renderer().lastFrameTrace().wasExecuted(2u));
 
     std::vector<std::uint8_t> pixels(
         static_cast<std::size_t>(kSize * kSize * 4),
@@ -3347,9 +3347,9 @@ TEST_F(WglOpenGLFixture, RendererOuterFramePlanKeepsPresentOverlayReadbackInSing
     EXPECT_EQ(
         after_readback_plan.nodes()[2].kind,
         AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
-    EXPECT_TRUE(after_readback_plan.nodes()[0].executed);
-    EXPECT_TRUE(after_readback_plan.nodes()[1].executed);
-    EXPECT_TRUE(after_readback_plan.nodes()[2].executed);
+    EXPECT_TRUE(renderer.renderer().lastFrameTrace().wasExecuted(0u));
+    EXPECT_TRUE(renderer.renderer().lastFrameTrace().wasExecuted(1u));
+    EXPECT_TRUE(renderer.renderer().lastFrameTrace().wasExecuted(2u));
 }
 
 TEST_F(WglOpenGLFixture, BrushTipPreviewBakeIgnoresStaleWorkspaceInstanceTranslation) {

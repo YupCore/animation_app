@@ -10,7 +10,6 @@ namespace AnimationAPP {
 Framebuffer::Framebuffer()
     : m_fboID(0)
     , m_depthRBO(0)
-    , m_created(false)
 {
 }
 
@@ -24,7 +23,6 @@ Framebuffer::Framebuffer(Framebuffer&& other) noexcept
     , m_depthRBO(std::exchange(other.m_depthRBO, 0))
     , m_colorTexture(std::move(other.m_colorTexture))
     , m_additionalColorTextures(std::move(other.m_additionalColorTextures))
-    , m_created(std::exchange(other.m_created, false))
     , m_desc(other.m_desc)
     , m_name(std::move(other.m_name))
 {
@@ -40,7 +38,6 @@ Framebuffer& Framebuffer::operator=(Framebuffer&& other) noexcept
         m_depthRBO = std::exchange(other.m_depthRBO, 0);
         m_colorTexture = std::move(other.m_colorTexture);
         m_additionalColorTextures = std::move(other.m_additionalColorTextures);
-        m_created = std::exchange(other.m_created, false);
         m_desc = other.m_desc;
         m_name = std::move(other.m_name);
         other.m_desc = FramebufferDesc{};
@@ -188,8 +185,6 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
     checkGLError("Framebuffer::create");
 
-    m_created = true;
-
     return true;
 }
 
@@ -210,7 +205,6 @@ void Framebuffer::destroy()
         texture.destroy();
     }
     m_additionalColorTextures.clear();
-    m_created = false;
 }
 
 bool Framebuffer::recreate()

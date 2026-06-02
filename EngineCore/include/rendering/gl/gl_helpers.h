@@ -33,6 +33,11 @@ public:
         GLsizei height = 0;
     };
 
+    // Maximum color attachments supported on any FBO. Sized to the common
+    // hardware maximum (GL_MAX_COLOR_ATTACHMENTS == 8) and used as the bound
+    // for the stack-allocated draw-buffer list in bindFramebuffer.
+    inline constexpr static std::size_t kMaxFramebufferColorAttachments = 8;
+
     // Binds `framebuffer` and (optionally) sets the viewport to match its
     // dimensions. The framebuffer is left bound on return -- callers that
     // need the default framebuffer must call bindDefaultFramebuffer() next.
@@ -67,11 +72,11 @@ public:
         float a,
         bool clear_depth = false);
 
-    static void setOverwriteState(bool framebuffer_srgb);
-    static void setAlphaOverBlendState(bool framebuffer_srgb = false);
-    static void setPremultipliedAlphaOverBlendState(bool framebuffer_srgb = false);
-    static void setAdditiveBlendState(bool framebuffer_srgb = false);
-    static void setMaxBlendState(bool framebuffer_srgb = false);
+    static void setOverwriteState();
+    static void setAlphaOverBlendState();
+    static void setPremultipliedAlphaOverBlendState();
+    static void setAdditiveBlendState();
+    static void setMaxBlendState();
 
     static void bindTexture2D(GLuint unit, GLuint texture_id);
     static void bindTextureArray(GLuint unit, GLuint texture_id);
@@ -279,9 +284,7 @@ private:
 // GL_FRAMEBUFFER_SRGB.
 class ScopedBlendState {
 public:
-    ScopedBlendState(
-        GlHelpers::BlendMode mode,
-        bool framebuffer_srgb = false);
+    explicit ScopedBlendState(GlHelpers::BlendMode mode);
     ~ScopedBlendState();
 
     ScopedBlendState(const ScopedBlendState&) = delete;

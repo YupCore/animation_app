@@ -123,6 +123,7 @@ public:
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
     const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
+    const RendererFrameTrace& lastFrameTrace() const { return m_lastFrameTrace; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -173,6 +174,7 @@ private:
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     ThumbnailRenderer m_thumbnailRenderer;
     RendererFramePlan m_lastFramePlan;
+    RendererFrameTrace m_lastFrameTrace;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
     TransformOverlayController m_transformOverlayController;
@@ -198,6 +200,7 @@ private:
         EnginePointerEvent* out_composition_event) const;
     bool executeRendererFramePlan(
         RendererFramePlan* plan,
+        RendererFrameTrace* trace,
         const Framebuffer* composition_output,
         const PresentOutputRect* present_rect,
         void* readback_dst,
