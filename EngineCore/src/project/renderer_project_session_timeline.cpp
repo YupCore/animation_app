@@ -46,7 +46,7 @@ namespace {
             return false;
         }
         const bool frame_changed =
-            composition->active_frame.frame_index != frame.frame_index;
+            composition->active_frame.to_frame_units() != frame.to_frame_units();
         if (!composition->set_active_frame(frame)) {
             return false;
         }

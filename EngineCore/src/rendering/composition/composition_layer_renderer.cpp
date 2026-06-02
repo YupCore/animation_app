@@ -32,7 +32,7 @@ FrameCacheKey make_layer_source_key(
               source.source_composition->render_revision,
               hash_combine(
                   source.source_composition->id,
-                  static_cast<std::uint64_t>(frame.frame_index)))
+                  static_cast<std::uint64_t>(frame.to_frame_units())))
         : 0u;
     key.target_desc_revision = framebuffer_desc_revision(source_framebuffer);
     key.child_composition_revision = source.source_composition

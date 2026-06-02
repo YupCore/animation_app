@@ -203,18 +203,26 @@ TEST(EngineProjectDocumentTest, EvaluateLayerPropertiesUsesAnimatedChannelValues
   position_x.slot_index = 1u;
   position_x.component_index = 0u;
   position_x.keyframes.push_back(
-      {0, 10.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{0},
+       10.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
   position_x.keyframes.push_back(
-      {10, 30.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{10},
+       30.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
 
   AnimationAPP::AnimationChannel opacity;
   opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
   opacity.slot_index = 0u;
   opacity.component_index = 0u;
   opacity.keyframes.push_back(
-      {0, 0.25f, AnimationAPP::AnimationInterpolationMode::Hold});
+      {AnimationAPP::FrameTime{0},
+       0.25f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
   opacity.keyframes.push_back(
-      {5, 0.75f, AnimationAPP::AnimationInterpolationMode::Hold});
+      {AnimationAPP::FrameTime{5},
+       0.75f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
 
   layer.animation.channels.push_back(position_x);
   layer.animation.channels.push_back(opacity);
@@ -269,18 +277,26 @@ TEST(EngineProjectDocumentTest, LayerAnimationRoundTripsThroughProjectSerializat
   rotation.slot_index = 3u;
   rotation.component_index = 0u;
   rotation.keyframes.push_back(
-      {0, 0.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{0},
+       0.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
   rotation.keyframes.push_back(
-      {12, 1.5707963f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{12},
+       1.5707963f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
 
   AnimationAPP::AnimationChannel opacity;
   opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
   opacity.slot_index = 0u;
   opacity.component_index = 0u;
   opacity.keyframes.push_back(
-      {0, 1.0f, AnimationAPP::AnimationInterpolationMode::Hold});
+      {AnimationAPP::FrameTime{0},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
   opacity.keyframes.push_back(
-      {8, 0.5f, AnimationAPP::AnimationInterpolationMode::Hold});
+      {AnimationAPP::FrameTime{8},
+       0.5f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
 
   layer->animation.channels.push_back(rotation);
   layer->animation.channels.push_back(opacity);
@@ -331,16 +347,22 @@ TEST(EngineProjectDocumentTest, SetLayerPropertiesWritesKeysForAnimatedChannelsA
   position_x.slot_index = 1u;
   position_x.component_index = 0u;
   position_x.keyframes.push_back(
-      {0, 10.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{0},
+       10.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
   position_x.keyframes.push_back(
-      {10, 30.0f, AnimationAPP::AnimationInterpolationMode::Linear});
+      {AnimationAPP::FrameTime{10},
+       30.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
 
   AnimationAPP::AnimationChannel opacity;
   opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
   opacity.slot_index = 0u;
   opacity.component_index = 0u;
   opacity.keyframes.push_back(
-      {0, 0.25f, AnimationAPP::AnimationInterpolationMode::Hold});
+      {AnimationAPP::FrameTime{0},
+       0.25f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
 
   layer->animation.channels.push_back(position_x);
   layer->animation.channels.push_back(opacity);
@@ -356,10 +378,10 @@ TEST(EngineProjectDocumentTest, SetLayerPropertiesWritesKeysForAnimatedChannelsA
       0.6f));
 
   ASSERT_EQ(layer->animation.channels[0].keyframes.size(), 3u);
-  EXPECT_EQ(layer->animation.channels[0].keyframes[1].frame, 5);
+  EXPECT_EQ(layer->animation.channels[0].keyframes[1].frame.frame_index, 5);
   EXPECT_FLOAT_EQ(layer->animation.channels[0].keyframes[1].value, 80.0f);
   ASSERT_EQ(layer->animation.channels[1].keyframes.size(), 2u);
-  EXPECT_EQ(layer->animation.channels[1].keyframes[1].frame, 5);
+  EXPECT_EQ(layer->animation.channels[1].keyframes[1].frame.frame_index, 5);
   EXPECT_FLOAT_EQ(layer->animation.channels[1].keyframes[1].value, 0.6f);
   EXPECT_FLOAT_EQ(layer->transform.position[0], 10.0f);
   EXPECT_FLOAT_EQ(layer->transform.position[1], 45.0f);

@@ -17,8 +17,13 @@ struct FrameRange {
   std::int64_t end_frame_exclusive = 1;
 
   bool contains(FrameTime frame) const {
-    return frame.frame_index >= start_frame &&
-           frame.frame_index < end_frame_exclusive;
+    const std::int64_t frame_units = frame.to_frame_units();
+    const std::int64_t start_units =
+        start_frame * static_cast<std::int64_t>(FrameTime::kSubframeResolution);
+    const std::int64_t end_units =
+        end_frame_exclusive *
+        static_cast<std::int64_t>(FrameTime::kSubframeResolution);
+    return frame_units >= start_units && frame_units < end_units;
   }
 
   bool is_valid() const {
@@ -32,4 +37,3 @@ struct FrameRange {
 };
 
 }  // namespace AnimationAPP
-

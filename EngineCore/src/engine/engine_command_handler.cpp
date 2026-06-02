@@ -331,7 +331,7 @@ struct SetPropertyKeyframeCommandPayloadV1 {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::int64_t frame_index = 0;
+    std::int64_t time_units = 0;
     float value = 0.0f;
 
     template <typename Archive, typename Self>
@@ -343,7 +343,7 @@ struct SetPropertyKeyframeCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frame_index,
+            self.time_units,
             self.value);
     }
 };
@@ -357,7 +357,7 @@ struct PropertyKeyframeFramesCommandPayloadV1 {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
+    std::vector<std::int64_t> key_times;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -368,7 +368,7 @@ struct PropertyKeyframeFramesCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames);
+            self.key_times);
     }
 };
 
@@ -381,8 +381,8 @@ struct MovePropertyKeyframesCommandPayloadV1 {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
-    std::int64_t frame_delta = 0;
+    std::vector<std::int64_t> key_times;
+    std::int64_t time_delta_units = 0;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -393,8 +393,8 @@ struct MovePropertyKeyframesCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames,
-            self.frame_delta);
+            self.key_times,
+            self.time_delta_units);
     }
 };
 
@@ -407,7 +407,7 @@ struct SetKeyframeInterpolationCommandPayloadV1 {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
+    std::vector<std::int64_t> key_times;
     std::uint32_t interpolation = 0u;
 
     template <typename Archive, typename Self>
@@ -419,7 +419,7 @@ struct SetKeyframeInterpolationCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames,
+            self.key_times,
             self.interpolation);
     }
 };
@@ -433,7 +433,7 @@ struct SetKeyframeTangentsCommandPayloadV1 {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
+    std::vector<std::int64_t> key_times;
     std::uint32_t in_tangent_mode = 0u;
     std::uint32_t out_tangent_mode = 0u;
     float in_tangent_slope = 0.0f;
@@ -448,7 +448,7 @@ struct SetKeyframeTangentsCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames,
+            self.key_times,
             self.in_tangent_mode,
             self.out_tangent_mode,
             self.in_tangent_slope,
@@ -1029,7 +1029,7 @@ EngineStatus ValidatePropertyAddressPayload(
 EngineStatus DecodeFrameVector(
     const std::vector<std::int64_t>& encoded_frames,
     const char* context,
-    std::vector<AnimationAPP::FrameIndex>* out_frames)
+    std::vector<AnimationAPP::FrameTime>* out_frames)
 {
     if (!out_frames || encoded_frames.empty()) {
         SetLastError(std::string(context) + ": keyframe selection is empty");
@@ -1039,10 +1039,10 @@ EngineStatus DecodeFrameVector(
     out_frames->reserve(encoded_frames.size());
     for (std::int64_t frame : encoded_frames) {
         if (frame < 0) {
-            SetLastError(std::string(context) + ": keyframe frame must be >= 0");
+            SetLastError(std::string(context) + ": keyframe time must be >= 0");
             return ENGINE_STATUS_INVALID_ARGUMENT;
         }
-        out_frames->push_back(frame);
+        out_frames->push_back(AnimationAPP::FrameTime::from_frame_units(frame));
     }
     return ENGINE_STATUS_OK;
 }
@@ -1303,8 +1303,8 @@ EngineStatus ApplySetPropertyKeyframeCommand(
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
-    if (payload.frame_index < 0 || !std::isfinite(payload.value)) {
-        SetLastError(std::string(context) + ": keyframe frame/value invalid");
+    if (payload.time_units < 0 || !std::isfinite(payload.value)) {
+        SetLastError(std::string(context) + ": keyframe time/value invalid");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (!engine->setPropertyKeyframe(
@@ -1313,7 +1313,7 @@ EngineStatus ApplySetPropertyKeyframeCommand(
             domain,
             payload.slot_index,
             payload.component_index,
-            AnimationAPP::FrameTime{payload.frame_index},
+            AnimationAPP::FrameTime::from_frame_units(payload.time_units),
             payload.value)) {
         SetLastError(std::string(context) + ": renderer rejected property keyframe");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1332,8 +1332,8 @@ EngineStatus ApplyDeletePropertyKeyframesCommand(
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
-    std::vector<AnimationAPP::FrameIndex> frames;
-    validation = DecodeFrameVector(payload.frames, context, &frames);
+    std::vector<AnimationAPP::FrameTime> frames;
+    validation = DecodeFrameVector(payload.key_times, context, &frames);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -1362,12 +1362,12 @@ EngineStatus ApplyMovePropertyKeyframesCommand(
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
-    if (payload.frame_delta == 0) {
-        SetLastError(std::string(context) + ": frame delta must be non-zero");
+    if (payload.time_delta_units == 0) {
+        SetLastError(std::string(context) + ": time delta must be non-zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    std::vector<AnimationAPP::FrameIndex> frames;
-    validation = DecodeFrameVector(payload.frames, context, &frames);
+    std::vector<AnimationAPP::FrameTime> frames;
+    validation = DecodeFrameVector(payload.key_times, context, &frames);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -1379,7 +1379,7 @@ EngineStatus ApplyMovePropertyKeyframesCommand(
             payload.component_index,
             frames.data(),
             frames.size(),
-            payload.frame_delta)) {
+            AnimationAPP::FrameTime::from_frame_units(payload.time_delta_units))) {
         SetLastError(std::string(context) + ": renderer rejected keyframe move");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1402,8 +1402,8 @@ EngineStatus ApplySetKeyframeInterpolationCommand(
         SetLastError(std::string(context) + ": unsupported keyframe interpolation");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    std::vector<AnimationAPP::FrameIndex> frames;
-    validation = DecodeFrameVector(payload.frames, context, &frames);
+    std::vector<AnimationAPP::FrameTime> frames;
+    validation = DecodeFrameVector(payload.key_times, context, &frames);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }
@@ -1442,8 +1442,8 @@ EngineStatus ApplySetKeyframeTangentsCommand(
         SetLastError(std::string(context) + ": invalid keyframe tangents");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    std::vector<AnimationAPP::FrameIndex> frames;
-    validation = DecodeFrameVector(payload.frames, context, &frames);
+    std::vector<AnimationAPP::FrameTime> frames;
+    validation = DecodeFrameVector(payload.key_times, context, &frames);
     if (validation != ENGINE_STATUS_OK) {
         return validation;
     }

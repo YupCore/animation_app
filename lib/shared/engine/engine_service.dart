@@ -1479,9 +1479,11 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required int frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     required double value,
   }) async {
+    final resolvedTimeUnits = timeUnits ?? _frameIndexToTimeUnits(frameIndex);
     _requireProjectReady();
     await _invokeEngineStatusCommand(
       EngineCommandType.setPropertyKeyframe,
@@ -1494,7 +1496,7 @@ class EngineService extends _$EngineService {
                 ..writeU32(domain.value)
                 ..writeU32(slotIndex)
                 ..writeU32(componentIndex)
-                ..writeI64(frameIndex)
+                ..writeI64(resolvedTimeUnits)
                 ..writeF32(value))
               .toBytes(),
     );
@@ -1506,8 +1508,13 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
   }) async {
+    final resolvedTimeUnits = _resolveKeyframeTimes(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     _requireProjectReady();
     final writer = BinaryWriter()
       ..writeU32(_commandPayloadVersion)
@@ -1516,11 +1523,11 @@ class EngineService extends _$EngineService {
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
       ..writeU32(componentIndex);
-    writer.writeList<int>(frames, (frame) {
-      if (frame < 0) {
-        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+    writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
+      if (timeUnit < 0) {
+        throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
       }
-      writer.writeI64(frame);
+      writer.writeI64(timeUnit);
     });
     await _invokeEngineStatusCommand(
       EngineCommandType.deletePropertyKeyframes,
@@ -1535,9 +1542,17 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
-    required int frameDelta,
+    List<int>? frames,
+    List<int>? timeUnits,
+    int? frameDelta,
+    int? timeDeltaUnits,
   }) async {
+    final resolvedTimeUnits = _resolveKeyframeTimes(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
+    final resolvedTimeDeltaUnits =
+        timeDeltaUnits ?? _frameIndexToTimeUnits(frameDelta);
     _requireProjectReady();
     final writer = BinaryWriter()
       ..writeU32(_commandPayloadVersion)
@@ -1546,13 +1561,13 @@ class EngineService extends _$EngineService {
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
       ..writeU32(componentIndex);
-    writer.writeList<int>(frames, (frame) {
-      if (frame < 0) {
-        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+    writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
+      if (timeUnit < 0) {
+        throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
       }
-      writer.writeI64(frame);
+      writer.writeI64(timeUnit);
     });
-    writer.writeI64(frameDelta);
+    writer.writeI64(resolvedTimeDeltaUnits);
     await _invokeEngineStatusCommand(
       EngineCommandType.movePropertyKeyframes,
       operation: 'movePropertyKeyframes',
@@ -1566,9 +1581,14 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
   }) async {
+    final resolvedTimeUnits = _resolveKeyframeTimes(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     _requireProjectReady();
     final writer = BinaryWriter()
       ..writeU32(_commandPayloadVersion)
@@ -1577,11 +1597,11 @@ class EngineService extends _$EngineService {
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
       ..writeU32(componentIndex);
-    writer.writeList<int>(frames, (frame) {
-      if (frame < 0) {
-        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+    writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
+      if (timeUnit < 0) {
+        throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
       }
-      writer.writeI64(frame);
+      writer.writeI64(timeUnit);
     });
     writer.writeU32(interpolation.value);
     await _invokeEngineStatusCommand(
@@ -1597,12 +1617,17 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
   }) async {
+    final resolvedTimeUnits = _resolveKeyframeTimes(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     _requireProjectReady();
     final writer = BinaryWriter()
       ..writeU32(_commandPayloadVersion)
@@ -1611,11 +1636,11 @@ class EngineService extends _$EngineService {
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
       ..writeU32(componentIndex);
-    writer.writeList<int>(frames, (frame) {
-      if (frame < 0) {
-        throw ArgumentError.value(frame, 'frame', 'must be >= 0');
+    writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
+      if (timeUnit < 0) {
+        throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
       }
-      writer.writeI64(frame);
+      writer.writeI64(timeUnit);
     });
     writer
       ..writeU32(inTangentMode.value)
@@ -1627,6 +1652,26 @@ class EngineService extends _$EngineService {
       operation: 'setKeyframeTangents',
       payload: writer.toBytes(),
     );
+  }
+
+  int _frameIndexToTimeUnits(int? frameIndex) {
+    if (frameIndex == null) {
+      throw ArgumentError('frameIndex or timeUnits is required');
+    }
+    if (frameIndex < 0) {
+      throw ArgumentError.value(frameIndex, 'frameIndex', 'must be >= 0');
+    }
+    return frameIndex * engineAnimationTimeUnitsPerFrame;
+  }
+
+  List<int> _resolveKeyframeTimes({List<int>? frames, List<int>? timeUnits}) {
+    if (timeUnits != null) {
+      return timeUnits;
+    }
+    if (frames == null) {
+      throw ArgumentError('frames or timeUnits is required');
+    }
+    return [for (final frame in frames) _frameIndexToTimeUnits(frame)];
   }
 
   Future<void> deleteLayer({

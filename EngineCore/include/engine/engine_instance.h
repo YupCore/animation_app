@@ -167,7 +167,7 @@ public:
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count);
     bool movePropertyKeyframes(
         std::uint32_t composition_id,
@@ -175,16 +175,16 @@ public:
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
-        FrameIndex frame_delta);
+        FrameTime frame_delta);
     bool setPropertyKeyframeInterpolation(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
         AnimationInterpolationMode interpolation);
     bool setPropertyKeyframeTangents(
@@ -193,7 +193,7 @@ public:
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
         AnimationTangentMode in_tangent_mode,
         AnimationTangentMode out_tangent_mode,

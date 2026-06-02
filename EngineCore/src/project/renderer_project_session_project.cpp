@@ -222,11 +222,12 @@ namespace AnimationAPP
         composition->fps_den = settings.fps_den;
         composition->duration_frames = settings.duration_frames;
         composition->bg_rgba = settings.bg_rgba;
-        if (composition->active_frame.frame_index < 0 ||
-            composition->active_frame.frame_index >=
-                static_cast<std::int64_t>(settings.duration_frames)) {
-            composition->active_frame.frame_index =
-                static_cast<std::int64_t>(settings.duration_frames - 1u);
+        if (composition->active_frame.to_frame_units() < 0 ||
+            composition->active_frame.to_frame_units() >=
+                static_cast<std::int64_t>(settings.duration_frames) *
+                    static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
+            composition->active_frame =
+                FrameTime{static_cast<std::int64_t>(settings.duration_frames - 1u)};
         }
 
         const std::int64_t end_frame =
@@ -810,7 +811,7 @@ namespace AnimationAPP
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count)
     {
         if (!m_hasActiveProject) {
@@ -839,9 +840,9 @@ namespace AnimationAPP
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
-        FrameIndex frame_delta)
+        FrameTime frame_delta)
     {
         if (!m_hasActiveProject) {
             return false;
@@ -870,7 +871,7 @@ namespace AnimationAPP
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
         AnimationInterpolationMode interpolation)
     {
@@ -901,7 +902,7 @@ namespace AnimationAPP
         PropertyDomain domain,
         std::uint32_t slot_index,
         std::uint32_t component_index,
-        const FrameIndex* frames,
+        const FrameTime* frames,
         std::size_t frame_count,
         AnimationTangentMode in_tangent_mode,
         AnimationTangentMode out_tangent_mode,

@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
@@ -148,11 +151,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.byKey(const ValueKey('timeline-keyframe-21-position-12')),
+      find.byKey(
+        ValueKey(
+          'timeline-keyframe-21-position-${12 * engineAnimationTimeUnitsPerFrame}',
+        ),
+      ),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('timeline-keyframe-21-position-24')),
+      find.byKey(
+        ValueKey(
+          'timeline-keyframe-21-position-${24 * engineAnimationTimeUnitsPerFrame}',
+        ),
+      ),
       findsOneWidget,
     );
   });
@@ -208,6 +219,252 @@ void main() {
     expect(
       find.byKey(const ValueKey('timeline-command-strip')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('dope-sheet key selection syncs graph editor readout', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        ValueKey(
+          'timeline-keyframe-21-rotation-${24 * engineAnimationTimeUnitsPerFrame}',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation,
+        frameIndex: 24,
+      ),
+    });
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rotation  F25  45.00'), findsOneWidget);
+  });
+
+  testWidgets('graph key selection syncs dope-sheet selection', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final initialPlayheadDx = tester
+        .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+        .dx;
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+    await tester.tapAt(
+      _graphKeyPoint(
+        tester,
+        canvas,
+        frameIndex: 12,
+        value: 15,
+        values: const [15, 45],
+        pixelsPerFrame: TimelinePanelState.defaultPixelsPerFrame,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation,
+        frameIndex: 12,
+      ),
+    });
+    expect(state.activeFrame, 12);
+
+    await tester.tap(find.text('Dope').first);
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation,
+        frameIndex: 12,
+      ),
+    });
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+          .dx,
+      greaterThan(initialPlayheadDx),
+    );
+  });
+
+  testWidgets('key selection updates playhead position', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+    final initialDx = tester
+        .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+        .dx;
+
+    await tester.tap(
+      find.byKey(
+        ValueKey(
+          'timeline-keyframe-21-rotation-${12 * engineAnimationTimeUnitsPerFrame}',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final selectedDx = tester
+        .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+        .dx;
+    expect(
+      selectedDx - initialDx,
+      closeTo(
+        12 * TimelinePanelState.defaultPixelsPerFrame,
+        TimelinePanelState.defaultPixelsPerFrame / 2,
+      ),
     );
   });
 
@@ -2905,6 +3162,42 @@ EngineExposureSpanSnapshot _exposure({
     drawingId: isBlank ? 0 : drawingId,
     isBlank: isBlank,
   );
+}
+
+Offset _graphKeyPoint(
+  WidgetTester tester,
+  Finder canvas, {
+  required int frameIndex,
+  required double value,
+  required List<double> values,
+  required double pixelsPerFrame,
+}) {
+  final rect = tester.getRect(canvas);
+  final plot = Rect.fromLTWH(
+    rect.left + 14,
+    rect.top + 14,
+    math.max(0, rect.width - 28),
+    math.max(0, rect.height - 28),
+  );
+  final range = _graphAutoRange(values);
+  final x =
+      plot.left +
+      AppDims.timelineFrameStartGutter +
+      frameIndex * pixelsPerFrame;
+  final y =
+      plot.bottom - ((value - range.$1) / (range.$2 - range.$1)) * plot.height;
+  return Offset(x, y);
+}
+
+(double, double) _graphAutoRange(List<double> values) {
+  final minValue = values.reduce(math.min);
+  final maxValue = values.reduce(math.max);
+  if ((maxValue - minValue).abs() < 0.001) {
+    final pad = maxValue.abs() < 1 ? 1.0 : maxValue.abs() * 0.2;
+    return (minValue - pad, maxValue + pad);
+  }
+  final pad = (maxValue - minValue) * 0.12;
+  return (minValue - pad, maxValue + pad);
 }
 
 EngineCompositionTimelineSnapshot _timelineWithExposures({

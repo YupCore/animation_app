@@ -136,9 +136,10 @@ FrameIndex span_end_exclusive(const ExposureSpan& span) {
 
 bool frame_in_composition_range(const Composition& composition, FrameTime frame) {
   return composition.duration_frames > 0u &&
-         frame.frame_index >= 0 &&
-         frame.frame_index <
-             static_cast<FrameIndex>(composition.duration_frames);
+         frame.to_frame_units() >= 0 &&
+         frame.to_frame_units() <
+             static_cast<std::int64_t>(composition.duration_frames) *
+                 static_cast<std::int64_t>(FrameTime::kSubframeResolution);
 }
 
 bool find_raster_frame_target(
@@ -525,10 +526,11 @@ bool composition_reaches(
 
 bool upsert_animation_keyframe(
     AnimationChannel& channel,
-    FrameIndex frame,
+    FrameTime frame,
     float value) {
+  const std::int64_t target_time_units = frame.to_frame_units();
   for (AnimationKeyframe& keyframe : channel.keyframes) {
-    if (keyframe.frame != frame) {
+    if (keyframe.frame.to_frame_units() != target_time_units) {
       continue;
     }
     keyframe.value = value;
@@ -541,9 +543,9 @@ bool upsert_animation_keyframe(
   auto it = std::lower_bound(
       channel.keyframes.begin(),
       channel.keyframes.end(),
-      frame,
-      [](const AnimationKeyframe& lhs, FrameIndex rhs) {
-        return lhs.frame < rhs;
+      target_time_units,
+      [](const AnimationKeyframe& lhs, std::int64_t rhs) {
+        return lhs.frame.to_frame_units() < rhs;
       });
   channel.keyframes.insert(it, keyframe);
   return true;
@@ -551,7 +553,7 @@ bool upsert_animation_keyframe(
 
 bool write_animated_or_static_property(
     Layer& layer,
-    FrameIndex frame,
+    FrameTime frame,
     LayerAnimationChannelId channel_id,
     float value,
     float* fallback_value) {
@@ -703,7 +705,7 @@ bool resolve_drawing_for_frame(
     return false;
   }
 
-  FrameIndex resolved_frame = frame.frame_index;
+  const FrameIndex resolved_frame = frame.frame_index;
   ExposureResolveState state = ExposureResolveState::InRange;
   const FrameIndex first_start = raster_layer.exposures.front().start;
   const FrameIndex last_end = span_end_exclusive(raster_layer.exposures.back());
@@ -1232,7 +1234,7 @@ bool set_layer_properties(
     return true;
   }
 
-  const FrameIndex active_frame = composition->active_frame.frame_index;
+  const FrameTime active_frame = composition->active_frame;
   if (!write_animated_or_static_property(
           *layer,
           active_frame,
@@ -1347,7 +1349,7 @@ bool toggle_layer_property_animation(
   channel->keyframes.clear();
   if (!upsert_animation_keyframe(
           *channel,
-          frame.frame_index,
+          frame,
           evaluated_layer_channel_value(*layer, frame, channel_id))) {
     return false;
   }
@@ -1364,7 +1366,8 @@ bool set_layer_property_keyframe(
     std::uint32_t component_index,
     FrameTime frame,
     float value) {
-  if (!std::isfinite(value) || frame.frame_index < 0) {
+  const std::int64_t frame_units = frame.to_frame_units();
+  if (!std::isfinite(value) || frame_units < 0) {
     return false;
   }
   LayerAnimationChannelId channel_id;
@@ -1384,7 +1387,9 @@ bool set_layer_property_keyframe(
       layer_id,
       &composition);
   if (!layer || !composition ||
-      frame.frame_index >= static_cast<FrameIndex>(composition->duration_frames)) {
+      frame_units >=
+          static_cast<std::int64_t>(composition->duration_frames) *
+              static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
     return false;
   }
 
@@ -1393,7 +1398,7 @@ bool set_layer_property_keyframe(
       domain,
       slot_index,
       component_index);
-  if (!channel || !upsert_animation_keyframe(*channel, frame.frame_index, value)) {
+  if (!channel || !upsert_animation_keyframe(*channel, frame, value)) {
     return false;
   }
   mark_layer_animation_changed(*composition, *layer);
@@ -1407,7 +1412,7 @@ bool delete_layer_property_keyframes(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count) {
   if (!frames || frame_count == 0u) {
     return false;
@@ -1441,13 +1446,17 @@ bool delete_layer_property_keyframes(
     return true;
   }
 
-  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  std::set<std::int64_t> selected_frame_units;
+  for (std::size_t index = 0u; index < frame_count; ++index) {
+    selected_frame_units.insert(frames[index].to_frame_units());
+  }
   channel->keyframes.erase(
       std::remove_if(
           channel->keyframes.begin(),
           channel->keyframes.end(),
-          [&selected_frames](const AnimationKeyframe& keyframe) {
-            return selected_frames.count(keyframe.frame) > 0u;
+          [&selected_frame_units](const AnimationKeyframe& keyframe) {
+            return selected_frame_units.count(keyframe.frame.to_frame_units()) >
+                   0u;
           }),
       channel->keyframes.end());
   if (channel->keyframes.empty()) {
@@ -1473,10 +1482,11 @@ bool move_layer_property_keyframes(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
-    FrameIndex frame_delta) {
-  if (!frames || frame_count == 0u || frame_delta == 0) {
+    FrameTime frame_delta) {
+  const std::int64_t frame_delta_units = frame_delta.to_frame_units();
+  if (!frames || frame_count == 0u || frame_delta_units == 0) {
     return false;
   }
   LayerAnimationChannelId channel_id;
@@ -1508,40 +1518,49 @@ bool move_layer_property_keyframes(
     return true;
   }
 
-  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
-  std::set<FrameIndex> target_frames;
+  std::set<std::int64_t> selected_frame_units;
+  for (std::size_t index = 0u; index < frame_count; ++index) {
+    selected_frame_units.insert(frames[index].to_frame_units());
+  }
+  std::set<std::int64_t> target_frame_units;
   for (const AnimationKeyframe& keyframe : channel->keyframes) {
-    if (selected_frames.count(keyframe.frame) == 0u) {
+    const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
+    if (selected_frame_units.count(keyframe_units) == 0u) {
       continue;
     }
-    const FrameIndex moved_frame = keyframe.frame + frame_delta;
-    if (moved_frame < 0 ||
-        moved_frame >= static_cast<FrameIndex>(composition->duration_frames) ||
-        !target_frames.insert(moved_frame).second) {
+    const std::int64_t moved_frame_units = keyframe_units + frame_delta_units;
+    if (moved_frame_units < 0 ||
+        moved_frame_units >=
+            static_cast<std::int64_t>(composition->duration_frames) *
+                static_cast<std::int64_t>(FrameTime::kSubframeResolution) ||
+        !target_frame_units.insert(moved_frame_units).second) {
       return false;
     }
   }
 
   for (const AnimationKeyframe& keyframe : channel->keyframes) {
-    if (selected_frames.count(keyframe.frame) != 0u) {
+    const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
+    if (selected_frame_units.count(keyframe_units) != 0u) {
       continue;
     }
-    if (target_frames.count(keyframe.frame) != 0u) {
+    if (target_frame_units.count(keyframe_units) != 0u) {
       return false;
     }
   }
 
   for (AnimationKeyframe& keyframe : channel->keyframes) {
-    if (selected_frames.count(keyframe.frame) == 0u) {
+    const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
+    if (selected_frame_units.count(keyframe_units) == 0u) {
       continue;
     }
-    keyframe.frame += frame_delta;
+    keyframe.frame = FrameTime::from_frame_units(
+        keyframe_units + frame_delta_units);
   }
   std::sort(
       channel->keyframes.begin(),
       channel->keyframes.end(),
       [](const AnimationKeyframe& lhs, const AnimationKeyframe& rhs) {
-        return lhs.frame < rhs.frame;
+        return lhs.frame.to_frame_units() < rhs.frame.to_frame_units();
       });
   mark_layer_animation_changed(*composition, *layer);
   return true;
@@ -1554,7 +1573,7 @@ bool set_layer_property_keyframe_interpolation(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
     AnimationInterpolationMode interpolation) {
   if (!frames || frame_count == 0u) {
@@ -1589,9 +1608,12 @@ bool set_layer_property_keyframe_interpolation(
     return true;
   }
 
-  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  std::set<std::int64_t> selected_frame_units;
+  for (std::size_t index = 0u; index < frame_count; ++index) {
+    selected_frame_units.insert(frames[index].to_frame_units());
+  }
   for (AnimationKeyframe& keyframe : channel->keyframes) {
-    if (selected_frames.count(keyframe.frame) == 0u) {
+    if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
     }
     keyframe.interpolation = interpolation;
@@ -1607,7 +1629,7 @@ bool set_layer_property_keyframe_tangents(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
     AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode,
@@ -1647,9 +1669,12 @@ bool set_layer_property_keyframe_tangents(
     return true;
   }
 
-  const std::set<FrameIndex> selected_frames(frames, frames + frame_count);
+  std::set<std::int64_t> selected_frame_units;
+  for (std::size_t index = 0u; index < frame_count; ++index) {
+    selected_frame_units.insert(frames[index].to_frame_units());
+  }
   for (AnimationKeyframe& keyframe : channel->keyframes) {
-    if (selected_frames.count(keyframe.frame) == 0u) {
+    if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
     }
     keyframe.in_tangent_mode = in_tangent_mode;
@@ -2155,7 +2180,10 @@ bool collect_raster_drawings_for_onion_skin(
   out_next_drawings->clear();
 
   if (!settings.enabled || duration_frames <= 0 ||
-      frame.frame_index < 0 || frame.frame_index >= duration_frames) {
+      frame.to_frame_units() < 0 ||
+      frame.to_frame_units() >=
+          duration_frames *
+              static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
     return true;
   }
 

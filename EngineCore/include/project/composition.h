@@ -81,8 +81,11 @@ struct Composition {
     if (duration_frames == 0u) {
       return false;
     }
-    if (frame.frame_index < 0 ||
-        frame.frame_index >= static_cast<std::int64_t>(duration_frames)) {
+    const std::int64_t frame_units = frame.to_frame_units();
+    if (frame_units < 0 ||
+        frame_units >=
+            static_cast<std::int64_t>(duration_frames) *
+                static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
       return false;
     }
     active_frame = frame;
@@ -101,6 +104,7 @@ struct Composition {
         self.duration_frames,
         self.bg_rgba,
         self.active_frame.frame_index,
+        self.active_frame.subframe,
         self.active_layer_id,
         self.onion_skin,
         self.render_revision,

@@ -89,7 +89,7 @@ void main() {
         ),
       );
       expect(state.selectedKeyframes, {
-        const TimelineKeyframeSelection(
+        TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           frameIndex: 5,
@@ -151,7 +151,7 @@ void main() {
       );
       state = container.read(timelinePanelControllerProvider);
       expect(state.selectedKeyframes, {
-        const TimelineKeyframeSelection(
+        TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           frameIndex: 3,
@@ -243,7 +243,7 @@ void main() {
       var state = container.read(timelinePanelControllerProvider);
       var groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       expect(state.selectedKeyframes, {
-        const TimelineKeyframeSelection(
+        TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           frameIndex: 4,
@@ -267,7 +267,7 @@ void main() {
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       expect(state.selectedKeyframes, {
-        const TimelineKeyframeSelection(
+        TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           frameIndex: 10,
@@ -365,7 +365,7 @@ void main() {
 
       final state = container.read(timelinePanelControllerProvider);
       expect(state.selectedKeyframes, {
-        const TimelineKeyframeSelection(
+        TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           frameIndex: 4,
@@ -465,6 +465,90 @@ void main() {
       expect(keyframe.outTangentMode, EngineAnimationTangentMode.manual);
       expect(keyframe.inTangentSlope, 1.5);
       expect(keyframe.outTangentSlope, -0.25);
+    },
+  );
+
+  test(
+    'locked layers reject keyframe and transform edits without mutation',
+    () async {
+      final layer = _layer(id: 12, locked: true, positionX: 14, positionY: 18);
+      final animatedGroups = [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.rotation,
+          valuesByFrame: const {
+            2: [10],
+            6: [30],
+          },
+        ),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 2;
+      fakeEngine.animatedPropertyGroupOverrides[12] = animatedGroups;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups,
+        ),
+      );
+
+      final beforeGroups = container
+          .read(timelinePanelControllerProvider)
+          .animatedPropertyGroupsByLayerId[12];
+      await controller.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation,
+        frameIndex: 2,
+      );
+      await controller.togglePropertyAnimationForLayer(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation,
+      );
+      await controller.togglePropertyKeyAtCurrentFrame(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation,
+      );
+      await controller.moveSelectedKeyframesBy(2);
+      await controller.transformSelectedGraphKeyframes(
+        frameDelta: 1,
+        valueDeltaByChannel: {
+          const TimelineGraphChannelAddress(
+            layerId: 12,
+            propertyId: TimelineTransformPropertyId.rotation,
+            componentIndex: 0,
+          ): 5,
+        },
+      );
+      await controller.commitExternalLayerTransform(
+        compositionId: 1,
+        layerId: 12,
+        beforeProperties: const TimelineLayerProperties(
+          anchorX: 0,
+          anchorY: 0,
+          positionX: 14,
+          positionY: 18,
+          scaleX: 1,
+          scaleY: 1,
+          rotationDegrees: 0,
+          opacity: 1,
+        ),
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.animatedPropertyGroupsByLayerId[12], beforeGroups);
+      expect(fakeEngine.layerPropertiesCalls, isEmpty);
     },
   );
 
@@ -2514,6 +2598,7 @@ void main() {
 EngineLayerSnapshot _layer({
   int compositionId = 1,
   required int id,
+  bool locked = false,
   bool visible = true,
   int order = 0,
   int startFrame = 0,
@@ -2534,7 +2619,7 @@ EngineLayerSnapshot _layer({
     kind: EngineLayerKind.raster,
     name: 'Paint $id',
     visible: visible,
-    locked: false,
+    locked: locked,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: startFrame,
@@ -3263,9 +3348,14 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required int frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     required double value,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frameIndex == null ? null : [frameIndex],
+      timeUnits: timeUnits == null ? null : [timeUnits],
+    ).single;
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -3279,7 +3369,9 @@ class _TimelineEngineService extends EngineService {
             channels[channelIndex].keyframes,
           )
         : <EngineAnimationKeyframeSnapshot>[];
-    keyframes.removeWhere((keyframe) => keyframe.frameIndex == frameIndex);
+    keyframes.removeWhere(
+      (keyframe) => keyframe.timeUnits == resolvedTimeUnits,
+    );
     keyframes.add(
       EngineAnimationKeyframeSnapshot(
         compositionId: compositionId,
@@ -3287,7 +3379,7 @@ class _TimelineEngineService extends EngineService {
         domain: domain,
         slotIndex: slotIndex,
         componentIndex: componentIndex,
-        frameIndex: frameIndex,
+        timeUnits: resolvedTimeUnits,
         value: value,
         interpolation: EngineAnimationInterpolationMode.linear,
         inTangentMode: EngineAnimationTangentMode.auto,
@@ -3296,9 +3388,7 @@ class _TimelineEngineService extends EngineService {
         outTangentSlope: 0,
       ),
     );
-    keyframes.sort(
-      (left, right) => left.frameIndex.compareTo(right.frameIndex),
-    );
+    keyframes.sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
     if (channelIndex >= 0) {
       channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
         compositionId: compositionId,
@@ -3336,8 +3426,13 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -3350,7 +3445,7 @@ class _TimelineEngineService extends EngineService {
       return;
     }
     final keyframes = channels[channelIndex].keyframes
-        .where((keyframe) => !frames.contains(keyframe.frameIndex))
+        .where((keyframe) => !resolvedTimeUnits.contains(keyframe.timeUnits))
         .toList(growable: false);
     if (keyframes.isEmpty) {
       channels.removeAt(channelIndex);
@@ -3380,9 +3475,18 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
-    required int frameDelta,
+    List<int>? frames,
+    List<int>? timeUnits,
+    int? frameDelta,
+    int? timeDeltaUnits,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
+    final resolvedTimeDeltaUnits =
+        timeDeltaUnits ??
+        ((frameDelta ?? 0) * engineAnimationTimeUnitsPerFrame);
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -3396,14 +3500,14 @@ class _TimelineEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        if (frames.contains(keyframe.frameIndex))
+        if (resolvedTimeUnits.contains(keyframe.timeUnits))
           EngineAnimationKeyframeSnapshot(
             compositionId: keyframe.compositionId,
             layerId: keyframe.layerId,
             domain: keyframe.domain,
             slotIndex: keyframe.slotIndex,
             componentIndex: keyframe.componentIndex,
-            frameIndex: keyframe.frameIndex + frameDelta,
+            timeUnits: keyframe.timeUnits + resolvedTimeDeltaUnits,
             value: keyframe.value,
             interpolation: keyframe.interpolation,
             inTangentMode: keyframe.inTangentMode,
@@ -3413,7 +3517,7 @@ class _TimelineEngineService extends EngineService {
           )
         else
           keyframe,
-    ]..sort((left, right) => left.frameIndex.compareTo(right.frameIndex));
+    ]..sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
     channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
       compositionId: compositionId,
       layerId: layerId,
@@ -3438,9 +3542,14 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -3454,14 +3563,14 @@ class _TimelineEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        frames.contains(keyframe.frameIndex)
+        resolvedTimeUnits.contains(keyframe.timeUnits)
             ? EngineAnimationKeyframeSnapshot(
                 compositionId: keyframe.compositionId,
                 layerId: keyframe.layerId,
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
-                frameIndex: keyframe.frameIndex,
+                timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: interpolation,
                 inTangentMode: keyframe.inTangentMode,
@@ -3495,12 +3604,17 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -3514,14 +3628,14 @@ class _TimelineEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        frames.contains(keyframe.frameIndex)
+        resolvedTimeUnits.contains(keyframe.timeUnits)
             ? EngineAnimationKeyframeSnapshot(
                 compositionId: keyframe.compositionId,
                 layerId: keyframe.layerId,
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
-                frameIndex: keyframe.frameIndex,
+                timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: keyframe.interpolation,
                 inTangentMode: inTangentMode,
@@ -3820,6 +3934,18 @@ class _TimelineEngineService extends EngineService {
       (EngineAnimatedPropertyDomain.layerOpacity, 0, _) => layer.opacity,
       _ => 0,
     };
+  }
+
+  List<int> _resolveTimeUnits({List<int>? frames, List<int>? timeUnits}) {
+    if (timeUnits != null) {
+      return List<int>.from(timeUnits);
+    }
+    if (frames != null) {
+      return [
+        for (final frame in frames) frame * engineAnimationTimeUnitsPerFrame,
+      ];
+    }
+    throw ArgumentError('frames or timeUnits required');
   }
 }
 

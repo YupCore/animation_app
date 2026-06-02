@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 11u;
+constexpr std::uint32_t kProjectFileVersion = 12u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -98,8 +98,10 @@ bool document_has_valid_active_ids(const ProjectDocument& document) {
     if (active_composition->duration_frames == 0u) {
         return false;
     }
-    if (active_composition->active_frame.frame_index < 0 ||
-        active_composition->active_frame.frame_index >= static_cast<std::int64_t>(active_composition->duration_frames)) {
+    if (active_composition->active_frame.to_frame_units() < 0 ||
+        active_composition->active_frame.to_frame_units() >=
+            static_cast<std::int64_t>(active_composition->duration_frames) *
+                static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
         return false;
     }
     if (active_composition->active_layer_id == 0u) {
@@ -196,8 +198,10 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
         if (composition.duration_frames == 0u) {
             return false;
         }
-        if (composition.active_frame.frame_index < 0 ||
-            composition.active_frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
+        if (composition.active_frame.to_frame_units() < 0 ||
+            composition.active_frame.to_frame_units() >=
+                static_cast<std::int64_t>(composition.duration_frames) *
+                    static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
             return false;
         }
         if (composition.active_layer_id != 0u &&

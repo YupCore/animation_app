@@ -1119,6 +1119,9 @@ void main() {
               'fpsDenominator': 1,
               'rasterLayerCount': 1,
               'exposureCount': 2,
+              'animatedPropertyGroupCount': 0,
+              'animatedPropertyChannelCount': 0,
+              'keyframeCount': 0,
               'onionEnabled': true,
               'onionPreviousCount': 2,
               'onionNextCount': 1,
@@ -1159,6 +1162,7 @@ void main() {
                   ],
                 },
               ],
+              'animatedPropertyGroups': const <Object>[],
             },
           };
         case 'requestThumbnail':
@@ -2123,6 +2127,71 @@ void main() {
       malformed = true;
       await expectLater(
         service.getCompositionLayers(1),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+
+  test(
+    'getCompositionTimeline rejects malformed animated property counts',
+    () async {
+      var malformed = false;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'getCompositionTimeline':
+            return <String, Object>{
+              'statusCode': 0,
+              'compositionTimeline': <String, Object>{
+                'compositionId': 1,
+                'activeLayerId': 0,
+                'activeFrame': 0,
+                'durationFrames': 120,
+                'fpsNumerator': 24,
+                'fpsDenominator': 1,
+                'rasterLayerCount': 0,
+                'exposureCount': 0,
+                'animatedPropertyGroupCount': malformed ? 1 : 0,
+                'animatedPropertyChannelCount': 0,
+                'keyframeCount': 0,
+                'onionEnabled': false,
+                'onionPreviousCount': 0,
+                'onionNextCount': 0,
+                'onionColorMode': EngineOnionSkinColorMode.monochrome.value,
+                'onionOpacityLevelsEnabled': false,
+                'onionOpacityStart': 0.0,
+                'onionOpacityStep': 0.0,
+                'onionPreviousTintRgba': const <double>[0, 0, 0, 0],
+                'onionNextTintRgba': const <double>[0, 0, 0, 0],
+                'onionSampling': EngineOnionSkinSampling.byTimelineFrame.value,
+                'rasterLayers': const <Object>[],
+                'animatedPropertyGroups': const <Object>[],
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      final timeline = await service.getCompositionTimeline(1);
+      expect(timeline.animatedPropertyGroups, isEmpty);
+
+      malformed = true;
+      await expectLater(
+        service.getCompositionTimeline(1),
         throwsA(isA<FormatException>()),
       );
     },

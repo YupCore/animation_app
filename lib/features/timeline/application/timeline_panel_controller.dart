@@ -2016,17 +2016,19 @@ class TimelinePanelController extends _$TimelinePanelController {
   Future<void> selectKeyframe({
     required EngineLayerSnapshot layer,
     required TimelineTransformPropertyId propertyId,
-    required int frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     bool toggle = false,
     bool additive = false,
   }) async {
+    final resolvedTimeUnits = timeUnits ?? _frameIndexToTimeUnits(frameIndex!);
     if (state.activeLayerId != layer.id) {
       await selectLayer(layer);
     }
     final selectedKey = TimelineKeyframeSelection(
       layerId: layer.id,
       propertyId: propertyId,
-      frameIndex: frameIndex,
+      timeUnits: resolvedTimeUnits,
     );
     final nextSelection = additive || toggle
         ? Set<TimelineKeyframeSelection>.from(state.selectedKeyframes)
@@ -2045,13 +2047,19 @@ class TimelinePanelController extends _$TimelinePanelController {
       selectedCels: const {},
       errorMessage: () => null,
     );
-    if (state.activeFrame != frameIndex) {
-      await setActiveFrame(frameIndex);
+    if (state.activeFrame != selectedKey.frameIndex) {
+      await setActiveFrame(selectedKey.frameIndex);
     }
   }
 
   Future<void> moveSelectedKeyframesBy(int frameDelta) async {
-    if (frameDelta == 0 || state.selectedKeyframes.isEmpty) {
+    await moveSelectedKeyframesByTimeUnits(
+      frameDelta * engineAnimationTimeUnitsPerFrame,
+    );
+  }
+
+  Future<void> moveSelectedKeyframesByTimeUnits(int timeDeltaUnits) async {
+    if (timeDeltaUnits == 0 || state.selectedKeyframes.isEmpty) {
       return;
     }
     final compositionId = state.activeCompositionId;
@@ -2074,7 +2082,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           propertySelection.layerId,
           propertySelection.propertyId,
         );
-        final frames = entry.value.toList()..sort();
+        final keyTimes = entry.value.toList()..sort();
         for (final channel in channels) {
           await ref
               .read(engineServiceProvider.notifier)
@@ -2084,8 +2092,8 @@ class TimelinePanelController extends _$TimelinePanelController {
                 domain: channel.propertyId.domain,
                 slotIndex: channel.propertyId.slotIndex,
                 componentIndex: channel.componentIndex,
-                frames: frames,
-                frameDelta: frameDelta,
+                timeUnits: keyTimes,
+                timeDeltaUnits: timeDeltaUnits,
               );
         }
       }
@@ -2101,7 +2109,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         TimelineKeyframeSelection(
           layerId: selection.layerId,
           propertyId: selection.propertyId,
-          frameIndex: selection.frameIndex + frameDelta,
+          timeUnits: selection.timeUnits + timeDeltaUnits,
         ),
     };
     final after = _captureSelectedKeyChannelSnapshots(movedSelection);
@@ -2146,7 +2154,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           propertySelection.layerId,
           propertySelection.propertyId,
         );
-        final frames = entry.value.toList()..sort();
+        final keyTimes = entry.value.toList()..sort();
         for (final channel in channels) {
           await ref
               .read(engineServiceProvider.notifier)
@@ -2156,7 +2164,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                 domain: channel.propertyId.domain,
                 slotIndex: channel.propertyId.slotIndex,
                 componentIndex: channel.componentIndex,
-                frames: frames,
+                timeUnits: keyTimes,
               );
         }
       }
@@ -2243,10 +2251,14 @@ class TimelinePanelController extends _$TimelinePanelController {
   Future<void> transformSelectedGraphKeyframes({
     required Map<TimelineGraphChannelAddress, double> valueDeltaByChannel,
     int frameDelta = 0,
+    int timeDeltaUnits = 0,
   }) async {
     if (state.selectedKeyframes.isEmpty) {
       return;
     }
+    final resolvedTimeDeltaUnits = timeDeltaUnits != 0
+        ? timeDeltaUnits
+        : frameDelta * engineAnimationTimeUnitsPerFrame;
     final compositionId = state.activeCompositionId;
     if (compositionId == null || compositionId <= 0) {
       return;
@@ -2280,7 +2292,8 @@ class TimelinePanelController extends _$TimelinePanelController {
         continue;
       }
       final valueDelta = valueDeltaByChannel[channel.graphAddress];
-      if ((valueDelta == null || valueDelta == 0.0) && frameDelta == 0) {
+      if ((valueDelta == null || valueDelta == 0.0) &&
+          resolvedTimeDeltaUnits == 0) {
         continue;
       }
       final currentKeyframes = List<EngineAnimationKeyframeSnapshot>.from(
@@ -2291,14 +2304,14 @@ class TimelinePanelController extends _$TimelinePanelController {
         ..addAll(
           [
             for (final keyframe in currentKeyframes)
-              selectedFrames.contains(keyframe.frameIndex)
+              selectedFrames.contains(keyframe.timeUnits)
                   ? EngineAnimationKeyframeSnapshot(
                       compositionId: keyframe.compositionId,
                       layerId: keyframe.layerId,
                       domain: keyframe.domain,
                       slotIndex: keyframe.slotIndex,
                       componentIndex: keyframe.componentIndex,
-                      frameIndex: keyframe.frameIndex + frameDelta,
+                      timeUnits: keyframe.timeUnits + resolvedTimeDeltaUnits,
                       value: keyframe.value + (valueDelta ?? 0.0),
                       interpolation: keyframe.interpolation,
                       inTangentMode: keyframe.inTangentMode,
@@ -2307,7 +2320,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                       outTangentSlope: keyframe.outTangentSlope,
                     )
                   : _copyKeyframe(keyframe),
-          ]..sort((left, right) => left.frameIndex.compareTo(right.frameIndex)),
+          ]..sort((left, right) => left.timeUnits.compareTo(right.timeUnits)),
         );
       if (!_channelKeyframesValid(
         keyframes: channel.keyframes,
@@ -2325,7 +2338,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         TimelineKeyframeSelection(
           layerId: selection.layerId,
           propertyId: selection.propertyId,
-          frameIndex: selection.frameIndex + frameDelta,
+          timeUnits: selection.timeUnits + resolvedTimeDeltaUnits,
         ),
     };
     await _commitChannelSnapshotEdit(
@@ -2339,12 +2352,14 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   Future<void> setGraphKeyframeTangents({
     required TimelineGraphChannelAddress channelAddress,
-    required int frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
   }) async {
+    final resolvedTimeUnits = timeUnits ?? _frameIndexToTimeUnits(frameIndex!);
     final compositionId = state.activeCompositionId;
     if (compositionId == null || compositionId <= 0) {
       return;
@@ -2369,7 +2384,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       final nextKeyframes = <EngineAnimationKeyframeSnapshot>[];
       var channelUpdated = false;
       for (final keyframe in currentKeyframes) {
-        if (keyframe.frameIndex == frameIndex) {
+        if (keyframe.timeUnits == resolvedTimeUnits) {
           channelUpdated = true;
           nextKeyframes.add(
             EngineAnimationKeyframeSnapshot(
@@ -2378,7 +2393,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: keyframe.domain,
               slotIndex: keyframe.slotIndex,
               componentIndex: keyframe.componentIndex,
-              frameIndex: keyframe.frameIndex,
+              timeUnits: keyframe.timeUnits,
               value: keyframe.value,
               interpolation: EngineAnimationInterpolationMode.manualBezier,
               inTangentMode: inTangentMode,
@@ -2441,7 +2456,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
       final nextKeyframes = _applyInterpolationPresetToChannel(
         channel.keyframes,
-        selectedFrames: selectedFrames,
+        selectedTimeUnits: selectedFrames,
         preset: preset,
       );
       channel.keyframes
@@ -2755,12 +2770,10 @@ class TimelinePanelController extends _$TimelinePanelController {
       if (!availableLayerIds.contains(selection.layerId)) {
         continue;
       }
-      final groups =
-          state.animatedPropertyGroupsByLayerId[selection.layerId] ?? const [];
-      if (!timelinePropertyHasKeyAtFrame(
-        groups: groups,
+      if (!_propertyHasKeyAtTime(
+        layerId: selection.layerId,
         propertyId: selection.propertyId,
-        frameIndex: selection.frameIndex,
+        timeUnits: selection.timeUnits,
       )) {
         continue;
       }
@@ -2778,26 +2791,50 @@ class TimelinePanelController extends _$TimelinePanelController {
     return null;
   }
 
+  bool _propertyHasKeyAtTime({
+    required int layerId,
+    required TimelineTransformPropertyId propertyId,
+    required int timeUnits,
+  }) {
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    for (final channel in timelineChannelsForProperty(
+      groups: groups,
+      propertyId: propertyId,
+    )) {
+      for (final keyframe in channel.keyframes) {
+        if (keyframe.timeUnits == timeUnits) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   Set<TimelineKeyframeSelection> _keyframeSelectionsAtFrame({
     required int layerId,
     required TimelineTransformPropertyId propertyId,
     required int frameIndex,
   }) {
     final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    if (!timelinePropertyHasKeyAtFrame(
+    final selections = <TimelineKeyframeSelection>{};
+    for (final channel in timelineChannelsForProperty(
       groups: groups,
       propertyId: propertyId,
-      frameIndex: frameIndex,
     )) {
-      return const {};
+      for (final keyframe in channel.keyframes) {
+        if (keyframe.frameIndex != frameIndex) {
+          continue;
+        }
+        selections.add(
+          TimelineKeyframeSelection(
+            layerId: layerId,
+            propertyId: propertyId,
+            timeUnits: keyframe.timeUnits,
+          ),
+        );
+      }
     }
-    return {
-      TimelineKeyframeSelection(
-        layerId: layerId,
-        propertyId: propertyId,
-        frameIndex: frameIndex,
-      ),
-    };
+    return selections;
   }
 
   Map<TimelineAnimatedPropertySelection, Set<int>>
@@ -2810,7 +2847,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
       grouped
           .putIfAbsent(propertySelection, () => <int>{})
-          .add(selection.frameIndex);
+          .add(selection.timeUnits);
     }
     return grouped;
   }
@@ -2880,7 +2917,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       domain: keyframe.domain,
       slotIndex: keyframe.slotIndex,
       componentIndex: keyframe.componentIndex,
-      frameIndex: keyframe.frameIndex,
+      timeUnits: keyframe.timeUnits,
       value: keyframe.value,
       interpolation: keyframe.interpolation,
       inTangentMode: keyframe.inTangentMode,
@@ -2897,17 +2934,18 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (keyframes.isEmpty) {
       return true;
     }
-    var previousFrame = -1;
+    var previousTimeUnits = -1;
+    final maxTimeUnits = durationFrames * engineAnimationTimeUnitsPerFrame;
     for (final keyframe in keyframes) {
-      if (keyframe.frameIndex < 0 ||
-          keyframe.frameIndex >= durationFrames ||
-          keyframe.frameIndex <= previousFrame ||
+      if (keyframe.timeUnits < 0 ||
+          keyframe.timeUnits >= maxTimeUnits ||
+          keyframe.timeUnits <= previousTimeUnits ||
           !keyframe.value.isFinite ||
           !keyframe.inTangentSlope.isFinite ||
           !keyframe.outTangentSlope.isFinite) {
         return false;
       }
-      previousFrame = keyframe.frameIndex;
+      previousTimeUnits = keyframe.timeUnits;
     }
     return true;
   }
@@ -2964,7 +3002,7 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   List<EngineAnimationKeyframeSnapshot> _applyInterpolationPresetToChannel(
     List<EngineAnimationKeyframeSnapshot> keyframes, {
-    required Set<int> selectedFrames,
+    required Set<int> selectedTimeUnits,
     required TimelineGraphInterpolationPreset preset,
   }) {
     if (keyframes.isEmpty) {
@@ -2973,7 +3011,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     final working = [for (final keyframe in keyframes) _copyKeyframe(keyframe)];
     for (var index = 0; index < working.length; index += 1) {
       final keyframe = working[index];
-      if (!selectedFrames.contains(keyframe.frameIndex)) {
+      if (!selectedTimeUnits.contains(keyframe.timeUnits)) {
         continue;
       }
       final previous = index > 0 ? working[index - 1] : null;
@@ -3007,7 +3045,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         domain: keyframe.domain,
         slotIndex: keyframe.slotIndex,
         componentIndex: keyframe.componentIndex,
-        frameIndex: keyframe.frameIndex,
+        timeUnits: keyframe.timeUnits,
         value: keyframe.value,
         interpolation: interpolation,
         inTangentMode: tangentMode,
@@ -3050,7 +3088,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (start == null || end == null) {
       return 0.0;
     }
-    final frameDelta = end.frameIndex - start.frameIndex;
+    final frameDelta = end.frameTime - start.frameTime;
     if (frameDelta <= 0) {
       return 0.0;
     }
@@ -3087,7 +3125,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       );
       grouped
           .putIfAbsent(propertySelection, () => <int>{})
-          .add(keyframe.frameIndex);
+          .add(keyframe.timeUnits);
     }
     final snapshots = <_TimelineChannelSnapshot>[];
     for (final entry in grouped.entries) {
@@ -3102,7 +3140,7 @@ class TimelinePanelController extends _$TimelinePanelController {
             componentIndex: channel.componentIndex,
             keyframes: List<EngineAnimationKeyframeSnapshot>.unmodifiable(
               channel.keyframes.where(
-                (keyframe) => entry.value.contains(keyframe.frameIndex),
+                (keyframe) => entry.value.contains(keyframe.timeUnits),
               ),
             ),
           ),
@@ -3130,7 +3168,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     clipboard.sort(
       (left, right) =>
-          left.keyframe.frameIndex.compareTo(right.keyframe.frameIndex),
+          left.keyframe.timeUnits.compareTo(right.keyframe.timeUnits),
     );
     return List<TimelineClipboardKeyframe>.unmodifiable(clipboard);
   }
@@ -3144,10 +3182,10 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || clipboard.isEmpty) {
       return;
     }
-    var sourceAnchor = clipboard.first.keyframe.frameIndex;
+    var sourceAnchor = clipboard.first.keyframe.timeUnits;
     for (final entry in clipboard) {
-      if (entry.keyframe.frameIndex < sourceAnchor) {
-        sourceAnchor = entry.keyframe.frameIndex;
+      if (entry.keyframe.timeUnits < sourceAnchor) {
+        sourceAnchor = entry.keyframe.timeUnits;
       }
     }
     final targetProperties = <TimelineAnimatedPropertySelection>{};
@@ -3161,9 +3199,12 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
         return;
       }
-      final frameIndex =
-          anchorFrame + (entry.keyframe.frameIndex - sourceAnchor);
-      if (frameIndex < 0 || frameIndex >= state.durationFrames) {
+      final targetTimeUnits =
+          _frameIndexToTimeUnits(anchorFrame) +
+          (entry.keyframe.timeUnits - sourceAnchor);
+      if (targetTimeUnits < 0 ||
+          targetTimeUnits >=
+              state.durationFrames * engineAnimationTimeUnitsPerFrame) {
         state = state.copyWith(
           errorMessage: () =>
               'Paste keyframes failed: target frame out of range.',
@@ -3176,7 +3217,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           propertyId: entry.propertyId,
           componentIndex: entry.componentIndex,
           keyframe: entry.keyframe,
-          targetFrameIndex: frameIndex,
+          targetTimeUnits: targetTimeUnits,
         ),
       );
       targetProperties.add(
@@ -3189,7 +3230,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         TimelineKeyframeSelection(
           layerId: entry.layerId,
           propertyId: entry.propertyId,
-          frameIndex: frameIndex,
+          timeUnits: targetTimeUnits,
         ),
       );
     }
@@ -3204,7 +3245,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: entry.propertyId.domain,
               slotIndex: entry.propertyId.slotIndex,
               componentIndex: entry.componentIndex,
-              frameIndex: entry.targetFrameIndex,
+              timeUnits: entry.targetTimeUnits,
               value: entry.keyframe.value,
             );
       }
@@ -3225,7 +3266,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               () => <EngineAnimationInterpolationMode, List<int>>{},
             )
             .putIfAbsent(entry.keyframe.interpolation, () => <int>[])
-            .add(entry.targetFrameIndex);
+            .add(entry.targetTimeUnits);
       }
       for (final addressEntry in framesByInterpolation.entries) {
         for (final interpolationEntry in addressEntry.value.entries) {
@@ -3237,7 +3278,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                 domain: addressEntry.key.propertyId.domain,
                 slotIndex: addressEntry.key.propertyId.slotIndex,
                 componentIndex: addressEntry.key.componentIndex,
-                frames: interpolationEntry.value,
+                timeUnits: interpolationEntry.value,
                 interpolation: interpolationEntry.key,
               );
         }
@@ -3261,7 +3302,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               ),
               () => <int>[],
             )
-            .add(entry.targetFrameIndex);
+            .add(entry.targetTimeUnits);
       }
       for (final addressEntry in framesByTangents.entries) {
         for (final tangentEntry in addressEntry.value.entries) {
@@ -3273,7 +3314,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                 domain: addressEntry.key.propertyId.domain,
                 slotIndex: addressEntry.key.propertyId.slotIndex,
                 componentIndex: addressEntry.key.componentIndex,
-                frames: tangentEntry.value,
+                timeUnits: tangentEntry.value,
                 inTangentMode: tangentEntry.key.inTangentMode,
                 outTangentMode: tangentEntry.key.outTangentMode,
                 inTangentSlope: tangentEntry.key.inTangentSlope,
@@ -3348,13 +3389,13 @@ class TimelinePanelController extends _$TimelinePanelController {
         for (final keyframe
             in currentByAddress[address]?.keyframes ??
                 const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.frameIndex: keyframe,
+          keyframe.timeUnits: keyframe,
       };
       final desiredFrames = {
         for (final keyframe
             in desiredByAddress[address]?.keyframes ??
                 const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.frameIndex: keyframe,
+          keyframe.timeUnits: keyframe,
       };
       final deleteFrames = [
         for (final frame in currentFrames.keys)
@@ -3369,7 +3410,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: address.propertyId.domain,
               slotIndex: address.propertyId.slotIndex,
               componentIndex: address.componentIndex,
-              frames: deleteFrames,
+              timeUnits: deleteFrames,
             );
       }
       for (final keyframe in desiredFrames.values) {
@@ -3381,7 +3422,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: address.propertyId.domain,
               slotIndex: address.propertyId.slotIndex,
               componentIndex: address.componentIndex,
-              frameIndex: keyframe.frameIndex,
+              timeUnits: keyframe.timeUnits,
               value: keyframe.value,
             );
       }
@@ -3391,7 +3432,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       for (final keyframe in desiredFrames.values) {
         framesByInterpolation
             .putIfAbsent(keyframe.interpolation, () => <int>[])
-            .add(keyframe.frameIndex);
+            .add(keyframe.timeUnits);
         framesByTangents
             .putIfAbsent(
               _TimelineTangentWrite(
@@ -3402,7 +3443,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               ),
               () => <int>[],
             )
-            .add(keyframe.frameIndex);
+            .add(keyframe.timeUnits);
       }
       for (final entry in framesByInterpolation.entries) {
         await ref
@@ -3413,7 +3454,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: address.propertyId.domain,
               slotIndex: address.propertyId.slotIndex,
               componentIndex: address.componentIndex,
-              frames: entry.value,
+              timeUnits: entry.value,
               interpolation: entry.key,
             );
       }
@@ -3426,7 +3467,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               domain: address.propertyId.domain,
               slotIndex: address.propertyId.slotIndex,
               componentIndex: address.componentIndex,
-              frames: entry.value,
+              timeUnits: entry.value,
               inTangentMode: entry.key.inTangentMode,
               outTangentMode: entry.key.outTangentMode,
               inTangentSlope: entry.key.inTangentSlope,
@@ -3454,13 +3495,11 @@ class TimelinePanelController extends _$TimelinePanelController {
       if (targetFrame != null) {
         state = state.copyWith(
           selectedProperty: () => targetProperty,
-          selectedKeyframes: {
-            TimelineKeyframeSelection(
-              layerId: targetProperty.layerId,
-              propertyId: targetProperty.propertyId,
-              frameIndex: targetFrame,
-            ),
-          },
+          selectedKeyframes: _keyframeSelectionsAtFrame(
+            layerId: targetProperty.layerId,
+            propertyId: targetProperty.propertyId,
+            frameIndex: targetFrame,
+          ),
         );
         await setActiveFrame(targetFrame);
       }
@@ -4557,14 +4596,14 @@ class _TimelineClipboardWrite {
     required this.propertyId,
     required this.componentIndex,
     required this.keyframe,
-    required this.targetFrameIndex,
+    required this.targetTimeUnits,
   });
 
   final int layerId;
   final TimelineTransformPropertyId propertyId;
   final int componentIndex;
   final EngineAnimationKeyframeSnapshot keyframe;
-  final int targetFrameIndex;
+  final int targetTimeUnits;
 }
 
 int? _adjacentFrame(Iterable<int> frames, int activeFrame, int direction) {
@@ -4587,6 +4626,10 @@ int? _adjacentFrame(Iterable<int> frames, int activeFrame, int direction) {
     }
   }
   return candidate;
+}
+
+int _frameIndexToTimeUnits(int frameIndex) {
+  return frameIndex * engineAnimationTimeUnitsPerFrame;
 }
 
 void _releaseNativeUndoTokenBestEffort(Ref ref, Uint8List? token) {

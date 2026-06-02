@@ -281,26 +281,31 @@ class TimelineAnimatedPropertySelection {
 }
 
 class TimelineKeyframeSelection {
-  const TimelineKeyframeSelection({
+  TimelineKeyframeSelection({
     required this.layerId,
     required this.propertyId,
-    required this.frameIndex,
-  });
+    int? frameIndex,
+    int? timeUnits,
+  }) : assert(frameIndex != null || timeUnits != null),
+       timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
 
   final int layerId;
   final TimelineTransformPropertyId propertyId;
-  final int frameIndex;
+  final int timeUnits;
+  int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
+  double get frameTime => timeUnits / engineAnimationTimeUnitsPerFrame;
+  bool get isFrameAligned => timeUnits % engineAnimationTimeUnitsPerFrame == 0;
 
   @override
   bool operator ==(Object other) {
     return other is TimelineKeyframeSelection &&
         other.layerId == layerId &&
         other.propertyId == propertyId &&
-        other.frameIndex == frameIndex;
+        other.timeUnits == timeUnits;
   }
 
   @override
-  int get hashCode => Object.hash(layerId, propertyId, frameIndex);
+  int get hashCode => Object.hash(layerId, propertyId, timeUnits);
 }
 
 class TimelineClipboardKeyframe {

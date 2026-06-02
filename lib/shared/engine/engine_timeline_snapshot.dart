@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+const int engineAnimationTimeUnitsPerFrame = 1000000;
+
 enum EngineOnionSkinSampling {
   byTimelineFrame(0),
   byDistinctDrawing(1);
@@ -453,27 +455,33 @@ class EngineRasterLayerTimelineSnapshot {
 }
 
 class EngineAnimationKeyframeSnapshot {
-  const EngineAnimationKeyframeSnapshot({
+  EngineAnimationKeyframeSnapshot({
     required this.compositionId,
     required this.layerId,
     required this.domain,
     required this.slotIndex,
     required this.componentIndex,
-    required this.frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     required this.value,
     required this.interpolation,
     required this.inTangentMode,
     required this.outTangentMode,
     required this.inTangentSlope,
     required this.outTangentSlope,
-  });
+  }) : assert(frameIndex != null || timeUnits != null),
+       timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
 
   final int compositionId;
   final int layerId;
   final EngineAnimatedPropertyDomain domain;
   final int slotIndex;
   final int componentIndex;
-  final int frameIndex;
+  final int timeUnits;
+  int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
+  int get subframeUnits => timeUnits % engineAnimationTimeUnitsPerFrame;
+  double get frameTime => timeUnits / engineAnimationTimeUnitsPerFrame;
+  bool get isFrameAligned => subframeUnits == 0;
   final double value;
   final EngineAnimationInterpolationMode interpolation;
   final EngineAnimationTangentMode inTangentMode;
@@ -490,6 +498,7 @@ class EngineAnimationKeyframeSnapshot {
     final slotIndex = map['slotIndex'];
     final componentIndex = map['componentIndex'];
     final frameIndex = map['frameIndex'];
+    final timeUnits = map['timeUnits'];
     final value = map['value'];
     final interpolation = map['interpolation'];
     final inTangentMode = map['inTangentMode'];
@@ -511,8 +520,13 @@ class EngineAnimationKeyframeSnapshot {
     if (componentIndex is! int || componentIndex < 0) {
       throw const FormatException('keyframe componentIndex must be >= 0');
     }
-    if (frameIndex is! int || frameIndex < 0) {
-      throw const FormatException('keyframe frameIndex must be >= 0');
+    if (timeUnits is! int && (frameIndex is! int || frameIndex < 0)) {
+      throw const FormatException(
+        'keyframe timeUnits or frameIndex must be >= 0',
+      );
+    }
+    if (timeUnits is int && timeUnits < 0) {
+      throw const FormatException('keyframe timeUnits must be >= 0');
     }
     if (value is! num ||
         interpolation is! int ||
@@ -528,7 +542,9 @@ class EngineAnimationKeyframeSnapshot {
       domain: EngineAnimatedPropertyDomain.fromValue(domain),
       slotIndex: slotIndex,
       componentIndex: componentIndex,
-      frameIndex: frameIndex,
+      timeUnits: timeUnits is int
+          ? timeUnits
+          : frameIndex * engineAnimationTimeUnitsPerFrame,
       value: value.toDouble(),
       interpolation: EngineAnimationInterpolationMode.fromValue(interpolation),
       inTangentMode: EngineAnimationTangentMode.fromValue(inTangentMode),
@@ -546,7 +562,7 @@ class EngineAnimationKeyframeSnapshot {
         other.domain == domain &&
         other.slotIndex == slotIndex &&
         other.componentIndex == componentIndex &&
-        other.frameIndex == frameIndex &&
+        other.timeUnits == timeUnits &&
         other.value == value &&
         other.interpolation == interpolation &&
         other.inTangentMode == inTangentMode &&
@@ -562,7 +578,7 @@ class EngineAnimationKeyframeSnapshot {
     domain,
     slotIndex,
     componentIndex,
-    frameIndex,
+    timeUnits,
     value,
     interpolation,
     inTangentMode,

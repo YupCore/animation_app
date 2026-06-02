@@ -185,7 +185,7 @@ bool delete_layer_property_keyframes(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count);
 bool move_layer_property_keyframes(
     ProjectDocument& document,
@@ -194,9 +194,9 @@ bool move_layer_property_keyframes(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
-    FrameIndex frame_delta);
+    FrameTime frame_delta);
 bool set_layer_property_keyframe_interpolation(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -204,7 +204,7 @@ bool set_layer_property_keyframe_interpolation(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
     AnimationInterpolationMode interpolation);
 bool set_layer_property_keyframe_tangents(
@@ -214,7 +214,7 @@ bool set_layer_property_keyframe_tangents(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index,
-    const FrameIndex* frames,
+    const FrameTime* frames,
     std::size_t frame_count,
     AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode,

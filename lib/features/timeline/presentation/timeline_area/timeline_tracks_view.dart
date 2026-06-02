@@ -560,7 +560,7 @@ class _TimelinePropertyTrackRowState
         (state) => state.selectedKeyframes,
       ),
     );
-    final keyedFrames = _keyframesByFrame(
+    final keyedFrames = _keyframesByTime(
       timelineChannelsForProperty(
         groups: widget.animatedGroups,
         propertyId: widget.propertyId,
@@ -610,8 +610,9 @@ class _TimelinePropertyTrackRowState
             ),
             for (final entry in keyedFrames.entries)
               if (timelineFrameRangeIntersects(
-                startFrame: entry.key,
-                endFrameExclusive: entry.key + 1,
+                startFrame: entry.key ~/ engineAnimationTimeUnitsPerFrame,
+                endFrameExclusive:
+                    (entry.key ~/ engineAnimationTimeUnitsPerFrame) + 1,
                 window: widget.visibleFrameWindow,
               )) ...[
                 Builder(
@@ -619,19 +620,19 @@ class _TimelinePropertyTrackRowState
                     final keySelection = TimelineKeyframeSelection(
                       layerId: widget.layer.id,
                       propertyId: widget.propertyId,
-                      frameIndex: entry.key,
+                      timeUnits: entry.key,
                     );
                     final selectedKey = selectedKeyframes.contains(
                       keySelection,
                     );
-                    final previewFrame = _previewFrameFor(
-                      frameIndex: entry.key,
+                    final previewFrameTime = _previewFrameTimeFor(
+                      timeUnits: entry.key,
                       selected: selectedKey,
                     );
                     return Positioned(
                       left:
                           AppDims.timelineFrameStartGutter +
-                          (previewFrame * widget.pixelsPerFrame) -
+                          (previewFrameTime * widget.pixelsPerFrame) -
                           (_diamondSize(entry.value.length) / 2),
                       top:
                           (AppDims.timelineTransformTreeRowHeight -
@@ -646,7 +647,7 @@ class _TimelinePropertyTrackRowState
                                 .selectKeyframe(
                                   layer: widget.layer,
                                   propertyId: widget.propertyId,
-                                  frameIndex: entry.key,
+                                  timeUnits: entry.key,
                                   toggle: _isControlPressed(),
                                   additive: _isShiftPressed(),
                                 ),
@@ -677,7 +678,7 @@ class _TimelinePropertyTrackRowState
     );
   }
 
-  Map<int, List<EngineAnimationKeyframeSnapshot>> _keyframesByFrame(
+  Map<int, List<EngineAnimationKeyframeSnapshot>> _keyframesByTime(
     Iterable<EngineAnimatedPropertyChannelSnapshot> channels,
   ) {
     final frames = <int, List<EngineAnimationKeyframeSnapshot>>{};
@@ -685,7 +686,7 @@ class _TimelinePropertyTrackRowState
       for (final keyframe in channel.keyframes) {
         frames
             .putIfAbsent(
-              keyframe.frameIndex,
+              keyframe.timeUnits,
               () => <EngineAnimationKeyframeSnapshot>[],
             )
             .add(keyframe);
@@ -699,11 +700,14 @@ class _TimelinePropertyTrackRowState
 
   double _diamondSize(int keyCount) => keyCount > 1 ? 10 : 8;
 
-  int _previewFrameFor({required int frameIndex, required bool selected}) {
+  double _previewFrameTimeFor({
+    required int timeUnits,
+    required bool selected,
+  }) {
     if (_dragStartGlobalDx == null || !selected) {
-      return frameIndex;
+      return timeUnits / engineAnimationTimeUnitsPerFrame;
     }
-    return frameIndex + _dragFrameDelta;
+    return timeUnits / engineAnimationTimeUnitsPerFrame + _dragFrameDelta;
   }
 
   void _beginKeyDrag(double globalDx) {

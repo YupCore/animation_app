@@ -295,6 +295,7 @@ class TimelinePlayhead extends ConsumerWidget {
         child: Stack(
           children: [
             Positioned(
+              key: const ValueKey('timeline-playhead-line'),
               left: left,
               top: topOffset,
               bottom: 0,
@@ -302,6 +303,7 @@ class TimelinePlayhead extends ConsumerWidget {
               child: ColoredBox(color: colors.primary),
             ),
             Positioned(
+              key: const ValueKey('timeline-playhead-head'),
               left: left - 5,
               top: topOffset,
               width: 12,

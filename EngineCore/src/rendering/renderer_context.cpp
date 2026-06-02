@@ -228,9 +228,10 @@ bool Renderer::initializeProjectDocumentDefaults()
         ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - composition duration is invalid");
         return false;
     }
-    if (active_composition->active_frame.frame_index < 0 ||
-        active_composition->active_frame.frame_index >=
-            static_cast<std::int64_t>(active_composition->duration_frames)) {
+    if (active_composition->active_frame.to_frame_units() < 0 ||
+        active_composition->active_frame.to_frame_units() >=
+            static_cast<std::int64_t>(active_composition->duration_frames) *
+                static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
         ENGINE_LOG_ERROR("Renderer::initializeProjectDocumentDefaults - active frame out of bounds");
         return false;
     }

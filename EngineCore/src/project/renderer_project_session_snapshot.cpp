@@ -389,7 +389,8 @@ namespace AnimationAPP
                         summary.domain = static_cast<std::uint32_t>(channel.domain);
                         summary.slot_index = channel.slot_index;
                         summary.component_index = channel.component_index;
-                        summary.frame_index = keyframe.frame;
+                        summary.frame_index = keyframe.frame.frame_index;
+                        summary.subframe = keyframe.frame.subframe;
                         summary.value = keyframe.value;
                         summary.interpolation =
                             static_cast<std::uint32_t>(keyframe.interpolation);

@@ -930,6 +930,10 @@ static flutter::EncodableMap CompositionTimelineMap(
            ++keyframe_offset) {
         const EngineAnimationKeyframeSummary& keyframe =
             keyframes[channel.keyframe_start_index + keyframe_offset];
+        const int64_t key_time_units =
+            keyframe.frame_index *
+                static_cast<int64_t>(AnimationAPP::FrameTime::kSubframeResolution) +
+            static_cast<int64_t>(keyframe.subframe);
         keyframe_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
             {flutter::EncodableValue("compositionId"),
              flutter::EncodableValue(static_cast<int64_t>(keyframe.composition_id))},
@@ -943,6 +947,10 @@ static flutter::EncodableMap CompositionTimelineMap(
              flutter::EncodableValue(static_cast<int64_t>(keyframe.component_index))},
             {flutter::EncodableValue("frameIndex"),
              flutter::EncodableValue(static_cast<int64_t>(keyframe.frame_index))},
+            {flutter::EncodableValue("subframe"),
+             flutter::EncodableValue(static_cast<int64_t>(keyframe.subframe))},
+            {flutter::EncodableValue("timeUnits"),
+             flutter::EncodableValue(key_time_units)},
             {flutter::EncodableValue("value"),
              flutter::EncodableValue(static_cast<double>(keyframe.value))},
             {flutter::EncodableValue("interpolation"),

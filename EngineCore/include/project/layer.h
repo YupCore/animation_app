@@ -84,7 +84,7 @@ enum class AnimationTangentMode : std::uint8_t {
 struct AnimationKeyframe {
   friend zpp::serializer::access;
 
-  FrameIndex frame = 0;
+  FrameTime frame;
   float value = 0.0f;
   AnimationInterpolationMode interpolation =
       AnimationInterpolationMode::Linear;
@@ -102,7 +102,8 @@ struct AnimationKeyframe {
     std::uint8_t out_tangent_mode_value =
         static_cast<std::uint8_t>(self.out_tangent_mode);
     archive(
-        self.frame,
+        self.frame.frame_index,
+        self.frame.subframe,
         self.value,
         interpolation_value,
         in_tangent_mode_value,
@@ -176,7 +177,13 @@ struct ExposureSpan {
   }
 
   bool contains(FrameTime frame) const {
-    return frame.frame_index >= start && frame.frame_index < end_exclusive();
+    const std::int64_t frame_units = frame.to_frame_units();
+    const std::int64_t start_units =
+        start * static_cast<std::int64_t>(FrameTime::kSubframeResolution);
+    const std::int64_t end_units =
+        end_exclusive() *
+        static_cast<std::int64_t>(FrameTime::kSubframeResolution);
+    return frame_units >= start_units && frame_units < end_units;
   }
 
   template <typename Archive, typename Self>
@@ -486,23 +493,27 @@ inline float evaluate_animation_channel(
     return fallback_value;
   }
 
+  const std::int64_t sample_time_units = frame.to_frame_units();
   const AnimationKeyframe* previous = &channel.keyframes.front();
-  if (frame.frame_index <= previous->frame) {
+  if (sample_time_units <= previous->frame.to_frame_units()) {
     return previous->value;
   }
 
   for (std::size_t index = 1u; index < channel.keyframes.size(); ++index) {
     const AnimationKeyframe& next = channel.keyframes[index];
-    if (frame.frame_index > next.frame) {
+    const std::int64_t previous_time_units = previous->frame.to_frame_units();
+    const std::int64_t next_time_units = next.frame.to_frame_units();
+    if (sample_time_units > next_time_units) {
       previous = &next;
       continue;
     }
-    if (frame.frame_index == next.frame) {
+    if (sample_time_units == next_time_units) {
       return next.value;
     }
 
-    const FrameIndex frame_delta = next.frame - previous->frame;
-    if (frame_delta <= 0) {
+    const std::int64_t frame_delta_units =
+        next_time_units - previous_time_units;
+    if (frame_delta_units <= 0) {
       return next.value;
     }
     if (previous->interpolation == AnimationInterpolationMode::Hold) {
@@ -510,15 +521,17 @@ inline float evaluate_animation_channel(
     }
 
     const float t = std::clamp(
-        static_cast<float>(frame.frame_index - previous->frame) /
-            static_cast<float>(frame_delta),
+        static_cast<float>(sample_time_units - previous_time_units) /
+            static_cast<float>(frame_delta_units),
         0.0f,
         1.0f);
     if (previous->interpolation == AnimationInterpolationMode::Linear) {
       return previous->value + (next.value - previous->value) * t;
     }
 
-    const float dt = static_cast<float>(frame_delta);
+    const float dt =
+        static_cast<float>(frame_delta_units) /
+        static_cast<float>(FrameTime::kSubframeResolution);
     const float m0 = previous->out_tangent_slope * dt;
     const float m1 = next.in_tangent_slope * dt;
     const float t2 = t * t;

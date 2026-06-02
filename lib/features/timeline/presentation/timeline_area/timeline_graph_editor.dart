@@ -101,7 +101,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
                     _GraphSelectionKey(
                       layerId: selection.layerId,
                       propertyId: selection.propertyId,
-                      frameIndex: selection.frameIndex,
+                      timeUnits: selection.timeUnits,
                     ),
                 };
                 return Listener(
@@ -283,7 +283,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     for (var index = 0; index < keyframes.length - 1; index += 1) {
       final current = keyframes[index];
       final next = keyframes[index + 1];
-      final frameDelta = next.frameIndex - current.frameIndex;
+      final frameDelta = next.frameTime - current.frameTime;
       if (frameDelta <= 0) {
         continue;
       }
@@ -321,7 +321,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         final selection = TimelineKeyframeSelection(
           layerId: entry.address.layerId,
           propertyId: entry.address.propertyId,
-          frameIndex: keyframe.frameIndex,
+          timeUnits: keyframe.timeUnits,
         );
         if (!selectedKeyframes.contains(selection)) {
           continue;
@@ -376,7 +376,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           .selectKeyframe(
             layer: _layerForGraphSeries(hit.series),
             propertyId: hit.series.address.propertyId,
-            frameIndex: hit.keyframe.frameIndex,
+            timeUnits: hit.keyframe.timeUnits,
             toggle: _isControlPressed(),
             additive: _isShiftPressed(),
           ),
@@ -419,7 +419,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       final selectionKey = _GraphSelectionKey(
         layerId: pointHit.series.address.layerId,
         propertyId: pointHit.series.address.propertyId,
-        frameIndex: pointHit.keyframe.frameIndex,
+        timeUnits: pointHit.keyframe.timeUnits,
       );
       if (!selectedFrames.contains(selectionKey)) {
         unawaited(
@@ -428,7 +428,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               .selectKeyframe(
                 layer: _layerForGraphSeries(pointHit.series),
                 propertyId: pointHit.series.address.propertyId,
-                frameIndex: pointHit.keyframe.frameIndex,
+                timeUnits: pointHit.keyframe.timeUnits,
               ),
         );
         return;
@@ -440,10 +440,10 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
                   _GraphSelectionKey(
                     layerId: entry.address.layerId,
                     propertyId: entry.address.propertyId,
-                    frameIndex: keyframe.frameIndex,
+                    timeUnits: keyframe.timeUnits,
                   ),
                 ) &&
-                keyframe.frameIndex == pointHit.keyframe.frameIndex)
+                keyframe.timeUnits == pointHit.keyframe.timeUnits)
               entry.address,
       };
       setState(() {
@@ -452,7 +452,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               ? {pointHit.series.address}
               : draggedChannels,
           origin: localPosition,
-          frameDelta: 0,
+          timeDeltaUnits: 0,
           valueDelta: 0.0,
         );
       });
@@ -475,7 +475,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     if (tangentDrag != null) {
       final plot = _graphPlotRect(size);
       final anchor = _pointOffset(
-        tangentDrag.keyframe.frameIndex.toDouble(),
+        tangentDrag.keyframe.frameTime,
         graphView == TimelineGraphView.speed
             ? tangentDrag.keyframe.outTangentSlope.abs()
             : tangentDrag.keyframe.value,
@@ -513,15 +513,19 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     final pixelsPerFrame = ref
         .read(timelinePanelControllerProvider)
         .pixelsPerFrame;
-    final frameDelta =
-        ((localPosition.dx - dragState.origin.dx) / pixelsPerFrame).round();
+    final frameDeltaRaw =
+        (localPosition.dx - dragState.origin.dx) / pixelsPerFrame;
+    final timeDeltaUnits =
+        ref.read(timelinePanelControllerProvider).graphSnapToFrames
+        ? frameDeltaRaw.round() * engineAnimationTimeUnitsPerFrame
+        : (frameDeltaRaw * engineAnimationTimeUnitsPerFrame).round();
     final valueDelta =
         (dragState.origin.dy - localPosition.dy) /
         _graphPlotRect(size).height *
         range.span;
     setState(() {
       _dragState = dragState.copyWith(
-        frameDelta: frameDelta,
+        timeDeltaUnits: timeDeltaUnits,
         valueDelta: graphView == TimelineGraphView.speed ? 0.0 : valueDelta,
       );
     });
@@ -537,7 +541,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             .read(timelinePanelControllerProvider.notifier)
             .setGraphKeyframeTangents(
               channelAddress: tangentDrag.series.address,
-              frameIndex: current.frameIndex,
+              timeUnits: current.timeUnits,
               inTangentMode: tangentDrag.draggingInHandle
                   ? EngineAnimationTangentMode.manual
                   : current.inTangentMode,
@@ -561,7 +565,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       _clearLocalDragState();
       return;
     }
-    if (dragState.frameDelta == 0 && dragState.valueDelta.abs() < 0.0001) {
+    if (dragState.timeDeltaUnits == 0 && dragState.valueDelta.abs() < 0.0001) {
       _clearLocalDragState();
       return;
     }
@@ -573,7 +577,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           .read(timelinePanelControllerProvider.notifier)
           .transformSelectedGraphKeyframes(
             valueDeltaByChannel: valueDeltas,
-            frameDelta: dragState.frameDelta,
+            timeDeltaUnits: dragState.timeDeltaUnits,
           ),
     );
     _clearLocalDragState();
@@ -604,7 +608,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         final selectionKey = _GraphSelectionKey(
           layerId: entry.address.layerId,
           propertyId: entry.address.propertyId,
-          frameIndex: keyframe.frameIndex,
+          timeUnits: keyframe.timeUnits,
         );
         final preview = _previewPoint(
           entry,
@@ -636,14 +640,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         final selectionKey = _GraphSelectionKey(
           layerId: entry.address.layerId,
           propertyId: entry.address.propertyId,
-          frameIndex: keyframe.frameIndex,
+          timeUnits: keyframe.timeUnits,
         );
         if (!selectedFrames.contains(selectionKey) ||
             !_supportsTangents(keyframe.interpolation)) {
           continue;
         }
         final point = _pointOffset(
-          keyframe.frameIndex.toDouble(),
+          keyframe.frameTime,
           keyframe.value,
           plot,
           range,
@@ -683,11 +687,11 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     bool selected,
   ) {
     final dragState = _dragState;
-    final frameDelta =
+    final timeDeltaUnits =
         selected &&
             dragState != null &&
             dragState.channels.contains(entry.address)
-        ? dragState.frameDelta
+        ? dragState.timeDeltaUnits
         : 0;
     final valueDelta =
         selected &&
@@ -696,7 +700,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         ? dragState.valueDelta
         : 0.0;
     return _pointOffset(
-      (keyframe.frameIndex + frameDelta).toDouble(),
+      keyframe.frameTime + timeDeltaUnits / engineAnimationTimeUnitsPerFrame,
       keyframe.value + valueDelta,
       plot,
       range,
@@ -869,10 +873,10 @@ class _TimelineGraphToolbar extends ConsumerWidget {
           TimelineKeyframeSelection(
             layerId: entry.address.layerId,
             propertyId: entry.address.propertyId,
-            frameIndex: keyframe.frameIndex,
+            timeUnits: keyframe.timeUnits,
           ),
         )) {
-          return '${entry.label}  F${keyframe.frameIndex + 1}  ${keyframe.value.toStringAsFixed(2)}';
+          return '${entry.label}  ${_formatGraphFrameLabel(keyframe)}  ${keyframe.value.toStringAsFixed(2)}';
         }
       }
     }
@@ -944,7 +948,7 @@ class _TimelineGraphPainter extends CustomPainter {
       for (var step = 1; step <= 18; step += 1) {
         final t = step / 18;
         final frame =
-            current.frameIndex + (next.frameIndex - current.frameIndex) * t;
+            current.frameTime + (next.frameTime - current.frameTime) * t;
         final value = graphView == TimelineGraphView.speed
             ? _segmentSpeed(current, next, t).abs()
             : _segmentValue(current, next, t);
@@ -965,11 +969,11 @@ class _TimelineGraphPainter extends CustomPainter {
         _GraphSelectionKey(
           layerId: entry.address.layerId,
           propertyId: entry.address.propertyId,
-          frameIndex: keyframe.frameIndex,
+          timeUnits: keyframe.timeUnits,
         ),
       );
       final point = _pointOffset(
-        preview.frameIndex.toDouble(),
+        preview.frameTime,
         graphView == TimelineGraphView.speed
             ? preview.outTangentSlope.abs()
             : preview.value,
@@ -1022,7 +1026,7 @@ class _TimelineGraphPainter extends CustomPainter {
                 propertyId: _propertyIdForKeyframe(keyframe),
                 componentIndex: keyframe.componentIndex,
               ) &&
-          tangentDragState!.keyframe.frameIndex == keyframe.frameIndex &&
+          tangentDragState!.keyframe.timeUnits == keyframe.timeUnits &&
           tangentDragState!.draggingInHandle == draggingInHandle;
       final slope = dragging
           ? tangentDragState!.previewSlope
@@ -1053,7 +1057,7 @@ class _TimelineGraphPainter extends CustomPainter {
       _GraphSelectionKey(
         layerId: entry.address.layerId,
         propertyId: entry.address.propertyId,
-        frameIndex: keyframe.frameIndex,
+        timeUnits: keyframe.timeUnits,
       ),
     );
     if (!selected ||
@@ -1067,7 +1071,7 @@ class _TimelineGraphPainter extends CustomPainter {
       domain: keyframe.domain,
       slotIndex: keyframe.slotIndex,
       componentIndex: keyframe.componentIndex,
-      frameIndex: keyframe.frameIndex + dragState!.frameDelta,
+      timeUnits: keyframe.timeUnits + dragState!.timeDeltaUnits,
       value: keyframe.value + dragState!.valueDelta,
       interpolation: keyframe.interpolation,
       inTangentMode: keyframe.inTangentMode,
@@ -1084,7 +1088,7 @@ class _TimelineGraphPainter extends CustomPainter {
   ) {
     final preview = _previewKeyframe(entry, keyframe);
     return _pointOffset(
-      preview.frameIndex.toDouble(),
+      preview.frameTime,
       preview.value,
       plot,
       range,
@@ -1139,23 +1143,23 @@ class _GraphSelectionKey {
   const _GraphSelectionKey({
     required this.layerId,
     required this.propertyId,
-    required this.frameIndex,
+    required this.timeUnits,
   });
 
   final int layerId;
   final TimelineTransformPropertyId propertyId;
-  final int frameIndex;
+  final int timeUnits;
 
   @override
   bool operator ==(Object other) {
     return other is _GraphSelectionKey &&
         other.layerId == layerId &&
         other.propertyId == propertyId &&
-        other.frameIndex == frameIndex;
+        other.timeUnits == timeUnits;
   }
 
   @override
-  int get hashCode => Object.hash(layerId, propertyId, frameIndex);
+  int get hashCode => Object.hash(layerId, propertyId, timeUnits);
 }
 
 class _GraphPointHit {
@@ -1179,27 +1183,27 @@ class _GraphDragState {
   const _GraphDragState({
     required this.channels,
     required this.origin,
-    required this.frameDelta,
+    required this.timeDeltaUnits,
     required this.valueDelta,
   }) : isPan = false;
 
   const _GraphDragState.pan({required this.origin})
     : channels = const {},
-      frameDelta = 0,
+      timeDeltaUnits = 0,
       valueDelta = 0,
       isPan = true;
 
   final Set<TimelineGraphChannelAddress> channels;
   final Offset origin;
-  final int frameDelta;
+  final int timeDeltaUnits;
   final double valueDelta;
   final bool isPan;
 
-  _GraphDragState copyWith({int? frameDelta, double? valueDelta}) {
+  _GraphDragState copyWith({int? timeDeltaUnits, double? valueDelta}) {
     return _GraphDragState(
       channels: channels,
       origin: origin,
-      frameDelta: frameDelta ?? this.frameDelta,
+      timeDeltaUnits: timeDeltaUnits ?? this.timeDeltaUnits,
       valueDelta: valueDelta ?? this.valueDelta,
     );
   }
@@ -1209,14 +1213,14 @@ class _GraphDragState {
     return other is _GraphDragState &&
         other.channels == channels &&
         other.origin == origin &&
-        other.frameDelta == frameDelta &&
+        other.timeDeltaUnits == timeDeltaUnits &&
         other.valueDelta == valueDelta &&
         other.isPan == isPan;
   }
 
   @override
   int get hashCode =>
-      Object.hash(channels, origin, frameDelta, valueDelta, isPan);
+      Object.hash(channels, origin, timeDeltaUnits, valueDelta, isPan);
 }
 
 class _GraphTangentDragState {
@@ -1279,7 +1283,7 @@ double _segmentValue(
   if (current.interpolation == EngineAnimationInterpolationMode.linear) {
     return current.value + (next.value - current.value) * t;
   }
-  final dt = math.max(1, next.frameIndex - current.frameIndex).toDouble();
+  final dt = math.max(1e-6, next.frameTime - current.frameTime);
   final m0 = current.outTangentSlope * dt;
   final m1 = next.inTangentSlope * dt;
   final t2 = t * t;
@@ -1299,7 +1303,7 @@ double _segmentSpeed(
   if (current.interpolation == EngineAnimationInterpolationMode.hold) {
     return 0.0;
   }
-  final dt = math.max(1, next.frameIndex - current.frameIndex).toDouble();
+  final dt = math.max(1e-6, next.frameTime - current.frameTime);
   if (current.interpolation == EngineAnimationInterpolationMode.linear) {
     return (next.value - current.value) / dt;
   }
@@ -1351,6 +1355,15 @@ Color _seriesColor(TimelineGraphChannelAddress address) {
     TimelineTransformPropertyId.rotation => const Color(0xFFE06767),
     TimelineTransformPropertyId.opacity => const Color(0xFFD6D368),
   };
+}
+
+String _formatGraphFrameLabel(EngineAnimationKeyframeSnapshot keyframe) {
+  if (keyframe.isFrameAligned) {
+    return 'F${keyframe.frameIndex + 1}';
+  }
+  final displayFrame = keyframe.frameTime + 1;
+  final fixed = displayFrame.toStringAsFixed(2);
+  return 'F${fixed.endsWith('00') ? displayFrame.toStringAsFixed(0) : fixed}';
 }
 
 String _presetLabel(TimelineGraphInterpolationPreset preset) {

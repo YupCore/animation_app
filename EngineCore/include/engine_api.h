@@ -596,8 +596,9 @@ typedef struct {
     uint32_t domain;
     uint32_t slot_index;
     uint32_t component_index;
-    uint32_t reserved0;
     int64_t frame_index;
+    uint32_t subframe;
+    uint32_t reserved0;
     float value;
     uint32_t interpolation;
     uint32_t in_tangent_mode;
@@ -615,8 +616,9 @@ static inline EngineAnimationKeyframeSummary engine_animation_keyframe_summary_d
     summary.domain = 0u;
     summary.slot_index = 0u;
     summary.component_index = 0u;
-    summary.reserved0 = 0u;
     summary.frame_index = 0;
+    summary.subframe = 0u;
+    summary.reserved0 = 0u;
     summary.value = 0.0f;
     summary.interpolation = 0u;
     summary.in_tangent_mode = 0u;

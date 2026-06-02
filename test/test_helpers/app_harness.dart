@@ -1621,9 +1621,14 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required int frameIndex,
+    int? frameIndex,
+    int? timeUnits,
     required double value,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frameIndex == null ? null : [frameIndex],
+      timeUnits: timeUnits == null ? null : [timeUnits],
+    ).single;
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -1637,7 +1642,9 @@ class _HarnessEngineService extends EngineService {
             channels[channelIndex].keyframes,
           )
         : <EngineAnimationKeyframeSnapshot>[];
-    keyframes.removeWhere((keyframe) => keyframe.frameIndex == frameIndex);
+    keyframes.removeWhere(
+      (keyframe) => keyframe.timeUnits == resolvedTimeUnits,
+    );
     keyframes.add(
       EngineAnimationKeyframeSnapshot(
         compositionId: compositionId,
@@ -1645,7 +1652,7 @@ class _HarnessEngineService extends EngineService {
         domain: domain,
         slotIndex: slotIndex,
         componentIndex: componentIndex,
-        frameIndex: frameIndex,
+        timeUnits: resolvedTimeUnits,
         value: value,
         interpolation: EngineAnimationInterpolationMode.linear,
         inTangentMode: EngineAnimationTangentMode.auto,
@@ -1654,9 +1661,7 @@ class _HarnessEngineService extends EngineService {
         outTangentSlope: 0,
       ),
     );
-    keyframes.sort(
-      (left, right) => left.frameIndex.compareTo(right.frameIndex),
-    );
+    keyframes.sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
     if (channelIndex >= 0) {
       channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
         compositionId: compositionId,
@@ -1694,8 +1699,13 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -1708,7 +1718,7 @@ class _HarnessEngineService extends EngineService {
       return;
     }
     final keyframes = channels[channelIndex].keyframes
-        .where((keyframe) => !frames.contains(keyframe.frameIndex))
+        .where((keyframe) => !resolvedTimeUnits.contains(keyframe.timeUnits))
         .toList(growable: false);
     if (keyframes.isEmpty) {
       channels.removeAt(channelIndex);
@@ -1738,9 +1748,18 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
-    required int frameDelta,
+    List<int>? frames,
+    List<int>? timeUnits,
+    int? frameDelta,
+    int? timeDeltaUnits,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
+    final resolvedTimeDeltaUnits =
+        timeDeltaUnits ??
+        ((frameDelta ?? 0) * engineAnimationTimeUnitsPerFrame);
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -1754,14 +1773,14 @@ class _HarnessEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        if (frames.contains(keyframe.frameIndex))
+        if (resolvedTimeUnits.contains(keyframe.timeUnits))
           EngineAnimationKeyframeSnapshot(
             compositionId: keyframe.compositionId,
             layerId: keyframe.layerId,
             domain: keyframe.domain,
             slotIndex: keyframe.slotIndex,
             componentIndex: keyframe.componentIndex,
-            frameIndex: keyframe.frameIndex + frameDelta,
+            timeUnits: keyframe.timeUnits + resolvedTimeDeltaUnits,
             value: keyframe.value,
             interpolation: keyframe.interpolation,
             inTangentMode: keyframe.inTangentMode,
@@ -1771,7 +1790,7 @@ class _HarnessEngineService extends EngineService {
           )
         else
           keyframe,
-    ]..sort((left, right) => left.frameIndex.compareTo(right.frameIndex));
+    ]..sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
     channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
       compositionId: compositionId,
       layerId: layerId,
@@ -1796,9 +1815,14 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -1812,14 +1836,14 @@ class _HarnessEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        frames.contains(keyframe.frameIndex)
+        resolvedTimeUnits.contains(keyframe.timeUnits)
             ? EngineAnimationKeyframeSnapshot(
                 compositionId: keyframe.compositionId,
                 layerId: keyframe.layerId,
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
-                frameIndex: keyframe.frameIndex,
+                timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: interpolation,
                 inTangentMode: keyframe.inTangentMode,
@@ -1853,12 +1877,17 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
-    required List<int> frames,
+    List<int>? frames,
+    List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
   }) async {
+    final resolvedTimeUnits = _resolveTimeUnits(
+      frames: frames,
+      timeUnits: timeUnits,
+    );
     final channels = _channelsFor(
       layerId: layerId,
       domain: domain,
@@ -1872,14 +1901,14 @@ class _HarnessEngineService extends EngineService {
     }
     final keyframes = [
       for (final keyframe in channels[channelIndex].keyframes)
-        frames.contains(keyframe.frameIndex)
+        resolvedTimeUnits.contains(keyframe.timeUnits)
             ? EngineAnimationKeyframeSnapshot(
                 compositionId: keyframe.compositionId,
                 layerId: keyframe.layerId,
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
-                frameIndex: keyframe.frameIndex,
+                timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: keyframe.interpolation,
                 inTangentMode: inTangentMode,
@@ -2054,6 +2083,18 @@ class _HarnessEngineService extends EngineService {
     } else {
       animatedPropertyGroupOverrides[layerId] = groups;
     }
+  }
+
+  List<int> _resolveTimeUnits({List<int>? frames, List<int>? timeUnits}) {
+    if (timeUnits != null) {
+      return List<int>.from(timeUnits);
+    }
+    if (frames != null) {
+      return [
+        for (final frame in frames) frame * engineAnimationTimeUnitsPerFrame,
+      ];
+    }
+    throw ArgumentError('frames or timeUnits required');
   }
 
   double _propertyValueFor(

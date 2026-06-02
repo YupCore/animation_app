@@ -128,7 +128,7 @@ std::uint64_t build_layer_stack_revision(
             for (const AnimationKeyframe& keyframe : channel.keyframes) {
                 hash = hash_combine(
                     hash,
-                    static_cast<std::uint64_t>(keyframe.frame));
+                    static_cast<std::uint64_t>(keyframe.frame.to_frame_units()));
                 hash = hash_combine(hash, float_bits(keyframe.value));
                 hash = hash_combine(
                     hash,
@@ -166,7 +166,9 @@ std::uint64_t build_layer_stack_revision(
         }
         if (const CompositionLayerContent* content = composition_content(layer)) {
             hash = hash_combine(hash, content->source_composition_id);
-            hash = hash_combine(hash, static_cast<std::uint64_t>(frame.frame_index));
+            hash = hash_combine(
+                hash,
+                static_cast<std::uint64_t>(frame.to_frame_units()));
             const Composition* source =
                 find_composition_by_id(document, content->source_composition_id);
             if (source) {
@@ -388,7 +390,7 @@ bool CompositionRenderer::renderWithCache(
     FrameCacheKey key;
     key.tier = FrameCacheTier::CompositionPreview;
     key.composition_id = composition->id;
-    key.frame_index = request.frame.frame_index;
+    key.frame_index = request.frame.to_frame_units();
     key.output_width = composition->width;
     key.output_height = composition->height;
     key.quality_tier = request.quality_tier;
