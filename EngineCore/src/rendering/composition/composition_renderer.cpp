@@ -409,13 +409,16 @@ bool CompositionRenderer::renderWithCache(
         if (render_debug_enabled()) {
             const FrameCacheStats& stats = cache->stats();
             ENGINE_LOG(
-                "[render.debug] CompositionRenderer::renderWithCache hit comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu",
+                "[render.debug] CompositionRenderer::renderWithCache hit comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu current_bytes=%llu peak_bytes=%llu evicted_bytes=%llu",
                 key.composition_id,
                 static_cast<long long>(key.frame_index),
                 static_cast<unsigned long long>(stats.hits),
                 static_cast<unsigned long long>(stats.misses),
                 static_cast<unsigned long long>(stats.stores),
-                static_cast<unsigned long long>(stats.invalidations));
+                static_cast<unsigned long long>(stats.invalidations),
+                static_cast<unsigned long long>(stats.current_bytes),
+                static_cast<unsigned long long>(stats.peak_bytes),
+                static_cast<unsigned long long>(stats.evicted_bytes));
         }
         m_compositor.setCurrentOutput(cached);
         return true;
@@ -424,13 +427,16 @@ bool CompositionRenderer::renderWithCache(
     if (render_debug_enabled()) {
         const FrameCacheStats& stats = cache->stats();
         ENGINE_LOG(
-            "[render.debug] CompositionRenderer::renderWithCache miss comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu",
+            "[render.debug] CompositionRenderer::renderWithCache miss comp=%u frame=%lld hits=%llu misses=%llu stores=%llu invalidations=%llu current_bytes=%llu peak_bytes=%llu evicted_bytes=%llu",
             key.composition_id,
             static_cast<long long>(key.frame_index),
             static_cast<unsigned long long>(stats.hits),
             static_cast<unsigned long long>(stats.misses),
             static_cast<unsigned long long>(stats.stores),
-            static_cast<unsigned long long>(stats.invalidations));
+            static_cast<unsigned long long>(stats.invalidations),
+            static_cast<unsigned long long>(stats.current_bytes),
+            static_cast<unsigned long long>(stats.peak_bytes),
+            static_cast<unsigned long long>(stats.evicted_bytes));
     }
 
     Framebuffer* write_target = cache->acquireWriteTarget(

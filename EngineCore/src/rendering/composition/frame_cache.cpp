@@ -11,6 +11,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint64_t kMegapixel = 1000000ull;
+constexpr std::uint64_t kRgbaBytesPerPixel = 4ull;
 
 bool exceeds_pixel_budget(
     std::uint32_t max_megapixels_per_entry,
@@ -37,6 +38,54 @@ bool is_composition_tier(FrameCacheTier tier) {
            tier == FrameCacheTier::CompositionExport;
 }
 
+bool allows_persistent_cache_tier(
+    const FrameCacheConfig& config,
+    FrameCacheTier tier) {
+    switch (tier) {
+    case FrameCacheTier::LayerSource:
+        return config.allow_layer_source_entries;
+    case FrameCacheTier::PostEffectLayer:
+        return config.allow_post_effect_layer_entries;
+    case FrameCacheTier::CompositionPreview:
+        return config.allow_composition_preview_entries;
+    case FrameCacheTier::CompositionExport:
+        return config.allow_composition_export_entries;
+    }
+    return false;
+}
+
+std::uint64_t frame_byte_size(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return 0u;
+    }
+    return static_cast<std::uint64_t>(width) *
+           static_cast<std::uint64_t>(height) *
+           kRgbaBytesPerPixel;
+}
+
+void release_entry_storage(
+    FrameCacheEntry& entry,
+    FrameCacheStats* stats,
+    std::uint64_t* current_bytes,
+    bool count_eviction) {
+    const std::uint64_t released_bytes = entry.byte_size;
+    if (released_bytes > 0u) {
+        if (current_bytes) {
+            *current_bytes = (*current_bytes > released_bytes)
+                                 ? (*current_bytes - released_bytes)
+                                 : 0u;
+        }
+        if (count_eviction && stats) {
+            ++stats->evictions;
+            stats->evicted_bytes += released_bytes;
+        }
+    }
+    entry.target.destroy();
+    entry.byte_size = 0u;
+    entry.valid = false;
+    entry.last_use_tick = 0u;
+}
+
 } // namespace
 
 bool FrameCache::initialize(const FrameCacheConfig& config) {
@@ -50,15 +99,15 @@ bool FrameCache::initialize(const FrameCacheConfig& config) {
     m_entries.resize(config.max_entries);
     m_current_tick = 1u;
     m_stats = FrameCacheStats{};
+    m_stats.current_bytes = 0u;
+    m_stats.peak_bytes = 0u;
     m_initialized = true;
     return true;
 }
 
 void FrameCache::shutdown() {
     for (FrameCacheEntry& entry : m_entries) {
-        entry.target.destroy();
-        entry.valid = false;
-        entry.last_use_tick = 0u;
+        release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
     }
     m_entries.clear();
     m_config = FrameCacheConfig{};
@@ -69,6 +118,9 @@ void FrameCache::shutdown() {
 
 Framebuffer* FrameCache::find(const FrameCacheKey& key) {
     if (!m_initialized) {
+        return nullptr;
+    }
+    if (!allows_persistent_cache_tier(m_config, key.tier)) {
         return nullptr;
     }
 
@@ -108,11 +160,22 @@ Framebuffer* FrameCache::acquireWriteTarget(
         key.output_height != static_cast<std::uint32_t>(height)) {
         return nullptr;
     }
+    if (!allows_persistent_cache_tier(m_config, key.tier)) {
+        return nullptr;
+    }
     if (exceeds_pixel_budget(m_config.max_megapixels_per_entry, width, height)) {
+        return nullptr;
+    }
+    const std::uint64_t requested_bytes = frame_byte_size(width, height);
+    if (requested_bytes == 0u) {
+        return nullptr;
+    }
+    if (m_config.max_bytes != 0u && requested_bytes > m_config.max_bytes) {
         return nullptr;
     }
 
     FrameCacheEntry* selected = nullptr;
+    bool selected_replaces_existing_valid = false;
 
     for (FrameCacheEntry& entry : m_entries) {
         if (entry.key == key) {
@@ -149,17 +212,69 @@ Framebuffer* FrameCache::acquireWriteTarget(
         if (!selected) {
             return nullptr;
         }
-        if (selected->valid) {
-            ++m_stats.evictions;
+        selected_replaces_existing_valid = selected->valid;
+    }
+
+    const std::uint64_t selected_previous_bytes = selected->byte_size;
+    if (m_config.max_bytes != 0u) {
+        while (m_stats.current_bytes > selected_previous_bytes &&
+               (m_stats.current_bytes - selected_previous_bytes + requested_bytes) >
+                   m_config.max_bytes) {
+            FrameCacheEntry* reclaim_candidate = nullptr;
+            for (FrameCacheEntry& entry : m_entries) {
+                if (&entry == selected ||
+                    entry.byte_size == 0u ||
+                    entry.valid ||
+                    entry.last_use_tick == m_current_tick) {
+                    continue;
+                }
+                reclaim_candidate = &entry;
+                break;
+            }
+
+            if (!reclaim_candidate) {
+                for (FrameCacheEntry& entry : m_entries) {
+                    if (&entry == selected || !entry.valid || entry.byte_size == 0u) {
+                        continue;
+                    }
+                    if (!reclaim_candidate ||
+                        entry.last_use_tick < reclaim_candidate->last_use_tick) {
+                        reclaim_candidate = &entry;
+                    }
+                }
+            }
+
+            if (!reclaim_candidate) {
+                return nullptr;
+            }
+
+            release_entry_storage(
+                *reclaim_candidate,
+                &m_stats,
+                &m_stats.current_bytes,
+                reclaim_candidate->valid);
         }
     }
 
     if (!ensureTarget(*selected, width, height)) {
+        if (!selected->target.isValid()) {
+            m_stats.current_bytes = (m_stats.current_bytes > selected_previous_bytes)
+                                        ? (m_stats.current_bytes - selected_previous_bytes)
+                                        : 0u;
+            selected->byte_size = 0u;
+        }
         selected->valid = false;
         return nullptr;
     }
 
+    if (selected_replaces_existing_valid) {
+        ++m_stats.evictions;
+        m_stats.evicted_bytes += selected_previous_bytes;
+    }
+    m_stats.current_bytes = m_stats.current_bytes - selected_previous_bytes + requested_bytes;
+    m_stats.peak_bytes = std::max(m_stats.peak_bytes, m_stats.current_bytes);
     selected->key = key;
+    selected->byte_size = requested_bytes;
     selected->valid = false;
     selected->last_use_tick = m_current_tick;
     return &selected->target;
@@ -255,7 +370,10 @@ void FrameCache::beginFrameTick() {
 }
 
 void FrameCache::resetStats() {
+    const std::uint64_t current_bytes = m_stats.current_bytes;
     m_stats = FrameCacheStats{};
+    m_stats.current_bytes = current_bytes;
+    m_stats.peak_bytes = current_bytes;
 }
 
 bool FrameCache::ensureTarget(FrameCacheEntry& entry, int width, int height) {

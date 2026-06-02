@@ -330,33 +330,6 @@ payload = raw RGBA8 top-to-bottom rows
 Disk cache root must be resolved through `AssetResolver`; raw media references
 also resolve through `AssetResolver`.
 
-## Phase 0: Baseline And Guardrails
-
-Goal:
-
-- lock current behavior and prevent cache/media work from drifting into a large
-  renderer rewrite
-
-Read before implementation:
-
-- `docs/flutter_guidance.md`
-- `docs/native_core.md`
-- `docs/cpp_flutter_bridge.md`
-- `EngineCore/include/project/layer.h`
-- `EngineCore/include/rendering/composition/frame_cache.h`
-- `EngineCore/src/rendering/composition/composition_renderer.cpp`
-- `EngineCore/include/assets/asset_resolver.h`
-- `EngineCore/include/io/media_decoder.h`
-- `lib/shared/engine/engine_service.dart`
-- `lib/features/timeline/application/timeline_panel_controller.dart`
-- `lib/features/right_panel/presentation/right_fx_panel.dart`
-
-Exit criteria:
-
-- tracker has phase owner/status updates
-- current tests still pass before work starts, or known failures are recorded
-- implementation branch has no unrelated refactors
-
 ## Phase 1: Frame Cache Policy And Byte Budget
 
 Goal:

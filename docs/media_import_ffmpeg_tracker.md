@@ -20,8 +20,7 @@ Update rule:
 
 | Phase | Status | Area | Deliverable | Acceptance | Notes |
 |---:|---|---|---|---|---|
-| 0 | Todo | Baseline | Guardrails, readings, current test baseline | Current failures recorded or baseline tests pass |  |
-| 1 | Todo | Native cache | Byte-budgeted frame cache and gated preview cache | Media under paint layers cannot create persistent composition-frame cache entries |  |
+| 1 | Done | Native cache | Byte-budgeted frame cache and gated preview cache | Media under paint layers cannot create persistent composition-frame cache entries | `FrameCache` now enforces byte budgets and default preview/layer-source gate; verification rerun passed on native cache/render checks |
 | 2 | Todo | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` |  |
 | 3 | Todo | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata |  |
 | 4 | Todo | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass |  |
@@ -40,13 +39,35 @@ Update rule:
 
 ## Phase Notes
 
-### Phase 0
-
-Pending.
-
 ### Phase 1
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/rendering/composition/frame_cache.h`
+- `EngineCore/src/rendering/composition/frame_cache.cpp`
+- `EngineCore/src/rendering/composition/composition_renderer.cpp`
+- `EngineCore/tests/frame_cache_test.cpp`
+- `EngineCore/tests/gl_integration_test.cpp`
+
+Checks:
+
+- `cmake --fresh --preset x64-debug-tests -S EngineCore`
+- `cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests`
+- `ctest --preset x64-debug-tests -R FrameCacheGlFixture --output-on-failure`
+- `ctest --preset x64-debug-tests -R WglOpenGLFixture.CompositionRendererCacheHitReusesUnchangedFrame --output-on-failure`
+- `ctest --preset x64-debug-tests -R WglOpenGLFixture.CachedCompositionOutputStillPresentsAndReadsBack --output-on-failure`
+- `ctest --preset x64-debug-tests -R WglOpenGLFixture.DefaultInteractiveCacheConfigSkipsCompositionPreviewStorage --output-on-failure`
+- `ctest --preset x64-debug-tests -R WglOpenGLFixture.EffectEditInvalidatesFrameCacheRenderKey --output-on-failure`
+- `ctest --preset x64-debug-tests -R WglOpenGLFixture.TwoEffectChainSecondEffectChangeMissesCacheAndStableRerenderHits --output-on-failure`
+
+Notes:
+
+- Default cache policy now starts at 1 GB, persists `PostEffectLayer`, and refuses `CompositionPreview` / `LayerSource` storage unless explicitly enabled.
+- Frame cache stats now expose live bytes, peak bytes, and bytes evicted under LRU pressure.
+- Interactive composition renders now fall back to uncached whole-frame rendering when preview caching is gated off, while explicit tests still opt into preview caching where needed.
+- Verification rerun confirmed the listed `ctest` checks still pass after build in the Windows MSVC preset environment.
 
 ### Phase 2
 

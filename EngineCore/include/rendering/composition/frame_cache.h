@@ -61,6 +61,7 @@ struct FrameCacheKey {
 struct FrameCacheEntry {
     FrameCacheKey key;
     Framebuffer target;
+    std::uint64_t byte_size = 0u;
     std::uint64_t last_use_tick = 0u;
     bool valid = false;
 };
@@ -68,6 +69,11 @@ struct FrameCacheEntry {
 struct FrameCacheConfig {
     std::uint32_t max_entries = 0u;
     std::uint32_t max_megapixels_per_entry = 0u;
+    std::uint64_t max_bytes = 1024ull * 1024ull * 1024ull;
+    bool allow_layer_source_entries = false;
+    bool allow_post_effect_layer_entries = true;
+    bool allow_composition_preview_entries = false;
+    bool allow_composition_export_entries = false;
 };
 
 struct FrameCacheStats {
@@ -76,6 +82,9 @@ struct FrameCacheStats {
     std::uint64_t stores = 0u;
     std::uint64_t invalidations = 0u;
     std::uint64_t evictions = 0u;
+    std::uint64_t current_bytes = 0u;
+    std::uint64_t peak_bytes = 0u;
+    std::uint64_t evicted_bytes = 0u;
 };
 
 class FrameCache {
