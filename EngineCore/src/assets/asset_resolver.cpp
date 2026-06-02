@@ -1,11 +1,45 @@
 #include "assets/asset_resolver.h"
 #include "utils/utilities.h"
 #include "platform/log.h"
+#include <chrono>
+#include <cstdio>
 #include <filesystem>
+#include <system_error>
 
 namespace fs = std::filesystem;
 
 namespace AnimationAPP {
+
+namespace {
+
+constexpr char kMediaCacheSubdir[] = "media_cache/";
+constexpr char kDiskFrameCacheSubdir[] = "frame_cache/";
+
+bool isHexCharOnly(const std::string& s) {
+    if (s.empty()) return false;
+    for (char c : s) {
+        const bool digit = c >= '0' && c <= '9';
+        const bool lower = c >= 'a' && c <= 'f';
+        const bool upper = c >= 'A' && c <= 'F';
+        if (!digit && !lower && !upper) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::string AssetFileRevision::fingerprint() const {
+    if (!valid) {
+        return std::string("0:0:0");
+    }
+    char buf[64];
+    std::snprintf(buf,
+                  sizeof(buf),
+                  "1:%llu:%lld",
+                  static_cast<unsigned long long>(size_bytes),
+                  static_cast<long long>(mtime_ns));
+    return std::string(buf);
+}
 
 AssetResolver& AssetResolver::instance() {
     static AssetResolver s_instance;
@@ -13,12 +47,14 @@ AssetResolver& AssetResolver::instance() {
 }
 
 AssetResolver::AssetResolver() {
-    // Initialize cache directory
+    // Initialize brush UID cache directory; media cache and disk frame cache
+    // roots resolve on demand so test fixtures can swap docs base path between
+    // calls without needing to rebuild the singleton.
     m_cacheDir = Utilities::getPrefDir("brush_cache/");
-    
+
     // Build initial cache index from disk
     refreshCacheIndex();
-    
+
     ENGINE_LOG("AssetResolver initialized. Cache dir: %s", m_cacheDir.c_str());
 }
 
@@ -50,6 +86,70 @@ std::string AssetResolver::getResourcePath(const std::string& relativePath) cons
 std::string AssetResolver::getCachePath(const std::string& uid) const {
     // Cached assets are stored as {cacheDir}/{uid}.bin
     return m_cacheDir + uid + ".bin";
+}
+
+std::string AssetResolver::getMediaCacheRoot() const {
+    return Utilities::getPrefDir(kMediaCacheSubdir);
+}
+
+std::string AssetResolver::getDiskFrameCacheRoot() const {
+    return Utilities::getPrefDir(kDiskFrameCacheSubdir);
+}
+
+std::string AssetResolver::makeDisposableCachePath(
+    const std::string& cacheRoot,
+    const std::string& hashHex,
+    const std::string& extension) const {
+    if (cacheRoot.empty() || !isHexCharOnly(hashHex)) {
+        return std::string();
+    }
+    std::string normalizedRoot = cacheRoot;
+    const char last = normalizedRoot.back();
+    if (last != '/' && last != '\\') {
+        normalizedRoot += '/';
+    }
+    return normalizedRoot + hashHex + extension;
+}
+
+AssetFileRevision AssetResolver::sourceFileRevision(const AssetURI& uri) const {
+    if (!uri.isValid() || !uri.isLocal()) {
+        return AssetFileRevision{};
+    }
+    if (uri.scheme == AssetScheme::File) {
+        return sourceFileRevision(uri.path);
+    }
+    if (uri.scheme == AssetScheme::Resources) {
+        return sourceFileRevision(getResourcePath(uri.path));
+    }
+    return AssetFileRevision{};
+}
+
+AssetFileRevision AssetResolver::sourceFileRevision(const std::string& localPath) const {
+    AssetFileRevision rev;
+    if (localPath.empty()) return rev;
+
+    std::error_code ec;
+    const fs::path p(localPath);
+    if (!fs::is_regular_file(p, ec) || ec) {
+        return rev;
+    }
+
+    const auto size = fs::file_size(p, ec);
+    if (ec) {
+        return rev;
+    }
+
+    const auto mtime = fs::last_write_time(p, ec);
+    if (ec) {
+        return rev;
+    }
+
+    rev.valid = true;
+    rev.size_bytes = static_cast<std::uint64_t>(size);
+    rev.mtime_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                       mtime.time_since_epoch())
+                       .count();
+    return rev;
 }
 
 std::string AssetResolver::resolve(const AssetURI& uri) {

@@ -21,7 +21,7 @@ Update rule:
 | Phase | Status | Area | Deliverable | Acceptance | Notes |
 |---:|---|---|---|---|---|
 | 1 | Done | Native cache | Byte-budgeted frame cache and gated preview cache | Media under paint layers cannot create persistent composition-frame cache entries | `FrameCache` now enforces byte budgets and default preview/layer-source gate; verification rerun passed on native cache/render checks |
-| 2 | Todo | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` |  |
+| 2 | Done | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` | `AssetResolver` now exposes `getMediaCacheRoot()`, `getDiskFrameCacheRoot()`, `makeDisposableCachePath`, and `AssetFileRevision sourceFileRevision(...)`; new roots are distinct from `brush_cache/`; `file://` media URIs still resolve to original paths; 26 new resolver tests pass in both `engine_core_tests` and `engine_gl_tests`; full ctest preset (698 tests) green |
 | 3 | Todo | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata |  |
 | 4 | Todo | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass |  |
 | 5 | Todo | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback |  |
@@ -71,7 +71,31 @@ Notes:
 
 ### Phase 2
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/assets/asset_resolver.h`
+- `EngineCore/src/assets/asset_resolver.cpp`
+- `EngineCore/tests/asset_resolver_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+Checks:
+
+- `cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests`
+- `ctest --preset x64-debug-tests -R AssetResolverTest --output-on-failure`
+- `ctest --preset x64-debug-tests -R AssetURI --output-on-failure`
+- `ctest --preset x64-debug-tests -R UtilitiesTest --output-on-failure`
+- `ctest --preset x64-debug-tests -R BrushPreset --output-on-failure`
+- `ctest --preset x64-debug-tests` (full preset: 698/698 passed)
+
+Notes:
+
+- New media and disk frame cache roots live under `getPrefDir("media_cache/")` and `getPrefDir("frame_cache/")`; both compute on demand so injected docs base paths work in tests.
+- Brush UID cache still resolves through `getPrefDir("brush_cache/")` from the singleton constructor; behavior preserved.
+- `makeDisposableCachePath(root, hashHex, ext)` rejects non-hex input and empty roots so callers cannot path-traverse out of the configured cache root.
+- `AssetFileRevision::fingerprint()` returns `"0:0:0"` for invalid revisions so cache keys can include it unconditionally.
+- `sourceFileRevision(AssetURI)` accepts `file://` (direct path) and `assets://` (rebased through `getAssetsBasePath()`), and returns invalid for `uid://` and non-local URIs.
 
 ### Phase 3
 
