@@ -1910,7 +1910,7 @@ bool IsSupportedPreviewExtension(
                    extension == ".bmp" ||
                    extension == ".tga" ||
                    extension == ".gih" ||
-                   extension == ".abtt";
+                   extension == ".gbr";
     }
     return false;
 }
@@ -1943,7 +1943,7 @@ bool BuildBrushAssetPreview(
     }
 
     out_response->uri = request.uri;
-    if (extension == ".gih" || extension == ".abtt") {
+    if (extension == ".gih" || extension == ".gbr") {
         return BuildAnimatedAssetPreview(request, path, out_response);
     }
     return BuildStaticAssetPreview(request, path, out_response);

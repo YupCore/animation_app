@@ -4150,7 +4150,7 @@ TEST_F(EngineCommandFixture, BrushAssetPreviewCommandDecodesAnimatedAsset) {
     create_engine();
 
     BrushAssetPreviewRequestPayloadV1ForTest request;
-    request.uri = "assets://brush_resources/paint_splats.abtt";
+    request.uri = "assets://brush_resources/paint_splats.gih";
     request.output_size = 16u;
     request.max_preview_frames = 24u;
 
@@ -4184,7 +4184,7 @@ TEST_F(EngineCommandFixture, BrushAssetPreviewCommandRejectsInvalidUriAndKind) {
     create_engine();
 
     BrushAssetPreviewRequestPayloadV1ForTest missing_asset_request;
-    missing_asset_request.uri = "assets://brush_resources/does_not_exist.abtt";
+    missing_asset_request.uri = "assets://brush_resources/does_not_exist.gih";
     EngineResponse missing_asset_response = post_test_command(
         m_handle,
         ENGINE_COMMAND_BRUSH_ASSET_PREVIEW,

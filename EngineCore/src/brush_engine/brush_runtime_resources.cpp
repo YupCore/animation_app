@@ -172,7 +172,7 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
     }
 
     const std::string extension = lowercase_extension(resolved_path);
-    if (extension == ".gih" || extension == ".abtt") {
+    if (extension == ".gih" || extension == ".gbr") {
         const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
         std::shared_ptr<Texture> texture_array;
         if (!animated_tip ||
@@ -227,7 +227,7 @@ bool load_mask_brush_runtime_resources(const BrushSettings& settings,
     }
 
     const std::string extension = lowercase_extension(resolved_path);
-    if (extension == ".gih" || extension == ".abtt") {
+    if (extension == ".gih" || extension == ".gbr") {
         const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
         std::shared_ptr<Texture> texture_array;
         if (!animated_tip ||

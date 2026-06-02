@@ -198,7 +198,7 @@ void ensure_default_brush_presets_in_preferences() {
         settings = BrushSettings();
         settings.name = "Pencil";
         settings.type = BrushType::Texture;
-        settings.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+        settings.brushTipURI = "assets://brush_resources/graphite_grain.gih";
         settings.size = ParameterSettings(60.0f, InputSource::Pressure);
         settings.size.minFactor = 0.0f;
         settings.size.curve = ParameterCurve::linear();

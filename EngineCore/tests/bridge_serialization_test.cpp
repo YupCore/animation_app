@@ -124,7 +124,7 @@ TEST(BridgeSerializationTest, BrushSettingsRoundTripUsesExplicitFieldSet) {
     source.blendMode = BlendMode::Overlay;
     source.type = BrushType::Smudge;
     source.textureScale = 1.75f;
-    source.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+    source.brushTipURI = "assets://brush_resources/graphite_grain.gih";
     source.maskURI = "assets://brush_resources/mask.png";
     source.tipColorMode = BrushTipColorMode::SourceImage;
     source.size = ParameterSettings(42.5f, InputSource::Pressure);

@@ -33,7 +33,7 @@ struct AnimatedBrushTipMetadata {
     std::vector<GIHDimensionInfo> dimensions;
 };
 
-// CPU decode payload for GIH/ABTT brush tips. GPU upload belongs to runtime resources.
+// CPU decode payload for GIH/GBR brush tips. GPU upload belongs to runtime resources.
 struct AnimatedBrushTipDecoded : public AnimatedBrushTipMetadata {
     std::vector<uint8_t> layerPixels;
 
@@ -42,7 +42,7 @@ struct AnimatedBrushTipDecoded : public AnimatedBrushTipMetadata {
 
 class AnimatedBrushTipLoader {
 public:
-    // Decode animated brush tip bytes from filesystem path (.gih or .abtt) without GL upload.
+    // Decode brush tip bytes from filesystem path (.gih or .gbr) without GL upload.
     static std::optional<AnimatedBrushTipDecoded> decode(const std::string& path);
 
     // Decode GIH bytes from memory buffer without GL upload.
@@ -56,10 +56,13 @@ public:
     static GBRPixelData loadGBRFromMemory(const uint8_t* data, size_t size);
 
 private:
+    static std::optional<AnimatedBrushTipDecoded> decodeGBRFromMemory(
+        const uint8_t* data,
+        size_t size,
+        const std::string& name_hint);
     static std::optional<AnimatedBrushTipDecoded> decodeGIHFromMemory(
         const uint8_t* data,
         size_t size);
-    static std::optional<AnimatedBrushTipDecoded> decodeABTT(const std::string& path);
 
     static LayerSelectionMode parseSelectionMode(const std::string& mode);
     static bool parseGIHHeader(

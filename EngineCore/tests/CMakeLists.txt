@@ -8,7 +8,6 @@ set(CORE_SUPPORT_SOURCES
     ../src/core/crc32.cpp
     ../src/io/media_decoder.cpp
     ../src/io/project_io.cpp
-    ../src/utils/zip_container.cpp
     ../src/brush_engine/parameter_curve.cpp
     ../src/brush_engine/brush_preset_store.cpp
     ../src/brush_engine/stamp_packing.cpp

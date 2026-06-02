@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,6 +50,10 @@ std::vector<std::uint8_t> make_gih(
     return bytes;
 }
 
+std::filesystem::path engine_core_root() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path();
+}
+
 } // namespace
 
 TEST(AnimatedBrushTipLoaderTest, LoadGbrFromMemoryDecodesGrayscalePixels) {
@@ -91,6 +96,29 @@ TEST(AnimatedBrushTipLoaderTest, DecodeGihFromMemoryPreservesAllLayerPixels) {
     EXPECT_EQ(decoded->layerPixels, expected_pixels);
 }
 
+TEST(AnimatedBrushTipLoaderTest, DecodeGihNormalizesSolidAlphaRgbaMaskToCoverage) {
+    const std::vector<std::uint8_t> layer = make_gbr(
+        2u,
+        1u,
+        4u,
+        {
+            0u, 0u, 0u, 255u,
+            255u, 255u, 255u, 255u,
+        });
+    const std::vector<std::uint8_t> gih = make_gih(
+        "Solid Alpha Mask",
+        "1 ncells:1 cellwidth:2 cellheight:1 spacing:0.25",
+        {layer});
+
+    const std::optional<AnimationAPP::AnimatedBrushTipDecoded> decoded =
+        AnimationAPP::AnimatedBrushTipLoader::decodeFromMemory(gih.data(), gih.size());
+
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->bytesPerPixel, 1);
+    const std::vector<std::uint8_t> expected_pixels = {0u, 255u};
+    EXPECT_EQ(decoded->layerPixels, expected_pixels);
+}
+
 TEST(AnimatedBrushTipLoaderTest, DecodeGihRejectsMismatchedLayerDimensions) {
     const std::vector<std::uint8_t> layer0 = make_gbr(2u, 1u, 1u, {1u, 2u});
     const std::vector<std::uint8_t> layer1 = make_gbr(1u, 1u, 1u, {3u});
@@ -103,6 +131,57 @@ TEST(AnimatedBrushTipLoaderTest, DecodeGihRejectsMismatchedLayerDimensions) {
         AnimationAPP::AnimatedBrushTipLoader::decodeFromMemory(gih.data(), gih.size());
 
     EXPECT_FALSE(decoded.has_value());
+}
+
+TEST(AnimatedBrushTipLoaderTest, BundledGihAssetsDecode) {
+    const std::filesystem::path resource_dir =
+        engine_core_root() / "assets" / "brush_resources";
+    const std::vector<std::string> asset_names = {
+        "chalk_chisel_random_small.gih",
+        "graphite_grain.gih",
+        "paint_splats.gih",
+        "RGBA anim 01.gih",
+        "rock_pitted.gih",
+    };
+
+    for (const std::string& asset_name : asset_names) {
+        const auto decoded = AnimationAPP::AnimatedBrushTipLoader::decode(
+            (resource_dir / asset_name).string());
+        ASSERT_TRUE(decoded.has_value()) << asset_name;
+        EXPECT_GT(decoded->cellWidth, 0) << asset_name;
+        EXPECT_GT(decoded->cellHeight, 0) << asset_name;
+        EXPECT_GT(decoded->cellCount, 0) << asset_name;
+        EXPECT_FALSE(decoded->layerPixels.empty()) << asset_name;
+        if (asset_name != "RGBA anim 01.gih") {
+            EXPECT_EQ(decoded->bytesPerPixel, 1) << asset_name;
+        }
+    }
+}
+
+TEST(AnimatedBrushTipLoaderTest, BundledGraphiteMaskKeepsBlackBackgroundEmpty) {
+    const std::filesystem::path graphite_path =
+        engine_core_root() / "assets" / "brush_resources" / "graphite_grain.gih";
+    const auto decoded = AnimationAPP::AnimatedBrushTipLoader::decode(graphite_path.string());
+
+    ASSERT_TRUE(decoded.has_value());
+    ASSERT_EQ(decoded->bytesPerPixel, 1);
+    ASSERT_GE(decoded->layerPixels.size(),
+              static_cast<std::size_t>(decoded->cellWidth) *
+                  static_cast<std::size_t>(decoded->cellHeight));
+    const std::size_t layer_pixels =
+        static_cast<std::size_t>(decoded->cellWidth) *
+        static_cast<std::size_t>(decoded->cellHeight);
+    const auto* first_layer = decoded->layerPixels.data();
+    int active_pixels = 0;
+    for (std::size_t i = 0; i < layer_pixels; ++i) {
+        if (first_layer[i] > 8u) {
+            ++active_pixels;
+        }
+    }
+
+    EXPECT_GT(active_pixels, layer_pixels / 10u);
+    EXPECT_LT(active_pixels, layer_pixels * 3u / 4u);
+    EXPECT_EQ(first_layer[0], 0u);
 }
 
 #endif // _WIN32

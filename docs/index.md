@@ -10,18 +10,18 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (302): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (154): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (536): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (155): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
+- `docs/` (53): repo guidance and generated project index
 - `test/` (53): Flutter widget and controller tests
-- `docs/` (52): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (22): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
+- `tools/` (3)
 - `.codex/` (2)
 - `.vscode/` (2)
 - `debug_captures/` (2)
-- `tools/` (2)
 - `.gitattributes` (1)
 - `.gitignore` (1)
 - `.gitmodules` (1)
@@ -35,8 +35,58 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (302)
-  - `include/` (99)
+- `EngineCore/` (536)
+  - `vendor/` (253)
+    - `ffmpeg-win64-lgpl/` (243)
+      - `include/` (144)
+        - `libavutil/` (101)
+          - `...` (0 dirs, 101 files)
+        - `libavcodec/` (25)
+          - `...` (0 dirs, 25 files)
+        - `libavfilter/` (5)
+          - `...` (0 dirs, 5 files)
+        - `libavformat/` (4)
+          - `...` (0 dirs, 4 files)
+        - `libavdevice/` (3)
+          - `...` (0 dirs, 3 files)
+        - `libswresample/` (3)
+          - `...` (0 dirs, 3 files)
+        - `libswscale/` (3)
+          - `...` (0 dirs, 3 files)
+      - `share/` (85)
+        - `doc/` (33)
+          - `...` (1 dirs, 0 files)
+        - `ffmpeg/` (32)
+          - `...` (1 dirs, 6 files)
+        - `man/` (20)
+          - `...` (2 dirs, 0 files)
+      - `lib/` (14)
+        - `pkgconfig/` (7)
+          - `...` (0 dirs, 7 files)
+        - `avcodec-62.def`
+        - `avdevice-62.def`
+        - `avfilter-11.def`
+        - `avformat-62.def`
+        - `avutil-60.def`
+        - `swresample-6.def`
+        - `swscale-9.def`
+    - `glad/` (3)
+      - `include/` (2)
+        - `glad/` (1)
+          - `...` (0 dirs, 1 files)
+        - `KHR/` (1)
+          - `...` (0 dirs, 1 files)
+      - `src/` (1)
+        - `glad.c`
+    - `serializer/` (1)
+      - `serializer.h`
+    - `glm`
+    - `googletest`
+    - `imgui`
+    - `imguizmo`
+    - `json`
+    - `miniaudio`
+  - `include/` (98)
     - `rendering/` (61)
       - `raster/` (15)
         - `brush_program_set.h`
@@ -111,10 +161,11 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `stamp_extents.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `core/` (7)
+    - `core/` (8)
       - `brush_settings_utils.h`
       - `byte_io.h`
       - `constants.h`
+      - `crc32.h`
       - `engine_defaults.h`
       - `gl_includes.h`
       - `numeric_utils.h`
@@ -129,14 +180,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `renderer_project_session.h`
     - `io/` (4)
       - `animated_brush_tip_loader.h`
-      - `png_io.h`
+      - `media_decoder.h`
       - `project_io.h`
       - `project_runtime_payload_io.h`
-    - `utils/` (4)
-      - `compression.h`
-      - `icon_lib.h`
-      - `utilities.h`
-      - `zip_util.h`
     - `engine/` (3)
       - `engine_api_validation.h`
       - `engine_command_handler.h`
@@ -147,8 +193,11 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `platform/` (2)
       - `log.h`
       - `time.h`
+    - `utils/` (2)
+      - `icon_lib.h`
+      - `utilities.h`
     - `engine_api.h`
-  - `src/` (75)
+  - `src/` (74)
     - `rendering/` (49)
       - `raster/` (14)
         - `brush_program_set.cpp`
@@ -222,20 +271,19 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `stroke_pipeline.cpp`
     - `io/` (4)
       - `animated_brush_tip_loader.cpp`
-      - `png_io.cpp`
+      - `media_decoder.cpp`
       - `project_io.cpp`
       - `project_runtime_payload_io.cpp`
     - `engine/` (3)
       - `engine_api_validation.cpp`
       - `engine_command_handler.cpp`
       - `engine_instance.cpp`
-    - `utils/` (2)
-      - `icon_lib.cpp`
-      - `zip_util.cpp`
     - `assets/` (1)
       - `asset_resolver.cpp`
-    - `third_party/` (1)
-      - `stb_impl.cpp`
+    - `core/` (1)
+      - `crc32.cpp`
+    - `utils/` (1)
+      - `icon_lib.cpp`
     - `engine_api.cpp`
   - `assets/` (53)
     - `brush_resources/` (37)
@@ -265,35 +313,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `brush_stroke_sampler_test.cpp`
     - `composition_layer_source_resolver_test.cpp`
     - `composition_renderer_test.cpp`
-    - `compression_test.cpp`
     - `effect_pass_test.cpp`
     - `effect_stack_test.cpp`
+    - `engine_command_test.cpp`
     - `...` (+0 dirs, +32 files)
-  - `vendor/` (17)
-    - `stb/` (4)
-      - `stb_image.h`
-      - `stb_image_resize2.h`
-      - `stb_image_write.h`
-      - `stb_perlin.h`
-    - `glad/` (3)
-      - `include/` (2)
-        - `glad/` (1)
-          - `...` (0 dirs, 1 files)
-        - `KHR/` (1)
-          - `...` (0 dirs, 1 files)
-      - `src/` (1)
-        - `glad.c`
-    - `serializer/` (1)
-      - `serializer.h`
-    - `glm`
-    - `googletest`
-    - `imgui`
-    - `imguizmo`
-    - `json`
-    - `libzip`
-    - `lpng1653`
-    - `miniaudio`
-    - `zlib`
   - `scripts/` (11)
     - `base64-convert.py`
     - `check_brush_resources.py`
@@ -309,8 +332,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (154)
-  - `features/` (105)
+- `lib/` (155)
+  - `features/` (106)
     - `right_panel/` (37)
       - `presentation/` (32)
         - `brush_sections/` (13)
@@ -366,10 +389,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `project_session_state.dart`
         - `project_startup_state.dart`
         - `top_menu_models.dart`
-    - `timeline/` (22)
-      - `presentation/` (15)
-        - `timeline_area/` (9)
-          - `...` (0 dirs, 9 files)
+    - `timeline/` (23)
+      - `presentation/` (16)
+        - `timeline_area/` (10)
+          - `...` (0 dirs, 10 files)
         - `onion_skin_settings_window.dart`
         - `precompose_dialog.dart`
         - `timeline_area.dart`
@@ -523,6 +546,51 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
+- `docs/` (53)
+  - `TabbedView/` (23)
+    - `classic_theme.dart.txt`
+    - `close_button_tooltip.dart.txt`
+    - `declarative_mode.dart.txt`
+    - `draggable.md`
+    - `folder_theme.dart.txt`
+    - `get_started.dart.txt`
+    - `icon_data.dart.txt`
+    - `icon_path.dart.txt`
+    - `individual_tab_theming.dart.txt`
+    - `keep_alive.dart.txt`
+    - `leading.dart.txt`
+    - `max_tab_size.dart.txt`
+    - `...` (+0 dirs, +11 files)
+  - `MultiSplitView/` (16)
+    - `anti_aliasing_workaround.md`
+    - `area_flex.md`
+    - `area_size.md`
+    - `area_widget.md`
+    - `axis.md`
+    - `divider_customization.md`
+    - `divider_listener.dart.txt`
+    - `divider_push_mode.dart.txt`
+    - `divider_tap_gestures.dart.txt`
+    - `inconsistency_fix_size_overflow.md`
+    - `inconsistency_fix_size_underflow.md`
+    - `inconsistency_fix_zero_flex.md`
+    - `...` (+0 dirs, +4 files)
+  - `legacy_docs/` (7)
+    - `gl_state_refactor_plan.md`
+    - `layer_transform_gizmo_plan.md`
+    - `layer_transform_gizmo_review_pass_plan.md`
+    - `native_gl_refactor_plan.md`
+    - `native_global_color_picker_overlay_plan.md`
+    - `native_renderer_refactor_plan.md`
+    - `paint_layer_runtime_breakup_plan.md`
+  - `flutter_docking/` (1)
+    - `flutter_docking.md`
+  - `cpp_flutter_bridge.md`
+  - `feature_checklist.md`
+  - `flutter_guidance.md`
+  - `index.md`
+  - `keyframe_timeline_graph_editor_plan.md`
+  - `native_core.md`
 - `test/` (53)
   - `features/` (39)
     - `editor_shell/` (17)
@@ -602,50 +670,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (52)
-  - `TabbedView/` (23)
-    - `classic_theme.dart.txt`
-    - `close_button_tooltip.dart.txt`
-    - `declarative_mode.dart.txt`
-    - `draggable.md`
-    - `folder_theme.dart.txt`
-    - `get_started.dart.txt`
-    - `icon_data.dart.txt`
-    - `icon_path.dart.txt`
-    - `individual_tab_theming.dart.txt`
-    - `keep_alive.dart.txt`
-    - `leading.dart.txt`
-    - `max_tab_size.dart.txt`
-    - `...` (+0 dirs, +11 files)
-  - `MultiSplitView/` (16)
-    - `anti_aliasing_workaround.md`
-    - `area_flex.md`
-    - `area_size.md`
-    - `area_widget.md`
-    - `axis.md`
-    - `divider_customization.md`
-    - `divider_listener.dart.txt`
-    - `divider_push_mode.dart.txt`
-    - `divider_tap_gestures.dart.txt`
-    - `inconsistency_fix_size_overflow.md`
-    - `inconsistency_fix_size_underflow.md`
-    - `inconsistency_fix_zero_flex.md`
-    - `...` (+0 dirs, +4 files)
-  - `legacy_docs/` (6)
-    - `gl_state_refactor_plan.md`
-    - `layer_transform_gizmo_plan.md`
-    - `layer_transform_gizmo_review_pass_plan.md`
-    - `native_gl_refactor_plan.md`
-    - `native_global_color_picker_overlay_plan.md`
-    - `native_renderer_refactor_plan.md`
-  - `flutter_docking/` (1)
-    - `flutter_docking.md`
-  - `cpp_flutter_bridge.md`
-  - `feature_checklist.md`
-  - `flutter_guidance.md`
-  - `index.md`
-  - `native_core.md`
-  - `paint_layer_runtime_breakup_plan.md`
 - `assets/` (28)
   - `icons/` (28)
 - `windows/` (22)
@@ -670,6 +694,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `.gitignore`
 - `android/` (19)
+- `tools/` (3)
+  - `abtt_to_gih.py`
+  - `extract_icons.py`
+  - `rebuild_project_structure.py`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
@@ -679,9 +707,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `debug_captures/` (2)
   - `1.rdc`
   - `2.rdc`
-- `tools/` (2)
-  - `extract_icons.py`
-  - `rebuild_project_structure.py`
 - `AGENTS.md`
 - `pubspec.yaml`
 - `README.md`

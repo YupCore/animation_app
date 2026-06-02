@@ -41,7 +41,7 @@ class BrushAssetLibraryController {
     'bmp',
     'tga',
     'gih',
-    'abtt',
+    'gbr',
   };
 
   Future<BrushManagedAsset?> importWithPicker(BrushAssetKind kind) async {

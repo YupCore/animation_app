@@ -3116,7 +3116,7 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewShowsPencilTextureTipOnHover) {
     AnimationAPP::BrushSettings pencil;
     pencil.name = "Pencil Preview Regression";
     pencil.type = AnimationAPP::BrushType::Texture;
-    pencil.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+    pencil.brushTipURI = "assets://brush_resources/graphite_grain.gih";
     pencil.size = AnimationAPP::ParameterSettings(60.0f, AnimationAPP::InputSource::Constant);
     pencil.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
     pencil.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
@@ -3209,7 +3209,7 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewSurvivesDryMarkerPresetSwitch) {
     AnimationAPP::BrushSettings pencil;
     pencil.name = "Pencil Preview Regression";
     pencil.type = AnimationAPP::BrushType::Texture;
-    pencil.brushTipURI = "assets://brush_resources/graphite_grain.abtt";
+    pencil.brushTipURI = "assets://brush_resources/graphite_grain.gih";
     pencil.size = AnimationAPP::ParameterSettings(60.0f, AnimationAPP::InputSource::Constant);
     pencil.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
     pencil.flow = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);

@@ -10,9 +10,8 @@
 namespace AnimationAPP {
 	// Brush preset file format
 	constexpr const char* BRUSH_FILE_EXT = ".abp";  // New binary format
-	constexpr const char* ANIMATED_BRUSH_TIP_EXT = ".abtt"; // Animated brush tip texture
+	constexpr const char* ANIMATED_BRUSH_TIP_EXT = ".gih"; // GIMP image hose brush tip
 	constexpr int BRUSH_VER = 1;  // Reset version for new format
-	constexpr int ABTT_VER = 1;   // Animated brush tip texture version
 
 	// Mathematical constants
 	constexpr double PI = 3.14159265358979323846f;

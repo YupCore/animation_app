@@ -55,7 +55,7 @@ endif()
 # (Removed in ffmpeg plan Phase F: brush_preset payloads are stored uncompressed.)
 
 # libzip setup
-# (Removed in ffmpeg plan Phase E: zip_container is the single archive path.)
+# (Removed: animated brush tips use GIMP GIH/GBR assets instead of a zip wrapper.)
 
 # libpng setup
 # (Removed in ffmpeg plan Phase D: media_decoder is the single image path.)
