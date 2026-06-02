@@ -295,6 +295,8 @@ void reset_stroke_state(BrushStrokeState& state, int canvasWidth, int canvasHeig
     state.nextTimedDabTime = 0.0;
     state.hasMovementSinceTimedDab = false;
     state.lastStrokePoint = StrokePoint();
+    state.lastRawInputPoint = StrokePoint();
+    state.lastRawInputDistance = 0.0f;
 
     state.previousSmudgeDabPos = glm::vec2(0.0f);
     state.hasPreviousSmudgeDab = false;

@@ -388,6 +388,57 @@ namespace AnimationAPP {
         return speed / (speed + SPEED_NORMALIZE_FACTOR);
     }
 
+    float PaintLayerRuntime::computeApproximateStampSpacingPx(
+        const BrushSettings& settings,
+        float pressure,
+        float speed,
+        float tiltMagnitude)
+    {
+        const float sizeInput = getInputValue(settings.size.source, pressure, speed, tiltMagnitude);
+        const float actualSize = settings.size.compute(sizeInput);
+        const float spacingInput = getInputValue(settings.spacing.source, pressure, speed, 0.0f);
+        const float spacingValue = settings.spacing.compute(spacingInput);
+
+        float spacing = std::numeric_limits<float>::infinity();
+        if (spacingValue > 0.0f) {
+            spacing = std::min(spacing, std::max(1.0f, actualSize * spacingValue));
+        }
+        if (settings.dabsPerBasicRadius > 0.0f) {
+            spacing = std::min(
+                spacing,
+                std::max(
+                    1.0f,
+                    (settings.size.baseValue * 0.5f) / settings.dabsPerBasicRadius));
+        }
+        if (settings.dabsPerActualRadius > 0.0f) {
+            spacing = std::min(
+                spacing,
+                std::max(
+                    1.0f,
+                    (actualSize * 0.5f) / settings.dabsPerActualRadius));
+        }
+        if (!std::isfinite(spacing)) {
+            spacing = std::max(1.0f, actualSize * std::max(spacingValue, 0.01f));
+        }
+
+        if (settings.type == BrushType::Blur ||
+            settings.type == BrushType::Smudge ||
+            settings.type == BrushType::Liquify) {
+            const bool usesBlurFloor =
+                settings.type == BrushType::Blur ||
+                settings.type == BrushType::Liquify;
+            const float spacingFactor = usesBlurFloor ? 0.08f : 0.025f;
+            const float minSpacingFloor = usesBlurFloor ? 1.5f : 1.25f;
+            const float spacingFloor = std::clamp(
+                std::max(1.0f, std::abs(actualSize)) * spacingFactor,
+                minSpacingFloor,
+                6.0f);
+            spacing = std::max(spacing, spacingFloor);
+        }
+
+        return spacing;
+    }
+
     // Phase 3: Internal split of update() and endStroke deduplication
 
     void PaintLayerRuntime::buildPendingStampInstances(bool applyFadeOutOverride)
@@ -575,13 +626,33 @@ namespace AnimationAPP {
         // lastDrawnIndex skips the bridge between update batches.
         size_t startIndex =
             (m_strokeState.lastDrawnIndex == 0) ? 0 : m_strokeState.lastDrawnIndex - 1;
-        if (m_strokeState.finishingStroke && startIndex > 0) {
-            --startIndex;
-        }
 
         size_t limit = strokeSize - 1;
         if (m_isDrawing && !m_strokeState.finishingStroke && strokeSize > 2) {
             limit = strokeSize - 2;
+        }
+
+        // The 2->3 point transition is the only live stroke case that replays a
+        // segment which was already sampled in the prior update. Preserve the
+        // carry-over behavior for real extension, but suppress it when the newest
+        // point is still inside one stamp spacing so tiny pointer jitter does not
+        // publish duplicate paint.
+        if (!m_strokeState.finishingStroke &&
+            m_strokeState.lastDrawnIndex == 1 &&
+            strokeSize == 3 &&
+            startIndex == 0 &&
+            limit == 1) {
+            const auto& p0 = m_strokeState.currentStroke[0];
+            const auto& p1 = m_strokeState.currentStroke[1];
+            const float bridgeSpeed = normalizeSpeed(calculateSpeed(p0, p1));
+            const float spacingPx = computeApproximateStampSpacingPx(
+                m_brushToolState->settings(),
+                p1.pressure,
+                bridgeSpeed,
+                glm::length(p1.tilt));
+            if (m_strokeState.lastRawInputDistance + 0.0001f < spacingPx) {
+                startIndex = limit;
+            }
         }
 
         if (limit > startIndex) {
@@ -1194,6 +1265,8 @@ namespace AnimationAPP {
 
         m_strokeState.currentStroke.push_back(point);
         m_strokeState.lastStrokePoint = point;
+        m_strokeState.lastRawInputPoint = point;
+        m_strokeState.lastRawInputDistance = 0.0f;
         m_isDrawing = true;
         if (render_debug_enabled()) {
             ENGINE_LOG(
@@ -1262,6 +1335,15 @@ namespace AnimationAPP {
         if (!m_isDrawing) {
             return;
         }
+
+        if (!m_strokeState.currentStroke.empty()) {
+            m_strokeState.lastRawInputDistance = glm::distance(
+                m_strokeState.lastRawInputPoint.position,
+                point.position);
+        } else {
+            m_strokeState.lastRawInputDistance = 0.0f;
+        }
+        m_strokeState.lastRawInputPoint = point;
 
         if (m_brushToolState->settings().precision.useWeightedSmoothing) {
             // Weighted Moving Average (WMA) Stabilizer

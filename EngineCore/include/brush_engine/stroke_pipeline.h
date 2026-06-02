@@ -85,6 +85,8 @@ struct BrushStrokeState {
     double nextTimedDabTime = 0.0;
     bool hasMovementSinceTimedDab = false;
     StrokePoint lastStrokePoint;
+    StrokePoint lastRawInputPoint;
+    float lastRawInputDistance = 0.0f;
 
     glm::vec2 previousSmudgeDabPos = glm::vec2(0.0f);
     bool hasPreviousSmudgeDab = false;

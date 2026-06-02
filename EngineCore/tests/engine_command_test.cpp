@@ -448,7 +448,7 @@ struct SetPropertyKeyframeCommandPayloadV1ForTest {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::int64_t frame_index = 0;
+    std::int64_t time_units = 0;
     float value = 0.0f;
 
     template <typename Archive, typename Self>
@@ -460,7 +460,7 @@ struct SetPropertyKeyframeCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frame_index,
+            self.time_units,
             self.value);
     }
 };
@@ -474,7 +474,7 @@ struct PropertyKeyframeFramesCommandPayloadV1ForTest {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
+    std::vector<std::int64_t> key_times;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -485,7 +485,7 @@ struct PropertyKeyframeFramesCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames);
+            self.key_times);
     }
 };
 
@@ -498,8 +498,8 @@ struct MovePropertyKeyframesCommandPayloadV1ForTest {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
-    std::int64_t frame_delta = 0;
+    std::vector<std::int64_t> key_times;
+    std::int64_t time_delta_units = 0;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -510,8 +510,8 @@ struct MovePropertyKeyframesCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames,
-            self.frame_delta);
+            self.key_times,
+            self.time_delta_units);
     }
 };
 
@@ -524,7 +524,7 @@ struct SetKeyframeInterpolationCommandPayloadV1ForTest {
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
-    std::vector<std::int64_t> frames;
+    std::vector<std::int64_t> key_times;
     std::uint32_t interpolation = 0u;
 
     template <typename Archive, typename Self>
@@ -536,7 +536,7 @@ struct SetKeyframeInterpolationCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
-            self.frames,
+            self.key_times,
             self.interpolation);
     }
 };
@@ -3174,6 +3174,9 @@ TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs)
 }
 
 TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
+    constexpr std::int64_t kUnitsPerFrame =
+        static_cast<std::int64_t>(AnimationAPP::FrameTime::kSubframeResolution);
+
     create_engine();
 
     EngineCompositionSettingsParams create_params =
@@ -3223,7 +3226,7 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
                     AnimationAPP::PropertyDomain::LayerTransform),
                 0u,
                 0u,
-                12,
+                12 * kUnitsPerFrame,
                 42.0f}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -3240,7 +3243,7 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
                     AnimationAPP::PropertyDomain::LayerTransform),
                 0u,
                 0u,
-                {12},
+                {12 * kUnitsPerFrame},
                 static_cast<std::uint32_t>(
                     AnimationAPP::AnimationInterpolationMode::Hold)}),
         ENGINE_STATUS_OK)
@@ -3258,8 +3261,8 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
                     AnimationAPP::PropertyDomain::LayerTransform),
                 0u,
                 0u,
-                {12},
-                -2}),
+                {12 * kUnitsPerFrame},
+                -2 * kUnitsPerFrame}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
@@ -3321,7 +3324,7 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
     EXPECT_EQ(channels[0].keyframe_count, 2u);
     ASSERT_EQ(keyframes.size(), 2u);
     EXPECT_EQ(keyframes[0].frame_index, 6);
-    EXPECT_FLOAT_EQ(keyframes[0].value, 0.0f);
+    EXPECT_FLOAT_EQ(keyframes[0].value, 32.0f);
     EXPECT_EQ(keyframes[1].frame_index, 10);
     EXPECT_FLOAT_EQ(keyframes[1].value, 42.0f);
     EXPECT_EQ(
@@ -3341,7 +3344,7 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
                     AnimationAPP::PropertyDomain::LayerTransform),
                 0u,
                 0u,
-                {6, 10}}),
+                {6 * kUnitsPerFrame, 10 * kUnitsPerFrame}}),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 

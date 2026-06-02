@@ -251,6 +251,10 @@ private:
     bool renderFilterStampsSequentially(int totalInstances, std::size_t wordsPerStamp, glm::vec2 instanceTranslation, PaintLayerUpdateResult& result);
     void renderBatchedStamps(int totalInstances, std::size_t wordsPerStamp, RasterIntRect sc_rect, bool sweptSoftMask);
     bool applyEndFadeRerender(RasterIntRect& fade_dirty);
+    float computeApproximateStampSpacingPx(const BrushSettings& settings,
+        float pressure,
+        float speed,
+        float tiltMagnitude);
 };
 
 } // namespace AnimationAPP
