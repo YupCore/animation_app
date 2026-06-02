@@ -292,7 +292,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
 
   Widget _buildTimelineHeader() {
     return SizedBox(
-      height: 19,
+      height: AppDims.timelineTransformTreeRowHeight,
       child: Row(
         children: [
           SizedBox(width: widget.timelineLeadingWidth),
@@ -529,7 +529,7 @@ class _PropertyRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return SizedBox(
-      height: _isTimelineTree ? 19 : null,
+      height: _isTimelineTree ? AppDims.timelineTransformTreeRowHeight : null,
       child: Row(
         children: [
           if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),

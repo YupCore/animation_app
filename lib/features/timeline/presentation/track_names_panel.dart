@@ -113,10 +113,12 @@ class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
   ValueNotifier<String>? _fallbackSearchQuery;
 
   widgets.TextEditingController get _searchController =>
-      widget.searchController ?? (_fallbackSearchController ??= widgets.TextEditingController());
+      widget.searchController ??
+      (_fallbackSearchController ??= widgets.TextEditingController());
 
   ValueListenable<String> get _searchQueryListenable =>
-      widget.searchQueryListenable ?? (_fallbackSearchQuery ??= ValueNotifier<String>(''));
+      widget.searchQueryListenable ??
+      (_fallbackSearchQuery ??= ValueNotifier<String>(''));
 
   @override
   Widget build(BuildContext context) {
@@ -373,6 +375,10 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       expandedLayerIds: expandedLayerIds,
       searchQuery: widget.searchQuery,
     );
+    final layerRows = [
+      for (final row in visibleRows)
+        if (row.isLayerRow) row,
+    ];
     final searchActive = widget.searchQuery.trim().isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -428,9 +434,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                     key: const ValueKey('timeline-layer-name-v-scroll'),
                     controller: _verticalScrollController,
                     scrollCacheExtent: ScrollCacheExtent.pixels(
-                      (AppDims.timelineTrackRowHeight +
-                              timelineExpandedLayerPropertiesHeight +
-                              timelineLayerDropSlotHeight) *
+                      timelineExpandedLayerSectionExtent *
                           timelineVerticalOverscanRows,
                     ),
                     slivers: [
@@ -441,7 +445,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                             child: _TimelineEmptyLayerArea(),
                           ),
                         )
-                      else if (visibleRows.isEmpty)
+                      else if (layerRows.isEmpty)
                         widgets.SliverFillRemaining(
                           hasScrollBody: false,
                           child: _TimelineNoLayerSearchResults(
@@ -450,59 +454,57 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                         )
                       else ...[
                         widgets.SliverList(
-                          delegate: widgets.SliverChildBuilderDelegate((
-                            context,
-                            index,
-                          ) {
-                            final row = visibleRows[index];
-                            final rowWidget = _TimelineLayerTableRow(
-                              key: ValueKey(
-                                'timeline-layer-table-row-${row.layer.compositionId}-${row.layer.id}',
-                              ),
-                              layer: row.layer,
-                              displayOrder: row.displayOrder,
-                              widths: widths,
-                              tableWidth: tableWidth,
-                            );
-                            return Column(
-                              key: ValueKey<int>(row.layer.id),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (searchActive)
-                                  rowWidget
-                                else
-                                  _TimelineLayerDropTarget(
-                                    key: ValueKey(
-                                      'timeline-layer-drop-target-${row.layer.compositionId}-${row.layer.id}',
+                          delegate: widgets.SliverChildBuilderDelegate(
+                            (context, index) {
+                              final row = layerRows[index];
+                              final rowWidget = _TimelineLayerTableRow(
+                                key: ValueKey(
+                                  'timeline-layer-table-row-${row.layer.compositionId}-${row.layer.id}',
+                                ),
+                                layer: row.layer,
+                                displayOrder: row.displayOrder,
+                                widths: widths,
+                                tableWidth: tableWidth,
+                              );
+                              return Column(
+                                key: ValueKey<int>(row.layer.id),
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (searchActive)
+                                    rowWidget
+                                  else
+                                    _TimelineLayerDropTarget(
+                                      key: ValueKey(
+                                        'timeline-layer-drop-target-${row.layer.compositionId}-${row.layer.id}',
+                                      ),
+                                      visualIndex: row.visualIndex,
+                                      targetIndexBefore: row.targetIndexBefore,
+                                      targetIndexAfter: row.targetIndexAfter,
+                                      child: rowWidget,
                                     ),
-                                    visualIndex: row.visualIndex,
-                                    targetIndexBefore: row.targetIndexBefore,
-                                    targetIndexAfter: row.targetIndexAfter,
-                                    child: rowWidget,
-                                  ),
-                                if (!searchActive &&
-                                    index != visibleRows.length - 1)
-                                  _TimelineLayerDropSlot(
-                                    targetIndex:
-                                        timelineNativeInsertionIndexForVisualDrop(
-                                          row.visualIndex + 1,
-                                          layers.length,
-                                        ),
-                                  ),
-                              ],
-                            );
-                          },
-                            childCount: visibleRows.length,
+                                  if (!searchActive &&
+                                      index != layerRows.length - 1)
+                                    _TimelineLayerDropSlot(
+                                      targetIndex:
+                                          timelineNativeInsertionIndexForVisualDrop(
+                                            row.visualIndex + 1,
+                                            layers.length,
+                                          ),
+                                    ),
+                                ],
+                              );
+                            },
+                            childCount: layerRows.length,
                             findChildIndexCallback: (key) {
                               if (key is! ValueKey<int>) {
                                 return null;
                               }
                               for (
                                 var index = 0;
-                                index < visibleRows.length;
+                                index < layerRows.length;
                                 index += 1
                               ) {
-                                if (visibleRows[index].layer.id == key.value) {
+                                if (layerRows[index].layer.id == key.value) {
                                   return index;
                                 }
                               }
@@ -517,7 +519,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                               : _TimelineLayerTailDropTarget(
                                   targetIndex:
                                       timelineNativeInsertionIndexForVisualDrop(
-                                        visibleRows.length,
+                                        layerRows.length,
                                         layers.length,
                                       ),
                                   child: const _TimelineEmptyLayerArea(),
@@ -542,8 +544,8 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                             widths: widths,
                             onResizeVisibility: (delta) {
                               setState(() {
-                                _visibilityWidth =
-                                    (_visibilityWidth + delta).clamp(
+                                _visibilityWidth = (_visibilityWidth + delta)
+                                    .clamp(
                                       _timelineVisibilityColumnMinWidth,
                                       _timelineColumnMaxWidth,
                                     );
@@ -1550,9 +1552,8 @@ class _TimelineLayerTableRowState
   Widget _buildTransformPanel(ColorScheme colors) {
     return SizedBox(
       width: widget.tableWidth,
-      child: Container(
+      child: ColoredBox(
         key: ValueKey('timeline-layer-transform-panel-${widget.layer.id}'),
-        padding: const EdgeInsets.fromLTRB(0, 5, 8, 6),
         color: colors.trackItem.withValues(alpha: 0.94),
         child: LayerTransformEditor(
           layout: LayerTransformEditorLayout.timelineTree,

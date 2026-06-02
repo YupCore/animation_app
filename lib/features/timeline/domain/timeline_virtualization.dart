@@ -1,27 +1,92 @@
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 
 const double timelineLayerDropSlotHeight = 4;
-const double timelineExpandedLayerPropertiesHeight = 132;
+const int timelineTransformPropertyRowCount = 5;
 const int timelineVerticalOverscanRows = 3;
 const double timelineHorizontalOverscanPx = 64;
+const double timelineExpandedLayerSectionExtent =
+    AppDims.timelineTrackRowHeight +
+    (AppDims.timelineTransformTreeRowHeight *
+        (1 + timelineTransformPropertyRowCount)) +
+    timelineLayerDropSlotHeight;
+
+enum TimelineVisibleRowKind { layer, propertyGroup, property }
+
+enum TimelineTransformPropertyId {
+  anchorPoint(
+    label: 'Anchor Point',
+    domain: EngineAnimatedPropertyDomain.layerTransform,
+    slotIndex: 0,
+    componentCount: 2,
+  ),
+  position(
+    label: 'Position',
+    domain: EngineAnimatedPropertyDomain.layerTransform,
+    slotIndex: 1,
+    componentCount: 2,
+  ),
+  scale(
+    label: 'Scale',
+    domain: EngineAnimatedPropertyDomain.layerTransform,
+    slotIndex: 2,
+    componentCount: 2,
+  ),
+  rotation(
+    label: 'Rotation',
+    domain: EngineAnimatedPropertyDomain.layerTransform,
+    slotIndex: 3,
+    componentCount: 1,
+  ),
+  opacity(
+    label: 'Opacity',
+    domain: EngineAnimatedPropertyDomain.layerOpacity,
+    slotIndex: 0,
+    componentCount: 1,
+  );
+
+  const TimelineTransformPropertyId({
+    required this.label,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentCount,
+  });
+
+  final String label;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentCount;
+}
 
 class TimelineVisibleRow {
   const TimelineVisibleRow({
+    required this.kind,
     required this.layer,
     required this.visualIndex,
     required this.displayOrder,
     required this.expanded,
     required this.targetIndexBefore,
     required this.targetIndexAfter,
+    required this.height,
+    this.propertyId,
   });
 
+  final TimelineVisibleRowKind kind;
   final EngineLayerSnapshot layer;
   final int visualIndex;
   final int displayOrder;
   final bool expanded;
   final int targetIndexBefore;
   final int targetIndexAfter;
+  final double height;
+  final TimelineTransformPropertyId? propertyId;
+
+  bool get isLayerRow => kind == TimelineVisibleRowKind.layer;
+
+  bool get isPropertyGroupRow => kind == TimelineVisibleRowKind.propertyGroup;
+
+  bool get isPropertyRow => kind == TimelineVisibleRowKind.property;
 }
 
 class TimelineVisibleFrameWindow {
@@ -51,12 +116,14 @@ List<TimelineVisibleRow> timelineVisibleRows({
         !displayOrder.toString().contains(normalizedQuery)) {
       continue;
     }
+    final expanded = expandedLayerIds.contains(layer.id);
     rows.add(
       TimelineVisibleRow(
+        kind: TimelineVisibleRowKind.layer,
         layer: layer,
         visualIndex: visualIndex,
         displayOrder: displayOrder,
-        expanded: expandedLayerIds.contains(layer.id),
+        expanded: expanded,
         targetIndexBefore: timelineNativeInsertionIndexForVisualDrop(
           visualIndex,
           layers.length,
@@ -67,15 +134,49 @@ List<TimelineVisibleRow> timelineVisibleRows({
               layers.length,
             ) -
             1,
+        height: AppDims.timelineTrackRowHeight,
       ),
     );
+    if (!expanded) {
+      continue;
+    }
+    rows.add(
+      TimelineVisibleRow(
+        kind: TimelineVisibleRowKind.propertyGroup,
+        layer: layer,
+        visualIndex: visualIndex,
+        displayOrder: displayOrder,
+        expanded: true,
+        targetIndexBefore: 0,
+        targetIndexAfter: 0,
+        height: AppDims.timelineTransformTreeRowHeight,
+      ),
+    );
+    for (final propertyId in TimelineTransformPropertyId.values) {
+      rows.add(
+        TimelineVisibleRow(
+          kind: TimelineVisibleRowKind.property,
+          layer: layer,
+          visualIndex: visualIndex,
+          displayOrder: displayOrder,
+          expanded: true,
+          targetIndexBefore: 0,
+          targetIndexAfter: 0,
+          height: AppDims.timelineTransformTreeRowHeight,
+          propertyId: propertyId,
+        ),
+      );
+    }
   }
   return rows;
 }
 
+bool timelineRowEndsLayerSection(List<TimelineVisibleRow> rows, int index) {
+  return index >= rows.length - 1 || rows[index + 1].isLayerRow;
+}
+
 double timelineProjectedListHeight(
   List<TimelineVisibleRow> rows, {
-  double expandedHeight = timelineExpandedLayerPropertiesHeight,
   double gapHeight = timelineLayerDropSlotHeight,
 }) {
   if (rows.isEmpty) {
@@ -83,11 +184,8 @@ double timelineProjectedListHeight(
   }
   var total = 0.0;
   for (var index = 0; index < rows.length; index += 1) {
-    total += AppDims.timelineTrackRowHeight;
-    if (rows[index].expanded) {
-      total += expandedHeight;
-    }
-    if (index != rows.length - 1) {
+    total += rows[index].height;
+    if (timelineRowEndsLayerSection(rows, index) && index != rows.length - 1) {
       total += gapHeight;
     }
   }
@@ -113,20 +211,17 @@ TimelineVisibleFrameWindow timelineVisibleFrameWindow({
   }
   final rawStart =
       (horizontalScrollOffset -
-              AppDims.timelineFrameStartGutter -
-              overscanPixels) /
-          pixelsPerFrame;
+          AppDims.timelineFrameStartGutter -
+          overscanPixels) /
+      pixelsPerFrame;
   final rawEnd =
       (horizontalScrollOffset +
-              viewportWidth -
-              AppDims.timelineFrameStartGutter +
-              overscanPixels) /
-          pixelsPerFrame;
+          viewportWidth -
+          AppDims.timelineFrameStartGutter +
+          overscanPixels) /
+      pixelsPerFrame;
   final startFrame = rawStart.floor().clamp(0, durationFrames - 1).toInt();
-  final endFrameExclusive = rawEnd.ceil().clamp(
-    startFrame + 1,
-    durationFrames,
-  );
+  final endFrameExclusive = rawEnd.ceil().clamp(startFrame + 1, durationFrames);
   return TimelineVisibleFrameWindow(
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
@@ -140,4 +235,21 @@ bool timelineFrameRangeIntersects({
 }) {
   return endFrameExclusive > window.startFrame &&
       startFrame < window.endFrameExclusive;
+}
+
+Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineTransformPropertyId propertyId,
+}) sync* {
+  for (final group in groups) {
+    if (group.domain != propertyId.domain ||
+        group.slotIndex != propertyId.slotIndex) {
+      continue;
+    }
+    for (final channel in group.channels) {
+      if (channel.componentIndex < propertyId.componentCount) {
+        yield channel;
+      }
+    }
+  }
 }

@@ -31,6 +31,8 @@ class TimelinePanelState {
   final List<EngineLayerSnapshot> layers;
   final Map<int, EngineRasterLayerTimelineSnapshot>
   rasterLayerTimelinesByLayerId;
+  final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
+  animatedPropertyGroupsByLayerId;
   final int inlineRenameLayerId;
   final int inlineRenameRequestId;
   final bool precomposeDialogOpen;
@@ -64,6 +66,7 @@ class TimelinePanelState {
     required this.pixelsPerFrame,
     required this.layers,
     required this.rasterLayerTimelinesByLayerId,
+    required this.animatedPropertyGroupsByLayerId,
     required this.inlineRenameLayerId,
     required this.inlineRenameRequestId,
     required this.precomposeDialogOpen,
@@ -98,6 +101,7 @@ class TimelinePanelState {
     pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
     rasterLayerTimelinesByLayerId: {},
+    animatedPropertyGroupsByLayerId: {},
     inlineRenameLayerId: 0,
     inlineRenameRequestId: 0,
     precomposeDialogOpen: false,
@@ -132,6 +136,8 @@ class TimelinePanelState {
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
+    Map<int, List<EngineAnimatedPropertyGroupSnapshot>>?
+    animatedPropertyGroupsByLayerId,
     int? inlineRenameLayerId,
     int? inlineRenameRequestId,
     bool? precomposeDialogOpen,
@@ -170,6 +176,9 @@ class TimelinePanelState {
       layers: layers ?? this.layers,
       rasterLayerTimelinesByLayerId:
           rasterLayerTimelinesByLayerId ?? this.rasterLayerTimelinesByLayerId,
+      animatedPropertyGroupsByLayerId:
+          animatedPropertyGroupsByLayerId ??
+          this.animatedPropertyGroupsByLayerId,
       inlineRenameLayerId: inlineRenameLayerId ?? this.inlineRenameLayerId,
       inlineRenameRequestId:
           inlineRenameRequestId ?? this.inlineRenameRequestId,

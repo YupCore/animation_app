@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
@@ -48,10 +50,7 @@ class TimelineTrackViewport extends StatelessWidget {
             key: const ValueKey('timeline-tracks-v-scroll'),
             controller: controller,
             scrollCacheExtent: ScrollCacheExtent.pixels(
-              (AppDims.timelineTrackRowHeight +
-                      timelineExpandedLayerPropertiesHeight +
-                      timelineLayerDropSlotHeight) *
-                  timelineVerticalOverscanRows,
+              timelineExpandedLayerSectionExtent * timelineVerticalOverscanRows,
             ),
             slivers: [
               TimelineTracks(
@@ -93,6 +92,11 @@ class TimelineTracks extends ConsumerWidget {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
+    final animatedPropertyGroupsByLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.animatedPropertyGroupsByLayerId,
+      ),
+    );
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
@@ -118,30 +122,42 @@ class TimelineTracks extends ConsumerWidget {
     return widgets.SliverMainAxisGroup(
       slivers: [
         widgets.SliverList(
-          delegate: widgets.SliverChildBuilderDelegate((context, index) {
-            final row = visibleRows[index];
-            return Column(
-              key: ValueKey<int>(row.layer.id),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TimelineTrackRow(
-                  layer: row.layer,
-                  durationFrames: durationFrames,
-                  pixelsPerFrame: pixelsPerFrame,
-                  visibleFrameWindow: visibleFrameWindow,
+          delegate: widgets.SliverChildBuilderDelegate(
+            (context, index) {
+              final row = visibleRows[index];
+              return Column(
+                key: ValueKey(
+                  'timeline-track-row-${row.layer.id}-${row.kind.name}-${row.propertyId?.name ?? 'root'}',
                 ),
-                if (row.expanded)
-                  SizedBox(
-                    key: ValueKey(
-                      'timeline-track-properties-spacer-${row.layer.id}',
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  switch (row.kind) {
+                    TimelineVisibleRowKind.layer => TimelineTrackRow(
+                      layer: row.layer,
+                      durationFrames: durationFrames,
+                      pixelsPerFrame: pixelsPerFrame,
+                      visibleFrameWindow: visibleFrameWindow,
                     ),
-                    height: timelineExpandedLayerPropertiesHeight,
-                  ),
-                if (index != visibleRows.length - 1)
-                  const SizedBox(height: timelineLayerDropSlotHeight),
-              ],
-            );
-          },
+                    TimelineVisibleRowKind.propertyGroup =>
+                      _TimelinePropertyGroupTrackRow(layer: row.layer),
+                    TimelineVisibleRowKind.property =>
+                      _TimelinePropertyTrackRow(
+                        layer: row.layer,
+                        propertyId: row.propertyId!,
+                        durationFrames: durationFrames,
+                        pixelsPerFrame: pixelsPerFrame,
+                        visibleFrameWindow: visibleFrameWindow,
+                        animatedGroups:
+                            animatedPropertyGroupsByLayerId[row.layer.id] ??
+                            const <EngineAnimatedPropertyGroupSnapshot>[],
+                      ),
+                  },
+                  if (timelineRowEndsLayerSection(visibleRows, index) &&
+                      index != visibleRows.length - 1)
+                    const SizedBox(height: timelineLayerDropSlotHeight),
+                ],
+              );
+            },
             childCount: visibleRows.length,
             findChildIndexCallback: (key) {
               if (key is! ValueKey<int>) {
@@ -246,18 +262,29 @@ class TimelineTrackRow extends ConsumerWidget {
         layerEnd: layerEnd,
       );
     }
+
     final visibleExposures = rasterTimeline == null
         ? const <EngineExposureSpanSnapshot>[]
-        : rasterTimeline.exposures.where((exposure) {
-            final start = _clippedExposureStart(exposure, layerStart, layerEnd);
-            final length = _clippedExposureLength(exposure, layerStart, layerEnd);
-            return length > 0 &&
-                timelineFrameRangeIntersects(
-                  startFrame: start,
-                  endFrameExclusive: start + length,
-                  window: visibleFrameWindow,
+        : rasterTimeline.exposures
+              .where((exposure) {
+                final start = _clippedExposureStart(
+                  exposure,
+                  layerStart,
+                  layerEnd,
                 );
-          }).toList(growable: false);
+                final length = _clippedExposureLength(
+                  exposure,
+                  layerStart,
+                  layerEnd,
+                );
+                return length > 0 &&
+                    timelineFrameRangeIntersects(
+                      startFrame: start,
+                      endFrameExclusive: start + length,
+                      window: visibleFrameWindow,
+                    );
+              })
+              .toList(growable: false);
 
     final row = Listener(
       onPointerDown: (event) {
@@ -431,6 +458,218 @@ class TimelineTrackRow extends ConsumerWidget {
         );
       },
       builder: (context, candidateData, rejectedData) => row,
+    );
+  }
+}
+
+class _TimelinePropertyGroupTrackRow extends ConsumerWidget {
+  const _TimelinePropertyGroupTrackRow({required this.layer});
+
+  final EngineLayerSnapshot layer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final active = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.activeLayerId == layer.id,
+      ),
+    );
+    final selected = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.selectedLayerIds.contains(layer.id),
+      ),
+    );
+    return Container(
+      key: ValueKey('timeline-track-group-row-${layer.id}'),
+      height: AppDims.timelineTransformTreeRowHeight,
+      color: colors.trackItem.withValues(
+        alpha: active
+            ? 0.72
+            : selected
+            ? 0.62
+            : 0.52,
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: AppDims.timelineFrameStartGutter,
+            right: 0,
+            top: (AppDims.timelineTransformTreeRowHeight / 2) - 0.5,
+            child: Container(
+              height: 1,
+              color: colors.border.withValues(alpha: 0.75),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelinePropertyTrackRow extends ConsumerWidget {
+  const _TimelinePropertyTrackRow({
+    required this.layer,
+    required this.propertyId,
+    required this.durationFrames,
+    required this.pixelsPerFrame,
+    required this.visibleFrameWindow,
+    required this.animatedGroups,
+  });
+
+  final EngineLayerSnapshot layer;
+  final TimelineTransformPropertyId propertyId;
+  final int durationFrames;
+  final double pixelsPerFrame;
+  final TimelineVisibleFrameWindow visibleFrameWindow;
+  final List<EngineAnimatedPropertyGroupSnapshot> animatedGroups;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ColorScheme.of(context);
+    final active = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.activeLayerId == layer.id,
+      ),
+    );
+    final selected = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.selectedLayerIds.contains(layer.id),
+      ),
+    );
+    final activeFrame = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.activeFrame),
+    );
+    final keyedFrames = _keyframesByFrame(
+      timelineChannelsForProperty(
+        groups: animatedGroups,
+        propertyId: propertyId,
+      ),
+    );
+    return GestureDetector(
+      key: ValueKey(
+        'timeline-property-track-row-${layer.id}-${propertyId.name}',
+      ),
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (details) {
+        final controller = ref.read(timelinePanelControllerProvider.notifier);
+        unawaited(controller.selectLayer(layer));
+        final frame =
+            ((details.localPosition.dx - AppDims.timelineFrameStartGutter) /
+                    pixelsPerFrame)
+                .floor()
+                .clamp(0, durationFrames - 1)
+                .toInt();
+        _setActiveFrame(ref, frame, durationFrames);
+      },
+      child: Container(
+        height: AppDims.timelineTransformTreeRowHeight,
+        color: colors.trackItem.withValues(
+          alpha: active
+              ? 0.7
+              : selected
+              ? 0.6
+              : 0.46,
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              left: AppDims.timelineFrameStartGutter,
+              right: 0,
+              top: (AppDims.timelineTransformTreeRowHeight / 2) - 0.5,
+              child: Container(
+                height: 1,
+                color: colors.border.withValues(alpha: 0.55),
+              ),
+            ),
+            for (final entry in keyedFrames.entries)
+              if (timelineFrameRangeIntersects(
+                startFrame: entry.key,
+                endFrameExclusive: entry.key + 1,
+                window: visibleFrameWindow,
+              ))
+                Positioned(
+                  left:
+                      AppDims.timelineFrameStartGutter +
+                      (entry.key * pixelsPerFrame) -
+                      (_diamondSize(entry.value.length) / 2),
+                  top:
+                      (AppDims.timelineTransformTreeRowHeight -
+                          _diamondSize(entry.value.length)) /
+                      2,
+                  child: _TimelinePropertyKeyDiamond(
+                    key: ValueKey(
+                      'timeline-keyframe-${layer.id}-${propertyId.name}-${entry.key}',
+                    ),
+                    selected: activeFrame == entry.key,
+                    stacked: entry.value.length > 1,
+                    size: _diamondSize(entry.value.length),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Map<int, List<EngineAnimationKeyframeSnapshot>> _keyframesByFrame(
+    Iterable<EngineAnimatedPropertyChannelSnapshot> channels,
+  ) {
+    final frames = <int, List<EngineAnimationKeyframeSnapshot>>{};
+    for (final channel in channels) {
+      for (final keyframe in channel.keyframes) {
+        frames
+            .putIfAbsent(
+              keyframe.frameIndex,
+              () => <EngineAnimationKeyframeSnapshot>[],
+            )
+            .add(keyframe);
+      }
+    }
+    return Map<int, List<EngineAnimationKeyframeSnapshot>>.fromEntries(
+      frames.entries.toList()
+        ..sort((left, right) => left.key.compareTo(right.key)),
+    );
+  }
+
+  double _diamondSize(int keyCount) => keyCount > 1 ? 10 : 8;
+}
+
+class _TimelinePropertyKeyDiamond extends StatelessWidget {
+  const _TimelinePropertyKeyDiamond({
+    required this.selected,
+    required this.stacked,
+    required this.size,
+    super.key,
+  });
+
+  final bool selected;
+  final bool stacked;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final fill = selected
+        ? colors.primary
+        : stacked
+        ? colors.foreground
+        : colors.background;
+    final stroke = selected
+        ? colors.primary
+        : stacked
+        ? colors.foreground
+        : colors.mutedForeground;
+    return Transform.rotate(
+      angle: math.pi / 4,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: fill,
+          border: Border.all(color: stroke, width: selected ? 1.4 : 1),
+        ),
+      ),
     );
   }
 }

@@ -711,9 +711,8 @@ class EngineAnimatedPropertyGroupSnapshot {
       if (entry is! Map<dynamic, dynamic>) {
         throw const FormatException('invalid animated channel entry');
       }
-      final channel = EngineAnimatedPropertyChannelSnapshot.fromMethodChannelMap(
-        entry,
-      );
+      final channel =
+          EngineAnimatedPropertyChannelSnapshot.fromMethodChannelMap(entry);
       if (channel.compositionId != compositionId ||
           channel.layerId != layerId ||
           channel.domain.value != domain ||
@@ -761,7 +760,7 @@ class EngineCompositionTimelineSnapshot {
     required this.fpsDenominator,
     this.onionSkin = EngineOnionSkinSettingsSnapshot.neutral,
     required this.rasterLayers,
-    required this.animatedPropertyGroups,
+    this.animatedPropertyGroups = const [],
   });
 
   final int compositionId;
@@ -827,7 +826,8 @@ class EngineCompositionTimelineSnapshot {
         'timeline animatedPropertyGroupCount mismatch',
       );
     }
-    if (animatedPropertyChannelCount is! int || animatedPropertyChannelCount < 0) {
+    if (animatedPropertyChannelCount is! int ||
+        animatedPropertyChannelCount < 0) {
       throw const FormatException(
         'timeline animatedPropertyChannelCount invalid',
       );

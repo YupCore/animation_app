@@ -67,6 +67,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
           : const <int, EngineRasterLayerTimelineSnapshot>{},
+      animatedPropertyGroupsByLayerId: keepCurrentRows
+          ? state.animatedPropertyGroupsByLayerId
+          : const <int, List<EngineAnimatedPropertyGroupSnapshot>>{},
       inlineRenameLayerId: keepCurrentRows ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepCurrentRows ? state.inlineRenameRequestId : 0,
       activeFrame: keepCurrentRows ? state.activeFrame : 0,
@@ -150,6 +153,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       rasterLayerTimelinesByLayerId:
           timeline?.rasterLayersByLayerId ??
           state.rasterLayerTimelinesByLayerId,
+      animatedPropertyGroupsByLayerId: timeline != null
+          ? _animatedGroupsByLayerId(timeline.animatedPropertyGroups)
+          : state.animatedPropertyGroupsByLayerId,
       inlineRenameLayerId: keepInlineRename ? state.inlineRenameLayerId : 0,
       inlineRenameRequestId: keepInlineRename ? state.inlineRenameRequestId : 0,
       playbackActive: sameComposition ? state.playbackActive : false,
@@ -2422,6 +2428,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       fpsDenominator: timeline.fpsDenominator,
       onionSkin: timeline.onionSkin,
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
+      animatedPropertyGroupsByLayerId: _animatedGroupsByLayerId(
+        timeline.animatedPropertyGroups,
+      ),
       errorMessage: () => null,
     );
     ref.invalidate(projectFrameLibraryProvider);
@@ -2483,6 +2492,26 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     applyActiveCompositionLayers(layerList, timeline: timeline);
+  }
+
+  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> _animatedGroupsByLayerId(
+    List<EngineAnimatedPropertyGroupSnapshot> groups,
+  ) {
+    final grouped = <int, List<EngineAnimatedPropertyGroupSnapshot>>{};
+    for (final group in groups) {
+      grouped
+          .putIfAbsent(
+            group.layerId,
+            () => <EngineAnimatedPropertyGroupSnapshot>[],
+          )
+          .add(group);
+    }
+    return {
+      for (final entry in grouped.entries)
+        entry.key: List<EngineAnimatedPropertyGroupSnapshot>.unmodifiable(
+          entry.value,
+        ),
+    };
   }
 
   Future<bool> _refreshLayersAndTimelineAfter(

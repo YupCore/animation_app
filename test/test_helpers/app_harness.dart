@@ -32,6 +32,8 @@ Override readyEngineServiceOverride({
       const EngineViewportDebugState.disabled(),
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
+  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> animatedPropertyGroups =
+      const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
@@ -73,6 +75,7 @@ Override readyEngineServiceOverride({
       viewportDebugStateOverride: viewportDebugState,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
+      animatedPropertyGroups: animatedPropertyGroups,
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
       labelCalls: labelCalls,
@@ -422,6 +425,8 @@ Future<void> pumpAnimationApp(
   List<EngineViewportCommandCall>? viewportCommandCalls,
   List<EngineLayerSnapshot> timelineLayers = const [],
   Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines = const {},
+  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> animatedPropertyGroups =
+      const {},
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
@@ -461,6 +466,7 @@ Future<void> pumpAnimationApp(
               viewportCommandCalls: viewportCommandCalls,
               timelineLayers: timelineLayers,
               rasterTimelines: rasterTimelines,
+              animatedPropertyGroups: animatedPropertyGroups,
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
               labelCalls: labelCalls,
@@ -513,6 +519,8 @@ class _HarnessEngineService extends EngineService {
     required this.viewportDebugStateOverride,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
+    required Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
+    animatedPropertyGroups,
     required this.activeLayerCalls,
     required this.visibilityCalls,
     required this.labelCalls,
@@ -543,6 +551,14 @@ class _HarnessEngineService extends EngineService {
        rasterTimelineOverrides = Map<int, EngineRasterLayerTimelineSnapshot>.of(
          rasterTimelines,
        ),
+       animatedPropertyGroupOverrides =
+           <int, List<EngineAnimatedPropertyGroupSnapshot>>{
+             for (final entry in animatedPropertyGroups.entries)
+               entry.key:
+                   List<EngineAnimatedPropertyGroupSnapshot>.unmodifiable(
+                     entry.value,
+                   ),
+           },
        projectSnapshotOverride = projectSnapshot,
        activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id,
        nextLayerId = timelineLayers.isEmpty
@@ -591,6 +607,8 @@ class _HarnessEngineService extends EngineService {
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
+  final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
+  animatedPropertyGroupOverrides;
   EngineOnionSkinSettingsSnapshot onionSkin =
       defaultEngineDefaultsFixture.onionSkin;
   int activeLayerId;
@@ -947,6 +965,11 @@ class _HarnessEngineService extends EngineService {
       fpsDenominator: composition.fpsDenominator,
       onionSkin: onionSkin,
       rasterLayers: rasterLayers,
+      animatedPropertyGroups: [
+        for (final layer in timelineLayers)
+          if (layer.compositionId == compositionId)
+            ...?animatedPropertyGroupOverrides[layer.id],
+      ],
     );
   }
 

@@ -69,11 +69,92 @@ void main() {
     );
     expect(find.text('Transform'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('timeline-track-properties-spacer-21')),
+      find.byKey(const ValueKey('timeline-track-group-row-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-property-track-row-21-anchorPoint')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-property-track-row-21-position')),
       findsOneWidget,
     );
     expect(find.text('Anchor Point'), findsWidgets);
     expect(find.text('Opacity'), findsWidgets);
+  });
+
+  testWidgets('expanded property rows render keyframe diamonds', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: 1,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 48,
+                  ),
+                ],
+              ),
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 1,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 1,
+                    frameIndex: 12,
+                    value: 64,
+                  ),
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 1,
+                    frameIndex: 24,
+                    value: 96,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-keyframe-21-position-12')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-keyframe-21-position-24')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('label column appears before order column', (
@@ -282,10 +363,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('timeline-exposure-21-0')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('timeline-exposure-21-0')), findsNothing);
     expect(
       find.byKey(const ValueKey('timeline-exposure-21-500')),
       findsOneWidget,
@@ -441,6 +519,7 @@ void main() {
                 ],
               ),
             ],
+            animatedPropertyGroups: [],
           ),
         );
     await tester.pumpAndSettle();
@@ -857,6 +936,7 @@ void main() {
                 ],
               ),
             ],
+            animatedPropertyGroups: [],
           ),
         );
     await tester.pumpAndSettle();
@@ -1464,8 +1544,14 @@ void main() {
 
     expect(find.byKey(const ValueKey('timeline-layer-row-40')), findsNothing);
     expect(find.byKey(const ValueKey('timeline-track-row-40')), findsNothing);
-    expect(find.byKey(const ValueKey('timeline-layer-row-119')), findsOneWidget);
-    expect(find.byKey(const ValueKey('timeline-track-row-119')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-row-119')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-track-row-119')),
+      findsOneWidget,
+    );
 
     final scrollable = tester.state<ScrollableState>(
       find.descendant(
@@ -2789,6 +2875,7 @@ EngineCompositionTimelineSnapshot _timelineWithExposures({
         exposures: exposures,
       ),
     ],
+    animatedPropertyGroups: const [],
   );
 }
 
@@ -2800,4 +2887,60 @@ EngineRasterLayerTimelineSnapshot _rasterTimeline({
     layerId: layerId,
     exposures: exposures,
   ).rasterLayers.single;
+}
+
+EngineAnimatedPropertyGroupSnapshot _animatedGroup({
+  required int layerId,
+  required EngineAnimatedPropertyDomain domain,
+  required int slotIndex,
+  required List<EngineAnimatedPropertyChannelSnapshot> channels,
+}) {
+  return EngineAnimatedPropertyGroupSnapshot(
+    compositionId: 1,
+    layerId: layerId,
+    domain: domain,
+    slotIndex: slotIndex,
+    channels: channels,
+  );
+}
+
+EngineAnimatedPropertyChannelSnapshot _animatedChannel({
+  required int layerId,
+  required EngineAnimatedPropertyDomain domain,
+  required int slotIndex,
+  required int componentIndex,
+  required List<EngineAnimationKeyframeSnapshot> keyframes,
+}) {
+  return EngineAnimatedPropertyChannelSnapshot(
+    compositionId: 1,
+    layerId: layerId,
+    domain: domain,
+    slotIndex: slotIndex,
+    componentIndex: componentIndex,
+    keyframes: keyframes,
+  );
+}
+
+EngineAnimationKeyframeSnapshot _animatedKeyframe({
+  required int layerId,
+  required EngineAnimatedPropertyDomain domain,
+  required int slotIndex,
+  required int componentIndex,
+  required int frameIndex,
+  required double value,
+}) {
+  return EngineAnimationKeyframeSnapshot(
+    compositionId: 1,
+    layerId: layerId,
+    domain: domain,
+    slotIndex: slotIndex,
+    componentIndex: componentIndex,
+    frameIndex: frameIndex,
+    value: value,
+    interpolation: EngineAnimationInterpolationMode.linear,
+    inTangentMode: EngineAnimationTangentMode.auto,
+    outTangentMode: EngineAnimationTangentMode.auto,
+    inTangentSlope: 0,
+    outTangentSlope: 0,
+  );
 }
