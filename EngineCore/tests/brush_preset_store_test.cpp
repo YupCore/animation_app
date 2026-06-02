@@ -1,7 +1,9 @@
+#include "brush_engine/brush_preset.h"
 #include "brush_engine/brush_preset_store.h"
 
 #include "utils/utilities.h"
 
+#include <cstring>
 #include <filesystem>
 #include <gtest/gtest.h>
 
@@ -117,6 +119,59 @@ TEST(BrushPresetStoreTest, PresetCrudOverwritesRenamesDeletesAndRejectsInvalidNa
         "Renamed Brush",
         AnimationAPP::BrushSettings(),
         &loaded));
+
+    AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
+    fs::remove_all(root);
+}
+
+TEST(BrushPresetStoreTest, OnDiskFormatIsBrshV5Uncompressed) {
+    // The on-disk .abp format is BRSH v5: magic + version + payload size
+    // (9-byte header) followed by the raw zpp::serializer payload, no
+    // compression. The test verifies the header layout and that the file is
+    // exactly header + payload (no trailing bytes).
+    namespace fs = std::filesystem;
+
+    const std::string previousAssets = AnimationAPP::Utilities::getAssetsBasePath();
+    const std::string previousDocs = AnimationAPP::Utilities::getDocsBasePath();
+    const fs::path root = fs::temp_directory_path() /
+        "animation_app_brush_preset_format_test";
+    fs::remove_all(root);
+    AnimationAPP::Utilities::setBasePaths(previousAssets, root.string());
+
+    AnimationAPP::BrushSettings settings = AnimationAPP::make_default_brush_settings();
+    settings.name = "Format Check";
+    settings.size.baseValue = 7.5f;
+    ASSERT_TRUE(AnimationAPP::save_brush_preset_to_preferences(
+        "Format", settings));
+
+    const fs::path abp_path = root / "AnimationAPP" / "brushes" / "Format.abp";
+    ASSERT_TRUE(fs::exists(abp_path));
+    const std::size_t file_size = fs::file_size(abp_path);
+    ASSERT_GE(file_size, AnimationAPP::BrushPreset::HEADER_SIZE);
+
+    FILE* fp = std::fopen(abp_path.string().c_str(), "rb");
+    ASSERT_NE(fp, nullptr);
+    std::vector<std::uint8_t> bytes(file_size);
+    ASSERT_EQ(std::fread(bytes.data(), 1u, file_size, fp), file_size);
+    std::fclose(fp);
+
+    // Magic "BRSH" + version 5 + payload size (u32 LE).
+    EXPECT_EQ(bytes[0], 'B');
+    EXPECT_EQ(bytes[1], 'R');
+    EXPECT_EQ(bytes[2], 'S');
+    EXPECT_EQ(bytes[3], 'H');
+    EXPECT_EQ(bytes[4], AnimationAPP::BrushPreset::VERSION);
+    EXPECT_EQ(bytes[4], 5u);
+
+    std::uint32_t payload_size = 0;
+    std::memcpy(&payload_size, bytes.data() + 5, sizeof(payload_size));
+    EXPECT_EQ(static_cast<std::size_t>(payload_size),
+              file_size - AnimationAPP::BrushPreset::HEADER_SIZE);
+
+    // The full byte sequence is exactly the header followed by the payload —
+    // no extra compression wrapper, no trailing bytes.
+    EXPECT_EQ(file_size,
+              AnimationAPP::BrushPreset::HEADER_SIZE + payload_size);
 
     AnimationAPP::Utilities::setBasePaths(previousAssets, previousDocs);
     fs::remove_all(root);

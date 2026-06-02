@@ -52,36 +52,10 @@ else()
 endif()
 
 # zlib setup
-
-option(ZLIB_BUILD_EXAMPLES "Build ZLib examples" OFF)
-set(ZLIB_BUILD_TESTING OFF CACHE BOOL "Disable ZLib tests" FORCE)
-add_subdirectory(vendor/zlib EXCLUDE_FROM_ALL)
-
-add_library(ZLIB::ZLIB ALIAS zlibstatic)
-
-# Ensure downstream find_package(ZLIB) resolves to vendored zlib.
-set(ZLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/vendor/zlib" CACHE PATH "" FORCE)
-set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/zlib" CACHE PATH "" FORCE)
-set(ZLIB_LIBRARY zlibstatic CACHE STRING "" FORCE)
+# (Removed in ffmpeg plan Phase F: brush_preset payloads are stored uncompressed.)
 
 # libzip setup
-set(ENABLE_BZIP2 OFF CACHE BOOL "Disable BZip2" FORCE)
-set(ENABLE_LZMA  OFF CACHE BOOL "Disable LZMA"  FORCE)
-set(ENABLE_ZSTD  OFF CACHE BOOL "Disable Zstd"  FORCE)
-set(ENABLE_FDOPEN  OFF CACHE INTERNAL "" FORCE)
-set(LIBZIP_DO_INSTALL OFF CACHE BOOL "Disable libzip install to avoid export errors" FORCE)
-set(BUILD_TOOLS    OFF CACHE INTERNAL "" FORCE)
-set(BUILD_REGRESS  OFF CACHE INTERNAL "" FORCE)
-set(BUILD_OSSFUZZ  OFF CACHE INTERNAL "" FORCE)
-set(BUILD_EXAMPLES OFF CACHE INTERNAL "" FORCE)
-set(BUILD_DOC      OFF CACHE INTERNAL "" FORCE)
-# Shadow a generator-expression CMAKE_INSTALL_PREFIX (injected by Flutter's
-# Windows CMake) with a concrete path so libzip's pkgconfig file() calls work.
-string(FIND "${CMAKE_INSTALL_PREFIX}" "$<" _prefix_genex_pos)
-if(_prefix_genex_pos GREATER_EQUAL 0)
-  set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/_install")
-endif()
-add_subdirectory(vendor/libzip EXCLUDE_FROM_ALL)
+# (Removed in ffmpeg plan Phase E: zip_container is the single archive path.)
 
 # libpng setup
 # (Removed in ffmpeg plan Phase D: media_decoder is the single image path.)
@@ -186,7 +160,6 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/serializer
-        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/libzip/lib
         ${FFMPEG_INCLUDE_DIR}
 )
 
@@ -249,7 +222,6 @@ if(PLATFORM_ANDROID)
         log
         android
         nlohmann_json::nlohmann_json
-        libzip::zip
     )
 else() # Desktop
     find_package(OpenGL REQUIRED)
@@ -261,8 +233,6 @@ else() # Desktop
         OpenGL::GL
         glad
         nlohmann_json::nlohmann_json
-        libzip::zip
-        zlibstatic
         ${FFMPEG_IMPORT_LIBS}
     )
 endif()

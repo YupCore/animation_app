@@ -5,8 +5,10 @@ file(GLOB_RECURSE ALL_TEST_SOURCES CONFIGURE_DEPENDS
 )
 
 set(CORE_SUPPORT_SOURCES
+    ../src/core/crc32.cpp
     ../src/io/media_decoder.cpp
     ../src/io/project_io.cpp
+    ../src/utils/zip_container.cpp
     ../src/brush_engine/parameter_curve.cpp
     ../src/brush_engine/brush_preset_store.cpp
     ../src/brush_engine/stamp_packing.cpp
@@ -37,9 +39,6 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
-        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
-        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
-        ${CMAKE_BINARY_DIR}/vendor/libzip
         ${FFMPEG_INCLUDE_DIR}
 )
 
@@ -47,7 +46,6 @@ target_link_libraries(engine_core_tests
     PRIVATE
         GTest::gtest_main
         glad
-        zlibstatic
         ${FFMPEG_IMPORT_LIBS}
 )
 
@@ -80,9 +78,6 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
-            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/libzip/lib
-            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/zlib
-            ${CMAKE_BINARY_DIR}/vendor/libzip
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${IMGUIZMO_DIR}
@@ -93,8 +88,6 @@ if(WIN32)
             GTest::gtest_main
             glad
             opengl32
-            libzip::zip
-            zlibstatic
     )
 
     gtest_discover_tests(engine_gl_tests)

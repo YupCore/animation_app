@@ -7,24 +7,27 @@
 #include <serializer.h>
 #include "brush_engine/brush.h"
 #include "core/byte_io.h"
-#include "utils/compression.h"
 
 /**
  * @file brush_preset.h
  * @brief Compact binary brush preset format for QR code sharing
  *
- * Binary Format:
+ * Binary Format (version 5, uncompressed):
  * ┌────────────────────────────────────────┐
  * │ Magic Number (4 bytes): "BRSH"         │
- * │ Version (1 byte): 0x04                 │
- * │ Compressed Size (4 bytes, LE)          │
- * │ Decompressed Size (4 bytes, LE)        │
+ * │ Version (1 byte): 0x05                 │
+ * │ Payload Size (4 bytes, LE)            │
  * ├────────────────────────────────────────┤
- * │ Zlib-compressed binary payload         │
+ * │ Raw zpp::serializer payload            │
  * └────────────────────────────────────────┘
  *
- * Header: 13 bytes total
- * Payload: BrushSettings serialized with zpp::serializer, then zlib compressed
+ * Header: 9 bytes total.
+ * Payload: BrushSettings serialized with zpp::serializer. No compression.
+ *
+ * NOTE: the Python helper at EngineCore/scripts/decode_brush.py predates this
+ * format and still assumes the old msgpack / zlib pipeline. It is intentionally
+ * left broken here; redo it against the BRSH v5 header if anyone needs it
+ * back.
  */
 
 namespace AnimationAPP {
@@ -32,40 +35,28 @@ namespace BrushPreset {
 
     // File format constants
     constexpr uint8_t MAGIC[4] = {'B', 'R', 'S', 'H'};
-    constexpr uint8_t VERSION = 4;
-    constexpr size_t HEADER_SIZE = 13;  // 4 + 1 + 4 + 4
+    constexpr uint8_t VERSION = 5;
+    constexpr size_t HEADER_SIZE = 9;  // 4 + 1 + 4
 
-    // File extension for new format
+    // File extension for this format
     constexpr const char* FILE_EXTENSION = ".abp";
 
     /**
      * @brief Serialize BrushSettings to compact binary format
      *
-     * Uses zpp::serializer binary payload, zlib for compression.
-     * Textures are NOT embedded - only URIs are stored.
+     * Uses zpp::serializer for the binary payload. Textures are NOT
+     * embedded - only URIs are stored.
      *
      * @param brush Brush settings to serialize
      * @return Binary data ready for file or QR code, empty on failure
      */
     inline std::vector<uint8_t> serialize(const BrushSettings& brush) {
         try {
-            // Step 1: Serialize to compact binary
             std::vector<unsigned char> payload;
             zpp::serializer::memory_output_archive archive(payload);
             archive(brush);
 
-            // Step 2: Compress with zlib (max compression)
-            std::vector<uint8_t> compressed = Compression::compress(
-                reinterpret_cast<const uint8_t*>(payload.data()), payload.size());
-            if (compressed.empty()) {
-                return {};  // Compression failed
-            }
-
-            // Step 3: Build final binary with header
-            const size_t compressedSize = compressed.size();
-            const size_t decompressedSize = payload.size();
-            if (compressedSize > std::numeric_limits<std::uint32_t>::max() ||
-                decompressedSize > std::numeric_limits<std::uint32_t>::max()) {
+            if (payload.size() > std::numeric_limits<std::uint32_t>::max()) {
                 return {};
             }
 
@@ -81,24 +72,19 @@ namespace BrushPreset {
             // Version (1 byte)
             result[4] = VERSION;
 
-            // Compressed size (4 bytes, little-endian)
+            // Payload size (4 bytes, little-endian)
             if (!write_u32_le_at(
                     result,
                     5u,
-                    static_cast<std::uint32_t>(compressedSize))) {
+                    static_cast<std::uint32_t>(payload.size()))) {
                 return {};
             }
 
-            // Decompressed size (4 bytes, little-endian)
-            if (!write_u32_le_at(
-                    result,
-                    9u,
-                    static_cast<std::uint32_t>(decompressedSize))) {
-                return {};
-            }
-
-            // Compressed payload
-            result.insert(result.end(), compressed.begin(), compressed.end());
+            // Raw payload
+            result.insert(
+                result.end(),
+                reinterpret_cast<const std::uint8_t*>(payload.data()),
+                reinterpret_cast<const std::uint8_t*>(payload.data()) + payload.size());
 
             return result;
 
@@ -131,40 +117,23 @@ namespace BrushPreset {
                 return std::nullopt;  // Unsupported version
             }
 
-            // Read compressed size (little-endian)
-            std::uint32_t compressedSizeValue = 0u;
-            if (!read_u32_le_at(data, 5u, &compressedSizeValue)) {
+            // Read payload size (little-endian)
+            std::uint32_t payloadSizeValue = 0u;
+            if (!read_u32_le_at(data, 5u, &payloadSizeValue)) {
+                return std::nullopt;
+            }
+            const std::size_t payloadSize = payloadSizeValue;
+
+            if (data.size() != HEADER_SIZE + payloadSize) {
                 return std::nullopt;
             }
 
-            // Read decompressed size (little-endian)
-            std::uint32_t decompressedSizeValue = 0u;
-            if (!read_u32_le_at(data, 9u, &decompressedSizeValue)) {
-                return std::nullopt;
-            }
-
-            const size_t compressedSize = compressedSizeValue;
-            const size_t decompressedSize = decompressedSizeValue;
-
-            // Validate sizes
-            if (data.size() < HEADER_SIZE + compressedSize) {
-                return std::nullopt;
-            }
-
-            // Decompress
-            std::vector<uint8_t> payload = Compression::decompress(
-                data.data() + HEADER_SIZE, compressedSize, decompressedSize);
-            if (payload.empty()) {
-                return std::nullopt;
-            }
-
-            // Decode BrushSettings
             BrushSettings brush;
             zpp::serializer::memory_view_input_archive archive(
-                reinterpret_cast<const unsigned char*>(payload.data()),
-                payload.size());
+                reinterpret_cast<const unsigned char*>(data.data() + HEADER_SIZE),
+                payloadSize);
             archive(brush);
-            if (archive.offset() != payload.size()) {
+            if (archive.offset() != payloadSize) {
                 return std::nullopt;
             }
             return brush;

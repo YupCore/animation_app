@@ -4,7 +4,7 @@
 #include "io/media_decoder.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
-#include "utils/zip_util.h"
+#include "utils/zip_container.h"
 
 #include <algorithm>
 #include <cctype>
@@ -302,50 +302,47 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeGIHFromMemo
 
 std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
     const std::string& path) {
-    zip_t* zip = ZipUtil::LoadZip(path);
-    if (!zip) {
-        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to open %s", path.c_str());
+    ZipReader zip;
+    std::string open_error;
+    if (!ZipReader::open_from_file(path, &zip, &open_error)) {
+        ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to open %s: %s",
+                   path.c_str(), open_error.c_str());
         return std::nullopt;
     }
 
-    std::vector<FileDesc> files = ZipUtil::ListFiles(zip);
-    std::string metadata_filename;
-    std::string texture_filename;
-
-    for (const auto& file : files) {
-        if (file.filepath.size() > 13 &&
-            file.filepath.substr(file.filepath.size() - 13) == ".metadata.txt") {
-            metadata_filename = file.filepath;
-        } else if (file.filepath.size() > 4 &&
-                   file.filepath.substr(file.filepath.size() - 4) == ".png") {
-            texture_filename = file.filepath;
+    std::string metadata_path;
+    std::string texture_path;
+    for (std::size_t i = 0; i < zip.entry_count(); ++i) {
+        const ZipEntry& entry = zip.entry_at(i);
+        if (entry.path_in_zip.size() > 13 &&
+            entry.path_in_zip.substr(entry.path_in_zip.size() - 13) == ".metadata.txt") {
+            metadata_path = entry.path_in_zip;
+        } else if (entry.path_in_zip.size() > 4 &&
+                   entry.path_in_zip.substr(entry.path_in_zip.size() - 4) == ".png") {
+            texture_path = entry.path_in_zip;
         }
     }
 
-    if (metadata_filename.empty() || texture_filename.empty()) {
-        ZipUtil::CloseZip(zip);
+    if (metadata_path.empty() || texture_path.empty()) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Missing .metadata.txt or .png");
         return std::nullopt;
     }
 
-    std::vector<uint8_t> metadata_bytes;
-    if (!ZipUtil::ReadFile(zip, metadata_filename, metadata_bytes)) {
-        ZipUtil::CloseZip(zip);
+    ZipEntry metadata_entry;
+    if (!zip.find_entry(metadata_path, &metadata_entry)) {
         return std::nullopt;
     }
-
-    std::vector<uint8_t> texture_bytes;
-    if (!ZipUtil::ReadFile(zip, texture_filename, texture_bytes)) {
-        ZipUtil::CloseZip(zip);
+    ZipEntry texture_entry;
+    if (!zip.find_entry(texture_path, &texture_entry)) {
         return std::nullopt;
     }
-    ZipUtil::CloseZip(zip);
 
     AnimatedBrushTipMetadata metadata = parseMetadataFromString(
-        std::string(metadata_bytes.begin(), metadata_bytes.end()));
+        std::string(metadata_entry.data.begin(), metadata_entry.data.end()));
 
     ImageRgba8 decoded;
-    if (!read_image_rgba8(texture_bytes.data(), texture_bytes.size(), &decoded) ||
+    if (!read_image_rgba8(texture_entry.data.data(), texture_entry.data.size(),
+                          &decoded) ||
         decoded.width <= 0 || decoded.height <= 0) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to decode PNG");
         return std::nullopt;
