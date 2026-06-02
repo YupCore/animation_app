@@ -33,15 +33,27 @@ public:
         GLsizei height = 0;
     };
 
+    // Binds `framebuffer` and (optionally) sets the viewport to match its
+    // dimensions. The framebuffer is left bound on return -- callers that
+    // need the default framebuffer must call bindDefaultFramebuffer() next.
+    // See the "FBO restore rule" comment above.
     static void bindFramebuffer(
         const Framebuffer& framebuffer,
         bool set_viewport = true,
         GLenum bind_mode = GL_FRAMEBUFFER);
+
+    // Binds the default framebuffer (FBO 0). This is the only documented
+    // way to land at FBO 0 from a helper that bound a non-default FBO. See
+    // the "FBO restore rule" comment above.
     static void bindDefaultFramebuffer(
         int viewport_width = 0,
         int viewport_height = 0,
         GLenum bind_mode = GL_FRAMEBUFFER);
     static void setViewport(int x, int y, int width, int height);
+
+    // Documented exception to the FBO restore rule. After clearing, this
+    // helper binds the default framebuffer (FBO 0) because the typical
+    // caller has no further GL work on the cleared FBO.
     static void clearFramebuffer(
         const Framebuffer& framebuffer,
         float r,
@@ -106,7 +118,11 @@ public:
         std::size_t binding_count,
         const std::function<void()>& setup_and_draw);
 
-    // Framebuffer readback
+    // Framebuffer readback. These helpers bind the source FBO to
+    // GL_READ_FRAMEBUFFER and leave it bound on return -- including on
+    // failure. Callers that need a clean default framebuffer must call
+    // bindDefaultFramebuffer() next. See the "FBO restore rule" comment
+    // above.
     static bool readFramebufferRgba8TopToBottom(
         const Framebuffer& src,
         ReadbackBuffer& scratch,
@@ -127,7 +143,11 @@ public:
         int y,
         float* out);
 
-    // Framebuffer blit / copy
+    // Framebuffer blit / copy. These helpers use separate READ/DRAW
+    // bindings and leave the destination FBO bound to GL_DRAW_FRAMEBUFFER
+    // (and src to GL_READ_FRAMEBUFFER) on return. The caller is
+    // responsible for bindDefaultFramebuffer() if it needs FBO 0. See the
+    // "FBO restore rule" comment above.
     static bool copyFramebufferColor(
         const Framebuffer& src,
         Framebuffer& dst);
@@ -180,6 +200,22 @@ public:
         int width,
         int height);
 };
+
+// ---------------------------------------------------------------------------
+// FBO restore rule
+//
+// FBO-mutating helpers bind the requested target and leave it bound on
+// return. Callers that need a clean default framebuffer call
+// GlHelpers::bindDefaultFramebuffer() themselves. The only documented
+// exception is GlHelpers::clearFramebuffer, a one-shot, no-follow-up-draw
+// helper that restores to FBO 0 because the caller's next step is typically
+// "do something else".
+//
+// The motivation is to eliminate the old "helper secretly restores FBO 0"
+// ambiguity. There is exactly one way to land at FBO 0 now: an explicit
+// bindDefaultFramebuffer() call (or the GL_FRAMEBUFFER create/destroy
+// cleanup in Framebuffer::create).
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // RAII state helpers

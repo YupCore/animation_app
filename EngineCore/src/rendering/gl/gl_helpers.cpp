@@ -291,19 +291,14 @@ bool GlHelpers::readFramebufferRgba8TopToBottom(
     const ScopedPackAlignment pack_alignment(1);
 
     if (!scratch.ensure_size(w, h, 4)) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         return false;
     }
     std::uint8_t* pixels = scratch.data();
     if (!pixels) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         return false;
     }
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    const bool copied = scratch.copy_to(dst, w, h, 4, row_bytes);
-
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    return copied;
+    return scratch.copy_to(dst, w, h, 4, row_bytes);
 }
 
 bool GlHelpers::readFramebufferFloatRgbaRect(
@@ -320,7 +315,6 @@ bool GlHelpers::readFramebufferFloatRgbaRect(
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
     const ScopedPackAlignment pack_alignment(1);
     glReadPixels(x, y, width, height, GL_RGBA, GL_FLOAT, out);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     return true;
 }
 
@@ -356,7 +350,6 @@ bool GlHelpers::copyFramebufferColor(
         dst.getWidth(), dst.getHeight(),
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
     return true;
 }
 
@@ -382,7 +375,6 @@ bool GlHelpers::blitFramebufferColor(
         dst_x, dst_y, dst_x + dst_w, dst_y + dst_h,
         GL_COLOR_BUFFER_BIT,
         filter);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
     return true;
 }
 
