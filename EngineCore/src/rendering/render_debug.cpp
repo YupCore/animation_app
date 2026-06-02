@@ -35,78 +35,6 @@ const char* gl_error_name(GLenum error) {
     }
 }
 
-const char* debug_source_name(GLenum source) {
-    switch (source) {
-    case GL_DEBUG_SOURCE_API:
-        return "api";
-    case GL_DEBUG_SOURCE_WINDOW_SYSTEM:
-        return "window";
-    case GL_DEBUG_SOURCE_SHADER_COMPILER:
-        return "shader_compiler";
-    case GL_DEBUG_SOURCE_THIRD_PARTY:
-        return "third_party";
-    case GL_DEBUG_SOURCE_APPLICATION:
-        return "application";
-    case GL_DEBUG_SOURCE_OTHER:
-        return "other";
-    default:
-        return "unknown";
-    }
-}
-
-const char* debug_type_name(GLenum type) {
-    switch (type) {
-    case GL_DEBUG_TYPE_ERROR:
-        return "error";
-    case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR:
-        return "deprecated";
-    case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:
-        return "undefined";
-    case GL_DEBUG_TYPE_PORTABILITY:
-        return "portability";
-    case GL_DEBUG_TYPE_PERFORMANCE:
-        return "performance";
-    case GL_DEBUG_TYPE_MARKER:
-        return "marker";
-    case GL_DEBUG_TYPE_PUSH_GROUP:
-        return "push_group";
-    case GL_DEBUG_TYPE_POP_GROUP:
-        return "pop_group";
-    case GL_DEBUG_TYPE_OTHER:
-        return "other";
-    default:
-        return "unknown";
-    }
-}
-
-const char* debug_severity_name(GLenum severity) {
-    switch (severity) {
-    case GL_DEBUG_SEVERITY_HIGH:
-        return "high";
-    case GL_DEBUG_SEVERITY_MEDIUM:
-        return "medium";
-    case GL_DEBUG_SEVERITY_LOW:
-        return "low";
-    case GL_DEBUG_SEVERITY_NOTIFICATION:
-        return "notification";
-    default:
-        return "unknown";
-    }
-}
-
-bool debug_message_is_noise(GLenum type, GLuint id, GLenum severity) {
-    if (severity != GL_DEBUG_SEVERITY_LOW &&
-        severity != GL_DEBUG_SEVERITY_NOTIFICATION) {
-        return false;
-    }
-    if (type != GL_DEBUG_TYPE_OTHER && type != GL_DEBUG_TYPE_PERFORMANCE) {
-        return false;
-    }
-
-    // NVIDIA emits these for optional sampler units and buffer residency hints.
-    return id == 131204u || id == 131185u;
-}
-
 GLsizei bounded_debug_string_length(const char* text, GLint max_length) {
     if (!text) {
         return 0;
@@ -118,54 +46,6 @@ GLsizei bounded_debug_string_length(const char* text, GLint max_length) {
     }
     return length;
 }
-
-#ifdef USING_DESKTOP_GL
-void APIENTRY gl_debug_message_callback(
-    GLenum source,
-    GLenum type,
-    GLuint id,
-    GLenum severity,
-    GLsizei length,
-    const GLchar* message,
-    const void* userParam) {
-    (void)userParam;
-    if (!render_debug_gl_verbose_enabled() &&
-        debug_message_is_noise(type, id, severity)) {
-        return;
-    }
-    const int message_length =
-        length > 0 ? static_cast<int>(length) : static_cast<int>(std::strlen(message ? message : ""));
-    if (severity == GL_DEBUG_SEVERITY_HIGH) {
-        ENGINE_LOG_ERROR(
-            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
-            debug_source_name(source),
-            debug_type_name(type),
-            debug_severity_name(severity),
-            id,
-            message_length,
-            message ? message : "");
-    } else if (severity == GL_DEBUG_SEVERITY_MEDIUM ||
-               severity == GL_DEBUG_SEVERITY_LOW) {
-        ENGINE_LOG_WARN(
-            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
-            debug_source_name(source),
-            debug_type_name(type),
-            debug_severity_name(severity),
-            id,
-            message_length,
-            message ? message : "");
-    } else {
-        ENGINE_LOG(
-            "[gl.debug] source=%s type=%s severity=%s id=%u message=%.*s",
-            debug_source_name(source),
-            debug_type_name(type),
-            debug_severity_name(severity),
-            id,
-            message_length,
-            message ? message : "");
-    }
-}
-#endif
 
 } // namespace
 
@@ -182,114 +62,21 @@ bool render_debug_texture_summary_enabled() {
            cached_env_truthy("ANIMATIONAPP_RENDER_DEBUG_TEXTURES");
 }
 
-bool render_debug_gl_verbose_enabled() {
-    return render_debug_enabled() &&
-           cached_env_truthy("ANIMATIONAPP_RENDER_DEBUG_GL_VERBOSE");
-}
-
-void render_debug_initialize_gl_debug_output() {
-    if (!render_debug_enabled()) {
-        return;
-    }
-
-#ifdef USING_DESKTOP_GL
-    const bool has_khr_debug = GLAD_GL_KHR_debug != 0;
-    const bool has_arb_debug_output = GLAD_GL_ARB_debug_output != 0;
-    ENGINE_LOG(
-        "[render.debug] GL debug support KHR_debug=%d ARB_debug_output=%d",
-        has_khr_debug ? 1 : 0,
-        has_arb_debug_output ? 1 : 0);
-
-    if (has_khr_debug) {
-        glEnable(GL_DEBUG_OUTPUT);
-        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-        glDebugMessageCallback(gl_debug_message_callback, nullptr);
-        glDebugMessageControl(
-            GL_DONT_CARE,
-            GL_DONT_CARE,
-            GL_DONT_CARE,
-            0,
-            nullptr,
-            GL_TRUE);
-        render_debug_insert_gl_message("AnimationAPP KHR_debug enabled");
-        return;
-    }
-
-    if (has_arb_debug_output) {
-        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
-        glDebugMessageCallbackARB(
-            reinterpret_cast<GLDEBUGPROCARB>(gl_debug_message_callback),
-            nullptr);
-        glDebugMessageControlARB(
-            GL_DONT_CARE,
-            GL_DONT_CARE,
-            GL_DONT_CARE,
-            0,
-            nullptr,
-            GL_TRUE);
-        render_debug_insert_gl_message("AnimationAPP ARB_debug_output enabled");
-        return;
-    }
-
-    ENGINE_LOG("[render.debug] GL debug output unavailable on this context");
-#else
-    ENGINE_LOG("[render.debug] GL debug output unavailable on this build");
-#endif
-}
-
-void render_debug_insert_gl_message(const char* message) {
-    if (!render_debug_enabled() || !message) {
-        return;
-    }
-
-#ifdef USING_DESKTOP_GL
-    GLint max_length = 256;
-    if (GLAD_GL_KHR_debug) {
-        glGetIntegerv(GL_MAX_DEBUG_MESSAGE_LENGTH, &max_length);
-        const GLsizei length = bounded_debug_string_length(message, max_length);
-        glDebugMessageInsert(
-            GL_DEBUG_SOURCE_APPLICATION,
-            GL_DEBUG_TYPE_MARKER,
-            0,
-            GL_DEBUG_SEVERITY_NOTIFICATION,
-            length,
-            message);
-    } else if (GLAD_GL_ARB_debug_output) {
-        glGetIntegerv(GL_MAX_DEBUG_MESSAGE_LENGTH_ARB, &max_length);
-        const GLsizei length = bounded_debug_string_length(message, max_length);
-        glDebugMessageInsertARB(
-            GL_DEBUG_SOURCE_APPLICATION_ARB,
-            GL_DEBUG_TYPE_OTHER_ARB,
-            0,
-            GL_DEBUG_SEVERITY_LOW_ARB,
-            length,
-            message);
-    }
-#endif
-}
-
 void render_debug_push_gl_group(const char* label) {
     if (!render_debug_enabled() || !label) {
         return;
     }
 
 #ifdef USING_DESKTOP_GL
-    if (GLAD_GL_KHR_debug) {
-        GLint max_length = 256;
-        glGetIntegerv(GL_MAX_DEBUG_MESSAGE_LENGTH, &max_length);
-        const GLsizei length = bounded_debug_string_length(label, max_length);
-        glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, length, label);
-    } else if (GLAD_GL_ARB_debug_output) {
-        char message[256] = {};
-        const int written = std::snprintf(
-            message,
-            sizeof(message),
-            "begin %s",
-            label);
-        if (written > 0) {
-            render_debug_insert_gl_message(message);
-        }
+    if (!GLAD_GL_KHR_debug) {
+        return;
     }
+    GLint max_length = 256;
+    glGetIntegerv(GL_MAX_DEBUG_MESSAGE_LENGTH, &max_length);
+    const GLsizei length = bounded_debug_string_length(label, max_length);
+    glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, length, label);
+#else
+    (void)label;
 #endif
 }
 
@@ -301,8 +88,6 @@ void render_debug_pop_gl_group() {
 #ifdef USING_DESKTOP_GL
     if (GLAD_GL_KHR_debug) {
         glPopDebugGroup();
-    } else if (GLAD_GL_ARB_debug_output) {
-        render_debug_insert_gl_message("end debug group");
     }
 #endif
 }
@@ -316,7 +101,6 @@ void render_debug_label_gl_object(GLenum identifier, GLuint name, const char* la
     if (!GLAD_GL_KHR_debug) {
         return;
     }
-
     GLint max_length = 256;
     glGetIntegerv(GL_MAX_LABEL_LENGTH, &max_length);
     const GLsizei length = bounded_debug_string_length(label, max_length);
@@ -452,17 +236,6 @@ void log_texture_summary_impl(
             }
         }
     }
-    }
-
-    if (render_debug_gl_verbose_enabled()) {
-        const GLenum read_error = glGetError();
-        if (read_error != GL_NO_ERROR) {
-            ENGINE_LOG_ERROR(
-                "[render.debug] texture label=%s glReadPixels failed code=0x%x name=%s",
-                label ? label : "<null>",
-                read_error,
-                gl_error_name(read_error));
-        }
     }
 
     GlHelpers::unbindScratchFramebuffer();

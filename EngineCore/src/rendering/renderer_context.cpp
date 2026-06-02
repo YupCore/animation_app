@@ -99,7 +99,6 @@ void Renderer::onContextRestored()
         ENGINE_LOG_ERROR("Renderer::onContextRestored - GL function reload failed");
         return;
     }
-    render_debug_initialize_gl_debug_output();
     glDisable(GL_DITHER);
     if (!initializeOverlay()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - overlay initialization failed");
@@ -162,7 +161,6 @@ bool Renderer::initEngine(const EngineInitParams* params)
     if (render_debug_enabled()) {
         ENGINE_LOG("[render.debug] Renderer render debug enabled via ANIMATIONAPP_RENDER_DEBUG");
     }
-    render_debug_initialize_gl_debug_output();
     glDisable(GL_DITHER);
 
     if (!m_layerCompositePass.initialize()) {
