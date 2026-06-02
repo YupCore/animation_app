@@ -13,15 +13,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `EngineCore/` (536): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (155): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `docs/` (53): repo guidance and generated project index
+- `docs/` (55): repo guidance and generated project index
 - `test/` (53): Flutter widget and controller tests
 - `assets/` (28): Flutter app assets
 - `windows/` (22): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
-- `tools/` (3)
 - `.codex/` (2)
 - `.vscode/` (2)
 - `debug_captures/` (2)
+- `tools/` (2)
 - `.gitattributes` (1)
 - `.gitignore` (1)
 - `.gitmodules` (1)
@@ -546,7 +546,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `docs/` (53)
+- `docs/` (55)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -575,8 +575,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `legacy_docs/` (7)
+  - `legacy_docs/` (8)
     - `gl_state_refactor_plan.md`
+    - `keyframe_timeline_graph_editor_plan.md`
     - `layer_transform_gizmo_plan.md`
     - `layer_transform_gizmo_review_pass_plan.md`
     - `native_gl_refactor_plan.md`
@@ -589,7 +590,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `feature_checklist.md`
   - `flutter_guidance.md`
   - `index.md`
-  - `keyframe_timeline_graph_editor_plan.md`
+  - `media_import_ffmpeg_plan.md`
+  - `media_import_ffmpeg_tracker.md`
   - `native_core.md`
 - `test/` (53)
   - `features/` (39)
@@ -694,10 +696,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `.gitignore`
 - `android/` (19)
-- `tools/` (3)
-  - `abtt_to_gih.py`
-  - `extract_icons.py`
-  - `rebuild_project_structure.py`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`
@@ -707,6 +705,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `debug_captures/` (2)
   - `1.rdc`
   - `2.rdc`
+- `tools/` (2)
+  - `extract_icons.py`
+  - `rebuild_project_structure.py`
 - `AGENTS.md`
 - `pubspec.yaml`
 - `README.md`
