@@ -175,8 +175,10 @@ struct MediaLayerContent {
   std::uint32_t interpret_fps_num;
   std::uint32_t interpret_fps_den;
   std::uint32_t duration_frames;
-  std::int64_t source_start_frame;
-  double source_start_seconds;
+  std::int64_t source_in_frame;
+  std::int64_t source_out_frame_exclusive;
+  double source_in_seconds;
+  double source_out_seconds;
   float playback_rate;
   MediaTimingMode timing_mode;
   std::uint64_t source_revision;
@@ -209,7 +211,7 @@ composition_seconds =
   (composition_frame - layer.frame_range.start_frame) / composition_fps
 
 media_seconds =
-  source_start_seconds + composition_seconds * playback_rate
+  source_in_seconds + composition_seconds * playback_rate
 
 source_frame =
   media_seconds * source_fps
@@ -219,7 +221,7 @@ Mapping for frame-interpreted sequences:
 
 ```text
 layer_frame = composition_frame - layer.frame_range.start_frame
-source_frame = source_start_frame + layer_frame * playback_rate
+source_frame = source_in_frame + layer_frame * playback_rate
 ```
 
 First implementation sampling policy:
@@ -241,10 +243,44 @@ Cache keys must include:
 - source FPS
 - interpreted FPS
 - playback rate
-- source start frame/time
+- source in/out frame/time
 
 Changing any of those fields changes which source frame appears at a composition
 frame and must invalidate source/effect cache keys.
+
+## Single Image Vs Sequence/Video Duration
+
+Static image media behaves like a holdable still layer on the timeline.
+
+Rules for `MediaSourceType::StaticImage`:
+
+- The source has one frame.
+- Extending the layer out point keeps showing the same image.
+- Shrinking the layer changes only the visible layer range.
+- Moving the in/out handles never consumes source time because no source time
+  exists.
+- Default layer duration can be the active composition duration, current work
+  area, or user-selected duration.
+
+Sequences and videos behave like time-based source media.
+
+Rules for `MediaSourceType::ImageSequence` and `MediaSourceType::Video`:
+
+- Default layer duration is derived from source duration after timing mode and
+  interpreted FPS are applied.
+- Trimming the start handle cuts the source in point.
+- Trimming the end handle cuts the source out point.
+- Moving the whole layer in time preserves source in/out.
+- Extending past available source duration is not a still hold by default.
+  First pass should clamp or reject the trim unless a future explicit
+  pre/post-hold or loop policy is added.
+- Stretching source media to a different duration is a retime operation, not a
+  normal trim. Use `MediaTimingMode::StretchToLayerRange` or an explicit retime
+  command for that behavior.
+
+This distinction must be visible in timeline behavior. Static image media can
+feel like paint-layer exposure duration. Sequence/video media should feel like
+cutting a clip.
 
 ## Cache Policy
 
@@ -571,11 +607,11 @@ Frame mapping:
 
 ```text
 video/source-timed:
-  media_seconds = source_start_seconds
+  media_seconds = source_in_seconds
     + ((composition_frame - layer_start) / composition_fps) * playback_rate
 
 frame-interpreted sequence:
-  media_frame = source_start_frame
+  media_frame = source_in_frame
     + (composition_frame - layer_start) * playback_rate
 ```
 
@@ -849,9 +885,13 @@ Scope:
 Media rows:
 
 - `Media` kind label
-- duration defaults to media duration
-- no cel exposure controls
-- layer frame range trim remains supported
+- static image duration behaves like a holdable still; extending/shrinking the
+  layer changes visible duration only
+- sequence/video duration defaults to source duration after timing interpretation
+- sequence/video trim handles cut source in/out, not retime the clip
+- moving a sequence/video layer preserves source in/out
+- no cel exposure controls for media layers
+- layer frame range trim remains supported with the source-type rules above
 
 Effect rows:
 

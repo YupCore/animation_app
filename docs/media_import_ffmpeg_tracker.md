@@ -33,7 +33,7 @@ Update rule:
 | 10 | Todo | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting |  |
 | 11 | Todo | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots |  |
 | 12 | Todo | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors |  |
-| 13 | Todo | Flutter timeline | Media rows and Effects block before Transform | Timeline/graph editor can keyframe blur params like transform params |  |
+| 13 | Todo | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params |  |
 | 14 | Todo | Flutter FX | AE-style FX panel with watch/keyframe controls | Effect rows edit/keyframe blur params without broad panel rebuild churn |  |
 | 15 | Todo | Sampling | Source tools sample media through composition prefix | Smudge/blur/source sampling sees media below active paint layer |  |
 | 16 | Todo | E2E | Manual import/playback/scrub/save-load hardening | Mismatched-FPS video/sequence imports, scrubs, composites, keyframed blur animates, cache stays bounded |  |
