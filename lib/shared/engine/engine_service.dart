@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -1941,6 +1942,17 @@ class EngineService extends _$EngineService {
     }
 
     try {
+      final shouldLogCommand =
+          type == EngineCommandType.createBlankFrameForUndo ||
+          type == EngineCommandType.duplicateDrawingForUndo ||
+          type == EngineCommandType.insertHoldFrameForUndo ||
+          type == EngineCommandType.clearExposureForUndo;
+      if (shouldLogCommand) {
+        debugPrint(
+          '[EngineService] engineCommand begin type=${type.name} '
+          'value=${type.value} requestBytes=$requestBytes',
+        );
+      }
       final result = await _lifecycle.invokeMethod<Map<dynamic, dynamic>>(
         'engineCommand',
         {'type': type.value, 'payload': payload ?? Uint8List(0)},
@@ -1948,6 +1960,11 @@ class EngineService extends _$EngineService {
 
       if (result == null) {
         recordMetrics(responseBytes: 0);
+        if (shouldLogCommand) {
+          debugPrint(
+            '[EngineService] engineCommand null response type=${type.name}',
+          );
+        }
         return const EngineResponse(
           statusCode: -1,
           failure: EngineCommandFailure(
@@ -1960,6 +1977,12 @@ class EngineService extends _$EngineService {
       final dynamic rawStatusCode = result['statusCode'];
       if (rawStatusCode is! int) {
         recordMetrics(responseBytes: 0);
+        if (shouldLogCommand) {
+          debugPrint(
+            '[EngineService] engineCommand invalid status type=${type.name} '
+            'rawStatus=$rawStatusCode',
+          );
+        }
         return EngineResponse(
           statusCode: -1,
           failure: EngineCommandFailure(
@@ -1974,6 +1997,13 @@ class EngineService extends _$EngineService {
       final responsePayload = payloadBytes is Uint8List ? payloadBytes : null;
       final rawErrorMessage = result['errorMessage'];
       recordMetrics(responseBytes: responsePayload?.lengthInBytes ?? 0);
+      if (shouldLogCommand || rawStatusCode != 0) {
+        debugPrint(
+          '[EngineService] engineCommand end type=${type.name} '
+          'status=$rawStatusCode responseBytes='
+          '${responsePayload?.lengthInBytes ?? 0} error=$rawErrorMessage',
+        );
+      }
 
       return EngineResponse(
         statusCode: rawStatusCode,
@@ -1984,6 +2014,10 @@ class EngineService extends _$EngineService {
       );
     } on PlatformException catch (error) {
       recordMetrics(responseBytes: 0);
+      debugPrint(
+        '[EngineService] engineCommand PlatformException type=${type.name} '
+        'code=${error.code} message=${error.message} details=${error.details}',
+      );
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(
@@ -1995,6 +2029,10 @@ class EngineService extends _$EngineService {
       );
     } on MissingPluginException catch (error) {
       recordMetrics(responseBytes: 0);
+      debugPrint(
+        '[EngineService] engineCommand MissingPluginException type=${type.name} '
+        'message=${error.message}',
+      );
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(
@@ -2005,6 +2043,9 @@ class EngineService extends _$EngineService {
       );
     } on TypeError catch (error) {
       recordMetrics(responseBytes: 0);
+      debugPrint(
+        '[EngineService] engineCommand TypeError type=${type.name} error=$error',
+      );
       return EngineResponse(
         statusCode: -1,
         failure: EngineCommandFailure(

@@ -23,6 +23,11 @@ bool ensure_runtime_dimensions(
     std::uint32_t height,
     BrushToolState* brush_tool_state) {
     if (!runtime) {
+        ENGINE_LOG_ERROR(
+            "RasterLayerRuntimeTable - ensure_runtime_dimensions missing runtime width=%u height=%u brushState=%p",
+            width,
+            height,
+            static_cast<void*>(brush_tool_state));
         return false;
     }
     if (width > static_cast<std::uint32_t>((std::numeric_limits<int>::max)()) ||
@@ -36,15 +41,27 @@ bool ensure_runtime_dimensions(
         !runtime->paint_workspace ||
         runtime->width != width ||
         runtime->height != height;
+    ENGINE_LOG(
+        "RasterLayerRuntimeTable - ensure_runtime_dimensions begin width=%u height=%u needsInit=%d tiled=%p workspace=%p brushState=%p existing=%ux%u",
+        width,
+        height,
+        needs_init ? 1 : 0,
+        static_cast<void*>(runtime->tiled_runtime.get()),
+        static_cast<void*>(runtime->paint_workspace.get()),
+        static_cast<void*>(brush_tool_state),
+        runtime->width,
+        runtime->height);
     if (!needs_init) {
         if (!runtime->tiled_runtime->isInitialized() &&
             !runtime->tiled_runtime->initialize(
                 static_cast<int>(width),
                 static_cast<int>(height))) {
+            ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to initialize existing tiled runtime");
             return false;
         }
         if (runtime->paint_workspace && brush_tool_state &&
             !runtime->paint_workspace->setBrushToolState(brush_tool_state)) {
+            ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to rebind existing paint workspace brush state");
             return false;
         }
         if (runtime->paint_workspace) {
@@ -442,8 +459,23 @@ bool RasterLayerRuntimeTable::ensureDrawingRuntime(
     std::uint32_t width,
     std::uint32_t height,
     BrushToolState* brush_tool_state) {
+    ENGINE_LOG(
+        "RasterLayerRuntimeTable::ensureDrawingRuntime - key composition=%u layer=%u drawing=%llu size=%ux%u brushState=%p",
+        key.composition_id,
+        key.layer_id,
+        static_cast<unsigned long long>(key.drawing_id),
+        width,
+        height,
+        static_cast<void*>(brush_tool_state));
     RasterLayerRuntimeState* runtime = find(key);
-    return ensure_runtime_dimensions(runtime, width, height, brush_tool_state);
+    const bool ok = ensure_runtime_dimensions(runtime, width, height, brush_tool_state);
+    ENGINE_LOG(
+        "RasterLayerRuntimeTable::ensureDrawingRuntime - result=%d key composition=%u layer=%u drawing=%llu",
+        ok ? 1 : 0,
+        key.composition_id,
+        key.layer_id,
+        static_cast<unsigned long long>(key.drawing_id));
+    return ok;
 }
 
 bool RasterLayerRuntimeTable::ensurePayloadRuntime(

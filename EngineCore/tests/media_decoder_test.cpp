@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,27 @@ std::filesystem::path unique_path(const char* stem, const char* ext) {
            (std::string(stem) + "_" + std::to_string(stamp) + ext);
 }
 
+std::filesystem::path engine_core_root() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path();
+}
+
+std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+        return {};
+    }
+    const std::streamsize size = file.tellg();
+    if (size <= 0) {
+        return {};
+    }
+    file.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!file.read(reinterpret_cast<char*>(bytes.data()), size)) {
+        return {};
+    }
+    return bytes;
+}
+
 } // namespace
 
 TEST(MediaDecoderTest, PngRoundTripPreservesPixelsExactly) {
@@ -66,6 +88,23 @@ TEST(MediaDecoderTest, PngRoundTripPreservesPixelsExactly) {
     ASSERT_TRUE(AnimationAPP::read_image_rgba8(
         png_bytes.data(), png_bytes.size(), &decoded));
     EXPECT_TRUE(pixels_equal(decoded, source));
+}
+
+TEST(MediaDecoderTest, BundledNoisePngDecodesFromMemory) {
+    const std::filesystem::path noise_path =
+        engine_core_root() / "assets" / "textures" / "noise.png";
+    const std::vector<std::uint8_t> noise_bytes = read_file_bytes(noise_path);
+    ASSERT_FALSE(noise_bytes.empty());
+
+    AnimationAPP::ImageRgba8 decoded;
+    ASSERT_TRUE(AnimationAPP::read_image_rgba8(
+        noise_bytes.data(),
+        noise_bytes.size(),
+        noise_path.string().c_str(),
+        &decoded));
+    EXPECT_EQ(decoded.width, 64);
+    EXPECT_EQ(decoded.height, 64);
+    EXPECT_EQ(decoded.pixels.size(), 64u * 64u * 4u);
 }
 
 TEST(MediaDecoderTest, BmpRoundTripPreservesPixelsExactly) {

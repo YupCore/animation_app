@@ -90,12 +90,26 @@ std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path)
         ENGINE_LOG("Failed to read brush texture file: %s", resolved_path.c_str());
         return nullptr;
     }
+    ENGINE_LOG(
+        "BrushRuntimeResources::load_brush_texture_2d - read file=%s bytes=%zu",
+        resolved_path.c_str(),
+        file_data.size());
 
     ImageRgba8 decoded;
-    if (!read_image_rgba8(file_data.data(), file_data.size(), &decoded)) {
+    if (!read_image_rgba8(
+            file_data.data(),
+            file_data.size(),
+            resolved_path.c_str(),
+            &decoded)) {
         ENGINE_LOG("Failed to decode brush texture file: %s", resolved_path.c_str());
         return nullptr;
     }
+    ENGINE_LOG(
+        "BrushRuntimeResources::load_brush_texture_2d - decoded file=%s size=%dx%d bytes=%zu",
+        resolved_path.c_str(),
+        decoded.width,
+        decoded.height,
+        decoded.pixels.size());
 
     // MediaDecoder always returns RGBA8.
     TextureDesc desc;
@@ -120,6 +134,10 @@ std::shared_ptr<Texture> load_brush_texture_2d(const std::string& resolved_path)
     }
 
     texture->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+    ENGINE_LOG(
+        "BrushRuntimeResources::load_brush_texture_2d - created texture id=%u file=%s",
+        texture->getID(),
+        resolved_path.c_str());
     return texture;
 }
 

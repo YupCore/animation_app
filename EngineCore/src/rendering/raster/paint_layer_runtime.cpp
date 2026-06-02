@@ -170,6 +170,11 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::initializeLayerWorkspace(int width, int height)
     {
+        ENGINE_LOG(
+            "PaintLayerRuntime::initializeLayerWorkspace - begin size=%dx%d brushState=%p",
+            width,
+            height,
+            static_cast<void*>(m_brushToolState));
         if (width <= 0 || height <= 0) {
             ENGINE_LOG("PaintLayerRuntime::initializeLayerWorkspace - Invalid dimensions: %dx%d", width, height);
             return false;
@@ -181,6 +186,10 @@ namespace AnimationAPP {
         m_width = 0;
         m_height = 0;
         if (!initializeSharedResources()) {
+            ENGINE_LOG_ERROR(
+                "PaintLayerRuntime::initializeLayerWorkspace - shared resource init failed size=%dx%d",
+                width,
+                height);
             return false;
         }
         reset_stroke_state(m_strokeState, width, height);
@@ -249,6 +258,10 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::initializeSharedResources()
     {
+        ENGINE_LOG(
+            "PaintLayerRuntime::initializeSharedResources - begin brushState=%p ownedBrushState=%p",
+            static_cast<void*>(m_brushToolState),
+            static_cast<void*>(m_ownedBrushToolState.get()));
         if (!m_brushPrograms.initialize()) {
             ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to initialize brush programs");
             return false;
@@ -264,6 +277,7 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to bind brush tool state");
             return false;
         }
+        ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - success");
         return true;
     }
 
@@ -1755,6 +1769,10 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::setBrushToolState(BrushToolState* brush_tool_state)
     {
+        ENGINE_LOG(
+            "PaintLayerRuntime::setBrushToolState - requested=%p current=%p",
+            static_cast<void*>(brush_tool_state),
+            static_cast<void*>(m_brushToolState));
         if (!brush_tool_state) {
             if (!m_ownedBrushToolState) {
                 m_ownedBrushToolState = std::make_unique<BrushToolState>();
@@ -1764,12 +1782,18 @@ namespace AnimationAPP {
         m_brushToolState = brush_tool_state;
         m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
-        return refreshBrushToolState();
+        const bool ok = refreshBrushToolState();
+        ENGINE_LOG(
+            "PaintLayerRuntime::setBrushToolState - result=%d bound=%p",
+            ok ? 1 : 0,
+            static_cast<void*>(m_brushToolState));
+        return ok;
     }
 
     bool PaintLayerRuntime::refreshBrushToolState()
     {
         if (!m_brushToolState) {
+            ENGINE_LOG_WARN("PaintLayerRuntime::refreshBrushToolState - missing brush state, creating owned state");
             return setBrushToolState(nullptr);
         }
         m_strokeState.runtimeResources = &m_brushToolState->resources();
@@ -1778,6 +1802,16 @@ namespace AnimationAPP {
                 &m_brushPrograms,
                 m_brushSettingsUBO.get(),
                 m_brushPrograms.quadMesh())) {
+            ENGINE_LOG_ERROR(
+                "PaintLayerRuntime::refreshBrushToolState - setBakeContext failed brushState=%p ubo=%p quad=%p noise=%p brushTex=%p brushArray=%p maskTex=%p maskArray=%p",
+                static_cast<void*>(m_brushToolState),
+                static_cast<void*>(m_brushSettingsUBO.get()),
+                static_cast<void*>(m_brushPrograms.quadMesh()),
+                static_cast<void*>(m_brushToolState->resources().noiseMap.get()),
+                static_cast<void*>(m_brushToolState->resources().brushTexture.get()),
+                static_cast<void*>(m_brushToolState->resources().brushTextureArray.get()),
+                static_cast<void*>(m_brushToolState->resources().maskTexture.get()),
+                static_cast<void*>(m_brushToolState->resources().maskTextureArray.get()));
             return false;
         }
         if (m_brushSettingsUBO) {

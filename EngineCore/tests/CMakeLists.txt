@@ -81,6 +81,7 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${IMGUIZMO_DIR}
+            ${FFMPEG_INCLUDE_DIR}
     )
 
     target_link_libraries(engine_gl_tests
@@ -88,6 +89,7 @@ if(WIN32)
             GTest::gtest_main
             glad
             opengl32
+            ${FFMPEG_IMPORT_LIBS}
     )
 
     gtest_discover_tests(engine_gl_tests)

@@ -5,6 +5,7 @@
 #include "io/animated_brush_tip_loader.h"
 #include "io/media_decoder.h"
 #include "engine/engine_instance.h"
+#include "platform/log.h"
 
 #include <algorithm>
 #include <array>
@@ -29,6 +30,7 @@ constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
 
 void SetLastError(const std::string& message)
 {
+    ENGINE_LOG_ERROR("EngineCommandHandler::SetLastError - %s", message.c_str());
     set_engine_api_error(g_error_sink, message);
 }
 
@@ -762,6 +764,12 @@ EngineStatus ApplyFrameCommand(
 
     const AnimationAPP::FrameTime frame{payload.frame_index};
     bool ok = false;
+    ENGINE_LOG(
+        "EngineCommandHandler::ApplyFrameCommand - begin type=%d composition=%u layer=%u frame=%lld",
+        static_cast<int>(type),
+        payload.composition_id,
+        payload.layer_id,
+        static_cast<long long>(payload.frame_index));
     switch (type) {
         case ENGINE_COMMAND_CREATE_BLANK_FRAME:
             ok = engine->createBlankFrame(
@@ -796,6 +804,12 @@ EngineStatus ApplyFrameCommand(
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
+    ENGINE_LOG(
+        "EngineCommandHandler::ApplyFrameCommand - success type=%d composition=%u layer=%u frame=%lld",
+        static_cast<int>(type),
+        payload.composition_id,
+        payload.layer_id,
+        static_cast<long long>(payload.frame_index));
     return ENGINE_STATUS_OK;
 }
 
@@ -1535,6 +1549,12 @@ EngineStatus ApplyFrameCommandForUndo(
 
     const AnimationAPP::FrameTime frame{payload.frame_index};
     bool ok = false;
+    ENGINE_LOG(
+        "EngineCommandHandler::ApplyFrameCommandForUndo - begin type=%d composition=%u layer=%u frame=%lld",
+        static_cast<int>(type),
+        payload.composition_id,
+        payload.layer_id,
+        static_cast<long long>(payload.frame_index));
     switch (type) {
         case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
             ok = engine->createBlankFrameForUndo(
@@ -1573,6 +1593,13 @@ EngineStatus ApplyFrameCommandForUndo(
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
+    ENGINE_LOG(
+        "EngineCommandHandler::ApplyFrameCommandForUndo - success type=%d composition=%u layer=%u frame=%lld tokenBytes=%zu",
+        static_cast<int>(type),
+        payload.composition_id,
+        payload.layer_id,
+        static_cast<long long>(payload.frame_index),
+        out_snapshot_pair->size());
     return ENGINE_STATUS_OK;
 }
 

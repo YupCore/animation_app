@@ -16,8 +16,11 @@ extern "C" {
 #include <libavutil/log.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixfmt.h>
+#include <libavutil/error.h>
 #include <libswscale/swscale.h>
 }
+
+#include "platform/log.h"
 
 namespace AnimationAPP {
 
@@ -101,6 +104,14 @@ void init_ffmpeg_once() {
     std::call_once(flag, []() {
         av_log_set_level(AV_LOG_ERROR);
     });
+}
+
+std::string ffmpeg_error_string(int error_code) {
+    char buffer[AV_ERROR_MAX_STRING_SIZE] = {};
+    if (av_strerror(error_code, buffer, sizeof(buffer)) < 0) {
+        return std::to_string(error_code);
+    }
+    return buffer;
 }
 
 // --- shared image layout check ---------------------------------------------
@@ -196,45 +207,74 @@ bool decode_first_frame_to_rgba8(
     FfmpegFormatContext& fmt,
     DecodedImage* out_decoded) {
     if (!out_decoded) {
+        ENGINE_LOG_ERROR("MediaDecoder::decode_first_frame_to_rgba8 - null output");
         return false;
     }
-    if (avformat_find_stream_info(fmt.ctx, nullptr) < 0) {
+    const int stream_info_ret = avformat_find_stream_info(fmt.ctx, nullptr);
+    if (stream_info_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - stream info failed: %s",
+            ffmpeg_error_string(stream_info_ret).c_str());
         return false;
     }
 
     const int stream_index = av_find_best_stream(
         fmt.ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (stream_index < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - no video/image stream: %s",
+            ffmpeg_error_string(stream_index).c_str());
         return false;
     }
     AVStream* stream = fmt.ctx->streams[stream_index];
     if (!stream || !stream->codecpar) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - invalid stream metadata index=%d",
+            stream_index);
         return false;
     }
     if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - best stream is not video/image index=%d type=%d",
+            stream_index,
+            static_cast<int>(stream->codecpar->codec_type));
         return false;
     }
 
     const AVCodec* decoder = avcodec_find_decoder(stream->codecpar->codec_id);
     if (!decoder) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - decoder not found codec_id=%d",
+            static_cast<int>(stream->codecpar->codec_id));
         return false;
     }
 
     FfmpegCodecContext codec(avcodec_alloc_context3(decoder));
     if (!codec.ctx) {
+        ENGINE_LOG_ERROR("MediaDecoder::decode_first_frame_to_rgba8 - codec allocation failed");
         return false;
     }
-    if (avcodec_parameters_to_context(codec.ctx, stream->codecpar) < 0) {
+    const int params_ret = avcodec_parameters_to_context(codec.ctx, stream->codecpar);
+    if (params_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - codec params failed: %s",
+            ffmpeg_error_string(params_ret).c_str());
         return false;
     }
     codec.ctx->pkt_timebase = stream->time_base;
-    if (avcodec_open2(codec.ctx, decoder, nullptr) < 0) {
+    const int open_ret = avcodec_open2(codec.ctx, decoder, nullptr);
+    if (open_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::decode_first_frame_to_rgba8 - codec open failed codec=%s error=%s",
+            decoder->name ? decoder->name : "<unknown>",
+            ffmpeg_error_string(open_ret).c_str());
         return false;
     }
 
     FfmpegPacket packet(av_packet_alloc());
     FfmpegFrame frame(av_frame_alloc());
     if (!packet.packet || !frame.frame) {
+        ENGINE_LOG_ERROR("MediaDecoder::decode_first_frame_to_rgba8 - packet/frame allocation failed");
         return false;
     }
 
@@ -247,6 +287,9 @@ bool decode_first_frame_to_rgba8(
             const int send_ret = avcodec_send_packet(codec.ctx, packet.packet);
             av_packet_unref(packet.packet);
             if (send_ret < 0) {
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - send packet failed: %s",
+                    ffmpeg_error_string(send_ret).c_str());
                 return false;
             }
             const int recv_ret = avcodec_receive_frame(codec.ctx, frame.frame);
@@ -257,12 +300,19 @@ bool decode_first_frame_to_rgba8(
                 break;
             }
             if (recv_ret < 0) {
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - receive frame failed: %s",
+                    ffmpeg_error_string(recv_ret).c_str());
                 return false;
             }
             const int src_w = frame.frame->width;
             const int src_h = frame.frame->height;
             if (src_w <= 0 || src_h <= 0) {
                 av_frame_unref(frame.frame);
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - invalid frame size %dx%d",
+                    src_w,
+                    src_h);
                 return false;
             }
             const AVPixelFormat src_pix_fmt =
@@ -273,6 +323,11 @@ bool decode_first_frame_to_rgba8(
                 SWS_BILINEAR, nullptr, nullptr, nullptr);
             if (!sws.ctx) {
                 av_frame_unref(frame.frame);
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - sws context failed size=%dx%d pix_fmt=%d",
+                    src_w,
+                    src_h,
+                    static_cast<int>(src_pix_fmt));
                 return false;
             }
             const std::size_t width_size = static_cast<std::size_t>(src_w);
@@ -303,6 +358,10 @@ bool decode_first_frame_to_rgba8(
                 dst_strides);
             av_frame_unref(frame.frame);
             if (scale_h != src_h) {
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - sws scale height mismatch got=%d expected=%d",
+                    scale_h,
+                    src_h);
                 return false;
             }
             out_decoded->image = std::move(result);
@@ -318,6 +377,9 @@ bool decode_first_frame_to_rgba8(
         }
     }
 
+    if (!decoded) {
+        ENGINE_LOG_ERROR("MediaDecoder::decode_first_frame_to_rgba8 - no decodable frame");
+    }
     return decoded;
 }
 
@@ -542,19 +604,32 @@ bool encode_single_frame(
 
 bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
     if (!path || !*path || !out_image) {
+        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(path) - invalid arguments");
         return false;
     }
     init_ffmpeg_once();
     *out_image = ImageRgba8{};
     FfmpegFormatContext fmt;
-    if (avformat_open_input(&fmt.ctx, path, nullptr, nullptr) < 0) {
+    const int open_ret = avformat_open_input(&fmt.ctx, path, nullptr, nullptr);
+    if (open_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::read_image_rgba8(path) - open failed path=%s error=%s",
+            path,
+            ffmpeg_error_string(open_ret).c_str());
         return false;
     }
     DecodedImage decoded;
     if (!decode_first_frame_to_rgba8(fmt, &decoded)) {
+        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(path) - decode failed path=%s", path);
         return false;
     }
     *out_image = std::move(decoded.image);
+    ENGINE_LOG(
+        "MediaDecoder::read_image_rgba8(path) - decoded path=%s size=%dx%d bytes=%zu",
+        path,
+        out_image->width,
+        out_image->height,
+        out_image->pixels.size());
     return true;
 }
 
@@ -562,7 +637,20 @@ bool read_image_rgba8(
     const std::uint8_t* bytes,
     std::size_t size,
     ImageRgba8* out_image) {
+    return read_image_rgba8(bytes, size, nullptr, out_image);
+}
+
+bool read_image_rgba8(
+    const std::uint8_t* bytes,
+    std::size_t size,
+    const char* source_name_hint,
+    ImageRgba8* out_image) {
     if (!bytes || size == 0u || !out_image) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::read_image_rgba8(memory) - invalid arguments bytes=%p size=%zu out=%p",
+            static_cast<const void*>(bytes),
+            size,
+            static_cast<void*>(out_image));
         return false;
     }
     init_ffmpeg_once();
@@ -575,6 +663,7 @@ bool read_image_rgba8(
     constexpr int kBufferSize = 4096;
     std::uint8_t* io_buffer = static_cast<std::uint8_t*>(av_malloc(kBufferSize));
     if (!io_buffer) {
+        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio buffer allocation failed size=%zu", size);
         return false;
     }
     AVIOContext* avio_ctx = avio_alloc_context(
@@ -582,6 +671,7 @@ bool read_image_rgba8(
         &memory_seek);
     if (!avio_ctx) {
         av_free(io_buffer);
+        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio context allocation failed size=%zu", size);
         return false;
     }
 
@@ -589,26 +679,50 @@ bool read_image_rgba8(
     fmt.ctx = avformat_alloc_context();
     if (!fmt.ctx) {
         avio_context_free(&avio_ctx);
+        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - format context allocation failed size=%zu", size);
         return false;
     }
     fmt.ctx->pb = avio_ctx;
     fmt.ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
 
-    if (avformat_open_input(&fmt.ctx, "<memory>", nullptr, nullptr) < 0) {
+    const char* probe_name =
+        (source_name_hint && *source_name_hint) ? source_name_hint : "<memory>";
+    const int open_ret = avformat_open_input(
+        &fmt.ctx,
+        probe_name,
+        nullptr,
+        nullptr);
+    if (open_ret < 0) {
         // avformat_open_input sets *ps to NULL on failure and frees the
         // format context, but does NOT free the user-supplied avio (we never
         // set up the format context to own it). Detach the avio from the
         // now-freed context and free it via the local pointer.
         avio_context_free(&avio_ctx);
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::read_image_rgba8(memory) - open failed source=%s size=%zu error=%s",
+            probe_name,
+            size,
+            ffmpeg_error_string(open_ret).c_str());
         return false;
     }
     // On success, avformat_close_input (called by ~FfmpegFormatContext)
     // frees the avio and its buffer.
     DecodedImage decoded;
     if (!decode_first_frame_to_rgba8(fmt, &decoded)) {
+        ENGINE_LOG_ERROR(
+            "MediaDecoder::read_image_rgba8(memory) - decode failed source=%s size=%zu",
+            probe_name,
+            size);
         return false;
     }
     *out_image = std::move(decoded.image);
+    ENGINE_LOG(
+        "MediaDecoder::read_image_rgba8(memory) - decoded source=%s size=%zu image=%dx%d bytes=%zu",
+        probe_name,
+        size,
+        out_image->width,
+        out_image->height,
+        out_image->pixels.size());
     return true;
 }
 

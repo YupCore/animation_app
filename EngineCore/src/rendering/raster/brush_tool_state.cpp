@@ -180,7 +180,17 @@ bool BrushToolState::setBakeContext(
     m_programs = programs;
     m_brushSettingsUbo = brush_settings_ubo;
     m_quadMesh = quad_mesh;
-    return ensureDerivedGpuResources();
+    if (!ensureDerivedGpuResources()) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::setBakeContext - failed to prepare derived GPU resources programs=%p ubo=%p quad=%p brushTipURI=%s maskURI=%s",
+            static_cast<void*>(programs),
+            static_cast<void*>(brush_settings_ubo),
+            static_cast<void*>(quad_mesh),
+            m_settings.brushTipURI.c_str(),
+            m_settings.maskURI.c_str());
+        return false;
+    }
+    return true;
 }
 
 int BrushToolState::applySettings(const BrushSettings& settings) {
@@ -220,15 +230,30 @@ int BrushToolState::applySettings(const BrushSettings& settings) {
 }
 
 bool BrushToolState::reloadResources() {
+    ENGINE_LOG(
+        "BrushToolState::reloadResources - begin brushTipURI=%s maskURI=%s",
+        m_settings.brushTipURI.c_str(),
+        m_settings.maskURI.c_str());
     BrushRuntimeResources rebuilt;
     if (!load_main_brush_runtime_resources(m_settings, rebuilt)) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::reloadResources - failed to load main brush resources uri=%s",
+            m_settings.brushTipURI.c_str());
         return false;
     }
     if (!load_mask_brush_runtime_resources(m_settings, rebuilt)) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::reloadResources - failed to load mask resources uri=%s",
+            m_settings.maskURI.c_str());
         return false;
     }
     m_resources = std::move(rebuilt);
-    return ensureDerivedGpuResources();
+    if (!ensureDerivedGpuResources()) {
+        ENGINE_LOG_ERROR("BrushToolState::reloadResources - failed to rebuild derived resources");
+        return false;
+    }
+    ENGINE_LOG("BrushToolState::reloadResources - success");
+    return true;
 }
 
 void BrushToolState::releaseGpuResourcesForContextLoss() {
@@ -239,9 +264,11 @@ void BrushToolState::releaseGpuResourcesForContextLoss() {
 
 bool BrushToolState::ensureDerivedGpuResources() {
     if (!loadNoiseMap()) {
+        ENGINE_LOG_ERROR("BrushToolState::ensureDerivedGpuResources - noise map load failed");
         return false;
     }
     if (!rebuildBrushTipOutlineCache()) {
+        ENGINE_LOG_ERROR("BrushToolState::ensureDerivedGpuResources - brush tip outline cache rebuild failed");
         return false;
     }
     return true;
@@ -254,16 +281,32 @@ bool BrushToolState::loadNoiseMap() {
 
     std::vector<std::uint8_t> file_data;
     if (!Utilities::LoadFile("assets/textures/noise.png", file_data)) {
+        ENGINE_LOG_ERROR("BrushToolState::loadNoiseMap - failed to read assets/textures/noise.png");
         return false;
     }
+    ENGINE_LOG(
+        "BrushToolState::loadNoiseMap - read assets/textures/noise.png bytes=%zu",
+        file_data.size());
 
     ImageRgba8 decoded;
-    if (!read_image_rgba8(file_data.data(), file_data.size(), &decoded)) {
+    if (!read_image_rgba8(
+            file_data.data(),
+            file_data.size(),
+            "assets/textures/noise.png",
+            &decoded)) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::loadNoiseMap - failed to decode assets/textures/noise.png bytes=%zu",
+            file_data.size());
         return false;
     }
     if (decoded.width <= 0 || decoded.height <= 0 ||
         decoded.pixels.size() != static_cast<std::size_t>(decoded.width) *
                                      static_cast<std::size_t>(decoded.height) * 4u) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::loadNoiseMap - invalid decoded layout size=%dx%d bytes=%zu",
+            decoded.width,
+            decoded.height,
+            decoded.pixels.size());
         return false;
     }
 
@@ -281,10 +324,19 @@ bool BrushToolState::loadNoiseMap() {
         GL_UNSIGNED_BYTE,
         GpuResourceRestorePolicy::Rebuildable);
     if (!created) {
+        ENGINE_LOG_ERROR(
+            "BrushToolState::loadNoiseMap - failed to create GL texture size=%dx%d",
+            decoded.width,
+            decoded.height);
         return false;
     }
 
     noise_map->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
+    ENGINE_LOG(
+        "BrushToolState::loadNoiseMap - created GL texture id=%u size=%dx%d",
+        noise_map->getID(),
+        decoded.width,
+        decoded.height);
     m_resources.noiseMap = std::move(noise_map);
     return true;
 }

@@ -342,6 +342,7 @@ std::optional<AnimatedBrushTipDecoded> AnimatedBrushTipLoader::decodeABTT(
 
     ImageRgba8 decoded;
     if (!read_image_rgba8(texture_entry.data.data(), texture_entry.data.size(),
+                          texture_path.c_str(),
                           &decoded) ||
         decoded.width <= 0 || decoded.height <= 0) {
         ENGINE_LOG("AnimatedBrushTipLoader::decodeABTT - Failed to decode PNG");

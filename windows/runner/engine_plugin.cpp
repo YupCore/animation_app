@@ -3956,6 +3956,11 @@ void EnginePlugin::HandleLifecycleCall(
       const bool is_undo_command = IsUndoCommandType(type);
       const auto started_at = std::chrono::steady_clock::now();
       EngineResponse resp{};
+      ENGINE_LOG_BRIDGE(
+          "engineCommand begin type=%d payload_bytes=%llu undo=%d",
+          type,
+          static_cast<unsigned long long>(payload.size()),
+          is_undo_command ? 1 : 0);
       try {
         RunEngineTaskSync([this, &resp, type, &payload]() {
           if (!engine_) {
@@ -4004,9 +4009,26 @@ void EnginePlugin::HandleLifecycleCall(
         resp_map[flutter::EncodableValue("errorMessage")] =
             flutter::EncodableValue(std::string(command_error));
       }
+      const auto elapsed_us =
+          std::chrono::duration_cast<std::chrono::microseconds>(
+              std::chrono::steady_clock::now() - started_at)
+              .count();
+      ENGINE_LOG_BRIDGE(
+          "engineCommand end type=%d status=%d payload_bytes=%llu response_bytes=%llu elapsed_us=%lld error=%s",
+          type,
+          resp.statusCode,
+          static_cast<unsigned long long>(payload.size()),
+          static_cast<unsigned long long>(payload_bytes.size()),
+          static_cast<long long>(elapsed_us),
+          (command_error && command_error[0] != '\0') ? command_error : "<none>");
       result->Success(flutter::EncodableValue(resp_map));
 
     } else {
+      ENGINE_LOG_BRIDGE(
+          "engineCommand rejected type=%d engine=%p payload_bytes=%llu",
+          type,
+          static_cast<void*>(engine_),
+          static_cast<unsigned long long>(payload.size()));
       result->Error("BAD_ARGS", "Invalid command type or missing engine instance");
     }
   } else {

@@ -64,7 +64,14 @@ namespace {
         std::uint32_t layer_id,
         FrameTime frame)
     {
+        ENGINE_LOG(
+            "RendererProjectSession::createBlankFrame - begin composition=%u layer=%u frame=%lld hasProject=%d",
+            composition_id,
+            layer_id,
+            static_cast<long long>(frame.frame_index),
+            m_hasActiveProject ? 1 : 0);
         if (!m_hasActiveProject) {
+            ENGINE_LOG_ERROR("RendererProjectSession::createBlankFrame - no active project");
             return false;
         }
         SessionRestorePoint restore_point{
@@ -80,9 +87,17 @@ namespace {
                 layer_id,
                 frame,
                 &drawing_id)) {
+            ENGINE_LOG_ERROR(
+                "RendererProjectSession::createBlankFrame - document rejected blank frame composition=%u layer=%u frame=%lld",
+                composition_id,
+                layer_id,
+                static_cast<long long>(frame.frame_index));
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
+        ENGINE_LOG(
+            "RendererProjectSession::createBlankFrame - document created drawing=%llu",
+            static_cast<unsigned long long>(drawing_id));
 
         Composition* composition = find_composition_by_id(
             m_projectDocument,
@@ -95,11 +110,23 @@ namespace {
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
                 raster->height, &m_brushToolState)) {
+            ENGINE_LOG_ERROR(
+                "RendererProjectSession::createBlankFrame - runtime bind failed compositionFound=%d rasterFound=%d drawing=%llu rasterSize=%ux%u",
+                composition ? 1 : 0,
+                raster ? 1 : 0,
+                static_cast<unsigned long long>(drawing_id),
+                raster ? raster->width : 0u,
+                raster ? raster->height : 0u);
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
         renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
+        ENGINE_LOG(
+            "RendererProjectSession::createBlankFrame - success composition=%u layer=%u drawing=%llu",
+            composition_id,
+            layer_id,
+            static_cast<unsigned long long>(drawing_id));
         return true;
     }
 

@@ -25,6 +25,16 @@ bool read_image_rgba8(
     std::size_t size,
     ImageRgba8* out_image);
 
+// Memory-backed decode with a source name/extension hint, for callers that read
+// bytes from archives or app asset helpers before handing them to ffmpeg. The
+// hint is used only for demuxer probing and may be a path-like name such as
+// "brush.png" or "assets/textures/noise.png".
+bool read_image_rgba8(
+    const std::uint8_t* bytes,
+    std::size_t size,
+    const char* source_name_hint,
+    ImageRgba8* out_image);
+
 // Encode a single RGBA8 image to memory. `format_hint` selects the encoder and
 // must be a non-empty extension-style name: "png", "jpg" / "jpeg", "bmp", "tga"
 // / "targa", "webp", "tif" / "tiff", "ppm", "pgm", "pbm", "pnm". Unknown hints

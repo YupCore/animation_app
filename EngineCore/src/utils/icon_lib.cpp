@@ -25,7 +25,11 @@ namespace AnimationAPP
         if (AnimationAPP::Utilities::LoadFile(filepath.c_str(), fileData))
         {
             ImageRgba8 decoded;
-            if (!read_image_rgba8(fileData.data(), fileData.size(), &decoded) ||
+            if (!read_image_rgba8(
+                    fileData.data(),
+                    fileData.size(),
+                    filepath.c_str(),
+                    &decoded) ||
                 decoded.width <= 0 || decoded.height <= 0) {
                 return false;
             }
@@ -57,7 +61,11 @@ namespace AnimationAPP
         }
 
         ImageRgba8 decoded;
-        if (!read_image_rgba8(fileData, static_cast<std::size_t>(len), &decoded) ||
+        if (!read_image_rgba8(
+                fileData,
+                static_cast<std::size_t>(len),
+                name.c_str(),
+                &decoded) ||
             decoded.width <= 0 || decoded.height <= 0) {
             return false;
         }
@@ -92,7 +100,11 @@ namespace AnimationAPP
             if (AnimationAPP::Utilities::LoadFile(pair.second.second.c_str(), fileData))
             {
                 ImageRgba8 decoded;
-                if (read_image_rgba8(fileData.data(), fileData.size(), &decoded) &&
+                if (read_image_rgba8(
+                        fileData.data(),
+                        fileData.size(),
+                        pair.second.second.c_str(),
+                        &decoded) &&
                     decoded.width > 0 && decoded.height > 0) {
                     if (!pair.second.first.create(pair.first, decoded.width, decoded.height,
                                                   decoded.pixels.data())) {
