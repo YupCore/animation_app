@@ -22,6 +22,8 @@
 
 #include "platform/log.h"
 
+#include "project/frame_time.h"
+
 // ---------------------------------------------------------------------------
 // WGL extension declarations (not in standard headers)
 // ---------------------------------------------------------------------------
