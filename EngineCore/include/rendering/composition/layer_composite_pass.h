@@ -70,6 +70,7 @@ public:
     void shutdown();
 
     bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+    GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
     // Contract: binds target for draw, sets viewport, clears to background,
     // disables blend/scissor/depth/cull and framebuffer sRGB.

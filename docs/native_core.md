@@ -63,6 +63,7 @@ The clangd MCP server re-reads file content and sends `textDocument/didChange` t
 - `EngineInstance` owns the native object graph behind the C ABI and routes bridge-facing operations to focused owners.
 - `RendererProjectSession` owns `ProjectDocument`, `RasterLayerRuntimeTable`, `BrushToolState`, active project state, native undo entries, brush stroke history, and project/runtime payload state.
 - `Renderer` owns render orchestration: paint edit routing, frame cache, composition renderer, passes, present/readback resources, overlay rendering, and final offscreen presentation FBO. Its public API is limited to rendering/presentation/input access; project and command operations go through `EngineInstance`/`EngineCommandHandler`.
+- `RendererFramePlan` is the per-frame work list for present/overlay/readback scheduling; `RendererFrameTrace` is the matching observability surface that records which plan nodes actually executed.
 - `ViewportCameraController` owns camera context/state/math for native camera commands (`pan`, `zoom-at`, `reset`, `actual-size`) plus viewport camera context sync. Flutter does not push camera snapshot/state parity in production.
 - `ThumbnailRenderer` owns thumbnail FBOs, shaders, alpha-bounds reduction, crop-to-alpha rendering, and thumbnail readback.
 - `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
@@ -453,6 +454,9 @@ For helper functions that bind an FBO or texture unit, document or make obvious 
 the helper restores the previous target. If it does not restore it, the caller must bind
 the next draw target explicitly.
 
+See `## Renderer GL State Contract` for the concrete helper-level contract used by the
+current passes and GL wrappers.
+
 Concrete failure to remember: phase 6 composition introduced alpha-over blending for
 layer compositing and presentation. Brush scratch coverage rendering then inherited
 `glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)`.
@@ -516,6 +520,66 @@ bounded-workspace stroke far from the layer origin, then switch to a procedural 
 texture brush and require the cached outline preview to draw visible pixels. Centered
 standalone `PaintLayerRuntime::initialize(...)` tests can miss stale workspace-state
 bugs because `uInstanceTranslation` remains zero there.
+
+## Renderer GL State Contract
+
+The current renderer contract is explicit state ownership, explicit restore rules, and
+no hidden frame-code state queries.
+
+Helpers used for pass-local state:
+
+- `ScopedBlendState`: owns blend enable, blend funcs/equations, color mask, scissor,
+  depth, cull, and `GL_FRAMEBUFFER_SRGB` restore for a draw scope.
+- `ScopedScissor`: owns temporary scissor enable + rect changes and restores the prior
+  enable state and box on exit.
+- `ScopedCommonDrawState`: owns the common "draw with depth/cull off and color mask on"
+  setup when a call site needs that state bundle without blend changes.
+- `ScopedPackAlignment`: owns temporary `GL_PACK_ALIGNMENT` changes around readback.
+- `ScopedUnpackAlignment`: owns temporary `GL_UNPACK_ALIGNMENT` changes around uploads.
+- `ScopedFramebuffer`: binds an FBO for a short scope, then restores the default
+  framebuffer on exit. Use it only when that "bind then return to FBO 0" behavior is
+  exactly what the caller wants.
+
+Helpers used for texture/FBO utility work:
+
+- `GlHelpers::clearFramebuffer`: one-shot clear helper that binds the target, clears it,
+  then restores FBO 0. This is the documented exception to the normal restore rule.
+- `GlHelpers::clearBoundBuffers` and `GlHelpers::clearColorBuffer`: clear the currently
+  bound draw target only. They do not bind or restore FBOs.
+- `GlHelpers::clearTexture2D`: clears a `GL_TEXTURE_2D` through the shared scratch FBO.
+- `GlHelpers::readTexture2D`: reads a `GL_TEXTURE_2D` through the shared scratch FBO.
+- `GlHelpers::copyFramebufferColor` and `GlHelpers::blitFramebufferColor`: leave the
+  destination FBO bound as `GL_DRAW_FRAMEBUFFER` and the source bound as
+  `GL_READ_FRAMEBUFFER`.
+- `GlHelpers::runFullscreenPass`: binds the target FBO, applies the requested scoped
+  blend state, binds the declared source textures, then draws with the caller-owned
+  `FullscreenTriangle`.
+
+FBO restore rule:
+
+- FBO-mutating helpers bind the requested target and leave it bound on return.
+- Callers that need FBO 0 must call `GlHelpers::bindDefaultFramebuffer()` explicitly.
+- The only documented exception is `GlHelpers::clearFramebuffer`, which restores to FBO
+  0 because it is a one-shot clear helper with no expected follow-up draw on that FBO.
+
+No `glGet*` in frame code rule:
+
+- Do not add `glGetIntegerv`, `glGetBooleanv`, `glIsEnabled`, or similar state queries
+  to interactive frame code, pass execution, brush stamping, or presentation paths.
+- State capture for restore is allowed inside the scoped helper constructors because
+  that is the ownership boundary for temporary state mutation.
+- One-time setup, debug-only logging, test instrumentation, and explicit postmortem
+  diagnostics are acceptable places for `glGet*`.
+- If a pass depends on a state value, set it explicitly through the pass or helper
+  contract instead of querying "what GL currently looks like."
+
+Practical rule for new pass code:
+
+- Bind the intended target explicitly.
+- Use the scoped state helper that matches the mutation.
+- Leave the resulting binding state consistent with the documented helper contract.
+- Add a regression test when the correctness depends on restore behavior rather than
+  just final pixels.
 
 Prefer:
 

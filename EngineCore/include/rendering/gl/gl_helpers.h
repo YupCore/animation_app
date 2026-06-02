@@ -189,6 +189,8 @@ public:
     // Releases the scratch FBO. Renderer::shutdown calls this; tests can call
     // it manually for clean teardown.
     static void shutdownScratchFbo();
+    static void debugResetScratchFboStatsForTest();
+    [[nodiscard]] static std::uint32_t debugScratchFboCreateCountForTest();
 
     // High-level Texture helpers that share the scratch FBO. Both no-op on
     // invalid or non-GL_TEXTURE_2D textures.

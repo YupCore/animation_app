@@ -28,8 +28,19 @@ bool FullscreenTriangle::initialize() {
 }
 
 bool FullscreenTriangle::recreate() {
-    shutdown();
-    return initialize();
+    if (m_vao == 0) {
+        return initialize();
+    }
+
+    GLuint replacement = 0;
+    glGenVertexArrays(1, &replacement);
+    if (replacement == 0) {
+        return false;
+    }
+
+    glDeleteVertexArrays(1, &m_vao);
+    m_vao = replacement;
+    return true;
 }
 
 void FullscreenTriangle::shutdown() {

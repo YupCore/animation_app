@@ -16,6 +16,7 @@ public:
   [[nodiscard]] bool recreate();
 
   [[nodiscard]] bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+  GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
   // Contract: reads src color texture on unit 0 and writes dst with overwrite
   // blending disabled, scissor/depth/cull disabled, and framebuffer sRGB off.

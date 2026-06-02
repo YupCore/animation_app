@@ -49,6 +49,7 @@ GLuint s_scratch_fbo = 0u;
 GLint s_scratch_prev_read_fbo = 0;
 GLint s_scratch_prev_draw_fbo = 0;
 bool s_scratch_in_use = false;
+std::uint32_t s_scratch_create_count = 0u;
 
 bool ensure_scratch_fbo() {
     if (s_scratch_fbo != 0u) {
@@ -59,6 +60,7 @@ bool ensure_scratch_fbo() {
         ENGINE_LOG("GlHelpers - failed to create scratch FBO");
         return false;
     }
+    ++s_scratch_create_count;
     GlHelpers::labelObject(GL_FRAMEBUFFER, s_scratch_fbo, "gl_helpers.scratch_fbo");
     return true;
 }
@@ -416,6 +418,15 @@ void GlHelpers::shutdownScratchFbo() {
     s_scratch_in_use = false;
     s_scratch_prev_read_fbo = 0;
     s_scratch_prev_draw_fbo = 0;
+}
+
+void GlHelpers::debugResetScratchFboStatsForTest() {
+    shutdownScratchFbo();
+    s_scratch_create_count = 0u;
+}
+
+std::uint32_t GlHelpers::debugScratchFboCreateCountForTest() {
+    return s_scratch_create_count;
 }
 
 void GlHelpers::clearTexture2D(

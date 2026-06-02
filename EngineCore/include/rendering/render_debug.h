@@ -19,5 +19,10 @@ void render_debug_log_texture_summary(
     GLuint texture_id,
     int width,
     int height);
+void render_debug_log_texture_summary_for_test(
+    const char* label,
+    GLuint texture_id,
+    int width,
+    int height);
 
 } // namespace AnimationAPP

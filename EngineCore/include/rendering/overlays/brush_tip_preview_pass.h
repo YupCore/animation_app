@@ -14,6 +14,7 @@ public:
     void shutdown();
 
     bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+    GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
     bool render(
         Framebuffer& output_target,

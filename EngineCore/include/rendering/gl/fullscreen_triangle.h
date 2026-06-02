@@ -19,6 +19,7 @@ public:
     void shutdown();
     void draw() const;
     bool isValid() const { return m_vao != 0; }
+    GLuint id() const { return m_vao; }
 
 private:
     GLuint m_vao = 0;

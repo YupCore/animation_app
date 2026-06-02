@@ -32,6 +32,7 @@ public:
     void shutdown();
 
     bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
+    GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
     // Contract: encodes composition_output color texture to output_target using
     // overwrite drawing. Sets target viewport, disables blend/scissor/depth/cull

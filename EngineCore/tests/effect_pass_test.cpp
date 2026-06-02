@@ -59,6 +59,14 @@ protected:
 std::unique_ptr<AnimationAPP::WglTestContext> WglEffectFixture::s_context;
 bool WglEffectFixture::s_context_ready = false;
 
+struct ScopedEffectPass {
+    ~ScopedEffectPass() {
+        pass.shutdown();
+    }
+
+    AnimationAPP::EffectPass pass;
+};
+
 std::vector<unsigned char> read_single_pixel(
     const AnimationAPP::Framebuffer& framebuffer) {
     const AnimationAPP::Texture* texture = framebuffer.getColorTexture();
@@ -70,15 +78,15 @@ std::vector<unsigned char> read_single_pixel(
 
 } // namespace
 
-TEST_F(WglEffectFixture, ColorMultiplyMatchesExpectedOutput) {
+TEST_F(WglEffectFixture, EffectPass_PostConditionCheck) {
     AnimationAPP::Framebuffer src;
     AnimationAPP::Framebuffer dst;
     ASSERT_TRUE(src.create("effect_src", AnimationAPP::make_composition_output_desc(1, 1)));
     ASSERT_TRUE(dst.create("effect_dst", AnimationAPP::make_composition_output_desc(1, 1)));
     AnimationAPP::GlHelpers::clearFramebuffer(src, 0.8f, 0.4f, 0.2f, 0.6f);
 
-    AnimationAPP::EffectPass pass;
-    ASSERT_TRUE(pass.initialize());
+    ScopedEffectPass pass;
+    ASSERT_TRUE(pass.pass.initialize());
 
     AnimationAPP::Effect effect;
     effect.type = AnimationAPP::EffectType::kColorMultiply;
@@ -88,15 +96,13 @@ TEST_F(WglEffectFixture, ColorMultiplyMatchesExpectedOutput) {
     effect.param2 = 1.0f;
     effect.param3 = 0.5f;
 
-    ASSERT_TRUE(pass.applyColorMultiply(src, dst, effect, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(src, dst, effect, glm::mat4(1.0f)));
     const std::vector<unsigned char> pixel = read_single_pixel(dst);
     ASSERT_EQ(pixel.size(), 4u);
     EXPECT_NEAR(pixel[0], 102, 2);
     EXPECT_NEAR(pixel[1], 25, 2);
     EXPECT_NEAR(pixel[2], 51, 2);
     EXPECT_NEAR(pixel[3], 76, 2);
-
-    pass.shutdown();
 }
 
 TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
@@ -106,8 +112,8 @@ TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
     ASSERT_TRUE(dst.create("effect_noop_dst", AnimationAPP::make_composition_output_desc(1, 1)));
     AnimationAPP::GlHelpers::clearFramebuffer(src, 0.15f, 0.7f, 0.35f, 0.9f);
 
-    AnimationAPP::EffectPass pass;
-    ASSERT_TRUE(pass.initialize());
+    ScopedEffectPass pass;
+    ASSERT_TRUE(pass.pass.initialize());
 
     AnimationAPP::Effect effect;
     effect.type = AnimationAPP::EffectType::kColorMultiply;
@@ -117,15 +123,13 @@ TEST_F(WglEffectFixture, DisabledEffectIsNoOp) {
     effect.param2 = 0.0f;
     effect.param3 = 0.0f;
 
-    ASSERT_TRUE(pass.applyColorMultiply(src, dst, effect, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(src, dst, effect, glm::mat4(1.0f)));
     const std::vector<unsigned char> pixel = read_single_pixel(dst);
     ASSERT_EQ(pixel.size(), 4u);
     EXPECT_NEAR(pixel[0], 38, 2);
     EXPECT_NEAR(pixel[1], 179, 2);
     EXPECT_NEAR(pixel[2], 89, 2);
     EXPECT_NEAR(pixel[3], 230, 2);
-
-    pass.shutdown();
 }
 
 TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
@@ -137,8 +141,8 @@ TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
     ASSERT_TRUE(b.create("effect_det_b", AnimationAPP::make_composition_output_desc(1, 1)));
     AnimationAPP::GlHelpers::clearFramebuffer(src, 0.7f, 0.5f, 0.3f, 1.0f);
 
-    AnimationAPP::EffectPass pass;
-    ASSERT_TRUE(pass.initialize());
+    ScopedEffectPass pass;
+    ASSERT_TRUE(pass.pass.initialize());
 
     AnimationAPP::Effect effect_one;
     effect_one.type = AnimationAPP::EffectType::kColorMultiply;
@@ -154,20 +158,17 @@ TEST_F(WglEffectFixture, TwoEffectSequenceIsDeterministic) {
     effect_two.param2 = 0.5f;
     effect_two.param3 = 1.0f;
 
-    ASSERT_TRUE(pass.applyColorMultiply(src, a, effect_one, glm::mat4(1.0f)));
-    ASSERT_TRUE(pass.applyColorMultiply(a, b, effect_two, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(src, a, effect_one, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(a, b, effect_two, glm::mat4(1.0f)));
     const std::vector<unsigned char> first = read_single_pixel(b);
     ASSERT_EQ(first.size(), 4u);
 
-    ASSERT_TRUE(pass.applyColorMultiply(src, a, effect_one, glm::mat4(1.0f)));
-    ASSERT_TRUE(pass.applyColorMultiply(a, b, effect_two, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(src, a, effect_one, glm::mat4(1.0f)));
+    ASSERT_TRUE(pass.pass.applyColorMultiply(a, b, effect_two, glm::mat4(1.0f)));
     const std::vector<unsigned char> second = read_single_pixel(b);
     ASSERT_EQ(second.size(), 4u);
     EXPECT_EQ(first, second);
-
-    pass.shutdown();
 }
 
 #endif
-
 

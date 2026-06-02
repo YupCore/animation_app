@@ -96,6 +96,127 @@ static_assert(!std::is_copy_assignable_v<AnimationAPP::Mesh>);
 static_assert(std::is_move_constructible_v<AnimationAPP::Mesh>);
 static_assert(std::is_move_assignable_v<AnimationAPP::Mesh>);
 
+std::vector<unsigned char> read_single_pixel(const AnimationAPP::Framebuffer& framebuffer) {
+    const AnimationAPP::Texture* texture = framebuffer.getColorTexture();
+    if (!texture || !texture->isValid()) {
+        return {};
+    }
+    return texture->read(0, 0, 1, 1);
+}
+
+bool smoke_effect_pass(AnimationAPP::EffectPass* pass) {
+    AnimationAPP::Framebuffer src;
+    AnimationAPP::Framebuffer dst;
+    if (!src.create("phase7_effect_src", AnimationAPP::make_composition_output_desc(1, 1)) ||
+        !dst.create("phase7_effect_dst", AnimationAPP::make_composition_output_desc(1, 1))) {
+        return false;
+    }
+    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.8f, 0.5f, 0.25f, 1.0f);
+
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.enabled = true;
+    effect.param0 = 0.5f;
+    effect.param1 = 0.5f;
+    effect.param2 = 1.0f;
+    effect.param3 = 1.0f;
+    if (!pass->applyColorMultiply(src, dst, effect, glm::mat4(1.0f))) {
+        return false;
+    }
+
+    const std::vector<unsigned char> pixel = read_single_pixel(dst);
+    return pixel.size() == 4u && pixel[0] > 80u && pixel[0] < 120u;
+}
+
+bool smoke_present_pass(AnimationAPP::PresentPass* pass) {
+    AnimationAPP::Framebuffer src;
+    AnimationAPP::Framebuffer dst;
+    if (!src.create("phase7_present_src", AnimationAPP::make_composition_output_desc(4, 4)) ||
+        !dst.create("phase7_present_dst", AnimationAPP::make_output_rgba8_desc(4, 4))) {
+        return false;
+    }
+    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.2f, 0.4f, 0.8f, 1.0f);
+    if (!pass->presentToOutput(src, dst)) {
+        return false;
+    }
+
+    const std::vector<unsigned char> pixel = read_single_pixel(dst);
+    return pixel.size() == 4u && pixel[2] > pixel[1] && pixel[1] > pixel[0];
+}
+
+bool smoke_layer_composite_pass(AnimationAPP::LayerCompositePass* pass) {
+    const unsigned char source_pixel[] = {255, 64, 32, 255};
+    AnimationAPP::Texture source;
+    if (!source.create(
+            "phase7_layer_source",
+            1,
+            1,
+            source_pixel,
+            GL_RGBA8,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE)) {
+        return false;
+    }
+
+    AnimationAPP::Framebuffer target;
+    if (!target.create("phase7_layer_target", AnimationAPP::make_output_rgba8_desc(1, 1))) {
+        return false;
+    }
+
+    AnimationAPP::LayerCompositeState state;
+    state.opacity = 1.0f;
+    state.source_width = 1u;
+    state.source_height = 1u;
+    state.source_texture_width = 1u;
+    state.source_texture_height = 1u;
+    if (!pass->compositeRasterLayerOverColor(
+            state,
+            source.getID(),
+            glm::vec4(0.0f),
+            target)) {
+        return false;
+    }
+
+    const std::vector<unsigned char> pixel = read_single_pixel(target);
+    return pixel.size() == 4u && pixel[0] > 200u && pixel[1] > 30u && pixel[2] > 10u;
+}
+
+bool smoke_preview_pass(AnimationAPP::BrushTipPreviewPass* pass) {
+    const unsigned char tip_pixel[] = {255, 255, 255, 255};
+    AnimationAPP::Texture tip;
+    if (!tip.create(
+            "phase7_preview_tip",
+            1,
+            1,
+            tip_pixel,
+            GL_RGBA8,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE)) {
+        return false;
+    }
+
+    AnimationAPP::Framebuffer target;
+    if (!target.create("phase7_preview_target", AnimationAPP::make_output_rgba8_desc(32, 32))) {
+        return false;
+    }
+    AnimationAPP::GlHelpers::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);
+
+    AnimationAPP::BrushTipPreview preview;
+    preview.visible = true;
+    preview.outline_texture = tip.getID();
+    preview.output_position = glm::vec2(16.0f, 16.0f);
+    preview.output_size = 12.0f;
+    preview.aspect = 1.0f;
+    preview.rotation = 0.0f;
+
+    if (!pass->render(target, preview)) {
+        return false;
+    }
+
+    const std::vector<unsigned char> pixel = target.getColorTexture()->read(16, 16, 1, 1);
+    return pixel.size() == 4u && pixel[3] > 0u;
+}
+
 } // namespace
 
 TEST_F(GlLifecycleFixture, FramebufferDescriptorCreateExpectedDimensions) {
@@ -356,7 +477,7 @@ TEST_F(GlLifecycleFixture, FullscreenTriangleInitializeRecreateShutdown) {
     EXPECT_FALSE(triangle.isValid());
 }
 
-TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_EachPassSurvivesShutdownOfPeer) {
+TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassInitializeCreateOwnVAO) {
     if (!supports_shaders()) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
@@ -371,20 +492,124 @@ TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_EachPassSurvivesShutdownOfPee
     ASSERT_TRUE(present.initialize());
     ASSERT_TRUE(preview.initialize());
 
-    // Shut down one pass; the rest must remain usable.
+    const GLuint effect_vao = effect.debugTriangleVaoForTest();
+    const GLuint layer_vao = layer.debugTriangleVaoForTest();
+    const GLuint present_vao = present.debugTriangleVaoForTest();
+    const GLuint preview_vao = preview.debugTriangleVaoForTest();
+
+    EXPECT_NE(effect_vao, 0u);
+    EXPECT_NE(layer_vao, 0u);
+    EXPECT_NE(present_vao, 0u);
+    EXPECT_NE(preview_vao, 0u);
+    EXPECT_NE(effect_vao, layer_vao);
+    EXPECT_NE(effect_vao, present_vao);
+    EXPECT_NE(effect_vao, preview_vao);
+    EXPECT_NE(layer_vao, present_vao);
+    EXPECT_NE(layer_vao, preview_vao);
+    EXPECT_NE(present_vao, preview_vao);
+}
+
+TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassRecreateReplacesOwnVAO) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::EffectPass effect;
+    AnimationAPP::LayerCompositePass layer;
+    AnimationAPP::PresentPass present;
+    AnimationAPP::BrushTipPreviewPass preview;
+
+    ASSERT_TRUE(effect.initialize());
+    ASSERT_TRUE(layer.initialize());
+    ASSERT_TRUE(present.initialize());
+    ASSERT_TRUE(preview.initialize());
+
+    const GLuint effect_before = effect.debugTriangleVaoForTest();
+    const GLuint layer_before = layer.debugTriangleVaoForTest();
+    const GLuint present_before = present.debugTriangleVaoForTest();
+    const GLuint preview_before = preview.debugTriangleVaoForTest();
+
+    ASSERT_TRUE(effect.recreate());
+    EXPECT_NE(effect.debugTriangleVaoForTest(), effect_before);
+    EXPECT_EQ(layer.debugTriangleVaoForTest(), layer_before);
+    EXPECT_EQ(present.debugTriangleVaoForTest(), present_before);
+    EXPECT_EQ(preview.debugTriangleVaoForTest(), preview_before);
+
+    ASSERT_TRUE(layer.recreate());
+    EXPECT_NE(layer.debugTriangleVaoForTest(), layer_before);
+    EXPECT_EQ(present.debugTriangleVaoForTest(), present_before);
+    EXPECT_EQ(preview.debugTriangleVaoForTest(), preview_before);
+
+    ASSERT_TRUE(present.recreate());
+    EXPECT_NE(present.debugTriangleVaoForTest(), present_before);
+    EXPECT_EQ(preview.debugTriangleVaoForTest(), preview_before);
+
+    ASSERT_TRUE(preview.recreate());
+    EXPECT_NE(preview.debugTriangleVaoForTest(), preview_before);
+}
+
+TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassShutdownReleasesOwnVAO) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::EffectPass effect;
+    AnimationAPP::LayerCompositePass layer;
+    AnimationAPP::PresentPass present;
+    AnimationAPP::BrushTipPreviewPass preview;
+
+    ASSERT_TRUE(effect.initialize());
+    ASSERT_TRUE(layer.initialize());
+    ASSERT_TRUE(present.initialize());
+    ASSERT_TRUE(preview.initialize());
+
     effect.shutdown();
-    EXPECT_TRUE(layer.isInitialized());
-    EXPECT_TRUE(present.isInitialized());
-    EXPECT_TRUE(preview.isInitialized());
-
     layer.shutdown();
-    EXPECT_TRUE(present.isInitialized());
-    EXPECT_TRUE(preview.isInitialized());
-
     present.shutdown();
-    EXPECT_TRUE(preview.isInitialized());
-
     preview.shutdown();
+
+    EXPECT_FALSE(effect.isInitialized());
+    EXPECT_FALSE(layer.isInitialized());
+    EXPECT_FALSE(present.isInitialized());
+    EXPECT_FALSE(preview.isInitialized());
+    EXPECT_EQ(effect.debugTriangleVaoForTest(), 0u);
+    EXPECT_EQ(layer.debugTriangleVaoForTest(), 0u);
+    EXPECT_EQ(present.debugTriangleVaoForTest(), 0u);
+    EXPECT_EQ(preview.debugTriangleVaoForTest(), 0u);
+}
+
+TEST_F(GlLifecycleFixture, ContextLoss_PerPassTriangleRecreatesCleanly) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    AnimationAPP::EffectPass effect;
+    ASSERT_TRUE(effect.initialize());
+    EXPECT_TRUE(smoke_effect_pass(&effect));
+    effect.shutdown();
+    ASSERT_TRUE(effect.recreate());
+    EXPECT_TRUE(smoke_effect_pass(&effect));
+
+    AnimationAPP::LayerCompositePass layer;
+    ASSERT_TRUE(layer.initialize());
+    EXPECT_TRUE(smoke_layer_composite_pass(&layer));
+    layer.shutdown();
+    ASSERT_TRUE(layer.recreate());
+    EXPECT_TRUE(smoke_layer_composite_pass(&layer));
+
+    AnimationAPP::PresentPass present;
+    ASSERT_TRUE(present.initialize());
+    EXPECT_TRUE(smoke_present_pass(&present));
+    present.shutdown();
+    ASSERT_TRUE(present.recreate());
+    EXPECT_TRUE(smoke_present_pass(&present));
+
+    AnimationAPP::BrushTipPreviewPass preview;
+    ASSERT_TRUE(preview.initialize());
+    EXPECT_TRUE(smoke_preview_pass(&preview));
+    preview.shutdown();
+    ASSERT_TRUE(preview.recreate());
+    EXPECT_TRUE(smoke_preview_pass(&preview));
 }
 
 TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
@@ -748,5 +973,4 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
 }
 
 #endif // _WIN32
-
 

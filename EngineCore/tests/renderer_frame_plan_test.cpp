@@ -43,16 +43,27 @@ TEST(RendererFramePlanTest, DebugDumpContainsOrderedOuterNodes) {
     EXPECT_NE(dump.find("stride=4096"), std::string::npos);
 }
 
-TEST(RendererFramePlanTest, MutableNodesAllowsExecutionMetadataWriteback) {
+TEST(RendererFramePlanTest, FramePlan_WorkAndTraceAreSeparate) {
     AnimationAPP::RendererFramePlan plan;
     plan.clear(AnimationAPP::RendererFramePlanInfo{});
-    plan.append(AnimationAPP::RendererFrameNodeKind::RenderOverlay);
+    AnimationAPP::RendererFrameNode& present =
+        plan.append(AnimationAPP::RendererFrameNodeKind::PresentComposition);
+    present.target_fbo_id = 44u;
+    plan.append(AnimationAPP::RendererFrameNodeKind::ReadbackOutput);
 
-    std::vector<AnimationAPP::RendererFrameNode>& nodes = plan.mutableNodes();
-    ASSERT_EQ(nodes.size(), 1u);
-    nodes[0].target_fbo_id = 44u;
+    AnimationAPP::RendererFrameTrace trace;
+    trace.resize(plan.size());
+    trace.markExecuted(1u);
 
     EXPECT_EQ(plan.nodes()[0].target_fbo_id, 44u);
+    EXPECT_FALSE(trace.wasExecuted(0u));
+    EXPECT_TRUE(trace.wasExecuted(1u));
+
+    std::vector<AnimationAPP::RendererFrameNode>& nodes = plan.mutableNodes();
+    nodes[0].target_fbo_id = 99u;
+    EXPECT_EQ(plan.nodes()[0].target_fbo_id, 99u);
+    EXPECT_FALSE(trace.wasExecuted(0u));
+    EXPECT_TRUE(trace.wasExecuted(1u));
 }
 
 TEST(RendererFrameTraceTest, MarkAndResetRoundTrip) {

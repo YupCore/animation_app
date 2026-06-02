@@ -349,14 +349,13 @@ void render_debug_log_gl_errors(const char* scope) {
     }
 }
 
-void render_debug_log_texture_summary(
+namespace {
+
+void log_texture_summary_impl(
     const char* label,
     GLuint texture_id,
     int width,
     int height) {
-    if (!render_debug_texture_summary_enabled()) {
-        return;
-    }
     if (texture_id == 0 || width <= 0 || height <= 0) {
         ENGINE_LOG(
             "[render.debug] texture label=%s invalid texture=%u size=%dx%d",
@@ -493,6 +492,27 @@ void render_debug_log_texture_summary(
         transparent_samples,
         opaque_white_samples,
         nonwhite_samples);
+}
+
+} // namespace
+
+void render_debug_log_texture_summary(
+    const char* label,
+    GLuint texture_id,
+    int width,
+    int height) {
+    if (!render_debug_texture_summary_enabled()) {
+        return;
+    }
+    log_texture_summary_impl(label, texture_id, width, height);
+}
+
+void render_debug_log_texture_summary_for_test(
+    const char* label,
+    GLuint texture_id,
+    int width,
+    int height) {
+    log_texture_summary_impl(label, texture_id, width, height);
 }
 
 } // namespace AnimationAPP

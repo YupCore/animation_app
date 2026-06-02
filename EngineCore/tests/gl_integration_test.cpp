@@ -5638,6 +5638,56 @@ TEST_F(WglOpenGLFixture, LiveCanvasBrushStrokeComposesAndPresents) {
     EXPECT_LT(outputBottomDark, outputTopDark / 4);
 }
 
+TEST_F(WglOpenGLFixture, BrushStampAdditiveBlendAccumulatesCoverage) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+
+    AnimationAPP::PaintLayerRuntime canvas;
+    ASSERT_TRUE(canvas.initialize(kSize, kSize));
+
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Additive Blend Regression Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(14.0f, AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(0.2f, AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(1.0f, AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_EQ(canvas.applyBrushSettings(brush), 0);
+
+    auto stamp_center = [&]() {
+        canvas.beginStroke(AnimationAPP::StrokePoint(
+            glm::vec2(16.0f, 16.0f),
+            1.0f,
+            glm::vec2(0.0f),
+            0.0f,
+            0.0f,
+            0u,
+            0.0));
+        canvas.update();
+        canvas.endStroke();
+        return readTexturePixel(canvas.getDisplayTextureID(), 16, 16);
+    };
+
+    const std::vector<unsigned char> first = stamp_center();
+    const std::vector<unsigned char> second = stamp_center();
+    ASSERT_EQ(first.size(), 4u);
+    ASSERT_EQ(second.size(), 4u);
+
+    EXPECT_GT(first[3], 0u);
+    EXPECT_LT(first[3], 255u);
+    EXPECT_GT(second[3], first[3]);
+    EXPECT_LE(second[0], first[0]);
+    EXPECT_LE(second[1], first[1]);
+    EXPECT_LE(second[2], first[2]);
+}
+
 TEST_F(WglOpenGLFixture, EraserStrokeClearsActiveLayerAlpha) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";
