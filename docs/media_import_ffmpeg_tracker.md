@@ -24,7 +24,7 @@ Update rule:
 | 2 | Done | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` | `AssetResolver` now exposes `getMediaCacheRoot()`, `getDiskFrameCacheRoot()`, `makeDisposableCachePath`, and `AssetFileRevision sourceFileRevision(...)`; new roots are distinct from `brush_cache/`; `file://` media URIs still resolve to original paths; 26 new resolver tests pass in both `engine_core_tests` and `engine_gl_tests`; full ctest preset (698 tests) green |
 | 3 | Done | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata | Native layer model now serializes `MediaLayerContent`, C ABI layer summaries expose media metadata/resolution flags, and Dart snapshots reject stale legacy kind `2`; targeted native + Dart checks passed |
 | 4 | Done | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass | `MediaProbeResult` (StaticImage / ImageSequence / Video) populated from FFmpeg `avformat_find_stream_info` + `av_find_best_stream`; new `image_sequence_source.{h,cpp}` + `media_probe.{h,cpp}` provide numeric-run detection, prefix/suffix/extension grouping, numeric-index sorting, FFmpeg `%0nd` pattern materialisation, and a folder-level scanner that rejects gap families instead of truncating them; supported image extensions now mirror the pinned FFmpeg 8.1.1 `ff_img_tags` list from `libavformat/img2.c`; native tests cover static images, sequences, real video probe classification, gap rejection, corrupt + missing input, and the extension helper; full ctest preset is 751/751 green; `flutter test` is 494/494 green |
-| 5 | Todo | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback |  |
+| 5 | Done | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback | `MediaDecodeSession` now reports backend/fallback info, prefers Windows hwaccels before software, and decodes video frames to RGBA8; targeted native checks plus real H.264 smoke confirmed `d3d11va` stays active on this machine |
 | 6 | Todo | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing |  |
 | 7 | Todo | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene |  |
 | 8 | Todo | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss |  |
@@ -167,7 +167,26 @@ Notes:
 
 ### Phase 5
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/io/media_decode_session.h`
+- `EngineCore/src/io/media_decode_session.cpp`
+- `EngineCore/tests/media_decode_session_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R MediaDecodeSessionTest --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_core_tests.exe --gtest_filter=MediaDecodeSessionTest.OpenVideoFileReportsBackendAndDecodesFrames"`
+
+Notes:
+
+- `MediaDecodeSession` keeps FFmpeg format/codec/frame state, exposes `MediaDecodeSessionInfo`, prefers `d3d11va` / `d3d12va` / `dxva2` / `qsv` / `cuda`, and falls back to software with a concrete reason when hardware setup or runtime decode fails.
+- The phase test fixture now generates a `64x48` H.264 clip instead of `32x24`; the smaller size was a false negative because several Windows hardware decoders reject tiny H.264 dimensions even though normal files decode correctly.
+- The direct gtest run now reports `backend=d3d11va fallback=<none>` on the synthetic clip, and an additional manual smoke on a real `1920x1080` H.264 MP4 kept `d3d11va` active across multiple decode requests without switching to software.
 
 ### Phase 6
 

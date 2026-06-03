@@ -7,6 +7,7 @@ file(GLOB_RECURSE ALL_TEST_SOURCES CONFIGURE_DEPENDS
 set(CORE_SUPPORT_SOURCES
     ../src/assets/asset_resolver.cpp
     ../src/core/crc32.cpp
+    ../src/io/media_decode_session.cpp
     ../src/io/image_sequence_source.cpp
     ../src/io/media_decoder.cpp
     ../src/io/media_probe.cpp
