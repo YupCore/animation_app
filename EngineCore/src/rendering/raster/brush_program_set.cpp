@@ -216,8 +216,7 @@ bool load_brush_shader_variant(
     defines += std::to_string(tool);
     defines += "\n#define BRUSH_SMUDGE_MODE ";
     defines += std::to_string(smudge_mode);
-    defines += "\n#define BRUSH_CANVAS_LINEAR 1\n";
-    defines += "#define BRUSH_SOFT_SEGMENT ";
+    defines += "\n#define BRUSH_SOFT_SEGMENT ";
     defines += variant == BrushShaderVariant::SoftMaskSegment ? "1\n" : "0\n";
     defines += "#define BRUSH_STAMP_HAS_PAINT_COLOR ";
     defines += std::to_string(has_paint_color);

@@ -157,7 +157,6 @@ std::string staticBrushFragmentSource(
     defines += "#define BRUSH_SAMPLES_CANVAS " + std::to_string(samplesCanvas) + "\n";
     defines += "#define BRUSH_TOOL " + std::to_string(tool) + "\n";
     defines += "#define BRUSH_SMUDGE_MODE " + std::to_string(smudgeMode) + "\n";
-    defines += "#define BRUSH_CANVAS_LINEAR 1\n";
     defines += std::string("#define BRUSH_SOFT_SEGMENT ") + (softSegment ? "1\n" : "0\n");
 
     std::string result;

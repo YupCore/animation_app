@@ -89,9 +89,6 @@ uniform int uCanvasStatePremulLinear;
 #ifndef BRUSH_SMUDGE_MODE
 #define BRUSH_SMUDGE_MODE 0
 #endif
-#ifndef BRUSH_CANVAS_LINEAR
-#define BRUSH_CANVAS_LINEAR 0
-#endif
 #ifndef BRUSH_SOFT_SEGMENT
 #define BRUSH_SOFT_SEGMENT 0
 #endif

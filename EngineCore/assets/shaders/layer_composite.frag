@@ -61,13 +61,16 @@ void main() {
     }
 
     vec3 destination_srgb = linearToSrgb(destination.rgb);
-    vec3 source_rgb = linearToSrgb(source.rgb);
+    vec3 source_rgb = vec3(0.0);
     if (uTintMode == TINT_MODE_HALF_COLOR) {
+        source_rgb = linearToSrgb(source.rgb);
         source_rgb = mix(source_rgb, uTint.rgb, 0.5);
         source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     } else if (uTintMode == TINT_MODE_MONOCHROME) {
         source_rgb = uTint.rgb;
         source.a = clamp(source.a * uTint.a, 0.0, 1.0);
+    } else {
+        source_rgb = linearToSrgb(source.rgb);
     }
     vec4 srgb_result =
         alphaOverStraight(source_rgb, source.a, vec4(destination_srgb, destination.a));
