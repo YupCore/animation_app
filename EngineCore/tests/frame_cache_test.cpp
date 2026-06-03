@@ -326,6 +326,41 @@ TEST_F(FrameCacheGlFixture, InvalidateLayerClearsOnlyLayerTiersForMatchingLayer)
     EXPECT_EQ(cache.stats().invalidations, 3u);
 }
 
+TEST_F(FrameCacheGlFixture, InFlightReservationDoesNotAliasSameKeyBeforeFill) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(1u, 8u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+
+    EXPECT_EQ(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    EXPECT_EQ(cache.find(key), nullptr);
+    EXPECT_EQ(cache.stats().stores, 0u);
+}
+
+TEST_F(FrameCacheGlFixture, InvalidateAllReleasesGpuStorageAndByteBudget) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 512u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
+    ASSERT_NE(target, nullptr);
+    cache.markFilled(key);
+    ASSERT_EQ(cache.stats().current_bytes, 256u);
+
+    cache.invalidateAll();
+
+    EXPECT_EQ(cache.stats().current_bytes, 0u);
+    EXPECT_EQ(cache.find(key), nullptr);
+
+    cache.beginFrameTick();
+    AnimationAPP::Framebuffer* recreated = cache.acquireWriteTarget(key, 8, 8);
+    ASSERT_NE(recreated, nullptr);
+    EXPECT_EQ(cache.stats().current_bytes, 256u);
+}
+
 TEST_F(FrameCacheGlFixture, StatsCanBeReset) {
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u)));
@@ -351,8 +386,8 @@ TEST_F(FrameCacheGlFixture, StatsCanBeReset) {
     EXPECT_EQ(cache.stats().stores, 0u);
     EXPECT_EQ(cache.stats().invalidations, 0u);
     EXPECT_EQ(cache.stats().evictions, 0u);
-    EXPECT_EQ(cache.stats().current_bytes, 256u);
-    EXPECT_EQ(cache.stats().peak_bytes, 256u);
+    EXPECT_EQ(cache.stats().current_bytes, 0u);
+    EXPECT_EQ(cache.stats().peak_bytes, 0u);
     EXPECT_EQ(cache.stats().evicted_bytes, 0u);
 }
 

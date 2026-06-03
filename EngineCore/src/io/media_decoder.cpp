@@ -73,7 +73,6 @@ struct FfmpegCodecContext {
 
 struct FfmpegFrame {
     AVFrame* frame = nullptr;
-    std::uint8_t* owned_buffer = nullptr;
     FfmpegFrame() = default;
     explicit FfmpegFrame(AVFrame* f) : frame(f) {}
     FfmpegFrame(const FfmpegFrame&) = delete;
@@ -81,9 +80,6 @@ struct FfmpegFrame {
     ~FfmpegFrame() {
         if (frame) {
             av_frame_free(&frame);
-        }
-        if (owned_buffer) {
-            av_freep(&owned_buffer);
         }
     }
 };
@@ -110,6 +106,18 @@ struct FfmpegSwsContext {
     ~FfmpegSwsContext() {
         if (ctx) {
             sws_freeContext(ctx);
+        }
+    }
+};
+
+struct AvOwnedBuffer {
+    std::uint8_t* data = nullptr;
+    AvOwnedBuffer() = default;
+    AvOwnedBuffer(const AvOwnedBuffer&) = delete;
+    AvOwnedBuffer& operator=(const AvOwnedBuffer&) = delete;
+    ~AvOwnedBuffer() {
+        if (data) {
+            av_freep(&data);
         }
     }
 };
@@ -518,11 +526,10 @@ bool encode_single_frame(
     if (alloc_ret < 0) {
         return false;
     }
-    // av_image_alloc gives us the plane pointers + a single owned buffer.
-    // Stash the buffer pointer on the FfmpegFrame so the destructor frees it.
-    // av_image_alloc uses a single contiguous allocation so the first plane
-    // is the buffer base.
-    src_frame.owned_buffer = src_frame.frame->data[0];
+    // av_image_alloc gives us plane pointers plus one contiguous allocation
+    // rooted at the first plane pointer.
+    AvOwnedBuffer src_frame_buffer;
+    src_frame_buffer.data = src_frame.frame->data[0];
 
     const std::size_t width_size = static_cast<std::size_t>(image.width);
     const std::size_t height_size = static_cast<std::size_t>(image.height);

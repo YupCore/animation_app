@@ -88,6 +88,18 @@ bool DiskFrameCache::loadInto(const FrameCacheKey& key, Framebuffer& target) {
         return false;
     }
 
+    const Texture* target_texture = target.getColorTexture();
+    if (!target_texture || !target_texture->isValid()) {
+        return false;
+    }
+    const TextureDesc& target_desc = target_texture->getDesc();
+    if (target_desc.width != static_cast<int>(key.output_width) ||
+        target_desc.height != static_cast<int>(key.output_height) ||
+        target_desc.format != GL_RGBA ||
+        (target_desc.type != GL_UNSIGNED_BYTE && target_desc.type != GL_FLOAT)) {
+        return false;
+    }
+
     const std::string path = cachePathForKey(key);
     if (path.empty()) {
         return false;
@@ -230,15 +242,7 @@ bool DiskFrameCache::store(const FrameCacheKey& key, const Framebuffer& source) 
     header.effect_revision = key.effect_revision;
     header.payload_bytes = payload_bytes64;
 
-    std::vector<std::uint8_t> file_bytes(
-        sizeof(header) + payload_bytes);
-    std::memcpy(file_bytes.data(), &header, sizeof(header));
-    std::memcpy(
-        file_bytes.data() + sizeof(header),
-        m_byte_scratch.data(),
-        payload_bytes);
-
-    if (!writeFile(path, file_bytes.data(), file_bytes.size())) {
+    if (!writeFile(path, &header, sizeof(header), m_byte_scratch.data(), payload_bytes)) {
         ENGINE_LOG_WARN(
             "DiskFrameCache::store - write failed key=%s path=%s",
             frame_cache_key_hash_hex(key).c_str(),
@@ -257,6 +261,7 @@ void DiskFrameCache::shutdown() {
     m_readback_scratch = ReadbackBuffer{};
     m_byte_scratch.clear();
     m_upload_byte_scratch.clear();
+    m_upload_float_scratch.clear();
 }
 
 std::string DiskFrameCache::resolveRootPath() const {
@@ -267,10 +272,23 @@ std::string DiskFrameCache::resolveRootPath() const {
 }
 
 std::string DiskFrameCache::cachePathForKey(const FrameCacheKey& key) const {
-    return AssetResolver::instance().makeDisposableCachePath(
-        resolveRootPath(),
-        frame_cache_key_hash_hex(key),
-        kDiskFrameCacheExtension);
+    const std::string root = resolveRootPath();
+    const std::string hash = frame_cache_key_hash_hex(key);
+    if (root.empty() || hash.size() < 2u) {
+        return std::string();
+    }
+
+    std::string normalized_root = root;
+    const char last = normalized_root.back();
+    if (last != '/' && last != '\\') {
+        normalized_root.push_back('/');
+    }
+
+    const fs::path path =
+        fs::path(normalized_root) /
+        hash.substr(0u, 2u) /
+        (hash + kDiskFrameCacheExtension);
+    return path.string();
 }
 
 std::vector<DiskFrameCache::CacheFileEntry> DiskFrameCache::scanEntries() const {
@@ -286,7 +304,8 @@ std::vector<DiskFrameCache::CacheFileEntry> DiskFrameCache::scanEntries() const 
         return entries;
     }
 
-    for (const fs::directory_entry& entry : fs::directory_iterator(root_path, ec)) {
+    for (const fs::directory_entry& entry :
+         fs::recursive_directory_iterator(root_path, ec)) {
         if (ec || !entry.is_regular_file()) {
             continue;
         }
@@ -360,9 +379,15 @@ void DiskFrameCache::cleanupForBudget(
 
 bool DiskFrameCache::writeFile(
     const std::string& path,
-    const std::uint8_t* bytes,
-    std::size_t byte_count) const {
-    if (path.empty() || !bytes || byte_count == 0u) {
+    const void* header_bytes,
+    std::size_t header_byte_count,
+    const std::uint8_t* payload_bytes,
+    std::size_t payload_byte_count) const {
+    if (path.empty() ||
+        !header_bytes ||
+        header_byte_count == 0u ||
+        !payload_bytes ||
+        payload_byte_count == 0u) {
         return false;
     }
 
@@ -372,8 +397,11 @@ bool DiskFrameCache::writeFile(
         return false;
     }
     out.write(
-        reinterpret_cast<const char*>(bytes),
-        static_cast<std::streamsize>(byte_count));
+        reinterpret_cast<const char*>(header_bytes),
+        static_cast<std::streamsize>(header_byte_count));
+    out.write(
+        reinterpret_cast<const char*>(payload_bytes),
+        static_cast<std::streamsize>(payload_byte_count));
     out.close();
     if (!out) {
         remove_file_if_exists(temp_path);
@@ -419,24 +447,43 @@ bool DiskFrameCache::uploadTopToBottomRgba8(
         return false;
     }
 
-    if (desc.type != GL_UNSIGNED_BYTE) {
+    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+
+    if (desc.type == GL_UNSIGNED_BYTE) {
+        if (m_upload_byte_scratch.size() != byte_count) {
+            m_upload_byte_scratch.resize(byte_count);
+        }
+        for (int y = 0; y < height; ++y) {
+            const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
+            const std::size_t dst_offset =
+                static_cast<std::size_t>(height - 1 - y) * row_bytes;
+            std::copy_n(
+                pixels.data() + src_offset,
+                static_cast<std::ptrdiff_t>(row_bytes),
+                m_upload_byte_scratch.data() + dst_offset);
+        }
+        texture->update(m_upload_byte_scratch.data(), 0, 0, width, height);
+        return true;
+    }
+
+    if (desc.type != GL_FLOAT) {
         return false;
     }
 
-    if (m_upload_byte_scratch.size() != byte_count) {
-        m_upload_byte_scratch.resize(byte_count);
+    const std::size_t float_count = byte_count;
+    if (m_upload_float_scratch.size() != float_count) {
+        m_upload_float_scratch.resize(float_count);
     }
-    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
     for (int y = 0; y < height; ++y) {
         const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
         const std::size_t dst_offset =
             static_cast<std::size_t>(height - 1 - y) * row_bytes;
-        std::copy_n(
-            pixels.data() + src_offset,
-            static_cast<std::ptrdiff_t>(row_bytes),
-            m_upload_byte_scratch.data() + dst_offset);
+        for (std::size_t channel = 0u; channel < row_bytes; ++channel) {
+            m_upload_float_scratch[dst_offset + channel] =
+                static_cast<float>(pixels[src_offset + channel]) / 255.0f;
+        }
     }
-    texture->update(m_upload_byte_scratch.data(), 0, 0, width, height);
+    texture->update(m_upload_float_scratch.data(), 0, 0, width, height);
     return true;
 }
 

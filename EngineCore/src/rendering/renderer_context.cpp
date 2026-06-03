@@ -66,8 +66,6 @@ void Renderer::onContextLost()
 #else
     ENGINE_LOG_ERROR(
         "Renderer::onContextLost - unexpected non-Android context loss; skipping raster readback backups");
-    m_transformOverlayController.releaseContextResources();
-    return;
 #endif
 
     ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");

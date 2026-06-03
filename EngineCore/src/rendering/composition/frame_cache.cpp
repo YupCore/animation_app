@@ -221,7 +221,7 @@ Framebuffer* FrameCache::acquireWriteTarget(
     bool selected_replaces_existing_valid = false;
 
     for (FrameCacheEntry& entry : m_entries) {
-        if (entry.key == key) {
+        if (entry.valid && entry.key == key) {
             selected = &entry;
             break;
         }
@@ -393,7 +393,7 @@ void FrameCache::invalidateAll() {
         if (entry.valid) {
             ++m_stats.invalidations;
         }
-        entry.valid = false;
+        release_entry_storage(entry, &m_stats, &m_stats.current_bytes, false);
     }
 }
 
@@ -404,9 +404,6 @@ void FrameCache::beginFrameTick() {
 
     if (m_current_tick == (std::numeric_limits<std::uint64_t>::max)()) {
         m_current_tick = 1u;
-        for (FrameCacheEntry& entry : m_entries) {
-            entry.last_use_tick = 0u;
-        }
         return;
     }
     ++m_current_tick;

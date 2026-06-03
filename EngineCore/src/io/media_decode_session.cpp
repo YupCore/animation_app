@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,12 +31,10 @@ constexpr double kTimeEpsilon = 1e-6;
 constexpr std::int64_t kMaxSequentialFrameAdvance = 120;
 
 void init_ffmpeg_once() {
-  static bool s_initialized = false;
-  if (s_initialized) {
-    return;
-  }
-  s_initialized = true;
-  av_log_set_level(AV_LOG_ERROR);
+  static std::once_flag flag;
+  std::call_once(flag, []() {
+    av_log_set_level(AV_LOG_ERROR);
+  });
 }
 
 std::string ffmpeg_error_string(int error_code) {

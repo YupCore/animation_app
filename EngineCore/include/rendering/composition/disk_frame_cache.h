@@ -42,8 +42,10 @@ private:
         const std::string& keep_path) const;
     bool writeFile(
         const std::string& path,
-        const std::uint8_t* bytes,
-        std::size_t byte_count) const;
+        const void* header_bytes,
+        std::size_t header_byte_count,
+        const std::uint8_t* payload_bytes,
+        std::size_t payload_byte_count) const;
     bool uploadTopToBottomRgba8(
         const std::vector<std::uint8_t>& pixels,
         int width,
@@ -54,6 +56,7 @@ private:
     ReadbackBuffer m_readback_scratch;
     std::vector<std::uint8_t> m_byte_scratch;
     std::vector<std::uint8_t> m_upload_byte_scratch;
+    std::vector<float> m_upload_float_scratch;
 };
 
 } // namespace AnimationAPP

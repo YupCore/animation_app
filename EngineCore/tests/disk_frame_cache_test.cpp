@@ -122,13 +122,20 @@ std::uint64_t total_cache_bytes(const fs::path& root) {
     if (!fs::exists(root, ec) || ec) {
         return 0u;
     }
-    for (const fs::directory_entry& entry : fs::directory_iterator(root, ec)) {
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(root, ec)) {
         if (ec || !entry.is_regular_file()) {
             continue;
         }
         total += static_cast<std::uint64_t>(entry.file_size(ec));
     }
     return total;
+}
+
+fs::path disk_cache_file_path(
+    const fs::path& root,
+    const AnimationAPP::FrameCacheKey& key) {
+    const std::string hash = AnimationAPP::frame_cache_key_hash_hex(key);
+    return root / hash.substr(0u, 2u) / (hash + ".rgba");
 }
 
 class DiskFrameCacheGlFixture : public ::testing::Test {
@@ -189,6 +196,7 @@ TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {
     AnimationAPP::Framebuffer target = make_rgba8_framebuffer("DiskCacheTarget", 4, 3);
     ASSERT_TRUE(cache.loadInto(key, target));
     EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
+    EXPECT_TRUE(fs::exists(disk_cache_file_path(disk_cache_root(), key)));
 }
 
 TEST_F(DiskFrameCacheGlFixture, RevisionChangeMissesExistingEntry) {
@@ -225,24 +233,31 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
     ASSERT_TRUE(cache.store(key_b, source));
     ASSERT_TRUE(cache.store(key_c, source));
 
-    const std::string root_string = root.string();
-    const std::string path_a = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
-        root_string,
-        AnimationAPP::frame_cache_key_hash_hex(key_a),
-        ".rgba");
-    const std::string path_b = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
-        root_string,
-        AnimationAPP::frame_cache_key_hash_hex(key_b),
-        ".rgba");
-    const std::string path_c = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
-        root_string,
-        AnimationAPP::frame_cache_key_hash_hex(key_c),
-        ".rgba");
+    const fs::path path_a = disk_cache_file_path(root, key_a);
+    const fs::path path_b = disk_cache_file_path(root, key_b);
+    const fs::path path_c = disk_cache_file_path(root, key_c);
 
     EXPECT_FALSE(fs::exists(path_a));
     EXPECT_TRUE(fs::exists(path_b));
     EXPECT_TRUE(fs::exists(path_c));
     EXPECT_LE(total_cache_bytes(root), 260u);
+}
+
+TEST_F(DiskFrameCacheGlFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
+    AnimationAPP::DiskFrameCache cache;
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheFloatSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 44u));
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(24u);
+    ASSERT_TRUE(cache.store(key, source));
+
+    AnimationAPP::Framebuffer red_target;
+    ASSERT_TRUE(red_target.create(
+        "DiskCacheRedTarget",
+        AnimationAPP::make_scratch_desc(4, 3, false)));
+    EXPECT_FALSE(cache.loadInto(key, red_target));
 }
 
 TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCacheMiss) {
@@ -404,12 +419,9 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
     layer.effect_stack.add(effect);
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
-    const std::string path = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
-        root.string(),
-        AnimationAPP::frame_cache_key_hash_hex(key),
-        ".rgba");
+    const fs::path path = disk_cache_file_path(root, key);
     std::error_code ec;
-    fs::remove(fs::path(path), ec);
+    fs::remove(path, ec);
 
     AnimationAPP::EffectPass effect_pass;
     ASSERT_TRUE(effect_pass.initialize());
@@ -429,7 +441,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
         &output,
         nullptr));
     ASSERT_NE(output, nullptr);
-    EXPECT_FALSE(fs::exists(fs::path(path)));
+    EXPECT_FALSE(fs::exists(path));
 }
 
 } // namespace
