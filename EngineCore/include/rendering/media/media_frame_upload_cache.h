@@ -82,6 +82,7 @@ public:
         const Framebuffer** out_framebuffer);
 
     void shutdown();
+    void reloadShaders();
 
 private:
     struct Entry {

@@ -572,4 +572,45 @@ bool Renderer::renderViewportOverlayFrame()
     return m_transformOverlayController.renderOverlayFrame(overlay_context);
 }
 
+bool Renderer::reloadAllShaders()
+{
+    ENGINE_LOG("Renderer::reloadAllShaders - reloading all shaders from disk");
+    bool ok = true;
+
+    if (!m_effectPass.reloadShaders()) {
+        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - EffectPass reload failed");
+        ok = false;
+    }
+    if (!m_presentation.reloadPassShaders()) {
+        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - PresentPass reload failed");
+        ok = false;
+    }
+    if (!m_layerCompositePass.reloadShaders()) {
+        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - LayerCompositePass reload failed");
+        ok = false;
+    }
+    if (!m_thumbnailRenderer.reloadShaders()) {
+        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - ThumbnailRenderer reload failed");
+        ok = false;
+    }
+    m_compositionRenderer.reloadMediaShaders();
+
+    const RasterLayerRuntimeLookup lookup =
+        m_projectSession.m_rasterLayerRuntimes.lookup();
+    if (lookup.runtime_states) {
+        for (const RasterLayerRuntimeState& state : *lookup.runtime_states) {
+            if (state.paint_workspace) {
+                const_cast<PaintLayerRuntime&>(*state.paint_workspace)
+                    .brushPrograms()
+                    .reloadShaders();
+            }
+        }
+    }
+
+    if (ok) {
+        ENGINE_LOG("Renderer::reloadAllShaders - all shaders reloaded successfully");
+    }
+    return ok;
+}
+
 } // namespace AnimationAPP

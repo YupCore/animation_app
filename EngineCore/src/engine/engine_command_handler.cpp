@@ -2726,6 +2726,14 @@ EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const E
             response.statusCode = static_cast<int>(status);
             return response;
         }
+        case ENGINE_COMMAND_RELOAD_SHADERS: {
+            bool ok = engine->renderer().reloadAllShaders();
+            response.statusCode = ok ? 0 : -1;
+            if (!ok) {
+                SetLastError("engine_post_command: shader reload failed");
+            }
+            return response;
+        }
         default:
             response.statusCode = -1;
             SetLastError("engine_post_command: unknown command type");

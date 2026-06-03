@@ -67,6 +67,7 @@ class LayerCompositePass {
 public:
     bool initialize();
     bool recreate();
+    bool reloadShaders();
     void shutdown();
 
     bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }

@@ -38,6 +38,8 @@ public:
       const Effect& effect,
       const glm::mat4& uv_transform);
 
+  [[nodiscard]] bool reloadShaders();
+
 private:
   [[nodiscard]] bool loadShaders();
   [[nodiscard]] bool refreshColorMultiplyUniformLocations(const char* context);

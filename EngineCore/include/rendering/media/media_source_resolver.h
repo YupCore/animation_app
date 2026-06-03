@@ -63,6 +63,7 @@ public:
         const Framebuffer** out_source_framebuffer);
 
     void shutdown();
+    void reloadShaders();
 
     static LayerCompositeState compositeStateForFramebuffer(
         LayerCompositeState state,

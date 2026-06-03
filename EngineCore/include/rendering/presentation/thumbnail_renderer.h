@@ -17,6 +17,7 @@ namespace AnimationAPP {
 class ThumbnailRenderer {
 public:
     void shutdown();
+    bool reloadShaders();
 
     const Framebuffer* renderRasterPayloadSource(
         const RasterLayerRuntimeState& source_state,

@@ -877,4 +877,9 @@ const RenderPlan& CompositionRenderer::lastRenderPlan() const {
     return m_render_plan;
 }
 
+void CompositionRenderer::reloadMediaShaders() {
+    ENGINE_LOG("CompositionRenderer::reloadMediaShaders - reloading media shaders");
+    m_media_source_resolver.reloadShaders();
+}
+
 } // namespace AnimationAPP

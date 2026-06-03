@@ -57,6 +57,7 @@ public:
 
     const Framebuffer* currentOutput() const;
     const RenderPlan& lastRenderPlan() const;
+    void reloadMediaShaders();
 private:
     bool renderChildComposition(
         const CompositionChildRenderRequest& request,

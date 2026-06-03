@@ -57,6 +57,18 @@ bool Nv12ToRgbaPass::recreate() {
     return refreshUniformLocations("Nv12ToRgbaPass::recreate");
 }
 
+bool Nv12ToRgbaPass::reloadShaders() {
+    ENGINE_LOG("Nv12ToRgbaPass::reloadShaders - reloading shader from disk");
+    m_shader.destroy();
+    m_u_y_texture = -1;
+    m_u_uv_texture = -1;
+    m_u_color_matrix = -1;
+    m_u_color_range = -1;
+    m_u_uv_swapped = -1;
+    m_u_bits_per_sample = -1;
+    return loadShaders();
+}
+
 bool Nv12ToRgbaPass::convert(
     GLuint y_texture,
     GLuint uv_texture,

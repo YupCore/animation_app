@@ -93,6 +93,7 @@ struct BrushProgramSet {
 
     bool initialize();
     bool recreate();
+    bool reloadShaders();
     void shutdown();
     bool createInstanceMeshes();
     BrushProgramSelection currentBrushProgram(

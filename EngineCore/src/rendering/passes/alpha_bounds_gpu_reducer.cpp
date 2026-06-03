@@ -28,6 +28,17 @@ void AlphaBoundsGpuReducer::shutdown()
     m_boundsReduceSourceSizeUniform = -1;
 }
 
+void AlphaBoundsGpuReducer::reloadShaders()
+{
+    ENGINE_LOG("AlphaBoundsGpuReducer::reloadShaders - destroying shaders for lazy reload");
+    m_boundsInitShader.destroy();
+    m_boundsReduceShader.destroy();
+    m_boundsInitCanvasUniform = -1;
+    m_boundsInitSourceSizeUniform = -1;
+    m_boundsReduceSourceUniform = -1;
+    m_boundsReduceSourceSizeUniform = -1;
+}
+
 bool AlphaBoundsGpuReducer::ensureResources(int source_width, int source_height)
 {
     if (source_width <= 0 || source_height <= 0) {

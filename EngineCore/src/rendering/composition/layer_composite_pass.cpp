@@ -434,6 +434,23 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     return true;
 }
 
+bool LayerCompositePass::reloadShaders() {
+    ENGINE_LOG("LayerCompositePass::reloadShaders - reloading shader from disk");
+    m_shader.destroy();
+    m_uLayerTexture = -1;
+    m_uDestinationTexture = -1;
+    m_uCompositionToLayer = -1;
+    m_uTargetSize = -1;
+    m_uLayerSize = -1;
+    m_uSourceOrigin = -1;
+    m_uSourceTextureSize = -1;
+    m_uOpacity = -1;
+    m_uUseDestination = -1;
+    m_uDestinationColor = -1;
+    m_uTintMode = -1;
+    return loadShader();
+}
+
 bool LayerCompositePass::loadShader() {
     std::string vertex_source;
     std::string fragment_source;

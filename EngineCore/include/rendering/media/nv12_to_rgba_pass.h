@@ -32,6 +32,7 @@ public:
     [[nodiscard]] bool initialize();
     void shutdown();
     [[nodiscard]] bool recreate();
+    [[nodiscard]] bool reloadShaders();
 
     [[nodiscard]] bool isInitialized() const {
         return m_triangle.isValid() && m_shader.isValid();

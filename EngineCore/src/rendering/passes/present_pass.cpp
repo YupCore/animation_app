@@ -203,6 +203,18 @@ bool PresentPass::presentToScreen(
     return true;
 }
 
+bool PresentPass::reloadShaders() {
+    ENGINE_LOG("PresentPass::reloadShaders - reloading shader from disk");
+    m_shader.destroy();
+    m_uCanvas = -1;
+    m_uSourceSize = -1;
+    m_uDestRect = -1;
+    m_uSamplingMode = -1;
+    m_uTransparencyBackgroundMode = -1;
+    m_uTransparencyBackgroundColor = -1;
+    return loadShader();
+}
+
 bool PresentPass::loadShader() {
     std::string vertex_source;
     std::string fragment_source;

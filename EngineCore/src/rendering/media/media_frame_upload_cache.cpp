@@ -422,6 +422,11 @@ void MediaFrameUploadCache::shutdown() {
     destroyScratch();
 }
 
+void MediaFrameUploadCache::reloadShaders() {
+    ENGINE_LOG("MediaFrameUploadCache::reloadShaders - reloading NV12 pass shader");
+    (void)m_nv12_pass.reloadShaders();
+}
+
 void MediaFrameUploadCache::destroyScratch() {
     m_nv12_pass.shutdown();
     m_y_scratch.destroy();

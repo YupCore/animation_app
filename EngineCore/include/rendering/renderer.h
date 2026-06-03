@@ -148,6 +148,7 @@ public:
     const BrushSettings* getBrushSettings() const;
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
+    bool reloadAllShaders();
     bool renderThumbnailRgba8(
         const EngineThumbnailRequest& request,
         std::uint8_t* out_pixels,

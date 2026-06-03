@@ -28,6 +28,15 @@ bool RendererPresentation::recreatePass()
     return true;
 }
 
+bool RendererPresentation::reloadPassShaders()
+{
+    if (!m_presentPass.reloadShaders()) {
+        ENGINE_LOG_ERROR("RendererPresentation::reloadPassShaders - present pass shader reload failed");
+        return false;
+    }
+    return true;
+}
+
 void RendererPresentation::shutdown()
 {
     m_outputFBO.destroy();

@@ -71,7 +71,8 @@ enum EngineCommandType {
   deletePropertyKeyframes(46),
   movePropertyKeyframes(47),
   setKeyframeInterpolation(48),
-  setKeyframeTangents(49);
+  setKeyframeTangents(49),
+  reloadShaders(50);
 
   const EngineCommandType(this.value);
   final int value;
@@ -2134,6 +2135,10 @@ class EngineService extends _$EngineService {
       EngineCommandType.brushAssetPreview,
       payload: payload,
     );
+  }
+
+  Future<EngineResponse> reloadShaders() {
+    return _invokeEngineCommand(EngineCommandType.reloadShaders);
   }
 
   Future<Uint8List> _invokeEnginePayloadCommand(

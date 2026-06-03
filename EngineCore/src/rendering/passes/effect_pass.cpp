@@ -291,6 +291,24 @@ bool EffectPass::applyFastBlur(
   return true;
 }
 
+bool EffectPass::reloadShaders() {
+  ENGINE_LOG("EffectPass::reloadShaders - reloading shaders from disk");
+  m_color_multiply_shader.destroy();
+  m_fast_blur_shader.destroy();
+  m_u_color_multiply_source_texture = -1;
+  m_u_color_multiply_multiply = -1;
+  m_u_color_multiply_uv_transform = -1;
+  m_u_fast_blur_source_texture = -1;
+  m_u_fast_blur_original_texture = -1;
+  m_u_fast_blur_texel_step = -1;
+  m_u_fast_blur_radius = -1;
+  m_u_fast_blur_repeat_edge_pixels = -1;
+  m_u_fast_blur_blend_opacity = -1;
+  m_u_fast_blur_apply_blend = -1;
+  m_u_fast_blur_uv_transform = -1;
+  return loadShaders();
+}
+
 bool EffectPass::loadShaders() {
   std::string vertex_source;
   std::string color_multiply_fragment_source;

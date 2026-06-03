@@ -14,6 +14,7 @@ import 'package:animation_app/features/toolbar/application/toolbar_controller.da
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -451,6 +452,10 @@ class EditorHotkeyDispatcher {
       case HotkeyCommandId.resetLayout:
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.resetLayout),
+        );
+      case HotkeyCommandId.reloadShaders:
+        unawaited(
+          _ref.read(engineServiceProvider.notifier).reloadShaders(),
         );
     }
     return KeyEventResult.handled;

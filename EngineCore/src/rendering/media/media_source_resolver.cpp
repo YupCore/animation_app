@@ -679,6 +679,11 @@ void MediaSourceResolver::shutdown() {
     m_use_tick = 1u;
 }
 
+void MediaSourceResolver::reloadShaders() {
+    ENGINE_LOG("MediaSourceResolver::reloadShaders - reloading upload cache shaders");
+    m_upload_cache.reloadShaders();
+}
+
 LayerCompositeState MediaSourceResolver::compositeStateForFramebuffer(
     LayerCompositeState state,
     const Framebuffer& source_framebuffer) {

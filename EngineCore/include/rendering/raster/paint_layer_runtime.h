@@ -190,6 +190,8 @@ public:
                m_paintTargets.buffer_b && m_paintTargets.buffer_b->isValid();
     }
     bool isDrawing() const { return m_isDrawing; }
+    BrushProgramSet& brushPrograms() { return m_brushPrograms; }
+    const BrushProgramSet& brushPrograms() const { return m_brushPrograms; }
     bool needsContinuousRendering() const {
         return m_isDrawing &&
                (m_brushToolState->settings().airbrush.enabled || m_brushToolState->settings().dabsPerSecond > 0.0f);

@@ -495,6 +495,11 @@ bool BrushProgramSet::recreate() {
     return initialize();
 }
 
+bool BrushProgramSet::reloadShaders() {
+    ENGINE_LOG("BrushProgramSet::reloadShaders - reloading all shaders from disk");
+    return recreate();
+}
+
 void BrushProgramSet::shutdown() {
     for (Shader& shader : brush_shaders) {
         shader.destroy();

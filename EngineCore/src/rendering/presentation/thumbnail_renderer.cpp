@@ -61,6 +61,18 @@ void ThumbnailRenderer::shutdown()
     m_sourceSizeUniform = -1;
 }
 
+bool ThumbnailRenderer::reloadShaders()
+{
+    ENGINE_LOG("ThumbnailRenderer::reloadShaders - destroying shader for lazy reload");
+    m_alphaBoundsReducer.reloadShaders();
+    m_shader.destroy();
+    m_canvasUniform = -1;
+    m_cropMinUniform = -1;
+    m_cropMaxUniform = -1;
+    m_sourceSizeUniform = -1;
+    return true;
+}
+
 const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
     const RasterLayerRuntimeState& source_state,
     LayerCompositePass* layer_composite_pass)

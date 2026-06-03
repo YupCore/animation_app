@@ -19,6 +19,7 @@ struct AlphaBoundsRect {
 class AlphaBoundsGpuReducer {
 public:
     void shutdown();
+    void reloadShaders();
 
     bool findAlphaBounds(
         const Framebuffer& source_framebuffer,

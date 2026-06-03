@@ -11,6 +11,7 @@ class RendererPresentation {
 public:
     bool initialize();
     bool recreatePass();
+    bool reloadPassShaders();
     void shutdown();
     void releaseContextResources();
 
