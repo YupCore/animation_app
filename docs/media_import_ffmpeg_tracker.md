@@ -31,7 +31,7 @@ Update rule:
 | 9 | Done | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache | Added `EffectType::kFastBlur`, separable blur shader/pass wiring, media+raster coverage, and disk-cache reload checks; targeted GL suites green |
 | 10 | Done | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting | Effect parameter channels now evaluate per frame in the compositor/cache path, timeline snapshots expose `LayerEffectParameter` groups/channels, and Dart timeline graph discovery can see effect channels; targeted native + Dart checks passed |
 | 11 | Done | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots | Added typed lifecycle wrappers for media import/layer/effect ops in `engine_service.dart`, completed host/C ABI/native session plumbing, and covered both mocked Flutter bridge payloads and native C ABI success/error paths; targeted Flutter + native bridge checks passed |
-| 12 | Todo | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors |  |
+| 12 | Done | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors | Media import controller now owns guarded file/folder import, imported media rows, missing-media rows, breadcrumb/error state, and media drag-to-create via the timeline drop target; Flutter widget + hotkey regressions rerun green |
 | 13 | Todo | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params |  |
 | 14 | Todo | Flutter FX | AE-style FX panel with watch/keyframe controls | Effect rows edit/keyframe blur params without broad panel rebuild churn |  |
 | 15 | Todo | Sampling | Source tools sample media through composition prefix | Smudge/blur/source sampling sees media below active paint layer |  |
@@ -362,7 +362,31 @@ Notes:
 
 ### Phase 12
 
-Pending.
+Done.
+
+Files:
+
+- `lib/features/right_panel/application/media_panel_controller.dart`
+- `lib/features/right_panel/presentation/right_media_panel.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_area_drop_target.dart`
+- `test/features/right_panel/presentation/right_media_import_widget_test.dart`
+- `test/features/right_panel/presentation/right_media_panel_widget_test.dart`
+- `test/features/editor_shell/application/editor_hotkey_controller_test.dart`
+
+Checks:
+
+- `flutter test test/features/right_panel/presentation/right_media_import_widget_test.dart`
+- `flutter test test/features/right_panel/presentation/right_media_panel_widget_test.dart`
+- `flutter test test/features/editor_shell/application/editor_hotkey_controller_test.dart`
+- `dart analyze lib/features/right_panel/application/media_panel_controller.dart lib/features/right_panel/presentation/right_media_panel.dart lib/features/timeline/presentation/timeline_area/timeline_area_drop_target.dart test/features/right_panel/presentation/right_media_import_widget_test.dart test/features/right_panel/presentation/right_media_panel_widget_test.dart test/features/editor_shell/application/editor_hotkey_controller_test.dart`
+- `flutter test`
+
+Notes:
+
+- Media header now exposes guarded file/folder import actions through `MediaImportController`, with shared progress/error state and picker reentry protection.
+- Root media browser shows Imported Media and Missing Media folders, renders typed media rows for image/sequence/video imports, and keeps hover state local while supporting context-menu place-at-frame actions.
+- Dragging imported media onto the timeline drop target now creates media layers through the existing controller path; duplicate imports are deduped against already imported entries.
+- A stale hotkey expectation was updated to the current animated-property selection model introduced by timeline effect/property work.
 
 ### Phase 13
 

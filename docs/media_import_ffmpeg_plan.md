@@ -809,7 +809,7 @@ Exit criteria:
 - imported media returns an asset/media ID or enough metadata to create layer
 - create media layer returns layer ID and refreshed snapshot path remains stable
 
-## Phase 12: Flutter Media Panel And Import UX
+## Phase 12: Flutter Media Panel And Import UI/UX
 
 Goal:
 

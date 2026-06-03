@@ -1,7 +1,14 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'media_panel_controller.g.dart';
@@ -10,8 +17,17 @@ part 'media_panel_controller.g.dart';
 MediaPanelController mediaPanelController(Ref ref) => MediaPanelController(ref);
 
 final mediaBrowserControllerProvider =
-    riverpod.NotifierProvider<MediaBrowserController, MediaBrowserState>(
+    NotifierProvider<MediaBrowserController, MediaBrowserState>(
       MediaBrowserController.new,
+    );
+
+final mediaFilePickerClientProvider = Provider<MediaFilePickerClient>(
+  (ref) => const FilePickerMediaFilePickerClient(),
+);
+
+final mediaImportControllerProvider =
+    NotifierProvider<MediaImportController, MediaImportState>(
+      MediaImportController.new,
     );
 
 enum MediaBrowserLocationKind {
@@ -20,7 +36,11 @@ enum MediaBrowserLocationKind {
   sharedFrames,
   unusedFrames,
   layerFrames,
+  importedMediaRoot,
+  missingMedia,
 }
+
+enum MediaImportKind { file, folder }
 
 class MediaBrowserState {
   const MediaBrowserState({
@@ -50,7 +70,39 @@ class MediaBrowserState {
   }
 }
 
-class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
+class MediaImportState {
+  const MediaImportState({
+    this.imported = const <EngineImportedMediaSource>[],
+    this.importingKind,
+    this.lastErrorMessage,
+  });
+
+  final List<EngineImportedMediaSource> imported;
+  final MediaImportKind? importingKind;
+  final String? lastErrorMessage;
+
+  bool get isImporting => importingKind != null;
+
+  MediaImportState copyWith({
+    List<EngineImportedMediaSource>? imported,
+    Object? importingKind = _sentinel,
+    Object? lastErrorMessage = _sentinel,
+  }) {
+    return MediaImportState(
+      imported: imported ?? this.imported,
+      importingKind: identical(importingKind, _sentinel)
+          ? this.importingKind
+          : importingKind as MediaImportKind?,
+      lastErrorMessage: identical(lastErrorMessage, _sentinel)
+          ? this.lastErrorMessage
+          : lastErrorMessage as String?,
+    );
+  }
+}
+
+const Object _sentinel = Object();
+
+class MediaBrowserController extends Notifier<MediaBrowserState> {
   @override
   MediaBrowserState build() => const MediaBrowserState();
 
@@ -61,6 +113,8 @@ class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
       case MediaBrowserLocationKind.root:
         return;
       case MediaBrowserLocationKind.paintLayerFramesRoot:
+      case MediaBrowserLocationKind.importedMediaRoot:
+      case MediaBrowserLocationKind.missingMedia:
         openRoot();
       case MediaBrowserLocationKind.sharedFrames:
       case MediaBrowserLocationKind.unusedFrames:
@@ -106,6 +160,22 @@ class MediaBrowserController extends riverpod.Notifier<MediaBrowserState> {
       location: MediaBrowserLocationKind.layerFrames,
       compositionId: compositionId,
       layerId: layerId,
+    );
+  }
+
+  void openImportedMedia() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.importedMediaRoot,
+      compositionId: 0,
+      layerId: 0,
+    );
+  }
+
+  void openMissingMedia() {
+    state = state.copyWith(
+      location: MediaBrowserLocationKind.missingMedia,
+      compositionId: 0,
+      layerId: 0,
     );
   }
 
@@ -162,5 +232,263 @@ class MediaPanelController {
     await _ref
         .read(editorProjectSessionControllerProvider)
         .deleteComposition(compositionId);
+  }
+}
+
+abstract class MediaFilePickerClient {
+  const MediaFilePickerClient();
+
+  Future<String?> pickMediaFile();
+
+  Future<String?> pickMediaFolder();
+}
+
+class StaticMediaFilePicker implements MediaFilePickerClient {
+  const StaticMediaFilePicker();
+
+  @override
+  Future<String?> pickMediaFile() async => null;
+
+  @override
+  Future<String?> pickMediaFolder() async => null;
+}
+
+class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
+  const FilePickerMediaFilePickerClient();
+
+  @override
+  Future<String?> pickMediaFile() {
+    return _runGuarded(() async {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowMultiple: false,
+        allowedExtensions: MediaImportController.supportedFileExtensions,
+      );
+      return result?.files.singleOrNull?.path;
+    });
+  }
+
+  @override
+  Future<String?> pickMediaFolder() {
+    return _runGuarded(() async {
+      return FilePicker.getDirectoryPath();
+    });
+  }
+
+  static bool _pickerActive = false;
+
+  Future<T?> _runGuarded<T>(Future<T?> Function() pick) async {
+    if (_pickerActive) {
+      await SystemSound.play(SystemSoundType.alert);
+      return null;
+    }
+    _pickerActive = true;
+    try {
+      return await pick();
+    } finally {
+      _pickerActive = false;
+    }
+  }
+}
+
+class MediaImportController extends Notifier<MediaImportState> {
+  static const List<String> supportedFileExtensions = <String>[
+    'png',
+    'jpg',
+    'jpeg',
+    'tif',
+    'tiff',
+    'bmp',
+    'tga',
+    'webp',
+    'mp4',
+    'mov',
+    'mkv',
+    'avi',
+    'webm',
+    'm4v',
+  ];
+
+  @override
+  MediaImportState build() => const MediaImportState();
+
+  Future<void> importMediaFile({String? explicitPath}) async {
+    if (state.isImporting) {
+      return;
+    }
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = explicitPath ?? await picker.pickMediaFile();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    if (!_isSupportedPath(path)) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage:
+            'Unsupported media file: ${p.basename(path)}',
+      );
+      return;
+    }
+    state = state.copyWith(
+      importingKind: MediaImportKind.file,
+      lastErrorMessage: null,
+    );
+    try {
+      final engine = ref.read(engineServiceProvider.notifier);
+      final imported = await engine.importMediaFile(path: path);
+      _appendImported([imported]);
+      state = state.copyWith(importingKind: null);
+    } catch (error) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Import media file failed: $error',
+      );
+    }
+  }
+
+  Future<void> importMediaFolder({String? explicitPath}) async {
+    if (state.isImporting) {
+      return;
+    }
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = explicitPath ?? await picker.pickMediaFolder();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      importingKind: MediaImportKind.folder,
+      lastErrorMessage: null,
+    );
+    try {
+      final engine = ref.read(engineServiceProvider.notifier);
+      final imported = await engine.importMediaFolder(folderPath: path);
+      if (imported.isEmpty) {
+        state = state.copyWith(
+          importingKind: null,
+          lastErrorMessage:
+              'No supported media sequences or videos found in ${p.basename(path)}.',
+        );
+        return;
+      }
+      _appendImported(imported);
+      state = state.copyWith(importingKind: null);
+    } catch (error) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Import media folder failed: $error',
+      );
+    }
+  }
+
+  Future<bool> createMediaLayerForImported({
+    required EngineImportedMediaSource imported,
+    int? compositionId,
+    int? startFrame,
+    String? name,
+  }) async {
+    if (!canCreateMediaLayerFromImport()) {
+      return false;
+    }
+    final engine = ref.read(engineServiceProvider);
+    if (!engine.initialized || !engine.projectReady) {
+      state = state.copyWith(
+        lastErrorMessage: 'Open or create a project before placing media.',
+      );
+      return false;
+    }
+    final targetCompositionId = compositionId ??
+        ref.read(viewportPanelControllerProvider).activeCompositionId;
+    if (targetCompositionId <= 0) {
+      state = state.copyWith(
+        lastErrorMessage: 'No active composition. Open a composition first.',
+      );
+      return false;
+    }
+    final resolvedStartFrame = startFrame ??
+        ref.read(timelinePanelControllerProvider).activeFrame;
+    final labelSlot = _defaultLabelSlotFor(imported.sourceType);
+    try {
+      await ref.read(engineServiceProvider.notifier).createMediaLayer(
+        compositionId: targetCompositionId,
+        importedMedia: imported,
+        startFrame: resolvedStartFrame,
+        labelSlot: labelSlot,
+        name: name ?? imported.displayName,
+      );
+      state = state.copyWith(lastErrorMessage: null);
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        lastErrorMessage: 'Create media layer failed: $error',
+      );
+      return false;
+    }
+  }
+
+  bool canCreateMediaLayerFromImport() {
+    final engine = ref.read(engineServiceProvider);
+    if (!engine.initialized || !engine.projectReady) {
+      return false;
+    }
+    final activeCompositionId =
+        ref.read(viewportPanelControllerProvider).activeCompositionId;
+    return activeCompositionId > 0;
+  }
+
+  void clearLastError() {
+    if (state.lastErrorMessage == null) {
+      return;
+    }
+    state = state.copyWith(lastErrorMessage: null);
+  }
+
+  void _appendImported(List<EngineImportedMediaSource> items) {
+    final deduped = <EngineImportedMediaSource>[];
+    for (final item in items) {
+      final alreadyImported = state.imported.any(
+        (existing) =>
+            existing.primaryUri == item.primaryUri &&
+            existing.sourceRevision == item.sourceRevision,
+      );
+      if (alreadyImported) {
+        continue;
+      }
+      final duplicate = deduped.any(
+        (existing) =>
+            existing.primaryUri == item.primaryUri &&
+            existing.sourceRevision == item.sourceRevision,
+      );
+      if (!duplicate) {
+        deduped.add(item);
+      }
+    }
+    if (deduped.isEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      imported: List<EngineImportedMediaSource>.unmodifiable([
+        ...state.imported,
+        ...deduped,
+      ]),
+    );
+  }
+
+  static bool _isSupportedPath(String path) {
+    final extension = p
+        .extension(path)
+        .replaceFirst('.', '')
+        .toLowerCase();
+    if (extension.isEmpty) {
+      return false;
+    }
+    return supportedFileExtensions.contains(extension);
+  }
+
+  static int _defaultLabelSlotFor(EngineMediaSourceType sourceType) {
+    return switch (sourceType) {
+      EngineMediaSourceType.staticImage => 5,
+      EngineMediaSourceType.imageSequence => 6,
+      EngineMediaSourceType.video => 7,
+    };
   }
 }

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
+import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
@@ -1131,15 +1133,28 @@ class _TimelineCompositionDropTargetState
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return DragTarget<EngineCompositionSnapshot>(
+    return DragTarget<Object>(
       onWillAcceptWithDetails: (details) {
-        final canDrop = ref
-            .read(timelinePanelControllerProvider.notifier)
-            .canCreateCompositionLayerFromMedia(details.data.id);
-        if (canDrop && !_hovered) {
-          setState(() => _hovered = true);
+        final data = details.data;
+        if (data is EngineCompositionSnapshot) {
+          final canDrop = ref
+              .read(timelinePanelControllerProvider.notifier)
+              .canCreateCompositionLayerFromMedia(data.id);
+          if (canDrop && !_hovered) {
+            setState(() => _hovered = true);
+          }
+          return canDrop;
         }
-        return canDrop;
+        if (data is MediaDragPayload) {
+          final canDrop = ref
+              .read(mediaImportControllerProvider.notifier)
+              .canCreateMediaLayerFromImport();
+          if (canDrop && !_hovered) {
+            setState(() => _hovered = true);
+          }
+          return canDrop;
+        }
+        return false;
       },
       onLeave: (_) {
         if (_hovered) {
@@ -1150,18 +1165,27 @@ class _TimelineCompositionDropTargetState
         if (_hovered) {
           setState(() => _hovered = false);
         }
-        unawaited(
-          ref
-              .read(timelinePanelControllerProvider.notifier)
-              .createCompositionLayerFromMedia(details.data.id),
-        );
+        final data = details.data;
+        if (data is EngineCompositionSnapshot) {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .createCompositionLayerFromMedia(data.id),
+          );
+        } else if (data is MediaDragPayload) {
+          unawaited(
+            ref
+                .read(mediaImportControllerProvider.notifier)
+                .createMediaLayerForImported(imported: data.imported),
+          );
+        }
       },
       builder: (context, candidates, rejects) {
         return DecoratedBox(
           decoration: BoxDecoration(
             border: Border.all(
               color: _hovered
-                  ? colors.primary.withValues(alpha: 0.8)
+                  ? colors.primary.withValues(alpha: 0.78)
                   : const Color(0x00000000),
               width: 2,
             ),

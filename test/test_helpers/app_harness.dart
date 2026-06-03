@@ -59,6 +59,9 @@ Override readyEngineServiceOverride({
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
   List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls,
+  List<EngineImportMediaFileCall>? importMediaFileCalls,
+  List<EngineImportMediaFolderCall>? importMediaFolderCalls,
+  List<EngineCreateMediaLayerCall>? createMediaLayerCalls,
   Future<void> Function()? onResizeOutput,
 }) {
   return engineServiceProvider.overrideWith(
@@ -101,6 +104,9 @@ Override readyEngineServiceOverride({
       createCompositionCalls: createCompositionCalls,
       updateCompositionSettingsCalls: updateCompositionSettingsCalls,
       deleteRasterPayloadCalls: deleteRasterPayloadCalls,
+      importMediaFileCalls: importMediaFileCalls,
+      importMediaFolderCalls: importMediaFolderCalls,
+      createMediaLayerCalls: createMediaLayerCalls,
       onResizeOutput: onResizeOutput,
     ),
   );
@@ -413,6 +419,48 @@ class EngineUpdateCompositionSettingsCall {
   final EngineCompositionSettings settings;
 }
 
+class EngineImportMediaFileCall {
+  const EngineImportMediaFileCall({
+    required this.path,
+    required this.compositionId,
+  });
+
+  final String path;
+  final int compositionId;
+}
+
+class EngineImportMediaFolderCall {
+  const EngineImportMediaFolderCall({
+    required this.folderPath,
+    required this.compositionId,
+  });
+
+  final String folderPath;
+  final int compositionId;
+}
+
+class EngineCreateMediaLayerCall {
+  const EngineCreateMediaLayerCall({
+    required this.compositionId,
+    required this.startFrame,
+    required this.layerDurationFrames,
+    required this.labelSlot,
+    required this.name,
+    required this.sourceType,
+    required this.primaryUri,
+    required this.displayName,
+  });
+
+  final int compositionId;
+  final int startFrame;
+  final int layerDurationFrames;
+  final int labelSlot;
+  final String? name;
+  final EngineMediaSourceType sourceType;
+  final String primaryUri;
+  final String displayName;
+}
+
 Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
@@ -546,6 +594,9 @@ class _HarnessEngineService extends EngineService {
     required this.createCompositionCalls,
     required this.updateCompositionSettingsCalls,
     required this.deleteRasterPayloadCalls,
+    required this.importMediaFileCalls,
+    required this.importMediaFolderCalls,
+    required this.createMediaLayerCalls,
     required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        rasterTimelineOverrides = Map<int, EngineRasterLayerTimelineSnapshot>.of(
@@ -604,6 +655,9 @@ class _HarnessEngineService extends EngineService {
   final List<EngineUpdateCompositionSettingsCall>?
   updateCompositionSettingsCalls;
   final List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls;
+  final List<EngineImportMediaFileCall>? importMediaFileCalls;
+  final List<EngineImportMediaFolderCall>? importMediaFolderCalls;
+  final List<EngineCreateMediaLayerCall>? createMediaLayerCalls;
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
@@ -919,6 +973,167 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<EngineImportedMediaSource> importMediaFile({
+    required String path,
+    int compositionId = 0,
+  }) async {
+    importMediaFileCalls?.add(
+      EngineImportMediaFileCall(path: path, compositionId: compositionId),
+    );
+    final fileName = path.split(RegExp(r'[\\/]')).last;
+    final extension = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
+    final isVideo = const <String>{
+      'mp4',
+      'mov',
+      'mkv',
+      'avi',
+      'webm',
+      'm4v',
+    }.contains(extension);
+    final isSequence = _looksLikeSequencePath(path);
+    return EngineImportedMediaSource(
+      sourceType: isVideo
+          ? EngineMediaSourceType.video
+          : isSequence
+          ? EngineMediaSourceType.imageSequence
+          : EngineMediaSourceType.staticImage,
+      timingMode: EngineMediaTimingMode.useCompositionFps,
+      alphaMode: EngineMediaAlphaMode.straight,
+      streamIndex: 0,
+      width: 1920,
+      height: 1080,
+      sourceFpsNumerator: isVideo ? 24 : 0,
+      sourceFpsDenominator: 1,
+      interpretFpsNumerator: 24,
+      interpretFpsDenominator: 1,
+      durationFrames: isVideo ? 120 : 1,
+      defaultLayerDurationFrames: isVideo ? 120 : 1,
+      sourceInFrame: 0,
+      sourceOutFrameExclusive: isVideo ? 120 : 1,
+      sourceInSeconds: 0,
+      sourceOutSeconds: isVideo ? 5 : 0,
+      playbackRate: 1,
+      sourceRevision: 1,
+      primaryUri: 'file:///$path',
+      displayName: fileName,
+      sequencePattern: '',
+      sequenceEntries: const <String>[],
+    );
+  }
+
+  @override
+  Future<List<EngineImportedMediaSource>> importMediaFolder({
+    required String folderPath,
+    int compositionId = 0,
+  }) async {
+    importMediaFolderCalls?.add(
+      EngineImportMediaFolderCall(
+        folderPath: folderPath,
+        compositionId: compositionId,
+      ),
+    );
+    final folderName = folderPath.split(RegExp(r'[\\/]')).last;
+    return <EngineImportedMediaSource>[
+      EngineImportedMediaSource(
+        sourceType: EngineMediaSourceType.imageSequence,
+        timingMode: EngineMediaTimingMode.useCompositionFps,
+        alphaMode: EngineMediaAlphaMode.straight,
+        streamIndex: 0,
+        width: 1280,
+        height: 720,
+        sourceFpsNumerator: 0,
+        sourceFpsDenominator: 1,
+        interpretFpsNumerator: 24,
+        interpretFpsDenominator: 1,
+        durationFrames: 24,
+        defaultLayerDurationFrames: 24,
+        sourceInFrame: 0,
+        sourceOutFrameExclusive: 24,
+        sourceInSeconds: 0,
+        sourceOutSeconds: 1,
+        playbackRate: 1,
+        sourceRevision: 1,
+        primaryUri: 'file:///$folderPath/shot_0001.png',
+        displayName: '$folderName/shot_%04d.png',
+        sequencePattern: 'shot_%04d.png',
+        sequenceEntries: List<String>.unmodifiable(
+          <String>[
+            for (var index = 1; index <= 24; index += 1)
+              'file:///$folderPath/shot_${index.toString().padLeft(4, '0')}.png',
+          ],
+        ),
+      ),
+    ];
+  }
+
+  @override
+  Future<int> createMediaLayer({
+    required int compositionId,
+    required EngineImportedMediaSource importedMedia,
+    required int startFrame,
+    int? layerDurationFrames,
+    int labelSlot = 0,
+    String? name,
+  }) async {
+    createMediaLayerCalls?.add(
+      EngineCreateMediaLayerCall(
+        compositionId: compositionId,
+        startFrame: startFrame,
+        layerDurationFrames:
+            layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames,
+        labelSlot: labelSlot,
+        name: name,
+        sourceType: importedMedia.sourceType,
+        primaryUri: importedMedia.primaryUri,
+        displayName: importedMedia.displayName,
+      ),
+    );
+    final layerId = nextLayerId++;
+    final duration =
+        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
+    final snapshot = state.projectSnapshot;
+    final composition = snapshot?.compositions.firstWhere(
+      (entry) => entry.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    final compositionDuration = composition?.durationFrames ?? 1;
+    final resolvedDuration = duration > compositionDuration
+        ? compositionDuration
+        : duration;
+    final endFrameExclusive = startFrame + resolvedDuration;
+    timelineLayers = _normalizeLayerOrders([
+      ...timelineLayers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: timelineLayers.length,
+        kind: EngineLayerKind.media,
+        name: name?.trim().isNotEmpty == true
+            ? name!.trim()
+            : importedMedia.displayName,
+        labelSlot: labelSlot,
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: 0,
+        startFrame: startFrame,
+        endFrameExclusive: endFrameExclusive,
+        mediaSourceType: importedMedia.sourceType,
+        mediaWidth: importedMedia.width,
+        mediaHeight: importedMedia.height,
+        mediaDurationFrames: importedMedia.durationFrames,
+        mediaFpsNumerator: importedMedia.sourceFpsNumerator,
+        mediaFpsDenominator: importedMedia.sourceFpsDenominator,
+        mediaResolved: true,
+      ),
+    ]);
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
   Future<EngineCompositionLayerList> getCompositionLayers(
     int compositionId,
   ) async {
@@ -1071,6 +1286,14 @@ class _HarnessEngineService extends EngineService {
       layerId,
       frameIndex,
     );
+  }
+
+  static bool _looksLikeSequencePath(String path) {
+    final fileName = path.split(RegExp(r'[\\/]')).last;
+    final baseName = fileName.contains('.')
+        ? fileName.substring(0, fileName.lastIndexOf('.'))
+        : fileName;
+    return RegExp(r'_?\d{2,}$').hasMatch(baseName);
   }
 
   void _recordFrameCommand(

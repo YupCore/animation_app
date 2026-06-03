@@ -607,7 +607,7 @@ void main() {
     expect(state.expandedLayerIds, contains(12));
     expect(
       state.selectedProperty?.propertyId,
-      TimelineTransformPropertyId.position,
+      TimelineTransformPropertyId.position.animatedProperty,
     );
     expect(frameCalls.map((call) => call.frameIndex), [2, 6]);
     expect(state.activeFrame, 6);
