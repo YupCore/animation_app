@@ -417,6 +417,21 @@ bool EngineInstance::getCompositionLayers(
         layer_capacity);
 }
 
+bool EngineInstance::getLayerEffectStack(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    EngineLayerEffectList* out_list,
+    EngineLayerEffectSummary* out_effects,
+    std::uint32_t effect_capacity) const
+{
+    return m_projectSession.getLayerEffectStack(
+        composition_id,
+        layer_id,
+        out_list,
+        out_effects,
+        effect_capacity);
+}
+
 bool EngineInstance::getCompositionTimeline(
     std::uint32_t composition_id,
     EngineCompositionTimeline* out_timeline,

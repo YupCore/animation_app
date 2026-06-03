@@ -133,6 +133,12 @@ public:
         EngineCompositionLayerList* out_list,
         EngineLayerSummary* out_layers,
         std::uint32_t layer_capacity) const;
+    bool getLayerEffectStack(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        EngineLayerEffectList* out_list,
+        EngineLayerEffectSummary* out_effects,
+        std::uint32_t effect_capacity) const;
     bool getCompositionTimeline(
         std::uint32_t composition_id,
         EngineCompositionTimeline* out_timeline,

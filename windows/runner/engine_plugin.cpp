@@ -1160,6 +1160,30 @@ static flutter::EncodableMap LayerSummaryMap(
   };
 }
 
+static flutter::EncodableMap LayerEffectSummaryMap(
+    const EngineLayerEffectSummary& summary) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.layer_id))},
+      {flutter::EncodableValue("effectIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.effect_index))},
+      {flutter::EncodableValue("effectType"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.effect_type))},
+      {flutter::EncodableValue("enabled"),
+       flutter::EncodableValue(summary.enabled != 0u)},
+      {flutter::EncodableValue("param0"),
+       flutter::EncodableValue(static_cast<double>(summary.param0))},
+      {flutter::EncodableValue("param1"),
+       flutter::EncodableValue(static_cast<double>(summary.param1))},
+      {flutter::EncodableValue("param2"),
+       flutter::EncodableValue(static_cast<double>(summary.param2))},
+      {flutter::EncodableValue("param3"),
+       flutter::EncodableValue(static_cast<double>(summary.param3))},
+  };
+}
+
 static flutter::EncodableMap CompositionLayerListMap(
     const EngineCompositionLayerList& list,
     const std::vector<EngineLayerSummary>& layers) {
@@ -1177,6 +1201,27 @@ static flutter::EncodableMap CompositionLayerListMap(
        flutter::EncodableValue(static_cast<int64_t>(list.layer_count))},
       {flutter::EncodableValue("layers"),
        flutter::EncodableValue(layer_list)},
+  };
+}
+
+static flutter::EncodableMap LayerEffectStackMap(
+    const EngineLayerEffectList& list,
+    const std::vector<EngineLayerEffectSummary>& effects) {
+  flutter::EncodableList effect_list;
+  effect_list.reserve(effects.size());
+  for (const EngineLayerEffectSummary& effect : effects) {
+    effect_list.push_back(
+        flutter::EncodableValue(LayerEffectSummaryMap(effect)));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.layer_id))},
+      {flutter::EncodableValue("effectCount"),
+       flutter::EncodableValue(static_cast<int64_t>(list.effect_count))},
+      {flutter::EncodableValue("effects"),
+       flutter::EncodableValue(effect_list)},
   };
 }
 
@@ -1572,6 +1617,47 @@ static EngineStatus ReadCompositionLayersFromEngine(
 
   *out_list = list;
   *out_layers = std::move(layers);
+  return ENGINE_STATUS_OK;
+}
+
+static EngineStatus ReadLayerEffectStackFromEngine(
+    void* engine,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    EngineLayerEffectList* out_list,
+    std::vector<EngineLayerEffectSummary>* out_effects) {
+  if (!engine || !out_list || !out_effects) {
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  EngineLayerEffectList list = engine_layer_effect_list_defaults_v1();
+  EngineStatus status = engine_get_layer_effect_stack(
+      engine,
+      composition_id,
+      layer_id,
+      &list,
+      nullptr,
+      0u);
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  std::vector<EngineLayerEffectSummary> effects(list.effect_count);
+  for (EngineLayerEffectSummary& effect : effects) {
+    effect = engine_layer_effect_summary_defaults_v1();
+  }
+  status = engine_get_layer_effect_stack(
+      engine,
+      composition_id,
+      layer_id,
+      &list,
+      effects.empty() ? nullptr : effects.data(),
+      static_cast<uint32_t>(effects.size()));
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+
+  *out_list = list;
+  *out_effects = std::move(effects);
   return ENGINE_STATUS_OK;
 }
 
@@ -4685,6 +4771,51 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionLayerList"),
          flutter::EncodableValue(CompositionLayerListMap(list, layers))},
+    }));
+
+  } else if (name == "getLayerEffectStack") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getLayerEffectStack expects a map"); return; }
+    if (!engine_) { result->Error("LAYER_EFFECT_STACK_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getLayerEffectStack", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getLayerEffectStack", &layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineLayerEffectList list = engine_layer_effect_list_defaults_v1();
+    std::vector<EngineLayerEffectSummary> effects;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, &status, &list, &effects]() {
+        status = ReadLayerEffectStackFromEngine(
+            engine_,
+            composition_id,
+            layer_id,
+            &list,
+            &effects);
+      });
+    } catch (const std::exception& e) {
+      result->Error("LAYER_EFFECT_STACK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "LAYER_EFFECT_STACK_FAILED",
+          "engine_get_layer_effect_stack",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerEffectStack"),
+         flutter::EncodableValue(LayerEffectStackMap(list, effects))},
     }));
 
   } else if (name == "getCompositionTimeline") {

@@ -201,6 +201,19 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     PaintLayerRuntime* active_runtime =
         deps.rasterLayerRuntimes().active(deps.renderer->m_projectSession.m_projectDocument);
     if (!active_runtime) {
+        if (render_debug_enabled()) {
+            const Composition* composition = find_composition_by_id(
+                const_cast<ProjectDocument&>(deps.renderer->m_projectSession.m_projectDocument),
+                deps.renderer->m_projectSession.m_projectDocument.active_composition_id);
+            const Layer* layer = composition
+                ? find_layer_by_id(*composition, composition->active_layer_id)
+                : nullptr;
+            const LayerKind kind = layer ? layer->kind : LayerKind::Raster;
+            ENGINE_LOG(
+                "[render.debug] RendererBrushInput::routePointerToActiveRasterLayer - no active raster runtime (active_layer=%u kind=%u); pointer accepted without paint action",
+                composition ? composition->active_layer_id : 0u,
+                static_cast<unsigned>(kind));
+        }
         deps.renderer->resetEditPreviewState();
         return true;
     }
@@ -244,8 +257,24 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
         const Layer* layer = find_layer_by_id(
             *composition,
             composition->active_layer_id);
-        if (!layer || layer->kind != LayerKind::Raster) {
-            return false;
+        if (!layer || !is_paintable_layer(*layer)) {
+            // Defensive: if a non-paintable active layer somehow reaches this
+            // branch (e.g. a future code path keeps a paint runtime alive for
+            // a media layer), accept the pointer without painting and clear
+            // any stale brush state. The normal path returns earlier via
+            // RasterLayerRuntimeTable::active() == nullptr for non-raster
+            // layers, so this is a safety net only.
+            m_hasBrushPreviewEvent = false;
+            m_paintEditSession.reset();
+            active_runtime->clearCanvasSampleUnderlay();
+            if (render_debug_enabled()) {
+                const LayerKind kind = layer ? layer->kind : LayerKind::Raster;
+                ENGINE_LOG(
+                    "[render.debug] RendererBrushInput::routePointerToActiveRasterLayer - active layer %u is not paintable (kind=%u); pointer accepted without paint action",
+                    composition->active_layer_id,
+                    static_cast<unsigned>(kind));
+            }
+            return true;
         }
 
         DrawingId active_drawing_id = kInvalidDrawingId;

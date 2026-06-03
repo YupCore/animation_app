@@ -20,6 +20,8 @@ static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create p
 static_assert(sizeof(EngineLayerEffectParams) == 56, "Layer effect params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 256, "Layer summary wire size drifted");
+static_assert(sizeof(EngineLayerEffectList) == 40, "Layer effect list wire size drifted");
+static_assert(sizeof(EngineLayerEffectSummary) == 56, "Layer effect summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineAnimatedPropertyGroup) == 40, "Animated property group wire size drifted");

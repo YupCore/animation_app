@@ -825,6 +825,17 @@ inline const RasterLayerContent* raster_content(const Layer& layer) {
   return layer.kind == LayerKind::Raster ? &layer.content.raster : nullptr;
 }
 
+// Only raster layers accept paint edits. Media, composition, text, shape,
+// adjustment, and audio layers are renderable in the composition but the
+// active paint stroke must target a raster layer's runtime surface.
+inline bool is_paintable_layer(LayerKind kind) {
+  return kind == LayerKind::Raster;
+}
+
+inline bool is_paintable_layer(const Layer& layer) {
+  return is_paintable_layer(layer.kind);
+}
+
 inline CompositionLayerContent* composition_content(Layer& layer) {
   return layer.kind == LayerKind::Composition ? &layer.content.composition : nullptr;
 }

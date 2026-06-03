@@ -132,6 +132,8 @@ typedef struct {
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
 #define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
 #define ENGINE_LAYER_SUMMARY_VERSION_1 1u
+#define ENGINE_LAYER_EFFECT_LIST_VERSION_1 1u
+#define ENGINE_LAYER_EFFECT_SUMMARY_VERSION_1 1u
 #define ENGINE_ONION_SKIN_SETTINGS_VERSION_1 1u
 #define ENGINE_COMPOSITION_TIMELINE_VERSION_1 1u
 #define ENGINE_RASTER_LAYER_TIMELINE_VERSION_1 1u
@@ -414,6 +416,64 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.anchor_x = 0.0f;
     summary.anchor_y = 0.0f;
     summary.opacity = 1.0f;
+    return summary;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t effect_count;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineLayerEffectList;
+
+static inline EngineLayerEffectList engine_layer_effect_list_defaults_v1(void) {
+    EngineLayerEffectList list = {0};
+    list.struct_size = (uint32_t)sizeof(EngineLayerEffectList);
+    list.version = ENGINE_LAYER_EFFECT_LIST_VERSION_1;
+    list.composition_id = 0u;
+    list.layer_id = 0u;
+    list.effect_count = 0u;
+    list.reserved0 = 0u;
+    list.reserved1 = 0u;
+    list.reserved2 = 0u;
+    return list;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t effect_index;
+    uint32_t effect_type;
+    uint32_t enabled;
+    uint32_t reserved0;
+    float param0;
+    float param1;
+    float param2;
+    float param3;
+    uint64_t reserved1;
+} EngineLayerEffectSummary;
+
+static inline EngineLayerEffectSummary engine_layer_effect_summary_defaults_v1(void) {
+    EngineLayerEffectSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineLayerEffectSummary);
+    summary.version = ENGINE_LAYER_EFFECT_SUMMARY_VERSION_1;
+    summary.composition_id = 0u;
+    summary.layer_id = 0u;
+    summary.effect_index = 0u;
+    summary.effect_type = (uint32_t)ENGINE_EFFECT_TYPE_COLOR_MULTIPLY;
+    summary.enabled = 1u;
+    summary.reserved0 = 0u;
+    summary.param0 = 1.0f;
+    summary.param1 = 1.0f;
+    summary.param2 = 1.0f;
+    summary.param3 = 1.0f;
+    summary.reserved1 = 0u;
     return summary;
 }
 
@@ -1450,6 +1510,7 @@ EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
+EngineStatus engine_get_layer_effect_stack(void* handle, uint32_t composition_id, uint32_t layer_id, EngineLayerEffectList* out_list, EngineLayerEffectSummary* out_effects, uint32_t effect_capacity);
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity, EngineAnimatedPropertyGroup* out_property_groups, uint32_t property_group_capacity, EngineAnimatedPropertyChannel* out_property_channels, uint32_t property_channel_capacity, EngineAnimationKeyframeSummary* out_keyframes, uint32_t keyframe_capacity);
 
 EngineResponse engine_post_command(void* handle, const EngineCommandType type, const uint8_t* payload, size_t payload_size);

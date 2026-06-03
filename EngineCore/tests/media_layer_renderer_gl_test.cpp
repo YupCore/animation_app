@@ -4,6 +4,8 @@
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/passes/effect_pass.h"
+#include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 #include "utils/utilities.h"
 #include "wgl_test_context.h"
 
@@ -529,6 +531,171 @@ TEST_F(MediaLayerRendererGlFixture, MissingMediaLayerSkipsWithoutAbortingComposi
     EXPECT_EQ(pixel[1], 0u);
     EXPECT_EQ(pixel[2], 0u);
     EXPECT_EQ(pixel[3], 0u);
+}
+
+TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderIncludesMediaLayerBelowActive) {
+    const fs::path folder = unique_folder("media_layer_renderer_prefix");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "below.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 200u, 40u, 20u)).empty());
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    ASSERT_TRUE(renderer.initialize());
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    AnimationAPP::Layer media_layer = make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        8u,
+        6u);
+    AnimationAPP::Layer raster_layer;
+    raster_layer.id = 22u;
+    raster_layer.kind = AnimationAPP::LayerKind::Raster;
+    raster_layer.visible = true;
+    raster_layer.frame_range.start_frame = 0;
+    raster_layer.frame_range.end_frame_exclusive = 8;
+    composition.layers.push_back(media_layer);
+    composition.layers.push_back(raster_layer);
+    document.compositions.push_back(composition);
+
+    AnimationAPP::Framebuffer prefix_target;
+    ASSERT_TRUE(prefix_target.create(
+        "phase15_prefix_underlay",
+        AnimationAPP::make_linear_canvas_desc(8, 6)));
+    ASSERT_TRUE(AnimationAPP::ensure_framebuffer_target(
+        prefix_target,
+        "phase15_prefix_underlay",
+        AnimationAPP::make_linear_canvas_desc(8, 6)));
+    AnimationAPP::GlHelpers::clearFramebuffer(
+        prefix_target,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f);
+
+    const AnimationAPP::RasterLayerRuntimeLookup runtime_lookup{};
+    ASSERT_TRUE(renderer.renderCompositionPrefixToTarget(
+        document,
+        composition.id,
+        runtime_lookup,
+        AnimationAPP::FrameTime{0},
+        /*layer_end_exclusive=*/1u,
+        prefix_target));
+
+    const AnimationAPP::Texture* texture = prefix_target.getColorTexture();
+    ASSERT_NE(texture, nullptr);
+    const std::array<unsigned char, 4u> below_pixel = read_texture_pixel_top_left(
+        texture->getID(),
+        prefix_target.getHeight(),
+        3,
+        2);
+    EXPECT_GT(below_pixel[0], 180u);
+    EXPECT_LT(below_pixel[1], 80u);
+    EXPECT_LT(below_pixel[2], 60u);
+    EXPECT_GT(below_pixel[3], 240u);
+
+    renderer.shutdown();
+    effect_pass.shutdown();
+    composite_pass.shutdown();
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderRespectsTransformedMediaLayer) {
+    const fs::path folder = unique_folder("media_layer_renderer_prefix_transform");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "still.png";
+    ASSERT_FALSE(write_png(file, make_solid(2, 2, 20u, 220u, 60u)).empty());
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    ASSERT_TRUE(renderer.initialize());
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 8u, 8u);
+    AnimationAPP::Layer media_layer = make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        2u,
+        2u);
+    media_layer.transform.scale[0] = 2.0f;
+    media_layer.transform.scale[1] = 2.0f;
+    // Composition center: (3, 3) for an 8x8. Scaled 2x source (now 4x4)
+    // lands at composition pixels (1, 1) through (4, 4).
+    media_layer.transform.position[0] = -2.0f;
+    media_layer.transform.position[1] = -2.0f;
+    composition.layers.push_back(media_layer);
+    document.compositions.push_back(composition);
+
+    AnimationAPP::Framebuffer prefix_target;
+    ASSERT_TRUE(prefix_target.create(
+        "phase15_prefix_transform_underlay",
+        AnimationAPP::make_linear_canvas_desc(8, 8)));
+    ASSERT_TRUE(AnimationAPP::ensure_framebuffer_target(
+        prefix_target,
+        "phase15_prefix_transform_underlay",
+        AnimationAPP::make_linear_canvas_desc(8, 8)));
+    AnimationAPP::GlHelpers::clearFramebuffer(
+        prefix_target,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f);
+
+    const AnimationAPP::RasterLayerRuntimeLookup runtime_lookup{};
+    ASSERT_TRUE(renderer.renderCompositionPrefixToTarget(
+        document,
+        composition.id,
+        runtime_lookup,
+        AnimationAPP::FrameTime{0},
+        /*layer_end_exclusive=*/composition.layers.size(),
+        prefix_target));
+
+    const AnimationAPP::Texture* texture = prefix_target.getColorTexture();
+    ASSERT_NE(texture, nullptr);
+    const std::array<unsigned char, 4u> inside_pixel = read_texture_pixel_top_left(
+        texture->getID(),
+        prefix_target.getHeight(),
+        2,
+        2);
+    EXPECT_LT(inside_pixel[0], 60u);
+    EXPECT_GT(inside_pixel[1], 180u);
+    EXPECT_LT(inside_pixel[2], 100u);
+    EXPECT_GT(inside_pixel[3], 240u);
+
+    const std::array<unsigned char, 4u> outside_pixel = read_texture_pixel_top_left(
+        texture->getID(),
+        prefix_target.getHeight(),
+        7,
+        7);
+    EXPECT_EQ(outside_pixel[0], 0u);
+    EXPECT_EQ(outside_pixel[1], 0u);
+    EXPECT_EQ(outside_pixel[2], 0u);
+    EXPECT_EQ(outside_pixel[3], 0u);
+
+    renderer.shutdown();
+    effect_pass.shutdown();
+    composite_pass.shutdown();
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
 }
 
 } // namespace

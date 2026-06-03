@@ -34,7 +34,7 @@ Update rule:
 | 12 | Done | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors | Media import controller now owns guarded file/folder import, imported media rows, missing-media rows, breadcrumb/error state, and media drag-to-create via the timeline drop target; Flutter widget + hotkey regressions rerun green |
 | 13 | Done | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params | Timeline virtualization now surfaces effect-stack section rows before Transform, effect parameter rows are component-addressed for graph/dope-sheet selection, and non-raster timeline bars support body-drag clip moves; targeted Flutter analyze + timeline suites passed |
 | 14 | Todo | Flutter FX | AE-style FX panel with watch/keyframe controls | Effect rows edit/keyframe blur params without broad panel rebuild churn |  |
-| 15 | Todo | Sampling | Source tools sample media through composition prefix | Smudge/blur/source sampling sees media below active paint layer |  |
+| 15 | Done | Sampling | Source tools sample media through composition prefix | Smudge/blur/source sampling sees media below active paint layer | `is_paintable_layer` helper added to `project/layer.h`; `RendererBrushInput::routePointerToActiveRasterLayer` now silently accepts pointer on non-paintable active layers; new `media_layer_renderer_gl_test.cpp` prefix tests cover static and transformed media in `renderCompositionPrefixToTarget`; new `media_source_sampling_gl_test.cpp` covers smudge underlay sampling, silent pointer rejection, and no runtime allocation for active media layer; full native preset 803/803 green; flutter 516/516 green |
 | 16 | Todo | E2E | Manual import/playback/scrub/save-load hardening | Mismatched-FPS video/sequence imports, scrubs, composites, keyframed blur animates, cache stays bounded |  |
 
 ## Phase Notes
@@ -454,7 +454,31 @@ Notes:
 
 ### Phase 15
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/project/layer.h`
+- `EngineCore/src/rendering/renderer_brush_input.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+- `EngineCore/tests/media_layer_renderer_gl_test.cpp`
+- `EngineCore/tests/media_source_sampling_gl_test.cpp`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"MediaLayerRendererGlFixture.CompositionPrefixRender|MediaSourceSamplingGlFixture\" --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"` (full preset: 803/803 passed)
+- `cmd /c "cd /d D:\source\animation_app && flutter analyze lib"`
+- `cmd /c "cd /d D:\source\animation_app && flutter test"` (516/516 passed)
+
+Notes:
+
+- `is_paintable_layer(LayerKind)` and `is_paintable_layer(const Layer&)` helpers live in `project/layer.h` next to `raster_content` so the raster-only paint rule has one owner.
+- `RendererBrushInput::routePointerToActiveRasterLayer` now silently accepts pointer events on non-paintable active layers (media, composition, text, etc.) without raising an engine failure: the `RasterLayerRuntimeTable::active()` null path emits a debug log, and a defensive safety net inside the `CANVAS_DOCUMENT_PIXELS` branch clears stale brush state if a non-paintable layer somehow keeps a paint runtime.
+- Two new GL tests in `media_layer_renderer_gl_test.cpp` exercise `CompositionRenderer::renderCompositionPrefixToTarget`: one confirms a static-image media layer appears in the prefix FBO that `prepareActiveLayerBrushUnderlay` consumes, and one confirms a transformed (scaled + offset) media layer is sampled under the correct composition pixels with the rest of the prefix still clear.
+- A new `MediaSourceSamplingGlFixture` test file covers the end-to-end engine path: a smudge brush on an active raster layer over a media underlay actually picks up the media color through the composition prefix underlay, and a pointer stroke on an active media layer is silently accepted without mutating pixels or allocating a paint runtime.
+- No new abstraction layers: the source-sampling path goes through the existing `CompositionRenderer::renderCompositionPrefixToTarget` plus the `prepareActiveLayerBrushUnderlay` plumbing already in `RendererBrushInput`. Source tools reuse the same composition prefix render that runs for the full composition, so paint layers below media keep their existing behavior with no special-case media brush path.
 
 ### Phase 16
 

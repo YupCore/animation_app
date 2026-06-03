@@ -1736,6 +1736,68 @@ EngineStatus engine_get_composition_layers(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_get_layer_effect_stack(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    EngineLayerEffectList* out_list,
+    EngineLayerEffectSummary* out_effects,
+    uint32_t effect_capacity) {
+    if (!handle) {
+        SetLastError("engine_get_layer_effect_stack: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_get_layer_effect_stack: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_list) {
+        SetLastError("engine_get_layer_effect_stack: null output list");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_list->struct_size < sizeof(EngineLayerEffectList)) {
+        SetLastError("engine_get_layer_effect_stack: unsupported list struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_list->version != ENGINE_LAYER_EFFECT_LIST_VERSION_1) {
+        SetLastError("engine_get_layer_effect_stack: unsupported list version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_effects && effect_capacity != 0u) {
+        SetLastError("engine_get_layer_effect_stack: effect buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    EngineLayerEffectList count_list =
+        engine_layer_effect_list_defaults_v1();
+    if (!engine->getLayerEffectStack(
+            composition_id,
+            layer_id,
+            &count_list,
+            nullptr,
+            0u)) {
+        SetLastError("engine_get_layer_effect_stack: renderer failed to query effect stack");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_effects && effect_capacity < count_list.effect_count) {
+        *out_list = count_list;
+        SetLastError("engine_get_layer_effect_stack: effect buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!engine->getLayerEffectStack(
+            composition_id,
+            layer_id,
+            out_list,
+            out_effects,
+            effect_capacity)) {
+        SetLastError("engine_get_layer_effect_stack: renderer failed to write effect stack");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_composition_timeline(
     void* handle,
     uint32_t composition_id,
