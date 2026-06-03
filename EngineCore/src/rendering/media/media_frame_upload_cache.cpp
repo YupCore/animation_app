@@ -1,42 +1,36 @@
 #include "rendering/media/media_frame_upload_cache.h"
 
 #include "platform/log.h"
+#include "rendering/gl/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
 #include <algorithm>
-#include <cstddef>
+#include <cstring>
 #include <vector>
 
 namespace AnimationAPP {
 
 namespace {
 
-FramebufferDesc make_media_upload_desc(int width, int height) {
-    return make_framebuffer_desc(make_texture_desc(
-        width,
-        height,
-        GL_RGBA8,
-        GL_RGBA,
-        GL_UNSIGNED_BYTE,
-        GL_LINEAR,
-        GL_CLAMP_TO_EDGE,
-        ResourceUsageIntent::TransientRenderTarget));
+// Y plane format is always single-channel (R8). The chroma format depends on
+// how the decode session arranged the chroma data: NV12 is one interleaved
+// RG8 plane, YUV420P arrives as two separate R8 planes (U and V).
+bool yuv_has_interleaved_chroma(const DecodedVideoFrame& frame) {
+    // NV12-style: one chroma plane with the same byte width as the luma
+    // plane (i.e. stride covers U+V pairs for the same number of columns).
+    return frame.plane_heights[1] > 0 && frame.plane_heights[2] <= 0;
 }
 
-std::size_t image_byte_size(int width, int height) {
-    if (width <= 0 || height <= 0) {
-        return 0u;
-    }
-    return static_cast<std::size_t>(width) *
-           static_cast<std::size_t>(height) * 4u;
-}
-
-} // namespace
+}  // namespace
 
 MediaFrameUploadCache::MediaFrameUploadCache(
     MediaFrameUploadCacheConfig config)
     : m_config(config) {}
+
+MediaFrameUploadCache::~MediaFrameUploadCache() {
+    shutdown();
+}
 
 const Framebuffer* MediaFrameUploadCache::find(const MediaFrameUploadKey& key) {
     Entry* entry = findEntry(key);
@@ -49,19 +43,17 @@ const Framebuffer* MediaFrameUploadCache::find(const MediaFrameUploadKey& key) {
 
 bool MediaFrameUploadCache::upload(
     const MediaFrameUploadKey& key,
-    const ImageRgba8& image,
+    const DecodedVideoFrame& frame,
     const Framebuffer** out_framebuffer) {
     if (out_framebuffer) {
         *out_framebuffer = nullptr;
     }
-    if (image.width <= 0 || image.height <= 0) {
-        return false;
-    }
-    const std::size_t expected_size = image_byte_size(image.width, image.height);
-    if (image.pixels.size() != expected_size) {
+    if (frame.width <= 0 || frame.height <= 0) {
         return false;
     }
 
+    const std::size_t expected_size = static_cast<std::size_t>(frame.width) *
+                                      static_cast<std::size_t>(frame.height) * 4u;
     Entry* entry = acquireEntry(key, expected_size);
     if (!entry) {
         return false;
@@ -69,7 +61,7 @@ bool MediaFrameUploadCache::upload(
     if (!ensure_framebuffer_target(
             entry->framebuffer,
             "MediaFrameUpload",
-            make_media_upload_desc(image.width, image.height))) {
+            make_framebuffer_desc(make_rgba_upload_desc(frame.width, frame.height)))) {
         destroyEntry(entry);
         return false;
     }
@@ -80,27 +72,15 @@ bool MediaFrameUploadCache::upload(
         return false;
     }
 
-    if (m_flip_scratch.size() != expected_size) {
-        m_flip_scratch.resize(expected_size);
-    }
-    const std::size_t row_bytes =
-        static_cast<std::size_t>(image.width) * 4u;
-    for (int y = 0; y < image.height; ++y) {
-        const std::size_t src_offset =
-            static_cast<std::size_t>(y) * row_bytes;
-        const std::size_t dst_offset =
-            static_cast<std::size_t>(image.height - 1 - y) * row_bytes;
-        std::copy_n(
-            image.pixels.data() + src_offset,
-            static_cast<std::ptrdiff_t>(row_bytes),
-            m_flip_scratch.data() + dst_offset);
-    }
-    if (key.alpha_mode == MediaAlphaMode::Opaque) {
-        for (std::size_t i = 3u; i < m_flip_scratch.size(); i += 4u) {
-            m_flip_scratch[i] = 255u;
+    if (frame.has_yuv_planes) {
+        if (!uploadYuv(frame, entry->framebuffer)) {
+            return false;
+        }
+    } else {
+        if (!uploadRgba(frame, entry->framebuffer)) {
+            return false;
         }
     }
-    texture->update(m_flip_scratch.data(), 0, 0, image.width, image.height);
 
     entry->key = key;
     if (entry->byte_size == 0u) {
@@ -116,15 +96,312 @@ bool MediaFrameUploadCache::upload(
     return true;
 }
 
+bool MediaFrameUploadCache::upload(
+    const MediaFrameUploadKey& key,
+    const ImageRgba8& image,
+    const Framebuffer** out_framebuffer) {
+    DecodedVideoFrame frame;
+    frame.width = image.width;
+    frame.height = image.height;
+    frame.has_yuv_planes = false;
+    frame.pixels = image.pixels;
+    return upload(key, frame, out_framebuffer);
+}
+
+bool MediaFrameUploadCache::uploadYuv(
+    const DecodedVideoFrame& frame,
+    Framebuffer& dst) {
+    if (frame.plane_heights[0] <= 0 || frame.plane_strides[0] <= 0) {
+        return false;
+    }
+    const bool interleaved_chroma = yuv_has_interleaved_chroma(frame);
+    if (interleaved_chroma) {
+        if (frame.plane_heights[1] <= 0 || frame.plane_strides[1] <= 0) {
+            return false;
+        }
+    } else {
+        if (frame.plane_heights[1] <= 0 || frame.plane_heights[2] <= 0) {
+            ENGINE_LOG_ERROR(
+                "MediaFrameUploadCache::uploadYuv - missing U/V plane w=%d h=%d",
+                frame.width,
+                frame.height);
+            return false;
+        }
+    }
+
+    if (!m_nv12_pass.isInitialized() && !m_nv12_pass.initialize()) {
+        ENGINE_LOG_ERROR(
+            "MediaFrameUploadCache::uploadYuv - failed to init NV12 pass");
+        return false;
+    }
+    if (!ensureYuvScratch(frame.width, frame.height)) {
+        return false;
+    }
+
+    // Luma plane upload. The texture is sized to the logical width; the
+    // row length controls how many source bytes are skipped per row so
+    // ffmpeg's per-line padding is dropped.
+    {
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glBindTexture(GL_TEXTURE_2D, m_y_scratch.getID());
+        glPixelStorei(
+            GL_UNPACK_ROW_LENGTH,
+            frame.plane_strides[0]);
+        glTexSubImage2D(
+            GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            frame.plane_widths[0],
+            frame.plane_heights[0],
+            GL_RED,
+            GL_UNSIGNED_BYTE,
+            frame.plane_data.data() + frame.plane_offsets[0]);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    }
+
+    if (interleaved_chroma) {
+        // NV12 / P010 family: the chroma plane is already interleaved
+        // U/V pairs. Upload as-is into the RG8 scratch.
+        const int bytes_per_chroma_pixel = 2;
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glBindTexture(GL_TEXTURE_2D, m_uv_scratch.getID());
+        glPixelStorei(
+            GL_UNPACK_ROW_LENGTH,
+            frame.plane_strides[1] / bytes_per_chroma_pixel);
+        glTexSubImage2D(
+            GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            frame.plane_widths[1],
+            frame.plane_heights[1],
+            GL_RG,
+            GL_UNSIGNED_BYTE,
+            frame.plane_data.data() + frame.plane_offsets[1]);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    } else {
+        // YUV420P family: the decoder handed us separate U and V planes.
+        // Interleave them into a small scratch buffer so the shader can
+        // treat them like an NV12 plane. This is a quarter-resolution
+        // copy (~0.5 MB at 1080p) -- much cheaper than a full swscale
+        // pass over the luma plane.
+        const int chroma_width = frame.plane_widths[1];
+        const int chroma_height = frame.plane_heights[1];
+        const int u_stride = frame.plane_strides[1];
+        const int v_stride = frame.plane_strides[2];
+        const std::uint8_t* u_src = frame.plane_data.data() + frame.plane_offsets[1];
+        const std::uint8_t* v_src = frame.plane_data.data() + frame.plane_offsets[2];
+        m_interleave_scratch.resize(static_cast<std::size_t>(chroma_width) *
+                                    static_cast<std::size_t>(chroma_height) * 2u);
+        for (int y = 0; y < chroma_height; ++y) {
+            std::uint8_t* dst_row =
+                m_interleave_scratch.data() + static_cast<std::size_t>(y) *
+                                                   static_cast<std::size_t>(chroma_width) *
+                                                   2u;
+            const std::uint8_t* u_row = u_src + static_cast<std::size_t>(y) * u_stride;
+            const std::uint8_t* v_row = v_src + static_cast<std::size_t>(y) * v_stride;
+            for (int x = 0; x < chroma_width; ++x) {
+                dst_row[x * 2 + 0] = u_row[x];
+                dst_row[x * 2 + 1] = v_row[x];
+            }
+        }
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glBindTexture(GL_TEXTURE_2D, m_uv_scratch.getID());
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, chroma_width);
+        glTexSubImage2D(
+            GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            chroma_width,
+            chroma_height,
+            GL_RG,
+            GL_UNSIGNED_BYTE,
+            m_interleave_scratch.data());
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    }
+
+    const Nv12ColorMatrix matrix = (frame.color_matrix == MediaColorMatrix::BT709)
+        ? Nv12ColorMatrix::BT709
+        : Nv12ColorMatrix::BT601;
+    const Nv12ColorRange range = (frame.color_range == MediaColorRange::Full)
+        ? Nv12ColorRange::Full
+        : Nv12ColorRange::Limited;
+    if (!m_nv12_pass.convert(
+            m_y_scratch.getID(),
+            m_uv_scratch.getID(),
+            matrix,
+            range,
+            dst)) {
+        return false;
+    }
+
+    return true;
+}
+
+bool MediaFrameUploadCache::uploadRgba(
+    const DecodedVideoFrame& frame,
+    Framebuffer& dst) {
+    if (!ensureRgbaScratch(frame.width, frame.height)) {
+        return false;
+    }
+    const std::size_t expected_size = static_cast<std::size_t>(frame.width) *
+                                      static_cast<std::size_t>(frame.height) * 4u;
+    if (frame.pixels.size() < expected_size) {
+        return false;
+    }
+
+    Texture* scratch_tex = m_rgba_scratch.getColorTexture();
+    if (!scratch_tex || !scratch_tex->isValid()) {
+        return false;
+    }
+
+    // Upload the source pixels verbatim (top-down image order) into the
+    // scratch texture, then blit-flip into the destination. The blit is a
+    // single GPU operation, replacing the previous CPU row-by-row copy.
+    {
+        const ScopedUnpackAlignment unpack_alignment(1);
+        glBindTexture(GL_TEXTURE_2D, scratch_tex->getID());
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, frame.width);
+        glTexSubImage2D(
+            GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            frame.width,
+            frame.height,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            frame.pixels.data());
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    }
+
+    if (!GlHelpers::bindScratchFramebuffer(scratch_tex->getID())) {
+        return false;
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
+    glBlitFramebuffer(
+        0, frame.height, frame.width, 0,
+        0, 0, frame.width, frame.height,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    GlHelpers::unbindScratchFramebuffer();
+
+    return true;
+}
+
+bool MediaFrameUploadCache::ensureYuvScratch(int width, int height) {
+    if (m_y_scratch.isValid() && m_uv_scratch.isValid() &&
+        m_scratch_width == width && m_scratch_height == height) {
+        return true;
+    }
+    m_y_scratch.destroy();
+    m_uv_scratch.destroy();
+    if (!m_y_scratch.create(
+            "MediaFrameUpload_Y",
+            make_y_upload_desc(width, height),
+            nullptr)) {
+        ENGINE_LOG_ERROR(
+            "MediaFrameUploadCache::ensureYuvScratch - Y create failed %dx%d",
+            width,
+            height);
+        return false;
+    }
+    if (!m_uv_scratch.create(
+            "MediaFrameUpload_UV",
+            make_uv_upload_desc(width, height),
+            nullptr)) {
+        ENGINE_LOG_ERROR(
+            "MediaFrameUploadCache::ensureYuvScratch - UV create failed %dx%d",
+            width,
+            height);
+        m_y_scratch.destroy();
+        return false;
+    }
+    m_scratch_width = width;
+    m_scratch_height = height;
+    return true;
+}
+
+bool MediaFrameUploadCache::ensureRgbaScratch(int width, int height) {
+    if (m_rgba_scratch.isValid() &&
+        m_scratch_width == width && m_scratch_height == height) {
+        return true;
+    }
+    m_rgba_scratch.destroy();
+    if (!m_rgba_scratch.create(
+            "MediaFrameUpload_RgbaScratch",
+            make_framebuffer_desc(make_rgba_upload_desc(width, height)))) {
+        ENGINE_LOG_ERROR(
+            "MediaFrameUploadCache::ensureRgbaScratch - create failed %dx%d",
+            width,
+            height);
+        return false;
+    }
+    m_scratch_width = width;
+    m_scratch_height = height;
+    return true;
+}
+
+TextureDesc MediaFrameUploadCache::make_rgba_upload_desc(int width, int height) {
+    return make_texture_desc(
+        width,
+        height,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE,
+        ResourceUsageIntent::SourceTexture);
+}
+
+TextureDesc MediaFrameUploadCache::make_y_upload_desc(int width, int height) {
+    return make_texture_desc(
+        width,
+        height,
+        GL_R8,
+        GL_RED,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE,
+        ResourceUsageIntent::WorkspaceScratch);
+}
+
+TextureDesc MediaFrameUploadCache::make_uv_upload_desc(int width, int height) {
+    // The UV scratch holds interleaved chroma (NV12) so the texture width
+    // is half the luma width and the internal format is RG8.
+    return make_texture_desc(
+        (width + 1) / 2,
+        (height + 1) / 2,
+        GL_RG8,
+        GL_RG,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE,
+        ResourceUsageIntent::WorkspaceScratch);
+}
+
 void MediaFrameUploadCache::shutdown() {
     for (Entry& entry : m_entries) {
         destroyEntry(&entry);
     }
     m_entries.clear();
-    m_flip_scratch.clear();
     m_live_bytes = 0u;
     m_peak_bytes = 0u;
     m_use_tick = 1u;
+    destroyScratch();
+}
+
+void MediaFrameUploadCache::destroyScratch() {
+    m_nv12_pass.shutdown();
+    m_y_scratch.destroy();
+    m_uv_scratch.destroy();
+    m_rgba_scratch.destroy();
+    m_scratch_width = 0;
+    m_scratch_height = 0;
+    m_interleave_scratch.clear();
+    m_interleave_scratch.shrink_to_fit();
 }
 
 MediaFrameUploadCache::Entry* MediaFrameUploadCache::findEntry(

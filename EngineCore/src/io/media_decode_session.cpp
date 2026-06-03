@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <utility>
@@ -15,12 +16,12 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/avutil.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/rational.h>
-#include <libswscale/swscale.h>
 }
 
 namespace AnimationAPP {
@@ -218,59 +219,15 @@ struct FfmpegBufferRef {
   }
 };
 
-struct FfmpegSwsContext {
-  SwsContext* ctx = nullptr;
-  int src_width = 0;
-  int src_height = 0;
-  AVPixelFormat src_format = AV_PIX_FMT_NONE;
-
-  FfmpegSwsContext() = default;
-  FfmpegSwsContext(const FfmpegSwsContext&) = delete;
-  FfmpegSwsContext& operator=(const FfmpegSwsContext&) = delete;
-  FfmpegSwsContext(FfmpegSwsContext&& other) noexcept
-      : ctx(other.ctx),
-        src_width(other.src_width),
-        src_height(other.src_height),
-        src_format(other.src_format) {
-    other.ctx = nullptr;
-    other.src_width = 0;
-    other.src_height = 0;
-    other.src_format = AV_PIX_FMT_NONE;
-  }
-  FfmpegSwsContext& operator=(FfmpegSwsContext&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (ctx) {
-      sws_freeContext(ctx);
-    }
-    ctx = other.ctx;
-    src_width = other.src_width;
-    src_height = other.src_height;
-    src_format = other.src_format;
-    other.ctx = nullptr;
-    other.src_width = 0;
-    other.src_height = 0;
-    other.src_format = AV_PIX_FMT_NONE;
-    return *this;
-  }
-
-  ~FfmpegSwsContext() {
-    if (ctx) {
-      sws_freeContext(ctx);
-    }
-  }
-};
-
 struct VideoFrameCache {
   bool valid = false;
-  ImageRgba8 image;
+  DecodedVideoFrame frame;
   double seconds = 0.0;
   std::int64_t frame_index = -1;
 
   void clear() {
     valid = false;
-    image = ImageRgba8{};
+    frame = DecodedVideoFrame{};
     seconds = 0.0;
     frame_index = -1;
   }
@@ -335,6 +292,203 @@ std::string join_failure_reasons(const std::vector<std::string>& reasons) {
   return joined;
 }
 
+int chroma_plane_count(AVPixelFormat format) {
+  switch (format) {
+    case AV_PIX_FMT_NV12:
+    case AV_PIX_FMT_NV21:
+    case AV_PIX_FMT_P010LE:
+    case AV_PIX_FMT_P010BE:
+      return 1; // single interleaved chroma plane
+    case AV_PIX_FMT_YUV420P:
+    case AV_PIX_FMT_YUVJ420P:
+    case AV_PIX_FMT_YUVA420P:
+      return 2; // separate U and V planes
+    default:
+      return 0;
+  }
+}
+
+bool is_planar_yuv_format(AVPixelFormat format) {
+  return chroma_plane_count(format) > 0;
+}
+
+MediaColorRange map_color_range(AVColorRange range) {
+  return range == AVCOL_RANGE_JPEG ? MediaColorRange::Full
+                                   : MediaColorRange::Limited;
+}
+
+MediaColorMatrix map_color_matrix(AVColorSpace space, AVPixelFormat format) {
+  // YUVJ formats are always full-range BT.601.
+  if (format == AV_PIX_FMT_YUVJ420P) {
+    return MediaColorMatrix::BT601;
+  }
+  switch (space) {
+    case AVCOL_SPC_BT470BG:
+    case AVCOL_SPC_SMPTE170M:
+    case AVCOL_SPC_SMPTE240M:
+      return MediaColorMatrix::BT601;
+    case AVCOL_SPC_BT709:
+    case AVCOL_SPC_UNSPECIFIED:
+    default:
+      return MediaColorMatrix::BT709;
+  }
+}
+
+void copy_plane(
+    std::vector<std::uint8_t>& out,
+    std::size_t out_offset,
+    const std::uint8_t* src,
+    int row_bytes,
+    int rows) {
+  const std::size_t total = static_cast<std::size_t>(row_bytes) *
+                            static_cast<std::size_t>(rows);
+  if (out.size() < out_offset + total) {
+    out.resize(out_offset + total);
+  }
+  if (src != nullptr && row_bytes > 0 && rows > 0) {
+    std::memcpy(out.data() + out_offset, src, total);
+  } else {
+    std::memset(out.data() + out_offset, 0, total);
+  }
+}
+
+bool extract_planar_frame(
+    const AVFrame& source,
+    AVPixelFormat format,
+    DecodedVideoFrame* out) {
+  if (!out) {
+    return false;
+  }
+  const int width = source.width;
+  const int height = source.height;
+  if (width <= 0 || height <= 0) {
+    return false;
+  }
+  out->width = width;
+  out->height = height;
+  out->source_format = static_cast<int>(format);
+  out->has_yuv_planes = true;
+  out->color_range = map_color_range(source.color_range);
+  out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->pixels.clear();
+  out->pixels.shrink_to_fit();
+  out->plane_data.clear();
+  out->plane_offsets.fill(0u);
+  out->plane_strides.fill(0);
+  out->plane_widths.fill(0);
+  out->plane_heights.fill(0);
+
+  const int chroma_planes = chroma_plane_count(format);
+  const int horizontal_subsample =
+      (format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P ||
+       format == AV_PIX_FMT_YUVA420P || format == AV_PIX_FMT_NV12 ||
+       format == AV_PIX_FMT_NV21)
+          ? 2
+          : 1;
+  const int vertical_subsample =
+      (format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P ||
+       format == AV_PIX_FMT_YUVA420P || format == AV_PIX_FMT_NV12 ||
+       format == AV_PIX_FMT_NV21)
+          ? 2
+          : 1;
+
+  const int chroma_width = (width + horizontal_subsample - 1) / horizontal_subsample;
+  const int chroma_height = (height + vertical_subsample - 1) / vertical_subsample;
+
+  out->plane_widths[0] = width;
+  out->plane_heights[0] = height;
+  out->plane_strides[0] = source.linesize[0];
+
+  if (chroma_planes == 1) {
+    // NV12/P010/NV21: one interleaved chroma plane of (Cb, Cr) pairs.
+    out->plane_widths[1] = chroma_width;
+    out->plane_heights[1] = chroma_height;
+    out->plane_strides[1] = source.linesize[1];
+    copy_plane(
+        out->plane_data, 0u, source.data[0],
+        source.linesize[0], height);
+    out->plane_offsets[0] = 0u;
+    copy_plane(
+        out->plane_data,
+        out->plane_data.size(),
+        source.data[1],
+        source.linesize[1],
+        chroma_height);
+    out->plane_offsets[1] = out->plane_data.size() -
+        static_cast<std::size_t>(source.linesize[1]) *
+            static_cast<std::size_t>(chroma_height);
+  } else {
+    // YUV420P/YUVJ420P/YUVA420P: separate U and V planes.
+    out->plane_widths[1] = chroma_width;
+    out->plane_heights[1] = chroma_height;
+    out->plane_strides[1] = source.linesize[1];
+    out->plane_widths[2] = chroma_width;
+    out->plane_heights[2] = chroma_height;
+    out->plane_strides[2] = source.linesize[2];
+
+    copy_plane(
+        out->plane_data, 0u, source.data[0],
+        source.linesize[0], height);
+    out->plane_offsets[0] = 0u;
+    copy_plane(
+        out->plane_data,
+        out->plane_data.size(),
+        source.data[1],
+        source.linesize[1],
+        chroma_height);
+    out->plane_offsets[1] = out->plane_data.size() -
+        static_cast<std::size_t>(source.linesize[1]) *
+            static_cast<std::size_t>(chroma_height);
+    copy_plane(
+        out->plane_data,
+        out->plane_data.size(),
+        source.data[2],
+        source.linesize[2],
+        chroma_height);
+    out->plane_offsets[2] = out->plane_data.size() -
+        static_cast<std::size_t>(source.linesize[2]) *
+            static_cast<std::size_t>(chroma_height);
+  }
+  return true;
+}
+
+bool extract_rgba_frame(
+    const AVFrame& source,
+    AVPixelFormat format,
+    DecodedVideoFrame* out) {
+  if (!out) {
+    return false;
+  }
+  const int width = source.width;
+  const int height = source.height;
+  if (width <= 0 || height <= 0) {
+    return false;
+  }
+  out->width = width;
+  out->height = height;
+  out->source_format = static_cast<int>(format);
+  out->has_yuv_planes = false;
+  out->color_range = map_color_range(source.color_range);
+  out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->plane_data.clear();
+  out->plane_data.shrink_to_fit();
+  out->plane_offsets.fill(0u);
+  out->plane_strides.fill(0);
+  out->plane_widths.fill(0);
+  out->plane_heights.fill(0);
+
+  const int row_bytes = source.linesize[0];
+  const std::size_t total = static_cast<std::size_t>(row_bytes) *
+                            static_cast<std::size_t>(height);
+  out->pixels.resize(total);
+  if (source.data[0] != nullptr) {
+    std::memcpy(out->pixels.data(), source.data[0], total);
+  } else {
+    std::memset(out->pixels.data(), 0, total);
+  }
+  return true;
+}
+
 }  // namespace
 
 const char* media_decode_backend_name(MediaDecodeBackend backend) {
@@ -394,9 +548,9 @@ struct MediaDecodeSession::Impl {
   FfmpegPacket packet;
   FfmpegFrame decode_frame;
   FfmpegFrame transfer_frame;
-  FfmpegFrame candidate_frame;
+  FfmpegFrame candidate_stage;
+  FfmpegFrame pending_stage;
   FfmpegBufferRef hw_device_context;
-  FfmpegSwsContext sws_context;
   MediaDecodeSessionInfo info;
   int stream_index = -1;
   int frame_width = 0;
@@ -421,9 +575,9 @@ struct MediaDecodeSession::Impl {
     frame_height = 0;
     stream_index = -1;
     info = MediaDecodeSessionInfo{};
-    sws_context = FfmpegSwsContext{};
     hw_device_context = FfmpegBufferRef{};
-    candidate_frame = FfmpegFrame{};
+    pending_stage = FfmpegFrame{};
+    candidate_stage = FfmpegFrame{};
     transfer_frame = FfmpegFrame{};
     decode_frame = FfmpegFrame{};
     packet = FfmpegPacket{};
@@ -434,8 +588,7 @@ struct MediaDecodeSession::Impl {
   bool isOpen() const {
     return format_context.ctx != nullptr && codec_context.ctx != nullptr &&
            packet.packet != nullptr && decode_frame.frame != nullptr &&
-           transfer_frame.frame != nullptr && candidate_frame.frame != nullptr &&
-           stream_index >= 0;
+           transfer_frame.frame != nullptr && stream_index >= 0;
   }
 
   static AVPixelFormat get_hw_format(
@@ -546,8 +699,8 @@ struct MediaDecodeSession::Impl {
                      ? static_cast<std::uint32_t>(stream->codecpar->width)
                      : 0u;
     info.height = stream->codecpar->height > 0
-                      ? static_cast<std::uint32_t>(stream->codecpar->height)
-                      : 0u;
+                       ? static_cast<std::uint32_t>(stream->codecpar->height)
+                       : 0u;
     AVRational source_fps = stream->avg_frame_rate;
     if (source_fps.num <= 0 || source_fps.den <= 0) {
       source_fps = stream->r_frame_rate;
@@ -676,9 +829,10 @@ struct MediaDecodeSession::Impl {
     packet.packet = av_packet_alloc();
     decode_frame.frame = av_frame_alloc();
     transfer_frame.frame = av_frame_alloc();
-    candidate_frame.frame = av_frame_alloc();
+    candidate_stage.frame = av_frame_alloc();
+    pending_stage.frame = av_frame_alloc();
     if (!packet.packet || !decode_frame.frame || !transfer_frame.frame ||
-        !candidate_frame.frame) {
+        !candidate_stage.frame || !pending_stage.frame) {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::openVideoFile - packet/frame allocation failed path=%s",
           path.c_str());
@@ -700,7 +854,7 @@ struct MediaDecodeSession::Impl {
 
   bool decodeFrameAtIndex(
       std::int64_t source_frame_index,
-      ImageRgba8* out_image) {
+      DecodedVideoFrame* out_frame) {
     if (source_frame_index < 0 || info.source_fps_num == 0u ||
         info.source_fps_den == 0u) {
       return false;
@@ -708,18 +862,18 @@ struct MediaDecodeSession::Impl {
     return decodeFrameAtSeconds(
         frame_index_to_seconds(
             source_frame_index, info.source_fps_num, info.source_fps_den),
-        out_image);
+        out_frame);
   }
 
-  bool decodeFrameAtSeconds(double seconds, ImageRgba8* out_image) {
-    return decodeFrameAtSecondsInternal(seconds, out_image, true);
+  bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame) {
+    return decodeFrameAtSecondsInternal(seconds, out_frame, true);
   }
 
   bool decodeFrameAtSecondsInternal(
       double seconds,
-      ImageRgba8* out_image,
+      DecodedVideoFrame* out_frame,
       bool allow_runtime_fallback) {
-    if (!isOpen() || !out_image || !std::isfinite(seconds)) {
+    if (!isOpen() || !out_frame || !std::isfinite(seconds)) {
       return false;
     }
     const auto decode_start = std::chrono::steady_clock::now();
@@ -733,7 +887,7 @@ struct MediaDecodeSession::Impl {
     if (target_frame_index >= 0 &&
         current_frame.valid &&
         current_frame.frame_index == target_frame_index) {
-      *out_image = current_frame.image;
+      *out_frame = current_frame.frame;
       info.last_requested_seconds = target_seconds;
       info.last_resolved_seconds = current_frame.seconds;
       info.last_resolved_frame_index = current_frame.frame_index;
@@ -749,7 +903,7 @@ struct MediaDecodeSession::Impl {
     if (target_before_pending &&
         current_frame.valid &&
         target_seconds >= current_frame.seconds - kTimeEpsilon) {
-      *out_image = current_frame.image;
+      *out_frame = current_frame.frame;
       info.last_requested_seconds = target_seconds;
       info.last_resolved_seconds = current_frame.seconds;
       info.last_resolved_frame_index = current_frame.frame_index;
@@ -765,7 +919,7 @@ struct MediaDecodeSession::Impl {
       pending_frame.clear();
       if (target_frame_index >= 0 &&
           current_frame.frame_index == target_frame_index) {
-        *out_image = current_frame.image;
+        *out_frame = current_frame.frame;
         info.last_requested_seconds = target_seconds;
         info.last_resolved_seconds = current_frame.seconds;
         info.last_resolved_frame_index = current_frame.frame_index;
@@ -782,10 +936,23 @@ struct MediaDecodeSession::Impl {
       return false;
     }
 
-    av_frame_unref(candidate_frame.frame);
-    bool candidate_valid = false;
+    DecodedVideoFrame decoded_pending;
+    bool have_pending = false;
+    bool have_candidate = false;
     double candidate_seconds = 0.0;
     std::int64_t candidate_frame_index = -1;
+    double pending_seconds = 0.0;
+    std::int64_t pending_frame_index = -1;
+
+    // We hold the most recently decoded AVFrame in one of two staging
+    // frames so that we can extract the plane bytes only for the *final*
+    // candidate and the *pending* frame, not for every intermediate
+    // candidate that gets overwritten on the next receive. av_frame_move_ref
+    // is zero-overhead, so the intermediate frames just hand off their
+    // buffer references without copying.
+    av_frame_unref(candidate_stage.frame);
+    av_frame_unref(pending_stage.frame);
+
     while (true) {
       AVFrame* frame = nullptr;
       double frame_seconds = 0.0;
@@ -793,13 +960,15 @@ struct MediaDecodeSession::Impl {
       const FrameReadStatus read_status =
           readNextDecodedFrame(&frame, &frame_seconds, &frame_index);
       if (read_status == FrameReadStatus::Error) {
-        av_frame_unref(candidate_frame.frame);
+        decoded_pending = DecodedVideoFrame{};
+        av_frame_unref(candidate_stage.frame);
+        av_frame_unref(pending_stage.frame);
         if (allow_runtime_fallback &&
             fallbackToSoftware(
                 "runtime " +
                 std::string(media_decode_backend_name(info.selected_backend)) +
                 " failure: " + last_error_message)) {
-          return decodeFrameAtSecondsInternal(seconds, out_image, false);
+          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
         }
         return false;
       }
@@ -807,61 +976,73 @@ struct MediaDecodeSession::Impl {
         break;
       }
 
-      if ((current_frame.valid || candidate_valid) &&
+      if ((current_frame.valid || have_candidate) &&
           frame_seconds > target_seconds + kTimeEpsilon) {
-        ImageRgba8 pending_image;
-        if (!convertFrameToRgba(*frame, &pending_image)) {
-          if (allow_runtime_fallback &&
-              fallbackToSoftware(
-                  "runtime " +
-                  std::string(media_decode_backend_name(info.selected_backend)) +
-                  " failure: " + last_error_message)) {
-            return decodeFrameAtSecondsInternal(seconds, out_image, false);
-          }
-          return false;
-        }
-        pending_frame.valid = true;
-        pending_frame.image = std::move(pending_image);
-        pending_frame.seconds = frame_seconds;
-        pending_frame.frame_index = frame_index;
+        // Hand the decoded frame off to the pending stage; we'll extract
+        // its plane data after the loop so we don't pay the conversion
+        // cost for it more than once.
+        av_frame_move_ref(pending_stage.frame, frame);
+        pending_seconds = frame_seconds;
+        pending_frame_index = frame_index;
+        have_pending = true;
         break;
       }
 
-      av_frame_unref(candidate_frame.frame);
-      const int ref_ret = av_frame_ref(candidate_frame.frame, frame);
-      av_frame_unref(decode_frame.frame);
-      if (ref_ret < 0) {
-        last_error_message =
-            "frame ref failed: " + ffmpeg_utils::error_string(ref_ret);
-        return false;
-      }
-      candidate_valid = true;
+      // Hand the decoded frame off to the candidate stage. The previous
+      // candidate's buffers are released for free; no per-frame
+      // conversion runs here.
+      av_frame_move_ref(candidate_stage.frame, frame);
+      have_candidate = true;
       candidate_seconds = frame_seconds;
       candidate_frame_index = frame_index;
-      pending_frame.clear();
       if (candidate_seconds > target_seconds + kTimeEpsilon) {
         break;
       }
     }
 
-    if (candidate_valid) {
-      ImageRgba8 image;
-      if (!convertFrameToRgba(*candidate_frame.frame, &image)) {
-        av_frame_unref(candidate_frame.frame);
+    if (have_pending) {
+      if (!extractDecodedFrame(*pending_stage.frame, &decoded_pending)) {
+        av_frame_unref(candidate_stage.frame);
+        av_frame_unref(pending_stage.frame);
         if (allow_runtime_fallback &&
             fallbackToSoftware(
                 "runtime " +
                 std::string(media_decode_backend_name(info.selected_backend)) +
                 " failure: " + last_error_message)) {
-          return decodeFrameAtSecondsInternal(seconds, out_image, false);
+          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
+        }
+        return false;
+      }
+      pending_frame.valid = true;
+      pending_frame.frame = std::move(decoded_pending);
+      pending_frame.seconds = pending_seconds;
+      pending_frame.frame_index = pending_frame_index;
+    } else {
+      // No new pending frame this round; release any staged buffers we
+      // accumulated so memory does not grow across requests.
+      av_frame_unref(pending_stage.frame);
+    }
+
+    if (have_candidate) {
+      DecodedVideoFrame decoded_current;
+      if (!extractDecodedFrame(*candidate_stage.frame, &decoded_current)) {
+        av_frame_unref(candidate_stage.frame);
+        if (allow_runtime_fallback &&
+            fallbackToSoftware(
+                "runtime " +
+                std::string(media_decode_backend_name(info.selected_backend)) +
+                " failure: " + last_error_message)) {
+          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
         }
         return false;
       }
       current_frame.valid = true;
-      current_frame.image = std::move(image);
+      current_frame.frame = std::move(decoded_current);
       current_frame.seconds = candidate_seconds;
       current_frame.frame_index = candidate_frame_index;
-      av_frame_unref(candidate_frame.frame);
+      av_frame_unref(candidate_stage.frame);
+    } else {
+      av_frame_unref(candidate_stage.frame);
     }
 
     if (!current_frame.valid) {
@@ -872,7 +1053,7 @@ struct MediaDecodeSession::Impl {
       return false;
     }
 
-    *out_image = current_frame.image;
+    *out_frame = current_frame.frame;
     info.last_requested_seconds = target_seconds;
     info.last_resolved_seconds = current_frame.seconds;
     info.last_resolved_frame_index = current_frame.frame_index;
@@ -955,7 +1136,8 @@ struct MediaDecodeSession::Impl {
     pending_frame.clear();
     av_frame_unref(decode_frame.frame);
     av_frame_unref(transfer_frame.frame);
-    av_frame_unref(candidate_frame.frame);
+    av_frame_unref(candidate_stage.frame);
+    av_frame_unref(pending_stage.frame);
     av_packet_unref(packet.packet);
     info.last_seek_performed = true;
     return true;
@@ -1057,120 +1239,60 @@ struct MediaDecodeSession::Impl {
     return std::max(0.0, seconds);
   }
 
-  bool convertFrameToRgba(const AVFrame& decoded_frame, ImageRgba8* out_image) {
-    if (!out_image) {
+  // Resolve a raw decoded AVFrame into a DecodedVideoFrame. The output keeps
+  // the original ffmpeg pixel format untouched: planar YUV sources stay as
+  // plane bytes for the upload-cache shader pass, and RGBA-equivalent
+  // sources are copied as tightly packed RGBA8. No CPU color conversion or
+  // alpha-fill happens here.
+  bool extractDecodedFrame(const AVFrame& frame, DecodedVideoFrame* out) {
+    if (!out) {
       return false;
     }
-    AVFrame* source_frame = const_cast<AVFrame*>(&decoded_frame);
-    if (is_hardware_media_decode_backend(info.selected_backend) &&
-        decoded_frame.format == selected_hw_format) {
+    const bool is_hw =
+        is_hardware_media_decode_backend(info.selected_backend) &&
+        frame.format == selected_hw_format;
+    const AVFrame* source = &frame;
+    if (is_hw) {
       av_frame_unref(transfer_frame.frame);
       const int transfer_ret =
-          av_hwframe_transfer_data(transfer_frame.frame, &decoded_frame, 0);
+          av_hwframe_transfer_data(transfer_frame.frame, &frame, 0);
       if (transfer_ret < 0) {
         last_error_message =
             "hw transfer failed: " + ffmpeg_utils::error_string(transfer_ret);
         ENGINE_LOG_ERROR(
-            "MediaDecodeSession::convertFrameToRgba - hw transfer failed path=%s backend=%s error=%s",
+            "MediaDecodeSession::extractDecodedFrame - hw transfer failed path=%s backend=%s error=%s",
             info.source_path.c_str(),
             media_decode_backend_name(info.selected_backend),
             ffmpeg_utils::error_string(transfer_ret).c_str());
         return false;
       }
-      source_frame = transfer_frame.frame;
-    }
-
-    const int width = source_frame->width;
-    const int height = source_frame->height;
-    if (width <= 0 || height <= 0) {
-      return false;
+      source = transfer_frame.frame;
     }
 
     const AVPixelFormat source_format =
-        static_cast<AVPixelFormat>(source_frame->format);
-    if (!ensureSwsContext(width, height, source_format)) {
+        static_cast<AVPixelFormat>(source->format);
+    if (source->width <= 0 || source->height <= 0) {
+      last_error_message = "decoded frame has invalid dimensions";
       return false;
     }
 
-    out_image->width = width;
-    out_image->height = height;
-    out_image->pixels.assign(
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
-            4u,
-        0u);
-
-    std::uint8_t* dest_planes[4] = {
-        out_image->pixels.data(), nullptr, nullptr, nullptr};
-    int dest_strides[4] = {width * 4, 0, 0, 0};
-    const int scale_ret = sws_scale(
-        sws_context.ctx,
-        const_cast<const std::uint8_t* const*>(source_frame->data),
-        source_frame->linesize,
-        0,
-        height,
-        dest_planes,
-        dest_strides);
-    if (scale_ret != height) {
-      last_error_message = "sws scale failed";
-      ENGINE_LOG_ERROR(
-          "MediaDecodeSession::convertFrameToRgba - sws scale failed path=%s got=%d expected=%d",
-          info.source_path.c_str(),
-          scale_ret,
-          height);
-      return false;
-    }
-    ++info.last_converted_frame_count;
-
-    const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(source_format);
-    const bool has_alpha =
-        descriptor != nullptr &&
-        (descriptor->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
-    if (!has_alpha) {
-      for (std::size_t index = 3u; index < out_image->pixels.size();
-           index += 4u) {
-        out_image->pixels[index] = 255u;
+    if (is_planar_yuv_format(source_format)) {
+      if (!extract_planar_frame(*source, source_format, out)) {
+        last_error_message = "planar frame extraction failed";
+        return false;
+      }
+    } else {
+      // The codec already produced a packed format (RGBA, BGRA, BGR0, ...).
+      // Copy the bytes verbatim. If the format is not exactly RGBA, callers
+      // detect it by `source_format` and can reroute through their own
+      // conversion path; the renderer does not currently request such
+      // codecs via the video source.
+      if (!extract_rgba_frame(*source, source_format, out)) {
+        last_error_message = "rgba frame extraction failed";
+        return false;
       }
     }
-
-    av_frame_unref(decode_frame.frame);
-    av_frame_unref(transfer_frame.frame);
-    return true;
-  }
-
-  bool ensureSwsContext(
-      int width,
-      int height,
-      AVPixelFormat source_format) {
-    if (sws_context.ctx != nullptr &&
-        sws_context.src_width == width &&
-        sws_context.src_height == height &&
-        sws_context.src_format == source_format) {
-      return true;
-    }
-    SwsContext* next = sws_getCachedContext(
-        sws_context.ctx,
-        width,
-        height,
-        source_format,
-        width,
-        height,
-        AV_PIX_FMT_RGBA,
-        SWS_BILINEAR,
-        nullptr,
-        nullptr,
-        nullptr);
-    if (!next) {
-      ENGINE_LOG_ERROR(
-          "MediaDecodeSession::ensureSwsContext - sws context failed size=%dx%d format=%d",
-          width,
-          height,
-          static_cast<int>(source_format));
-      return false;
-    }
-    sws_context.ctx = next;
-    sws_context.src_width = width;
-    sws_context.src_height = height;
-    sws_context.src_format = source_format;
+    ++info.last_converted_frame_count;
     return true;
   }
 };
@@ -1192,14 +1314,14 @@ bool MediaDecodeSession::openVideoFile(
 
 bool MediaDecodeSession::decodeFrameAtSeconds(
     double seconds,
-    ImageRgba8* out_image) {
-  return m_impl->decodeFrameAtSeconds(seconds, out_image);
+    DecodedVideoFrame* out_frame) {
+  return m_impl->decodeFrameAtSeconds(seconds, out_frame);
 }
 
 bool MediaDecodeSession::decodeFrameAtIndex(
     std::int64_t source_frame_index,
-    ImageRgba8* out_image) {
-  return m_impl->decodeFrameAtIndex(source_frame_index, out_image);
+    DecodedVideoFrame* out_frame) {
+  return m_impl->decodeFrameAtIndex(source_frame_index, out_frame);
 }
 
 void MediaDecodeSession::reset() { m_impl->reset(); }

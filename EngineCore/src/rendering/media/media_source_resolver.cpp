@@ -577,6 +577,8 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     }
 
     ImageRgba8 decoded_image;
+    DecodedVideoFrame decoded_frame;
+    bool use_decoded_frame = false;
     const MediaLayerContent& content = *source.content;
     MediaFrameUploadKey upload_key;
     upload_key.source_id = source.sample_source_id;
@@ -603,6 +605,11 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
                 &decoded_image)) {
             return false;
         }
+        decoded_frame.width = decoded_image.width;
+        decoded_frame.height = decoded_image.height;
+        decoded_frame.has_yuv_planes = false;
+        decoded_frame.pixels = std::move(decoded_image.pixels);
+        use_decoded_frame = true;
         break;
     case MediaSourceType::ImageSequence:
         if (!read_image_rgba8(
@@ -610,6 +617,11 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
                 &decoded_image)) {
             return false;
         }
+        decoded_frame.width = decoded_image.width;
+        decoded_frame.height = decoded_image.height;
+        decoded_frame.has_yuv_planes = false;
+        decoded_frame.pixels = std::move(decoded_image.pixels);
+        use_decoded_frame = true;
         break;
     case MediaSourceType::Video: {
         MediaDecodeSession* session = acquireVideoSession(source);
@@ -620,37 +632,41 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         case MediaFrameSamplingMode::SourceSeconds:
             if (!session->decodeFrameAtSeconds(
                     source.frame_request.source_seconds,
-                    &decoded_image)) {
+                    &decoded_frame)) {
                 return false;
             }
             break;
         case MediaFrameSamplingMode::SourceFrameIndex:
             if (!session->decodeFrameAtIndex(
                     source.frame_request.source_frame_index,
-                    &decoded_image)) {
+                    &decoded_frame)) {
                 return false;
             }
             break;
         case MediaFrameSamplingMode::StaticImage:
             return false;
         }
+        use_decoded_frame = true;
         break;
     }
     }
 
-    if (decoded_image.width != static_cast<int>(content.width) ||
-        decoded_image.height != static_cast<int>(content.height)) {
+    if (!use_decoded_frame) {
+        return false;
+    }
+    if (decoded_frame.width != static_cast<int>(content.width) ||
+        decoded_frame.height != static_cast<int>(content.height)) {
         ENGINE_LOG_ERROR(
             "MediaSourceResolver::resolveCurrentFramebuffer - decoded dimensions mismatch source=%s expected=%ux%u actual=%dx%d",
             source.source_id.c_str(),
             content.width,
             content.height,
-            decoded_image.width,
-            decoded_image.height);
+            decoded_frame.width,
+            decoded_frame.height);
         return false;
     }
 
-    if (!m_upload_cache.upload(upload_key, decoded_image, out_source_framebuffer)) {
+    if (!m_upload_cache.upload(upload_key, decoded_frame, out_source_framebuffer)) {
         return false;
     }
     return true;

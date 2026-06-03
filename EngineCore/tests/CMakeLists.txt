@@ -21,9 +21,11 @@ set(CORE_SUPPORT_SOURCES
     ../src/rendering/gl/framebuffer.cpp
     ../src/rendering/gl/fullscreen_triangle.cpp
     ../src/rendering/gl/gl_helpers.cpp
+    ../src/rendering/gl/shader.cpp
     ../src/rendering/gl/texture.cpp
     ../src/rendering/media/media_frame_upload_cache.cpp
     ../src/rendering/media/media_source_resolver.cpp
+    ../src/rendering/media/nv12_to_rgba_pass.cpp
     ../src/rendering/render_debug.cpp
     ../src/rendering/renderer_frame_plan.cpp
     ../src/rendering/overlays/overlay_planner.cpp

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -132,12 +133,158 @@ bool write_h264_test_video(const fs::path& file) {
   return _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
 }
 
-const std::uint8_t* pixel_at_center(const AnimationAPP::ImageRgba8& image) {
-  const int center_x = image.width / 2;
-  const int center_y = image.height / 2;
+// Render a single RGBA8 sample from a YUV DecodedVideoFrame. Supports both
+// NV12-style (single interleaved UV plane) and YUV420P (separate U/V
+// planes) layouts produced by the new decode pipeline. The math mirrors the
+// GPU shader so the test is verifying the same coefficients.
+std::uint8_t sample_yuv_plane_byte(
+    const AnimationAPP::DecodedVideoFrame& frame,
+    int plane,
+    int x,
+    int y) {
+  if (plane < 0 || plane >= 4) {
+    return 0u;
+  }
+  const int stride = frame.plane_strides[plane];
+  if (stride <= 0) {
+    return 0u;
+  }
+  const std::size_t offset = frame.plane_offsets[plane] +
+                             static_cast<std::size_t>(y) *
+                                 static_cast<std::size_t>(stride) +
+                             static_cast<std::size_t>(x);
+  if (offset >= frame.plane_data.size()) {
+    return 0u;
+  }
+  return frame.plane_data[offset];
+}
+
+bool sample_decoded_pixel(
+    const AnimationAPP::DecodedVideoFrame& frame,
+    int x,
+    int y,
+    std::uint8_t* out_r,
+    std::uint8_t* out_g,
+    std::uint8_t* out_b) {
+  if (x < 0 || y < 0 || x >= frame.width || y >= frame.height) {
+    return false;
+  }
+  if (!frame.has_yuv_planes) {
+    const std::size_t index = static_cast<std::size_t>(
+        (y * frame.width + x) * 4);
+    if (index + 2u >= frame.pixels.size()) {
+      return false;
+    }
+    *out_r = frame.pixels[index + 0u];
+    *out_g = frame.pixels[index + 1u];
+    *out_b = frame.pixels[index + 2u];
+    return true;
+  }
+  const std::uint8_t y_byte = sample_yuv_plane_byte(frame, 0, x, y);
+  // U/V indices depend on whether the source is interleaved chroma
+  // (NV12: plane 1 has U,V pairs) or planar chroma (YUV420P: plane 1=U,
+  // plane 2=V).
+  int u_plane = 1;
+  int v_plane = 1;
+  bool interleaved = frame.plane_heights[2] <= 0;
+  if (interleaved) {
+    u_plane = 1;
+    v_plane = 1;
+  } else {
+    u_plane = 1;
+    v_plane = 2;
+  }
+  const int chroma_x = x / 2;
+  const int chroma_y = y / 2;
+  std::uint8_t u_byte = 128u;
+  std::uint8_t v_byte = 128u;
+  if (interleaved) {
+    const std::uint8_t uv = sample_yuv_plane_byte(frame, 1, chroma_x, chroma_y);
+    u_byte = uv;
+    if (frame.plane_strides[1] > 0) {
+      const std::size_t uv_offset = frame.plane_offsets[1] +
+                                    static_cast<std::size_t>(chroma_y) *
+                                        static_cast<std::size_t>(frame.plane_strides[1]) +
+                                    static_cast<std::size_t>(chroma_x) * 2u;
+      if (uv_offset + 1u < frame.plane_data.size()) {
+        u_byte = frame.plane_data[uv_offset + 0u];
+        v_byte = frame.plane_data[uv_offset + 1u];
+      }
+    }
+  } else {
+    u_byte = sample_yuv_plane_byte(frame, u_plane, chroma_x, chroma_y);
+    v_byte = sample_yuv_plane_byte(frame, v_plane, chroma_x, chroma_y);
+  }
+  const bool full_range = frame.color_range == AnimationAPP::MediaColorRange::Full;
+  const float y_full = full_range
+      ? static_cast<float>(y_byte) / 255.0f
+      : (static_cast<float>(y_byte) - 16.0f) / 219.0f;
+  const float u_centered = (static_cast<float>(u_byte) - 128.0f) /
+      (full_range ? 256.0f : 224.0f);
+  const float v_centered = (static_cast<float>(v_byte) - 128.0f) /
+      (full_range ? 256.0f : 224.0f);
+  float r;
+  float g;
+  float b;
+  if (frame.color_matrix == AnimationAPP::MediaColorMatrix::BT601) {
+    r = y_full + 1.402f * v_centered;
+    g = y_full - 0.344136f * u_centered - 0.714136f * v_centered;
+    b = y_full + 1.772f * u_centered;
+  } else {
+    r = y_full + 1.5748f * v_centered;
+    g = y_full - 0.1873f * u_centered - 0.4681f * v_centered;
+    b = y_full + 1.8556f * u_centered;
+  }
+  r = std::clamp(r, 0.0f, 1.0f);
+  g = std::clamp(g, 0.0f, 1.0f);
+  b = std::clamp(b, 0.0f, 1.0f);
+  *out_r = static_cast<std::uint8_t>(r * 255.0f + 0.5f);
+  *out_g = static_cast<std::uint8_t>(g * 255.0f + 0.5f);
+  *out_b = static_cast<std::uint8_t>(b * 255.0f + 0.5f);
+  return true;
+}
+
+const std::uint8_t* pixel_at_center_rgba(
+    const AnimationAPP::DecodedVideoFrame& frame) {
+  static std::uint8_t rgba[4] = {0u, 0u, 0u, 255u};
+  const int x = frame.width / 2;
+  const int y = frame.height / 2;
+  if (!sample_decoded_pixel(frame, x, y, &rgba[0], &rgba[1], &rgba[2])) {
+    rgba[0] = rgba[1] = rgba[2] = 0u;
+  }
+  rgba[3] = 255u;
+  return rgba;
+}
+
+const std::uint8_t* pixel_at_center_rgba(
+    const AnimationAPP::ImageRgba8& image) {
+  static std::uint8_t rgba[4] = {0u, 0u, 0u, 255u};
+  const int x = image.width / 2;
+  const int y = image.height / 2;
   const std::size_t index = static_cast<std::size_t>(
-      (center_y * image.width + center_x) * 4);
-  return image.pixels.data() + index;
+      (y * image.width + x) * 4);
+  if (index + 2u < image.pixels.size()) {
+    rgba[0] = image.pixels[index + 0u];
+    rgba[1] = image.pixels[index + 1u];
+    rgba[2] = image.pixels[index + 2u];
+  } else {
+    rgba[0] = rgba[1] = rgba[2] = 0u;
+  }
+  rgba[3] = 255u;
+  return rgba;
+}
+
+void expect_pixel_near(
+    const AnimationAPP::DecodedVideoFrame& frame,
+    std::uint8_t r,
+    std::uint8_t g,
+    std::uint8_t b,
+    std::uint8_t alpha_min = 240u) {
+  const std::uint8_t* pixel = pixel_at_center_rgba(frame);
+  EXPECT_NEAR(static_cast<int>(pixel[0]), static_cast<int>(r), 24);
+  EXPECT_NEAR(static_cast<int>(pixel[1]), static_cast<int>(g), 20);
+  EXPECT_NEAR(static_cast<int>(pixel[2]), static_cast<int>(b), 20);
+  EXPECT_GE(pixel[3], alpha_min);
 }
 
 void expect_pixel_near(
@@ -146,7 +293,7 @@ void expect_pixel_near(
     std::uint8_t g,
     std::uint8_t b,
     std::uint8_t alpha_min = 240u) {
-  const std::uint8_t* pixel = pixel_at_center(image);
+  const std::uint8_t* pixel = pixel_at_center_rgba(image);
   EXPECT_NEAR(static_cast<int>(pixel[0]), static_cast<int>(r), 24);
   EXPECT_NEAR(static_cast<int>(pixel[1]), static_cast<int>(g), 20);
   EXPECT_NEAR(static_cast<int>(pixel[2]), static_cast<int>(b), 20);
@@ -210,20 +357,24 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
         info.selected_backend));
   }
 
-  AnimationAPP::ImageRgba8 frame0;
+  // The session now hands back raw decoded planes (no swscale) and the
+  // test converts them through the same BT.709 limited-range math the
+  // GPU shader uses, so we still verify the colors end up close to the
+  // source PNGs.
+  AnimationAPP::DecodedVideoFrame frame0;
   ASSERT_TRUE(session.decodeFrameAtIndex(0, &frame0));
   expect_pixel_near(frame0, 20, 40, 60);
   EXPECT_FALSE(session.info().last_seek_performed);
 
-  AnimationAPP::ImageRgba8 frame5;
+  AnimationAPP::DecodedVideoFrame frame5;
   ASSERT_TRUE(session.decodeFrameAtIndex(5, &frame5));
   expect_pixel_near(frame5, 110, 65, 75);
 
-  AnimationAPP::ImageRgba8 frame10;
+  AnimationAPP::DecodedVideoFrame frame10;
   ASSERT_TRUE(session.decodeFrameAtIndex(10, &frame10));
   expect_pixel_near(frame10, 200, 90, 90);
 
-  AnimationAPP::ImageRgba8 frame2;
+  AnimationAPP::DecodedVideoFrame frame2;
   ASSERT_TRUE(session.decodeFrameAtSeconds(2.0 / 12.0, &frame2));
   expect_pixel_near(frame2, 56, 50, 66);
   EXPECT_GE(session.info().last_decode_millis, 0.0);
@@ -244,18 +395,18 @@ TEST(MediaDecodeSessionTest, SequentialSecondRequestsPreservePendingFrameBoundar
   AnimationAPP::MediaDecodeSession session;
   ASSERT_TRUE(session.openVideoFile(file.string()));
 
-  AnimationAPP::ImageRgba8 before_boundary;
+  AnimationAPP::DecodedVideoFrame before_boundary;
   ASSERT_TRUE(session.decodeFrameAtSeconds(2.4 / 12.0, &before_boundary));
   expect_pixel_near(before_boundary, 56, 50, 66);
 
-  AnimationAPP::ImageRgba8 still_before_boundary;
+  AnimationAPP::DecodedVideoFrame still_before_boundary;
   ASSERT_TRUE(session.decodeFrameAtSeconds(2.9 / 12.0, &still_before_boundary));
   expect_pixel_near(still_before_boundary, 56, 50, 66);
   EXPECT_FALSE(session.info().last_seek_performed);
   EXPECT_EQ(session.info().last_decoded_frame_count, 0u);
   EXPECT_EQ(session.info().last_converted_frame_count, 0u);
 
-  AnimationAPP::ImageRgba8 after_boundary;
+  AnimationAPP::DecodedVideoFrame after_boundary;
   ASSERT_TRUE(session.decodeFrameAtSeconds(3.1 / 12.0, &after_boundary));
   expect_pixel_near(after_boundary, 74, 55, 69);
   EXPECT_FALSE(session.info().last_seek_performed);
@@ -276,11 +427,11 @@ TEST(MediaDecodeSessionTest, ForwardRequestsSkipIntermediateRgbaConversions) {
   AnimationAPP::MediaDecodeSession session;
   ASSERT_TRUE(session.openVideoFile(file.string()));
 
-  AnimationAPP::ImageRgba8 frame2;
+  AnimationAPP::DecodedVideoFrame frame2;
   ASSERT_TRUE(session.decodeFrameAtIndex(2, &frame2));
   expect_pixel_near(frame2, 56, 50, 66);
 
-  AnimationAPP::ImageRgba8 frame10;
+  AnimationAPP::DecodedVideoFrame frame10;
   ASSERT_TRUE(session.decodeFrameAtIndex(10, &frame10));
   expect_pixel_near(frame10, 200, 90, 90);
   EXPECT_FALSE(session.info().last_seek_performed);

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "io/media_decode_session.h"
 #include "io/media_decoder.h"
 #include "project/layer.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/media/nv12_to_rgba_pass.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -57,12 +59,28 @@ class MediaFrameUploadCache {
 public:
     explicit MediaFrameUploadCache(
         MediaFrameUploadCacheConfig config = {});
+    ~MediaFrameUploadCache();
 
     const Framebuffer* find(const MediaFrameUploadKey& key);
+
+    // Upload a decoded video frame. YUV plane data is converted to RGBA on
+    // the GPU via the shader pass; pre-decoded RGBA pixels are uploaded
+    // directly to a scratch texture and blit-flipped into the cache
+    // entry. Either path is done with a single GPU operation: no CPU row
+    // reversal, no CPU swscale, no separate alpha-fill loop.
+    bool upload(
+        const MediaFrameUploadKey& key,
+        const DecodedVideoFrame& frame,
+        const Framebuffer** out_framebuffer);
+
+    // Convenience overload: wrap already-decoded RGBA8 pixels in a
+    // DecodedVideoFrame and upload. Used by the still-image and image
+    // sequence paths.
     bool upload(
         const MediaFrameUploadKey& key,
         const ImageRgba8& image,
         const Framebuffer** out_framebuffer);
+
     void shutdown();
 
 private:
@@ -81,13 +99,33 @@ private:
     void destroyEntry(Entry* entry);
     bool evictLeastRecentlyUsed();
 
+    bool uploadYuv(
+        const DecodedVideoFrame& frame,
+        Framebuffer& dst);
+    bool uploadRgba(
+        const DecodedVideoFrame& frame,
+        Framebuffer& dst);
+    bool ensureYuvScratch(int width, int height);
+    bool ensureRgbaScratch(int width, int height);
+    static TextureDesc make_rgba_upload_desc(int width, int height);
+    static TextureDesc make_y_upload_desc(int width, int height);
+    static TextureDesc make_uv_upload_desc(int width, int height);
+    void destroyScratch();
+
     MediaFrameUploadCacheConfig m_config;
 
     std::vector<Entry> m_entries;
-    std::vector<std::uint8_t> m_flip_scratch;
     std::size_t m_live_bytes = 0u;
     std::size_t m_peak_bytes = 0u;
     std::uint64_t m_use_tick = 1u;
+
+    Nv12ToRgbaPass m_nv12_pass;
+    Texture m_y_scratch;
+    Texture m_uv_scratch;
+    Framebuffer m_rgba_scratch;
+    int m_scratch_width = 0;
+    int m_scratch_height = 0;
+    std::vector<std::uint8_t> m_interleave_scratch;
 };
 
 } // namespace AnimationAPP

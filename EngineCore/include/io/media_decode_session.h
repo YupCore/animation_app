@@ -3,9 +3,11 @@
 #include "io/image_sequence_source.h"
 #include "io/media_decoder.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace AnimationAPP {
 
@@ -21,6 +23,21 @@ enum class MediaDecodeBackend : std::uint8_t {
 
 const char* media_decode_backend_name(MediaDecodeBackend backend);
 bool is_hardware_media_decode_backend(MediaDecodeBackend backend);
+
+// Color range and matrix used by the decoded source. The renderer uses
+// these to pick the right YUV->RGB matrix and offset in the conversion
+// shader. They are best-effort hints derived from AVFrame color metadata;
+// when the codec did not tag the stream they fall back to BT.709 limited
+// (the typical HDTV default).
+enum class MediaColorRange : std::uint8_t {
+  Limited = 0u,
+  Full = 1u,
+};
+
+enum class MediaColorMatrix : std::uint8_t {
+  BT601 = 0u,
+  BT709 = 1u,
+};
 
 struct MediaDecodeSessionInfo {
   std::string source_path;
@@ -41,9 +58,43 @@ struct MediaDecodeSessionInfo {
   bool last_seek_performed = false;
 };
 
-// Decode one requested frame from a numbered image sequence by absolute source
-// frame index. The caller is expected to pass the numeric frame index stored in
-// ImageSequenceEntry::index rather than a zero-based offset.
+// A single decoded video frame produced by MediaDecodeSession. The struct
+// holds the raw frame data as it comes out of ffmpeg without doing any CPU
+// pixel conversion:
+//   * For YUV planar / semi-planar sources (NV12, YUV420P, P010) the data
+//     is stored as raw plane bytes, ready to be uploaded to two separate
+//     GL textures for in-shader conversion to RGBA.
+//   * For sources that the decoder already produced in an RGBA-equivalent
+//     format the bytes live in `pixels` as a tightly packed RGBA8 buffer.
+//
+// Callers that need a CPU-side RGBA8 copy can use the explicit
+// `decoded_frame_to_rgba8` helper (used by tests).
+struct DecodedVideoFrame {
+  int width = 0;
+  int height = 0;
+  int source_format = 0; // AVPixelFormat value, opaque to non-ffmpeg callers
+
+  // True when `plane_data` describes YUV planes (NV12/YUV420P/P010 etc).
+  // False when `pixels` holds tightly packed RGBA8 bytes.
+  bool has_yuv_planes = false;
+  MediaColorRange color_range = MediaColorRange::Limited;
+  MediaColorMatrix color_matrix = MediaColorMatrix::BT709;
+
+  // YUV plane data. `plane_offsets[i]` and `plane_strides[i]` describe
+  // plane i. For NV12, plane 0 is Y (width x height) and plane 1 is the
+  // interleaved UV plane (width/2 x height/2). For YUV420P, planes 0..2
+  // are Y, U, V.
+  std::vector<std::uint8_t> plane_data;
+  std::array<std::size_t, 4> plane_offsets{};
+  std::array<int, 4> plane_strides{};
+  std::array<int, 4> plane_widths{};
+  std::array<int, 4> plane_heights{};
+
+  // RGBA8 fallback path used when the source format is already RGBA-like.
+  std::vector<std::uint8_t> pixels;
+};
+
+// Read one numbered image-sequence frame as RGBA8 into `out_image`.
 bool read_image_sequence_frame_rgba8(
     const ImageSequenceSource& source,
     std::int64_t source_frame_index,
@@ -53,6 +104,10 @@ bool read_image_sequence_frame_rgba8(
 // state, prefers hardware-backed decode when the pinned build and current
 // machine support it, and falls back to software decode when hardware device
 // creation fails.
+//
+// Decoded frames are returned as DecodedVideoFrame (raw plane bytes for
+// YUV sources). Color conversion to RGBA happens later in the upload cache
+// via a fragment shader, not in the decode session.
 class MediaDecodeSession {
  public:
   MediaDecodeSession();
@@ -65,8 +120,8 @@ class MediaDecodeSession {
   MediaDecodeSession& operator=(const MediaDecodeSession&) = delete;
 
   bool openVideoFile(const std::string& path, std::int64_t stream_index = -1);
-  bool decodeFrameAtSeconds(double seconds, ImageRgba8* out_image);
-  bool decodeFrameAtIndex(std::int64_t source_frame_index, ImageRgba8* out_image);
+  bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame);
+  bool decodeFrameAtIndex(std::int64_t source_frame_index, DecodedVideoFrame* out_frame);
 
   void reset();
   bool isOpen() const;
