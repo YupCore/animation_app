@@ -20,7 +20,7 @@ uniform int uColorMatrix; // 0 = BT.601, 1 = BT.709
 void main() {
     float y_uv_y = 1.0 - fragmentUv.y;
     vec2 y_sample = vec2(fragmentUv.x, y_uv_y);
-    vec2 uv_sample = vec2(fragmentUv.x * 0.5, y_uv_y * 0.5);
+    vec2 uv_sample = vec2(fragmentUv.x, y_uv_y);
 
     float y_sample_value = texture(uYTexture, y_sample).r;
     vec2 uv_sample_value = texture(uUvTexture, uv_sample).rg;
