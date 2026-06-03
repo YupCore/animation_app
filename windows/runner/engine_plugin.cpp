@@ -1063,9 +1063,17 @@ static flutter::EncodableMap CompositionSummaryMap(
   };
 }
 
+static flutter::EncodableList ImportedMediaBatchList(
+    const EngineImportedMediaBatch& batch);
+
+static flutter::EncodableList MissingMediaBatchList(
+    const EngineMissingMediaBatch& batch);
+
 static flutter::EncodableMap ProjectSnapshotMap(
     const EngineProjectSnapshot& snapshot,
-    const std::vector<EngineCompositionSummary>& compositions) {
+    const std::vector<EngineCompositionSummary>& compositions,
+    const EngineImportedMediaBatch& imported_media,
+    const EngineMissingMediaBatch& missing_media) {
   flutter::EncodableList composition_list;
   composition_list.reserve(compositions.size());
   for (const EngineCompositionSummary& composition : compositions) {
@@ -1081,6 +1089,10 @@ static flutter::EncodableMap ProjectSnapshotMap(
        flutter::EncodableValue(static_cast<int64_t>(snapshot.composition_count))},
       {flutter::EncodableValue("compositions"),
        flutter::EncodableValue(composition_list)},
+      {flutter::EncodableValue("importedMedia"),
+       flutter::EncodableValue(ImportedMediaBatchList(imported_media))},
+      {flutter::EncodableValue("missingMediaLayers"),
+       flutter::EncodableValue(MissingMediaBatchList(missing_media))},
   };
 }
 
@@ -1233,6 +1245,33 @@ static flutter::EncodableList ImportedMediaBatchList(
   for (std::uint32_t index = 0u; index < batch.item_count; ++index) {
     items.push_back(flutter::EncodableValue(
         ImportedMediaSummaryMap(batch.items[index])));
+  }
+  return items;
+}
+
+static flutter::EncodableMap MissingMediaSummaryMap(
+    const EngineMissingMediaSummary& summary) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.layer_id))},
+      {flutter::EncodableValue("layerName"),
+       flutter::EncodableValue(
+           summary.layer_name ? std::string(summary.layer_name) : std::string())},
+      {flutter::EncodableValue("sourceUri"),
+       flutter::EncodableValue(
+           summary.source_uri ? std::string(summary.source_uri) : std::string())},
+  };
+}
+
+static flutter::EncodableList MissingMediaBatchList(
+    const EngineMissingMediaBatch& batch) {
+  flutter::EncodableList items;
+  items.reserve(batch.item_count);
+  for (std::uint32_t index = 0u; index < batch.item_count; ++index) {
+    items.push_back(flutter::EncodableValue(
+        MissingMediaSummaryMap(batch.items[index])));
   }
   return items;
 }
@@ -1455,10 +1494,15 @@ static flutter::EncodableMap CompositionTimelineMap(
 static EngineStatus ReadProjectSnapshotFromEngine(
     void* engine,
     EngineProjectSnapshot* out_snapshot,
-    std::vector<EngineCompositionSummary>* out_compositions) {
-  if (!engine || !out_snapshot || !out_compositions) {
+    std::vector<EngineCompositionSummary>* out_compositions,
+    EngineImportedMediaBatch* out_imported_media,
+    EngineMissingMediaBatch* out_missing_media) {
+  if (!engine || !out_snapshot || !out_compositions || !out_imported_media ||
+      !out_missing_media) {
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
+  engine_release_imported_media_batch(out_imported_media);
+  engine_release_missing_media_batch(out_missing_media);
   EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
   EngineStatus status =
       engine_get_project_snapshot(engine, &snapshot, nullptr, 0u);
@@ -1477,6 +1521,17 @@ static EngineStatus ReadProjectSnapshotFromEngine(
       compositions.empty() ? nullptr : compositions.data(),
       static_cast<uint32_t>(compositions.size()));
   if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+  status = engine_get_project_imported_media(engine, out_imported_media);
+  if (status != ENGINE_STATUS_OK) {
+    engine_release_imported_media_batch(out_imported_media);
+    return status;
+  }
+  status = engine_get_project_missing_media(engine, out_missing_media);
+  if (status != ENGINE_STATUS_OK) {
+    engine_release_imported_media_batch(out_imported_media);
+    engine_release_missing_media_batch(out_missing_media);
     return status;
   }
 
@@ -1604,12 +1659,19 @@ static EngineStatus ReadCompositionTimelineFromEngine(
 
 static flutter::EncodableMap LifecycleProjectResult(
     const EngineProjectSnapshot& snapshot,
-    const std::vector<EngineCompositionSummary>& compositions) {
+    const std::vector<EngineCompositionSummary>& compositions,
+    const EngineImportedMediaBatch& imported_media,
+    const EngineMissingMediaBatch& missing_media) {
   return flutter::EncodableMap{
       {flutter::EncodableValue("statusCode"),
        flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
       {flutter::EncodableValue("projectSnapshot"),
-       flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+       flutter::EncodableValue(
+           ProjectSnapshotMap(
+               snapshot,
+               compositions,
+               imported_media,
+               missing_media))},
   };
 }
 
@@ -3478,8 +3540,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, &params, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, &params, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -3489,10 +3555,14 @@ void EnginePlugin::HandleLifecycleCall(
           status = ReadProjectSnapshotFromEngine(
               engine_,
               &snapshot,
-              &compositions);
+              &compositions,
+              &imported_media,
+              &missing_media);
         }
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("CREATE_PROJECT_FAILED", e.what());
       return;
     }
@@ -3507,7 +3577,13 @@ void EnginePlugin::HandleLifecycleCall(
 
     ClearThumbnailTextures();
     result->Success(flutter::EncodableValue(
-        LifecycleProjectResult(snapshot, compositions)));
+        LifecycleProjectResult(
+            snapshot,
+            compositions,
+            imported_media,
+            missing_media)));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "createComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3530,8 +3606,12 @@ void EnginePlugin::HandleLifecycleCall(
     uint32_t composition_id = 0u;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, &params, &status, &composition_id, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, &params, &status, &composition_id, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -3543,9 +3623,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("CREATE_COMPOSITION_FAILED", e.what());
       return;
     }
@@ -3563,8 +3647,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("compositionId"),
          flutter::EncodableValue(static_cast<int64_t>(composition_id))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "updateCompositionSettings") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3614,8 +3704,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -3627,9 +3721,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("SET_DEFAULT_COMPOSITION_FAILED", e.what());
       return;
     }
@@ -3645,8 +3743,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "renameComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3665,8 +3769,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, composition_id, &composition_name, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &composition_name, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -3681,9 +3789,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("RENAME_COMPOSITION_FAILED", e.what());
       return;
     }
@@ -3699,8 +3811,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "deleteComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3717,8 +3835,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -3730,9 +3852,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("DELETE_COMPOSITION_FAILED", e.what());
       return;
     }
@@ -3748,8 +3874,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "importMediaFile") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3771,14 +3903,33 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, &params, &status, &batch]() {
-        status = engine_
-            ? engine_import_media_file(engine_, &params, &batch)
-            : ENGINE_STATUS_INVALID_HANDLE;
+      RunEngineTaskSync([this, &params, &status, &batch, &snapshot, &compositions, &imported_media, &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_import_media_file(engine_, &params, &batch);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
       engine_release_imported_media_batch(&batch);
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("IMPORT_MEDIA_FILE_FAILED", e.what());
       return;
     }
@@ -3793,6 +3944,8 @@ void EnginePlugin::HandleLifecycleCall(
     }
     if (batch.item_count != 1u || !batch.items) {
       engine_release_imported_media_batch(&batch);
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error(
           "IMPORT_MEDIA_FILE_FAILED",
           "engine_import_media_file returned unexpected batch");
@@ -3806,7 +3959,15 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("importedMedia"),
          flutter::EncodableValue(media)},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "importMediaFolder") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -3828,14 +3989,33 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media_batch =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, &params, &status, &batch]() {
-        status = engine_
-            ? engine_import_media_folder(engine_, &params, &batch)
-            : ENGINE_STATUS_INVALID_HANDLE;
+      RunEngineTaskSync([this, &params, &status, &batch, &snapshot, &compositions, &imported_media_batch, &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_import_media_folder(engine_, &params, &batch);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions,
+            &imported_media_batch,
+            &missing_media);
       });
     } catch (const std::exception& e) {
       engine_release_imported_media_batch(&batch);
+      engine_release_imported_media_batch(&imported_media_batch);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("IMPORT_MEDIA_FOLDER_FAILED", e.what());
       return;
     }
@@ -3856,7 +4036,15 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("importedMedia"),
          flutter::EncodableValue(imported_media)},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media_batch,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media_batch);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "createRasterLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -4183,8 +4371,12 @@ void EnginePlugin::HandleLifecycleCall(
     uint32_t new_layer_id = 0u;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, composition_id, &layer_ids, &composition_name, label_slot, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &layer_ids, &composition_name, label_slot, &status, &new_composition_id, &new_layer_id, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -4204,9 +4396,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("PRECOMPOSE_LAYERS_FAILED", e.what());
       return;
     }
@@ -4226,8 +4422,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("layerId"),
          flutter::EncodableValue(static_cast<int64_t>(new_layer_id))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "setActiveComposition") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -4244,8 +4446,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, composition_id, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (!engine_) {
           status = ENGINE_STATUS_INVALID_HANDLE;
           return;
@@ -4257,9 +4463,13 @@ void EnginePlugin::HandleLifecycleCall(
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("SET_ACTIVE_COMPOSITION_FAILED", e.what());
       return;
     }
@@ -4275,8 +4485,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "setActiveLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -4533,14 +4749,22 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     try {
-      RunEngineTaskSync([this, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         status = ReadProjectSnapshotFromEngine(
             engine_,
             &snapshot,
-            &compositions);
+            &compositions,
+            &imported_media,
+            &missing_media);
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("PROJECT_SNAPSHOT_FAILED", e.what());
       return;
     }
@@ -4557,8 +4781,14 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("projectSnapshot"),
-         flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
     }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "dispose") {
     Shutdown();
@@ -4614,22 +4844,30 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
     std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, path, &status, &snapshot, &compositions]() {
+      RunEngineTaskSync([this, path, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
         if (engine_) {
           status = engine_load_project(engine_, path.c_str());
           if (status == ENGINE_STATUS_OK) {
             status = ReadProjectSnapshotFromEngine(
                 engine_,
                 &snapshot,
-                &compositions);
+                &compositions,
+                &imported_media,
+                &missing_media);
           }
         } else {
           status = ENGINE_STATUS_INVALID_HANDLE;
         }
       });
     } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
       result->Error("LOAD_FAILED", e.what());
       return;
     }
@@ -4643,7 +4881,13 @@ void EnginePlugin::HandleLifecycleCall(
     }
     ClearThumbnailTextures();
     result->Success(flutter::EncodableValue(
-        LifecycleProjectResult(snapshot, compositions)));
+        LifecycleProjectResult(
+            snapshot,
+            compositions,
+            imported_media,
+            missing_media)));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "requestThumbnail") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

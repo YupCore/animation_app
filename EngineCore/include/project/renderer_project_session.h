@@ -50,10 +50,11 @@ struct NativeUndoEntry {
     std::vector<NativeUndoPayloadPixels> after_payloads;
 };
 
-struct ImportedMediaSource {
-    MediaLayerContent content;
-    std::string display_name;
-    std::uint32_t default_layer_duration_frames = 0u;
+struct MissingMediaLayerSummary {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::string layer_name;
+    std::string source_uri;
 };
 
 class RendererProjectSession {
@@ -151,11 +152,15 @@ private:
     bool importMediaFile(
         std::uint32_t composition_id,
         const std::string& path,
-        ImportedMediaSource* out_source) const;
+        ImportedMediaSource* out_source);
     bool importMediaFolder(
         std::uint32_t composition_id,
         const std::string& folder_path,
+        std::vector<ImportedMediaSource>* out_sources);
+    bool getImportedMediaSources(
         std::vector<ImportedMediaSource>* out_sources) const;
+    bool getMissingMediaLayers(
+        std::vector<MissingMediaLayerSummary>* out_layers) const;
     bool createMediaLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

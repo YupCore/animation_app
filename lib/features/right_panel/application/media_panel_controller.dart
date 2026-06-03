@@ -71,25 +71,18 @@ class MediaBrowserState {
 }
 
 class MediaImportState {
-  const MediaImportState({
-    this.imported = const <EngineImportedMediaSource>[],
-    this.importingKind,
-    this.lastErrorMessage,
-  });
+  const MediaImportState({this.importingKind, this.lastErrorMessage});
 
-  final List<EngineImportedMediaSource> imported;
   final MediaImportKind? importingKind;
   final String? lastErrorMessage;
 
   bool get isImporting => importingKind != null;
 
   MediaImportState copyWith({
-    List<EngineImportedMediaSource>? imported,
     Object? importingKind = _sentinel,
     Object? lastErrorMessage = _sentinel,
   }) {
     return MediaImportState(
-      imported: imported ?? this.imported,
       importingKind: identical(importingKind, _sentinel)
           ? this.importingKind
           : importingKind as MediaImportKind?,
@@ -293,20 +286,80 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
 
 class MediaImportController extends Notifier<MediaImportState> {
   static const List<String> supportedFileExtensions = <String>[
-    'png',
+    'avi',
+    'bmp',
+    'cri',
+    'dds',
+    'dng',
+    'dpx',
+    'exr',
+    'hdr',
+    'im1',
+    'im8',
+    'im24',
+    'im32',
+    'img',
+    'j2c',
+    'j2k',
     'jpg',
     'jpeg',
+    'jls',
+    'jpc',
+    'jp2',
+    'jps',
+    'jxl',
+    'jxs',
+    'ljpg',
+    'm4v',
+    'mkv',
+    'mng',
+    'mov',
+    'mp4',
+    'mpg1-img',
+    'mpg2-img',
+    'mpg4-img',
+    'mpo',
+    'pam',
+    'pbm',
+    'pcd',
+    'pcx',
+    'pct',
+    'pfm',
+    'pgm',
+    'pgmyuv',
+    'phm',
+    'pic',
+    'pict',
+    'pix',
+    'png',
+    'pnm',
+    'pns',
+    'ppm',
+    'ptx',
+    'qoi',
+    'ras',
+    'raw',
+    'rs',
+    'sgi',
+    'sun',
+    'sunras',
+    'svg',
+    'svgz',
+    'tga',
     'tif',
     'tiff',
-    'bmp',
-    'tga',
-    'webp',
-    'mp4',
-    'mov',
-    'mkv',
-    'avi',
+    'timg',
+    'vbn',
+    'wbmp',
     'webm',
-    'm4v',
+    'webp',
+    'xbm',
+    'xface',
+    'ximg',
+    'xpm',
+    'xwd',
+    'y',
+    'yuv10',
   ];
 
   @override
@@ -324,8 +377,7 @@ class MediaImportController extends Notifier<MediaImportState> {
     if (!_isSupportedPath(path)) {
       state = state.copyWith(
         importingKind: null,
-        lastErrorMessage:
-            'Unsupported media file: ${p.basename(path)}',
+        lastErrorMessage: 'Unsupported media file: ${p.basename(path)}',
       );
       return;
     }
@@ -335,8 +387,7 @@ class MediaImportController extends Notifier<MediaImportState> {
     );
     try {
       final engine = ref.read(engineServiceProvider.notifier);
-      final imported = await engine.importMediaFile(path: path);
-      _appendImported([imported]);
+      await engine.importMediaFile(path: path);
       state = state.copyWith(importingKind: null);
     } catch (error) {
       state = state.copyWith(
@@ -370,7 +421,6 @@ class MediaImportController extends Notifier<MediaImportState> {
         );
         return;
       }
-      _appendImported(imported);
       state = state.copyWith(importingKind: null);
     } catch (error) {
       state = state.copyWith(
@@ -396,7 +446,8 @@ class MediaImportController extends Notifier<MediaImportState> {
       );
       return false;
     }
-    final targetCompositionId = compositionId ??
+    final targetCompositionId =
+        compositionId ??
         ref.read(viewportPanelControllerProvider).activeCompositionId;
     if (targetCompositionId <= 0) {
       state = state.copyWith(
@@ -404,17 +455,19 @@ class MediaImportController extends Notifier<MediaImportState> {
       );
       return false;
     }
-    final resolvedStartFrame = startFrame ??
-        ref.read(timelinePanelControllerProvider).activeFrame;
+    final resolvedStartFrame =
+        startFrame ?? ref.read(timelinePanelControllerProvider).activeFrame;
     final labelSlot = _defaultLabelSlotFor(imported.sourceType);
     try {
-      await ref.read(engineServiceProvider.notifier).createMediaLayer(
-        compositionId: targetCompositionId,
-        importedMedia: imported,
-        startFrame: resolvedStartFrame,
-        labelSlot: labelSlot,
-        name: name ?? imported.displayName,
-      );
+      await ref
+          .read(engineServiceProvider.notifier)
+          .createMediaLayer(
+            compositionId: targetCompositionId,
+            importedMedia: imported,
+            startFrame: resolvedStartFrame,
+            labelSlot: labelSlot,
+            name: name ?? imported.displayName,
+          );
       state = state.copyWith(lastErrorMessage: null);
       return true;
     } catch (error) {
@@ -430,8 +483,9 @@ class MediaImportController extends Notifier<MediaImportState> {
     if (!engine.initialized || !engine.projectReady) {
       return false;
     }
-    final activeCompositionId =
-        ref.read(viewportPanelControllerProvider).activeCompositionId;
+    final activeCompositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
     return activeCompositionId > 0;
   }
 
@@ -442,42 +496,8 @@ class MediaImportController extends Notifier<MediaImportState> {
     state = state.copyWith(lastErrorMessage: null);
   }
 
-  void _appendImported(List<EngineImportedMediaSource> items) {
-    final deduped = <EngineImportedMediaSource>[];
-    for (final item in items) {
-      final alreadyImported = state.imported.any(
-        (existing) =>
-            existing.primaryUri == item.primaryUri &&
-            existing.sourceRevision == item.sourceRevision,
-      );
-      if (alreadyImported) {
-        continue;
-      }
-      final duplicate = deduped.any(
-        (existing) =>
-            existing.primaryUri == item.primaryUri &&
-            existing.sourceRevision == item.sourceRevision,
-      );
-      if (!duplicate) {
-        deduped.add(item);
-      }
-    }
-    if (deduped.isEmpty) {
-      return;
-    }
-    state = state.copyWith(
-      imported: List<EngineImportedMediaSource>.unmodifiable([
-        ...state.imported,
-        ...deduped,
-      ]),
-    );
-  }
-
   static bool _isSupportedPath(String path) {
-    final extension = p
-        .extension(path)
-        .replaceFirst('.', '')
-        .toLowerCase();
+    final extension = p.extension(path).replaceFirst('.', '').toLowerCase();
     if (extension.isEmpty) {
       return false;
     }

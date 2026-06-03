@@ -214,10 +214,7 @@ class _MediaBreadcrumb extends ConsumerWidget {
           const SizedBox(width: 6),
           Text(
             'Importing…',
-            style: TextStyle(
-              color: colors.mutedForeground,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: colors.mutedForeground, fontSize: 12),
           ),
         ] else if (showError) ...[
           const SizedBox(width: AppDims.gapSm),
@@ -385,7 +382,6 @@ class _MediaBrowser extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final browserState = ref.watch(mediaBrowserControllerProvider);
-    final importState = ref.watch(mediaImportControllerProvider);
     final library = ref
         .watch(projectFrameLibraryProvider)
         .maybeWhen(data: (value) => value, orElse: () => null);
@@ -393,8 +389,8 @@ class _MediaBrowser extends ConsumerWidget {
     final slivers = switch (browserState.location) {
       MediaBrowserLocationKind.root => _rootSlivers(
         snapshot,
-        importCount: importState.imported.length,
-        missingCount: _missingMediaCount(snapshot, library),
+        importCount: snapshot.importedMedia.length,
+        missingCount: snapshot.missingMediaLayers.length,
         itemSize: itemSize,
       ),
       MediaBrowserLocationKind.paintLayerFramesRoot => _paintFramesSlivers(
@@ -414,12 +410,11 @@ class _MediaBrowser extends ConsumerWidget {
         itemSize: itemSize,
       ),
       MediaBrowserLocationKind.importedMediaRoot => _importedMediaSlivers(
-        importState.imported,
+        snapshot.importedMedia,
         itemSize: itemSize,
       ),
       MediaBrowserLocationKind.missingMedia => _missingMediaSlivers(
         snapshot,
-        library,
         itemSize: itemSize,
       ),
     };
@@ -469,8 +464,9 @@ class _MediaBrowser extends ConsumerWidget {
         itemSize: itemSize,
         badgeText: missingCount > 0 ? missingCount.toString() : null,
         accent: missingCount > 0,
-        onOpen: (ref) =>
-            ref.read(mediaBrowserControllerProvider.notifier).openMissingMedia(),
+        onOpen: (ref) => ref
+            .read(mediaBrowserControllerProvider.notifier)
+            .openMissingMedia(),
       ),
       _FolderTile(
         key: const ValueKey('media-frame-folder-paint-layer-frames'),
@@ -563,11 +559,10 @@ class _MediaBrowser extends ConsumerWidget {
   }
 
   List<Widget> _missingMediaSlivers(
-    EngineProjectSnapshot snapshot,
-    EngineFrameLibrarySnapshot? library, {
+    EngineProjectSnapshot snapshot, {
     required double itemSize,
   }) {
-    final missingLayers = _missingMediaLayers(snapshot, library);
+    final missingLayers = _missingMediaLayers(snapshot);
     return [
       for (final summary in missingLayers)
         _MissingMediaTile(
@@ -578,13 +573,6 @@ class _MediaBrowser extends ConsumerWidget {
           itemSize: itemSize,
         ),
     ];
-  }
-
-  int _missingMediaCount(
-    EngineProjectSnapshot snapshot,
-    EngineFrameLibrarySnapshot? library,
-  ) {
-    return _missingMediaLayers(snapshot, library).length;
   }
 
   List<EngineFrameLibraryFrame> _layerFolderFrames(
@@ -620,15 +608,9 @@ class _MissingMediaSummary {
   final String sourceUri;
 }
 
-List<_MissingMediaSummary> _missingMediaLayers(
-  EngineProjectSnapshot snapshot,
-  EngineFrameLibrarySnapshot? library,
-) {
-  if (library == null) {
-    return const [];
-  }
+List<_MissingMediaSummary> _missingMediaLayers(EngineProjectSnapshot snapshot) {
   final out = <_MissingMediaSummary>[];
-  for (final layer in library.layersWithMissingMedia) {
+  for (final layer in snapshot.missingMediaLayers) {
     final composition = snapshot.compositions.firstWhere(
       (entry) => entry.id == layer.compositionId,
       orElse: () => snapshot.compositions.first,
@@ -1028,10 +1010,7 @@ class _ImportedMediaTile extends ConsumerWidget {
     );
   }
 
-  void _createMediaLayer(
-    WidgetRef ref,
-    EngineImportedMediaSource imported,
-  ) {
+  void _createMediaLayer(WidgetRef ref, EngineImportedMediaSource imported) {
     unawaited(
       ref
           .read(mediaImportControllerProvider.notifier)
@@ -1039,10 +1018,7 @@ class _ImportedMediaTile extends ConsumerWidget {
     );
   }
 
-  void _showSourcePath(
-    WidgetRef ref,
-    EngineImportedMediaSource imported,
-  ) {
+  void _showSourcePath(WidgetRef ref, EngineImportedMediaSource imported) {
     ref.read(mediaImportControllerProvider.notifier).clearLastError();
     // Surfacing the path on the controller is a no-op right now but keeps the
     // surface consistent for future "copy path" affordances.
@@ -1223,63 +1199,71 @@ class _MissingMediaTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox.square(
-          key: ValueKey('media-missing-tile-${summary.compositionId}'),
-          dimension: itemSize,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.destructive.withValues(alpha: 0.10),
-              border: Border.all(
-                color: colors.destructive.withValues(alpha: 0.7),
+    return AppTooltip(
+      message: summary.sourceUri,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox.square(
+            key: ValueKey('media-missing-tile-${summary.compositionId}'),
+            dimension: itemSize,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.destructive.withValues(alpha: 0.10),
+                border: Border.all(
+                  color: colors.destructive.withValues(alpha: 0.7),
+                ),
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
               ),
-              borderRadius: BorderRadius.circular(AppDims.radiusSm),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              child: Stack(
-                children: [
-                  Center(
-                    child: Icon(
-                      Icons.broken_image_rounded,
-                      size: (itemSize * 0.42).clamp(26, 60),
-                      color: colors.destructive,
-                    ),
-                  ),
-                  Positioned(
-                    left: 5,
-                    top: 5,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                child: Stack(
+                  children: [
+                    Center(
+                      child: Icon(
+                        Icons.broken_image_rounded,
+                        size: (itemSize * 0.42).clamp(26, 60),
+                        color: colors.destructive,
                       ),
-                      decoration: BoxDecoration(
-                        color: colors.background.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                      ),
-                      child: const Text('Missing').xSmall.foreground,
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: 5,
+                      top: 5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.background.withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                        ),
+                        child: const Text('Missing').xSmall.foreground,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          summary.layerName,
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
-        ).xSmall.singleLine.ellipsis.foreground,
-        Text(
-          summary.compositionName,
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
-        ).xSmall.singleLine.ellipsis.muted,
-      ],
+          const SizedBox(height: 5),
+          Text(
+            summary.layerName,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.foreground,
+          Text(
+            summary.compositionName,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.muted,
+          Text(
+            summary.sourceUri,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+          ).xSmall.singleLine.ellipsis.muted,
+        ],
+      ),
     );
   }
 }

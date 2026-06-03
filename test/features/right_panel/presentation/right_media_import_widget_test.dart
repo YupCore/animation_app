@@ -1,9 +1,8 @@
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
-import 'package:animation_app/shared/engine/engine_frame_library.dart';
-import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
@@ -70,14 +69,10 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('media-import-button-File')),
-    );
+    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.byKey(const ValueKey('media-import-button-Folder')),
-    );
+    await tester.tap(find.byKey(const ValueKey('media-import-button-Folder')));
     await tester.pumpAndSettle();
   });
 
@@ -99,9 +94,7 @@ void main() {
     addTearDown(container.dispose);
     await _pumpMediaPanelWithContainer(tester, container);
 
-    await tester.tap(
-      find.byKey(const ValueKey('media-import-button-File')),
-    );
+    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
 
     expect(picker.calls, hasLength(1));
@@ -129,9 +122,7 @@ void main() {
     addTearDown(container.dispose);
     await _pumpMediaPanelWithContainer(tester, container);
 
-    await tester.tap(
-      find.byKey(const ValueKey('media-import-button-Folder')),
-    );
+    await tester.tap(find.byKey(const ValueKey('media-import-button-Folder')));
     await tester.pumpAndSettle();
 
     expect(picker.calls, hasLength(1));
@@ -140,38 +131,35 @@ void main() {
     expect(importCalls.single.folderPath, 'D:/media/shot');
   });
 
-  testWidgets(
-    'imported media tiles render after file import with kind label',
-    (WidgetTester tester) async {
-      final container = ProviderContainer.test(
-        overrides: [
-          readyEngineServiceOverride(
-            initialized: true,
-            projectSnapshot: defaultHarnessProjectSnapshot(),
-            importMediaFileCalls: <EngineImportMediaFileCall>[],
-          ),
-          mediaFilePickerClientProvider.overrideWithValue(
-            _StubMediaFilePicker(filePath: 'D:/media/still.png'),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
-      await _pumpMediaPanelWithContainer(tester, container);
+  testWidgets('imported media tiles render after file import with kind label', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: defaultHarnessProjectSnapshot(),
+          importMediaFileCalls: <EngineImportMediaFileCall>[],
+        ),
+        mediaFilePickerClientProvider.overrideWithValue(
+          _StubMediaFilePicker(filePath: 'D:/media/still.png'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
 
-      await tester.tap(
-        find.byKey(const ValueKey('media-import-button-File')),
-      );
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
+    await tester.pumpAndSettle();
 
-      await _doubleTap(
-        tester,
-        find.byKey(const ValueKey('media-folder-imported')),
-      );
+    await _doubleTap(
+      tester,
+      find.byKey(const ValueKey('media-folder-imported')),
+    );
 
-      expect(find.text('still.png'), findsOneWidget);
-      expect(find.text('Image'), findsOneWidget);
-    },
-  );
+    expect(find.text('still.png'), findsOneWidget);
+    expect(find.text('Image'), findsOneWidget);
+  });
 
   testWidgets(
     'import error surfaces as a dismissable error indicator in the breadcrumb',
@@ -191,9 +179,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaPanelWithContainer(tester, container);
 
-      await tester.tap(
-        find.byKey(const ValueKey('media-import-button-File')),
-      );
+      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
 
       expect(
@@ -234,9 +220,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaPanelWithContainer(tester, container);
 
-      await tester.tap(
-        find.byKey(const ValueKey('media-import-button-File')),
-      );
+      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
 
       await _doubleTap(
@@ -245,7 +229,9 @@ void main() {
       );
 
       await tester.tap(
-        find.byKey(const ValueKey('media-import-tile-file:///D:/media/still.png')),
+        find.byKey(
+          const ValueKey('media-import-tile-file:///D:/media/still.png'),
+        ),
         buttons: kSecondaryMouseButton,
         warnIfMissed: false,
       );
@@ -263,8 +249,7 @@ void main() {
 
   testWidgets(
     'dragging imported media onto the timeline creates a media layer',
-    (WidgetTester tester,
-  ) async {
+    (WidgetTester tester) async {
       final createCalls = <EngineCreateMediaLayerCall>[];
       final importCalls = <EngineImportMediaFileCall>[];
       final container = ProviderContainer.test(
@@ -283,9 +268,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaAndTimeline(tester, container);
 
-      await tester.tap(
-        find.byKey(const ValueKey('media-import-button-File')),
-      );
+      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
 
       await _doubleTap(
@@ -314,47 +297,54 @@ void main() {
 
   testWidgets(
     'missing media folder shows count when a media layer is unresolved',
-    (WidgetTester tester,
-  ) async {
+    (WidgetTester tester) async {
       final missingLayer = _mediaLayer(
         compositionId: 1,
         id: 30,
         name: 'Footage',
         missing: true,
       );
-    final library = _libraryWithMissingMedia(missingLayer);
-    final container = ProviderContainer.test(
-      overrides: [
-        readyEngineServiceOverride(
-          initialized: true,
-          projectSnapshot: defaultHarnessProjectSnapshot(),
-          timelineLayers: [
-            _mediaLayer(compositionId: 1, id: 10, name: 'Paint'),
-            missingLayer,
-          ],
+      final snapshot = _snapshotWithMissingMedia(
+        EngineMissingMediaLayer(
+          compositionId: 1,
+          layerId: 30,
+          layerName: 'Footage',
+          sourceUri: 'file:///D:/media/missing.mov',
         ),
-        projectFrameLibraryProvider.overrideWith((ref) async => library),
-      ],
-    );
-    addTearDown(container.dispose);
-    await _pumpMediaPanelWithContainer(tester, container);
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: snapshot,
+            timelineLayers: [
+              _mediaLayer(compositionId: 1, id: 10, name: 'Paint'),
+              missingLayer,
+            ],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaPanelWithContainer(tester, container);
 
-    expect(
-      find.byKey(const ValueKey('media-folder-missing')),
-      findsOneWidget,
-    );
+      expect(
+        find.byKey(const ValueKey('media-folder-missing')),
+        findsOneWidget,
+      );
 
-    await _doubleTap(
-      tester,
-      find.byKey(const ValueKey('media-folder-missing')),
-    );
+      await _doubleTap(
+        tester,
+        find.byKey(const ValueKey('media-folder-missing')),
+      );
 
-    expect(
-      find.byKey(const ValueKey('media-missing-tile-1-30')),
-      findsOneWidget,
-    );
-    expect(find.text('Footage'), findsOneWidget);
-  });
+      expect(
+        find.byKey(const ValueKey('media-missing-tile-1-30')),
+        findsOneWidget,
+      );
+      expect(find.text('Footage'), findsOneWidget);
+      expect(find.text('file:///D:/media/missing.mov'), findsOneWidget);
+    },
+  );
 
   testWidgets('media row hover does not rebuild the right media panel', (
     WidgetTester tester,
@@ -373,9 +363,7 @@ void main() {
     );
     await _pumpMediaAndTimeline(tester, container);
 
-    await tester.tap(
-      find.byKey(const ValueKey('media-import-button-File')),
-    );
+    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
     await _doubleTap(
       tester,
@@ -418,7 +406,8 @@ Future<void> _pumpMediaPanel(
         importMediaFolderCalls: <EngineImportMediaFolderCall>[],
         createMediaLayerCalls: <EngineCreateMediaLayerCall>[],
       ),
-      if (picker != null) mediaFilePickerClientProvider.overrideWithValue(picker),
+      if (picker != null)
+        mediaFilePickerClientProvider.overrideWithValue(picker),
     ],
   );
   await _pumpMediaPanelWithContainer(tester, container);
@@ -505,20 +494,15 @@ EngineLayerSnapshot _mediaLayer({
   );
 }
 
-EngineFrameLibrarySnapshot _libraryWithMissingMedia(EngineLayerSnapshot layer) {
-  return EngineFrameLibrarySnapshot(
-    frames: const <EngineFrameLibraryFrame>[],
-    framesByPayloadId: const <int, EngineFrameLibraryFrame>{},
-    sharedFrames: const <EngineFrameLibraryFrame>[],
-    unusedFrames: const <EngineFrameLibraryFrame>[],
-    layerFolders: const <EngineFrameLibraryLayerFolder>[],
-    missingMediaLayers: <EngineMissingMediaLayer>[
-      EngineMissingMediaLayer(
-        compositionId: layer.compositionId,
-        layerId: layer.id,
-        layerName: layer.name,
-        sourceUri: '',
-      ),
-    ],
+EngineProjectSnapshot _snapshotWithMissingMedia(
+  EngineMissingMediaLayer missingLayer,
+) {
+  final snapshot = defaultHarnessProjectSnapshot();
+  return EngineProjectSnapshot(
+    defaultCompositionId: snapshot.defaultCompositionId,
+    activeCompositionId: snapshot.activeCompositionId,
+    compositions: snapshot.compositions,
+    importedMedia: snapshot.importedMedia,
+    missingMediaLayers: [missingLayer],
   );
 }

@@ -28,12 +28,29 @@ struct RasterPayloadDescriptor {
   }
 };
 
+struct ImportedMediaSource {
+  friend zpp::serializer::access;
+
+  MediaLayerContent content;
+  std::string display_name;
+  std::uint32_t default_layer_duration_frames = 0u;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(
+        self.content,
+        self.display_name,
+        self.default_layer_duration_frames);
+  }
+};
+
 struct ProjectDocument {
   friend zpp::serializer::access;
 
   std::vector<Composition> compositions;
   std::uint32_t default_composition_id = 0u;
   std::uint32_t active_composition_id = 0u;
+  std::vector<ImportedMediaSource> imported_media;
   std::vector<RasterPayloadDescriptor> raster_payloads;
 
   template <typename Archive, typename Self>
@@ -41,6 +58,7 @@ struct ProjectDocument {
     archive(self.compositions,
             self.default_composition_id,
             self.active_composition_id,
+            self.imported_media,
             self.raster_payloads);
   }
 };

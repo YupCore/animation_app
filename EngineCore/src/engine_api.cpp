@@ -180,6 +180,84 @@ bool CopyImportedMediaBatch(
     return true;
 }
 
+void FreeMissingMediaSummaryContents(EngineMissingMediaSummary* summary)
+{
+    if (!summary) {
+        return;
+    }
+    delete[] const_cast<char*>(summary->layer_name);
+    delete[] const_cast<char*>(summary->source_uri);
+    *summary = engine_missing_media_summary_defaults_v1();
+}
+
+void ReleaseMissingMediaBatchContents(EngineMissingMediaBatch* batch)
+{
+    if (!batch) {
+        return;
+    }
+    if (batch->items) {
+        for (std::uint32_t index = 0u; index < batch->item_count; ++index) {
+            FreeMissingMediaSummaryContents(&batch->items[index]);
+        }
+        delete[] batch->items;
+    }
+    *batch = engine_missing_media_batch_defaults_v1();
+}
+
+bool CopyMissingMediaSummary(
+    const AnimationAPP::MissingMediaLayerSummary& source,
+    EngineMissingMediaSummary* out_summary)
+{
+    if (!out_summary) {
+        return false;
+    }
+    EngineMissingMediaSummary summary =
+        engine_missing_media_summary_defaults_v1();
+    summary.composition_id = source.composition_id;
+    summary.layer_id = source.layer_id;
+    summary.layer_name = DuplicateCString(source.layer_name);
+    summary.source_uri = DuplicateCString(source.source_uri);
+    if (!summary.layer_name || !summary.source_uri) {
+        FreeMissingMediaSummaryContents(&summary);
+        return false;
+    }
+    *out_summary = summary;
+    return true;
+}
+
+bool CopyMissingMediaBatch(
+    const std::vector<AnimationAPP::MissingMediaLayerSummary>& layers,
+    EngineMissingMediaBatch* out_batch)
+{
+    if (!out_batch) {
+        return false;
+    }
+    *out_batch = engine_missing_media_batch_defaults_v1();
+    if (layers.empty()) {
+        return true;
+    }
+
+    EngineMissingMediaSummary* items =
+        new (std::nothrow) EngineMissingMediaSummary[layers.size()];
+    if (!items) {
+        return false;
+    }
+    for (std::size_t index = 0u; index < layers.size(); ++index) {
+        items[index] = engine_missing_media_summary_defaults_v1();
+    }
+    EngineMissingMediaBatch batch = engine_missing_media_batch_defaults_v1();
+    batch.items = items;
+    batch.item_count = static_cast<std::uint32_t>(layers.size());
+    for (std::size_t index = 0u; index < layers.size(); ++index) {
+        if (!CopyMissingMediaSummary(layers[index], &items[index])) {
+            ReleaseMissingMediaBatchContents(&batch);
+            return false;
+        }
+    }
+    *out_batch = batch;
+    return true;
+}
+
 EngineResponse HandleEngineCommand(
     AnimationAPP::EngineInstance* engine,
     EngineCommandType type,
@@ -1198,8 +1276,66 @@ EngineStatus engine_import_media_folder(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_get_project_imported_media(
+    void* handle,
+    EngineImportedMediaBatch* out_batch) {
+    if (!handle) {
+        SetLastError("engine_get_project_imported_media: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_batch) {
+        SetLastError("engine_get_project_imported_media: null output batch");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    ReleaseImportedMediaBatchContents(out_batch);
+
+    auto* engine = EngineFromHandle(handle);
+    std::vector<AnimationAPP::ImportedMediaSource> sources;
+    if (!engine->getImportedMediaSources(&sources)) {
+        SetLastError("engine_get_project_imported_media: failed to read project media");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (!CopyImportedMediaBatch(sources, out_batch)) {
+        SetLastError("engine_get_project_imported_media: failed to allocate output batch");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 void engine_release_imported_media_batch(EngineImportedMediaBatch* batch) {
     ReleaseImportedMediaBatchContents(batch);
+}
+
+EngineStatus engine_get_project_missing_media(
+    void* handle,
+    EngineMissingMediaBatch* out_batch) {
+    if (!handle) {
+        SetLastError("engine_get_project_missing_media: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_batch) {
+        SetLastError("engine_get_project_missing_media: null output batch");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    ReleaseMissingMediaBatchContents(out_batch);
+
+    auto* engine = EngineFromHandle(handle);
+    std::vector<AnimationAPP::MissingMediaLayerSummary> layers;
+    if (!engine->getMissingMediaLayers(&layers)) {
+        SetLastError("engine_get_project_missing_media: failed to read missing media");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (!CopyMissingMediaBatch(layers, out_batch)) {
+        SetLastError("engine_get_project_missing_media: failed to allocate output batch");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+void engine_release_missing_media_batch(EngineMissingMediaBatch* batch) {
+    ReleaseMissingMediaBatchContents(batch);
 }
 
 EngineStatus engine_create_media_layer(

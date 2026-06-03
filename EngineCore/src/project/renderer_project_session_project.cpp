@@ -262,6 +262,31 @@ namespace AnimationAPP
         return true;
     }
 
+    bool imported_media_matches(
+        const ImportedMediaSource& left,
+        const ImportedMediaSource& right)
+    {
+        return left.content.source_type == right.content.source_type &&
+               left.content.primary_uri == right.content.primary_uri &&
+               left.content.sequence_pattern == right.content.sequence_pattern &&
+               left.content.source_revision == right.content.source_revision;
+    }
+
+    void append_imported_media_if_missing(
+        ProjectDocument& document,
+        ImportedMediaSource source)
+    {
+        const auto existing = std::find_if(
+            document.imported_media.begin(),
+            document.imported_media.end(),
+            [&source](const ImportedMediaSource& candidate) {
+                return imported_media_matches(candidate, source);
+            });
+        if (existing == document.imported_media.end()) {
+            document.imported_media.push_back(std::move(source));
+        }
+    }
+
     } // namespace
 
 
@@ -746,7 +771,7 @@ namespace AnimationAPP
     bool RendererProjectSession::importMediaFile(
         std::uint32_t composition_id,
         const std::string& path,
-        ImportedMediaSource* out_source) const
+        ImportedMediaSource* out_source)
     {
         if (!m_hasActiveProject || !out_source || path.empty()) {
             return false;
@@ -762,15 +787,23 @@ namespace AnimationAPP
             return false;
         }
         if (probe.kind == MediaProbeKind::ImageSequence) {
-            return build_sequence_import(*composition, probe.sequence, out_source);
+            if (!build_sequence_import(*composition, probe.sequence, out_source)) {
+                return false;
+            }
+            append_imported_media_if_missing(m_projectDocument, *out_source);
+            return true;
         }
-        return build_static_or_video_import(*composition, path, probe, out_source);
+        if (!build_static_or_video_import(*composition, path, probe, out_source)) {
+            return false;
+        }
+        append_imported_media_if_missing(m_projectDocument, *out_source);
+        return true;
     }
 
     bool RendererProjectSession::importMediaFolder(
         std::uint32_t composition_id,
         const std::string& folder_path,
-        std::vector<ImportedMediaSource>* out_sources) const
+        std::vector<ImportedMediaSource>* out_sources)
     {
         if (!m_hasActiveProject || !out_sources || folder_path.empty()) {
             return false;
@@ -795,6 +828,9 @@ namespace AnimationAPP
                 return false;
             }
             out_sources->push_back(std::move(source));
+        }
+        for (const ImportedMediaSource& source : *out_sources) {
+            append_imported_media_if_missing(m_projectDocument, source);
         }
         return !out_sources->empty();
     }

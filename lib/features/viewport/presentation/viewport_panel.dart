@@ -5,6 +5,8 @@ import 'package:animation_app/features/editor_shell/application/editor_hotkey_co
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
@@ -908,7 +910,11 @@ class _DetachedViewportPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final status = switch ((engineInitialized, projectReady, debugState.focused)) {
+    final status = switch ((
+      engineInitialized,
+      projectReady,
+      debugState.focused,
+    )) {
       (false, _, _) => 'Initializing detached native viewport',
       (true, false, _) => 'Detached native viewport ready',
       (true, true, true) => 'Detached native viewport focused',
@@ -1052,13 +1058,22 @@ class _ViewportCompositionDropTargetState
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return DragTarget<EngineCompositionSnapshot>(
+    return DragTarget<Object>(
       onWillAcceptWithDetails: (details) {
-        final canDrop =
+        final data = details.data;
+        final canDrop = switch (data) {
+          EngineCompositionSnapshot() =>
             widget.enabled &&
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .canCreateCompositionLayerFromMedia(details.data.id);
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .canCreateCompositionLayerFromMedia(data.id),
+          MediaDragPayload() =>
+            widget.enabled &&
+                ref
+                    .read(mediaImportControllerProvider.notifier)
+                    .canCreateMediaLayerFromImport(),
+          _ => false,
+        };
         if (canDrop && !_hovered) {
           setState(() => _hovered = true);
         }
@@ -1073,11 +1088,22 @@ class _ViewportCompositionDropTargetState
         if (_hovered) {
           setState(() => _hovered = false);
         }
-        unawaited(
-          ref
-              .read(timelinePanelControllerProvider.notifier)
-              .createCompositionLayerFromMedia(details.data.id),
-        );
+        final data = details.data;
+        if (data is EngineCompositionSnapshot) {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .createCompositionLayerFromMedia(data.id),
+          );
+          return;
+        }
+        if (data is MediaDragPayload) {
+          unawaited(
+            ref
+                .read(mediaImportControllerProvider.notifier)
+                .createMediaLayerForImported(imported: data.imported),
+          );
+        }
       },
       builder: (context, candidates, rejects) {
         return Stack(

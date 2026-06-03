@@ -11,6 +11,7 @@ import 'package:animation_app/features/viewport/domain/viewport_transform_tool.d
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
@@ -72,9 +73,15 @@ void main() {
 
     await pumpAnimationApp(tester, container: container);
 
-    expect(find.byKey(const ValueKey('detached-viewport-placeholder')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('detached-viewport-placeholder')),
+      findsOneWidget,
+    );
     expect(find.byType(Texture), findsNothing);
-    expect(find.byKey(const ValueKey('viewport-input-listener-1')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('viewport-input-listener-1')),
+      findsNothing,
+    );
   });
 
   testWidgets('viewport cursor follows tool and editable input state', (
@@ -648,6 +655,46 @@ void main() {
     expect(activeLayerCalls.single.layerId, 100);
   });
 
+  testWidgets('dropping imported media into viewport creates media layer', (
+    WidgetTester tester,
+  ) async {
+    final createMediaLayerCalls = <EngineCreateMediaLayerCall>[];
+    final snapshot = _twoCompositionSnapshot(importedMedia: [_importedStill()]);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: snapshot,
+          createMediaLayerCalls: createMediaLayerCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaAndViewport(tester, container);
+
+    await tester.tap(find.byKey(const ValueKey('media-folder-imported')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const ValueKey('media-folder-imported')));
+    await tester.pumpAndSettle();
+
+    final source = find.byKey(
+      const ValueKey('media-import-tile-file:///D:/media/still.png'),
+    );
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    await tester.drag(
+      source,
+      tester.getCenter(target) - tester.getCenter(source),
+    );
+    await tester.pumpAndSettle();
+
+    expect(createMediaLayerCalls, hasLength(1));
+    expect(createMediaLayerCalls.single.compositionId, 1);
+    expect(
+      createMediaLayerCalls.single.primaryUri,
+      'file:///D:/media/still.png',
+    );
+  });
+
   testWidgets('visible active raster layer forwards brush stroke', (
     WidgetTester tester,
   ) async {
@@ -937,10 +984,15 @@ EngineLayerSnapshot _layer({
   );
 }
 
-EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
+EngineProjectSnapshot _twoCompositionSnapshot({
+  int activeCompositionId = 1,
+  List<EngineImportedMediaSource> importedMedia =
+      const <EngineImportedMediaSource>[],
+}) {
   return EngineProjectSnapshot(
     defaultCompositionId: 1,
     activeCompositionId: activeCompositionId,
+    importedMedia: importedMedia,
     compositions: const [
       EngineCompositionSnapshot(
         id: 1,
@@ -969,5 +1021,32 @@ EngineProjectSnapshot _twoCompositionSnapshot({int activeCompositionId = 1}) {
         backgroundA: 1.0,
       ),
     ],
+  );
+}
+
+EngineImportedMediaSource _importedStill() {
+  return const EngineImportedMediaSource(
+    sourceType: EngineMediaSourceType.staticImage,
+    timingMode: EngineMediaTimingMode.useCompositionFps,
+    alphaMode: EngineMediaAlphaMode.straight,
+    streamIndex: 0,
+    width: 1920,
+    height: 1080,
+    sourceFpsNumerator: 0,
+    sourceFpsDenominator: 1,
+    interpretFpsNumerator: 60,
+    interpretFpsDenominator: 1,
+    durationFrames: 1,
+    defaultLayerDurationFrames: 1,
+    sourceInFrame: 0,
+    sourceOutFrameExclusive: 1,
+    sourceInSeconds: 0,
+    sourceOutSeconds: 0,
+    playbackRate: 1,
+    sourceRevision: 1,
+    primaryUri: 'file:///D:/media/still.png',
+    displayName: 'still.png',
+    sequencePattern: '',
+    sequenceEntries: <String>[],
   );
 }

@@ -13,12 +13,15 @@ import 'engine_defaults.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
 import 'engine_layer_snapshot.dart';
+import 'engine_media_models.dart';
 import 'engine_presentation_status.dart';
 import 'engine_project_snapshot.dart';
 import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
 import 'engine_viewport_debug_state.dart';
 import 'engine_viewport_sampling_mode.dart';
+
+export 'engine_media_models.dart';
 
 part 'engine_service.g.dart';
 
@@ -272,43 +275,6 @@ class EngineTransformOverlaySettings {
   );
 }
 
-enum EngineMediaAlphaMode {
-  opaque(0),
-  straight(1),
-  premultiplied(2);
-
-  const EngineMediaAlphaMode(this.value);
-  final int value;
-
-  static EngineMediaAlphaMode fromValue(int value) {
-    for (final mode in EngineMediaAlphaMode.values) {
-      if (mode.value == value) {
-        return mode;
-      }
-    }
-    throw const FormatException('unsupported media alpha mode');
-  }
-}
-
-enum EngineMediaTimingMode {
-  preserveSourceTiming(0),
-  useCompositionFps(1),
-  interpretAsFps(2),
-  stretchToLayerRange(3);
-
-  const EngineMediaTimingMode(this.value);
-  final int value;
-
-  static EngineMediaTimingMode fromValue(int value) {
-    for (final mode in EngineMediaTimingMode.values) {
-      if (mode.value == value) {
-        return mode;
-      }
-    }
-    throw const FormatException('unsupported media timing mode');
-  }
-}
-
 enum EngineEffectType {
   colorMultiply(0),
   fastBlur(1);
@@ -323,152 +289,6 @@ enum EngineEffectType {
       }
     }
     throw const FormatException('unsupported effect type');
-  }
-}
-
-class EngineImportedMediaSource {
-  const EngineImportedMediaSource({
-    required this.sourceType,
-    required this.timingMode,
-    required this.alphaMode,
-    required this.streamIndex,
-    required this.width,
-    required this.height,
-    required this.sourceFpsNumerator,
-    required this.sourceFpsDenominator,
-    required this.interpretFpsNumerator,
-    required this.interpretFpsDenominator,
-    required this.durationFrames,
-    required this.defaultLayerDurationFrames,
-    required this.sourceInFrame,
-    required this.sourceOutFrameExclusive,
-    required this.sourceInSeconds,
-    required this.sourceOutSeconds,
-    required this.playbackRate,
-    required this.sourceRevision,
-    required this.primaryUri,
-    required this.displayName,
-    required this.sequencePattern,
-    required this.sequenceEntries,
-  });
-
-  final EngineMediaSourceType sourceType;
-  final EngineMediaTimingMode timingMode;
-  final EngineMediaAlphaMode alphaMode;
-  final int streamIndex;
-  final int width;
-  final int height;
-  final int sourceFpsNumerator;
-  final int sourceFpsDenominator;
-  final int interpretFpsNumerator;
-  final int interpretFpsDenominator;
-  final int durationFrames;
-  final int defaultLayerDurationFrames;
-  final int sourceInFrame;
-  final int sourceOutFrameExclusive;
-  final double sourceInSeconds;
-  final double sourceOutSeconds;
-  final double playbackRate;
-  final int sourceRevision;
-  final String primaryUri;
-  final String displayName;
-  final String sequencePattern;
-  final List<String> sequenceEntries;
-
-  int get resolvedLayerDurationFrames => defaultLayerDurationFrames > 0
-      ? defaultLayerDurationFrames
-      : durationFrames;
-
-  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
-    'sourceType': sourceType.value,
-    'timingMode': timingMode.value,
-    'alphaMode': alphaMode.value,
-    'streamIndex': streamIndex,
-    'width': width,
-    'height': height,
-    'sourceFpsNumerator': sourceFpsNumerator,
-    'sourceFpsDenominator': sourceFpsDenominator,
-    'interpretFpsNumerator': interpretFpsNumerator,
-    'interpretFpsDenominator': interpretFpsDenominator,
-    'durationFrames': durationFrames,
-    'defaultLayerDurationFrames': defaultLayerDurationFrames,
-    'sourceInFrame': sourceInFrame,
-    'sourceOutFrameExclusive': sourceOutFrameExclusive,
-    'sourceInSeconds': sourceInSeconds,
-    'sourceOutSeconds': sourceOutSeconds,
-    'playbackRate': playbackRate,
-    'sourceRevision': sourceRevision,
-    'primaryUri': primaryUri,
-    'displayName': displayName,
-    'sequencePattern': sequencePattern,
-    'sequenceEntries': sequenceEntries,
-  };
-
-  static EngineImportedMediaSource fromMethodChannelMap(
-    Map<Object?, Object?> map,
-  ) {
-    int readInt(String key) {
-      final value = map[key];
-      if (value is int) {
-        return value;
-      }
-      throw FormatException('imported media $key must be int');
-    }
-
-    double readDouble(String key) {
-      final value = map[key];
-      if (value is num) {
-        return value.toDouble();
-      }
-      throw FormatException('imported media $key must be numeric');
-    }
-
-    String readString(String key) {
-      final value = map[key];
-      if (value is String) {
-        return value;
-      }
-      throw FormatException('imported media $key must be string');
-    }
-
-    List<String> readStringList(String key) {
-      final value = map[key];
-      if (value is! List) {
-        throw FormatException('imported media $key must be list');
-      }
-      return List<String>.unmodifiable([
-        for (final entry in value)
-          if (entry is String)
-            entry
-          else
-            throw FormatException('imported media $key entries must be string'),
-      ]);
-    }
-
-    return EngineImportedMediaSource(
-      sourceType: EngineMediaSourceType.fromValue(readInt('sourceType')),
-      timingMode: EngineMediaTimingMode.fromValue(readInt('timingMode')),
-      alphaMode: EngineMediaAlphaMode.fromValue(readInt('alphaMode')),
-      streamIndex: readInt('streamIndex'),
-      width: readInt('width'),
-      height: readInt('height'),
-      sourceFpsNumerator: readInt('sourceFpsNumerator'),
-      sourceFpsDenominator: readInt('sourceFpsDenominator'),
-      interpretFpsNumerator: readInt('interpretFpsNumerator'),
-      interpretFpsDenominator: readInt('interpretFpsDenominator'),
-      durationFrames: readInt('durationFrames'),
-      defaultLayerDurationFrames: readInt('defaultLayerDurationFrames'),
-      sourceInFrame: readInt('sourceInFrame'),
-      sourceOutFrameExclusive: readInt('sourceOutFrameExclusive'),
-      sourceInSeconds: readDouble('sourceInSeconds'),
-      sourceOutSeconds: readDouble('sourceOutSeconds'),
-      playbackRate: readDouble('playbackRate'),
-      sourceRevision: readInt('sourceRevision'),
-      primaryUri: readString('primaryUri'),
-      displayName: readString('displayName'),
-      sequencePattern: readString('sequencePattern'),
-      sequenceEntries: readStringList('sequenceEntries'),
-    );
   }
 }
 
@@ -1039,6 +859,7 @@ class EngineService extends _$EngineService {
       'path': trimmedPath,
       if (compositionId > 0) 'compositionId': compositionId,
     });
+    _applyProjectSnapshotFromResult(result);
     return EngineImportedMediaSource.fromMethodChannelMap(
       _readRequiredResponseMap(result, 'importMediaFile', 'importedMedia'),
     );
@@ -1060,6 +881,7 @@ class EngineService extends _$EngineService {
       'folderPath': trimmedPath,
       if (compositionId > 0) 'compositionId': compositionId,
     });
+    _applyProjectSnapshotFromResult(result);
     final importedMedia = _readRequiredResponseList(
       result,
       'importMediaFolder',

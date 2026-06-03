@@ -308,7 +308,7 @@ bool EngineInstance::createCompositionLayer(
 bool EngineInstance::importMediaFile(
     std::uint32_t composition_id,
     const std::string& path,
-    ImportedMediaSource* out_source) const
+    ImportedMediaSource* out_source)
 {
     return m_projectSession.importMediaFile(
         composition_id,
@@ -319,12 +319,24 @@ bool EngineInstance::importMediaFile(
 bool EngineInstance::importMediaFolder(
     std::uint32_t composition_id,
     const std::string& folder_path,
-    std::vector<ImportedMediaSource>* out_sources) const
+    std::vector<ImportedMediaSource>* out_sources)
 {
     return m_projectSession.importMediaFolder(
         composition_id,
         folder_path,
         out_sources);
+}
+
+bool EngineInstance::getImportedMediaSources(
+    std::vector<ImportedMediaSource>* out_sources) const
+{
+    return m_projectSession.getImportedMediaSources(out_sources);
+}
+
+bool EngineInstance::getMissingMediaLayers(
+    std::vector<MissingMediaLayerSummary>* out_layers) const
+{
+    return m_projectSession.getMissingMediaLayers(out_layers);
 }
 
 bool EngineInstance::createMediaLayer(

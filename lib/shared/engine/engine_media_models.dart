@@ -1,0 +1,305 @@
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+
+enum EngineMediaAlphaMode {
+  opaque(0),
+  straight(1),
+  premultiplied(2);
+
+  const EngineMediaAlphaMode(this.value);
+  final int value;
+
+  static EngineMediaAlphaMode fromValue(int value) {
+    for (final mode in EngineMediaAlphaMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported media alpha mode');
+  }
+}
+
+enum EngineMediaTimingMode {
+  preserveSourceTiming(0),
+  useCompositionFps(1),
+  interpretAsFps(2),
+  stretchToLayerRange(3);
+
+  const EngineMediaTimingMode(this.value);
+  final int value;
+
+  static EngineMediaTimingMode fromValue(int value) {
+    for (final mode in EngineMediaTimingMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported media timing mode');
+  }
+}
+
+class EngineImportedMediaSource {
+  const EngineImportedMediaSource({
+    required this.sourceType,
+    required this.timingMode,
+    required this.alphaMode,
+    required this.streamIndex,
+    required this.width,
+    required this.height,
+    required this.sourceFpsNumerator,
+    required this.sourceFpsDenominator,
+    required this.interpretFpsNumerator,
+    required this.interpretFpsDenominator,
+    required this.durationFrames,
+    required this.defaultLayerDurationFrames,
+    required this.sourceInFrame,
+    required this.sourceOutFrameExclusive,
+    required this.sourceInSeconds,
+    required this.sourceOutSeconds,
+    required this.playbackRate,
+    required this.sourceRevision,
+    required this.primaryUri,
+    required this.displayName,
+    required this.sequencePattern,
+    required this.sequenceEntries,
+  });
+
+  final EngineMediaSourceType sourceType;
+  final EngineMediaTimingMode timingMode;
+  final EngineMediaAlphaMode alphaMode;
+  final int streamIndex;
+  final int width;
+  final int height;
+  final int sourceFpsNumerator;
+  final int sourceFpsDenominator;
+  final int interpretFpsNumerator;
+  final int interpretFpsDenominator;
+  final int durationFrames;
+  final int defaultLayerDurationFrames;
+  final int sourceInFrame;
+  final int sourceOutFrameExclusive;
+  final double sourceInSeconds;
+  final double sourceOutSeconds;
+  final double playbackRate;
+  final int sourceRevision;
+  final String primaryUri;
+  final String displayName;
+  final String sequencePattern;
+  final List<String> sequenceEntries;
+
+  int get resolvedLayerDurationFrames => defaultLayerDurationFrames > 0
+      ? defaultLayerDurationFrames
+      : durationFrames;
+
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'sourceType': sourceType.value,
+    'timingMode': timingMode.value,
+    'alphaMode': alphaMode.value,
+    'streamIndex': streamIndex,
+    'width': width,
+    'height': height,
+    'sourceFpsNumerator': sourceFpsNumerator,
+    'sourceFpsDenominator': sourceFpsDenominator,
+    'interpretFpsNumerator': interpretFpsNumerator,
+    'interpretFpsDenominator': interpretFpsDenominator,
+    'durationFrames': durationFrames,
+    'defaultLayerDurationFrames': defaultLayerDurationFrames,
+    'sourceInFrame': sourceInFrame,
+    'sourceOutFrameExclusive': sourceOutFrameExclusive,
+    'sourceInSeconds': sourceInSeconds,
+    'sourceOutSeconds': sourceOutSeconds,
+    'playbackRate': playbackRate,
+    'sourceRevision': sourceRevision,
+    'primaryUri': primaryUri,
+    'displayName': displayName,
+    'sequencePattern': sequencePattern,
+    'sequenceEntries': sequenceEntries,
+  };
+
+  static EngineImportedMediaSource fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    int readInt(String key) {
+      final value = map[key];
+      if (value is int) {
+        return value;
+      }
+      throw FormatException('imported media $key must be int');
+    }
+
+    double readDouble(String key) {
+      final value = map[key];
+      if (value is num) {
+        return value.toDouble();
+      }
+      throw FormatException('imported media $key must be numeric');
+    }
+
+    String readString(String key) {
+      final value = map[key];
+      if (value is String) {
+        return value;
+      }
+      throw FormatException('imported media $key must be string');
+    }
+
+    List<String> readStringList(String key) {
+      final value = map[key];
+      if (value is! List) {
+        throw FormatException('imported media $key must be list');
+      }
+      return List<String>.unmodifiable([
+        for (final entry in value)
+          if (entry is String)
+            entry
+          else
+            throw FormatException('imported media $key entries must be string'),
+      ]);
+    }
+
+    return EngineImportedMediaSource(
+      sourceType: EngineMediaSourceType.fromValue(readInt('sourceType')),
+      timingMode: EngineMediaTimingMode.fromValue(readInt('timingMode')),
+      alphaMode: EngineMediaAlphaMode.fromValue(readInt('alphaMode')),
+      streamIndex: readInt('streamIndex'),
+      width: readInt('width'),
+      height: readInt('height'),
+      sourceFpsNumerator: readInt('sourceFpsNumerator'),
+      sourceFpsDenominator: readInt('sourceFpsDenominator'),
+      interpretFpsNumerator: readInt('interpretFpsNumerator'),
+      interpretFpsDenominator: readInt('interpretFpsDenominator'),
+      durationFrames: readInt('durationFrames'),
+      defaultLayerDurationFrames: readInt('defaultLayerDurationFrames'),
+      sourceInFrame: readInt('sourceInFrame'),
+      sourceOutFrameExclusive: readInt('sourceOutFrameExclusive'),
+      sourceInSeconds: readDouble('sourceInSeconds'),
+      sourceOutSeconds: readDouble('sourceOutSeconds'),
+      playbackRate: readDouble('playbackRate'),
+      sourceRevision: readInt('sourceRevision'),
+      primaryUri: readString('primaryUri'),
+      displayName: readString('displayName'),
+      sequencePattern: readString('sequencePattern'),
+      sequenceEntries: readStringList('sequenceEntries'),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineImportedMediaSource &&
+        other.sourceType == sourceType &&
+        other.timingMode == timingMode &&
+        other.alphaMode == alphaMode &&
+        other.streamIndex == streamIndex &&
+        other.width == width &&
+        other.height == height &&
+        other.sourceFpsNumerator == sourceFpsNumerator &&
+        other.sourceFpsDenominator == sourceFpsDenominator &&
+        other.interpretFpsNumerator == interpretFpsNumerator &&
+        other.interpretFpsDenominator == interpretFpsDenominator &&
+        other.durationFrames == durationFrames &&
+        other.defaultLayerDurationFrames == defaultLayerDurationFrames &&
+        other.sourceInFrame == sourceInFrame &&
+        other.sourceOutFrameExclusive == sourceOutFrameExclusive &&
+        other.sourceInSeconds == sourceInSeconds &&
+        other.sourceOutSeconds == sourceOutSeconds &&
+        other.playbackRate == playbackRate &&
+        other.sourceRevision == sourceRevision &&
+        other.primaryUri == primaryUri &&
+        other.displayName == displayName &&
+        other.sequencePattern == sequencePattern &&
+        _listEquals(other.sequenceEntries, sequenceEntries);
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    sourceType,
+    timingMode,
+    alphaMode,
+    streamIndex,
+    width,
+    height,
+    sourceFpsNumerator,
+    sourceFpsDenominator,
+    interpretFpsNumerator,
+    interpretFpsDenominator,
+    durationFrames,
+    defaultLayerDurationFrames,
+    sourceInFrame,
+    sourceOutFrameExclusive,
+    sourceInSeconds,
+    sourceOutSeconds,
+    playbackRate,
+    sourceRevision,
+    primaryUri,
+    displayName,
+    sequencePattern,
+    Object.hashAll(sequenceEntries),
+  ]);
+}
+
+class EngineMissingMediaLayer {
+  const EngineMissingMediaLayer({
+    required this.compositionId,
+    required this.layerId,
+    required this.layerName,
+    required this.sourceUri,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final String layerName;
+  final String sourceUri;
+
+  static EngineMissingMediaLayer fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final layerId = map['layerId'];
+    final layerName = map['layerName'];
+    final sourceUri = map['sourceUri'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('missing media compositionId must be > 0');
+    }
+    if (layerId is! int || layerId <= 0) {
+      throw const FormatException('missing media layerId must be > 0');
+    }
+    if (layerName is! String || layerName.trim().isEmpty) {
+      throw const FormatException('missing media layerName missing');
+    }
+    if (sourceUri is! String) {
+      throw const FormatException('missing media sourceUri must be string');
+    }
+    return EngineMissingMediaLayer(
+      compositionId: compositionId,
+      layerId: layerId,
+      layerName: layerName,
+      sourceUri: sourceUri,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineMissingMediaLayer &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.layerName == layerName &&
+        other.sourceUri == sourceUri;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, layerId, layerName, sourceUri);
+}
+
+bool _listEquals<T>(List<T> left, List<T> right) {
+  if (identical(left, right)) {
+    return true;
+  }
+  if (left.length != right.length) {
+    return false;
+  }
+  for (var index = 0; index < left.length; index += 1) {
+    if (left[index] != right[index]) {
+      return false;
+    }
+  }
+  return true;
+}

@@ -100,11 +100,15 @@ public:
     bool importMediaFile(
         std::uint32_t composition_id,
         const std::string& path,
-        ImportedMediaSource* out_source) const;
+        ImportedMediaSource* out_source);
     bool importMediaFolder(
         std::uint32_t composition_id,
         const std::string& folder_path,
+        std::vector<ImportedMediaSource>* out_sources);
+    bool getImportedMediaSources(
         std::vector<ImportedMediaSource>* out_sources) const;
+    bool getMissingMediaLayers(
+        std::vector<MissingMediaLayerSummary>* out_layers) const;
     bool createMediaLayer(
         std::uint32_t composition_id,
         const ImportedMediaSource& source,

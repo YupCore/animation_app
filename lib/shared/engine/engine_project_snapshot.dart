@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'engine_composition_settings.dart';
+import 'engine_media_models.dart';
 
 class EngineCompositionSnapshot {
   const EngineCompositionSnapshot({
@@ -93,11 +94,15 @@ class EngineProjectSnapshot {
     required this.defaultCompositionId,
     required this.activeCompositionId,
     required this.compositions,
+    this.importedMedia = const <EngineImportedMediaSource>[],
+    this.missingMediaLayers = const <EngineMissingMediaLayer>[],
   });
 
   final int defaultCompositionId;
   final int activeCompositionId;
   final List<EngineCompositionSnapshot> compositions;
+  final List<EngineImportedMediaSource> importedMedia;
+  final List<EngineMissingMediaLayer> missingMediaLayers;
 
   factory EngineProjectSnapshot.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
@@ -106,6 +111,8 @@ class EngineProjectSnapshot {
     final activeCompositionId = map['activeCompositionId'];
     final compositionCount = map['compositionCount'];
     final compositionList = map['compositions'];
+    final importedMediaList = map['importedMedia'];
+    final missingMediaList = map['missingMediaLayers'];
     if (defaultCompositionId is! int || defaultCompositionId <= 0) {
       throw const FormatException(
         'project snapshot defaultCompositionId must be > 0',
@@ -136,10 +143,34 @@ class EngineProjectSnapshot {
         !compositions.any((entry) => entry.id == activeCompositionId)) {
       throw const FormatException('project snapshot active/default id missing');
     }
+    if (importedMediaList != null && importedMediaList is! List) {
+      throw const FormatException(
+        'project snapshot importedMedia must be list',
+      );
+    }
+    if (missingMediaList != null && missingMediaList is! List) {
+      throw const FormatException(
+        'project snapshot missingMediaLayers must be list',
+      );
+    }
     return EngineProjectSnapshot(
       defaultCompositionId: defaultCompositionId,
       activeCompositionId: activeCompositionId,
       compositions: List.unmodifiable(compositions),
+      importedMedia: List.unmodifiable([
+        for (final imported in importedMediaList ?? const <Object?>[])
+          if (imported is Map<dynamic, dynamic>)
+            EngineImportedMediaSource.fromMethodChannelMap(imported)
+          else
+            throw const FormatException('invalid imported media entry'),
+      ]),
+      missingMediaLayers: List.unmodifiable([
+        for (final layer in missingMediaList ?? const <Object?>[])
+          if (layer is Map<dynamic, dynamic>)
+            EngineMissingMediaLayer.fromMethodChannelMap(layer)
+          else
+            throw const FormatException('invalid missing media entry'),
+      ]),
     );
   }
 
@@ -178,7 +209,9 @@ class EngineProjectSnapshot {
     return other is EngineProjectSnapshot &&
         other.defaultCompositionId == defaultCompositionId &&
         other.activeCompositionId == activeCompositionId &&
-        _listEquals(other.compositions, compositions);
+        _listEquals(other.compositions, compositions) &&
+        _listEquals(other.importedMedia, importedMedia) &&
+        _listEquals(other.missingMediaLayers, missingMediaLayers);
   }
 
   @override
@@ -186,6 +219,8 @@ class EngineProjectSnapshot {
     defaultCompositionId,
     activeCompositionId,
     Object.hashAll(compositions),
+    Object.hashAll(importedMedia),
+    Object.hashAll(missingMediaLayers),
   );
 }
 

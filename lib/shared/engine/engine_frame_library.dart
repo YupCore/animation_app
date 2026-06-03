@@ -1,4 +1,5 @@
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
@@ -81,20 +82,6 @@ class EngineFrameLibraryLayerFolder {
   String get layerKey => '$compositionId:$layerId';
 }
 
-class EngineMissingMediaLayer {
-  const EngineMissingMediaLayer({
-    required this.compositionId,
-    required this.layerId,
-    required this.layerName,
-    required this.sourceUri,
-  });
-
-  final int compositionId;
-  final int layerId;
-  final String layerName;
-  final String sourceUri;
-}
-
 class EngineFrameLibrarySnapshot {
   const EngineFrameLibrarySnapshot({
     required this.frames,
@@ -112,7 +99,8 @@ class EngineFrameLibrarySnapshot {
   final List<EngineFrameLibraryLayerFolder> layerFolders;
   final List<EngineMissingMediaLayer> missingMediaLayers;
 
-  List<EngineMissingMediaLayer> get layersWithMissingMedia => missingMediaLayers;
+  List<EngineMissingMediaLayer> get layersWithMissingMedia =>
+      missingMediaLayers;
 
   static const empty = EngineFrameLibrarySnapshot(
     frames: <EngineFrameLibraryFrame>[],
@@ -135,7 +123,6 @@ class EngineFrameLibrarySnapshot {
     final referencesByPayload = <int, List<EngineFrameLibraryReference>>{};
     final payloadOrder = <int>[];
     final layerMetadata = <String, EngineFrameLibraryReference>{};
-    final missingMedia = <EngineMissingMediaLayer>[];
 
     for (final composition in project.compositions) {
       final layerList = layersByCompositionId[composition.id];
@@ -147,16 +134,6 @@ class EngineFrameLibrarySnapshot {
           timeline?.rasterLayersByLayerId ??
           const <int, EngineRasterLayerTimelineSnapshot>{};
       for (final layer in layerList.layers) {
-        if (layer.kind == EngineLayerKind.media && layer.mediaMissing) {
-          missingMedia.add(
-            EngineMissingMediaLayer(
-              compositionId: composition.id,
-              layerId: layer.id,
-              layerName: layer.name,
-              sourceUri: '',
-            ),
-          );
-        }
         if (layer.kind != EngineLayerKind.raster) {
           continue;
         }
@@ -279,7 +256,7 @@ class EngineFrameLibrarySnapshot {
       sharedFrames: List.unmodifiable(sharedFrames),
       unusedFrames: List.unmodifiable(unusedFrames),
       layerFolders: List.unmodifiable(folders),
-      missingMediaLayers: List.unmodifiable(missingMedia),
+      missingMediaLayers: List.unmodifiable(project.missingMediaLayers),
     );
   }
 }

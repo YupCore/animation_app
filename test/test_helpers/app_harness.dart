@@ -993,7 +993,7 @@ class _HarnessEngineService extends EngineService {
       'm4v',
     }.contains(extension);
     final isSequence = _looksLikeSequencePath(path);
-    return EngineImportedMediaSource(
+    final imported = EngineImportedMediaSource(
       sourceType: isVideo
           ? EngineMediaSourceType.video
           : isSequence
@@ -1021,6 +1021,18 @@ class _HarnessEngineService extends EngineService {
       sequencePattern: '',
       sequenceEntries: const <String>[],
     );
+    final snapshot = state.projectSnapshot;
+    if (snapshot != null) {
+      state = state.copyWith(
+        projectSnapshot: () => _copyProjectSnapshot(
+          snapshot,
+          importedMedia: _appendImportedMedia(snapshot.importedMedia, [
+            imported,
+          ]),
+        ),
+      );
+    }
+    return imported;
   }
 
   @override
@@ -1035,7 +1047,7 @@ class _HarnessEngineService extends EngineService {
       ),
     );
     final folderName = folderPath.split(RegExp(r'[\\/]')).last;
-    return <EngineImportedMediaSource>[
+    final imported = <EngineImportedMediaSource>[
       EngineImportedMediaSource(
         sourceType: EngineMediaSourceType.imageSequence,
         timingMode: EngineMediaTimingMode.useCompositionFps,
@@ -1058,14 +1070,22 @@ class _HarnessEngineService extends EngineService {
         primaryUri: 'file:///$folderPath/shot_0001.png',
         displayName: '$folderName/shot_%04d.png',
         sequencePattern: 'shot_%04d.png',
-        sequenceEntries: List<String>.unmodifiable(
-          <String>[
-            for (var index = 1; index <= 24; index += 1)
-              'file:///$folderPath/shot_${index.toString().padLeft(4, '0')}.png',
-          ],
-        ),
+        sequenceEntries: List<String>.unmodifiable(<String>[
+          for (var index = 1; index <= 24; index += 1)
+            'file:///$folderPath/shot_${index.toString().padLeft(4, '0')}.png',
+        ]),
       ),
     ];
+    final snapshot = state.projectSnapshot;
+    if (snapshot != null) {
+      state = state.copyWith(
+        projectSnapshot: () => _copyProjectSnapshot(
+          snapshot,
+          importedMedia: _appendImportedMedia(snapshot.importedMedia, imported),
+        ),
+      );
+    }
+    return imported;
   }
 
   @override
@@ -2439,12 +2459,35 @@ EngineProjectSnapshot _copyProjectSnapshot(
   int? defaultCompositionId,
   int? activeCompositionId,
   List<EngineCompositionSnapshot>? compositions,
+  List<EngineImportedMediaSource>? importedMedia,
+  List<EngineMissingMediaLayer>? missingMediaLayers,
 }) {
   return EngineProjectSnapshot(
     defaultCompositionId: defaultCompositionId ?? snapshot.defaultCompositionId,
     activeCompositionId: activeCompositionId ?? snapshot.activeCompositionId,
     compositions: compositions ?? snapshot.compositions,
+    importedMedia: importedMedia ?? snapshot.importedMedia,
+    missingMediaLayers: missingMediaLayers ?? snapshot.missingMediaLayers,
   );
+}
+
+List<EngineImportedMediaSource> _appendImportedMedia(
+  List<EngineImportedMediaSource> existing,
+  List<EngineImportedMediaSource> additions,
+) {
+  final merged = <EngineImportedMediaSource>[...existing];
+  for (final item in additions) {
+    final duplicate = merged.any(
+      (entry) =>
+          entry.primaryUri == item.primaryUri &&
+          entry.sequencePattern == item.sequencePattern &&
+          entry.sourceRevision == item.sourceRevision,
+    );
+    if (!duplicate) {
+      merged.add(item);
+    }
+  }
+  return List<EngineImportedMediaSource>.unmodifiable(merged);
 }
 
 EngineCompositionSnapshot _copyComposition(

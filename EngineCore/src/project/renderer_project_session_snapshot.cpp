@@ -55,6 +55,14 @@ namespace AnimationAPP
             }
         }
 
+        bool media_content_is_missing(const MediaLayerContent& content)
+        {
+            std::uint32_t resolved = 0u;
+            std::uint32_t missing = 0u;
+            fill_media_resolution_flags(content, &resolved, &missing);
+            return missing != 0u && resolved == 0u;
+        }
+
     } // namespace
 
     bool RendererProjectSession::getProjectSnapshot(
@@ -464,6 +472,40 @@ namespace AnimationAPP
                     }
                     ++keyframe_index;
                 }
+            }
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::getImportedMediaSources(
+        std::vector<ImportedMediaSource>* out_sources) const
+    {
+        if (!m_hasActiveProject || !out_sources) {
+            return false;
+        }
+        *out_sources = m_projectDocument.imported_media;
+        return true;
+    }
+
+    bool RendererProjectSession::getMissingMediaLayers(
+        std::vector<MissingMediaLayerSummary>* out_layers) const
+    {
+        if (!m_hasActiveProject || !out_layers) {
+            return false;
+        }
+        out_layers->clear();
+        for (const Composition& composition : m_projectDocument.compositions) {
+            for (const Layer& layer : composition.layers) {
+                const MediaLayerContent* content = media_content(layer);
+                if (!content || !media_content_is_missing(*content)) {
+                    continue;
+                }
+                out_layers->push_back(MissingMediaLayerSummary{
+                    composition.id,
+                    layer.id,
+                    layer.name,
+                    content->primary_uri,
+                });
             }
         }
         return true;
