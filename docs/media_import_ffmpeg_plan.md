@@ -686,7 +686,7 @@ Scope:
 - `EngineCore/include/project/effect.h`
 - `EngineCore/include/rendering/passes/effect_pass.h`
 - `EngineCore/src/rendering/passes/effect_pass.cpp`
-- shader assets under `EngineCore/assets/shaders/` if current pass uses assets
+- shader assets under `EngineCore/assets/shaders/`
 - `LayerPostProcessor`
 - effect tests
 
@@ -760,7 +760,7 @@ Exit criteria:
 
 Goal:
 
-- expose explicit operations without turning bridge into a generic command bus
+- expose explicit import operations
 
 Scope:
 

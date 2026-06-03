@@ -1,9 +1,11 @@
 #include "rendering/composition/frame_cache.h"
 
+#include "core/numeric_utils.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <limits>
 
 namespace AnimationAPP {
@@ -86,7 +88,48 @@ void release_entry_storage(
     entry.last_use_tick = 0u;
 }
 
+void hash_key_field(std::uint64_t* hash, std::uint64_t value) {
+    if (!hash) {
+        return;
+    }
+    *hash = hash_combine(*hash, value);
+}
+
 } // namespace
+
+std::uint64_t hash_frame_cache_key(const FrameCacheKey& key) noexcept {
+    std::uint64_t hash = kHashSeed64;
+    hash_key_field(&hash, static_cast<std::uint64_t>(key.tier));
+    hash_key_field(&hash, key.composition_id);
+    hash_key_field(&hash, key.layer_id);
+    hash_key_field(&hash, key.drawing_id);
+    hash_key_field(&hash, key.child_composition_id);
+    hash_key_field(&hash, static_cast<std::uint64_t>(key.frame_index));
+    hash_key_field(&hash, key.output_width);
+    hash_key_field(&hash, key.output_height);
+    hash_key_field(&hash, key.quality_tier);
+    hash_key_field(&hash, key.source_desc_revision);
+    hash_key_field(&hash, key.target_desc_revision);
+    hash_key_field(&hash, key.composition_revision);
+    hash_key_field(&hash, key.child_composition_revision);
+    hash_key_field(&hash, key.settings_revision);
+    hash_key_field(&hash, key.layer_stack_revision);
+    hash_key_field(&hash, key.content_revision);
+    hash_key_field(&hash, key.effect_revision);
+    hash_key_field(&hash, key.mask_revision);
+    hash_key_field(&hash, key.onion_skin_revision);
+    return hash;
+}
+
+std::string frame_cache_key_hash_hex(const FrameCacheKey& key) {
+    char buffer[17] = {};
+    std::snprintf(
+        buffer,
+        sizeof(buffer),
+        "%016llx",
+        static_cast<unsigned long long>(hash_frame_cache_key(key)));
+    return std::string(buffer);
+}
 
 bool FrameCache::initialize(const FrameCacheConfig& config) {
     shutdown();

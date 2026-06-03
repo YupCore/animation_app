@@ -1,0 +1,428 @@
+#ifdef _WIN32
+
+#include "assets/asset_resolver.h"
+#include "project/effect.h"
+#include "project/layer.h"
+#include "rendering/composition/disk_frame_cache.h"
+#include "rendering/composition/layer_post_processor.h"
+#include "rendering/gl/gl_helpers.h"
+#include "rendering/passes/effect_pass.h"
+#include "rendering/render_target_desc.h"
+#include "utils/utilities.h"
+#include "wgl_test_context.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string shader_assets_base_path() {
+    std::string path =
+        (fs::path(__FILE__).parent_path().parent_path() / "assets").string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+    return path;
+}
+
+fs::path unique_folder(const char* stem) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return fs::temp_directory_path() /
+           (std::string(stem) + "_" + std::to_string(stamp));
+}
+
+AnimationAPP::FrameCacheKey make_post_effect_key(std::uint32_t layer_id) {
+    AnimationAPP::FrameCacheKey key;
+    key.tier = AnimationAPP::FrameCacheTier::PostEffectLayer;
+    key.composition_id = 1u;
+    key.layer_id = layer_id;
+    key.frame_index = 3;
+    key.output_width = 4u;
+    key.output_height = 3u;
+    key.quality_tier = 0u;
+    key.source_desc_revision = 101u;
+    key.target_desc_revision = 202u;
+    key.content_revision = 303u;
+    key.effect_revision = 404u;
+    return key;
+}
+
+AnimationAPP::FrameCacheConfig make_cache_config() {
+    AnimationAPP::FrameCacheConfig config;
+    config.max_entries = 4u;
+    config.max_megapixels_per_entry = 8u;
+    config.allow_post_effect_layer_entries = true;
+    return config;
+}
+
+AnimationAPP::Framebuffer make_rgba8_framebuffer(const char* name, int width, int height) {
+    AnimationAPP::Framebuffer framebuffer;
+    EXPECT_TRUE(framebuffer.create(
+        name,
+        AnimationAPP::make_output_rgba8_desc(width, height)));
+    return framebuffer;
+}
+
+void upload_top_to_bottom_rgba8(
+    AnimationAPP::Framebuffer* framebuffer,
+    const std::vector<std::uint8_t>& top_to_bottom_pixels) {
+    ASSERT_NE(framebuffer, nullptr);
+    ASSERT_TRUE(framebuffer->isValid());
+    AnimationAPP::Texture* texture = framebuffer->getColorTexture();
+    ASSERT_NE(texture, nullptr);
+
+    const int width = framebuffer->getWidth();
+    const int height = framebuffer->getHeight();
+    ASSERT_EQ(
+        top_to_bottom_pixels.size(),
+        static_cast<std::size_t>(width * height * 4));
+
+    std::vector<std::uint8_t> bottom_to_top(top_to_bottom_pixels.size(), 0u);
+    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+    for (int y = 0; y < height; ++y) {
+        const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
+        const std::size_t dst_offset =
+            static_cast<std::size_t>(height - 1 - y) * row_bytes;
+        std::copy_n(
+            top_to_bottom_pixels.data() + src_offset,
+            static_cast<std::ptrdiff_t>(row_bytes),
+            bottom_to_top.data() + dst_offset);
+    }
+    texture->update(bottom_to_top.data(), 0, 0, width, height);
+}
+
+std::vector<std::uint8_t> read_top_to_bottom_rgba8(
+    const AnimationAPP::Framebuffer& framebuffer) {
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(framebuffer.getWidth() * framebuffer.getHeight() * 4),
+        0u);
+    AnimationAPP::ReadbackBuffer scratch;
+    EXPECT_TRUE(AnimationAPP::GlHelpers::readFramebufferRgba8TopToBottom(
+        framebuffer,
+        scratch,
+        pixels.data(),
+        framebuffer.getWidth() * 4));
+    return pixels;
+}
+
+std::uint64_t total_cache_bytes(const fs::path& root) {
+    std::uint64_t total = 0u;
+    std::error_code ec;
+    if (!fs::exists(root, ec) || ec) {
+        return 0u;
+    }
+    for (const fs::directory_entry& entry : fs::directory_iterator(root, ec)) {
+        if (ec || !entry.is_regular_file()) {
+            continue;
+        }
+        total += static_cast<std::uint64_t>(entry.file_size(ec));
+    }
+    return total;
+}
+
+class DiskFrameCacheGlFixture : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context_ready = s_context->initialize();
+    }
+
+    static void TearDownTestSuite() {
+        s_context.reset();
+        s_context_ready = false;
+    }
+
+    void SetUp() override {
+        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
+            GTEST_SKIP() << "WGL test context unavailable";
+        }
+        m_docs_root = unique_folder("disk_frame_cache_test");
+        fs::remove_all(m_docs_root);
+        fs::create_directories(m_docs_root);
+        AnimationAPP::Utilities::setBasePaths(
+            shader_assets_base_path(),
+            m_docs_root.string());
+    }
+
+    void TearDown() override {
+        std::error_code ec;
+        fs::remove_all(m_docs_root, ec);
+    }
+
+    fs::path disk_cache_root() const {
+        return fs::path(AnimationAPP::AssetResolver::instance().getDiskFrameCacheRoot());
+    }
+
+    fs::path m_docs_root;
+
+    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static bool s_context_ready;
+};
+
+std::unique_ptr<AnimationAPP::WglTestContext> DiskFrameCacheGlFixture::s_context;
+bool DiskFrameCacheGlFixture::s_context_ready = false;
+
+TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {
+    AnimationAPP::DiskFrameCache cache;
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheSource", 4, 3);
+    const std::vector<std::uint8_t> expected = {
+        255u,  0u,  0u, 255u,   0u, 255u,  0u, 255u,   0u,  0u, 255u, 255u, 255u, 255u, 255u, 255u,
+         32u, 64u, 96u, 255u, 128u, 32u, 16u, 255u, 200u, 10u, 90u, 255u,  20u, 40u, 60u, 255u,
+          1u,  2u,  3u, 255u,   4u,   5u,  6u, 255u,   7u,  8u,  9u, 255u,  10u, 11u, 12u, 255u,
+    };
+    upload_top_to_bottom_rgba8(&source, expected);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(11u);
+    ASSERT_TRUE(cache.store(key, source));
+
+    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("DiskCacheTarget", 4, 3);
+    ASSERT_TRUE(cache.loadInto(key, target));
+    EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
+}
+
+TEST_F(DiskFrameCacheGlFixture, RevisionChangeMissesExistingEntry) {
+    AnimationAPP::DiskFrameCache cache;
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheRevisionSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 77u));
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(12u);
+    ASSERT_TRUE(cache.store(key, source));
+
+    AnimationAPP::FrameCacheKey stale = key;
+    stale.effect_revision += 1u;
+
+    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("DiskCacheRevisionTarget", 4, 3);
+    EXPECT_FALSE(cache.loadInto(stale, target));
+}
+
+TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
+    const fs::path root = disk_cache_root();
+    AnimationAPP::DiskFrameCache cache(
+        AnimationAPP::DiskFrameCacheConfig{260u, root.string()});
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheBudgetSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 99u));
+
+    const AnimationAPP::FrameCacheKey key_a = make_post_effect_key(21u);
+    AnimationAPP::FrameCacheKey key_b = make_post_effect_key(22u);
+    AnimationAPP::FrameCacheKey key_c = make_post_effect_key(23u);
+
+    ASSERT_TRUE(cache.store(key_a, source));
+    ASSERT_TRUE(cache.store(key_b, source));
+    ASSERT_TRUE(cache.store(key_c, source));
+
+    const std::string root_string = root.string();
+    const std::string path_a = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
+        root_string,
+        AnimationAPP::frame_cache_key_hash_hex(key_a),
+        ".rgba");
+    const std::string path_b = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
+        root_string,
+        AnimationAPP::frame_cache_key_hash_hex(key_b),
+        ".rgba");
+    const std::string path_c = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
+        root_string,
+        AnimationAPP::frame_cache_key_hash_hex(key_c),
+        ".rgba");
+
+    EXPECT_FALSE(fs::exists(path_a));
+    EXPECT_TRUE(fs::exists(path_b));
+    EXPECT_TRUE(fs::exists(path_c));
+    EXPECT_LE(total_cache_bytes(root), 260u);
+}
+
+TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCacheMiss) {
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCachePostProcessSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        {
+            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+        });
+
+    AnimationAPP::Layer layer;
+    layer.id = 31u;
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.param0 = 0.2f;
+    effect.param1 = 0.4f;
+    effect.param2 = 0.8f;
+    effect.param3 = 1.0f;
+    layer.effect_stack.add(effect);
+
+    AnimationAPP::FrameCache cache_a;
+    ASSERT_TRUE(cache_a.initialize(make_cache_config()));
+    cache_a.beginFrameTick();
+
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::LayerPostProcessor processor_a(&effect_pass);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    const AnimationAPP::Framebuffer* output_a = nullptr;
+    ASSERT_TRUE(processor_a.process(
+        AnimationAPP::LayerPostProcessRequest{
+            &layer,
+            nullptr,
+            &source,
+            &cache_a,
+            &key,
+            nullptr,
+        },
+        &output_a,
+        nullptr));
+    ASSERT_NE(output_a, nullptr);
+    const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*output_a);
+
+    processor_a.shutdown();
+    effect_pass.shutdown();
+
+    AnimationAPP::FrameCache cache_b;
+    ASSERT_TRUE(cache_b.initialize(make_cache_config()));
+    cache_b.beginFrameTick();
+
+    AnimationAPP::LayerPostProcessor processor_b;
+    const AnimationAPP::Framebuffer* output_b = nullptr;
+    ASSERT_TRUE(processor_b.process(
+        AnimationAPP::LayerPostProcessRequest{
+            &layer,
+            nullptr,
+            &source,
+            &cache_b,
+            &key,
+            nullptr,
+        },
+        &output_b,
+        nullptr));
+    ASSERT_NE(output_b, nullptr);
+    EXPECT_EQ(read_top_to_bottom_rgba8(*output_b), expected);
+    ASSERT_NE(cache_b.find(key), nullptr);
+}
+
+TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeCache) {
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheNoRamCacheSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        {
+             20u,  40u,  60u, 255u,  20u,  40u,  60u, 255u,  20u,  40u,  60u, 255u,  20u,  40u,  60u, 255u,
+             90u, 110u, 130u, 255u,  90u, 110u, 130u, 255u,  90u, 110u, 130u, 255u,  90u, 110u, 130u, 255u,
+            150u, 170u, 190u, 255u, 150u, 170u, 190u, 255u, 150u, 170u, 190u, 255u, 150u, 170u, 190u, 255u,
+        });
+
+    AnimationAPP::Layer layer;
+    layer.id = 32u;
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.param0 = 0.25f;
+    effect.param1 = 0.5f;
+    effect.param2 = 0.75f;
+    effect.param3 = 1.0f;
+    layer.effect_stack.add(effect);
+
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config()));
+    cache.beginFrameTick();
+
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::LayerPostProcessor writer(&effect_pass);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    const AnimationAPP::Framebuffer* written_output = nullptr;
+    ASSERT_TRUE(writer.process(
+        AnimationAPP::LayerPostProcessRequest{
+            &layer,
+            nullptr,
+            &source,
+            &cache,
+            &key,
+            nullptr,
+        },
+        &written_output,
+        nullptr));
+    ASSERT_NE(written_output, nullptr);
+    const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*written_output);
+
+    writer.shutdown();
+    effect_pass.shutdown();
+
+    AnimationAPP::LayerPostProcessor reader_without_cache;
+    const AnimationAPP::Framebuffer* disk_output = nullptr;
+    ASSERT_TRUE(reader_without_cache.process(
+        AnimationAPP::LayerPostProcessRequest{
+            &layer,
+            nullptr,
+            &source,
+            nullptr,
+            &key,
+            nullptr,
+        },
+        &disk_output,
+        nullptr));
+    ASSERT_NE(disk_output, nullptr);
+    EXPECT_EQ(read_top_to_bottom_rgba8(*disk_output), expected);
+}
+
+TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRuntimeCache) {
+    const fs::path root = disk_cache_root();
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheWriteGateSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 180u));
+
+    AnimationAPP::Layer layer;
+    layer.id = 33u;
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.param0 = 0.8f;
+    effect.param1 = 0.3f;
+    effect.param2 = 0.1f;
+    effect.param3 = 1.0f;
+    layer.effect_stack.add(effect);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    const std::string path = AnimationAPP::AssetResolver::instance().makeDisposableCachePath(
+        root.string(),
+        AnimationAPP::frame_cache_key_hash_hex(key),
+        ".rgba");
+    std::error_code ec;
+    fs::remove(fs::path(path), ec);
+
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::LayerPostProcessor processor(&effect_pass);
+
+    const AnimationAPP::Framebuffer* output = nullptr;
+    ASSERT_TRUE(processor.process(
+        AnimationAPP::LayerPostProcessRequest{
+            &layer,
+            nullptr,
+            &source,
+            nullptr,
+            &key,
+            nullptr,
+        },
+        &output,
+        nullptr));
+    ASSERT_NE(output, nullptr);
+    EXPECT_FALSE(fs::exists(fs::path(path)));
+}
+
+} // namespace
+
+#endif

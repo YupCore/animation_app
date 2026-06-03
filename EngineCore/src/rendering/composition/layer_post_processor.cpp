@@ -3,7 +3,6 @@
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
-#include <cstdint>
 #include <glm.hpp>
 
 namespace AnimationAPP {
@@ -44,7 +43,8 @@ bool has_adjustment_stage(const LayerPostProcessRequest& request) {
 } // namespace
 
 LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
-    : m_effect_pass(effect_pass) {}
+    : m_effect_pass(effect_pass),
+      m_disk_cache() {}
 
 bool LayerPostProcessor::process(
     const LayerPostProcessRequest& request,
@@ -94,6 +94,7 @@ bool LayerPostProcessor::process(
 }
 
 void LayerPostProcessor::shutdown() {
+    m_disk_cache.shutdown();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
 }
@@ -120,6 +121,39 @@ bool LayerPostProcessor::executeMaskStage(
     return true;
 }
 
+bool LayerPostProcessor::loadEffectResultFromDiskCache(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    Framebuffer* cache_write_target,
+    LayerPostProcessStageResult* out_stage) {
+    if (!request.cache_key ||
+        !out_stage ||
+        !input_framebuffer ||
+        !input_framebuffer->isValid()) {
+        return false;
+    }
+
+    Framebuffer* disk_target = cache_write_target;
+    if (!disk_target) {
+        if (!ensureEffectChainTargets(
+                input_framebuffer->getWidth(),
+                input_framebuffer->getHeight())) {
+            return false;
+        }
+        disk_target = &m_effect_output;
+    }
+
+    if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
+        return false;
+    }
+    if (request.cache && cache_write_target) {
+        request.cache->markFilled(*request.cache_key);
+    }
+    out_stage->output_framebuffer = disk_target;
+    out_stage->from_cache = true;
+    return true;
+}
+
 bool LayerPostProcessor::executeEffectStage(
     const LayerPostProcessRequest& request,
     const Framebuffer* input_framebuffer,
@@ -136,12 +170,24 @@ bool LayerPostProcessor::executeEffectStage(
     out_stage->input_framebuffer = input_framebuffer;
     out_stage->executed = true;
 
+    Framebuffer* cache_write_target = nullptr;
     if (request.cache && request.cache_key) {
         if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
             out_stage->output_framebuffer = cached;
             out_stage->from_cache = true;
             return true;
         }
+        cache_write_target = request.cache->acquireWriteTarget(
+            *request.cache_key,
+            input_framebuffer->getWidth(),
+            input_framebuffer->getHeight());
+    }
+    if (loadEffectResultFromDiskCache(
+            request,
+            input_framebuffer,
+            cache_write_target,
+            out_stage)) {
+        return true;
     }
 
     const Framebuffer* effect_result = nullptr;
@@ -156,16 +202,14 @@ bool LayerPostProcessor::executeEffectStage(
     }
 
     const Framebuffer* stage_output = effect_result;
-    if (request.cache && request.cache_key) {
-        Framebuffer* write_target = request.cache->acquireWriteTarget(
-            *request.cache_key,
-            effect_result->getWidth(),
-            effect_result->getHeight());
-        if (write_target &&
-            GlHelpers::copyFramebufferColor(*effect_result, *write_target)) {
+    if (request.cache_key && cache_write_target) {
+        if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
             request.cache->markFilled(*request.cache_key);
-            stage_output = write_target;
+            stage_output = cache_write_target;
         }
+    }
+    if (request.cache && request.cache_key) {
+        m_disk_cache.store(*request.cache_key, *stage_output);
     }
 
     out_stage->output_framebuffer = stage_output;

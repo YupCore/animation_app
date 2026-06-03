@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rendering/composition/disk_frame_cache.h"
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/gl/framebuffer.h"
@@ -41,6 +42,11 @@ public:
     void shutdown();
 
 private:
+    bool loadEffectResultFromDiskCache(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        Framebuffer* cache_write_target,
+        LayerPostProcessStageResult* out_stage);
     bool executeMaskStage(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
@@ -60,6 +66,7 @@ private:
         const Framebuffer** out_effect_result);
 
     EffectPass* m_effect_pass = nullptr;
+    DiskFrameCache m_disk_cache;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
 };

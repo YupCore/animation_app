@@ -27,7 +27,7 @@ Update rule:
 | 5 | Done | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback | `MediaDecodeSession` now reports backend/fallback info, prefers Windows hwaccels before software, and decodes video frames to RGBA8; targeted native checks plus real H.264 smoke confirmed `d3d11va` stays active on this machine |
 | 6 | Done | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing | `MediaSourceResolver` now maps composition time into static image / sequence / video requests, reports structured missing/decode statuses, and uses a transient GL upload cache for per-frame media FBOs; targeted core + GL resolver checks passed |
 | 7 | Done | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene | New `MediaLayerRenderer` routes `LayerKind::Media` through `CompositionRenderer`, skips unresolved/decode-failed layers without aborting the composition render, and keeps effect/post-process support on media outputs; focused GL compositor coverage added for still, sequence, video, effect, and missing-source cases |
-| 8 | Todo | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss |  |
+| 8 | Done | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss | New `DiskFrameCache` persists disposable `PostEffectLayer` RGBA files under `AssetResolver` frame-cache root, reloads them through `LayerPostProcessor` after RAM-cache misses, and trims LRU files by byte budget; targeted GL verification passed |
 | 9 | Todo | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache |  |
 | 10 | Todo | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting |  |
 | 11 | Todo | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots |  |
@@ -245,7 +245,29 @@ Notes:
 
 ### Phase 8
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/rendering/composition/frame_cache.h`
+- `EngineCore/include/rendering/composition/disk_frame_cache.h`
+- `EngineCore/include/rendering/composition/layer_post_processor.h`
+- `EngineCore/src/rendering/composition/frame_cache.cpp`
+- `EngineCore/src/rendering/composition/disk_frame_cache.cpp`
+- `EngineCore/src/rendering/composition/layer_post_processor.cpp`
+- `EngineCore/tests/disk_frame_cache_test.cpp`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=DiskFrameCacheGlFixture.*:MediaLayerRendererGlFixture.MediaLayerEffectsRunOnRenderedSource"`
+
+Notes:
+
+- `FrameCacheKey` now has stable 64-bit hashing helpers so disposable disk entries use deterministic hash-based filenames under `AssetResolver::getDiskFrameCacheRoot()`.
+- New `DiskFrameCache` writes versioned `AAPP_RGBA_CACHE` headers plus raw top-to-bottom RGBA8 payloads, rejects stale/malformed headers, and trims `.rgba` files by last-write LRU before/after writes.
+- `LayerPostProcessor` now tries RAM cache first, then hydrates the reserved `PostEffectLayer` RAM target from disk before falling back to live effect rendering; failed disk reads remove the bad file and failed writes only log.
+- GL coverage now verifies round-trip row order, stale revision misses, byte-budget cleanup, and a real `LayerPostProcessor` reload path that succeeds even with no live `EffectPass` available on the second render.
 
 ### Phase 9
 

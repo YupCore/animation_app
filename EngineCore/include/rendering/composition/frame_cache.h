@@ -3,6 +3,7 @@
 #include "rendering/gl/framebuffer.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace AnimationAPP {
@@ -86,6 +87,9 @@ struct FrameCacheStats {
     std::uint64_t peak_bytes = 0u;
     std::uint64_t evicted_bytes = 0u;
 };
+
+std::uint64_t hash_frame_cache_key(const FrameCacheKey& key) noexcept;
+std::string frame_cache_key_hash_hex(const FrameCacheKey& key);
 
 class FrameCache {
 public:
