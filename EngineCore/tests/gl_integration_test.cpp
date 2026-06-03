@@ -18,6 +18,7 @@
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/paint_edit_session.h"
 #include "rendering/passes/present_pass.h"
+#include "rendering/presentation/renderer_presentation.h"
 #include "rendering/raster/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
 #include "engine/engine_instance.h"
@@ -2336,6 +2337,62 @@ TEST_F(WglOpenGLFixture, PresentPassDestRectLimitsCanvasToRequestedOutputRegion)
     EXPECT_EQ(outside_top[1], 0u);
     EXPECT_EQ(outside_top[2], 0u);
     EXPECT_EQ(outside_top[3], 0u);
+}
+
+TEST_F(WglOpenGLFixture, RendererPresentationCurrentSurfaceDoesNotDoubleEncode) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::RendererPresentation presentation;
+    ASSERT_TRUE(presentation.initialize());
+    ASSERT_TRUE(presentation.setViewport(0, 0, 1, 1));
+
+    const float linearPixel[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+    AnimationAPP::Framebuffer composition;
+    ASSERT_TRUE(composition.create(
+        "present_surface_linear_source",
+        1,
+        1,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    glBindTexture(GL_TEXTURE_2D, composition.getColorTexture()->getID());
+    glTexSubImage2D(
+        GL_TEXTURE_2D,
+        0,
+        0,
+        0,
+        1,
+        1,
+        GL_RGBA,
+        GL_FLOAT,
+        linearPixel);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    ASSERT_TRUE(presentation.presentComposition(composition, nullptr));
+
+    AnimationAPP::GlHelpers::bindDefaultFramebuffer(1, 1);
+    glDrawBuffer(GL_BACK);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    ASSERT_TRUE(presentation.presentOutputToCurrentSurface(1, 1));
+
+    std::array<unsigned char, 4> pixel{};
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+
+    EXPECT_NEAR(static_cast<int>(pixel[0]), 188, 2);
+    EXPECT_NEAR(static_cast<int>(pixel[1]), 188, 2);
+    EXPECT_NEAR(static_cast<int>(pixel[2]), 188, 2);
+    EXPECT_EQ(pixel[3], 255u);
 }
 
 TEST_F(WglOpenGLFixture, PresentPassDefaultsToPixelatedMagnification) {

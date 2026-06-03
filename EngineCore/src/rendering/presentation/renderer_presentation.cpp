@@ -124,13 +124,30 @@ bool RendererPresentation::presentOutputToCurrentSurface(
     int surface_width,
     int surface_height)
 {
-    if (!outputValid()) {
+    if (!outputValid() || surface_width <= 0 || surface_height <= 0) {
         return false;
     }
-    return m_presentPass.presentToScreen(
-        m_outputFBO,
+    const ScopedBlendState draw_state(GlHelpers::BlendMode::Overwrite);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_outputFBO.getID());
+    GlHelpers::bindDefaultFramebuffer(
         surface_width,
-        surface_height);
+        surface_height,
+        GL_DRAW_FRAMEBUFFER);
+    glBlitFramebuffer(
+        0,
+        0,
+        m_outputFBO.getWidth(),
+        m_outputFBO.getHeight(),
+        0,
+        0,
+        surface_width,
+        surface_height,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    GlHelpers::bindDefaultFramebuffer(surface_width, surface_height);
+    render_debug_log_gl_errors(
+        "RendererPresentation::presentOutputToCurrentSurface blit");
+    return true;
 }
 
 bool RendererPresentation::readPixels(void* dst, int stride)
