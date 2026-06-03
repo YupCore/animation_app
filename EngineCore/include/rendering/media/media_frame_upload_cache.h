@@ -4,6 +4,7 @@
 #include "project/layer.h"
 #include "rendering/gl/framebuffer.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -49,8 +50,16 @@ struct MediaFrameUploadKey {
     }
 };
 
+struct MediaFrameUploadCacheConfig {
+    std::size_t max_entries = 16u;
+    std::size_t max_bytes = 256u * 1024u * 1024u;
+};
+
 class MediaFrameUploadCache {
 public:
+    explicit MediaFrameUploadCache(
+        MediaFrameUploadCacheConfig config = {});
+
     const Framebuffer* find(const MediaFrameUploadKey& key);
     bool upload(
         const MediaFrameUploadKey& key,
@@ -62,14 +71,24 @@ private:
     struct Entry {
         MediaFrameUploadKey key;
         Framebuffer framebuffer;
+        std::size_t byte_size = 0u;
         std::uint64_t last_use_tick = 0u;
         bool valid = false;
     };
 
     Entry* findEntry(const MediaFrameUploadKey& key);
-    Entry* acquireEntry(const MediaFrameUploadKey& key);
+    Entry* acquireEntry(
+        const MediaFrameUploadKey& key,
+        std::size_t required_bytes);
+    void destroyEntry(Entry* entry);
+    bool evictLeastRecentlyUsed();
+
+    MediaFrameUploadCacheConfig m_config;
 
     std::vector<Entry> m_entries;
+    std::vector<std::uint8_t> m_flip_scratch;
+    std::size_t m_live_bytes = 0u;
+    std::size_t m_peak_bytes = 0u;
     std::uint64_t m_use_tick = 1u;
 };
 

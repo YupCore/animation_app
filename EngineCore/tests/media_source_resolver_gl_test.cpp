@@ -275,6 +275,22 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
     EXPECT_LT(pixel[1], 80u);
     EXPECT_LT(pixel[2], 60u);
 
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 10u, 210u, 200u)).empty());
+
+    const AnimationAPP::Framebuffer* cached_framebuffer = nullptr;
+    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &cached_framebuffer));
+    ASSERT_EQ(cached_framebuffer, framebuffer);
+    const std::vector<unsigned char> cached_pixel =
+        read_texture_pixel_top_left(
+            cached_framebuffer->getColorTexture()->getID(),
+            cached_framebuffer->getHeight(),
+            2,
+            2);
+    ASSERT_EQ(cached_pixel.size(), 4u);
+    EXPECT_GT(cached_pixel[0], 180u);
+    EXPECT_LT(cached_pixel[1], 80u);
+    EXPECT_LT(cached_pixel[2], 60u);
+
     std::error_code ec;
     fs::remove_all(folder, ec);
 }

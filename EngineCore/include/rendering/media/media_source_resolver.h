@@ -29,8 +29,11 @@ struct MediaLayerSourceResult {
     MediaFrameRequest frame_request;
     std::string resolved_path;
     std::string source_id;
+    std::string sample_resolved_path;
+    std::string sample_source_id;
     std::string status_detail;
     std::uint64_t source_revision = 0u;
+    std::uint64_t sample_source_revision = 0u;
     MediaLayerRuntimeStatus status = MediaLayerRuntimeStatus::Empty;
 };
 
@@ -62,6 +65,19 @@ public:
         const Framebuffer& source_framebuffer);
 
 private:
+    struct ResolvedSourceEntry {
+        std::string uri_text;
+        std::string source_id;
+        std::string resolved_path;
+        std::string status_detail;
+        std::uint64_t content_revision_hint = 0u;
+        std::uint64_t runtime_revision = 0u;
+        std::uint64_t last_validation_tick = 0u;
+        MediaLayerRuntimeStatus status = MediaLayerRuntimeStatus::Empty;
+        bool is_local = false;
+        bool valid = false;
+    };
+
     struct VideoSessionEntry {
         std::string source_id;
         std::string resolved_path;
@@ -72,13 +88,16 @@ private:
         bool valid = false;
     };
 
+    bool resolveSource(
+        const std::string& uri_text,
+        std::uint64_t content_revision_hint,
+        ResolvedSourceEntry** out_entry);
+    bool populateSampleSource(MediaLayerSourceResult* out_source);
     MediaDecodeSession* acquireVideoSession(
         const MediaLayerSourceResult& source);
-    bool decodeSequenceFrame(
-        const MediaLayerSourceResult& source,
-        ImageRgba8* out_image);
 
     AssetResolver* m_asset_resolver = nullptr;
+    std::vector<ResolvedSourceEntry> m_resolved_sources;
     std::vector<VideoSessionEntry> m_video_sessions;
     MediaFrameUploadCache m_upload_cache;
     std::uint64_t m_use_tick = 1u;

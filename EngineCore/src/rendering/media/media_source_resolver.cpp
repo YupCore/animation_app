@@ -1,7 +1,7 @@
 #include "rendering/media/media_source_resolver.h"
 
 #include "core/numeric_utils.h"
-#include "io/media_decode_session.h"
+#include "io/media_decoder.h"
 #include "platform/log.h"
 
 #include <algorithm>
@@ -14,6 +14,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::size_t kMaxVideoSessions = 4u;
+constexpr std::uint64_t kSourceValidationIntervalTicks = 60u;
 
 std::uint64_t hash_string64(const std::string& value) {
     std::uint64_t hash = kHashSeed64;
@@ -33,68 +34,16 @@ std::uint64_t hash_revision(const AssetFileRevision& revision) {
     return hash;
 }
 
-bool resolve_layer_source_path(
-    AssetResolver& resolver,
-    const std::string& uri_text,
-    std::string* out_source_id,
-    std::string* out_resolved_path,
-    std::uint64_t* out_source_revision,
-    std::string* out_error) {
-    if (out_source_id) {
-        *out_source_id = uri_text;
+std::uint64_t make_runtime_source_revision(
+    const std::string& source_id,
+    std::uint64_t content_revision_hint,
+    const AssetFileRevision& live_revision) {
+    std::uint64_t hash = hash_string64(source_id);
+    hash = hash_combine(hash, content_revision_hint);
+    if (live_revision.valid) {
+        hash = hash_combine(hash, hash_revision(live_revision));
     }
-    if (out_resolved_path) {
-        *out_resolved_path = std::string();
-    }
-    if (out_source_revision) {
-        *out_source_revision = 0u;
-    }
-    if (out_error) {
-        *out_error = std::string();
-    }
-
-    if (uri_text.empty()) {
-        if (out_error) {
-            *out_error = "empty media uri";
-        }
-        return false;
-    }
-
-    const AssetURI uri = AssetURI::parse(uri_text);
-    if (!uri.isValid()) {
-        if (out_error) {
-            *out_error = "invalid media uri";
-        }
-        return false;
-    }
-
-    const std::string resolved_path = resolver.resolve(uri);
-    if (resolved_path.empty()) {
-        if (out_error) {
-            *out_error = "unresolved media uri";
-        }
-        return false;
-    }
-
-    const AssetFileRevision revision = resolver.sourceFileRevision(uri);
-    if (uri.isLocal() && !revision.valid) {
-        if (out_error) {
-            *out_error = "missing local source";
-        }
-        return false;
-    }
-
-    if (out_resolved_path) {
-        *out_resolved_path = resolved_path;
-    }
-    if (out_source_revision) {
-        std::uint64_t hash = hash_string64(uri.toString());
-        if (revision.valid) {
-            hash = hash_combine(hash, hash_revision(revision));
-        }
-        *out_source_revision = hash;
-    }
-    return true;
+    return hash;
 }
 
 bool build_media_layer_composite_state(
@@ -345,6 +294,159 @@ bool map_media_frame_request(
 MediaSourceResolver::MediaSourceResolver(AssetResolver* asset_resolver)
     : m_asset_resolver(asset_resolver ? asset_resolver : &AssetResolver::instance()) {}
 
+bool MediaSourceResolver::resolveSource(
+    const std::string& uri_text,
+    std::uint64_t content_revision_hint,
+    MediaSourceResolver::ResolvedSourceEntry** out_entry) {
+    if (out_entry) {
+        *out_entry = nullptr;
+    }
+
+    auto entry_it = std::find_if(
+        m_resolved_sources.begin(),
+        m_resolved_sources.end(),
+        [&](const MediaSourceResolver::ResolvedSourceEntry& entry) {
+            return entry.valid &&
+                   entry.uri_text == uri_text &&
+                   entry.content_revision_hint == content_revision_hint;
+        });
+    if (entry_it == m_resolved_sources.end()) {
+        m_resolved_sources.push_back(MediaSourceResolver::ResolvedSourceEntry{});
+        entry_it = std::prev(m_resolved_sources.end());
+        entry_it->uri_text = uri_text;
+        entry_it->content_revision_hint = content_revision_hint;
+        entry_it->valid = true;
+    }
+
+    MediaSourceResolver::ResolvedSourceEntry& entry = *entry_it;
+    const bool needs_validation =
+        entry.last_validation_tick == 0u ||
+        (m_use_tick - entry.last_validation_tick) >= kSourceValidationIntervalTicks;
+    if (!needs_validation) {
+        entry.last_validation_tick = m_use_tick++;
+        if (out_entry) {
+            *out_entry = &entry;
+        }
+        return entry.status == MediaLayerRuntimeStatus::Ready;
+    }
+
+    entry.source_id = uri_text;
+    entry.resolved_path.clear();
+    entry.status_detail.clear();
+    entry.runtime_revision = 0u;
+    entry.status = MediaLayerRuntimeStatus::MissingSource;
+    entry.is_local = false;
+
+    if (uri_text.empty()) {
+        entry.status_detail = "empty media uri";
+        entry.last_validation_tick = m_use_tick++;
+        if (out_entry) {
+            *out_entry = &entry;
+        }
+        return false;
+    }
+
+    const AssetURI uri = AssetURI::parse(uri_text);
+    if (!uri.isValid()) {
+        entry.status_detail = "invalid media uri";
+        entry.last_validation_tick = m_use_tick++;
+        if (out_entry) {
+            *out_entry = &entry;
+        }
+        return false;
+    }
+
+    entry.is_local = uri.isLocal();
+    entry.resolved_path = m_asset_resolver->resolve(uri);
+    if (entry.resolved_path.empty()) {
+        entry.status_detail = "unresolved media uri";
+        entry.last_validation_tick = m_use_tick++;
+        if (out_entry) {
+            *out_entry = &entry;
+        }
+        return false;
+    }
+
+    AssetFileRevision live_revision;
+    if (uri.isLocal()) {
+        live_revision = m_asset_resolver->sourceFileRevision(uri);
+        if (!live_revision.valid) {
+            entry.status_detail = "missing local source";
+            entry.last_validation_tick = m_use_tick++;
+            if (out_entry) {
+                *out_entry = &entry;
+            }
+            return false;
+        }
+    }
+
+    entry.runtime_revision = make_runtime_source_revision(
+        entry.source_id,
+        content_revision_hint,
+        live_revision);
+    entry.status = MediaLayerRuntimeStatus::Ready;
+    entry.last_validation_tick = m_use_tick++;
+    if (out_entry) {
+        *out_entry = &entry;
+    }
+    return true;
+}
+
+bool MediaSourceResolver::populateSampleSource(
+    MediaLayerSourceResult* out_source) {
+    if (!out_source || !out_source->content) {
+        return false;
+    }
+
+    const MediaLayerContent& content = *out_source->content;
+    switch (content.source_type) {
+    case MediaSourceType::StaticImage:
+    case MediaSourceType::Video:
+        out_source->sample_source_id = out_source->source_id;
+        out_source->sample_resolved_path = out_source->resolved_path;
+        out_source->sample_source_revision = out_source->source_revision;
+        return true;
+    case MediaSourceType::ImageSequence:
+        break;
+    }
+
+    if (out_source->frame_request.sampling_mode !=
+        MediaFrameSamplingMode::SourceFrameIndex) {
+        out_source->status = MediaLayerRuntimeStatus::MissingFrame;
+        out_source->status_detail = "image sequence requires frame-index sampling";
+        return true;
+    }
+
+    const std::int64_t offset =
+        out_source->frame_request.source_frame_index - content.source_in_frame;
+    if (offset < 0 ||
+        static_cast<std::size_t>(offset) >= content.sequence_entries.size()) {
+        out_source->status = MediaLayerRuntimeStatus::MissingFrame;
+        out_source->status_detail = "sequence frame index out of range";
+        return true;
+    }
+
+    MediaSourceResolver::ResolvedSourceEntry* sample_entry = nullptr;
+    if (!resolveSource(
+            content.sequence_entries[static_cast<std::size_t>(offset)],
+            content.source_revision,
+            &sample_entry)) {
+        out_source->status = MediaLayerRuntimeStatus::MissingSource;
+        out_source->status_detail = sample_entry
+            ? sample_entry->status_detail
+            : "unresolved sequence entry";
+        return true;
+    }
+    if (!sample_entry) {
+        return false;
+    }
+
+    out_source->sample_source_id = sample_entry->source_id;
+    out_source->sample_resolved_path = sample_entry->resolved_path;
+    out_source->sample_source_revision = sample_entry->runtime_revision;
+    return true;
+}
+
 bool MediaSourceResolver::resolveLayer(
     const Composition& composition,
     const Layer& layer,
@@ -380,16 +482,25 @@ bool MediaSourceResolver::resolveLayer(
 
     out_source->layer = &layer;
     out_source->content = content;
-    if (!resolve_layer_source_path(
-            *m_asset_resolver,
+    MediaSourceResolver::ResolvedSourceEntry* primary_source = nullptr;
+    if (!resolveSource(
             content->primary_uri,
-            &out_source->source_id,
-            &out_source->resolved_path,
-            &out_source->source_revision,
-            &out_source->status_detail)) {
-        out_source->status = MediaLayerRuntimeStatus::MissingSource;
+            content->source_revision,
+            &primary_source)) {
+        out_source->status =
+            primary_source ? primary_source->status
+                           : MediaLayerRuntimeStatus::MissingSource;
+        out_source->status_detail =
+            primary_source ? primary_source->status_detail
+                           : "unresolved media source";
         return true;
     }
+    if (!primary_source) {
+        return false;
+    }
+    out_source->source_id = primary_source->source_id;
+    out_source->resolved_path = primary_source->resolved_path;
+    out_source->source_revision = primary_source->runtime_revision;
     if (!map_media_frame_request(
             composition,
             layer,
@@ -398,6 +509,13 @@ bool MediaSourceResolver::resolveLayer(
             &out_source->frame_request)) {
         out_source->status = MediaLayerRuntimeStatus::MissingFrame;
         out_source->status_detail = "mapped source sample out of range";
+        return true;
+    }
+    if (!populateSampleSource(out_source)) {
+        return false;
+    }
+    if (out_source->status != MediaLayerRuntimeStatus::Empty &&
+        out_source->status != MediaLayerRuntimeStatus::Ready) {
         return true;
     }
 
@@ -422,14 +540,37 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
 
     ImageRgba8 decoded_image;
     const MediaLayerContent& content = *source.content;
+    MediaFrameUploadKey upload_key;
+    upload_key.source_id = source.sample_source_id;
+    upload_key.source_revision = source.sample_source_revision;
+    upload_key.stream_index = content.stream_index;
+    upload_key.quality_tier = quality_tier;
+    upload_key.width = content.width;
+    upload_key.height = content.height;
+    upload_key.alpha_mode = content.alpha_mode;
+    upload_key.sampling_mode = source.frame_request.sampling_mode;
+    upload_key.source_frame_index = source.frame_request.source_frame_index;
+    upload_key.cache_time_units = source.frame_request.cache_time_units;
+
+    if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
+        if (out_source_framebuffer) {
+            *out_source_framebuffer = cached;
+        }
+        return true;
+    }
+
     switch (content.source_type) {
     case MediaSourceType::StaticImage:
-        if (!read_image_rgba8(source.resolved_path.c_str(), &decoded_image)) {
+        if (!read_image_rgba8(
+                source.sample_resolved_path.c_str(),
+                &decoded_image)) {
             return false;
         }
         break;
     case MediaSourceType::ImageSequence:
-        if (!decodeSequenceFrame(source, &decoded_image)) {
+        if (!read_image_rgba8(
+                source.sample_resolved_path.c_str(),
+                &decoded_image)) {
             return false;
         }
         break;
@@ -472,18 +613,6 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         return false;
     }
 
-    MediaFrameUploadKey upload_key;
-    upload_key.source_id = source.source_id;
-    upload_key.source_revision = source.source_revision;
-    upload_key.stream_index = content.stream_index;
-    upload_key.quality_tier = quality_tier;
-    upload_key.width = content.width;
-    upload_key.height = content.height;
-    upload_key.alpha_mode = content.alpha_mode;
-    upload_key.sampling_mode = source.frame_request.sampling_mode;
-    upload_key.source_frame_index = source.frame_request.source_frame_index;
-    upload_key.cache_time_units = source.frame_request.cache_time_units;
-
     if (!m_upload_cache.upload(upload_key, decoded_image, out_source_framebuffer)) {
         return false;
     }
@@ -492,6 +621,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
 
 void MediaSourceResolver::shutdown() {
     m_upload_cache.shutdown();
+    m_resolved_sources.clear();
     m_video_sessions.clear();
     m_use_tick = 1u;
 }
@@ -561,43 +691,6 @@ MediaDecodeSession* MediaSourceResolver::acquireVideoSession(
     target->last_use_tick = m_use_tick++;
     target->valid = true;
     return &target->session;
-}
-
-bool MediaSourceResolver::decodeSequenceFrame(
-    const MediaLayerSourceResult& source,
-    ImageRgba8* out_image) {
-    if (!source.content || !out_image) {
-        return false;
-    }
-    const MediaLayerContent& content = *source.content;
-    if (source.frame_request.sampling_mode != MediaFrameSamplingMode::SourceFrameIndex) {
-        return false;
-    }
-
-    const std::int64_t offset =
-        source.frame_request.source_frame_index - content.source_in_frame;
-    if (offset < 0 ||
-        static_cast<std::size_t>(offset) >= content.sequence_entries.size()) {
-        return false;
-    }
-
-    std::string entry_source_id;
-    std::string entry_path;
-    std::uint64_t entry_revision = 0u;
-    std::string error;
-    if (!resolve_layer_source_path(
-            *m_asset_resolver,
-            content.sequence_entries[static_cast<std::size_t>(offset)],
-            &entry_source_id,
-            &entry_path,
-            &entry_revision,
-            &error)) {
-        ENGINE_LOG_ERROR(
-            "MediaSourceResolver::decodeSequenceFrame - failed to resolve entry: %s",
-            error.c_str());
-        return false;
-    }
-    return read_image_rgba8(entry_path.c_str(), out_image);
 }
 
 } // namespace AnimationAPP

@@ -1,8 +1,16 @@
 #include "rendering/media/media_source_resolver.h"
 
+#include "io/media_decoder.h"
+
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+
 namespace {
+
+namespace fs = std::filesystem;
 
 AnimationAPP::Composition make_composition(
     std::uint32_t fps_num,
@@ -36,6 +44,56 @@ AnimationAPP::Layer make_media_layer() {
     layer.content.media.playback_rate = 1.0f;
     layer.content.media.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
     return layer;
+}
+
+AnimationAPP::ImageRgba8 make_solid(
+    int width,
+    int height,
+    std::uint8_t r,
+    std::uint8_t g,
+    std::uint8_t b) {
+    AnimationAPP::ImageRgba8 image;
+    image.width = width;
+    image.height = height;
+    image.pixels.assign(
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u,
+        0u);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            image.pixels[index + 0u] = r;
+            image.pixels[index + 1u] = g;
+            image.pixels[index + 2u] = b;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+    return image;
+}
+
+fs::path unique_folder(const char* stem) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return fs::temp_directory_path() /
+           (std::string(stem) + "_" + std::to_string(stamp));
+}
+
+fs::path write_png(
+    const fs::path& file,
+    const AnimationAPP::ImageRgba8& image) {
+    std::vector<std::uint8_t> bytes;
+    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+        return fs::path();
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        return fs::path();
+    }
+    out.write(
+        reinterpret_cast<const char*>(bytes.data()),
+        static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    return file;
 }
 
 TEST(MediaSourceResolverTest, MapPreserveSourceTimingUsesCompositionSeconds) {
@@ -142,6 +200,66 @@ TEST(MediaSourceResolverTest, ResolveLayerReturnsMissingSourceStatus) {
         result.status,
         AnimationAPP::MediaLayerRuntimeStatus::MissingSource);
     EXPECT_FALSE(result.status_detail.empty());
+}
+
+TEST(MediaSourceResolverTest, ResolveLayerSequenceCarriesSampleSourceForRequestedFrame) {
+    const fs::path folder = unique_folder("media_source_resolver_core_sequence");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path frame0 = folder / "shot_0000.png";
+    const fs::path frame1 = folder / "shot_0001.png";
+    const fs::path frame2 = folder / "shot_0002.png";
+    ASSERT_FALSE(write_png(frame0, make_solid(8, 6, 20u, 30u, 40u)).empty());
+    ASSERT_FALSE(write_png(frame1, make_solid(8, 6, 40u, 50u, 60u)).empty());
+    ASSERT_FALSE(write_png(frame2, make_solid(8, 6, 60u, 70u, 80u)).empty());
+
+    AnimationAPP::Composition composition = make_composition(24u, 1u);
+    AnimationAPP::Layer layer = make_media_layer();
+    AnimationAPP::MediaLayerContent& media = layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::ImageSequence;
+    media.primary_uri =
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            frame0.generic_string()}
+            .toString();
+    media.sequence_entries = {
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            frame0.generic_string()}
+            .toString(),
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            frame1.generic_string()}
+            .toString(),
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            frame2.generic_string()}
+            .toString(),
+    };
+    media.source_out_frame_exclusive = 3;
+    media.duration_frames = 3u;
+    media.source_revision = 99u;
+    media.timing_mode = AnimationAPP::MediaTimingMode::UseCompositionFps;
+
+    AnimationAPP::MediaSourceResolver resolver;
+    AnimationAPP::MediaLayerSourceResult result;
+    ASSERT_TRUE(resolver.resolveLayer(
+        composition,
+        layer,
+        AnimationAPP::FrameTime{12},
+        &result));
+    ASSERT_EQ(result.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
+    EXPECT_EQ(result.frame_request.source_frame_index, 2);
+    EXPECT_EQ(
+        result.sample_source_id,
+        media.sequence_entries[2]);
+    EXPECT_EQ(
+        fs::path(result.sample_resolved_path).filename().string(),
+        "shot_0002.png");
+    EXPECT_NE(result.sample_source_revision, 0u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
 }
 
 } // namespace

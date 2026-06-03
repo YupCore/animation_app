@@ -209,10 +209,10 @@ Checks:
 
 Notes:
 
-- `MediaSourceResolver` keeps decode runtime outside `ProjectDocument`: local files resolve through `AssetResolver`, video decode sessions are cached by source URI/revision/stream, and the resolver returns explicit `Ready` / `MissingSource` / `MissingFrame` / `DecodeFailed` states instead of silently dropping media.
+- `MediaSourceResolver` keeps decode runtime outside `ProjectDocument`: local files resolve through `AssetResolver`, source lookups are memoized with bounded revalidation instead of re-stat'ing every frame, video decode sessions are cached by source URI/revision/stream, and the resolver returns explicit `Ready` / `MissingSource` / `MissingFrame` / `DecodeFailed` states instead of silently dropping media.
 - Timing mapping now covers all phase-6 modes: static images hold a single frame, `UseCompositionFps` advances by layer-frame offset, `InterpretAsFps` scales by the interpreted rate, `StretchToLayerRange` spans the requested source range, and `PreserveSourceTiming` maps composition seconds into source seconds for video-like media.
-- `MediaFrameUploadCache` uploads decoded RGBA into transient `GL_RGBA8` framebuffers keyed by media request + quality tier. CPU frames are flipped top-to-bottom during upload so media samples with the same top-left orientation as the existing compositor shaders.
-- The new tests cover pure timing mapping, missing-source handling, static image upload/orientation, image-sequence frame selection, and video-frame upload through the WGL fixture.
+- `MediaFrameUploadCache` uploads decoded RGBA into transient `GL_RGBA8` framebuffers keyed by the sampled media source + timing request + quality tier, reuses cached framebuffers before decode/upload on repeated samples, and keeps a bounded byte-aware working set with reusable CPU flip scratch storage. CPU frames are flipped top-to-bottom during upload so media samples with the same top-left orientation as the existing compositor shaders.
+- The new tests cover pure timing mapping, missing-source handling, sampled sequence entry resolution, static image upload/orientation plus repeated-sample cache hits, image-sequence frame selection, and video-frame upload through the WGL fixture.
 
 ### Phase 7
 
