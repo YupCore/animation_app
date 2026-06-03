@@ -40,6 +40,22 @@ bool has_adjustment_stage(const LayerPostProcessRequest& request) {
     return false;
 }
 
+// Returns true when the raster source's paint workspace is currently
+// mid-stroke. Only raster layers have a paint workspace; media and
+// composition layers return false. Used to skip the disk cache store
+// while the user is actively painting, so we don't persist a
+// per-stroke effect result that the next frame will invalidate.
+bool raster_source_is_being_drawn(const LayerPostProcessRequest& request) {
+    if (!request.raster_source) {
+        return false;
+    }
+    const RasterLayerRuntimeState* runtime = request.raster_source->runtime_state;
+    if (!runtime || !runtime->paint_workspace) {
+        return false;
+    }
+    return runtime->paint_workspace->isDrawing();
+}
+
 } // namespace
 
 LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
@@ -121,7 +137,22 @@ bool LayerPostProcessor::executeMaskStage(
     return true;
 }
 
-bool LayerPostProcessor::loadEffectResultFromDiskCache(
+// Tries to load the post-effect framebuffer for the request's cache key
+// from the on-disk cache.
+//
+// Contract for the returned framebuffer:
+//   - When `cache_write_target` is non-null, the disk payload is decoded
+//     into that target. That target is owned by the FrameCache and is
+//     subject to the cache's LRU/eviction policy; the caller must finish
+//     using it before the next render tick can replace it.
+//   - When `cache_write_target` is null, the payload is decoded into
+//     `m_effect_output`, which is owned by this LayerPostProcessor for
+//     the post-processor's lifetime and is NOT subject to cache eviction.
+//
+// `markFilled` is called on the FrameCache (when both a cache and a key
+// are present) so the cache LRU reflects that the entry was just used,
+// preventing it from being evicted between this render and the next.
+bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
     const LayerPostProcessRequest& request,
     const Framebuffer* input_framebuffer,
     Framebuffer* cache_write_target,
@@ -146,7 +177,7 @@ bool LayerPostProcessor::loadEffectResultFromDiskCache(
     if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
         return false;
     }
-    if (request.cache && cache_write_target) {
+    if (request.cache) {
         request.cache->markFilled(*request.cache_key);
     }
     out_stage->output_framebuffer = disk_target;
@@ -182,7 +213,7 @@ bool LayerPostProcessor::executeEffectStage(
             input_framebuffer->getWidth(),
             input_framebuffer->getHeight());
     }
-    if (loadEffectResultFromDiskCache(
+    if (tryLoadEffectResultFromDiskCacheOrLocal(
             request,
             input_framebuffer,
             cache_write_target,
@@ -209,9 +240,18 @@ bool LayerPostProcessor::executeEffectStage(
         if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
             request.cache->markFilled(*request.cache_key);
             stage_output = cache_write_target;
+            // C7: telemetry reports the cache as effective for any render
+            // that just populated it, not only for RAM/disk hits.
+            out_stage->from_cache = true;
         }
     }
-    if (applied_effect && request.cache && request.cache_key) {
+    // C2: skip the disk store while the user is mid-stroke. The in-RAM
+    // cache key changes every paint frame, so persisting it just
+    // guarantees the next render will throw the disk entry away.
+    if (applied_effect &&
+        request.cache &&
+        request.cache_key &&
+        !raster_source_is_being_drawn(request)) {
         m_disk_cache.store(*request.cache_key, *stage_output);
     }
 
@@ -278,7 +318,10 @@ bool LayerPostProcessor::executeEffectChain(
         return false;
     }
 
-    const glm::mat4 uv_transform(1.0f);
+    // C5: the chain is the sole caller of EffectPass for this layer, and
+    // we never carry a non-identity UV transform through to it. The pass
+    // API still takes the matrix, so we pass identity inline.
+    constexpr glm::mat4 kIdentityUvTransform(1.0f);
     const Framebuffer* current_src = &layer_source;
     Framebuffer* current_dst = &m_effect_output;
     bool applied_effect = false;
@@ -294,7 +337,7 @@ bool LayerPostProcessor::executeEffectChain(
                     *current_src,
                     *current_dst,
                     effect,
-                    uv_transform)) {
+                    kIdentityUvTransform)) {
                 return false;
             }
         } else if (effect.type == EffectType::kFastBlur) {
@@ -305,7 +348,7 @@ bool LayerPostProcessor::executeEffectChain(
                     *current_dst,
                     *scratch_target,
                     effect,
-                    uv_transform)) {
+                    kIdentityUvTransform)) {
                 return false;
             }
         } else {

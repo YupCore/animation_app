@@ -43,7 +43,7 @@ public:
     void shutdown();
 
 private:
-    bool loadEffectResultFromDiskCache(
+    bool tryLoadEffectResultFromDiskCacheOrLocal(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
         Framebuffer* cache_write_target,
@@ -68,6 +68,16 @@ private:
         bool* out_applied_effect,
         const Framebuffer** out_effect_result);
 
+public:
+    // B12 wiring: FrameCacheInvalidator needs a handle to the disk
+    // cache so the invalidate path can drive budget cleanup in lock
+    // step with the RAM cache. The disk cache is still owned here
+    // (LayerPostProcessor is the sole production writer); this is a
+    // non-owning accessor.
+    DiskFrameCache& diskCache() { return m_disk_cache; }
+    const DiskFrameCache& diskCache() const { return m_disk_cache; }
+
+private:
     EffectPass* m_effect_pass = nullptr;
     DiskFrameCache m_disk_cache;
     Framebuffer m_effect_output;
