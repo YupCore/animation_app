@@ -77,6 +77,15 @@ struct Composition {
   std::uint64_t structure_revision = 0u;
   std::vector<Layer> layers;
 
+  // Cached structural layer-stack hash. The frame-independent part of the
+  // layer_stack_revision is memoized here; only the per-frame overlay
+  // (evaluated effects and frame_units for composition layer children) is
+  // recomputed per render. The cache auto-invalidates through the signature
+  // check, so edit functions do not need to bump anything extra.
+  mutable std::uint64_t cached_layer_stack_structural_hash = 0u;
+  mutable std::uint64_t cached_layer_stack_structural_signature = 0u;
+  mutable bool cached_layer_stack_structural_valid = false;
+
   bool set_active_frame(FrameTime frame) {
     if (duration_frames == 0u) {
       return false;

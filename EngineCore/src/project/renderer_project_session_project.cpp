@@ -637,6 +637,7 @@ namespace AnimationAPP
             return false;
         }
         *out_composition_id = composition->id;
+        renderer.m_frameCacheInvalidator.markDependentsDirty();
         renderer.m_frameCache.invalidateAll();
         return true;
     }
@@ -696,12 +697,13 @@ namespace AnimationAPP
         }
 
         renderer.resetEditPreviewState();
+        renderer.m_frameCacheInvalidator.markDependentsDirty();
         renderer.m_frameCache.invalidateAll();
         renderer.requestFrame();
         return true;
     }
 
-    bool RendererProjectSession::createRasterLayer(Renderer& renderer, 
+    bool RendererProjectSession::createRasterLayer(Renderer& renderer,
         std::uint32_t composition_id,
         ExposureCreationMode creation_mode,
         std::uint32_t label_slot,
@@ -763,6 +765,7 @@ namespace AnimationAPP
             return false;
         }
         *out_layer_id = layer->id;
+        renderer.m_frameCacheInvalidator.markDependentsDirty();
         renderer.m_frameCache.invalidateComposition(parent_composition_id);
         renderer.requestFrame();
         return true;
@@ -1465,6 +1468,7 @@ namespace AnimationAPP
         }
 
         renderer.resetEditPreviewState();
+        renderer.m_frameCacheInvalidator.markDependentsDirty();
         renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
         renderer.requestFrame();
         return true;

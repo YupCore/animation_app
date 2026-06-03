@@ -191,10 +191,12 @@ bool LayerPostProcessor::executeEffectStage(
     }
 
     const Framebuffer* effect_result = nullptr;
+    bool applied_effect = false;
     if (!executeEffectChain(
             *request.layer,
             request.frame,
             *input_framebuffer,
+            &applied_effect,
             &effect_result)) {
         return false;
     }
@@ -209,7 +211,7 @@ bool LayerPostProcessor::executeEffectStage(
             stage_output = cache_write_target;
         }
     }
-    if (request.cache && request.cache_key) {
+    if (applied_effect && request.cache && request.cache_key) {
         m_disk_cache.store(*request.cache_key, *stage_output);
     }
 
@@ -253,9 +255,13 @@ bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
     FrameTime frame,
     const Framebuffer& layer_source,
+    bool* out_applied_effect,
     const Framebuffer** out_effect_result) {
     if (!out_effect_result) {
         return false;
+    }
+    if (out_applied_effect) {
+        *out_applied_effect = false;
     }
     if (!layer_source.isValid()) {
         return false;
@@ -316,6 +322,9 @@ bool LayerPostProcessor::executeEffectChain(
         return true;
     }
 
+    if (out_applied_effect) {
+        *out_applied_effect = true;
+    }
     *out_effect_result = current_src;
     return true;
 }

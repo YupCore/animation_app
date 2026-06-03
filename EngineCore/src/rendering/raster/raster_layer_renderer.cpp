@@ -3,10 +3,10 @@
 #include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
-#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -28,57 +28,21 @@ std::uint64_t raster_source_desc_revision(const RasterLayerSourceResult& source)
     return hash;
 }
 
-std::uint64_t effect_revision_for_frame(
-    const Layer& layer,
-    FrameTime frame) {
-    std::uint64_t hash = hash_combine(kHashSeed64, layer.effect_stack.revision);
-    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
-    hash = hash_combine(hash, static_cast<std::uint64_t>(effects.size()));
-    for (const Effect& effect : effects) {
-        hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
-        hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-        hash = hash_combine(hash, float_bits(effect.param0));
-        hash = hash_combine(hash, float_bits(effect.param1));
-        hash = hash_combine(hash, float_bits(effect.param2));
-        hash = hash_combine(hash, float_bits(effect.param3));
-    }
-    return hash;
-}
-
-FrameCacheKey make_layer_source_key(
+LayerCacheKeySource make_raster_key_source(
     const RasterLayerSourceResult& source,
     FrameTime frame,
-    const Framebuffer& source_framebuffer,
     std::uint32_t quality_tier) {
-    FrameCacheKey key;
-    key.tier = FrameCacheTier::LayerSource;
-    key.composition_id = source.identity.composition_id;
-    key.layer_id = source.identity.layer_id;
-    key.drawing_id = static_cast<std::uint32_t>(source.identity.drawing_id);
-    key.frame_index = frame.frame_index;
-    key.output_width = static_cast<std::uint32_t>(source_framebuffer.getWidth());
-    key.output_height = static_cast<std::uint32_t>(source_framebuffer.getHeight());
-    key.quality_tier = quality_tier;
-    key.source_desc_revision = hash_combine(
+    LayerCacheKeySource out;
+    out.composition_id = source.identity.composition_id;
+    out.layer_id = source.identity.layer_id;
+    out.drawing_id = static_cast<std::uint32_t>(source.identity.drawing_id);
+    out.frame = frame;
+    out.quality_tier = quality_tier;
+    out.layer = source.layer;
+    out.source_desc_revision = hash_combine(
         raster_source_desc_revision(source),
         source.identity.drawing_id);
-    key.target_desc_revision = framebuffer_desc_revision(source_framebuffer);
-    if (source.layer) {
-        key.content_revision = source.layer->content_revision;
-        key.effect_revision = effect_revision_for_frame(*source.layer, frame);
-        key.mask_revision = source.layer->mask_stack_revision;
-    }
-    return key;
-}
-
-FrameCacheKey make_post_effect_key(
-    const RasterLayerSourceResult& source,
-    FrameTime frame,
-    const Framebuffer& source_framebuffer,
-    std::uint32_t quality_tier) {
-    FrameCacheKey key = make_layer_source_key(source, frame, source_framebuffer, quality_tier);
-    key.tier = FrameCacheTier::PostEffectLayer;
-    return key;
+    return out;
 }
 
 } // namespace
@@ -177,28 +141,7 @@ bool RasterLayerRenderer::renderLayer(
     }
     if (resolved_source && resolved_source->isValid()) {
         const Framebuffer* source_for_layer = resolved_source;
-        bool source_from_cache = false;
-        if (request.cache) {
-            const FrameCacheKey layer_source_key = make_layer_source_key(
-                source,
-                request.frame,
-                *resolved_source,
-                request.quality_tier);
-            if (Framebuffer* source_cached = request.cache->find(layer_source_key)) {
-                source_for_layer = source_cached;
-                source_from_cache = true;
-            } else {
-                Framebuffer* source_write_target = request.cache->acquireWriteTarget(
-                    layer_source_key,
-                    resolved_source->getWidth(),
-                    resolved_source->getHeight());
-                if (source_write_target &&
-                    GlHelpers::copyFramebufferColor(*resolved_source, *source_write_target)) {
-                    request.cache->markFilled(layer_source_key);
-                    source_for_layer = source_write_target;
-                }
-            }
-        }
+        const bool source_from_cache = false;
 
         if (out_steps) {
             out_steps->push_back(LayerStepResult{
@@ -276,10 +219,8 @@ bool RasterLayerRenderer::buildLayerOutput(
     }
 
     const FrameCacheKey post_effect_key = make_post_effect_key(
-        source,
-        frame,
-        source_framebuffer,
-        quality_tier);
+        make_raster_key_source(source, frame, quality_tier),
+        source_framebuffer);
     const Framebuffer* processed_source = nullptr;
     if (!m_post_processor->process(
             LayerPostProcessRequest{

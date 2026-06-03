@@ -65,6 +65,7 @@ private:
         const Layer& layer,
         FrameTime frame,
         const Framebuffer& layer_source,
+        bool* out_applied_effect,
         const Framebuffer** out_effect_result);
 
     EffectPass* m_effect_pass = nullptr;

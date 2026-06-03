@@ -350,6 +350,7 @@ bool Renderer::renderActiveCompositionFrame()
         (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
 
     if (bypass_cache_for_live_edit) {
+        m_frameCache.noteLiveEditBypass();
         if (!m_compositionRenderer.renderComposition(
                 m_projectSession.m_projectDocument,
                 m_projectSession.m_projectDocument.active_composition_id,

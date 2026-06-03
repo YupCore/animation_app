@@ -86,6 +86,52 @@ std::uint64_t build_layer_stack_revision(
     const ProjectDocument& document,
     const Composition& composition,
     FrameTime frame,
+    std::vector<std::uint32_t>& recursion_stack);
+
+namespace {
+
+// Aggregates a cheap "did anything structural change" signature for the
+// layer_stack_revision. Two signatures compare equal if and only if the
+// structural hash is guaranteed to be the same, so the cache can be
+// validated without re-walking the keyframe / exposure data. Edit paths
+// do not need to bump anything extra: structure_revision and the per-layer
+// render_revision / content_revision / transform_revision / mask_stack_revision
+// / effect_stack.revision fields are all already bumped by the existing
+// edit commands, and raster exposure edits bump drawing_token + content_revision.
+std::uint64_t compute_layer_stack_structural_signature(
+    const ProjectDocument& document,
+    const Composition& composition) {
+    std::uint64_t signature = kHashSeed64;
+    signature = hash_combine(signature, composition.structure_revision);
+    signature = hash_combine(signature, composition.render_revision);
+    for (const Layer& layer : composition.layers) {
+        signature = hash_combine(signature, layer.id);
+        signature = hash_combine(signature, static_cast<std::uint64_t>(layer.kind));
+        signature = hash_combine(signature, layer.render_revision);
+        signature = hash_combine(signature, layer.transform_revision);
+        signature = hash_combine(signature, layer.content_revision);
+        signature = hash_combine(signature, layer.mask_stack_revision);
+        signature = hash_combine(signature, layer.effect_stack.revision);
+        if (const CompositionLayerContent* content = composition_content(layer)) {
+            signature = hash_combine(signature, content->source_composition_id);
+            const Composition* source =
+                find_composition_by_id(document, content->source_composition_id);
+            if (source) {
+                signature = hash_combine(signature, source->render_revision);
+            }
+        }
+        if (const RasterLayer* raster = raster_content(layer)) {
+            signature = hash_combine(signature, raster->drawing_token);
+            signature = hash_combine(signature, raster->width);
+            signature = hash_combine(signature, raster->height);
+        }
+    }
+    return signature;
+}
+
+std::uint64_t compute_layer_stack_structural_hash(
+    const ProjectDocument& document,
+    const Composition& composition,
     std::vector<std::uint32_t>& recursion_stack) {
     std::uint64_t hash = kHashSeed64;
     if (std::find(
@@ -149,11 +195,6 @@ std::uint64_t build_layer_stack_revision(
             }
         }
         hash = hash_combine(hash, layer.effect_stack.revision);
-        const std::vector<Effect> evaluated_effects =
-            evaluate_layer_effects(layer, frame);
-        hash = hash_combine(
-            hash,
-            static_cast<std::uint64_t>(evaluated_effects.size()));
         if (const RasterLayer* raster = raster_content(layer)) {
             hash = hash_combine(hash, raster->width);
             hash = hash_combine(hash, raster->height);
@@ -169,6 +210,36 @@ std::uint64_t build_layer_stack_revision(
                 hash = hash_combine(hash, exposure.drawing_id);
             }
         }
+        if (const CompositionLayerContent* content = composition_content(layer)) {
+            hash = hash_combine(hash, content->source_composition_id);
+            const Composition* source =
+                find_composition_by_id(document, content->source_composition_id);
+            if (source) {
+                hash = hash_combine(hash, source->render_revision);
+                hash = hash_combine(
+                    hash,
+                    compute_layer_stack_structural_hash(
+                        document,
+                        *source,
+                        recursion_stack));
+            }
+        }
+    }
+    recursion_stack.pop_back();
+    return hash;
+}
+
+std::uint64_t apply_layer_stack_frame_overlay(
+    const ProjectDocument& document,
+    const Composition& composition,
+    FrameTime frame,
+    std::uint64_t structural_hash,
+    std::vector<std::uint32_t>& recursion_stack) {
+    if (structural_hash == 0u) {
+        return 0u;
+    }
+    std::uint64_t hash = structural_hash;
+    for (const Layer& layer : composition.layers) {
         if (const CompositionLayerContent* content = composition_content(layer)) {
             hash = hash_combine(hash, content->source_composition_id);
             hash = hash_combine(
@@ -187,6 +258,14 @@ std::uint64_t build_layer_stack_revision(
                         recursion_stack));
             }
         }
+        if (!layer.effect_stack.has_enabled_effects()) {
+            continue;
+        }
+        const std::vector<Effect> evaluated_effects =
+            evaluate_layer_effects(layer, frame);
+        hash = hash_combine(
+            hash,
+            static_cast<std::uint64_t>(evaluated_effects.size()));
         for (const Effect& effect : evaluated_effects) {
             hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
             hash = hash_combine(hash, effect.enabled ? 1u : 0u);
@@ -196,8 +275,39 @@ std::uint64_t build_layer_stack_revision(
             hash = hash_combine(hash, float_bits(effect.param3));
         }
     }
-    recursion_stack.pop_back();
     return hash;
+}
+
+} // namespace
+
+std::uint64_t build_layer_stack_revision(
+    const ProjectDocument& document,
+    const Composition& composition,
+    FrameTime frame,
+    std::vector<std::uint32_t>& recursion_stack) {
+    const std::uint64_t signature = compute_layer_stack_structural_signature(
+        document, composition);
+    if (composition.cached_layer_stack_structural_valid &&
+        composition.cached_layer_stack_structural_signature == signature) {
+        return apply_layer_stack_frame_overlay(
+            document,
+            composition,
+            frame,
+            composition.cached_layer_stack_structural_hash,
+            recursion_stack);
+    }
+    std::vector<std::uint32_t> structural_recursion_stack;
+    const std::uint64_t structural_hash = compute_layer_stack_structural_hash(
+        document, composition, structural_recursion_stack);
+    composition.cached_layer_stack_structural_hash = structural_hash;
+    composition.cached_layer_stack_structural_signature = signature;
+    composition.cached_layer_stack_structural_valid = true;
+    return apply_layer_stack_frame_overlay(
+        document,
+        composition,
+        frame,
+        structural_hash,
+        recursion_stack);
 }
 
 std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {

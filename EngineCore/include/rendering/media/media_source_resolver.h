@@ -73,6 +73,7 @@ private:
         std::string status_detail;
         std::uint64_t content_revision_hint = 0u;
         std::uint64_t runtime_revision = 0u;
+        std::uint64_t last_use_tick = 0u;
         std::uint64_t last_validation_tick = 0u;
         MediaLayerRuntimeStatus status = MediaLayerRuntimeStatus::Empty;
         bool is_local = false;
@@ -102,6 +103,7 @@ private:
     std::vector<VideoSessionEntry> m_video_sessions;
     MediaFrameUploadCache m_upload_cache;
     std::uint64_t m_use_tick = 1u;
+    std::size_t m_resolved_source_budget = 256u;
 };
 
 } // namespace AnimationAPP

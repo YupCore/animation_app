@@ -54,7 +54,6 @@ private:
     ReadbackBuffer m_readback_scratch;
     std::vector<std::uint8_t> m_byte_scratch;
     std::vector<std::uint8_t> m_upload_byte_scratch;
-    std::vector<float> m_float_scratch;
 };
 
 } // namespace AnimationAPP

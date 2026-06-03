@@ -3,78 +3,38 @@
 #include "core/numeric_utils.h"
 #include "platform/log.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/composition_layer_source_resolver.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/layer_render_output.h"
-#include "rendering/render_target_utils.h"
 
 namespace AnimationAPP {
 
 namespace {
 
-std::uint64_t effect_revision_for_frame(
-    const Layer& layer,
-    FrameTime frame) {
-    std::uint64_t hash = hash_combine(kHashSeed64, layer.effect_stack.revision);
-    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
-    hash = hash_combine(hash, static_cast<std::uint64_t>(effects.size()));
-    for (const Effect& effect : effects) {
-        hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
-        hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-        hash = hash_combine(hash, float_bits(effect.param0));
-        hash = hash_combine(hash, float_bits(effect.param1));
-        hash = hash_combine(hash, float_bits(effect.param2));
-        hash = hash_combine(hash, float_bits(effect.param3));
-    }
-    return hash;
-}
-
-FrameCacheKey make_layer_source_key(
+LayerCacheKeySource make_composition_key_source(
     const CompositionLayerSourceResult& source,
     FrameTime frame,
-    const Framebuffer& source_framebuffer,
     std::uint32_t quality_tier) {
-    FrameCacheKey key;
-    key.tier = FrameCacheTier::LayerSource;
-    key.composition_id = source.parent_composition_id;
-    key.layer_id = source.layer ? source.layer->id : 0u;
-    key.child_composition_id =
+    LayerCacheKeySource out;
+    out.composition_id = source.parent_composition_id;
+    out.layer_id = source.layer ? source.layer->id : 0u;
+    out.child_composition_id =
         source.source_composition ? source.source_composition->id : 0u;
-    key.frame_index = frame.frame_index;
-    key.output_width = static_cast<std::uint32_t>(source_framebuffer.getWidth());
-    key.output_height = static_cast<std::uint32_t>(source_framebuffer.getHeight());
-    key.quality_tier = quality_tier;
-    key.source_desc_revision = source.source_composition
+    out.frame = frame;
+    out.quality_tier = quality_tier;
+    out.layer = source.layer;
+    out.child_composition_revision = source.source_composition
+        ? source.source_composition->render_revision
+        : 0u;
+    out.source_desc_revision = source.source_composition
         ? hash_combine(
               source.source_composition->render_revision,
               hash_combine(
                   source.source_composition->id,
                   static_cast<std::uint64_t>(frame.to_frame_units())))
         : 0u;
-    key.target_desc_revision = framebuffer_desc_revision(source_framebuffer);
-    key.child_composition_revision = source.source_composition
-        ? source.source_composition->render_revision
-        : 0u;
-    if (source.layer) {
-        key.content_revision = source.layer->content_revision;
-        key.effect_revision = effect_revision_for_frame(*source.layer, frame);
-        key.mask_revision = source.layer->mask_stack_revision;
-    }
-    return key;
-}
-
-FrameCacheKey make_post_effect_key(
-    const CompositionLayerSourceResult& source,
-    FrameTime frame,
-    const Framebuffer& source_framebuffer,
-    std::uint32_t quality_tier) {
-    FrameCacheKey key = make_layer_source_key(
-        source,
-        frame,
-        source_framebuffer,
-        quality_tier);
-    key.tier = FrameCacheTier::PostEffectLayer;
-    return key;
+    return out;
 }
 
 } // namespace
@@ -166,29 +126,7 @@ bool CompositionLayerRenderer::renderLayer(
     }
 
     const Framebuffer* source_for_layer = child_output;
-    bool source_from_cache = false;
-    FrameCacheKey source_cache_key;
-    if (request.cache) {
-        source_cache_key = make_layer_source_key(
-            source,
-            request.frame,
-            *child_output,
-            request.quality_tier);
-        if (Framebuffer* source_cached = request.cache->find(source_cache_key)) {
-            source_for_layer = source_cached;
-            source_from_cache = true;
-        } else {
-            Framebuffer* source_write_target = request.cache->acquireWriteTarget(
-                source_cache_key,
-                child_output->getWidth(),
-                child_output->getHeight());
-            if (source_write_target &&
-                GlHelpers::copyFramebufferColor(*child_output, *source_write_target)) {
-                request.cache->markFilled(source_cache_key);
-                source_for_layer = source_write_target;
-            }
-        }
-    }
+    const bool source_from_cache = false;
 
     if (out_steps) {
         out_steps->push_back(LayerStepResult{
@@ -202,10 +140,8 @@ bool CompositionLayerRenderer::renderLayer(
 
     const Framebuffer* processed_source = nullptr;
     const FrameCacheKey post_effect_key = make_post_effect_key(
-        source,
-        request.frame,
-        *source_for_layer,
-        request.quality_tier);
+        make_composition_key_source(source, request.frame, request.quality_tier),
+        *source_for_layer);
     if (!m_post_processor->process(
             LayerPostProcessRequest{
                 source.layer,

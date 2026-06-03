@@ -1,5 +1,6 @@
 #include "rendering/composition/frame_cache_invalidator.h"
 
+#include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
 
 #include <algorithm>
@@ -18,6 +19,45 @@ void FrameCacheInvalidator::bind(
     const ProjectDocument* document) {
     m_frame_cache = frame_cache;
     m_document = document;
+    m_dependents_dirty = true;
+}
+
+std::size_t FrameCacheInvalidator::findCompositionIndex(
+    std::uint32_t composition_id) const {
+    if (!m_document) {
+        return m_document ? m_document->compositions.size() : 0u;
+    }
+    for (std::size_t i = 0; i < m_document->compositions.size(); ++i) {
+        if (m_document->compositions[i].id == composition_id) {
+            return i;
+        }
+    }
+    return m_document->compositions.size();
+}
+
+void FrameCacheInvalidator::rebuildDependentsIfDirty() {
+    if (!m_dependents_dirty || !m_document) {
+        return;
+    }
+    m_dependents.assign(m_document->compositions.size(), {});
+    for (std::size_t parent_index = 0;
+         parent_index < m_document->compositions.size();
+         ++parent_index) {
+        const Composition& parent = m_document->compositions[parent_index];
+        for (const Layer& layer : parent.layers) {
+            const CompositionLayerContent* content = composition_content(layer);
+            if (!content) {
+                continue;
+            }
+            const std::size_t child_index =
+                findCompositionIndex(content->source_composition_id);
+            if (child_index < m_dependents.size()) {
+                m_dependents[child_index].push_back(
+                    static_cast<std::uint32_t>(parent_index));
+            }
+        }
+    }
+    m_dependents_dirty = false;
 }
 
 void FrameCacheInvalidator::invalidateCompositionAndParents(
@@ -27,32 +67,26 @@ void FrameCacheInvalidator::invalidateCompositionAndParents(
     }
     m_frame_cache->invalidateComposition(composition_id);
 
-    std::vector<std::uint32_t> invalidated;
-    invalidated.push_back(composition_id);
-    for (std::size_t read_index = 0u; read_index < invalidated.size(); ++read_index) {
-        const std::uint32_t child_id = invalidated[read_index];
-        for (const Composition& composition : m_document->compositions) {
-            const bool already_invalidated =
-                std::find(
-                    invalidated.begin(),
-                    invalidated.end(),
-                    composition.id) != invalidated.end();
-            if (already_invalidated) {
+    rebuildDependentsIfDirty();
+    const std::size_t start_index = findCompositionIndex(composition_id);
+    if (start_index >= m_document->compositions.size()) {
+        return;
+    }
+
+    std::vector<bool> visited(m_document->compositions.size(), false);
+    std::vector<std::uint32_t> frontier;
+    frontier.push_back(static_cast<std::uint32_t>(start_index));
+    visited[start_index] = true;
+    for (std::size_t cursor = 0; cursor < frontier.size(); ++cursor) {
+        const std::uint32_t child_index = frontier[cursor];
+        for (const std::uint32_t parent_index : m_dependents[child_index]) {
+            if (visited[parent_index]) {
                 continue;
             }
-            bool references_child = false;
-            for (const Layer& layer : composition.layers) {
-                const CompositionLayerContent* content = composition_content(layer);
-                if (content && content->source_composition_id == child_id) {
-                    references_child = true;
-                    break;
-                }
-            }
-            if (!references_child) {
-                continue;
-            }
-            m_frame_cache->invalidateComposition(composition.id);
-            invalidated.push_back(composition.id);
+            visited[parent_index] = true;
+            const Composition& parent = m_document->compositions[parent_index];
+            m_frame_cache->invalidateComposition(parent.id);
+            frontier.push_back(parent_index);
         }
     }
 }
@@ -66,38 +100,29 @@ void FrameCacheInvalidator::invalidateLayerAndParents(
     if (layer_id != 0u) {
         m_frame_cache->invalidateLayer(composition_id, layer_id);
     }
-    std::vector<std::uint32_t> invalidated;
-    invalidated.push_back(composition_id);
-    for (std::size_t read_index = 0u; read_index < invalidated.size(); ++read_index) {
-        const std::uint32_t child_id = invalidated[read_index];
-        for (const Composition& composition : m_document->compositions) {
-            if (composition.id == composition_id) {
+
+    rebuildDependentsIfDirty();
+    const std::size_t start_index = findCompositionIndex(composition_id);
+    if (start_index >= m_document->compositions.size()) {
+        return;
+    }
+
+    std::vector<bool> visited(m_document->compositions.size(), false);
+    std::vector<std::uint32_t> frontier;
+    frontier.push_back(static_cast<std::uint32_t>(start_index));
+    visited[start_index] = true;
+    for (std::size_t cursor = 0; cursor < frontier.size(); ++cursor) {
+        const std::uint32_t child_index = frontier[cursor];
+        for (const std::uint32_t parent_index : m_dependents[child_index]) {
+            if (visited[parent_index]) {
                 continue;
             }
-            const bool already_invalidated =
-                std::find(
-                    invalidated.begin(),
-                    invalidated.end(),
-                    composition.id) != invalidated.end();
-            if (already_invalidated) {
-                continue;
-            }
-            bool references_child = false;
-            for (const Layer& layer : composition.layers) {
-                const CompositionLayerContent* content = composition_content(layer);
-                if (content && content->source_composition_id == child_id) {
-                    references_child = true;
-                    break;
-                }
-            }
-            if (!references_child) {
-                continue;
-            }
-            m_frame_cache->invalidateComposition(composition.id);
-            invalidated.push_back(composition.id);
+            visited[parent_index] = true;
+            const Composition& parent = m_document->compositions[parent_index];
+            m_frame_cache->invalidateComposition(parent.id);
+            frontier.push_back(parent_index);
         }
     }
 }
 
 } // namespace AnimationAPP
-

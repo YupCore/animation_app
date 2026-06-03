@@ -311,6 +311,18 @@ bool MediaSourceResolver::resolveSource(
                    entry.content_revision_hint == content_revision_hint;
         });
     if (entry_it == m_resolved_sources.end()) {
+        if (m_resolved_sources.size() >= m_resolved_source_budget) {
+            auto victim_it = std::min_element(
+                m_resolved_sources.begin(),
+                m_resolved_sources.end(),
+                [](const MediaSourceResolver::ResolvedSourceEntry& lhs,
+                   const MediaSourceResolver::ResolvedSourceEntry& rhs) {
+                    return lhs.last_use_tick < rhs.last_use_tick;
+                });
+            if (victim_it != m_resolved_sources.end()) {
+                m_resolved_sources.erase(victim_it);
+            }
+        }
         m_resolved_sources.push_back(MediaSourceResolver::ResolvedSourceEntry{});
         entry_it = std::prev(m_resolved_sources.end());
         entry_it->uri_text = uri_text;
@@ -319,6 +331,7 @@ bool MediaSourceResolver::resolveSource(
     }
 
     MediaSourceResolver::ResolvedSourceEntry& entry = *entry_it;
+    entry.last_use_tick = m_use_tick;
     const bool needs_validation =
         entry.last_validation_tick == 0u ||
         (m_use_tick - entry.last_validation_tick) >= kSourceValidationIntervalTicks;

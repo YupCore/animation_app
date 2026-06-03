@@ -148,10 +148,14 @@ bool DiskFrameCache::loadInto(const FrameCacheKey& key, Framebuffer& target) {
             static_cast<int>(header.width),
             static_cast<int>(header.height),
             target)) {
+        m_byte_scratch.clear();
+        m_upload_byte_scratch.clear();
         return false;
     }
 
     fs::last_write_time(fs::path(path), fs::file_time_type::clock::now(), ec);
+    m_byte_scratch.clear();
+    m_upload_byte_scratch.clear();
     return true;
 }
 
@@ -242,7 +246,6 @@ bool DiskFrameCache::store(const FrameCacheKey& key, const Framebuffer& source) 
         return false;
     }
 
-    cleanupForBudget(0u, path);
     return true;
 }
 
@@ -254,7 +257,6 @@ void DiskFrameCache::shutdown() {
     m_readback_scratch = ReadbackBuffer{};
     m_byte_scratch.clear();
     m_upload_byte_scratch.clear();
-    m_float_scratch.clear();
 }
 
 std::string DiskFrameCache::resolveRootPath() const {
@@ -410,60 +412,32 @@ bool DiskFrameCache::uploadTopToBottomRgba8(
         return false;
     }
 
-    const std::size_t pixel_count =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    const std::size_t byte_count = pixel_count * 4u;
+    const std::size_t byte_count =
+        static_cast<std::size_t>(width) *
+        static_cast<std::size_t>(height) * 4u;
     if (pixels.size() != byte_count) {
         return false;
     }
 
-    if (desc.type == GL_UNSIGNED_BYTE) {
-        if (m_upload_byte_scratch.size() != byte_count) {
-            m_upload_byte_scratch.resize(byte_count);
-        }
-        const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
-        for (int y = 0; y < height; ++y) {
-            const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
-            const std::size_t dst_offset =
-                static_cast<std::size_t>(height - 1 - y) * row_bytes;
-            std::copy_n(
-                pixels.data() + src_offset,
-                static_cast<std::ptrdiff_t>(row_bytes),
-                m_upload_byte_scratch.data() + dst_offset);
-        }
-        texture->update(m_upload_byte_scratch.data(), 0, 0, width, height);
-        return true;
+    if (desc.type != GL_UNSIGNED_BYTE) {
+        return false;
     }
 
-    if (desc.type == GL_FLOAT) {
-        if (m_float_scratch.size() != pixel_count * 4u) {
-            m_float_scratch.resize(pixel_count * 4u);
-        }
-        for (int y = 0; y < height; ++y) {
-            const int src_y = y;
-            const int dst_y = height - 1 - y;
-            for (int x = 0; x < width; ++x) {
-                const std::size_t src_index =
-                    (static_cast<std::size_t>(src_y) * static_cast<std::size_t>(width) +
-                     static_cast<std::size_t>(x)) * 4u;
-                const std::size_t dst_index =
-                    (static_cast<std::size_t>(dst_y) * static_cast<std::size_t>(width) +
-                     static_cast<std::size_t>(x)) * 4u;
-                m_float_scratch[dst_index + 0u] =
-                    static_cast<float>(pixels[src_index + 0u]) / 255.0f;
-                m_float_scratch[dst_index + 1u] =
-                    static_cast<float>(pixels[src_index + 1u]) / 255.0f;
-                m_float_scratch[dst_index + 2u] =
-                    static_cast<float>(pixels[src_index + 2u]) / 255.0f;
-                m_float_scratch[dst_index + 3u] =
-                    static_cast<float>(pixels[src_index + 3u]) / 255.0f;
-            }
-        }
-        texture->update(m_float_scratch.data(), 0, 0, width, height);
-        return true;
+    if (m_upload_byte_scratch.size() != byte_count) {
+        m_upload_byte_scratch.resize(byte_count);
     }
-
-    return false;
+    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+    for (int y = 0; y < height; ++y) {
+        const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
+        const std::size_t dst_offset =
+            static_cast<std::size_t>(height - 1 - y) * row_bytes;
+        std::copy_n(
+            pixels.data() + src_offset,
+            static_cast<std::ptrdiff_t>(row_bytes),
+            m_upload_byte_scratch.data() + dst_offset);
+    }
+    texture->update(m_upload_byte_scratch.data(), 0, 0, width, height);
+    return true;
 }
 
 } // namespace AnimationAPP
