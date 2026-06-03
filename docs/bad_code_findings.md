@@ -12,13 +12,6 @@ Now the issues.
 
 ## A. `FrameCache` (RAM) — bugs, smells, churn
 
-### A1. `LayerSource` cache lookups are pure dead code under default config
-**Where:** `renderer.h:176` — `FrameCacheConfig m_frameCacheConfig{8u, 64u}`; `frame_cache.h:74-77` — `allow_layer_source_entries` defaults to `false`; `frame_cache.cpp:166-168` — `find` returns `nullptr` for any tier that is not allowed; `raster_layer_renderer.cpp:181-200`, `composition_layer_renderer.cpp:171-191`, `media_layer_renderer.cpp:144-164` all do the same `find → acquireWriteTarget → copyFramebufferColor → markFilled` dance unconditionally when `request.cache != nullptr`.
-
-**What this means:** every layer render in a 50-layer project does 3 failed `find` + 3 failed `acquireWriteTarget` calls, then falls into the no-cache path. The branches are not cheap (they hash the key, walk `m_entries`). Hot-path dead code in three files.
-
-**Fix:** either flip the default to `true` (and tune `max_megapixels_per_entry`) or gate the entire cache block on `cache && cache->tierAllowed(FrameCacheTier::LayerSource)`. Add a `bool FrameCache::tierAllowed(FrameCacheTier) const` helper that the call sites check once.
-
 ### A2. `find`/`markFilled`/`acquireWriteTarget` return raw `Framebuffer*` into a movable pool — the pointer is invalidated by any `acquireWriteTarget` on the same or another entry
 **Where:** `frame_cache.cpp:323` returns `&selected->target`. `Texture` docs at `texture.h:56-63` claim pointer stability for the `Texture` object across `recreate()`/`create()`/`destroy()` — but **`Framebuffer::destroy()`** on the parent invalidates the inner `Texture&` only if you look up via `getColorTexture()` after the destroy. The `Framebuffer` itself, however, is a value member of `FrameCacheEntry` so its address is stable **as long as the entry's `target` is not assigned-from a moved-into value or destroyed in a way that ends the `Framebuffer`'s life.** The `ensureTarget` path (`frame_cache.cpp:302`) calls `entry.target.destroy()` then `entry.target.create(...)` — that doesn't move the `Framebuffer`; it stays at the same address. So the *address* is stable.
 
@@ -77,16 +70,6 @@ If the matching entry is currently an **in-flight reservation** (`valid=false`, 
 
 **Fix:** at minimum, document the single-writer contract. Or: serialize via a `std::mutex` member on the cache, since `LayerPostProcessor` is one owner today and it never goes off-thread, this is cheap insurance.
 
-### B2. `store` calls `cleanupForBudget` twice
-**Where:** `disk_frame_cache.cpp:203` (before write) and `:245` (after write). Each call does a full `fs::directory_iterator` walk over the cache root. **2× the disk I/O per store, no actual benefit** — the second call has `incoming_bytes = 0` and a `keep_path` for the just-written file, so it can only remove *other* files that were added in between (impossible — same process, single owner) or have shrunk (impossible). **The second call is dead work.**
-
-**Fix:** delete the post-write `cleanupForBudget` call.
-
-### B3. `cleanupForBudget` is O(N²) in the worst case
-**Where:** `disk_frame_cache.cpp:321-357`. Outer `for` over entries, inner `fs::remove` (a syscall). Each call to `scanEntries` is also O(N). For 10K cached entries and a single 4K store, that's 10K stats to scan then up to 10K `remove` calls.
-
-**Fix:** maintain an in-memory `m_index` (`std::unordered_map<std::string, CacheFileEntry>` or sorted vector) populated lazily on first scan and kept in sync on `store`/`remove`. Or: pre-shard the cache by `hashHex[0..1]/hashHex[2..3]/hashHex.rgba` (256² = 65 536 dirs) — Windows folder enumeration gets cheap, and LRU eviction is per-shard.
-
 ### B4. Disk cache files are not sharded
 **Where:** `disk_frame_cache.cpp:267-272` — `makeDisposableCachePath` joins `root + hashHex + ".rgba"`. Single flat directory. **Windows NTFS, ReFS, and SMB all slow down past a few thousand files in one dir.** `m_byte_scratch` upload also has to walk all of them.
 
@@ -97,20 +80,10 @@ If the matching entry is currently an **in-flight reservation** (`valid=false`, 
 
 **Fix:** write header + payload directly to the ofstream with two `out.write()` calls. The header is POD and 64 bytes; no need to assemble.
 
-### B6. `loadInto` keeps `m_byte_scratch` alive even after `uploadTopToBottomRgba8` returns
-**Where:** `disk_frame_cache.cpp:133-152`. The scratch is a member, so it persists. After the call, the `target` texture is on-GPU, but `m_byte_scratch` still holds the bytes. **For a 4K frame, that's 32 MB of CPU RAM held per cache instance until the next load or `shutdown`.**
-
-**Fix:** `m_byte_scratch.clear()` and `m_upload_byte_scratch.clear()` at the end of `loadInto`. They're only needed during the call.
-
 ### B7. `uploadTopToBottomRgba8` row-flip in C++ for the GL_UNSIGNED_BYTE path
 **Where:** `disk_frame_cache.cpp:420-435`. We do `height` row copies of `width*4` bytes each in C++ to flip top-to-bottom → bottom-to-top, then `texture->update(...)`. For 4K: 2160 copies of 15360 bytes ≈ 32 MB memcpy. **This is on the render thread.**
 
 **Fix:** write the file with rows already in GL order, or skip the flip and use a row-stride flag in the file. A direct `glTexSubImage2D` with `UNPACK_ROW_LENGTH` + reading the file in GL-friendly order is what every GL-based loader does. Even better: write the file bottom-to-top (the same order glReadPixels produces) and read it back as-is with no flip.
-
-### B8. The GL_FLOAT branch in `uploadTopToBottomRgba8` is per-pixel C++ arithmetic
-**Where:** `disk_frame_cache.cpp:438-464`. Nested loop, divide by 255 per channel per pixel. For a 4K float target: 8.3M divides. **On the render thread.** The same conversion can be a one-liner shader if you `glReadPixels` into a half-float or 8-bit intermediate and let the driver convert.
-
-**Fix:** if you must support `GL_FLOAT` targets, normalize in a `glPixelTransferf` path or write a tiny `RGBA8 → RGBA32F` blit shader. If you don't need `GL_FLOAT` targets (and most disk cache uses are `PostEffectLayer` into a straight RGBA8 framebuffer), **delete the entire `GL_FLOAT` branch** and fail fast. Today's callers all ask for `GL_RGBA8`.
 
 ### B9. `loadInto` does not check that the on-disk pixel format is the same as the in-memory one
 **Where:** `disk_frame_cache.cpp:108-118`. The header says `RGBA8` and `color_space = Linear`. We trust it and `texture->update(...)` directly. **If the caller passes a `GL_RGBA16F` target, we just uploaded 8-bit ints to a float texture with no conversion, silently producing wrong pixels.**
@@ -160,17 +133,6 @@ If the matching entry is currently an **in-flight reservation** (`valid=false`, 
 
 ## C. `LayerPostProcessor` — bugs, smells, redundant work
 
-### C1. `executeEffectStage` always stores to disk cache, even when the effect chain is a no-op
-**Where:** `layer_post_processor.cpp:212-214`:
-```cpp
-if (request.cache && request.cache_key) {
-    m_disk_cache.store(*request.cache_key, *stage_output);
-}
-```
-There's no guard for "did the effect chain actually do anything". If the effect is enabled but `executeEffectChain` returns the same source framebuffer, we still call `store` — which does a full GL readback + file write. **Hot-path disk I/O for layers whose effect is identity.**
-
-**Fix:** in `executeEffectChain`, return `applied_effect` separately. Skip the `store` when `!applied_effect`.
-
 ### C2. Disk store happens *after* the in-RAM markFilled
 **Where:** `layer_post_processor.cpp:206-214`. `markFilled` runs first (line 208), then `store` (line 213). If the user scrubs back to the same frame on the next render, the RAM cache hits and the disk store was *unnecessary* for the immediate future. **But the disk entry still gets written on every miss.** That's fine if the disk store is cheap, but it's not (see B).
 
@@ -191,11 +153,6 @@ There's no guard for "did the effect chain actually do anything". If the effect 
 
 **Fix:** remove the parameter. (The pass supports it; just stop passing it.)
 
-### C6. `executeEffectChain` returns the same `current_src` if `applied_effect` is false
-**Where:** `layer_post_processor.cpp:313-317`. Then the caller (line 205) uses `*effect_result` as `stage_output` and writes it to the cache. **We cache the un-processed layer source as the post-effect result.** Subsequent renders hit this cache, return the un-processed source, and the post-process path skips recomputation — fine, but it means **the on-disk entry is the raw source, not a post-effect result.** This is a semantic ambiguity: the file on disk is named for the post-effect key but contains pre-effect pixels if no effect was applied. Not a bug because the in-RAM key has the same `effect_revision` and would hit too, but **the disk file is misleading.**
-
-**Fix:** in `executeEffectStage`, only call `m_disk_cache.store` if `applied_effect`. Skip storing the no-op case.
-
 ### C7. `LayerStepResult::from_cache` is set for both RAM hits and disk hits, but never for the "cache miss + just write" path
 **Where:** `layer_post_processor.cpp:175-179` (RAM hit), `:152-153` (disk hit → goes through `loadEffectResultFromDiskCache`). After `markFilled` (line 208), `from_cache` stays `false`. So a render that just populated the cache reports `from_cache: false` in its step list. **Telemetry/observability bug.** Not visible to the user but the `RenderPlan` trace will under-report cache effectiveness.
 
@@ -204,22 +161,6 @@ There's no guard for "did the effect chain actually do anything". If the effect 
 ---
 
 ## D. `CompositionRenderer` and the key-builders — bugs, smells, redundant work
-
-### D1. `build_layer_stack_revision` is huge and called every render
-**Where:** `composition_renderer.cpp:85-201`. This walks every layer of every composition recursively, hashing all keyframe data, all animation channel data, all exposure data, the full transform, and the recursive child composition. **For a 30-frame project with 20 keyframed layers, this is hundreds of thousands of hash combines per render tick, just to compute a `layer_stack_revision` that almost never changes.**
-
-**Fix:** cache the `layer_stack_revision` on the `Composition` itself. Bump it on any structural change (which the existing edit commands already detect via `invalidateComposition`). Read it instead of recomputing.
-
-### D2. `make_layer_source_key` + `make_post_effect_key` + `effect_revision_for_frame` are **duplicated three times**
-**Where:**
-- `raster_layer_renderer.cpp:31-82` (raster)
-- `composition_layer_renderer.cpp:15-78` (composition-layer)
-- `media_layer_renderer.cpp:14-82` (media)
-All three define `effect_revision_for_frame` with identical bodies. All three define `make_layer_source_key` with the same skeleton but different identity fields. All three define `make_post_effect_key` identically.
-
-This is a direct violation of the AGENTS.md simplicity philosophy ("If the answer is weak, do not add the abstraction."). It also means: any bug fix to the cache key (e.g. adding a new revision field) has to land in three files.
-
-**Fix:** move to `rendering/composition/frame_cache_key_builders.h` and consolidate. Each builder takes a small "source identity" struct.
 
 ### D3. `CompositionPreview` cache key is missing `source_desc_revision`
 **Where:** `composition_renderer.cpp:400-415`. The composition-preview key is built from `composition_revision` + `layer_stack_revision` + `onion_skin_revision` + `settings_revision`. It does NOT include the individual layer `content_revision` or `effect_revision` — those are baked into `layer_stack_revision` only if every layer in the stack is hashed, which is what `build_layer_stack_revision` does. So the key is correct, but it depends on `D1` being correctly bumped.
@@ -245,11 +186,6 @@ This is a direct violation of the AGENTS.md simplicity philosophy ("If the answe
 **Where:** `composition_renderer.cpp:417-435`. **The caller (`Renderer::renderActiveCompositionFrame`) then calls `presentCompositionWithOverlay(*composition_output)` which uses `composition_output` as the source for the present pass.** But the present pass reads the FBO. **If the cache evicts/replaces this entry later, the next present will be drawing a different (or invalid) FBO.**
 
 **Fix:** after the cache hit, the composition renderer should `markFilled` (or `markUsed`) on the key. Currently it doesn't.
-
-### D8. `invalidateCompositionAndParents` is O(N²)
-**Where:** `frame_cache_invalidator.cpp:23-58`. For every composition in the BFS, we scan `m_document->compositions` and for every composition we do `std::find` over `invalidated`. The outer loop is O(C), the inner is O(C × L) where L is layers per composition, and `std::find` is O(C). Total O(C² × L). **Called on every effect add, every keyframe change, every property change — i.e. hundreds of times per session.**
-
-**Fix:** pre-compute a reverse-dependency map ("composition X is referenced by Y, Z") at project load, update it on every structural change, walk the map in O(1) per dependent.
 
 ### D9. `invalidateCompositionAndParents` is also called when the change is local-only
 **Where:** `renderer_project_session_timeline.cpp:487` calls `invalidateLayerAndParents` for layer changes. But `invalidateCompositionAndParents` is called for things like `setLayerLabelSlot` (`renderer_project_session_project.cpp`), which is purely cosmetic. **Wasted invalidation thrashes the cache.**
@@ -289,11 +225,6 @@ This is a direct violation of the AGENTS.md simplicity philosophy ("If the answe
 **Where:** `media_source_resolver.cpp:660-676`. The LRU evicts the *least* recently used. If the user has 4 video layers visible and adds a 5th, the 5th's `target` slot is filled with a new session, but the previous 4 are still in the LRU order. **Adding the 5th doesn't evict anything, but opening the 5th resets `m_use_tick` to its current value +1.** OK, not a real bug.
 
 But: when 5+ videos compete, eviction is LRU by `last_use_tick`. **If the user just opened a new project and is hovering over a 5th video layer, that layer is "recently used" and won't be evicted; but the 1st video layer (which the user has been ignoring) is.** That's intended. OK.
-
-### E6. `MediaSourceResolver::m_resolved_sources` and `m_video_sessions` grow unboundedly
-**Where:** `media_source_resolver.cpp:313-319` (`resolveSource` adds a new entry on URI miss) and `:660-664` (`acquireVideoSession` adds a new entry on miss). **Neither vector is ever compacted.** Only `shutdown()` clears them. **Long-running sessions leak.** For a project that imports 1000 image-sequence frames, the `m_resolved_sources` vector grows to 1000 entries even if only 10 are currently in use.
-
-**Fix:** bound the size or evict by LRU. The `m_video_sessions` already has LRU; `m_resolved_sources` does not.
 
 ### E7. `MediaSourceResolver::m_use_tick` could overflow
 **Where:** `media_source_resolver.cpp:104` — `std::uint64_t m_use_tick = 1u`. Same rollover concern as `FrameCache::m_current_tick`. **No rollover handler.** At 60 fps, overflow is in ~9.7 billion years. Academic, but worth a comment.
@@ -347,11 +278,6 @@ But: when 5+ videos compete, eviction is LRU by `last_use_tick`. **If the user j
 
 **Fix:** move to a helper `tryReadThroughCache(cache, key, width, height, source) -> const Framebuffer*`.
 
-### F2. `Renderer::renderActiveCompositionFrame` skips the cache during live edit, but the bypass is silent
-**Where:** `renderer.cpp:348-373`. `bypass_cache_for_live_edit` is true when `active_canvas->isDrawing() || needsContinuousRendering()`. The bypass calls `renderComposition` directly. **No stats counter, no log.** Difficult to know if the bypass is hurting or helping.
-
-**Fix:** log or count bypass events.
-
 ### F3. `Renderer::m_frameCacheConfig{8u, 64u}` is a magic value
 **Where:** `renderer.h:176`. Should come from `EngineInitParams` or a `EngineFrameCacheConfig` ABI field.
 
@@ -395,21 +321,6 @@ Renderer::renderFrame
                              -> fstream write
      -> m_frameCache.beginFrameTick
 ```
-
----
-
-## H. The shortest list of high-value fixes
-
-1. **Delete the `LayerSource` RAM cache calls** in `raster_layer_renderer.cpp:181-200`, `composition_layer_renderer.cpp:171-191`, `media_layer_renderer.cpp:144-164` — they're dead code under default config. **(A1)**
-2. **Cache `layer_stack_revision` on `Composition`** so `build_layer_stack_revision` doesn't recompute every frame. **(D1)**
-3. **Delete the second `cleanupForBudget` call** in `DiskFrameCache::store`. **(B2)**
-4. **Move `m_byte_scratch.clear()` / `m_upload_byte_scratch.clear()` to end of `loadInto`** to free 32 MB of CPU RAM. **(B6)**
-5. **In `DiskFrameCache::uploadTopToBottomRgba8`, delete the `GL_FLOAT` branch** unless a real caller needs it. **(B8)**
-6. **Bound `MediaSourceResolver::m_resolved_sources`** by LRU eviction; today it's an unbounded leak. **(E6)**
-7. **Replace `FrameCacheInvalidator` O(N²) parent walk** with a reverse-dependency map. **(D8)**
-8. **Consolidate `make_layer_source_key` / `make_post_effect_key` / `effect_revision_for_frame`** to one file. **(D2)**
-9. **Tie `bypass_cache_for_live_edit` to a stat counter** so it's visible. **(F2)**
-10. **In `executeEffectStage`, skip `m_disk_cache.store` when `applied_effect` is false.** **(C1, C6)**
 
 ---
 
