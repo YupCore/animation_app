@@ -11,12 +11,15 @@
 
 namespace AnimationAPP {
 
+struct MediaLayerSourceResult;
+
 struct LayerPostProcessRequest {
     const Layer* layer = nullptr;
     const RasterLayerSourceResult* raster_source = nullptr;
     const Framebuffer* source_framebuffer = nullptr;
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
+    const MediaLayerSourceResult* media_source = nullptr;
 };
 
 struct LayerPostProcessStageResult {

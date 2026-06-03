@@ -482,6 +482,7 @@ bool MediaSourceResolver::resolveLayer(
 
     out_source->layer = &layer;
     out_source->content = content;
+    out_source->composition_id = composition.id;
     MediaSourceResolver::ResolvedSourceEntry* primary_source = nullptr;
     if (!resolveSource(
             content->primary_uri,

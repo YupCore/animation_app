@@ -58,6 +58,7 @@ bool is_renderable_layer(const Layer& layer, FrameTime frame) {
     return layer.visible &&
            properties.opacity > 0.0f &&
            (layer.kind == LayerKind::Raster ||
+            layer.kind == LayerKind::Media ||
             layer.kind == LayerKind::Composition);
 }
 
@@ -287,6 +288,7 @@ CompositionRenderer::CompositionRenderer(
     EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
       m_raster_source_resolver(layer_composite_pass),
+      m_media_source_resolver(),
       m_compositor(layer_composite_pass),
       m_layer_post_processor(effect_pass),
       m_raster_layer_renderer(
@@ -295,6 +297,9 @@ CompositionRenderer::CompositionRenderer(
           &m_overlay_planner),
       m_composition_layer_renderer(
           &m_composition_source_resolver,
+          &m_layer_post_processor),
+      m_media_layer_renderer(
+          &m_media_source_resolver,
           &m_layer_post_processor) {}
 
 bool CompositionRenderer::initialize() {
@@ -310,6 +315,7 @@ void CompositionRenderer::shutdown() {
     m_layer_post_processor.shutdown();
     m_raster_source_resolver.shutdown();
     m_composition_source_resolver.shutdown();
+    m_media_source_resolver.shutdown();
 }
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
@@ -634,6 +640,23 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
             if (composition_output.source_framebuffer) {
                 layer_state.outputs.push_back(composition_output);
+            }
+        } else if (layer.kind == LayerKind::Media) {
+            LayerRenderOutput media_output;
+            if (!m_media_layer_renderer.renderLayer(
+                    MediaLayerRenderer::Request{
+                        &composition,
+                        &layer,
+                        frame,
+                        execution.layer_cache,
+                        execution.layer_cache_quality_tier,
+                    },
+                    &media_output,
+                    &layer_state.steps)) {
+                return false;
+            }
+            if (media_output.source_framebuffer) {
+                layer_state.outputs.push_back(media_output);
             }
         } else if (layer.kind == LayerKind::Raster) {
             if (!m_raster_layer_renderer.renderLayer(

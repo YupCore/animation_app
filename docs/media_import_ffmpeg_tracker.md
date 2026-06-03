@@ -26,7 +26,7 @@ Update rule:
 | 4 | Done | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass | `MediaProbeResult` (StaticImage / ImageSequence / Video) populated from FFmpeg `avformat_find_stream_info` + `av_find_best_stream`; new `image_sequence_source.{h,cpp}` + `media_probe.{h,cpp}` provide numeric-run detection, prefix/suffix/extension grouping, numeric-index sorting, FFmpeg `%0nd` pattern materialisation, and a folder-level scanner that rejects gap families instead of truncating them; supported image extensions now mirror the pinned FFmpeg 8.1.1 `ff_img_tags` list from `libavformat/img2.c`; native tests cover static images, sequences, real video probe classification, gap rejection, corrupt + missing input, and the extension helper; full ctest preset is 751/751 green; `flutter test` is 494/494 green |
 | 5 | Done | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback | `MediaDecodeSession` now reports backend/fallback info, prefers Windows hwaccels before software, and decodes video frames to RGBA8; targeted native checks plus real H.264 smoke confirmed `d3d11va` stays active on this machine |
 | 6 | Done | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing | `MediaSourceResolver` now maps composition time into static image / sequence / video requests, reports structured missing/decode statuses, and uses a transient GL upload cache for per-frame media FBOs; targeted core + GL resolver checks passed |
-| 7 | Todo | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene |  |
+| 7 | Done | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene | New `MediaLayerRenderer` routes `LayerKind::Media` through `CompositionRenderer`, skips unresolved/decode-failed layers without aborting the composition render, and keeps effect/post-process support on media outputs; focused GL compositor coverage added for still, sequence, video, effect, and missing-source cases |
 | 8 | Todo | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss |  |
 | 9 | Todo | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache |  |
 | 10 | Todo | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting |  |
@@ -216,7 +216,32 @@ Notes:
 
 ### Phase 7
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/rendering/media/media_layer_renderer.h`
+- `EngineCore/src/rendering/media/media_layer_renderer.cpp`
+- `EngineCore/include/rendering/composition/composition_renderer.h`
+- `EngineCore/src/rendering/composition/composition_renderer.cpp`
+- `EngineCore/include/rendering/composition/layer_post_processor.h`
+- `EngineCore/include/rendering/media/media_source_resolver.h`
+- `EngineCore/src/rendering/media/media_source_resolver.cpp`
+- `EngineCore/tests/media_layer_renderer_gl_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -I 650,654 --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"CompositionRendererTest|MediaSourceResolverTest|MediaSourceResolverGlFixture|MediaLayerRendererGlFixture\" --output-on-failure"`
+
+Notes:
+
+- `CompositionRenderer` now treats `LayerKind::Media` as a real compositor input via `MediaLayerRenderer`, parallel to raster/composition layer paths.
+- `MediaLayerRenderer` reuses the phase-6 runtime resolver, optional layer-source/post-effect cache keys, and `LayerPostProcessor`, so color-multiply effects already run on media outputs.
+- Unresolved media and runtime decode/upload failures are skipped instead of aborting the whole composition render, which keeps cache writes off the failure path and preserves the rest of the scene.
+- New WGL coverage composites static-image, sequence, and video media layers through the full compositor path, verifies effect processing on media output, and confirms missing-source media leaves the composition background intact.
 
 ### Phase 8
 

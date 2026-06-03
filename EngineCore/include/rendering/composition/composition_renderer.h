@@ -10,6 +10,8 @@
 #include "rendering/composition/render_plan.h"
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_render_output.h"
+#include "rendering/media/media_layer_renderer.h"
+#include "rendering/media/media_source_resolver.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_renderer.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
@@ -77,11 +79,13 @@ private:
     LayerCompositePass* m_layer_composite_pass = nullptr;
     RasterLayerSourceResolver m_raster_source_resolver;
     CompositionLayerSourceResolver m_composition_source_resolver;
+    MediaSourceResolver m_media_source_resolver;
     CompositionCompositor m_compositor;
     LayerPostProcessor m_layer_post_processor;
     OverlayPlanner m_overlay_planner;
     RasterLayerRenderer m_raster_layer_renderer;
     CompositionLayerRenderer m_composition_layer_renderer;
+    MediaLayerRenderer m_media_layer_renderer;
     RenderPlan m_render_plan;
 };
 

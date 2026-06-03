@@ -25,6 +25,7 @@ const char* media_layer_runtime_status_name(MediaLayerRuntimeStatus status);
 struct MediaLayerSourceResult {
     const Layer* layer = nullptr;
     const MediaLayerContent* content = nullptr;
+    std::uint32_t composition_id = 0u;
     LayerCompositeState composite_state;
     MediaFrameRequest frame_request;
     std::string resolved_path;

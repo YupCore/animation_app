@@ -1,0 +1,471 @@
+#include "assets/asset_uri.h"
+#include "io/media_decoder.h"
+#include "project/project_document.h"
+#include "rendering/composition/composition_renderer.h"
+#include "rendering/composition/layer_composite_pass.h"
+#include "rendering/passes/effect_pass.h"
+#include "utils/utilities.h"
+#include "wgl_test_context.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <process.h>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string shader_assets_base_path() {
+    std::string path =
+        (fs::path(__FILE__).parent_path().parent_path() / "assets").string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+    return path;
+}
+
+fs::path engine_core_root() {
+    return fs::path(__FILE__).parent_path().parent_path();
+}
+
+fs::path ffmpeg_exe_path() {
+    return engine_core_root() / "vendor" / "ffmpeg-win64-lgpl" / "bin" /
+           "ffmpeg.exe";
+}
+
+fs::path unique_folder(const char* stem) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return fs::temp_directory_path() /
+           (std::string(stem) + "_" + std::to_string(stamp));
+}
+
+AnimationAPP::ImageRgba8 make_solid(
+    int width,
+    int height,
+    std::uint8_t r,
+    std::uint8_t g,
+    std::uint8_t b) {
+    AnimationAPP::ImageRgba8 image;
+    image.width = width;
+    image.height = height;
+    image.pixels.assign(
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u,
+        0u);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            image.pixels[index + 0u] = r;
+            image.pixels[index + 1u] = g;
+            image.pixels[index + 2u] = b;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+    return image;
+}
+
+fs::path write_png(
+    const fs::path& file,
+    const AnimationAPP::ImageRgba8& image) {
+    std::vector<std::uint8_t> bytes;
+    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+        return fs::path();
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        return fs::path();
+    }
+    out.write(
+        reinterpret_cast<const char*>(bytes.data()),
+        static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    return file;
+}
+
+bool write_h264_test_video(const fs::path& file) {
+    const fs::path ffmpeg = ffmpeg_exe_path();
+    if (!fs::is_regular_file(ffmpeg)) {
+        return false;
+    }
+
+    const fs::path frame_folder = file.parent_path() / "frames";
+    std::error_code ec;
+    fs::remove_all(frame_folder, ec);
+    fs::create_directories(frame_folder, ec);
+    if (ec) {
+        return false;
+    }
+
+    for (int i = 0; i < 8; ++i) {
+        char name[64] = {};
+        std::snprintf(name, sizeof(name), "frame_%04d.png", i);
+        if (write_png(
+                frame_folder / name,
+                make_solid(
+                    64,
+                    48,
+                    static_cast<std::uint8_t>(20 + i * 20),
+                    static_cast<std::uint8_t>(40 + i * 5),
+                    static_cast<std::uint8_t>(60 + i * 3)))
+                .empty()) {
+            return false;
+        }
+    }
+
+    const std::vector<std::string> args = {
+        ffmpeg.string(),
+        "-y",
+        "-loglevel",
+        "error",
+        "-framerate",
+        "8",
+        "-i",
+        (frame_folder / "frame_%04d.png").string(),
+        "-frames:v",
+        "8",
+        "-c:v",
+        "libopenh264",
+        "-g",
+        "4",
+        "-pix_fmt",
+        "yuv420p",
+        file.string(),
+    };
+    std::vector<const char*> argv;
+    argv.reserve(args.size() + 1u);
+    for (const std::string& arg : args) {
+        argv.push_back(arg.c_str());
+    }
+    argv.push_back(nullptr);
+    return _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
+}
+
+std::array<unsigned char, 4u> read_texture_pixel_top_left(
+    GLuint texture_id,
+    int texture_height,
+    int x,
+    int y) {
+    GLuint fbo = 0u;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        texture_id,
+        0);
+    std::array<unsigned char, 4u> pixel{};
+    glReadPixels(
+        x,
+        texture_height - 1 - y,
+        1,
+        1,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        pixel.data());
+    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
+    glDeleteFramebuffers(1, &fbo);
+    return pixel;
+}
+
+AnimationAPP::Composition make_composition(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t duration_frames = 120u,
+    std::uint32_t fps_num = 24u,
+    std::uint32_t fps_den = 1u) {
+    AnimationAPP::Composition composition;
+    composition.id = 1u;
+    composition.width = width;
+    composition.height = height;
+    composition.duration_frames = duration_frames;
+    composition.fps_num = fps_num;
+    composition.fps_den = fps_den;
+    composition.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    return composition;
+}
+
+AnimationAPP::Layer make_media_layer(
+    AnimationAPP::MediaSourceType source_type,
+    const std::string& primary_uri,
+    std::uint32_t width,
+    std::uint32_t height) {
+    AnimationAPP::Layer layer;
+    layer.id = 11u;
+    layer.kind = AnimationAPP::LayerKind::Media;
+    layer.visible = true;
+    layer.opacity = 1.0f;
+    layer.frame_range.start_frame = 0;
+    layer.frame_range.end_frame_exclusive = 120;
+    layer.content.media.source_type = source_type;
+    layer.content.media.primary_uri = primary_uri;
+    layer.content.media.width = width;
+    layer.content.media.height = height;
+    layer.content.media.duration_frames = 120u;
+    layer.content.media.source_in_frame = 0;
+    layer.content.media.source_out_frame_exclusive = 120;
+    layer.content.media.source_in_seconds = 0.0;
+    layer.content.media.source_out_seconds = 5.0;
+    layer.content.media.playback_rate = 1.0f;
+    layer.content.media.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+    layer.content.media.timing_mode = AnimationAPP::MediaTimingMode::UseCompositionFps;
+    return layer;
+}
+
+std::array<unsigned char, 4u> render_pixel(
+    const AnimationAPP::ProjectDocument& document,
+    std::uint32_t composition_id,
+    AnimationAPP::FrameTime frame,
+    int x,
+    int y) {
+    AnimationAPP::LayerCompositePass composite_pass;
+    EXPECT_TRUE(composite_pass.initialize());
+
+    AnimationAPP::EffectPass effect_pass;
+    EXPECT_TRUE(effect_pass.initialize());
+
+    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    EXPECT_TRUE(renderer.initialize());
+
+    const AnimationAPP::RasterLayerRuntimeLookup runtime_lookup{};
+    EXPECT_TRUE(renderer.renderComposition(
+        document,
+        composition_id,
+        frame,
+        runtime_lookup));
+
+    const AnimationAPP::Framebuffer* output = renderer.currentOutput();
+    EXPECT_NE(output, nullptr);
+    EXPECT_TRUE(output && output->isValid());
+    const AnimationAPP::Texture* texture =
+        output ? output->getColorTexture() : nullptr;
+    EXPECT_NE(texture, nullptr);
+
+    std::array<unsigned char, 4u> pixel{};
+    if (texture) {
+        pixel = read_texture_pixel_top_left(
+            texture->getID(),
+            output->getHeight(),
+            x,
+            y);
+    }
+
+    renderer.shutdown();
+    effect_pass.shutdown();
+    composite_pass.shutdown();
+    return pixel;
+}
+
+class MediaLayerRendererGlFixture : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context_ready = s_context->initialize();
+    }
+
+    static void TearDownTestSuite() {
+        s_context.reset();
+        s_context_ready = false;
+    }
+
+    void SetUp() override {
+        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
+            GTEST_SKIP() << "WGL test context unavailable";
+        }
+        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
+    }
+
+    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static bool s_context_ready;
+};
+
+std::unique_ptr<AnimationAPP::WglTestContext> MediaLayerRendererGlFixture::s_context;
+bool MediaLayerRendererGlFixture::s_context_ready = false;
+
+TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughCompositionRenderer) {
+    const fs::path folder = unique_folder("media_layer_renderer_static");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "still.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 200u, 40u, 20u)).empty());
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    composition.layers.push_back(make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        8u,
+        6u));
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> pixel =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 3, 2);
+    EXPECT_GT(pixel[0], 180u);
+    EXPECT_LT(pixel[1], 80u);
+    EXPECT_LT(pixel[2], 60u);
+    EXPECT_GT(pixel[3], 240u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, ImageSequenceLayerUsesRequestedFrame) {
+    const fs::path folder = unique_folder("media_layer_renderer_sequence");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    ASSERT_FALSE(write_png(folder / "shot_0000.png", make_solid(8, 6, 20u, 30u, 40u)).empty());
+    ASSERT_FALSE(write_png(folder / "shot_0001.png", make_solid(8, 6, 120u, 60u, 40u)).empty());
+    ASSERT_FALSE(write_png(folder / "shot_0002.png", make_solid(8, 6, 220u, 90u, 40u)).empty());
+
+    AnimationAPP::Layer layer = make_media_layer(
+        AnimationAPP::MediaSourceType::ImageSequence,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            (folder / "shot_0000.png").generic_string()}
+            .toString(),
+        8u,
+        6u);
+    layer.content.media.sequence_entries = {
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            (folder / "shot_0000.png").generic_string()}
+            .toString(),
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            (folder / "shot_0001.png").generic_string()}
+            .toString(),
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            (folder / "shot_0002.png").generic_string()}
+            .toString(),
+    };
+    layer.content.media.source_out_frame_exclusive = 3;
+    layer.content.media.duration_frames = 3u;
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    composition.layers.push_back(layer);
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> pixel =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{2}, 2, 2);
+    EXPECT_GT(pixel[0], 200u);
+    EXPECT_GT(pixel[1], 70u);
+    EXPECT_LT(pixel[2], 80u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, VideoLayerUsesRequestedTimelineFrame) {
+    const fs::path folder = unique_folder("media_layer_renderer_video");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "clip.mp4";
+    ASSERT_TRUE(write_h264_test_video(file));
+
+    AnimationAPP::Layer layer = make_media_layer(
+        AnimationAPP::MediaSourceType::Video,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        64u,
+        48u);
+    layer.content.media.source_fps_num = 8u;
+    layer.content.media.source_fps_den = 1u;
+    layer.content.media.source_out_frame_exclusive = 8;
+    layer.content.media.duration_frames = 8u;
+    layer.content.media.source_out_seconds = 1.0;
+    layer.content.media.timing_mode =
+        AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(64u, 48u, 16u);
+    composition.layers.push_back(layer);
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> pixel =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{6}, 4, 4);
+    EXPECT_GT(pixel[0], 40u);
+    EXPECT_GT(pixel[1], 40u);
+    EXPECT_GT(pixel[2], 50u);
+    EXPECT_GT(pixel[3], 240u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, MediaLayerEffectsRunOnRenderedSource) {
+    const fs::path folder = unique_folder("media_layer_renderer_effect");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "white.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 255u, 255u, 255u)).empty());
+
+    AnimationAPP::Layer layer = make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        8u,
+        6u);
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kColorMultiply;
+    effect.param0 = 0.15f;
+    effect.param1 = 0.55f;
+    effect.param2 = 0.95f;
+    effect.param3 = 1.0f;
+    layer.effect_stack.add(effect);
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    composition.layers.push_back(layer);
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> pixel =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 3, 2);
+    EXPECT_LT(pixel[0], 90u);
+    EXPECT_GT(pixel[1], 80u);
+    EXPECT_GT(pixel[2], 160u);
+    EXPECT_GT(pixel[3], 240u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, MissingMediaLayerSkipsWithoutAbortingComposition) {
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    composition.layers.push_back(make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        "file:///D:/missing/still.png",
+        8u,
+        6u));
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> pixel =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 3, 2);
+    EXPECT_EQ(pixel[0], 0u);
+    EXPECT_EQ(pixel[1], 0u);
+    EXPECT_EQ(pixel[2], 0u);
+    EXPECT_EQ(pixel[3], 0u);
+}
+
+} // namespace
