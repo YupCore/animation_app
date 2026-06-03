@@ -1,5 +1,6 @@
 #include "io/media_decode_session.h"
 
+#include "ffmpeg_utils.h"
 #include "platform/log.h"
 
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,21 +29,6 @@ namespace {
 
 constexpr double kTimeEpsilon = 1e-6;
 constexpr std::int64_t kMaxSequentialFrameAdvance = 120;
-
-void init_ffmpeg_once() {
-  static std::once_flag flag;
-  std::call_once(flag, []() {
-    av_log_set_level(AV_LOG_ERROR);
-  });
-}
-
-std::string ffmpeg_error_string(int error_code) {
-  char buffer[AV_ERROR_MAX_STRING_SIZE] = {};
-  if (av_strerror(error_code, buffer, sizeof(buffer)) < 0) {
-    return std::to_string(error_code);
-  }
-  return buffer;
-}
 
 bool rational_to_uint32(
     const AVRational& rational,
@@ -291,6 +276,18 @@ struct VideoFrameCache {
   }
 };
 
+struct PendingFrameBoundary {
+  bool valid = false;
+  double seconds = 0.0;
+  std::int64_t frame_index = -1;
+
+  void clear() {
+    valid = false;
+    seconds = 0.0;
+    frame_index = -1;
+  }
+};
+
 struct HwBackendCandidate {
   MediaDecodeBackend backend = MediaDecodeBackend::None;
   AVHWDeviceType device_type = AV_HWDEVICE_TYPE_NONE;
@@ -411,10 +408,10 @@ struct MediaDecodeSession::Impl {
   bool eof_sent = false;
   std::string last_error_message;
   VideoFrameCache current_frame;
-  VideoFrameCache lookahead_frame;
+  PendingFrameBoundary pending_frame_boundary;
 
   void reset() {
-    lookahead_frame.clear();
+    pending_frame_boundary.clear();
     current_frame.clear();
     eof_sent = false;
     last_error_message.clear();
@@ -466,7 +463,7 @@ struct MediaDecodeSession::Impl {
       bool allow_hardware,
       const std::string& forced_fallback_reason = std::string()) {
     reset();
-    init_ffmpeg_once();
+    ffmpeg_utils::init_once();
     if (path.empty()) {
       return false;
     }
@@ -477,7 +474,7 @@ struct MediaDecodeSession::Impl {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::openVideoFile - open failed path=%s error=%s",
           path.c_str(),
-          ffmpeg_error_string(open_ret).c_str());
+          ffmpeg_utils::error_string(open_ret).c_str());
       reset();
       return false;
     }
@@ -487,7 +484,7 @@ struct MediaDecodeSession::Impl {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::openVideoFile - stream info failed path=%s error=%s",
           path.c_str(),
-          ffmpeg_error_string(stream_info_ret).c_str());
+          ffmpeg_utils::error_string(stream_info_ret).c_str());
       reset();
       return false;
     }
@@ -524,7 +521,7 @@ struct MediaDecodeSession::Impl {
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::openVideoFile - no video stream path=%s error=%s",
             path.c_str(),
-            ffmpeg_error_string(resolved_stream_index).c_str());
+            ffmpeg_utils::error_string(resolved_stream_index).c_str());
         reset();
         return false;
       }
@@ -586,7 +583,7 @@ struct MediaDecodeSession::Impl {
         if (device_ret < 0) {
           failure_reasons.push_back(
               std::string(media_decode_backend_name(candidate.backend)) +
-              " device init failed: " + ffmpeg_error_string(device_ret));
+              " device init failed: " + ffmpeg_utils::error_string(device_ret));
           continue;
         }
 
@@ -603,7 +600,7 @@ struct MediaDecodeSession::Impl {
         if (params_ret < 0) {
           failure_reasons.push_back(
               std::string(media_decode_backend_name(candidate.backend)) +
-              " codec params failed: " + ffmpeg_error_string(params_ret));
+              " codec params failed: " + ffmpeg_utils::error_string(params_ret));
           continue;
         }
         candidate_context.ctx->pkt_timebase = stream->time_base;
@@ -623,7 +620,7 @@ struct MediaDecodeSession::Impl {
         if (codec_open_ret < 0) {
           failure_reasons.push_back(
               std::string(media_decode_backend_name(candidate.backend)) +
-              " codec open failed: " + ffmpeg_error_string(codec_open_ret));
+              " codec open failed: " + ffmpeg_utils::error_string(codec_open_ret));
           continue;
         }
 
@@ -651,7 +648,7 @@ struct MediaDecodeSession::Impl {
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::openVideoFile - software codec params failed path=%s error=%s",
             path.c_str(),
-            ffmpeg_error_string(params_ret).c_str());
+            ffmpeg_utils::error_string(params_ret).c_str());
         reset();
         return false;
       }
@@ -663,7 +660,7 @@ struct MediaDecodeSession::Impl {
             "MediaDecodeSession::openVideoFile - software codec open failed path=%s codec=%s error=%s",
             path.c_str(),
             info.codec_name.c_str(),
-            ffmpeg_error_string(codec_open_ret).c_str());
+            ffmpeg_utils::error_string(codec_open_ret).c_str());
         reset();
         return false;
       }
@@ -741,14 +738,12 @@ struct MediaDecodeSession::Impl {
       return true;
     }
 
-    if (lookahead_frame.valid &&
-        target_seconds >= lookahead_frame.seconds - kTimeEpsilon) {
-      current_frame = lookahead_frame;
-      lookahead_frame.clear();
-    }
-
-    if (lookahead_frame.valid &&
-        target_seconds < lookahead_frame.seconds - kTimeEpsilon &&
+    const bool target_before_pending_boundary =
+        pending_frame_boundary.valid &&
+        ((target_frame_index >= 0 && pending_frame_boundary.frame_index >= 0)
+             ? target_frame_index < pending_frame_boundary.frame_index
+             : target_seconds < pending_frame_boundary.seconds - kTimeEpsilon);
+    if (target_before_pending_boundary &&
         current_frame.valid &&
         target_seconds >= current_frame.seconds - kTimeEpsilon) {
       *out_image = current_frame.image;
@@ -787,6 +782,14 @@ struct MediaDecodeSession::Impl {
         break;
       }
 
+      if (current_frame.valid &&
+          frame_seconds > target_seconds + kTimeEpsilon) {
+        pending_frame_boundary.valid = true;
+        pending_frame_boundary.seconds = frame_seconds;
+        pending_frame_boundary.frame_index = frame_index;
+        break;
+      }
+
       ImageRgba8 image;
       if (!convertFrameToRgba(*frame, &image)) {
         if (allow_runtime_fallback &&
@@ -804,6 +807,7 @@ struct MediaDecodeSession::Impl {
       candidate.image = std::move(image);
       candidate.seconds = frame_seconds;
       candidate.frame_index = frame_index;
+      pending_frame_boundary.clear();
 
       if (!current_frame.valid) {
         current_frame = candidate;
@@ -817,9 +821,6 @@ struct MediaDecodeSession::Impl {
         current_frame = candidate;
         continue;
       }
-
-      lookahead_frame = candidate;
-      break;
     }
 
     if (!current_frame.valid) {
@@ -865,6 +866,12 @@ struct MediaDecodeSession::Impl {
     if (target_seconds + kTimeEpsilon < current_frame.seconds) {
       return true;
     }
+    if (pending_frame_boundary.valid &&
+        (((target_frame_index >= 0 && pending_frame_boundary.frame_index >= 0) &&
+          target_frame_index >= pending_frame_boundary.frame_index) ||
+         target_seconds >= pending_frame_boundary.seconds - kTimeEpsilon)) {
+      return true;
+    }
     if (target_frame_index >= 0 && current_frame.frame_index >= 0) {
       return target_frame_index - current_frame.frame_index >
              kMaxSequentialFrameAdvance;
@@ -900,13 +907,13 @@ struct MediaDecodeSession::Impl {
           "MediaDecodeSession::seekToSeconds - seek failed path=%s target=%.6f error=%s",
           info.source_path.c_str(),
           target_seconds,
-          ffmpeg_error_string(seek_ret).c_str());
+          ffmpeg_utils::error_string(seek_ret).c_str());
       return false;
     }
     avcodec_flush_buffers(codec_context.ctx);
     eof_sent = false;
     current_frame.clear();
-    lookahead_frame.clear();
+    pending_frame_boundary.clear();
     av_frame_unref(decode_frame.frame);
     av_frame_unref(transfer_frame.frame);
     av_packet_unref(packet.packet);
@@ -937,11 +944,11 @@ struct MediaDecodeSession::Impl {
           return FrameReadStatus::Eof;
         }
         last_error_message =
-            "receive frame failed: " + ffmpeg_error_string(receive_ret);
+            "receive frame failed: " + ffmpeg_utils::error_string(receive_ret);
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::readNextDecodedFrame - receive failed path=%s error=%s",
             info.source_path.c_str(),
-            ffmpeg_error_string(receive_ret).c_str());
+            ffmpeg_utils::error_string(receive_ret).c_str());
         return FrameReadStatus::Error;
       }
 
@@ -956,11 +963,11 @@ struct MediaDecodeSession::Impl {
           if (flush_ret < 0 && flush_ret != AVERROR_EOF &&
               flush_ret != AVERROR(EAGAIN)) {
             last_error_message =
-                "flush failed: " + ffmpeg_error_string(flush_ret);
+                "flush failed: " + ffmpeg_utils::error_string(flush_ret);
             ENGINE_LOG_ERROR(
                 "MediaDecodeSession::readNextDecodedFrame - flush failed path=%s error=%s",
                 info.source_path.c_str(),
-                ffmpeg_error_string(flush_ret).c_str());
+                ffmpeg_utils::error_string(flush_ret).c_str());
             return FrameReadStatus::Error;
           }
           eof_sent = true;
@@ -978,11 +985,11 @@ struct MediaDecodeSession::Impl {
         }
         if (send_ret < 0) {
           last_error_message =
-              "send packet failed: " + ffmpeg_error_string(send_ret);
+              "send packet failed: " + ffmpeg_utils::error_string(send_ret);
           ENGINE_LOG_ERROR(
               "MediaDecodeSession::readNextDecodedFrame - send packet failed path=%s error=%s",
               info.source_path.c_str(),
-              ffmpeg_error_string(send_ret).c_str());
+              ffmpeg_utils::error_string(send_ret).c_str());
           return FrameReadStatus::Error;
         }
         break;
@@ -1020,12 +1027,12 @@ struct MediaDecodeSession::Impl {
           av_hwframe_transfer_data(transfer_frame.frame, &decoded_frame, 0);
       if (transfer_ret < 0) {
         last_error_message =
-            "hw transfer failed: " + ffmpeg_error_string(transfer_ret);
+            "hw transfer failed: " + ffmpeg_utils::error_string(transfer_ret);
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::convertFrameToRgba - hw transfer failed path=%s backend=%s error=%s",
             info.source_path.c_str(),
             media_decode_backend_name(info.selected_backend),
-            ffmpeg_error_string(transfer_ret).c_str());
+            ffmpeg_utils::error_string(transfer_ret).c_str());
         return false;
       }
       source_frame = transfer_frame.frame;

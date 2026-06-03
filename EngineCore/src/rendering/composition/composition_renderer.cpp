@@ -198,10 +198,6 @@ std::uint64_t compute_layer_stack_structural_hash(
         if (const RasterLayer* raster = raster_content(layer)) {
             hash = hash_combine(hash, raster->width);
             hash = hash_combine(hash, raster->height);
-            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->creation_mode));
-            hash = hash_combine(hash, raster->fixed_exposure_length);
-            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->pre_behavior));
-            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->post_behavior));
             hash = hash_combine(hash, raster->drawing_token);
             hash = hash_combine(hash, static_cast<std::uint64_t>(raster->exposures.size()));
             for (const ExposureSpan& exposure : raster->exposures) {

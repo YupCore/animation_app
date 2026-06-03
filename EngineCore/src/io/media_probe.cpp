@@ -1,5 +1,6 @@
 #include "io/media_probe.h"
 
+#include "ffmpeg_utils.h"
 #include "io/media_decoder.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
@@ -33,25 +34,6 @@ namespace fs = std::filesystem;
 namespace AnimationAPP {
 
 namespace {
-
-// One-time ffmpeg logging setup. The image demuxer is verbose when its
-// pattern parser cannot find a match, so we suppress info-level output.
-void init_ffmpeg_once() {
-  static bool s_initialized = false;
-  if (s_initialized) {
-    return;
-  }
-  s_initialized = true;
-  av_log_set_level(AV_LOG_ERROR);
-}
-
-std::string ffmpeg_error_string(int error_code) {
-  char buffer[AV_ERROR_MAX_STRING_SIZE] = {};
-  if (av_strerror(error_code, buffer, sizeof(buffer)) < 0) {
-    return std::to_string(error_code);
-  }
-  return buffer;
-}
 
 const char* to_string(MediaProbeKind kind) {
   switch (kind) {
@@ -247,7 +229,7 @@ bool populate_probe(
   if (stream_info_ret < 0) {
     ENGINE_LOG_WARN(
         "MediaProbe::populate_probe - stream info failed: %s",
-        ffmpeg_error_string(stream_info_ret).c_str());
+        ffmpeg_utils::error_string(stream_info_ret).c_str());
     return false;
   }
   const int stream_index = av_find_best_stream(
@@ -255,7 +237,7 @@ bool populate_probe(
   if (stream_index < 0) {
     ENGINE_LOG_WARN(
         "MediaProbe::populate_probe - no video/image stream: %s",
-        ffmpeg_error_string(stream_index).c_str());
+        ffmpeg_utils::error_string(stream_index).c_str());
     return false;
   }
   AVStream* stream = fmt.ctx->streams[stream_index];
@@ -359,7 +341,7 @@ bool filename_is_numbered_sequence_pattern(const std::string& path) {
 }
 
 MediaProbeResult probe_media_file(const std::string& path) {
-  init_ffmpeg_once();
+  ffmpeg_utils::init_once();
   MediaProbeResult result;
   if (path.empty()) {
     return result;
@@ -377,7 +359,7 @@ MediaProbeResult probe_media_file(const std::string& path) {
     ENGINE_LOG_WARN(
         "MediaProbe::probe_media_file - open failed path=%s error=%s",
         path.c_str(),
-        ffmpeg_error_string(open_ret).c_str());
+        ffmpeg_utils::error_string(open_ret).c_str());
     return result;
   }
   if (!populate_probe(fmt, &result)) {
@@ -439,7 +421,7 @@ MediaProbeResult probe_media_bytes(
     const std::uint8_t* bytes,
     std::size_t size,
     const char* source_name_hint) {
-  init_ffmpeg_once();
+  ffmpeg_utils::init_once();
   MediaProbeResult result;
   if (!bytes || size == 0u) {
     return result;
@@ -483,7 +465,7 @@ MediaProbeResult probe_media_bytes(
         "MediaProbe::probe_media_bytes - open failed source=%s size=%zu error=%s",
         probe_name,
         size,
-        ffmpeg_error_string(open_ret).c_str());
+        ffmpeg_utils::error_string(open_ret).c_str());
     // fmt.ctx is now NULL (avformat_open_input sets *ps to NULL on failure);
     // FfmpegFormatContext destructor is a no-op. FfmpegCustomIO destructor
     // still owns the avio and its buffer.

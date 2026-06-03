@@ -47,7 +47,10 @@ bool map_media_frame_request(
 
 class MediaSourceResolver {
 public:
-    explicit MediaSourceResolver(AssetResolver* asset_resolver = nullptr);
+    MediaSourceResolver(
+        AssetResolver* asset_resolver = nullptr,
+        std::size_t max_video_sessions = 12u,
+        std::size_t resolved_source_budget = 256u);
 
     bool resolveLayer(
         const Composition& composition,
@@ -103,6 +106,7 @@ private:
     std::vector<VideoSessionEntry> m_video_sessions;
     MediaFrameUploadCache m_upload_cache;
     std::uint64_t m_use_tick = 1u;
+    std::size_t m_max_video_sessions = 12u;
     std::size_t m_resolved_source_budget = 256u;
 };
 

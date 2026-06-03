@@ -1,10 +1,10 @@
 #include "io/media_decoder.h"
+#include "ffmpeg_utils.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
-#include <mutex>
 #include <string>
 
 extern "C" {
@@ -124,21 +124,6 @@ struct AvOwnedBuffer {
 
 // --- one-time ffmpeg init ---------------------------------------------------
 
-void init_ffmpeg_once() {
-    static std::once_flag flag;
-    std::call_once(flag, []() {
-        av_log_set_level(AV_LOG_ERROR);
-    });
-}
-
-std::string ffmpeg_error_string(int error_code) {
-    char buffer[AV_ERROR_MAX_STRING_SIZE] = {};
-    if (av_strerror(error_code, buffer, sizeof(buffer)) < 0) {
-        return std::to_string(error_code);
-    }
-    return buffer;
-}
-
 // --- shared image layout check ---------------------------------------------
 
 bool image_layout_is_valid(const ImageRgba8& image) {
@@ -239,7 +224,7 @@ bool decode_first_frame_to_rgba8(
     if (stream_info_ret < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - stream info failed: %s",
-            ffmpeg_error_string(stream_info_ret).c_str());
+            ffmpeg_utils::error_string(stream_info_ret).c_str());
         return false;
     }
 
@@ -248,7 +233,7 @@ bool decode_first_frame_to_rgba8(
     if (stream_index < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - no video/image stream: %s",
-            ffmpeg_error_string(stream_index).c_str());
+            ffmpeg_utils::error_string(stream_index).c_str());
         return false;
     }
     AVStream* stream = fmt.ctx->streams[stream_index];
@@ -283,7 +268,7 @@ bool decode_first_frame_to_rgba8(
     if (params_ret < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - codec params failed: %s",
-            ffmpeg_error_string(params_ret).c_str());
+            ffmpeg_utils::error_string(params_ret).c_str());
         return false;
     }
     codec.ctx->pkt_timebase = stream->time_base;
@@ -292,7 +277,7 @@ bool decode_first_frame_to_rgba8(
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - codec open failed codec=%s error=%s",
             decoder->name ? decoder->name : "<unknown>",
-            ffmpeg_error_string(open_ret).c_str());
+            ffmpeg_utils::error_string(open_ret).c_str());
         return false;
     }
 
@@ -314,7 +299,7 @@ bool decode_first_frame_to_rgba8(
             if (send_ret < 0) {
                 ENGINE_LOG_ERROR(
                     "MediaDecoder::decode_first_frame_to_rgba8 - send packet failed: %s",
-                    ffmpeg_error_string(send_ret).c_str());
+                    ffmpeg_utils::error_string(send_ret).c_str());
                 return false;
             }
             const int recv_ret = avcodec_receive_frame(codec.ctx, frame.frame);
@@ -327,7 +312,7 @@ bool decode_first_frame_to_rgba8(
             if (recv_ret < 0) {
                 ENGINE_LOG_ERROR(
                     "MediaDecoder::decode_first_frame_to_rgba8 - receive frame failed: %s",
-                    ffmpeg_error_string(recv_ret).c_str());
+                    ffmpeg_utils::error_string(recv_ret).c_str());
                 return false;
             }
             const int src_w = frame.frame->width;
@@ -631,7 +616,7 @@ bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
         ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(path) - invalid arguments");
         return false;
     }
-    init_ffmpeg_once();
+    ffmpeg_utils::init_once();
     *out_image = ImageRgba8{};
     FfmpegFormatContext fmt;
     const int open_ret = avformat_open_input(&fmt.ctx, path, nullptr, nullptr);
@@ -639,7 +624,7 @@ bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::read_image_rgba8(path) - open failed path=%s error=%s",
             path,
-            ffmpeg_error_string(open_ret).c_str());
+            ffmpeg_utils::error_string(open_ret).c_str());
         return false;
     }
     DecodedImage decoded;
@@ -677,7 +662,7 @@ bool read_image_rgba8(
             static_cast<void*>(out_image));
         return false;
     }
-    init_ffmpeg_once();
+    ffmpeg_utils::init_once();
     *out_image = ImageRgba8{};
 
     MemoryInput input{bytes, size, 0u};
@@ -732,7 +717,7 @@ bool read_image_rgba8(
             "MediaDecoder::read_image_rgba8(memory) - open failed source=%s size=%zu error=%s",
             probe_name,
             size,
-            ffmpeg_error_string(open_ret).c_str());
+            ffmpeg_utils::error_string(open_ret).c_str());
         return false;
     }
     // On success, avformat_close_input (called by ~FfmpegFormatContext)
@@ -771,7 +756,7 @@ bool write_image_rgba8(
     if (!mapping) {
         return false;
     }
-    init_ffmpeg_once();
+    ffmpeg_utils::init_once();
     return encode_single_frame(image, *mapping, out_bytes);
 }
 

@@ -444,6 +444,7 @@ namespace {
         PrePostBehavior pre_behavior,
         PrePostBehavior post_behavior)
     {
+        (void)renderer;
         if (!m_hasActiveProject) {
             return false;
         }
@@ -481,11 +482,6 @@ namespace {
             std::max(1u, fixed_exposure_length);
         raster->pre_behavior = pre_behavior;
         raster->post_behavior = post_behavior;
-        ++raster->drawing_token;
-        ++layer->content_revision;
-        ++composition->render_revision;
-        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition_id, layer_id);
-        renderer.requestFrame();
         return true;
     }
 

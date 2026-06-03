@@ -23,11 +23,11 @@ std::uint64_t effect_revision_for_frame(
     return hash;
 }
 
-FrameCacheKey make_layer_source_key(
+FrameCacheKey make_post_effect_key(
     const LayerCacheKeySource& source,
     const Framebuffer& source_framebuffer) {
     FrameCacheKey key;
-    key.tier = FrameCacheTier::LayerSource;
+    key.tier = FrameCacheTier::PostEffectLayer;
     key.composition_id = source.composition_id;
     key.layer_id = source.layer_id;
     key.drawing_id = source.drawing_id;

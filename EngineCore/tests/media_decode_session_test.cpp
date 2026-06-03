@@ -233,6 +233,32 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   fs::remove_all(folder, ec);
 }
 
+TEST(MediaDecodeSessionTest, SequentialSecondRequestsPreservePendingFrameBoundary) {
+  const fs::path folder = unique_folder("media_decode_pending_boundary");
+  fs::remove_all(folder);
+  fs::create_directories(folder);
+  const fs::path file = folder / "clip.mp4";
+  ASSERT_TRUE(write_h264_test_video(file));
+
+  AnimationAPP::MediaDecodeSession session;
+  ASSERT_TRUE(session.openVideoFile(file.string()));
+
+  AnimationAPP::ImageRgba8 before_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSeconds(2.4 / 12.0, &before_boundary));
+  expect_pixel_near(before_boundary, 56, 50, 66);
+
+  AnimationAPP::ImageRgba8 still_before_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSeconds(2.9 / 12.0, &still_before_boundary));
+  expect_pixel_near(still_before_boundary, 56, 50, 66);
+
+  AnimationAPP::ImageRgba8 after_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSeconds(3.1 / 12.0, &after_boundary));
+  expect_pixel_near(after_boundary, 74, 55, 69);
+
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+}
+
 TEST(MediaDecodeSessionTest, MissingVideoFileFailsToOpen) {
   AnimationAPP::MediaDecodeSession session;
   EXPECT_FALSE(session.openVideoFile(

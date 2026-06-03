@@ -13,7 +13,6 @@ namespace AnimationAPP {
 
 namespace {
 
-constexpr std::size_t kMaxVideoSessions = 4u;
 constexpr std::uint64_t kSourceValidationIntervalTicks = 60u;
 
 std::uint64_t hash_string64(const std::string& value) {
@@ -291,8 +290,13 @@ bool map_media_frame_request(
     return true;
 }
 
-MediaSourceResolver::MediaSourceResolver(AssetResolver* asset_resolver)
-    : m_asset_resolver(asset_resolver ? asset_resolver : &AssetResolver::instance()) {}
+MediaSourceResolver::MediaSourceResolver(
+    AssetResolver* asset_resolver,
+    std::size_t max_video_sessions,
+    std::size_t resolved_source_budget)
+    : m_asset_resolver(asset_resolver ? asset_resolver : &AssetResolver::instance()),
+      m_max_video_sessions((std::max)(std::size_t{1u}, max_video_sessions)),
+      m_resolved_source_budget((std::max)(std::size_t{1u}, resolved_source_budget)) {}
 
 bool MediaSourceResolver::resolveSource(
     const std::string& uri_text,
@@ -671,7 +675,7 @@ MediaDecodeSession* MediaSourceResolver::acquireVideoSession(
     }
 
     VideoSessionEntry* target = nullptr;
-    if (m_video_sessions.size() < kMaxVideoSessions) {
+    if (m_video_sessions.size() < m_max_video_sessions) {
         m_video_sessions.push_back(VideoSessionEntry{});
         target = &m_video_sessions.back();
     } else {

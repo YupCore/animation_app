@@ -29,16 +29,8 @@ struct LayerCacheKeySource {
     std::uint64_t child_composition_revision = 0u;
 };
 
-FrameCacheKey make_layer_source_key(
+FrameCacheKey make_post_effect_key(
     const LayerCacheKeySource& source,
     const Framebuffer& source_framebuffer);
-
-inline FrameCacheKey make_post_effect_key(
-    const LayerCacheKeySource& source,
-    const Framebuffer& source_framebuffer) {
-    FrameCacheKey key = make_layer_source_key(source, source_framebuffer);
-    key.tier = FrameCacheTier::PostEffectLayer;
-    return key;
-}
 
 } // namespace AnimationAPP

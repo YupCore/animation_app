@@ -627,6 +627,7 @@ namespace AnimationAPP
         const CompositionCreateParams& params,
         std::uint32_t* out_composition_id)
     {
+        (void)renderer;
         if (!m_hasActiveProject || !out_composition_id) {
             return false;
         }
@@ -637,13 +638,12 @@ namespace AnimationAPP
             return false;
         }
         *out_composition_id = composition->id;
-        renderer.m_frameCacheInvalidator.markDependentsDirty();
-        renderer.m_frameCache.invalidateAll();
         return true;
     }
 
     bool RendererProjectSession::setDefaultComposition(Renderer& renderer, std::uint32_t composition_id)
     {
+        (void)renderer;
         if (!m_hasActiveProject) {
             return false;
         }
@@ -655,8 +655,6 @@ namespace AnimationAPP
                 composition_id)) {
             return false;
         }
-        renderer.requestFrame();
-        renderer.m_frameCache.invalidateAll();
         return true;
     }
 
