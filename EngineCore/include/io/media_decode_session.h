@@ -39,6 +39,20 @@ enum class MediaColorMatrix : std::uint8_t {
   BT709 = 1u,
 };
 
+// Inverse OETF the renderer should apply after the YUV->RGB matrix. The
+// decode session maps ffmpeg's AVColorTransferCharacteristic onto this enum
+// and forwards it to the NV12 conversion shader, so the stored RGBA matches
+// the linear-RGB-throughout contract used by the rest of the renderer's
+// composition pipeline. Sources tagged with transfers we don't model (PQ,
+// HLG, BT.2020 10/12, Log) fall through to Unknown and pick up the sRGB
+// inverse as a best-effort default.
+enum class MediaColorTransfer : std::uint8_t {
+  Unknown = 0u,
+  Linear = 1u,
+  Srgb = 2u,
+  Bt709 = 3u,
+};
+
 struct MediaDecodeSessionInfo {
   std::string source_path;
   std::string codec_name;
@@ -79,6 +93,7 @@ struct DecodedVideoFrame {
   bool has_yuv_planes = false;
   MediaColorRange color_range = MediaColorRange::Limited;
   MediaColorMatrix color_matrix = MediaColorMatrix::BT709;
+  MediaColorTransfer color_transfer = MediaColorTransfer::Unknown;
 
   // YUV plane data. `plane_offsets[i]` and `plane_strides[i]` describe
   // plane i. For NV12, plane 0 is Y (width x height) and plane 1 is the

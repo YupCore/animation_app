@@ -22,6 +22,13 @@ inline float linear_to_srgb_channel(float value) {
         : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
 }
 
+inline float bt709_to_linear_channel(float value) {
+    const float c = std::clamp(value, 0.0f, 1.0f);
+    return c < 0.081f
+        ? c / 4.5f
+        : std::pow((c + 0.099f) / 1.099f, 1.0f / 0.45f);
+}
+
 inline std::uint8_t unorm8_from_float(float value) {
     return static_cast<std::uint8_t>(
         std::clamp(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f), 0l, 255l));

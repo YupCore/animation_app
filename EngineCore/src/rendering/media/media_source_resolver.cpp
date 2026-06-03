@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace AnimationAPP {
@@ -590,6 +591,9 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     upload_key.sampling_mode = source.frame_request.sampling_mode;
     upload_key.source_frame_index = source.frame_request.source_frame_index;
     upload_key.cache_time_units = source.frame_request.cache_time_units;
+    // Default to Unknown (sRGB inverse fallback). Populated from the
+    // decoded frame for video sources below.
+    upload_key.color_transfer = Nv12ColorTransfer::Unknown;
 
     if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
         if (out_source_framebuffer) {
@@ -646,6 +650,8 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         case MediaFrameSamplingMode::StaticImage:
             return false;
         }
+        upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
+            static_cast<std::uint8_t>(decoded_frame.color_transfer));
         use_decoded_frame = true;
         break;
     }

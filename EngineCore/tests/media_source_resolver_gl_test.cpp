@@ -388,9 +388,12 @@ TEST_F(MediaSourceResolverGlFixture, VideoUploadUsesPreserveSourceTiming) {
         4,
         4);
     ASSERT_EQ(pixel.size(), 4u);
-    EXPECT_GT(pixel[0], 40u);
-    EXPECT_GT(pixel[1], 40u);
-    EXPECT_GT(pixel[2], 50u);
+    EXPECT_GT(pixel[0], 5u);
+    EXPECT_GT(pixel[1], 5u);
+    EXPECT_GT(pixel[2], 8u);
+    EXPECT_LT(pixel[0], 60u);
+    EXPECT_LT(pixel[1], 60u);
+    EXPECT_LT(pixel[2], 60u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

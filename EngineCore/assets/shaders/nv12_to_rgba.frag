@@ -9,6 +9,9 @@ uniform int uColorRange; // 0 = limited (16..235 / 16..240), 1 = full (0..255)
 uniform int uColorMatrix; // 0 = BT.601, 1 = BT.709
 uniform int uUvSwapped; // 0 = UV/NV12, 1 = VU/NV21
 uniform int uBitsPerSample; // 8 for NV12/YUV420P, 10 for P010
+uniform int uColorTransfer; // 0 = Unknown (sRGB fallback), 1 = Linear, 2 = sRGB, 3 = BT.709
+
+#include "color_space.glsl"
 
 // NV12 (8-bit YUV 4:2:0 semi-planar) -> RGBA conversion done in the fragment
 // shader. The caller is responsible for uploading the Y plane and the
@@ -19,6 +22,16 @@ uniform int uBitsPerSample; // 8 for NV12/YUV420P, 10 for P010
 // v when sampling both planes. This keeps the picture right-side-up in the
 // final texture and matches the rest of the renderer's "top-down image into
 // bottom-up texture" convention without an extra copy.
+//
+// uColorTransfer selects the inverse OETF applied after the YUV->RGB matrix,
+// so the stored value matches the linear-RGB-throughout contract used by the
+// rest of the renderer's composition pipeline:
+//   0 = Unknown: treated as sRGB. Safest default for tagged consumer content.
+//   1 = Linear:  no inverse. Use when the source is scene-referred.
+//   2 = sRGB:    IEC 61966-2-1 inverse (srgbToLinear).
+//   3 = BT.709:  broadcast-standard OETF inverse (bt709ToLinear).
+// PQ / HLG / BT.2020 10/12 are out of scope; tagged sources currently fall
+// through to the sRGB inverse.
 float normalizeYuvSample(float sampleValue) {
     if (uBitsPerSample == 10) {
         return clamp(sampleValue * (65535.0 / 65472.0), 0.0, 1.0);
@@ -77,5 +90,14 @@ void main() {
     // destination semantics expect a forced opaque alpha (e.g. MediaAlphaMode
     // ::Opaque) by writing to the alpha channel after this pass, so we leave
     // the alpha at the shader's default of 1.0 here.
-    FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+    rgb = clamp(rgb, 0.0, 1.0);
+    if (uColorTransfer == 1) {
+        // Linear: matrix output is already scene-referred, no inverse.
+    } else if (uColorTransfer == 3) {
+        rgb = bt709ToLinear(rgb);
+    } else {
+        // 0 = Unknown, 2 = sRGB.
+        rgb = srgbToLinear(rgb);
+    }
+    FragColor = vec4(rgb, 1.0);
 }

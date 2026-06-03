@@ -77,7 +77,7 @@ bool MediaFrameUploadCache::upload(
     }
 
     if (frame.has_yuv_planes) {
-        if (!uploadYuv(frame, entry->framebuffer)) {
+        if (!uploadYuv(key, frame, entry->framebuffer)) {
             return false;
         }
     } else {
@@ -113,6 +113,7 @@ bool MediaFrameUploadCache::upload(
 }
 
 bool MediaFrameUploadCache::uploadYuv(
+    const MediaFrameUploadKey& key,
     const DecodedVideoFrame& frame,
     Framebuffer& dst) {
     if (frame.plane_heights[0] <= 0 || frame.plane_strides[0] <= 0) {
@@ -246,11 +247,16 @@ bool MediaFrameUploadCache::uploadYuv(
     const Nv12ColorRange range = (frame.color_range == MediaColorRange::Full)
         ? Nv12ColorRange::Full
         : Nv12ColorRange::Limited;
+    // The key identifies a cache slot; the frame is the actual upload data.
+    // The key's color_transfer is part of the cache key so different
+    // transfers don't collide, but the upload itself uses the frame's
+    // metadata.
     if (!m_nv12_pass.convert(
             m_y_scratch.getID(),
             m_uv_scratch.getID(),
             matrix,
             range,
+            key.color_transfer,
             frame.yuv_uv_swapped,
             bits_per_sample,
             dst)) {

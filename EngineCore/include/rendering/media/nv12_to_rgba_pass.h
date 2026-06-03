@@ -22,6 +22,17 @@ enum class Nv12ColorRange : std::uint8_t {
     Full = 1u,
 };
 
+// Inverse OETF applied after the YUV->RGB matrix in nv12_to_rgba.frag. The
+// decode session picks this from the source frame's AVColorTransferCharacteristic
+// and forwards it to the pass on every upload. Values match the enum used by
+// the decode session exactly so we can pass them through without remapping.
+enum class Nv12ColorTransfer : std::uint8_t {
+    Unknown = 0u,
+    Linear = 1u,
+    Srgb = 2u,
+    Bt709 = 3u,
+};
+
 // Fullscreen shader pass that converts two plane textures (NV12 luma and
 // interleaved chroma) into the destination framebuffer's RGBA8 color
 // attachment. It owns a single shader program and a single fullscreen
@@ -49,6 +60,7 @@ public:
         GLuint uv_texture,
         Nv12ColorMatrix matrix,
         Nv12ColorRange range,
+        Nv12ColorTransfer transfer,
         bool uv_swapped,
         int bits_per_sample,
         const Framebuffer& dst);
@@ -63,6 +75,7 @@ private:
     GLint m_u_uv_texture = -1;
     GLint m_u_color_matrix = -1;
     GLint m_u_color_range = -1;
+    GLint m_u_color_transfer = -1;
     GLint m_u_uv_swapped = -1;
     GLint m_u_bits_per_sample = -1;
 };

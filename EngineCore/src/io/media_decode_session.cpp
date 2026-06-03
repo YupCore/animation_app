@@ -369,6 +369,26 @@ MediaColorMatrix map_color_matrix(AVColorSpace space, AVPixelFormat format) {
   }
 }
 
+MediaColorTransfer map_color_transfer(AVColorTransferCharacteristic trc) {
+  // PQ / HLG / BT.2020 10/12 / Log are not modeled in the renderer; they
+  // fall through to Unknown and pick up the sRGB inverse as a best-effort
+  // default. This matches the project's "we don't model those" stance and is
+  // trivially extensible by adding new enum values + shader dispatch.
+  switch (trc) {
+    case AVCOL_TRC_LINEAR:
+      return MediaColorTransfer::Linear;
+    case AVCOL_TRC_BT709:
+    case AVCOL_TRC_SMPTE170M:
+    case AVCOL_TRC_SMPTE240M:
+      return MediaColorTransfer::Bt709;
+    case AVCOL_TRC_IEC61966_2_1:
+      return MediaColorTransfer::Srgb;
+    case AVCOL_TRC_UNSPECIFIED:
+    default:
+      return MediaColorTransfer::Unknown;
+  }
+}
+
 void copy_plane(
     std::vector<std::uint8_t>& out,
     std::size_t out_offset,
@@ -405,6 +425,7 @@ bool extract_planar_frame(
   out->has_yuv_planes = true;
   out->color_range = map_color_range(source.color_range);
   out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->color_transfer = map_color_transfer(source.color_trc);
   out->yuv_sample_bytes = yuv_sample_bytes(format);
   out->yuv_bits_per_sample = yuv_bits_per_sample(format);
   out->yuv_uv_swapped = format == AV_PIX_FMT_NV21;
@@ -498,6 +519,7 @@ bool extract_rgba_frame(
   out->has_yuv_planes = false;
   out->color_range = map_color_range(source.color_range);
   out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->color_transfer = map_color_transfer(source.color_trc);
   out->plane_data.clear();
   out->plane_data.shrink_to_fit();
   out->plane_offsets.fill(0u);

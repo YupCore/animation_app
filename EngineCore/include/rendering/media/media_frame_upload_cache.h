@@ -36,6 +36,7 @@ struct MediaFrameUploadKey {
     MediaFrameSamplingMode sampling_mode = MediaFrameSamplingMode::StaticImage;
     std::int64_t source_frame_index = 0;
     std::int64_t cache_time_units = 0;
+    Nv12ColorTransfer color_transfer = Nv12ColorTransfer::Unknown;
 
     bool operator==(const MediaFrameUploadKey& other) const {
         return source_id == other.source_id &&
@@ -46,7 +47,8 @@ struct MediaFrameUploadKey {
                alpha_mode == other.alpha_mode &&
                sampling_mode == other.sampling_mode &&
                source_frame_index == other.source_frame_index &&
-               cache_time_units == other.cache_time_units;
+               cache_time_units == other.cache_time_units &&
+               color_transfer == other.color_transfer;
     }
 };
 
@@ -101,6 +103,7 @@ private:
     bool evictLeastRecentlyUsed();
 
     bool uploadYuv(
+        const MediaFrameUploadKey& key,
         const DecodedVideoFrame& frame,
         Framebuffer& dst);
     bool uploadRgba(

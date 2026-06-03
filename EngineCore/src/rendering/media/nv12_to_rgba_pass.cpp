@@ -18,6 +18,10 @@ GLint to_range_uniform(Nv12ColorRange range) {
     return range == Nv12ColorRange::Full ? 1 : 0;
 }
 
+GLint to_transfer_uniform(Nv12ColorTransfer transfer) {
+    return static_cast<GLint>(transfer);
+}
+
 } // namespace
 
 bool Nv12ToRgbaPass::initialize() {
@@ -35,6 +39,7 @@ void Nv12ToRgbaPass::shutdown() {
     m_u_uv_texture = -1;
     m_u_color_matrix = -1;
     m_u_color_range = -1;
+    m_u_color_transfer = -1;
     m_u_uv_swapped = -1;
     m_u_bits_per_sample = -1;
     m_triangle.shutdown();
@@ -64,6 +69,7 @@ bool Nv12ToRgbaPass::reloadShaders() {
     m_u_uv_texture = -1;
     m_u_color_matrix = -1;
     m_u_color_range = -1;
+    m_u_color_transfer = -1;
     m_u_uv_swapped = -1;
     m_u_bits_per_sample = -1;
     return loadShaders();
@@ -74,6 +80,7 @@ bool Nv12ToRgbaPass::convert(
     GLuint uv_texture,
     Nv12ColorMatrix matrix,
     Nv12ColorRange range,
+    Nv12ColorTransfer transfer,
     bool uv_swapped,
     int bits_per_sample,
     const Framebuffer& dst) {
@@ -103,6 +110,7 @@ bool Nv12ToRgbaPass::convert(
             m_shader.setInt(m_u_uv_texture, 1);
             m_shader.setInt(m_u_color_matrix, to_matrix_uniform(matrix));
             m_shader.setInt(m_u_color_range, to_range_uniform(range));
+            m_shader.setInt(m_u_color_transfer, to_transfer_uniform(transfer));
             m_shader.setInt(m_u_uv_swapped, uv_swapped ? 1 : 0);
             m_shader.setInt(m_u_bits_per_sample, bits_per_sample);
         });
@@ -141,11 +149,12 @@ bool Nv12ToRgbaPass::refreshUniformLocations(const char* context) {
     m_u_uv_texture = m_shader.requireUniform("uUvTexture", context);
     m_u_color_matrix = m_shader.requireUniform("uColorMatrix", context);
     m_u_color_range = m_shader.requireUniform("uColorRange", context);
+    m_u_color_transfer = m_shader.requireUniform("uColorTransfer", context);
     m_u_uv_swapped = m_shader.requireUniform("uUvSwapped", context);
     m_u_bits_per_sample = m_shader.requireUniform("uBitsPerSample", context);
     if (m_u_y_texture < 0 || m_u_uv_texture < 0 ||
-        m_u_color_matrix < 0 || m_u_color_range < 0 || m_u_uv_swapped < 0 ||
-        m_u_bits_per_sample < 0) {
+        m_u_color_matrix < 0 || m_u_color_range < 0 || m_u_color_transfer < 0 ||
+        m_u_uv_swapped < 0 || m_u_bits_per_sample < 0) {
         ENGINE_LOG_ERROR("%s - required uniform missing", context);
         return false;
     }

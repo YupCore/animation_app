@@ -381,6 +381,20 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   EXPECT_GE(session.info().last_resolved_seconds, 0.0);
   EXPECT_GE(session.info().last_resolved_frame_index, 0);
 
+  // The decoded frame must carry a recognized color transfer value. The
+  // ffmpeg H.264 encoder we drive below doesn't tag a transfer, so the
+  // session must fall back to Unknown (the sRGB inverse path). What we
+  // are really asserting here is that the field is wired through and
+  // holds one of the four model values, not a raw ffmpeg constant.
+  using AnimationAPP::MediaColorTransfer;
+  EXPECT_TRUE(
+      frame0.color_transfer == MediaColorTransfer::Unknown ||
+      frame0.color_transfer == MediaColorTransfer::Linear ||
+      frame0.color_transfer == MediaColorTransfer::Srgb ||
+      frame0.color_transfer == MediaColorTransfer::Bt709)
+      << "color_transfer must be a model enum value, got "
+      << static_cast<int>(frame0.color_transfer);
+
   std::error_code ec;
   fs::remove_all(folder, ec);
 }

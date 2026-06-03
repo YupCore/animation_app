@@ -320,12 +320,25 @@ std::unique_ptr<AnimationAPP::WglTestContext> MediaLayerRendererGlFixture::s_con
 bool MediaLayerRendererGlFixture::s_context_ready = false;
 
 TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb) {
+    // 4x4 luma plane filled with mid-gray Y=128, 2x2 chroma plane with V=255
+    // (max red in the BT.709 matrix) at UV pixel (1, 0). The default
+    // Unknown transfer applies the sRGB inverse so the stored value matches
+    // the linear-RGB-throughout contract used by the rest of the renderer.
+    //
+    // For Y=128, U=128, V=128, BT.709 limited, the matrix output is
+    // (0.511, 0.511, 0.511). sRGB inverse -> (0.230, 0.230, 0.230), encoded
+    // to RGBA8 as ~58.
+    //
+    // For Y=128, U=128, V=255, R is clamped to 1.0 (sRGB inverse stays at
+    // 1.0), G drops to ~0.001 (inverse -> ~0.0001), and B holds at ~0.511
+    // (inverse -> 0.230). R encodes to 255, G to 0, B to ~58.
     AnimationAPP::DecodedVideoFrame frame;
     frame.width = 4;
     frame.height = 4;
     frame.has_yuv_planes = true;
     frame.color_range = AnimationAPP::MediaColorRange::Limited;
     frame.color_matrix = AnimationAPP::MediaColorMatrix::BT709;
+    frame.color_transfer = AnimationAPP::MediaColorTransfer::Unknown;
     frame.plane_widths[0] = 4;
     frame.plane_heights[0] = 4;
     frame.plane_strides[0] = 4;
@@ -348,6 +361,7 @@ TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb)
     key.source_id = "nv12_chroma_sampling";
     key.width = 4u;
     key.height = 4u;
+    key.color_transfer = AnimationAPP::Nv12ColorTransfer::Unknown;
     const AnimationAPP::Framebuffer* framebuffer = nullptr;
     ASSERT_TRUE(cache.upload(key, frame, &framebuffer));
     ASSERT_NE(framebuffer, nullptr);
@@ -357,6 +371,7 @@ TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb)
 
     const std::array<unsigned char, 4u> top_left =
         read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 0, 0);
+    // Linear-space mid-gray after sRGB inverse, encoded to RGBA8.
     EXPECT_LT(top_left[0], 80u);
     EXPECT_LT(top_left[1], 80u);
     EXPECT_LT(top_left[2], 80u);
@@ -366,6 +381,103 @@ TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb)
     EXPECT_GT(top_right[0], 190u);
     EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[1]) + 40);
     EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[2]) + 80);
+}
+
+// Helper that uploads a uniform Y=128, U=128, V=128 frame with the given
+// transfer and returns the encoded 8-bit RGBA pixel at (0, 0). Used by the
+// transfer-mode tests below.
+static std::array<unsigned char, 4u> upload_uniform_gray_and_read(
+    AnimationAPP::Nv12ColorTransfer transfer) {
+    AnimationAPP::DecodedVideoFrame frame;
+    frame.width = 4;
+    frame.height = 4;
+    frame.has_yuv_planes = true;
+    frame.color_range = AnimationAPP::MediaColorRange::Limited;
+    frame.color_matrix = AnimationAPP::MediaColorMatrix::BT709;
+    frame.plane_widths[0] = 4;
+    frame.plane_heights[0] = 4;
+    frame.plane_strides[0] = 4;
+    frame.plane_widths[1] = 2;
+    frame.plane_heights[1] = 2;
+    frame.plane_strides[1] = 4;
+    frame.plane_offsets[0] = 0u;
+    frame.plane_offsets[1] = 16u;
+    frame.plane_data.assign(16u, 128u);
+    frame.plane_data.insert(
+        frame.plane_data.end(),
+        {128u, 128u, 128u, 128u, 128u, 128u, 128u, 128u});
+
+    AnimationAPP::MediaFrameUploadCache cache;
+    AnimationAPP::MediaFrameUploadKey key;
+    key.source_id = "nv12_transfer_" + std::to_string(static_cast<int>(transfer));
+    key.width = 4u;
+    key.height = 4u;
+    key.color_transfer = transfer;
+    const AnimationAPP::Framebuffer* framebuffer = nullptr;
+    EXPECT_TRUE(cache.upload(key, frame, &framebuffer));
+    EXPECT_NE(framebuffer, nullptr);
+    if (!framebuffer || !framebuffer->isValid()) {
+        return {0u, 0u, 0u, 0u};
+    }
+    const AnimationAPP::Texture* texture = framebuffer->getColorTexture();
+    EXPECT_NE(texture, nullptr);
+    if (!texture) {
+        return {0u, 0u, 0u, 0u};
+    }
+    return read_texture_pixel_top_left(
+        texture->getID(),
+        framebuffer->getHeight(),
+        0,
+        0);
+}
+
+TEST_F(MediaLayerRendererGlFixture, Nv12UploadSkipsInverseForLinearTransfer) {
+    // Y=128, U=V=128, BT.709 limited. Matrix output is 0.511. With Linear
+    // transfer no inverse is applied, so the value is stored as 0.511 in
+    // RGBA8 = ~130. With any of the inverse modes it becomes ~0.228 linear,
+    // encoded as ~58. The two cases are cleanly separable: 130 vs 58 is
+    // well above the GL driver's rounding fuzz.
+    const auto pixel = upload_uniform_gray_and_read(
+        AnimationAPP::Nv12ColorTransfer::Linear);
+    EXPECT_GT(pixel[0], 120u);
+    EXPECT_LT(pixel[0], 145u);
+    EXPECT_GT(pixel[1], 120u);
+    EXPECT_LT(pixel[1], 145u);
+    EXPECT_GT(pixel[2], 120u);
+    EXPECT_LT(pixel[2], 145u);
+}
+
+TEST_F(MediaLayerRendererGlFixture, Nv12UploadAppliesSrgbInverseForSrgbTransfer) {
+    // Same source, Srgb transfer. Matrix output 0.511, sRGB inverse ->
+    // 0.228, encoded to ~58 in RGBA8.
+    const auto pixel = upload_uniform_gray_and_read(
+        AnimationAPP::Nv12ColorTransfer::Srgb);
+    EXPECT_LT(pixel[0], 80u);
+    EXPECT_LT(pixel[1], 80u);
+    EXPECT_LT(pixel[2], 80u);
+}
+
+TEST_F(MediaLayerRendererGlFixture, Nv12UploadAppliesBt709InverseForBt709Transfer) {
+    // Same source, Bt709 transfer. The mid-gray point 0.511 sits well
+    // above both OETFs' knee (0.04045 for sRGB, 0.081 for BT.709), so the
+    // two inverses converge to the same value here. We assert the
+    // post-inverse value lands in the same band as the sRGB case.
+    const auto pixel = upload_uniform_gray_and_read(
+        AnimationAPP::Nv12ColorTransfer::Bt709);
+    EXPECT_LT(pixel[0], 80u);
+    EXPECT_LT(pixel[1], 80u);
+    EXPECT_LT(pixel[2], 80u);
+}
+
+TEST_F(MediaLayerRendererGlFixture, Nv12UploadAppliesSrgbInverseForUnknownTransfer) {
+    // The default behavior for a tagged source with no recognized OETF:
+    // pick up the sRGB inverse as a best-effort fallback. This is what
+    // untagged consumer content gets.
+    const auto pixel = upload_uniform_gray_and_read(
+        AnimationAPP::Nv12ColorTransfer::Unknown);
+    EXPECT_LT(pixel[0], 80u);
+    EXPECT_LT(pixel[1], 80u);
+    EXPECT_LT(pixel[2], 80u);
 }
 
 TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughCompositionRenderer) {
