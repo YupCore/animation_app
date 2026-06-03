@@ -2461,6 +2461,68 @@ void main() {
     },
   );
 
+  test(
+    'getLayerEffectStack parses valid stacks and rejects malformed responses',
+    () async {
+      var malformed = false;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'getLayerEffectStack':
+            return <String, Object>{
+              'statusCode': 0,
+              'layerEffectStack': <String, Object>{
+                'compositionId': 1,
+                'layerId': 12,
+                'effectCount': malformed ? 2 : 1,
+                'effects': <Object>[
+                  <String, Object>{
+                    'compositionId': 1,
+                    'layerId': 12,
+                    'effectIndex': 0,
+                    'effectType': EngineEffectType.fastBlur.value,
+                    'enabled': true,
+                    'param0': 8.0,
+                    'param1': 4.0,
+                    'param2': 1.0,
+                    'param3': 0.75,
+                  },
+                ],
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      final stack = await service.getLayerEffectStack(1, 12);
+      expect(stack.compositionId, 1);
+      expect(stack.layerId, 12);
+      expect(stack.effects.single.effectType, EngineEffectType.fastBlur.value);
+      expect(stack.effects.single.param0, 8.0);
+      expect(stack.effects.single.param3, 0.75);
+
+      malformed = true;
+      await expectLater(
+        service.getLayerEffectStack(1, 12),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+
   test('setLayerLabelSlot sends typed payload', () async {
     Uint8List? labelPayload;
     setLifecycleHandler((call) async {

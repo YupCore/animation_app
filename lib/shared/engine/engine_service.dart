@@ -12,6 +12,7 @@ import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
+import 'engine_layer_effect_snapshot.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_media_models.dart';
 import 'engine_presentation_status.dart';
@@ -1626,6 +1627,17 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
     });
     return EngineCompositionLayerList.readFromLifecycleResult(result);
+  }
+
+  Future<EngineLayerEffectStackSnapshot> getLayerEffectStack(
+    int compositionId,
+    int layerId,
+  ) async {
+    final result = await _invokeLifecycleResult('getLayerEffectStack', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+    });
+    return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
   }
 
   Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(

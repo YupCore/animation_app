@@ -420,7 +420,37 @@ Notes:
 
 ### Phase 14
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/engine_api.h`
+- `EngineCore/include/engine/engine_instance.h`
+- `EngineCore/include/project/renderer_project_session.h`
+- `EngineCore/src/engine/engine_instance.cpp`
+- `EngineCore/src/project/renderer_project_session_snapshot.cpp`
+- `EngineCore/src/engine_api.cpp`
+- `EngineCore/src/engine/engine_api_validation.cpp`
+- `windows/runner/engine_plugin.cpp`
+- `lib/shared/engine/engine_layer_effect_snapshot.dart`
+- `lib/shared/engine/engine_service.dart`
+- `lib/features/right_panel/presentation/right_fx_panel.dart`
+- `test/shared/engine/engine_service_test.dart`
+- `test/features/right_panel/presentation/right_fx_panel_widget_test.dart`
+
+Checks:
+
+- `flutter analyze lib/shared/engine/engine_layer_effect_snapshot.dart lib/shared/engine/engine_service.dart lib/features/right_panel/presentation/right_fx_panel.dart test/shared/engine/engine_service_test.dart test/features/right_panel/presentation/right_fx_panel_widget_test.dart`
+- `flutter test test/shared/engine/engine_service_test.dart test/features/right_panel/presentation/right_fx_panel_widget_test.dart`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests --output-on-failure"`
+- `flutter build windows --debug`
+
+Notes:
+
+- Added a narrow `getLayerEffectStack` bridge from Flutter through the Windows runner into native engine snapshots so the FX panel can read the selected layer effect stack without inflating the existing timeline payload.
+- `RightFxPanel` now renders a dense AE-style fast blur stack with local disclosure/loading/draft state, immediate enable and keyframe commits, and per-parameter value reads routed through the existing timeline animation state instead of watching whole editor state.
+- The phase now has explicit coverage for add/update/remove blur actions, creating and toggling blur parameter keys from the FX panel, and rebuild regression guards so row hover and slider drafts do not dirty the whole panel root.
 
 ### Phase 15
 
