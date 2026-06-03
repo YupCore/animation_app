@@ -1485,6 +1485,270 @@ void main() {
     );
   });
 
+  test(
+    'media import and effect lifecycle methods use typed payloads',
+    () async {
+      final payloads = <String, Map<dynamic, dynamic>>{};
+      const importedStill = <String, Object>{
+        'sourceType': 0,
+        'timingMode': 1,
+        'alphaMode': 1,
+        'streamIndex': 0,
+        'width': 640,
+        'height': 360,
+        'sourceFpsNumerator': 0,
+        'sourceFpsDenominator': 0,
+        'interpretFpsNumerator': 24,
+        'interpretFpsDenominator': 1,
+        'durationFrames': 1,
+        'defaultLayerDurationFrames': 120,
+        'sourceInFrame': 0,
+        'sourceOutFrameExclusive': 1,
+        'sourceInSeconds': 0.0,
+        'sourceOutSeconds': 1 / 24,
+        'playbackRate': 1.0,
+        'sourceRevision': 42,
+        'primaryUri': 'file:///D:/media/still.png',
+        'displayName': 'still.png',
+        'sequencePattern': '',
+        'sequenceEntries': <String>[],
+      };
+      const importedSequence = <String, Object>{
+        'sourceType': 1,
+        'timingMode': 1,
+        'alphaMode': 1,
+        'streamIndex': 0,
+        'width': 1280,
+        'height': 720,
+        'sourceFpsNumerator': 0,
+        'sourceFpsDenominator': 0,
+        'interpretFpsNumerator': 24,
+        'interpretFpsDenominator': 1,
+        'durationFrames': 3,
+        'defaultLayerDurationFrames': 3,
+        'sourceInFrame': 0,
+        'sourceOutFrameExclusive': 3,
+        'sourceInSeconds': 0.0,
+        'sourceOutSeconds': 0.125,
+        'playbackRate': 1.0,
+        'sourceRevision': 77,
+        'primaryUri': 'file:///D:/media/shot_0001.png',
+        'displayName': 'shot_0001.png',
+        'sequencePattern': 'shot_%04d.png',
+        'sequenceEntries': <String>[
+          'file:///D:/media/shot_0001.png',
+          'file:///D:/media/shot_0002.png',
+          'file:///D:/media/shot_0003.png',
+        ],
+      };
+
+      setLifecycleHandler((call) async {
+        if (call.arguments case final Map<dynamic, dynamic> args) {
+          payloads[call.method] = args;
+        }
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'importMediaFile':
+            return <String, Object>{
+              'statusCode': 0,
+              'importedMedia': importedStill,
+            };
+          case 'importMediaFolder':
+            return <String, Object>{
+              'statusCode': 0,
+              'importedMedia': <Object>[importedSequence],
+            };
+          case 'createMediaLayer':
+            return <String, Object>{'statusCode': 0, 'layerId': 12};
+          case 'addLayerEffect':
+            return <String, Object>{'statusCode': 0, 'effectIndex': 1};
+          case 'updateLayerEffect':
+          case 'removeLayerEffect':
+          case 'setLayerEffectEnabled':
+            return 0;
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      final still = await service.importMediaFile(
+        path: '  D:/media/still.png  ',
+        compositionId: 1,
+      );
+      final sequences = await service.importMediaFolder(
+        folderPath: 'D:/media',
+        compositionId: 1,
+      );
+      final layerId = await service.createMediaLayer(
+        compositionId: 1,
+        importedMedia: still,
+        startFrame: 6,
+        layerDurationFrames: 90,
+        labelSlot: 2,
+        name: ' Imported Still ',
+      );
+      final effectIndex = await service.addLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        effectType: EngineEffectType.fastBlur,
+        param0: 8.5,
+        param1: 4.25,
+        param2: 0.0,
+        param3: 1.0,
+      );
+      await service.updateLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+        effectType: EngineEffectType.fastBlur,
+        enabled: false,
+        param0: 12.0,
+        param1: 6.0,
+        param2: 0.0,
+        param3: 1.0,
+      );
+      await service.setLayerEffectEnabled(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+        enabled: true,
+      );
+      await service.removeLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+      );
+
+      expect(still.sourceType, EngineMediaSourceType.staticImage);
+      expect(still.width, 640);
+      expect(still.defaultLayerDurationFrames, 120);
+      expect(still.primaryUri, 'file:///D:/media/still.png');
+      expect(sequences.single.sourceType, EngineMediaSourceType.imageSequence);
+      expect(sequences.single.sequencePattern, 'shot_%04d.png');
+      expect(sequences.single.sequenceEntries, hasLength(3));
+      expect(layerId, 12);
+      expect(effectIndex, 1);
+
+      expect(payloads['importMediaFile']?['path'], 'D:/media/still.png');
+      expect(payloads['importMediaFile']?['compositionId'], 1);
+      expect(payloads['importMediaFolder']?['folderPath'], 'D:/media');
+      expect(payloads['createMediaLayer']?['compositionId'], 1);
+      expect(payloads['createMediaLayer']?['startFrame'], 6);
+      expect(payloads['createMediaLayer']?['layerDurationFrames'], 90);
+      expect(payloads['createMediaLayer']?['labelSlot'], 2);
+      expect(payloads['createMediaLayer']?['name'], 'Imported Still');
+      expect(
+        payloads['createMediaLayer']?['sourceType'],
+        EngineMediaSourceType.staticImage.value,
+      );
+      expect(payloads['createMediaLayer']?['primaryUri'], still.primaryUri);
+      expect(payloads['createMediaLayer']?['sequenceEntries'], <String>[]);
+      expect(payloads['addLayerEffect']?['compositionId'], 1);
+      expect(payloads['addLayerEffect']?['layerId'], 12);
+      expect(
+        payloads['addLayerEffect']?['effectType'],
+        EngineEffectType.fastBlur.value,
+      );
+      expect(payloads['addLayerEffect']?['enabled'], isTrue);
+      expect(payloads['addLayerEffect']?['param0'], 8.5);
+      expect(payloads['updateLayerEffect']?['effectIndex'], 1);
+      expect(payloads['updateLayerEffect']?['enabled'], isFalse);
+      expect(payloads['updateLayerEffect']?['param0'], 12.0);
+      expect(payloads['setLayerEffectEnabled']?['effectIndex'], 1);
+      expect(payloads['setLayerEffectEnabled']?['enabled'], isTrue);
+      expect(payloads['removeLayerEffect']?['effectIndex'], 1);
+    },
+  );
+
+  test(
+    'layer effect keyframe helpers target effect parameter domain',
+    () async {
+      final commandPayloads = <EngineCommandType, List<Uint8List>>{};
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'engineCommand':
+            final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+            final type = _engineCommandTypeFromValue(args['type'] as int);
+            commandPayloads
+                .putIfAbsent(type, () => <Uint8List>[])
+                .add(args['payload'] as Uint8List);
+            return <String, Object>{'statusCode': 0};
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+      await service.setLayerEffectKeyframe(
+        compositionId: 1,
+        layerId: 9,
+        effectIndex: 2,
+        parameterIndex: 1,
+        frameIndex: 4,
+        value: 3.5,
+      );
+      await service.removeLayerEffectKeyframe(
+        compositionId: 1,
+        layerId: 9,
+        effectIndex: 2,
+        parameterIndex: 1,
+        timeUnits: const [4000000],
+      );
+
+      expect(
+        _readSetPropertyKeyframeCommand(
+          commandPayloads[EngineCommandType.setPropertyKeyframe]!.single,
+        ),
+        (
+          1,
+          9,
+          EngineAnimatedPropertyDomain.layerEffectParameter.value,
+          2,
+          1,
+          4000000,
+          3.5,
+        ),
+      );
+      final deleteCommand = _readDeletePropertyKeyframesCommand(
+        commandPayloads[EngineCommandType.deletePropertyKeyframes]!.single,
+      );
+      expect(deleteCommand.$1, 1);
+      expect(deleteCommand.$2, 9);
+      expect(
+        deleteCommand.$3,
+        EngineAnimatedPropertyDomain.layerEffectParameter.value,
+      );
+      expect(deleteCommand.$4, 2);
+      expect(deleteCommand.$5, 1);
+      expect(deleteCommand.$6, [4000000]);
+    },
+  );
+
   test('undo snapshot commands use opaque engine payloads', () async {
     final commandPayloads = <EngineCommandType, List<Uint8List>>{};
     final snapshot = Uint8List.fromList(<int>[1, 2, 3, 4]);
@@ -2535,6 +2799,52 @@ int _readCompositionIdCommand(Uint8List payload) {
   final result = reader.readU32();
   expect(reader.isAtEnd, isTrue);
   return result;
+}
+
+(
+  int compositionId,
+  int layerId,
+  int domain,
+  int slotIndex,
+  int componentIndex,
+  int timeUnit,
+  double value,
+)
+_readSetPropertyKeyframeCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readI64(),
+    reader.readF32(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(
+  int compositionId,
+  int layerId,
+  int domain,
+  int slotIndex,
+  int componentIndex,
+  List<int> timeUnits,
+)
+_readDeletePropertyKeyframesCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final compositionId = reader.readU32();
+  final layerId = reader.readU32();
+  final domain = reader.readU32();
+  final slotIndex = reader.readU32();
+  final componentIndex = reader.readU32();
+  final timeUnits = reader.readList<int>(reader.readI64);
+  expect(reader.isAtEnd, isTrue);
+  return (compositionId, layerId, domain, slotIndex, componentIndex, timeUnits);
 }
 
 (int compositionId, int layerId, int beforeLayerId) _readLayerMoveCommand(

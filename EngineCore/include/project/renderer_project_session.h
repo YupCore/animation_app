@@ -50,6 +50,12 @@ struct NativeUndoEntry {
     std::vector<NativeUndoPayloadPixels> after_payloads;
 };
 
+struct ImportedMediaSource {
+    MediaLayerContent content;
+    std::string display_name;
+    std::uint32_t default_layer_duration_frames = 0u;
+};
+
 class RendererProjectSession {
 public:
     RendererProjectSession() = default;
@@ -141,6 +147,23 @@ private:
         std::uint32_t parent_composition_id,
         std::uint32_t source_composition_id,
         std::uint32_t label_slot,
+        std::uint32_t* out_layer_id);
+    bool importMediaFile(
+        std::uint32_t composition_id,
+        const std::string& path,
+        ImportedMediaSource* out_source) const;
+    bool importMediaFolder(
+        std::uint32_t composition_id,
+        const std::string& folder_path,
+        std::vector<ImportedMediaSource>* out_sources) const;
+    bool createMediaLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const ImportedMediaSource& source,
+        FrameIndex start_frame,
+        std::uint32_t layer_duration_frames,
+        std::uint32_t label_slot,
+        const std::string& name,
         std::uint32_t* out_layer_id);
     bool precomposeLayers(
         Renderer& renderer,
@@ -238,6 +261,29 @@ private:
         AnimationTangentMode out_tangent_mode,
         float in_tangent_slope,
         float out_tangent_slope);
+    bool addLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        const Effect& effect,
+        std::uint32_t* out_effect_index);
+    bool updateLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index,
+        const Effect& effect);
+    bool removeLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index);
+    bool setLayerEffectEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index,
+        bool enabled);
     bool deleteLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

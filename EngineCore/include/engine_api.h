@@ -120,6 +120,12 @@ typedef struct {
 
 #define ENGINE_COMPOSITION_SETTINGS_PARAMS_VERSION_1 1u
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1 1u
+#define ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1 1u
+#define ENGINE_IMPORTED_MEDIA_SUMMARY_VERSION_1 1u
+#define ENGINE_IMPORTED_MEDIA_BATCH_VERSION_1 1u
+#define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
 #define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
@@ -151,6 +157,24 @@ typedef enum {
     ENGINE_MEDIA_SOURCE_TYPE_IMAGE_SEQUENCE = 1,
     ENGINE_MEDIA_SOURCE_TYPE_VIDEO = 2,
 } EngineMediaSourceType;
+
+typedef enum {
+    ENGINE_MEDIA_ALPHA_MODE_OPAQUE = 0,
+    ENGINE_MEDIA_ALPHA_MODE_STRAIGHT = 1,
+    ENGINE_MEDIA_ALPHA_MODE_PREMULTIPLIED = 2,
+} EngineMediaAlphaMode;
+
+typedef enum {
+    ENGINE_MEDIA_TIMING_MODE_PRESERVE_SOURCE_TIMING = 0,
+    ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS = 1,
+    ENGINE_MEDIA_TIMING_MODE_INTERPRET_AS_FPS = 2,
+    ENGINE_MEDIA_TIMING_MODE_STRETCH_TO_LAYER_RANGE = 3,
+} EngineMediaTimingMode;
+
+typedef enum {
+    ENGINE_EFFECT_TYPE_COLOR_MULTIPLY = 0,
+    ENGINE_EFFECT_TYPE_FAST_BLUR = 1,
+} EngineEffectType;
 
 typedef enum {
     ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT = 0,
@@ -412,6 +436,234 @@ static inline EngineLayerCreateParams engine_layer_create_params_defaults_v1(voi
     params.label_slot = 0u;
     params.reserved1 = 0u;
     params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t reserved0;
+    const char* path;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineMediaImportFileParams;
+
+static inline EngineMediaImportFileParams engine_media_import_file_params_defaults_v1(void) {
+    EngineMediaImportFileParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineMediaImportFileParams);
+    params.version = ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.reserved0 = 0u;
+    params.path = NULL;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t reserved0;
+    const char* folder_path;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineMediaImportFolderParams;
+
+static inline EngineMediaImportFolderParams engine_media_import_folder_params_defaults_v1(void) {
+    EngineMediaImportFolderParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineMediaImportFolderParams);
+    params.version = ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.reserved0 = 0u;
+    params.folder_path = NULL;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t source_type;
+    uint32_t timing_mode;
+    uint32_t alpha_mode;
+    uint32_t stream_index;
+    uint32_t width;
+    uint32_t height;
+    uint32_t source_fps_numerator;
+    uint32_t source_fps_denominator;
+    uint32_t interpret_fps_numerator;
+    uint32_t interpret_fps_denominator;
+    uint32_t duration_frames;
+    uint32_t default_layer_duration_frames;
+    uint32_t sequence_entry_count;
+    uint32_t reserved0;
+    int64_t source_in_frame;
+    int64_t source_out_frame_exclusive;
+    double source_in_seconds;
+    double source_out_seconds;
+    float playback_rate;
+    uint32_t reserved1;
+    uint64_t source_revision;
+    const char* primary_uri;
+    const char* display_name;
+    const char* sequence_pattern;
+    const char* const* sequence_entries;
+} EngineImportedMediaSummary;
+
+static inline EngineImportedMediaSummary engine_imported_media_summary_defaults_v1(void) {
+    EngineImportedMediaSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineImportedMediaSummary);
+    summary.version = ENGINE_IMPORTED_MEDIA_SUMMARY_VERSION_1;
+    summary.source_type = (uint32_t)ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE;
+    summary.timing_mode =
+        (uint32_t)ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS;
+    summary.alpha_mode = (uint32_t)ENGINE_MEDIA_ALPHA_MODE_STRAIGHT;
+    summary.stream_index = 0u;
+    summary.width = 0u;
+    summary.height = 0u;
+    summary.source_fps_numerator = 0u;
+    summary.source_fps_denominator = 0u;
+    summary.interpret_fps_numerator = 0u;
+    summary.interpret_fps_denominator = 0u;
+    summary.duration_frames = 0u;
+    summary.default_layer_duration_frames = 0u;
+    summary.sequence_entry_count = 0u;
+    summary.reserved0 = 0u;
+    summary.source_in_frame = 0;
+    summary.source_out_frame_exclusive = 0;
+    summary.source_in_seconds = 0.0;
+    summary.source_out_seconds = 0.0;
+    summary.playback_rate = 1.0f;
+    summary.reserved1 = 0u;
+    summary.source_revision = 0u;
+    summary.primary_uri = NULL;
+    summary.display_name = NULL;
+    summary.sequence_pattern = NULL;
+    summary.sequence_entries = NULL;
+    return summary;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    EngineImportedMediaSummary* items;
+    uint32_t item_count;
+    uint32_t reserved0;
+    uint64_t reserved1;
+} EngineImportedMediaBatch;
+
+static inline EngineImportedMediaBatch engine_imported_media_batch_defaults_v1(void) {
+    EngineImportedMediaBatch batch = {0};
+    batch.struct_size = (uint32_t)sizeof(EngineImportedMediaBatch);
+    batch.version = ENGINE_IMPORTED_MEDIA_BATCH_VERSION_1;
+    batch.items = NULL;
+    batch.item_count = 0u;
+    batch.reserved0 = 0u;
+    batch.reserved1 = 0u;
+    return batch;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t label_slot;
+    int64_t start_frame;
+    uint32_t layer_duration_frames;
+    uint32_t source_type;
+    uint32_t timing_mode;
+    uint32_t alpha_mode;
+    uint32_t stream_index;
+    uint32_t width;
+    uint32_t height;
+    uint32_t source_fps_numerator;
+    uint32_t source_fps_denominator;
+    uint32_t interpret_fps_numerator;
+    uint32_t interpret_fps_denominator;
+    uint32_t duration_frames;
+    uint32_t sequence_entry_count;
+    int64_t source_in_frame;
+    int64_t source_out_frame_exclusive;
+    double source_in_seconds;
+    double source_out_seconds;
+    float playback_rate;
+    uint32_t reserved0;
+    uint64_t source_revision;
+    const char* primary_uri;
+    const char* name;
+    const char* sequence_pattern;
+    const char* const* sequence_entries;
+} EngineMediaLayerCreateParams;
+
+static inline EngineMediaLayerCreateParams engine_media_layer_create_params_defaults_v1(void) {
+    EngineMediaLayerCreateParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineMediaLayerCreateParams);
+    params.version = ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.label_slot = 0u;
+    params.start_frame = 0;
+    params.layer_duration_frames = 0u;
+    params.source_type = (uint32_t)ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE;
+    params.timing_mode =
+        (uint32_t)ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS;
+    params.alpha_mode = (uint32_t)ENGINE_MEDIA_ALPHA_MODE_STRAIGHT;
+    params.stream_index = 0u;
+    params.width = 0u;
+    params.height = 0u;
+    params.source_fps_numerator = 0u;
+    params.source_fps_denominator = 0u;
+    params.interpret_fps_numerator = 0u;
+    params.interpret_fps_denominator = 0u;
+    params.duration_frames = 0u;
+    params.sequence_entry_count = 0u;
+    params.source_in_frame = 0;
+    params.source_out_frame_exclusive = 0;
+    params.source_in_seconds = 0.0;
+    params.source_out_seconds = 0.0;
+    params.playback_rate = 1.0f;
+    params.reserved0 = 0u;
+    params.source_revision = 0u;
+    params.primary_uri = NULL;
+    params.name = NULL;
+    params.sequence_pattern = NULL;
+    params.sequence_entries = NULL;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t effect_index;
+    uint32_t effect_type;
+    uint32_t enabled;
+    uint32_t reserved0;
+    float param0;
+    float param1;
+    float param2;
+    float param3;
+    uint64_t reserved1;
+} EngineLayerEffectParams;
+
+static inline EngineLayerEffectParams engine_layer_effect_params_defaults_v1(void) {
+    EngineLayerEffectParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineLayerEffectParams);
+    params.version = ENGINE_LAYER_EFFECT_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.layer_id = 0u;
+    params.effect_index = 0u;
+    params.effect_type = (uint32_t)ENGINE_EFFECT_TYPE_COLOR_MULTIPLY;
+    params.enabled = 1u;
+    params.reserved0 = 0u;
+    params.param0 = 1.0f;
+    params.param1 = 1.0f;
+    params.param2 = 1.0f;
+    params.param3 = 1.0f;
+    params.reserved1 = 0u;
     return params;
 }
 
@@ -1136,6 +1388,14 @@ EngineStatus engine_delete_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_default_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_import_media_file(void* handle, const EngineMediaImportFileParams* params, EngineImportedMediaBatch* out_batch);
+EngineStatus engine_import_media_folder(void* handle, const EngineMediaImportFolderParams* params, EngineImportedMediaBatch* out_batch);
+void engine_release_imported_media_batch(EngineImportedMediaBatch* batch);
+EngineStatus engine_create_media_layer(void* handle, const EngineMediaLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_add_layer_effect(void* handle, const EngineLayerEffectParams* params, uint32_t* out_effect_index);
+EngineStatus engine_update_layer_effect(void* handle, const EngineLayerEffectParams* params);
+EngineStatus engine_remove_layer_effect(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t effect_index);
+EngineStatus engine_set_layer_effect_enabled(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t effect_index, uint32_t enabled);
 EngineStatus engine_precompose_layers(void* handle, uint32_t composition_id, const uint32_t* layer_ids, uint32_t layer_count, const char* name, uint32_t label_slot, uint32_t* out_composition_id, uint32_t* out_layer_id);
 EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id);
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);

@@ -1,13 +1,269 @@
 #include "project/renderer_project_session.h"
 
+#include "assets/asset_resolver.h"
+#include "assets/asset_uri.h"
+#include "core/numeric_utils.h"
+#include "io/image_sequence_source.h"
+#include "io/media_probe.h"
 #include "rendering/renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <utility>
 
 namespace AnimationAPP
 {
+    namespace {
+
+    std::uint64_t hash_asset_revision(const AssetFileRevision& revision)
+    {
+        if (!revision.valid) {
+            return 0u;
+        }
+        std::uint64_t hash = kHashSeed64;
+        hash = hash_combine(hash, revision.size_bytes);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(revision.mtime_ns));
+        return hash;
+    }
+
+    std::string make_file_uri(std::string path)
+    {
+        std::replace(path.begin(), path.end(), '\\', '/');
+        AssetURI uri;
+        uri.scheme = AssetScheme::File;
+        uri.path = std::move(path);
+        return uri.toString();
+    }
+
+    std::string display_name_from_path(const std::string& path)
+    {
+        const std::filesystem::path fs_path(path);
+        const std::string filename = fs_path.filename().string();
+        return filename.empty() ? path : filename;
+    }
+
+    const Composition* resolve_import_composition(
+        const ProjectDocument& document,
+        std::uint32_t composition_id)
+    {
+        if (composition_id != 0u) {
+            return find_composition_by_id(document, composition_id);
+        }
+        if (document.active_composition_id != 0u) {
+            if (const Composition* active =
+                    find_composition_by_id(document, document.active_composition_id)) {
+                return active;
+            }
+        }
+        if (document.default_composition_id != 0u) {
+            if (const Composition* root =
+                    find_composition_by_id(document, document.default_composition_id)) {
+                return root;
+            }
+        }
+        return document.compositions.empty() ? nullptr : &document.compositions.front();
+    }
+
+    double composition_fps(const Composition& composition)
+    {
+        if (composition.fps_num == 0u || composition.fps_den == 0u) {
+            return 0.0;
+        }
+        return static_cast<double>(composition.fps_num) /
+               static_cast<double>(composition.fps_den);
+    }
+
+    std::uint32_t source_frame_count(const MediaLayerContent& content)
+    {
+        if (content.source_out_frame_exclusive <= content.source_in_frame) {
+            return 0u;
+        }
+        return static_cast<std::uint32_t>(
+            content.source_out_frame_exclusive - content.source_in_frame);
+    }
+
+    std::uint32_t default_layer_duration_for_import(
+        const Composition& composition,
+        const MediaLayerContent& content)
+    {
+        if (content.source_type == MediaSourceType::StaticImage) {
+            return (std::max)(1u, composition.duration_frames);
+        }
+
+        const double playback_rate = content.playback_rate > 0.0f
+            ? static_cast<double>(content.playback_rate)
+            : 1.0;
+        const double comp_fps = composition_fps(composition);
+        const std::uint32_t source_frames = source_frame_count(content);
+        double layer_frames = static_cast<double>(source_frames);
+
+        switch (content.timing_mode) {
+            case MediaTimingMode::PreserveSourceTiming: {
+                if (comp_fps > 0.0 &&
+                    content.source_out_seconds > content.source_in_seconds) {
+                    layer_frames =
+                        ((content.source_out_seconds - content.source_in_seconds) /
+                         playback_rate) *
+                        comp_fps;
+                }
+                break;
+            }
+            case MediaTimingMode::InterpretAsFps: {
+                if (comp_fps > 0.0 &&
+                    content.interpret_fps_num > 0u &&
+                    content.interpret_fps_den > 0u) {
+                    const double interpret_fps =
+                        static_cast<double>(content.interpret_fps_num) /
+                        static_cast<double>(content.interpret_fps_den);
+                    if (interpret_fps > 0.0) {
+                        layer_frames =
+                            (static_cast<double>(source_frames) / playback_rate) *
+                            (comp_fps / interpret_fps);
+                    }
+                }
+                break;
+            }
+            case MediaTimingMode::UseCompositionFps:
+            case MediaTimingMode::StretchToLayerRange:
+            default:
+                layer_frames =
+                    static_cast<double>(source_frames) / playback_rate;
+                break;
+        }
+
+        if (!std::isfinite(layer_frames) || layer_frames <= 0.0) {
+            return 1u;
+        }
+        return (std::max)(
+            1u,
+            static_cast<std::uint32_t>(std::ceil(layer_frames)));
+    }
+
+    bool build_static_or_video_import(
+        const Composition& composition,
+        const std::string& path,
+        const MediaProbeResult& probe,
+        ImportedMediaSource* out_source)
+    {
+        if (!out_source || !probe.isValid() ||
+            (probe.kind != MediaProbeKind::StaticImage &&
+             probe.kind != MediaProbeKind::Video)) {
+            return false;
+        }
+
+        MediaLayerContent content;
+        content.source_type = probe.kind == MediaProbeKind::Video
+            ? MediaSourceType::Video
+            : MediaSourceType::StaticImage;
+        content.primary_uri = make_file_uri(path);
+        content.stream_index =
+            probe.stream_index > 0 ? static_cast<std::uint32_t>(probe.stream_index) : 0u;
+        content.width = probe.width;
+        content.height = probe.height;
+        content.source_fps_num = probe.kind == MediaProbeKind::Video
+            ? probe.source_fps_num
+            : 0u;
+        content.source_fps_den = probe.kind == MediaProbeKind::Video
+            ? probe.source_fps_den
+            : 0u;
+        content.interpret_fps_num = probe.kind == MediaProbeKind::StaticImage
+            ? composition.fps_num
+            : 0u;
+        content.interpret_fps_den = probe.kind == MediaProbeKind::StaticImage
+            ? composition.fps_den
+            : 0u;
+        content.duration_frames = probe.kind == MediaProbeKind::Video
+            ? (probe.nb_frames > 0
+                  ? static_cast<std::uint32_t>(probe.nb_frames)
+                  : (std::max)(
+                        1u,
+                        static_cast<std::uint32_t>(std::llround(
+                            probe.duration_seconds *
+                            (probe.source_fps_den == 0u
+                                 ? 0.0
+                                 : static_cast<double>(probe.source_fps_num) /
+                                       static_cast<double>(probe.source_fps_den))))))
+            : 1u;
+        content.source_in_frame = 0;
+        content.source_out_frame_exclusive = content.duration_frames;
+        content.source_in_seconds = 0.0;
+        content.source_out_seconds = probe.kind == MediaProbeKind::Video
+            ? (probe.duration_seconds > 0.0 ? probe.duration_seconds : 0.0)
+            : (composition_fps(composition) > 0.0
+                  ? 1.0 / composition_fps(composition)
+                  : 1.0);
+        if (content.source_out_seconds <= content.source_in_seconds) {
+            content.source_out_seconds = content.source_in_seconds + 1.0;
+        }
+        content.playback_rate = 1.0f;
+        content.timing_mode = probe.kind == MediaProbeKind::Video
+            ? MediaTimingMode::PreserveSourceTiming
+            : MediaTimingMode::UseCompositionFps;
+        content.source_revision = hash_asset_revision(
+            AssetResolver::instance().sourceFileRevision(path));
+        content.alpha_mode = MediaAlphaMode::Straight;
+
+        out_source->content = std::move(content);
+        out_source->display_name = display_name_from_path(path);
+        out_source->default_layer_duration_frames =
+            default_layer_duration_for_import(composition, out_source->content);
+        return true;
+    }
+
+    bool build_sequence_import(
+        const Composition& composition,
+        const ImageSequenceSource& sequence,
+        ImportedMediaSource* out_source)
+    {
+        if (!out_source || !sequence.isValid() || sequence.entries.empty()) {
+            return false;
+        }
+
+        MediaLayerContent content;
+        content.source_type = MediaSourceType::ImageSequence;
+        content.primary_uri = make_file_uri(sequence.entries.front().path);
+        content.sequence_pattern = sequence.pattern.toFfmpegPattern();
+        content.sequence_entries.reserve(sequence.entries.size());
+        for (const ImageSequenceEntry& entry : sequence.entries) {
+            content.sequence_entries.push_back(make_file_uri(entry.path));
+        }
+        content.stream_index = 0u;
+        content.width = sequence.width;
+        content.height = sequence.height;
+        content.source_fps_num = 0u;
+        content.source_fps_den = 0u;
+        content.interpret_fps_num = composition.fps_num;
+        content.interpret_fps_den = composition.fps_den;
+        content.duration_frames =
+            static_cast<std::uint32_t>(sequence.entries.size());
+        content.source_in_frame = 0;
+        content.source_out_frame_exclusive = content.duration_frames;
+        content.source_in_seconds = 0.0;
+        const double fps = composition_fps(composition);
+        content.source_out_seconds = fps > 0.0
+            ? static_cast<double>(content.duration_frames) / fps
+            : static_cast<double>(content.duration_frames);
+        content.playback_rate = 1.0f;
+        content.timing_mode = MediaTimingMode::UseCompositionFps;
+        content.source_revision = hash_asset_revision(
+            AssetResolver::instance().sourceFileRevision(sequence.entries.front().path));
+        content.alpha_mode = MediaAlphaMode::Straight;
+
+        out_source->content = std::move(content);
+        out_source->display_name = sequence.pattern.toDisplayString();
+        if (out_source->display_name.empty()) {
+            out_source->display_name =
+                display_name_from_path(sequence.entries.front().path);
+        }
+        out_source->default_layer_duration_frames =
+            default_layer_duration_for_import(composition, out_source->content);
+        return true;
+    }
+
+    } // namespace
+
 
     void RendererProjectSession::SessionRestorePoint::restore(
         RendererProjectSession& session,
@@ -487,6 +743,115 @@ namespace AnimationAPP
         return true;
     }
 
+    bool RendererProjectSession::importMediaFile(
+        std::uint32_t composition_id,
+        const std::string& path,
+        ImportedMediaSource* out_source) const
+    {
+        if (!m_hasActiveProject || !out_source || path.empty()) {
+            return false;
+        }
+        const Composition* composition =
+            resolve_import_composition(m_projectDocument, composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        const MediaProbeResult probe = probe_media_file(path);
+        if (!probe.isValid()) {
+            return false;
+        }
+        if (probe.kind == MediaProbeKind::ImageSequence) {
+            return build_sequence_import(*composition, probe.sequence, out_source);
+        }
+        return build_static_or_video_import(*composition, path, probe, out_source);
+    }
+
+    bool RendererProjectSession::importMediaFolder(
+        std::uint32_t composition_id,
+        const std::string& folder_path,
+        std::vector<ImportedMediaSource>* out_sources) const
+    {
+        if (!m_hasActiveProject || !out_sources || folder_path.empty()) {
+            return false;
+        }
+        out_sources->clear();
+        const Composition* composition =
+            resolve_import_composition(m_projectDocument, composition_id);
+        if (!composition) {
+            return false;
+        }
+
+        const std::vector<ImageSequenceSource> sequences =
+            scan_folder_sequences(folder_path);
+        if (sequences.empty()) {
+            return false;
+        }
+
+        out_sources->reserve(sequences.size());
+        for (const ImageSequenceSource& sequence : sequences) {
+            ImportedMediaSource source;
+            if (!build_sequence_import(*composition, sequence, &source)) {
+                return false;
+            }
+            out_sources->push_back(std::move(source));
+        }
+        return !out_sources->empty();
+    }
+
+    bool RendererProjectSession::createMediaLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const ImportedMediaSource& source,
+        FrameIndex start_frame,
+        std::uint32_t layer_duration_frames,
+        std::uint32_t label_slot,
+        const std::string& name,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_layer_id || start_frame < 0) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition || start_frame >= static_cast<FrameIndex>(composition->duration_frames)) {
+            return false;
+        }
+
+        const std::uint32_t requested_duration =
+            layer_duration_frames == 0u
+                ? source.default_layer_duration_frames
+                : layer_duration_frames;
+        if (requested_duration == 0u) {
+            return false;
+        }
+        const std::int64_t end_frame_exclusive =
+            (std::min)(
+                static_cast<std::int64_t>(composition->duration_frames),
+                start_frame + static_cast<std::int64_t>(requested_duration));
+        if (end_frame_exclusive <= start_frame) {
+            return false;
+        }
+
+        Layer* layer = AnimationAPP::create_media_layer(
+            m_projectDocument,
+            composition_id,
+            source.content,
+            FrameRange{start_frame, end_frame_exclusive},
+            label_slot,
+            name.empty() ? source.display_name : name);
+        if (!layer) {
+            return false;
+        }
+
+        *out_layer_id = layer->id;
+        renderer.resetEditPreviewState();
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
     bool RendererProjectSession::precomposeLayers(Renderer& renderer, 
         std::uint32_t parent_composition_id,
         const std::uint32_t* layer_ids,
@@ -925,6 +1290,109 @@ namespace AnimationAPP
                 out_tangent_mode,
                 in_tangent_slope,
                 out_tangent_slope)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::addLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        const Effect& effect,
+        std::uint32_t* out_effect_index)
+    {
+        if (!m_hasActiveProject || !out_effect_index) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!layer) {
+            return false;
+        }
+        *out_effect_index = static_cast<std::uint32_t>(
+            layer->effect_stack.add(effect));
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::updateLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index,
+        const Effect& effect)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!layer ||
+            effect_index >= layer->effect_stack.effects.size()) {
+            return false;
+        }
+        Effect& current = layer->effect_stack.effects[effect_index];
+        const bool changed =
+            current.type != effect.type ||
+            current.enabled != effect.enabled ||
+            current.param0 != effect.param0 ||
+            current.param1 != effect.param1 ||
+            current.param2 != effect.param2 ||
+            current.param3 != effect.param3;
+        current = effect;
+        if (changed) {
+            ++layer->effect_stack.revision;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::removeLayerEffect(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!layer || !layer->effect_stack.remove(effect_index)) {
+            return false;
+        }
+        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        renderer.requestFrame();
+        return true;
+    }
+
+    bool RendererProjectSession::setLayerEffectEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint32_t effect_index,
+        bool enabled)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!layer ||
+            !layer->effect_stack.set_enabled(effect_index, enabled)) {
             return false;
         }
         renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);

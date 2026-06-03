@@ -11,7 +11,9 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -41,6 +43,141 @@ void ClearLastError()
 {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
     g_last_error.clear();
+}
+
+char* DuplicateCString(const std::string& value)
+{
+    char* copy = new (std::nothrow) char[value.size() + 1u];
+    if (!copy) {
+        return nullptr;
+    }
+    std::memcpy(copy, value.c_str(), value.size() + 1u);
+    return copy;
+}
+
+void FreeImportedMediaSummaryContents(EngineImportedMediaSummary* summary)
+{
+    if (!summary) {
+        return;
+    }
+    delete[] const_cast<char*>(summary->primary_uri);
+    delete[] const_cast<char*>(summary->display_name);
+    delete[] const_cast<char*>(summary->sequence_pattern);
+    if (summary->sequence_entries) {
+        for (std::uint32_t index = 0u; index < summary->sequence_entry_count; ++index) {
+            delete[] const_cast<char*>(summary->sequence_entries[index]);
+        }
+        delete[] const_cast<const char**>(summary->sequence_entries);
+    }
+    *summary = engine_imported_media_summary_defaults_v1();
+}
+
+bool CopyImportedMediaSummary(
+    const AnimationAPP::ImportedMediaSource& source,
+    EngineImportedMediaSummary* out_summary)
+{
+    if (!out_summary) {
+        return false;
+    }
+
+    EngineImportedMediaSummary summary =
+        engine_imported_media_summary_defaults_v1();
+    const AnimationAPP::MediaLayerContent& content = source.content;
+    summary.source_type = static_cast<std::uint32_t>(content.source_type);
+    summary.timing_mode = static_cast<std::uint32_t>(content.timing_mode);
+    summary.alpha_mode = static_cast<std::uint32_t>(content.alpha_mode);
+    summary.stream_index = content.stream_index;
+    summary.width = content.width;
+    summary.height = content.height;
+    summary.source_fps_numerator = content.source_fps_num;
+    summary.source_fps_denominator = content.source_fps_den;
+    summary.interpret_fps_numerator = content.interpret_fps_num;
+    summary.interpret_fps_denominator = content.interpret_fps_den;
+    summary.duration_frames = content.duration_frames;
+    summary.default_layer_duration_frames = source.default_layer_duration_frames;
+    summary.sequence_entry_count =
+        static_cast<std::uint32_t>(content.sequence_entries.size());
+    summary.source_in_frame = content.source_in_frame;
+    summary.source_out_frame_exclusive = content.source_out_frame_exclusive;
+    summary.source_in_seconds = content.source_in_seconds;
+    summary.source_out_seconds = content.source_out_seconds;
+    summary.playback_rate = content.playback_rate;
+    summary.source_revision = content.source_revision;
+    summary.primary_uri = DuplicateCString(content.primary_uri);
+    summary.display_name = DuplicateCString(source.display_name);
+    summary.sequence_pattern = DuplicateCString(content.sequence_pattern);
+    if (!summary.primary_uri || !summary.display_name || !summary.sequence_pattern) {
+        FreeImportedMediaSummaryContents(&summary);
+        return false;
+    }
+    if (!content.sequence_entries.empty()) {
+        const char** entries = new (std::nothrow) const char*[content.sequence_entries.size()];
+        if (!entries) {
+            FreeImportedMediaSummaryContents(&summary);
+            return false;
+        }
+        std::fill(
+            entries,
+            entries + content.sequence_entries.size(),
+            nullptr);
+        summary.sequence_entries = entries;
+        for (std::size_t index = 0u; index < content.sequence_entries.size(); ++index) {
+            entries[index] = DuplicateCString(content.sequence_entries[index]);
+            if (!entries[index]) {
+                FreeImportedMediaSummaryContents(&summary);
+                return false;
+            }
+        }
+    }
+    *out_summary = summary;
+    return true;
+}
+
+void ReleaseImportedMediaBatchContents(EngineImportedMediaBatch* batch)
+{
+    if (!batch) {
+        return;
+    }
+    if (batch->items) {
+        for (std::uint32_t index = 0u; index < batch->item_count; ++index) {
+            FreeImportedMediaSummaryContents(&batch->items[index]);
+        }
+        delete[] batch->items;
+    }
+    *batch = engine_imported_media_batch_defaults_v1();
+}
+
+bool CopyImportedMediaBatch(
+    const std::vector<AnimationAPP::ImportedMediaSource>& sources,
+    EngineImportedMediaBatch* out_batch)
+{
+    if (!out_batch) {
+        return false;
+    }
+    *out_batch = engine_imported_media_batch_defaults_v1();
+    if (sources.empty()) {
+        return true;
+    }
+
+    EngineImportedMediaSummary* items =
+        new (std::nothrow) EngineImportedMediaSummary[sources.size()];
+    if (!items) {
+        return false;
+    }
+    for (std::size_t index = 0u; index < sources.size(); ++index) {
+        items[index] = engine_imported_media_summary_defaults_v1();
+    }
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    batch.items = items;
+    batch.item_count = static_cast<std::uint32_t>(sources.size());
+    for (std::size_t index = 0u; index < sources.size(); ++index) {
+        if (!CopyImportedMediaSummary(sources[index], &items[index])) {
+            ReleaseImportedMediaBatchContents(&batch);
+            return false;
+        }
+    }
+    *out_batch = batch;
+    return true;
 }
 
 EngineResponse HandleEngineCommand(
@@ -972,6 +1109,315 @@ EngineStatus engine_create_composition_layer(
             params->label_slot,
             out_layer_id)) {
         SetLastError("engine_create_composition_layer: renderer failed to create composition layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    engine->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_import_media_file(
+    void* handle,
+    const EngineMediaImportFileParams* params,
+    EngineImportedMediaBatch* out_batch) {
+    if (!handle) {
+        SetLastError("engine_import_media_file: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_batch) {
+        SetLastError("engine_import_media_file: null output batch");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    ReleaseImportedMediaBatchContents(out_batch);
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_import_file_params(
+            params,
+            "engine_import_media_file",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    AnimationAPP::ImportedMediaSource imported_source;
+    if (!engine->importMediaFile(
+            params->composition_id,
+            params->path,
+            &imported_source)) {
+        SetLastError("engine_import_media_file: media probe failed");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    std::vector<AnimationAPP::ImportedMediaSource> sources;
+    sources.push_back(std::move(imported_source));
+    if (!CopyImportedMediaBatch(sources, out_batch)) {
+        SetLastError("engine_import_media_file: failed to allocate output batch");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_import_media_folder(
+    void* handle,
+    const EngineMediaImportFolderParams* params,
+    EngineImportedMediaBatch* out_batch) {
+    if (!handle) {
+        SetLastError("engine_import_media_folder: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_batch) {
+        SetLastError("engine_import_media_folder: null output batch");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    ReleaseImportedMediaBatchContents(out_batch);
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_import_folder_params(
+            params,
+            "engine_import_media_folder",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    std::vector<AnimationAPP::ImportedMediaSource> sources;
+    if (!engine->importMediaFolder(
+            params->composition_id,
+            params->folder_path,
+            &sources)) {
+        SetLastError("engine_import_media_folder: no importable sequences found");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (!CopyImportedMediaBatch(sources, out_batch)) {
+        SetLastError("engine_import_media_folder: failed to allocate output batch");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+void engine_release_imported_media_batch(EngineImportedMediaBatch* batch) {
+    ReleaseImportedMediaBatchContents(batch);
+}
+
+EngineStatus engine_create_media_layer(
+    void* handle,
+    const EngineMediaLayerCreateParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_create_media_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_create_media_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_layer_create_params(
+            params,
+            "engine_create_media_layer",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    AnimationAPP::ImportedMediaSource source;
+    source.display_name = AnimationAPP::has_non_whitespace_text(params->name)
+        ? std::string(params->name)
+        : std::string();
+    source.default_layer_duration_frames = params->layer_duration_frames;
+    AnimationAPP::MediaLayerContent& content = source.content;
+    content.source_type =
+        static_cast<AnimationAPP::MediaSourceType>(params->source_type);
+    content.primary_uri = params->primary_uri ? params->primary_uri : "";
+    content.sequence_pattern = params->sequence_pattern ? params->sequence_pattern : "";
+    if (params->sequence_entry_count > 0u) {
+        if (!params->sequence_entries) {
+            SetLastError("engine_create_media_layer: sequence_entries missing");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        content.sequence_entries.reserve(params->sequence_entry_count);
+        for (std::uint32_t index = 0u; index < params->sequence_entry_count; ++index) {
+            const char* entry = params->sequence_entries[index];
+            if (!AnimationAPP::has_non_whitespace_text(entry)) {
+                SetLastError("engine_create_media_layer: sequence entry must contain text");
+                return ENGINE_STATUS_INVALID_ARGUMENT;
+            }
+            content.sequence_entries.emplace_back(entry);
+        }
+    }
+    content.stream_index = params->stream_index;
+    content.width = params->width;
+    content.height = params->height;
+    content.source_fps_num = params->source_fps_numerator;
+    content.source_fps_den = params->source_fps_denominator;
+    content.interpret_fps_num = params->interpret_fps_numerator;
+    content.interpret_fps_den = params->interpret_fps_denominator;
+    content.duration_frames = params->duration_frames;
+    content.source_in_frame = params->source_in_frame;
+    content.source_out_frame_exclusive = params->source_out_frame_exclusive;
+    content.source_in_seconds = params->source_in_seconds;
+    content.source_out_seconds = params->source_out_seconds;
+    content.playback_rate = params->playback_rate;
+    content.timing_mode =
+        static_cast<AnimationAPP::MediaTimingMode>(params->timing_mode);
+    content.source_revision = params->source_revision;
+    content.alpha_mode =
+        static_cast<AnimationAPP::MediaAlphaMode>(params->alpha_mode);
+
+    auto* engine = EngineFromHandle(handle);
+    const std::string explicit_name =
+        AnimationAPP::has_non_whitespace_text(params->name)
+            ? std::string(params->name)
+            : std::string();
+    if (!engine->createMediaLayer(
+            params->composition_id,
+            source,
+            params->start_frame,
+            params->layer_duration_frames,
+            params->label_slot,
+            explicit_name,
+            out_layer_id)) {
+        SetLastError("engine_create_media_layer: renderer failed to create media layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    engine->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_add_layer_effect(
+    void* handle,
+    const EngineLayerEffectParams* params,
+    uint32_t* out_effect_index) {
+    if (!handle) {
+        SetLastError("engine_add_layer_effect: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_effect_index) {
+        SetLastError("engine_add_layer_effect: null output effect index");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_effect_index = 0u;
+    const EngineStatus validation_status =
+        AnimationAPP::validate_layer_effect_params(
+            params,
+            "engine_add_layer_effect",
+            LastErrorSink(),
+            false);
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    AnimationAPP::Effect effect;
+    effect.type = static_cast<AnimationAPP::EffectType>(params->effect_type);
+    effect.enabled = params->enabled != 0u;
+    effect.param0 = params->param0;
+    effect.param1 = params->param1;
+    effect.param2 = params->param2;
+    effect.param3 = params->param3;
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->addLayerEffect(
+            params->composition_id,
+            params->layer_id,
+            effect,
+            out_effect_index)) {
+        SetLastError("engine_add_layer_effect: renderer failed to add effect");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    engine->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_update_layer_effect(
+    void* handle,
+    const EngineLayerEffectParams* params) {
+    if (!handle) {
+        SetLastError("engine_update_layer_effect: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_layer_effect_params(
+            params,
+            "engine_update_layer_effect",
+            LastErrorSink(),
+            true);
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    AnimationAPP::Effect effect;
+    effect.type = static_cast<AnimationAPP::EffectType>(params->effect_type);
+    effect.enabled = params->enabled != 0u;
+    effect.param0 = params->param0;
+    effect.param1 = params->param1;
+    effect.param2 = params->param2;
+    effect.param3 = params->param3;
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->updateLayerEffect(
+            params->composition_id,
+            params->layer_id,
+            params->effect_index,
+            effect)) {
+        SetLastError("engine_update_layer_effect: renderer failed to update effect");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    engine->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_remove_layer_effect(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint32_t effect_index) {
+    if (!handle) {
+        SetLastError("engine_remove_layer_effect: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_remove_layer_effect: composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->removeLayerEffect(composition_id, layer_id, effect_index)) {
+        SetLastError("engine_remove_layer_effect: renderer failed to remove effect");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    engine->requestFrame();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_effect_enabled(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint32_t effect_index,
+    uint32_t enabled) {
+    if (!handle) {
+        SetLastError("engine_set_layer_effect_enabled: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u || enabled > 1u) {
+        SetLastError("engine_set_layer_effect_enabled: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->setLayerEffectEnabled(
+            composition_id,
+            layer_id,
+            effect_index,
+            enabled != 0u)) {
+        SetLastError("engine_set_layer_effect_enabled: renderer failed to toggle effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     engine->requestFrame();

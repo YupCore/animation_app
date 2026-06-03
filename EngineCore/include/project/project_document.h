@@ -239,6 +239,13 @@ Layer* create_composition_layer(
     std::uint32_t parent_composition_id,
     std::uint32_t source_composition_id,
     std::uint32_t label_slot = 0u);
+Layer* create_media_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    const MediaLayerContent& content,
+    FrameRange frame_range,
+    std::uint32_t label_slot = 0u,
+    const std::string& name = std::string());
 bool precompose_layers(
     ProjectDocument& document,
     std::uint32_t parent_composition_id,

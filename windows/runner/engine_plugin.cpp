@@ -464,6 +464,63 @@ static bool ReadRequiredNonEmptyString(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadOptionalUint32AllowZero(const flutter::EncodableMap& map,
+                                        const char* key,
+                                        const char* context,
+                                        uint32_t* out,
+                                        std::string* error) {
+  if (!out) {
+    if (error) {
+      *error = std::string(context) + " output missing for: " + key;
+    }
+    return false;
+  }
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *out = 0u;
+    return true;
+  }
+  double number = 0.0;
+  if (!ReadNumber(it->second, &number) ||
+      number < 0.0 ||
+      number > static_cast<double>((std::numeric_limits<uint32_t>::max)()) ||
+      number != static_cast<double>(static_cast<uint32_t>(number))) {
+    *error = std::string(context) + " field must be unsigned integer: " + key;
+    return false;
+  }
+  *out = static_cast<uint32_t>(number);
+  return true;
+}
+
+static bool ReadRequiredStringList(const flutter::EncodableMap& map,
+                                   const char* key,
+                                   const char* context,
+                                   std::vector<std::string>* out,
+                                   std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+  const auto* values = std::get_if<flutter::EncodableList>(&it->second);
+  if (!values) {
+    *error = std::string(context) + " field must be string list: " + key;
+    return false;
+  }
+  out->clear();
+  out->reserve(values->size());
+  for (const flutter::EncodableValue& value : *values) {
+    const auto* text = std::get_if<std::string>(&value);
+    if (!text || text->find_first_not_of(" \t\r\n") == std::string::npos) {
+      *error =
+          std::string(context) + " list entries must be non-empty strings: " + key;
+      return false;
+    }
+    out->push_back(*text);
+  }
+  return true;
+}
+
 static bool ParseCompositionSettingsParams(
     const flutter::EncodableMap& map,
     const char* context,
@@ -541,6 +598,265 @@ static bool ParseLayerCreateParams(
     return false;
   }
 
+  *out_params = params;
+  return true;
+}
+
+static bool ParseMediaImportFileParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineMediaImportFileParams* out_params,
+    std::string* out_path,
+    std::string* error) {
+  if (!out_path) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineMediaImportFileParams params =
+      engine_media_import_file_params_defaults_v1();
+  if (!ReadRequiredNonEmptyString(map, "path", context, out_path, error) ||
+      !ReadOptionalUint32AllowZero(
+          map, "compositionId", context, &params.composition_id, error)) {
+    return false;
+  }
+  params.path = out_path->c_str();
+  *out_params = params;
+  return true;
+}
+
+static bool ParseMediaImportFolderParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineMediaImportFolderParams* out_params,
+    std::string* out_folder_path,
+    std::string* error) {
+  if (!out_folder_path) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineMediaImportFolderParams params =
+      engine_media_import_folder_params_defaults_v1();
+  if (!ReadRequiredNonEmptyString(
+          map, "folderPath", context, out_folder_path, error) ||
+      !ReadOptionalUint32AllowZero(
+          map, "compositionId", context, &params.composition_id, error)) {
+    return false;
+  }
+  params.folder_path = out_folder_path->c_str();
+  *out_params = params;
+  return true;
+}
+
+static bool ParseMediaLayerCreateParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineMediaLayerCreateParams* out_params,
+    std::vector<std::string>* out_sequence_entries,
+    std::vector<const char*>* out_sequence_entry_ptrs,
+    std::string* out_name,
+    std::string* out_primary_uri,
+    std::string* out_sequence_pattern,
+    std::string* error) {
+  if (!out_sequence_entries || !out_sequence_entry_ptrs ||
+      !out_name || !out_primary_uri || !out_sequence_pattern) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineMediaLayerCreateParams params =
+      engine_media_layer_create_params_defaults_v1();
+  if (!ReadRequiredUint32(
+          map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "labelSlot", context, &params.label_slot, error) ||
+      !ReadRequiredInt64AllowZero(
+          map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredUint32(
+          map,
+          "layerDurationFrames",
+          context,
+          &params.layer_duration_frames,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "sourceType", context, &params.source_type, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "timingMode", context, &params.timing_mode, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "alphaMode", context, &params.alpha_mode, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "streamIndex", context, &params.stream_index, error) ||
+      !ReadRequiredUint32(map, "width", context, &params.width, error) ||
+      !ReadRequiredUint32(map, "height", context, &params.height, error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "sourceFpsNumerator",
+          context,
+          &params.source_fps_numerator,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "sourceFpsDenominator",
+          context,
+          &params.source_fps_denominator,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "interpretFpsNumerator",
+          context,
+          &params.interpret_fps_numerator,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
+          "interpretFpsDenominator",
+          context,
+          &params.interpret_fps_denominator,
+          error) ||
+      !ReadRequiredUint32(
+          map,
+          "durationFrames",
+          context,
+          &params.duration_frames,
+          error) ||
+      !ReadRequiredInt64AllowZero(
+          map, "sourceInFrame", context, &params.source_in_frame, error) ||
+      !ReadRequiredInt64AllowZero(
+          map,
+          "sourceOutFrameExclusive",
+          context,
+          &params.source_out_frame_exclusive,
+          error) ||
+      !ReadRequiredFloatNonNegative(
+          map, "playbackRate", context, &params.playback_rate, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "primaryUri", context, out_primary_uri, error)) {
+    return false;
+  }
+  const auto read_double = [&](const char* key, double* out_value) -> bool {
+    const auto it = map.find(flutter::EncodableValue(key));
+    if (it == map.end()) {
+      *error = std::string(context) + " missing field: " + key;
+      return false;
+    }
+    double value = 0.0;
+    if (!ReadNumber(it->second, &value) || !std::isfinite(value) || value < 0.0) {
+      *error =
+          std::string(context) + " field must be finite non-negative number: " + key;
+      return false;
+    }
+    *out_value = value;
+    return true;
+  };
+  if (!read_double("sourceInSeconds", &params.source_in_seconds) ||
+      !read_double("sourceOutSeconds", &params.source_out_seconds)) {
+    return false;
+  }
+
+  const auto name_it = map.find(flutter::EncodableValue("name"));
+  if (name_it != map.end()) {
+    const auto* text = std::get_if<std::string>(&name_it->second);
+    if (!text) {
+      *error = std::string(context) + " field must be string: name";
+      return false;
+    }
+    *out_name = *text;
+  } else {
+    out_name->clear();
+  }
+  const auto pattern_it = map.find(flutter::EncodableValue("sequencePattern"));
+  if (pattern_it != map.end()) {
+    const auto* text = std::get_if<std::string>(&pattern_it->second);
+    if (!text) {
+      *error = std::string(context) + " field must be string: sequencePattern";
+      return false;
+    }
+    *out_sequence_pattern = *text;
+  } else {
+    out_sequence_pattern->clear();
+  }
+  if (!ReadRequiredStringList(
+          map,
+          "sequenceEntries",
+          context,
+          out_sequence_entries,
+          error)) {
+    return false;
+  }
+  out_sequence_entry_ptrs->clear();
+  out_sequence_entry_ptrs->reserve(out_sequence_entries->size());
+  for (const std::string& entry : *out_sequence_entries) {
+    out_sequence_entry_ptrs->push_back(entry.c_str());
+  }
+
+  const auto revision_it = map.find(flutter::EncodableValue("sourceRevision"));
+  if (revision_it == map.end()) {
+    *error = std::string(context) + " missing field: sourceRevision";
+    return false;
+  }
+  double revision_value = 0.0;
+  if (!ReadNumber(revision_it->second, &revision_value) ||
+      revision_value < 0.0 ||
+      revision_value > static_cast<double>((std::numeric_limits<std::uint64_t>::max)()) ||
+      std::floor(revision_value) != revision_value) {
+    *error = std::string(context) + " field must be unsigned integer: sourceRevision";
+    return false;
+  }
+  params.source_revision = static_cast<std::uint64_t>(revision_value);
+  params.primary_uri = out_primary_uri->c_str();
+  params.name = out_name->c_str();
+  params.sequence_pattern = out_sequence_pattern->c_str();
+  params.sequence_entry_count =
+      static_cast<std::uint32_t>(out_sequence_entry_ptrs->size());
+  params.sequence_entries =
+      out_sequence_entry_ptrs->empty() ? nullptr : out_sequence_entry_ptrs->data();
+  *out_params = params;
+  return true;
+}
+
+static bool ParseLayerEffectParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineLayerEffectParams* out_params,
+    std::string* error,
+    bool require_effect_index) {
+  EngineLayerEffectParams params = engine_layer_effect_params_defaults_v1();
+  bool enabled = true;
+  if (!ReadRequiredUint32(
+          map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32(
+          map, "layerId", context, &params.layer_id, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "effectType", context, &params.effect_type, error) ||
+      !ReadRequiredBool(map, "enabled", context, &enabled, error)) {
+    return false;
+  }
+  params.enabled = enabled ? 1u : 0u;
+  if (require_effect_index) {
+    if (!ReadRequiredUint32AllowZero(
+            map, "effectIndex", context, &params.effect_index, error)) {
+      return false;
+    }
+  }
+  const auto read_float = [&](const char* key, float* out_value) -> bool {
+    const auto it = map.find(flutter::EncodableValue(key));
+    if (it == map.end()) {
+      *error = std::string(context) + " missing field: " + key;
+      return false;
+    }
+    double value = 0.0;
+    if (!ReadNumber(it->second, &value) || !std::isfinite(value) ||
+        value < static_cast<double>((std::numeric_limits<float>::lowest)()) ||
+        value > static_cast<double>((std::numeric_limits<float>::max)())) {
+      *error = std::string(context) + " field must be finite number: " + key;
+      return false;
+    }
+    *out_value = static_cast<float>(value);
+    return true;
+  };
+  if (!read_float("param0", &params.param0) ||
+      !read_float("param1", &params.param1) ||
+      !read_float("param2", &params.param2) ||
+      !read_float("param3", &params.param3)) {
+    return false;
+  }
   *out_params = params;
   return true;
 }
@@ -850,6 +1166,75 @@ static flutter::EncodableMap CompositionLayerListMap(
       {flutter::EncodableValue("layers"),
        flutter::EncodableValue(layer_list)},
   };
+}
+
+static flutter::EncodableMap ImportedMediaSummaryMap(
+    const EngineImportedMediaSummary& summary) {
+  flutter::EncodableList sequence_entries;
+  sequence_entries.reserve(summary.sequence_entry_count);
+  for (std::uint32_t index = 0u; index < summary.sequence_entry_count; ++index) {
+    const char* entry =
+        summary.sequence_entries ? summary.sequence_entries[index] : nullptr;
+    sequence_entries.push_back(
+        flutter::EncodableValue(entry ? std::string(entry) : std::string()));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("sourceType"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_type))},
+      {flutter::EncodableValue("timingMode"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.timing_mode))},
+      {flutter::EncodableValue("alphaMode"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.alpha_mode))},
+      {flutter::EncodableValue("streamIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.stream_index))},
+      {flutter::EncodableValue("width"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.width))},
+      {flutter::EncodableValue("height"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.height))},
+      {flutter::EncodableValue("sourceFpsNumerator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_fps_numerator))},
+      {flutter::EncodableValue("sourceFpsDenominator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_fps_denominator))},
+      {flutter::EncodableValue("interpretFpsNumerator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.interpret_fps_numerator))},
+      {flutter::EncodableValue("interpretFpsDenominator"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.interpret_fps_denominator))},
+      {flutter::EncodableValue("durationFrames"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.duration_frames))},
+      {flutter::EncodableValue("defaultLayerDurationFrames"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.default_layer_duration_frames))},
+      {flutter::EncodableValue("sourceInFrame"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_in_frame))},
+      {flutter::EncodableValue("sourceOutFrameExclusive"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_out_frame_exclusive))},
+      {flutter::EncodableValue("sourceInSeconds"),
+       flutter::EncodableValue(summary.source_in_seconds)},
+      {flutter::EncodableValue("sourceOutSeconds"),
+       flutter::EncodableValue(summary.source_out_seconds)},
+      {flutter::EncodableValue("playbackRate"),
+       flutter::EncodableValue(static_cast<double>(summary.playback_rate))},
+      {flutter::EncodableValue("sourceRevision"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_revision))},
+      {flutter::EncodableValue("primaryUri"),
+       flutter::EncodableValue(summary.primary_uri ? std::string(summary.primary_uri) : std::string())},
+      {flutter::EncodableValue("displayName"),
+       flutter::EncodableValue(summary.display_name ? std::string(summary.display_name) : std::string())},
+      {flutter::EncodableValue("sequencePattern"),
+       flutter::EncodableValue(summary.sequence_pattern ? std::string(summary.sequence_pattern) : std::string())},
+      {flutter::EncodableValue("sequenceEntries"),
+       flutter::EncodableValue(sequence_entries)},
+  };
+}
+
+static flutter::EncodableList ImportedMediaBatchList(
+    const EngineImportedMediaBatch& batch) {
+  flutter::EncodableList items;
+  items.reserve(batch.item_count);
+  for (std::uint32_t index = 0u; index < batch.item_count; ++index) {
+    items.push_back(flutter::EncodableValue(
+        ImportedMediaSummaryMap(batch.items[index])));
+  }
+  return items;
 }
 
 static flutter::EncodableMap ExposureSpanSummaryMap(
@@ -3366,6 +3751,113 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(ProjectSnapshotMap(snapshot, compositions))},
     }));
 
+  } else if (name == "importMediaFile") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "importMediaFile expects a map"); return; }
+    if (!engine_) { result->Error("IMPORT_MEDIA_FILE_FAILED", "missing engine instance"); return; }
+
+    EngineMediaImportFileParams params{};
+    std::string path_storage;
+    std::string parse_error;
+    if (!ParseMediaImportFileParams(
+            *args,
+            "importMediaFile",
+            &params,
+            &path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &batch]() {
+        status = engine_
+            ? engine_import_media_file(engine_, &params, &batch)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&batch);
+      result->Error("IMPORT_MEDIA_FILE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      engine_release_imported_media_batch(&batch);
+      FinishEngineStatusError(
+          result.get(),
+          "IMPORT_MEDIA_FILE_FAILED",
+          "engine_import_media_file",
+          status);
+      return;
+    }
+    if (batch.item_count != 1u || !batch.items) {
+      engine_release_imported_media_batch(&batch);
+      result->Error(
+          "IMPORT_MEDIA_FILE_FAILED",
+          "engine_import_media_file returned unexpected batch");
+      return;
+    }
+    const flutter::EncodableMap media =
+        ImportedMediaSummaryMap(batch.items[0]);
+    engine_release_imported_media_batch(&batch);
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("importedMedia"),
+         flutter::EncodableValue(media)},
+    }));
+
+  } else if (name == "importMediaFolder") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "importMediaFolder expects a map"); return; }
+    if (!engine_) { result->Error("IMPORT_MEDIA_FOLDER_FAILED", "missing engine instance"); return; }
+
+    EngineMediaImportFolderParams params{};
+    std::string folder_path_storage;
+    std::string parse_error;
+    if (!ParseMediaImportFolderParams(
+            *args,
+            "importMediaFolder",
+            &params,
+            &folder_path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &batch]() {
+        status = engine_
+            ? engine_import_media_folder(engine_, &params, &batch)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&batch);
+      result->Error("IMPORT_MEDIA_FOLDER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      engine_release_imported_media_batch(&batch);
+      FinishEngineStatusError(
+          result.get(),
+          "IMPORT_MEDIA_FOLDER_FAILED",
+          "engine_import_media_folder",
+          status);
+      return;
+    }
+    const flutter::EncodableList imported_media =
+        ImportedMediaBatchList(batch);
+    engine_release_imported_media_batch(&batch);
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("importedMedia"),
+         flutter::EncodableValue(imported_media)},
+    }));
+
   } else if (name == "createRasterLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "createRasterLayer expects a map"); return; }
@@ -3443,6 +3935,230 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("layerId"),
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
     }));
+
+  } else if (name == "createMediaLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "createMediaLayer expects a map"); return; }
+    if (!engine_) { result->Error("CREATE_MEDIA_LAYER_FAILED", "missing engine instance"); return; }
+
+    EngineMediaLayerCreateParams params{};
+    std::vector<std::string> sequence_entries;
+    std::vector<const char*> sequence_entry_ptrs;
+    std::string layer_name;
+    std::string primary_uri;
+    std::string sequence_pattern;
+    std::string parse_error;
+    if (!ParseMediaLayerCreateParams(
+            *args,
+            "createMediaLayer",
+            &params,
+            &sequence_entries,
+            &sequence_entry_ptrs,
+            &layer_name,
+            &primary_uri,
+            &sequence_pattern,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_
+            ? engine_create_media_layer(engine_, &params, &layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("CREATE_MEDIA_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "CREATE_MEDIA_LAYER_FAILED",
+          "engine_create_media_layer",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "addLayerEffect") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "addLayerEffect expects a map"); return; }
+    if (!engine_) { result->Error("ADD_LAYER_EFFECT_FAILED", "missing engine instance"); return; }
+
+    EngineLayerEffectParams params{};
+    std::string parse_error;
+    if (!ParseLayerEffectParams(
+            *args, "addLayerEffect", &params, &parse_error, false)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t effect_index = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &effect_index]() {
+        status = engine_
+            ? engine_add_layer_effect(engine_, &params, &effect_index)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("ADD_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "ADD_LAYER_EFFECT_FAILED",
+          "engine_add_layer_effect",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("effectIndex"),
+         flutter::EncodableValue(static_cast<int64_t>(effect_index))},
+    }));
+
+  } else if (name == "updateLayerEffect") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "updateLayerEffect expects a map"); return; }
+    if (!engine_) { result->Error("UPDATE_LAYER_EFFECT_FAILED", "missing engine instance"); return; }
+
+    EngineLayerEffectParams params{};
+    std::string parse_error;
+    if (!ParseLayerEffectParams(
+            *args, "updateLayerEffect", &params, &parse_error, true)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &params, &status]() {
+        status = engine_
+            ? engine_update_layer_effect(engine_, &params)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("UPDATE_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "UPDATE_LAYER_EFFECT_FAILED",
+          "engine_update_layer_effect",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "removeLayerEffect") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "removeLayerEffect expects a map"); return; }
+    if (!engine_) { result->Error("REMOVE_LAYER_EFFECT_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(
+            *args, "compositionId", "removeLayerEffect", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(
+            *args, "layerId", "removeLayerEffect", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(
+            *args, "effectIndex", "removeLayerEffect", &effect_index, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, effect_index, &status]() {
+        status = engine_
+            ? engine_remove_layer_effect(
+                  engine_, composition_id, layer_id, effect_index)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("REMOVE_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "REMOVE_LAYER_EFFECT_FAILED",
+          "engine_remove_layer_effect",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerEffectEnabled") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerEffectEnabled expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_EFFECT_ENABLED_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    bool enabled = false;
+    std::string parse_error;
+    if (!ReadRequiredUint32(
+            *args,
+            "compositionId",
+            "setLayerEffectEnabled",
+            &composition_id,
+            &parse_error) ||
+        !ReadRequiredUint32(
+            *args, "layerId", "setLayerEffectEnabled", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(
+            *args,
+            "effectIndex",
+            "setLayerEffectEnabled",
+            &effect_index,
+            &parse_error) ||
+        !ReadRequiredBool(
+            *args, "enabled", "setLayerEffectEnabled", &enabled, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, effect_index, enabled, &status]() {
+        status = engine_
+            ? engine_set_layer_effect_enabled(
+                  engine_,
+                  composition_id,
+                  layer_id,
+                  effect_index,
+                  enabled ? 1u : 0u)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_EFFECT_ENABLED_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_EFFECT_ENABLED_FAILED",
+          "engine_set_layer_effect_enabled",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
 
   } else if (name == "precomposeLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

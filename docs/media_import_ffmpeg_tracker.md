@@ -30,7 +30,7 @@ Update rule:
 | 8 | Done | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss | New `DiskFrameCache` persists disposable `PostEffectLayer` RGBA files under `AssetResolver` frame-cache root, reloads them through `LayerPostProcessor` after RAM-cache misses, and trims LRU files by byte budget; targeted GL verification passed |
 | 9 | Done | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache | Added `EffectType::kFastBlur`, separable blur shader/pass wiring, media+raster coverage, and disk-cache reload checks; targeted GL suites green |
 | 10 | Done | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting | Effect parameter channels now evaluate per frame in the compositor/cache path, timeline snapshots expose `LayerEffectParameter` groups/channels, and Dart timeline graph discovery can see effect channels; targeted native + Dart checks passed |
-| 11 | Todo | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots |  |
+| 11 | Done | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots | Added typed lifecycle wrappers for media import/layer/effect ops in `engine_service.dart`, completed host/C ABI/native session plumbing, and covered both mocked Flutter bridge payloads and native C ABI success/error paths; targeted Flutter + native bridge checks passed |
 | 12 | Todo | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors |  |
 | 13 | Todo | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params |  |
 | 14 | Todo | Flutter FX | AE-style FX panel with watch/keyframe controls | Effect rows edit/keyframe blur params without broad panel rebuild churn |  |
@@ -344,7 +344,21 @@ Notes:
 
 ### Phase 11
 
-Pending.
+Done.
+
+Checks:
+
+- `flutter test test/shared/engine/engine_service_test.dart`
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --fresh --preset x64-debug-tests -S EngineCore"`
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && D:\source\animation_app\EngineCore\out\build\x64-debug-tests\tests\engine_core_tests.exe --gtest_filter=EngineStatusTest.*"`
+- `cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && D:\source\animation_app\EngineCore\out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=EngineCommandFixture.ImportMediaFileAndCreateMediaLayerRoundTrip:EngineCommandFixture.ImportMediaFolderAndLayerEffectsRoundTrip:EngineCommandFixture.MediaImportAndEffectApisRejectInvalidArguments"`
+
+Notes:
+
+- `windows/runner/engine_plugin.cpp`, `EngineCore/src/engine_api.cpp`, `EngineCore/src/project/renderer_project_session_project.cpp`, and the related headers now expose typed lifecycle/C ABI entry points for `importMediaFile`, `importMediaFolder`, `createMediaLayer`, `addLayerEffect`, `updateLayerEffect`, `removeLayerEffect`, and `setLayerEffectEnabled`.
+- `lib/shared/engine/engine_service.dart` now has typed Dart enums/models for imported media and effect operations, plus `setLayerEffectKeyframe` / `removeLayerEffectKeyframe` wrappers over the existing `LayerEffectParameter` property-animation bridge.
+- `test/shared/engine/engine_service_test.dart` now covers mocked lifecycle payload/response handling for the new import/effect APIs, and `EngineCore/tests/engine_command_test.cpp` adds native success/error coverage for file import, folder sequence import, media layer creation, and effect stack edits.
 
 ### Phase 12
 

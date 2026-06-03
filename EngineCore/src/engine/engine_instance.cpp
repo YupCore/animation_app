@@ -305,6 +305,48 @@ bool EngineInstance::createCompositionLayer(
         out_layer_id);
 }
 
+bool EngineInstance::importMediaFile(
+    std::uint32_t composition_id,
+    const std::string& path,
+    ImportedMediaSource* out_source) const
+{
+    return m_projectSession.importMediaFile(
+        composition_id,
+        path,
+        out_source);
+}
+
+bool EngineInstance::importMediaFolder(
+    std::uint32_t composition_id,
+    const std::string& folder_path,
+    std::vector<ImportedMediaSource>* out_sources) const
+{
+    return m_projectSession.importMediaFolder(
+        composition_id,
+        folder_path,
+        out_sources);
+}
+
+bool EngineInstance::createMediaLayer(
+    std::uint32_t composition_id,
+    const ImportedMediaSource& source,
+    FrameIndex start_frame,
+    std::uint32_t layer_duration_frames,
+    std::uint32_t label_slot,
+    const std::string& name,
+    std::uint32_t* out_layer_id)
+{
+    return m_projectSession.createMediaLayer(
+        *m_renderer,
+        composition_id,
+        source,
+        start_frame,
+        layer_duration_frames,
+        label_slot,
+        name,
+        out_layer_id);
+}
+
 bool EngineInstance::precomposeLayers(
     std::uint32_t parent_composition_id,
     const std::uint32_t* layer_ids,
@@ -575,6 +617,60 @@ bool EngineInstance::setPropertyKeyframeTangents(
         out_tangent_mode,
         in_tangent_slope,
         out_tangent_slope);
+}
+
+bool EngineInstance::addLayerEffect(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    const Effect& effect,
+    std::uint32_t* out_effect_index)
+{
+    return m_projectSession.addLayerEffect(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        effect,
+        out_effect_index);
+}
+
+bool EngineInstance::updateLayerEffect(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t effect_index,
+    const Effect& effect)
+{
+    return m_projectSession.updateLayerEffect(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        effect_index,
+        effect);
+}
+
+bool EngineInstance::removeLayerEffect(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t effect_index)
+{
+    return m_projectSession.removeLayerEffect(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        effect_index);
+}
+
+bool EngineInstance::setLayerEffectEnabled(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t effect_index,
+    bool enabled)
+{
+    return m_projectSession.setLayerEffectEnabled(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        effect_index,
+        enabled);
 }
 
 bool EngineInstance::deleteLayer(

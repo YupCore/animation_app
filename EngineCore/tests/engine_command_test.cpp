@@ -5,6 +5,7 @@
 #include "brush_engine/brush.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
+#include "io/media_decoder.h"
 #include "io/project_io.h"
 #include "io/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
@@ -15,9 +16,11 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,6 +51,50 @@ std::string unique_docs_path() {
     std::string result = path.string();
     std::replace(result.begin(), result.end(), '\\', '/');
     return result;
+}
+
+AnimationAPP::ImageRgba8 make_solid_image(
+    int width,
+    int height,
+    std::uint8_t r,
+    std::uint8_t g,
+    std::uint8_t b) {
+    AnimationAPP::ImageRgba8 image;
+    image.width = width;
+    image.height = height;
+    image.pixels.assign(
+        static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) * 4u,
+        0u);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            image.pixels[index + 0u] = r;
+            image.pixels[index + 1u] = g;
+            image.pixels[index + 2u] = b;
+            image.pixels[index + 3u] = 255u;
+        }
+    }
+    return image;
+}
+
+bool write_png_file(
+    const std::filesystem::path& file,
+    const AnimationAPP::ImageRgba8& image) {
+    std::vector<std::uint8_t> bytes;
+    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+        return false;
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        return false;
+    }
+    out.write(
+        reinterpret_cast<const char*>(bytes.data()),
+        static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    return out.good();
 }
 
 template <typename TValue>
@@ -2815,6 +2862,350 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
     EXPECT_EQ(summary.start_frame, 5);
     EXPECT_EQ(summary.end_frame_exclusive, 85);
     EXPECT_STREQ(summary.name, "Shot 010");
+}
+
+TEST_F(EngineCommandFixture, ImportMediaFileAndCreateMediaLayerRoundTrip) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 640u;
+    create_params.height = 360u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 120u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path import_png =
+        std::filesystem::path(m_docs_path) / "phase11_media_import.png";
+    ASSERT_TRUE(write_png_file(
+        import_png,
+        make_solid_image(16, 12, 200u, 100u, 50u)));
+
+    const std::string import_path = import_png.string();
+    EngineMediaImportFileParams import_params =
+        engine_media_import_file_params_defaults_v1();
+    import_params.composition_id = 1u;
+    import_params.path = import_path.c_str();
+
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    ASSERT_EQ(
+        engine_import_media_file(m_handle, &import_params, &batch),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(batch.item_count, 1u);
+
+    const EngineImportedMediaSummary& imported = batch.items[0];
+    EXPECT_EQ(
+        imported.source_type,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE));
+    EXPECT_EQ(
+        imported.timing_mode,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS));
+    EXPECT_EQ(imported.width, 16u);
+    EXPECT_EQ(imported.height, 12u);
+    EXPECT_EQ(imported.duration_frames, 1u);
+    EXPECT_EQ(imported.default_layer_duration_frames, 120u);
+    ASSERT_NE(imported.primary_uri, nullptr);
+    EXPECT_NE(std::string(imported.primary_uri).find("phase11_media_import.png"),
+              std::string::npos);
+
+    EngineMediaLayerCreateParams layer_params =
+        engine_media_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.label_slot = 5u;
+    layer_params.start_frame = 3;
+    layer_params.layer_duration_frames = 45u;
+    layer_params.source_type = imported.source_type;
+    layer_params.timing_mode = imported.timing_mode;
+    layer_params.alpha_mode = imported.alpha_mode;
+    layer_params.stream_index = imported.stream_index;
+    layer_params.width = imported.width;
+    layer_params.height = imported.height;
+    layer_params.source_fps_numerator = imported.source_fps_numerator;
+    layer_params.source_fps_denominator = imported.source_fps_denominator;
+    layer_params.interpret_fps_numerator = imported.interpret_fps_numerator;
+    layer_params.interpret_fps_denominator = imported.interpret_fps_denominator;
+    layer_params.duration_frames = imported.duration_frames;
+    layer_params.sequence_entry_count = imported.sequence_entry_count;
+    layer_params.source_in_frame = imported.source_in_frame;
+    layer_params.source_out_frame_exclusive =
+        imported.source_out_frame_exclusive;
+    layer_params.source_in_seconds = imported.source_in_seconds;
+    layer_params.source_out_seconds = imported.source_out_seconds;
+    layer_params.playback_rate = imported.playback_rate;
+    layer_params.source_revision = imported.source_revision;
+    layer_params.primary_uri = imported.primary_uri;
+    layer_params.sequence_pattern = imported.sequence_pattern;
+    layer_params.sequence_entries = imported.sequence_entries;
+    const char* explicit_name = "Imported Still";
+    layer_params.name = explicit_name;
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_media_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+
+    const std::filesystem::path save_path =
+        std::filesystem::path(m_docs_path) / "phase11_media_layer_roundtrip.aapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path.string(), &loaded));
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(composition, nullptr);
+    const AnimationAPP::Layer* layer =
+        AnimationAPP::find_layer_by_id(*composition, layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_EQ(layer->kind, AnimationAPP::LayerKind::Media);
+    EXPECT_EQ(layer->label_slot, 5u);
+    EXPECT_EQ(layer->frame_range.start_frame, 3);
+    EXPECT_EQ(layer->frame_range.end_frame_exclusive, 48);
+    EXPECT_EQ(layer->name, "Imported Still");
+
+    const AnimationAPP::MediaLayerContent* media =
+        AnimationAPP::media_content(*layer);
+    ASSERT_NE(media, nullptr);
+    EXPECT_EQ(media->source_type, AnimationAPP::MediaSourceType::StaticImage);
+    EXPECT_EQ(media->width, 16u);
+    EXPECT_EQ(media->height, 12u);
+    EXPECT_EQ(media->duration_frames, 1u);
+    EXPECT_EQ(media->timing_mode, AnimationAPP::MediaTimingMode::UseCompositionFps);
+    EXPECT_TRUE(media->sequence_entries.empty());
+    EXPECT_NE(media->primary_uri.find("phase11_media_import.png"), std::string::npos);
+
+    engine_release_imported_media_batch(&batch);
+}
+
+TEST_F(EngineCommandFixture, ImportMediaFolderAndLayerEffectsRoundTrip) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 640u;
+    create_params.height = 360u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 96u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path sequence_folder =
+        std::filesystem::path(m_docs_path) / "phase11_sequence";
+    std::filesystem::create_directories(sequence_folder);
+    for (int index = 0; index < 3; ++index) {
+        char filename[32] = {};
+        std::snprintf(filename, sizeof(filename), "shot_%04d.png", index + 1);
+        ASSERT_TRUE(write_png_file(
+            sequence_folder / filename,
+            make_solid_image(
+                24,
+                18,
+                static_cast<std::uint8_t>(40 + index * 40),
+                static_cast<std::uint8_t>(20 + index * 20),
+                30u)));
+    }
+
+    const std::string folder_path = sequence_folder.string();
+    EngineMediaImportFolderParams import_params =
+        engine_media_import_folder_params_defaults_v1();
+    import_params.composition_id = 1u;
+    import_params.folder_path = folder_path.c_str();
+
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    ASSERT_EQ(
+        engine_import_media_folder(m_handle, &import_params, &batch),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(batch.item_count, 1u);
+
+    const EngineImportedMediaSummary& imported = batch.items[0];
+    EXPECT_EQ(
+        imported.source_type,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_IMAGE_SEQUENCE));
+    EXPECT_EQ(imported.width, 24u);
+    EXPECT_EQ(imported.height, 18u);
+    EXPECT_EQ(imported.duration_frames, 3u);
+    EXPECT_EQ(imported.sequence_entry_count, 3u);
+    ASSERT_NE(imported.sequence_entries, nullptr);
+    EXPECT_NE(std::string(imported.sequence_entries[0]).find("shot_0001.png"),
+              std::string::npos);
+
+    EngineMediaLayerCreateParams layer_params =
+        engine_media_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.label_slot = 9u;
+    layer_params.start_frame = 8;
+    layer_params.layer_duration_frames = imported.default_layer_duration_frames;
+    layer_params.source_type = imported.source_type;
+    layer_params.timing_mode = imported.timing_mode;
+    layer_params.alpha_mode = imported.alpha_mode;
+    layer_params.stream_index = imported.stream_index;
+    layer_params.width = imported.width;
+    layer_params.height = imported.height;
+    layer_params.source_fps_numerator = imported.source_fps_numerator;
+    layer_params.source_fps_denominator = imported.source_fps_denominator;
+    layer_params.interpret_fps_numerator = imported.interpret_fps_numerator;
+    layer_params.interpret_fps_denominator = imported.interpret_fps_denominator;
+    layer_params.duration_frames = imported.duration_frames;
+    layer_params.sequence_entry_count = imported.sequence_entry_count;
+    layer_params.source_in_frame = imported.source_in_frame;
+    layer_params.source_out_frame_exclusive =
+        imported.source_out_frame_exclusive;
+    layer_params.source_in_seconds = imported.source_in_seconds;
+    layer_params.source_out_seconds = imported.source_out_seconds;
+    layer_params.playback_rate = imported.playback_rate;
+    layer_params.source_revision = imported.source_revision;
+    layer_params.primary_uri = imported.primary_uri;
+    layer_params.sequence_pattern = imported.sequence_pattern;
+    layer_params.sequence_entries = imported.sequence_entries;
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_media_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+
+    EngineLayerEffectParams effect_params =
+        engine_layer_effect_params_defaults_v1();
+    effect_params.composition_id = 1u;
+    effect_params.layer_id = layer_id;
+    effect_params.effect_type =
+        static_cast<std::uint32_t>(ENGINE_EFFECT_TYPE_FAST_BLUR);
+    effect_params.enabled = 1u;
+    effect_params.param0 = 8.0f;
+    effect_params.param1 = 4.0f;
+    effect_params.param2 = 0.0f;
+    effect_params.param3 = 1.0f;
+
+    std::uint32_t effect_index = 99u;
+    ASSERT_EQ(
+        engine_add_layer_effect(m_handle, &effect_params, &effect_index),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(effect_index, 0u);
+
+    effect_params.effect_index = effect_index;
+    effect_params.enabled = 0u;
+    effect_params.param0 = 12.0f;
+    effect_params.param1 = 6.0f;
+    ASSERT_EQ(
+        engine_update_layer_effect(m_handle, &effect_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(
+        engine_set_layer_effect_enabled(m_handle, 1u, layer_id, effect_index, 1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path before_remove =
+        std::filesystem::path(m_docs_path) / "phase11_effect_before_remove.aapp";
+    ASSERT_EQ(engine_save_project(m_handle, before_remove.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded_before_remove;
+    ASSERT_TRUE(load_saved_project_document(
+        before_remove.string(),
+        &loaded_before_remove));
+    const AnimationAPP::Composition* composition_before_remove =
+        AnimationAPP::find_composition_by_id(loaded_before_remove, 1u);
+    ASSERT_NE(composition_before_remove, nullptr);
+    const AnimationAPP::Layer* layer_before_remove =
+        AnimationAPP::find_layer_by_id(*composition_before_remove, layer_id);
+    ASSERT_NE(layer_before_remove, nullptr);
+    ASSERT_EQ(layer_before_remove->effect_stack.effects.size(), 1u);
+    EXPECT_EQ(
+        layer_before_remove->effect_stack.effects[0].type,
+        AnimationAPP::EffectType::kFastBlur);
+    EXPECT_TRUE(layer_before_remove->effect_stack.effects[0].enabled);
+    EXPECT_FLOAT_EQ(layer_before_remove->effect_stack.effects[0].param0, 12.0f);
+    EXPECT_FLOAT_EQ(layer_before_remove->effect_stack.effects[0].param1, 6.0f);
+
+    ASSERT_EQ(
+        engine_remove_layer_effect(m_handle, 1u, layer_id, effect_index),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path after_remove =
+        std::filesystem::path(m_docs_path) / "phase11_effect_after_remove.aapp";
+    ASSERT_EQ(engine_save_project(m_handle, after_remove.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    AnimationAPP::ProjectDocument loaded_after_remove;
+    ASSERT_TRUE(load_saved_project_document(after_remove.string(), &loaded_after_remove));
+    const AnimationAPP::Composition* composition_after_remove =
+        AnimationAPP::find_composition_by_id(loaded_after_remove, 1u);
+    ASSERT_NE(composition_after_remove, nullptr);
+    const AnimationAPP::Layer* layer_after_remove =
+        AnimationAPP::find_layer_by_id(*composition_after_remove, layer_id);
+    ASSERT_NE(layer_after_remove, nullptr);
+    EXPECT_TRUE(layer_after_remove->effect_stack.effects.empty());
+
+    engine_release_imported_media_batch(&batch);
+}
+
+TEST_F(EngineCommandFixture, MediaImportAndEffectApisRejectInvalidArguments) {
+    create_engine();
+
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    EngineMediaImportFileParams file_params =
+        engine_media_import_file_params_defaults_v1();
+    EXPECT_EQ(
+        engine_import_media_file(m_handle, &file_params, &batch),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    EngineMediaImportFolderParams folder_params =
+        engine_media_import_folder_params_defaults_v1();
+    EXPECT_EQ(
+        engine_import_media_folder(m_handle, &folder_params, &batch),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    EngineMediaLayerCreateParams layer_params =
+        engine_media_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.layer_duration_frames = 1u;
+    layer_params.source_type =
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_IMAGE_SEQUENCE);
+    layer_params.timing_mode =
+        static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS);
+    layer_params.alpha_mode =
+        static_cast<std::uint32_t>(ENGINE_MEDIA_ALPHA_MODE_STRAIGHT);
+    layer_params.width = 16u;
+    layer_params.height = 12u;
+    layer_params.duration_frames = 2u;
+    layer_params.source_in_frame = 0;
+    layer_params.source_out_frame_exclusive = 2;
+    layer_params.source_in_seconds = 0.0;
+    layer_params.source_out_seconds = 2.0;
+    layer_params.playback_rate = 1.0f;
+    layer_params.sequence_entry_count = 1u;
+    const char* primary_uri = "file:///D:/media/shot_0001.png";
+    layer_params.primary_uri = primary_uri;
+
+    std::uint32_t layer_id = 99u;
+    EXPECT_EQ(
+        engine_create_media_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(layer_id, 0u);
+
+    EngineLayerEffectParams effect_params =
+        engine_layer_effect_params_defaults_v1();
+    effect_params.composition_id = 1u;
+    effect_params.layer_id = 1u;
+    effect_params.effect_type = 99u;
+    std::uint32_t effect_index = 99u;
+    EXPECT_EQ(
+        engine_add_layer_effect(m_handle, &effect_params, &effect_index),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(effect_index, 0u);
+
+    EXPECT_EQ(
+        engine_set_layer_effect_enabled(m_handle, 0u, 1u, 0u, 1u),
+        ENGINE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(EngineCommandFixture, LayerFrameRangeCommandRejectsMalformedBridgePayloads) {

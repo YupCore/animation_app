@@ -12,6 +12,12 @@ static_assert(sizeof(EngineInputBatchHeaderV2) == 12, "Input batch header size d
 static_assert(sizeof(EnginePointerEvent) == 72, "Pointer event wire size drifted");
 static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settings params wire size drifted");
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
+static_assert(sizeof(EngineMediaImportFileParams) == 40, "Media import file params wire size drifted");
+static_assert(sizeof(EngineMediaImportFolderParams) == 40, "Media import folder params wire size drifted");
+static_assert(sizeof(EngineImportedMediaSummary) == 144, "Imported media summary wire size drifted");
+static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire size drifted");
+static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
+static_assert(sizeof(EngineLayerEffectParams) == 56, "Layer effect params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 256, "Layer summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
@@ -285,6 +291,204 @@ EngineStatus validate_layer_create_params(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved1 != 0u || params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_import_file_params(
+    const EngineMediaImportFileParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_import_media_file");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineMediaImportFileParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        // Allowed: caller can defer to active/default composition.
+    }
+    if (!has_non_whitespace_text(params->path)) {
+        set_engine_api_error(error_sink, prefix + ": path must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_import_folder_params(
+    const EngineMediaImportFolderParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_import_media_folder");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineMediaImportFolderParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!has_non_whitespace_text(params->folder_path)) {
+        set_engine_api_error(error_sink, prefix + ": folder_path must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_layer_create_params(
+    const EngineMediaLayerCreateParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_create_media_layer");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineMediaLayerCreateParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->label_slot > 16u) {
+        set_engine_api_error(error_sink, prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->start_frame < 0) {
+        set_engine_api_error(error_sink, prefix + ": start_frame must be >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->layer_duration_frames == 0u) {
+        set_engine_api_error(error_sink, prefix + ": layer_duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!has_non_whitespace_text(params->primary_uri)) {
+        set_engine_api_error(error_sink, prefix + ": primary_uri must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->width == 0u || params->height == 0u || params->duration_frames == 0u) {
+        set_engine_api_error(error_sink, prefix + ": media dimensions and duration must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->source_out_frame_exclusive <= params->source_in_frame) {
+        set_engine_api_error(error_sink, prefix + ": invalid source frame range");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(params->source_in_seconds) ||
+        !std::isfinite(params->source_out_seconds) ||
+        params->source_out_seconds < params->source_in_seconds ||
+        !std::isfinite(params->playback_rate) ||
+        params->playback_rate <= 0.0f) {
+        set_engine_api_error(error_sink, prefix + ": invalid media timing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->source_type > static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO) ||
+        params->timing_mode > static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_STRETCH_TO_LAYER_RANGE) ||
+        params->alpha_mode > static_cast<std::uint32_t>(ENGINE_MEDIA_ALPHA_MODE_PREMULTIPLIED)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported media enum value");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->timing_mode ==
+            static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_PRESERVE_SOURCE_TIMING) &&
+        (params->source_fps_numerator == 0u || params->source_fps_denominator == 0u)) {
+        set_engine_api_error(error_sink, prefix + ": preserve-source timing requires source fps");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->timing_mode ==
+            static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_INTERPRET_AS_FPS) &&
+        (params->interpret_fps_numerator == 0u ||
+         params->interpret_fps_denominator == 0u)) {
+        set_engine_api_error(error_sink, prefix + ": interpret-as-fps requires interpret fps");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_layer_effect_params(
+    const EngineLayerEffectParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink,
+    bool require_effect_index)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_layer_effect");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineLayerEffectParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_LAYER_EFFECT_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u || params->layer_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id and layer_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (require_effect_index && params->effect_index == (std::numeric_limits<std::uint32_t>::max)()) {
+        set_engine_api_error(error_sink, prefix + ": effect_index is invalid");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->effect_type > static_cast<std::uint32_t>(ENGINE_EFFECT_TYPE_FAST_BLUR)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported effect_type");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->enabled > 1u) {
+        set_engine_api_error(error_sink, prefix + ": enabled must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(params->param0) ||
+        !std::isfinite(params->param1) ||
+        !std::isfinite(params->param2) ||
+        !std::isfinite(params->param3)) {
+        set_engine_api_error(error_sink, prefix + ": effect params must be finite");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u || params->reserved1 != 0u) {
         set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
