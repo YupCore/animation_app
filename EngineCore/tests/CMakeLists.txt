@@ -18,6 +18,13 @@ set(CORE_SUPPORT_SOURCES
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
     ../src/rendering/composition/render_plan.cpp
+    ../src/rendering/gl/framebuffer.cpp
+    ../src/rendering/gl/fullscreen_triangle.cpp
+    ../src/rendering/gl/gl_helpers.cpp
+    ../src/rendering/gl/texture.cpp
+    ../src/rendering/media/media_frame_upload_cache.cpp
+    ../src/rendering/media/media_source_resolver.cpp
+    ../src/rendering/render_debug.cpp
     ../src/rendering/renderer_frame_plan.cpp
     ../src/rendering/overlays/overlay_planner.cpp
     ../src/rendering/presentation/readback_buffer.cpp
@@ -28,6 +35,7 @@ set(CORE_SUPPORT_SOURCES
 set(CORE_TEST_SOURCES ${ALL_TEST_SOURCES})
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(animated_brush_tip_loader_test|engine_command_test|effect_pass_test|frame_cache_test|gl_integration_test|gl_resource_lifecycle_test|gl_state_test|image_import_test|raster_layer_runtime_test|tiled_raster_runtime_test|wgl_test_context)\\.cpp$")
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(raster_layer_source_resolver_test|composition_layer_source_resolver_test|tiled_layer_assembler_test)\\.cpp$")
+list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(media_source_resolver_gl_test)\\.cpp$")
 
 add_executable(engine_core_tests
     ${CORE_TEST_SOURCES}
@@ -51,6 +59,10 @@ target_link_libraries(engine_core_tests
         glad
         ${FFMPEG_IMPORT_LIBS}
 )
+
+if(WIN32)
+    target_link_libraries(engine_core_tests PRIVATE opengl32)
+endif()
 
 include(GoogleTest)
 gtest_discover_tests(engine_core_tests)

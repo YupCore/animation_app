@@ -25,7 +25,7 @@ Update rule:
 | 3 | Done | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata | Native layer model now serializes `MediaLayerContent`, C ABI layer summaries expose media metadata/resolution flags, and Dart snapshots reject stale legacy kind `2`; targeted native + Dart checks passed |
 | 4 | Done | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass | `MediaProbeResult` (StaticImage / ImageSequence / Video) populated from FFmpeg `avformat_find_stream_info` + `av_find_best_stream`; new `image_sequence_source.{h,cpp}` + `media_probe.{h,cpp}` provide numeric-run detection, prefix/suffix/extension grouping, numeric-index sorting, FFmpeg `%0nd` pattern materialisation, and a folder-level scanner that rejects gap families instead of truncating them; supported image extensions now mirror the pinned FFmpeg 8.1.1 `ff_img_tags` list from `libavformat/img2.c`; native tests cover static images, sequences, real video probe classification, gap rejection, corrupt + missing input, and the extension helper; full ctest preset is 751/751 green; `flutter test` is 494/494 green |
 | 5 | Done | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback | `MediaDecodeSession` now reports backend/fallback info, prefers Windows hwaccels before software, and decodes video frames to RGBA8; targeted native checks plus real H.264 smoke confirmed `d3d11va` stays active on this machine |
-| 6 | Todo | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing |  |
+| 6 | Done | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing | `MediaSourceResolver` now maps composition time into static image / sequence / video requests, reports structured missing/decode statuses, and uses a transient GL upload cache for per-frame media FBOs; targeted core + GL resolver checks passed |
 | 7 | Todo | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene |  |
 | 8 | Todo | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss |  |
 | 9 | Todo | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache |  |
@@ -190,7 +190,29 @@ Notes:
 
 ### Phase 6
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/rendering/media/media_frame_upload_cache.h`
+- `EngineCore/include/rendering/media/media_source_resolver.h`
+- `EngineCore/src/rendering/media/media_frame_upload_cache.cpp`
+- `EngineCore/src/rendering/media/media_source_resolver.cpp`
+- `EngineCore/tests/media_source_resolver_test.cpp`
+- `EngineCore/tests/media_source_resolver_gl_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore\out\build\x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -I 662,669 --output-on-failure"`
+
+Notes:
+
+- `MediaSourceResolver` keeps decode runtime outside `ProjectDocument`: local files resolve through `AssetResolver`, video decode sessions are cached by source URI/revision/stream, and the resolver returns explicit `Ready` / `MissingSource` / `MissingFrame` / `DecodeFailed` states instead of silently dropping media.
+- Timing mapping now covers all phase-6 modes: static images hold a single frame, `UseCompositionFps` advances by layer-frame offset, `InterpretAsFps` scales by the interpreted rate, `StretchToLayerRange` spans the requested source range, and `PreserveSourceTiming` maps composition seconds into source seconds for video-like media.
+- `MediaFrameUploadCache` uploads decoded RGBA into transient `GL_RGBA8` framebuffers keyed by media request + quality tier. CPU frames are flipped top-to-bottom during upload so media samples with the same top-left orientation as the existing compositor shaders.
+- The new tests cover pure timing mapping, missing-source handling, static image upload/orientation, image-sequence frame selection, and video-frame upload through the WGL fixture.
 
 ### Phase 7
 

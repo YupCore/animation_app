@@ -1,0 +1,87 @@
+#pragma once
+
+#include "assets/asset_resolver.h"
+#include "io/media_decode_session.h"
+#include "project/composition.h"
+#include "rendering/layer_composite_types.h"
+#include "rendering/media/media_frame_upload_cache.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace AnimationAPP {
+
+enum class MediaLayerRuntimeStatus : std::uint8_t {
+    Empty = 0u,
+    Ready = 1u,
+    MissingSource = 2u,
+    MissingFrame = 3u,
+    DecodeFailed = 4u,
+};
+
+const char* media_layer_runtime_status_name(MediaLayerRuntimeStatus status);
+
+struct MediaLayerSourceResult {
+    const Layer* layer = nullptr;
+    const MediaLayerContent* content = nullptr;
+    LayerCompositeState composite_state;
+    MediaFrameRequest frame_request;
+    std::string resolved_path;
+    std::string source_id;
+    std::string status_detail;
+    std::uint64_t source_revision = 0u;
+    MediaLayerRuntimeStatus status = MediaLayerRuntimeStatus::Empty;
+};
+
+bool map_media_frame_request(
+    const Composition& composition,
+    const Layer& layer,
+    const MediaLayerContent& content,
+    FrameTime frame,
+    MediaFrameRequest* out_request);
+
+class MediaSourceResolver {
+public:
+    explicit MediaSourceResolver(AssetResolver* asset_resolver = nullptr);
+
+    bool resolveLayer(
+        const Composition& composition,
+        const Layer& layer,
+        FrameTime frame,
+        MediaLayerSourceResult* out_source);
+    bool resolveCurrentFramebuffer(
+        const MediaLayerSourceResult& source,
+        std::uint32_t quality_tier,
+        const Framebuffer** out_source_framebuffer);
+
+    void shutdown();
+
+    static LayerCompositeState compositeStateForFramebuffer(
+        LayerCompositeState state,
+        const Framebuffer& source_framebuffer);
+
+private:
+    struct VideoSessionEntry {
+        std::string source_id;
+        std::string resolved_path;
+        std::uint64_t source_revision = 0u;
+        std::uint32_t stream_index = 0u;
+        MediaDecodeSession session;
+        std::uint64_t last_use_tick = 0u;
+        bool valid = false;
+    };
+
+    MediaDecodeSession* acquireVideoSession(
+        const MediaLayerSourceResult& source);
+    bool decodeSequenceFrame(
+        const MediaLayerSourceResult& source,
+        ImageRgba8* out_image);
+
+    AssetResolver* m_asset_resolver = nullptr;
+    std::vector<VideoSessionEntry> m_video_sessions;
+    MediaFrameUploadCache m_upload_cache;
+    std::uint64_t m_use_tick = 1u;
+};
+
+} // namespace AnimationAPP
