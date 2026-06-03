@@ -76,6 +76,28 @@ AnimationAPP::ImageRgba8 make_solid(
     return image;
 }
 
+AnimationAPP::ImageRgba8 make_impulse(
+    int width,
+    int height,
+    std::uint8_t background,
+    std::uint8_t impulse) {
+    AnimationAPP::ImageRgba8 image = make_solid(
+        width,
+        height,
+        background,
+        background,
+        background);
+    const int center_x = width / 2;
+    const int center_y = height / 2;
+    const std::size_t index =
+        static_cast<std::size_t>((center_y * width + center_x) * 4);
+    image.pixels[index + 0u] = impulse;
+    image.pixels[index + 1u] = impulse;
+    image.pixels[index + 2u] = impulse;
+    image.pixels[index + 3u] = 255u;
+    return image;
+}
+
 fs::path write_png(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
@@ -445,6 +467,47 @@ TEST_F(MediaLayerRendererGlFixture, MediaLayerEffectsRunOnRenderedSource) {
     EXPECT_GT(pixel[1], 80u);
     EXPECT_GT(pixel[2], 160u);
     EXPECT_GT(pixel[3], 240u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaLayerRendererGlFixture, MediaLayerFastBlurSoftensRenderedSource) {
+    const fs::path folder = unique_folder("media_layer_renderer_blur");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "impulse.png";
+    ASSERT_FALSE(write_png(file, make_impulse(9, 9, 0u, 255u)).empty());
+
+    AnimationAPP::Layer layer = make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        9u,
+        9u);
+    AnimationAPP::Effect effect;
+    effect.type = AnimationAPP::EffectType::kFastBlur;
+    effect.param0 = 2.0f;
+    effect.param1 = 2.0f;
+    effect.param2 = 1.0f;
+    effect.param3 = 1.0f;
+    layer.effect_stack.add(effect);
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(9u, 9u, 8u);
+    composition.layers.push_back(layer);
+    document.compositions.push_back(composition);
+
+    const std::array<unsigned char, 4u> center =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 4, 4);
+    const std::array<unsigned char, 4u> neighbor =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 5, 4);
+    EXPECT_LT(center[0], 255u);
+    EXPECT_GT(center[0], neighbor[0]);
+    EXPECT_GT(neighbor[0], 0u);
+    EXPECT_GT(neighbor[3], 0u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

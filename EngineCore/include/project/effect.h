@@ -14,6 +14,7 @@ namespace AnimationAPP {
 
 enum class EffectType : std::uint8_t {
   kColorMultiply = 0u,
+  kFastBlur = 1u,
 };
 
 struct Effect {

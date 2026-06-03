@@ -246,22 +246,24 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
 }
 
 TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCacheMiss) {
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCachePostProcessSource", 4, 3);
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCachePostProcessSource", 5, 5);
     upload_top_to_bottom_rgba8(
         &source,
         {
-            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
-            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
-            255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+              0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,
+              0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,
+              0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u, 255u, 255u, 255u, 255u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,
+              0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,
+              0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,   0u,
         });
 
     AnimationAPP::Layer layer;
     layer.id = 31u;
     AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kColorMultiply;
-    effect.param0 = 0.2f;
-    effect.param1 = 0.4f;
-    effect.param2 = 0.8f;
+    effect.type = AnimationAPP::EffectType::kFastBlur;
+    effect.param0 = 2.0f;
+    effect.param1 = 2.0f;
+    effect.param2 = 1.0f;
     effect.param3 = 1.0f;
     layer.effect_stack.add(effect);
 
@@ -273,7 +275,9 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     ASSERT_TRUE(effect_pass.initialize());
     AnimationAPP::LayerPostProcessor processor_a(&effect_pass);
 
-    const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    key.output_width = 5u;
+    key.output_height = 5u;
     const AnimationAPP::Framebuffer* output_a = nullptr;
     ASSERT_TRUE(processor_a.process(
         AnimationAPP::LayerPostProcessRequest{

@@ -279,14 +279,26 @@ bool LayerPostProcessor::executeEffectChain(
         if (!effect.enabled) {
             continue;
         }
-        if (effect.type != EffectType::kColorMultiply) {
-            return false;
-        }
-        if (!m_effect_pass->applyColorMultiply(
-                *current_src,
-                *current_dst,
-                effect,
-                uv_transform)) {
+        if (effect.type == EffectType::kColorMultiply) {
+            if (!m_effect_pass->applyColorMultiply(
+                    *current_src,
+                    *current_dst,
+                    effect,
+                    uv_transform)) {
+                return false;
+            }
+        } else if (effect.type == EffectType::kFastBlur) {
+            Framebuffer* scratch_target =
+                (current_dst == &m_effect_output) ? &m_effect_scratch : &m_effect_output;
+            if (!m_effect_pass->applyFastBlur(
+                    *current_src,
+                    *current_dst,
+                    *scratch_target,
+                    effect,
+                    uv_transform)) {
+                return false;
+            }
+        } else {
             return false;
         }
         applied_effect = true;

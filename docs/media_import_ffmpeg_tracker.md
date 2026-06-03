@@ -28,7 +28,7 @@ Update rule:
 | 6 | Done | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing | `MediaSourceResolver` now maps composition time into static image / sequence / video requests, reports structured missing/decode statuses, and uses a transient GL upload cache for per-frame media FBOs; targeted core + GL resolver checks passed |
 | 7 | Done | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene | New `MediaLayerRenderer` routes `LayerKind::Media` through `CompositionRenderer`, skips unresolved/decode-failed layers without aborting the composition render, and keeps effect/post-process support on media outputs; focused GL compositor coverage added for still, sequence, video, effect, and missing-source cases |
 | 8 | Done | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss | New `DiskFrameCache` persists disposable `PostEffectLayer` RGBA files under `AssetResolver` frame-cache root, reloads them through `LayerPostProcessor` after RAM-cache misses, and trims LRU files by byte budget; targeted GL verification passed |
-| 9 | Todo | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache |  |
+| 9 | Done | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache | Added `EffectType::kFastBlur`, separable blur shader/pass wiring, media+raster coverage, and disk-cache reload checks; targeted GL suites green |
 | 10 | Todo | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting |  |
 | 11 | Todo | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots |  |
 | 12 | Todo | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors |  |
@@ -271,7 +271,32 @@ Notes:
 
 ### Phase 9
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/project/effect.h`
+- `EngineCore/include/rendering/passes/effect_pass.h`
+- `EngineCore/src/rendering/passes/effect_pass.cpp`
+- `EngineCore/src/rendering/composition/layer_post_processor.cpp`
+- `EngineCore/assets/shaders/effect_fast_blur.frag`
+- `EngineCore/tests/effect_pass_test.cpp`
+- `EngineCore/tests/disk_frame_cache_test.cpp`
+- `EngineCore/tests/gl_integration_test.cpp`
+- `EngineCore/tests/media_layer_renderer_gl_test.cpp`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests engine_core_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=WglEffectFixture.FastBlur*:DiskFrameCacheGlFixture.LayerPostProcessorReloadsFromDiskAfterMemoryCacheMiss:MediaLayerRendererGlFixture.MediaLayerFastBlurSoftensRenderedSource:WglOpenGLFixture.BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerender"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=DiskFrameCacheGlFixture.*"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=DiskFrameCacheGlFixture.*:WglEffectFixture.*:MediaLayerRendererGlFixture.*:WglOpenGLFixture.BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerender"`
+
+Notes:
+
+- `EffectPass` now owns both color-multiply and fast-blur shaders; fast blur is a two-pass separable Gaussian-style path with optional edge-repeat sampling and final blend opacity.
+- `LayerPostProcessor` routes `kFastBlur` through the existing ping-pong framebuffers, so raster/media outputs still land in `PostEffectLayer` RAM+disk cache without a new effect framework.
+- GL tests now cover direct pass behavior, media-layer blur rendering, raster cache miss/hit behavior after blur param edits, and disk-cache reload for blurred post-effect frames.
 
 ### Phase 10
 
