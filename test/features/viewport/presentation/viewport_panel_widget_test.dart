@@ -693,6 +693,11 @@ void main() {
       createMediaLayerCalls.single.primaryUri,
       'file:///D:/media/still.png',
     );
+    final timeline = container.read(timelinePanelControllerProvider);
+    expect(timeline.activeCompositionId, 1);
+    expect(timeline.layers, hasLength(1));
+    expect(timeline.layers.single.kind, EngineLayerKind.media);
+    expect(timeline.layers.single.name, 'still.png');
   });
 
   testWidgets('visible active raster layer forwards brush stroke', (

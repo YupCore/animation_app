@@ -197,93 +197,100 @@ void main() {
     },
   );
 
-  test('toggleAnimatedPropertyForLayer disables effect channel and undo restores',
-      () async {
-    final layer = _layer(id: 12);
-    final effectGroup = EngineAnimatedPropertyGroupSnapshot(
-      compositionId: 1,
-      layerId: 12,
-      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-      slotIndex: 0,
-      channels: [
-        EngineAnimatedPropertyChannelSnapshot(
-          compositionId: 1,
-          layerId: 12,
-          domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-          slotIndex: 0,
-          componentIndex: 0,
-          keyframes: [
-            EngineAnimationKeyframeSnapshot(
-              compositionId: 1,
-              layerId: 12,
-              domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-              slotIndex: 0,
-              componentIndex: 0,
-              frameIndex: 3,
-              value: 8,
-              interpolation: EngineAnimationInterpolationMode.linear,
-              inTangentMode: EngineAnimationTangentMode.auto,
-              outTangentMode: EngineAnimationTangentMode.auto,
-              inTangentSlope: 0,
-              outTangentSlope: 0,
-            ),
-          ],
-        ),
-      ],
-    );
-    final fakeEngine = _TimelineEngineService(layers: [layer])..activeFrame = 3;
-    fakeEngine.animatedPropertyGroupOverrides[12] = [effectGroup];
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
+  test(
+    'toggleAnimatedPropertyForLayer disables effect channel and undo restores',
+    () async {
+      final layer = _layer(id: 12);
+      final effectGroup = EngineAnimatedPropertyGroupSnapshot(
         compositionId: 1,
-        activeLayerId: 12,
-        layers: [layer],
-      ),
-      timeline: _timelineWithAnimatedGroups(
-        activeLayerId: 12,
-        activeFrame: 3,
-        animatedPropertyGroups: [effectGroup],
-      ),
-    );
+        layerId: 12,
+        domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+        slotIndex: 0,
+        channels: [
+          EngineAnimatedPropertyChannelSnapshot(
+            compositionId: 1,
+            layerId: 12,
+            domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+            slotIndex: 0,
+            componentIndex: 0,
+            keyframes: [
+              EngineAnimationKeyframeSnapshot(
+                compositionId: 1,
+                layerId: 12,
+                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                slotIndex: 0,
+                componentIndex: 0,
+                frameIndex: 3,
+                value: 8,
+                interpolation: EngineAnimationInterpolationMode.linear,
+                inTangentMode: EngineAnimationTangentMode.auto,
+                outTangentMode: EngineAnimationTangentMode.auto,
+                inTangentSlope: 0,
+                outTangentSlope: 0,
+              ),
+            ],
+          ),
+        ],
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 3;
+      fakeEngine.animatedPropertyGroupOverrides[12] = [effectGroup];
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 3,
+          animatedPropertyGroups: [effectGroup],
+        ),
+      );
 
-    const propertyId = TimelineAnimatedPropertyId(
-      label: 'Radius X',
-      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-      slotIndex: 0,
-      componentCount: 1,
-      componentLabels: ['Value'],
-      componentIndexFilter: 0,
-    );
+      const propertyId = TimelineAnimatedPropertyId(
+        label: 'Radius X',
+        domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+        slotIndex: 0,
+        componentCount: 1,
+        componentLabels: ['Value'],
+        componentIndexFilter: 0,
+      );
 
-    await controller.toggleAnimatedPropertyForLayer(
-      layer: layer,
-      propertyId: propertyId,
-    );
+      await controller.toggleAnimatedPropertyForLayer(
+        layer: layer,
+        propertyId: propertyId,
+      );
 
-    var groups = container
-            .read(timelinePanelControllerProvider)
-            .animatedPropertyGroupsByLayerId[12] ??
-        const [];
-    expect(
-      timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
-      isFalse,
-    );
+      var groups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      expect(
+        timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+        isFalse,
+      );
 
-    await container.read(editorHistoryControllerProvider.notifier).undo();
+      await container.read(editorHistoryControllerProvider.notifier).undo();
 
-    groups = container
-            .read(timelinePanelControllerProvider)
-            .animatedPropertyGroupsByLayerId[12] ??
-        const [];
-    expect(
-      timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
-      isTrue,
-    );
-  });
+      groups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      expect(
+        timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+        isTrue,
+      );
+    },
+  );
 
   test(
     'selected keyframes can move copy paste and delete as one property selection',
@@ -1524,6 +1531,51 @@ void main() {
     },
   );
 
+  test('setLayerProperties also works for media layers', () async {
+    final layer = _mediaLayer(id: 12, startFrame: 0, endFrameExclusive: 60);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.setLayerProperties(
+      layer,
+      properties: const TimelineLayerProperties(
+        anchorX: 960,
+        anchorY: 540,
+        positionX: 120,
+        positionY: 80,
+        scaleX: 1.2,
+        scaleY: 0.8,
+        rotationDegrees: 12,
+        opacity: 0.5,
+      ),
+    );
+
+    expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+    expect(fakeEngine.layerPropertiesCalls.single.$2, 12);
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.layers.single.kind, EngineLayerKind.media);
+    expect(state.layers.single.positionX, closeTo(120, 0.0001));
+    expect(state.layers.single.positionY, closeTo(80, 0.0001));
+    expect(state.layers.single.scaleX, closeTo(1.2, 0.0001));
+    expect(state.layers.single.scaleY, closeTo(0.8, 0.0001));
+    expect(state.layers.single.rotationDegrees, closeTo(12, 0.0001));
+    expect(state.layers.single.opacity, closeTo(0.5, 0.0001));
+    expect(state.layers.single.mediaWidth, 1920);
+    expect(state.layers.single.mediaHeight, 1080);
+    expect(state.layers.single.mediaSourceType, EngineMediaSourceType.video);
+  });
+
   test('previewLayerProperties sends native command without history', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
@@ -2723,6 +2775,53 @@ EngineLayerSnapshot _layer({
   );
 }
 
+EngineLayerSnapshot _mediaLayer({
+  int compositionId = 1,
+  required int id,
+  bool locked = false,
+  bool visible = true,
+  int order = 0,
+  int startFrame = 0,
+  int endFrameExclusive = 600,
+  double anchorX = 960,
+  double anchorY = 540,
+  double positionX = 0,
+  double positionY = 0,
+  double scaleX = 1,
+  double scaleY = 1,
+  double rotationDegrees = 0,
+  double opacity = 1,
+}) {
+  return EngineLayerSnapshot(
+    compositionId: compositionId,
+    id: id,
+    order: order,
+    kind: EngineLayerKind.media,
+    name: 'Media $id',
+    visible: visible,
+    locked: locked,
+    fxCount: 0,
+    sourceCompositionId: 0,
+    startFrame: startFrame,
+    endFrameExclusive: endFrameExclusive,
+    anchorX: anchorX,
+    anchorY: anchorY,
+    positionX: positionX,
+    positionY: positionY,
+    scaleX: scaleX,
+    scaleY: scaleY,
+    rotationDegrees: rotationDegrees,
+    opacity: opacity,
+    mediaSourceType: EngineMediaSourceType.video,
+    mediaWidth: 1920,
+    mediaHeight: 1080,
+    mediaDurationFrames: endFrameExclusive - startFrame,
+    mediaFpsNumerator: 24,
+    mediaFpsDenominator: 1,
+    mediaResolved: true,
+  );
+}
+
 EngineExposureSpanSnapshot _exposure({
   int compositionId = 1,
   required int layerId,
@@ -2893,6 +2992,14 @@ EngineLayerSnapshot _copyLayer(
     scaleY: scaleY ?? layer.scaleY,
     rotationDegrees: rotationDegrees ?? layer.rotationDegrees,
     opacity: opacity ?? layer.opacity,
+    mediaSourceType: layer.mediaSourceType,
+    mediaWidth: layer.mediaWidth,
+    mediaHeight: layer.mediaHeight,
+    mediaDurationFrames: layer.mediaDurationFrames,
+    mediaFpsNumerator: layer.mediaFpsNumerator,
+    mediaFpsDenominator: layer.mediaFpsDenominator,
+    mediaResolved: layer.mediaResolved,
+    mediaMissing: layer.mediaMissing,
   );
 }
 

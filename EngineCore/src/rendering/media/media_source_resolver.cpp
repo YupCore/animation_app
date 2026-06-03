@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <utility>
 
 namespace AnimationAPP {
 
@@ -142,6 +141,41 @@ bool media_seconds_in_range(
            source_seconds < content.source_out_seconds;
 }
 
+std::int64_t source_seconds_to_frame_index(
+    const MediaLayerContent& content,
+    double source_seconds) {
+    if (!std::isfinite(source_seconds) ||
+        source_seconds < 0.0 ||
+        content.source_fps_num == 0u ||
+        content.source_fps_den == 0u) {
+        return -1;
+    }
+    const double source_fps =
+        static_cast<double>(content.source_fps_num) /
+        static_cast<double>(content.source_fps_den);
+    return static_cast<std::int64_t>(
+        std::floor(source_seconds * source_fps + 1e-6));
+}
+
+bool fill_video_seconds_request(
+    const MediaLayerContent& content,
+    double source_seconds,
+    MediaFrameRequest* out_request) {
+    if (!out_request || !media_seconds_in_range(content, source_seconds)) {
+        return false;
+    }
+    const std::int64_t source_frame_index =
+        source_seconds_to_frame_index(content, source_seconds);
+    if (source_frame_index < 0) {
+        return false;
+    }
+    out_request->sampling_mode = MediaFrameSamplingMode::SourceSeconds;
+    out_request->source_seconds = source_seconds;
+    out_request->source_frame_index = source_frame_index;
+    out_request->cache_time_units = source_frame_index;
+    return true;
+}
+
 bool map_frame_stretch_request(
     const Layer& layer,
     const MediaLayerContent& content,
@@ -165,14 +199,7 @@ bool map_frame_stretch_request(
         const double source_seconds =
             content.source_in_seconds +
             (content.source_out_seconds - content.source_in_seconds) * t;
-        if (!media_seconds_in_range(content, source_seconds)) {
-            return false;
-        }
-        out_request->sampling_mode = MediaFrameSamplingMode::SourceSeconds;
-        out_request->source_seconds = source_seconds;
-        out_request->cache_time_units =
-            static_cast<std::int64_t>(std::llround(source_seconds * 1000000.0));
-        return true;
+        return fill_video_seconds_request(content, source_seconds, out_request);
     }
 
     const double source_frame =
@@ -243,14 +270,7 @@ bool map_media_frame_request(
         const double source_seconds =
             content.source_in_seconds +
             composition_seconds * static_cast<double>(content.playback_rate);
-        if (!media_seconds_in_range(content, source_seconds)) {
-            return false;
-        }
-        out_request->sampling_mode = MediaFrameSamplingMode::SourceSeconds;
-        out_request->source_seconds = source_seconds;
-        out_request->cache_time_units =
-            static_cast<std::int64_t>(std::llround(source_seconds * 1000000.0));
-        return true;
+        return fill_video_seconds_request(content, source_seconds, out_request);
     }
 
     double frame_rate = 0.0;
@@ -340,7 +360,7 @@ bool MediaSourceResolver::resolveSource(
         entry.last_validation_tick == 0u ||
         (m_use_tick - entry.last_validation_tick) >= kSourceValidationIntervalTicks;
     if (!needs_validation) {
-        entry.last_validation_tick = m_use_tick++;
+        ++m_use_tick;
         if (out_entry) {
             *out_entry = &entry;
         }
@@ -544,7 +564,7 @@ bool MediaSourceResolver::resolveLayer(
 
 bool MediaSourceResolver::resolveCurrentFramebuffer(
     const MediaLayerSourceResult& source,
-    std::uint32_t quality_tier,
+    std::uint32_t /*quality_tier*/,
     const Framebuffer** out_source_framebuffer) {
     if (out_source_framebuffer) {
         *out_source_framebuffer = nullptr;
@@ -562,7 +582,6 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     upload_key.source_id = source.sample_source_id;
     upload_key.source_revision = source.sample_source_revision;
     upload_key.stream_index = content.stream_index;
-    upload_key.quality_tier = quality_tier;
     upload_key.width = content.width;
     upload_key.height = content.height;
     upload_key.alpha_mode = content.alpha_mode;

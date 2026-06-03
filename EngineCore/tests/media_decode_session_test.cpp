@@ -213,6 +213,7 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   AnimationAPP::ImageRgba8 frame0;
   ASSERT_TRUE(session.decodeFrameAtIndex(0, &frame0));
   expect_pixel_near(frame0, 20, 40, 60);
+  EXPECT_FALSE(session.info().last_seek_performed);
 
   AnimationAPP::ImageRgba8 frame5;
   ASSERT_TRUE(session.decodeFrameAtIndex(5, &frame5));
@@ -250,10 +251,41 @@ TEST(MediaDecodeSessionTest, SequentialSecondRequestsPreservePendingFrameBoundar
   AnimationAPP::ImageRgba8 still_before_boundary;
   ASSERT_TRUE(session.decodeFrameAtSeconds(2.9 / 12.0, &still_before_boundary));
   expect_pixel_near(still_before_boundary, 56, 50, 66);
+  EXPECT_FALSE(session.info().last_seek_performed);
+  EXPECT_EQ(session.info().last_decoded_frame_count, 0u);
+  EXPECT_EQ(session.info().last_converted_frame_count, 0u);
 
   AnimationAPP::ImageRgba8 after_boundary;
   ASSERT_TRUE(session.decodeFrameAtSeconds(3.1 / 12.0, &after_boundary));
   expect_pixel_near(after_boundary, 74, 55, 69);
+  EXPECT_FALSE(session.info().last_seek_performed);
+  EXPECT_EQ(session.info().last_decoded_frame_count, 0u);
+  EXPECT_EQ(session.info().last_converted_frame_count, 0u);
+
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+}
+
+TEST(MediaDecodeSessionTest, ForwardRequestsSkipIntermediateRgbaConversions) {
+  const fs::path folder = unique_folder("media_decode_forward_skip");
+  fs::remove_all(folder);
+  fs::create_directories(folder);
+  const fs::path file = folder / "clip.mp4";
+  ASSERT_TRUE(write_h264_test_video(file));
+
+  AnimationAPP::MediaDecodeSession session;
+  ASSERT_TRUE(session.openVideoFile(file.string()));
+
+  AnimationAPP::ImageRgba8 frame2;
+  ASSERT_TRUE(session.decodeFrameAtIndex(2, &frame2));
+  expect_pixel_near(frame2, 56, 50, 66);
+
+  AnimationAPP::ImageRgba8 frame10;
+  ASSERT_TRUE(session.decodeFrameAtIndex(10, &frame10));
+  expect_pixel_near(frame10, 200, 90, 90);
+  EXPECT_FALSE(session.info().last_seek_performed);
+  EXPECT_GT(session.info().last_decoded_frame_count, 0u);
+  EXPECT_LE(session.info().last_converted_frame_count, 2u);
 
   std::error_code ec;
   fs::remove_all(folder, ec);

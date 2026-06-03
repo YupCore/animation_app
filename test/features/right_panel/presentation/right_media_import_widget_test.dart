@@ -1,5 +1,6 @@
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_media_models.dart';
@@ -292,6 +293,11 @@ void main() {
       expect(createCalls, hasLength(1));
       expect(createCalls.single.compositionId, 1);
       expect(createCalls.single.sourceType, EngineMediaSourceType.staticImage);
+      final timeline = container.read(timelinePanelControllerProvider);
+      expect(timeline.activeCompositionId, 1);
+      expect(timeline.layers, hasLength(1));
+      expect(timeline.layers.single.kind, EngineLayerKind.media);
+      expect(timeline.layers.single.name, 'still.png');
     },
   );
 

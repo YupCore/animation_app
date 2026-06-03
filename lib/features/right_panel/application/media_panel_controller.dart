@@ -468,6 +468,12 @@ class MediaImportController extends Notifier<MediaImportState> {
             labelSlot: labelSlot,
             name: name ?? imported.displayName,
           );
+      if (ref.read(viewportPanelControllerProvider).activeCompositionId ==
+          targetCompositionId) {
+        await ref
+            .read(timelinePanelControllerProvider.notifier)
+            .refreshActiveCompositionLayers();
+      }
       state = state.copyWith(lastErrorMessage: null);
       return true;
     } catch (error) {

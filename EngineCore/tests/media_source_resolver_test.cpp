@@ -118,6 +118,41 @@ TEST(MediaSourceResolverTest, MapPreserveSourceTimingUsesCompositionSeconds) {
         request.sampling_mode,
         AnimationAPP::MediaFrameSamplingMode::SourceSeconds);
     EXPECT_NEAR(request.source_seconds, 1.5, 1e-6);
+    EXPECT_EQ(request.source_frame_index, 18);
+    EXPECT_EQ(request.cache_time_units, 18);
+}
+
+TEST(MediaSourceResolverTest, MapPreserveSourceTimingBucketsRepeatedVideoSamples) {
+    AnimationAPP::Composition composition = make_composition(24u, 1u);
+    AnimationAPP::Layer layer = make_media_layer();
+    AnimationAPP::MediaLayerContent& media = layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::Video;
+    media.source_fps_num = 12u;
+    media.source_fps_den = 1u;
+    media.source_in_seconds = 0.0;
+    media.source_out_seconds = 10.0;
+    media.timing_mode = AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+
+    AnimationAPP::MediaFrameRequest first;
+    ASSERT_TRUE(AnimationAPP::map_media_frame_request(
+        composition,
+        layer,
+        media,
+        AnimationAPP::FrameTime{10},
+        &first));
+    AnimationAPP::MediaFrameRequest second;
+    ASSERT_TRUE(AnimationAPP::map_media_frame_request(
+        composition,
+        layer,
+        media,
+        AnimationAPP::FrameTime{11},
+        &second));
+
+    EXPECT_EQ(first.sampling_mode, AnimationAPP::MediaFrameSamplingMode::SourceSeconds);
+    EXPECT_EQ(second.sampling_mode, AnimationAPP::MediaFrameSamplingMode::SourceSeconds);
+    EXPECT_NE(first.source_seconds, second.source_seconds);
+    EXPECT_EQ(first.source_frame_index, second.source_frame_index);
+    EXPECT_EQ(first.cache_time_units, second.cache_time_units);
 }
 
 TEST(MediaSourceResolverTest, MapUseCompositionFpsUsesLayerFrameOffsets) {
@@ -257,6 +292,53 @@ TEST(MediaSourceResolverTest, ResolveLayerSequenceCarriesSampleSourceForRequeste
         fs::path(result.sample_resolved_path).filename().string(),
         "shot_0002.png");
     EXPECT_NE(result.sample_source_revision, 0u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST(MediaSourceResolverTest, ResolveLayerRevalidatesVisibleLocalSource) {
+    const fs::path folder = unique_folder("media_source_resolver_revalidate");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "still.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 20u, 30u, 40u)).empty());
+
+    AnimationAPP::Composition composition = make_composition(24u, 1u);
+    AnimationAPP::Layer layer = make_media_layer();
+    AnimationAPP::MediaLayerContent& media = layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::StaticImage;
+    media.primary_uri =
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString();
+    media.width = 8u;
+    media.height = 6u;
+    media.source_revision = 7u;
+    media.timing_mode = AnimationAPP::MediaTimingMode::UseCompositionFps;
+
+    AnimationAPP::MediaSourceResolver resolver;
+    AnimationAPP::MediaLayerSourceResult result;
+    ASSERT_TRUE(resolver.resolveLayer(
+        composition,
+        layer,
+        AnimationAPP::FrameTime{10},
+        &result));
+    ASSERT_EQ(result.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
+    const std::uint64_t first_revision = result.source_revision;
+    ASSERT_NE(first_revision, 0u);
+
+    ASSERT_FALSE(write_png(file, make_solid(16, 6, 60u, 70u, 80u)).empty());
+    for (int i = 0; i < 60; ++i) {
+        ASSERT_TRUE(resolver.resolveLayer(
+            composition,
+            layer,
+            AnimationAPP::FrameTime{10},
+            &result));
+    }
+    EXPECT_EQ(result.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
+    EXPECT_NE(result.source_revision, first_revision);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

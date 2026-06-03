@@ -1073,6 +1073,9 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     if (const RasterLayer* raster = raster_content(*layer)) {
         source_width = raster->width;
         source_height = raster->height;
+    } else if (const MediaLayerContent* media = media_content(*layer)) {
+        source_width = media->width;
+        source_height = media->height;
     } else if (const CompositionLayerContent* content = composition_content(*layer)) {
         const Composition* source = find_composition_by_id(
             context.projectDocument(),
@@ -1685,7 +1688,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
-
 
 
 

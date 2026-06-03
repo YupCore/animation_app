@@ -36,6 +36,9 @@ struct MediaDecodeSessionInfo {
   double last_requested_seconds = 0.0;
   double last_resolved_seconds = 0.0;
   std::int64_t last_resolved_frame_index = -1;
+  std::uint32_t last_decoded_frame_count = 0u;
+  std::uint32_t last_converted_frame_count = 0u;
+  bool last_seek_performed = false;
 };
 
 // Decode one requested frame from a numbered image sequence by absolute source

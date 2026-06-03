@@ -276,17 +276,15 @@ struct VideoFrameCache {
   }
 };
 
-struct PendingFrameBoundary {
-  bool valid = false;
-  double seconds = 0.0;
-  std::int64_t frame_index = -1;
-
-  void clear() {
-    valid = false;
-    seconds = 0.0;
-    frame_index = -1;
-  }
-};
+bool target_is_before_frame(
+    double target_seconds,
+    std::int64_t target_frame_index,
+    const VideoFrameCache& frame) {
+  return frame.valid &&
+         ((target_frame_index >= 0 && frame.frame_index >= 0)
+              ? target_frame_index < frame.frame_index
+              : target_seconds < frame.seconds - kTimeEpsilon);
+}
 
 struct HwBackendCandidate {
   MediaDecodeBackend backend = MediaDecodeBackend::None;
@@ -396,6 +394,7 @@ struct MediaDecodeSession::Impl {
   FfmpegPacket packet;
   FfmpegFrame decode_frame;
   FfmpegFrame transfer_frame;
+  FfmpegFrame candidate_frame;
   FfmpegBufferRef hw_device_context;
   FfmpegSwsContext sws_context;
   MediaDecodeSessionInfo info;
@@ -408,10 +407,10 @@ struct MediaDecodeSession::Impl {
   bool eof_sent = false;
   std::string last_error_message;
   VideoFrameCache current_frame;
-  PendingFrameBoundary pending_frame_boundary;
+  VideoFrameCache pending_frame;
 
   void reset() {
-    pending_frame_boundary.clear();
+    pending_frame.clear();
     current_frame.clear();
     eof_sent = false;
     last_error_message.clear();
@@ -424,6 +423,7 @@ struct MediaDecodeSession::Impl {
     info = MediaDecodeSessionInfo{};
     sws_context = FfmpegSwsContext{};
     hw_device_context = FfmpegBufferRef{};
+    candidate_frame = FfmpegFrame{};
     transfer_frame = FfmpegFrame{};
     decode_frame = FfmpegFrame{};
     packet = FfmpegPacket{};
@@ -434,7 +434,8 @@ struct MediaDecodeSession::Impl {
   bool isOpen() const {
     return format_context.ctx != nullptr && codec_context.ctx != nullptr &&
            packet.packet != nullptr && decode_frame.frame != nullptr &&
-           transfer_frame.frame != nullptr && stream_index >= 0;
+           transfer_frame.frame != nullptr && candidate_frame.frame != nullptr &&
+           stream_index >= 0;
   }
 
   static AVPixelFormat get_hw_format(
@@ -675,7 +676,9 @@ struct MediaDecodeSession::Impl {
     packet.packet = av_packet_alloc();
     decode_frame.frame = av_frame_alloc();
     transfer_frame.frame = av_frame_alloc();
-    if (!packet.packet || !decode_frame.frame || !transfer_frame.frame) {
+    candidate_frame.frame = av_frame_alloc();
+    if (!packet.packet || !decode_frame.frame || !transfer_frame.frame ||
+        !candidate_frame.frame) {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::openVideoFile - packet/frame allocation failed path=%s",
           path.c_str());
@@ -720,6 +723,9 @@ struct MediaDecodeSession::Impl {
       return false;
     }
     const auto decode_start = std::chrono::steady_clock::now();
+    info.last_decoded_frame_count = 0u;
+    info.last_converted_frame_count = 0u;
+    info.last_seek_performed = false;
     const double target_seconds = std::max(0.0, seconds);
     const std::int64_t target_frame_index = seconds_to_frame_index(
         target_seconds, info.source_fps_num, info.source_fps_den);
@@ -738,12 +744,9 @@ struct MediaDecodeSession::Impl {
       return true;
     }
 
-    const bool target_before_pending_boundary =
-        pending_frame_boundary.valid &&
-        ((target_frame_index >= 0 && pending_frame_boundary.frame_index >= 0)
-             ? target_frame_index < pending_frame_boundary.frame_index
-             : target_seconds < pending_frame_boundary.seconds - kTimeEpsilon);
-    if (target_before_pending_boundary &&
+    const bool target_before_pending =
+        target_is_before_frame(target_seconds, target_frame_index, pending_frame);
+    if (target_before_pending &&
         current_frame.valid &&
         target_seconds >= current_frame.seconds - kTimeEpsilon) {
       *out_image = current_frame.image;
@@ -757,11 +760,32 @@ struct MediaDecodeSession::Impl {
       return true;
     }
 
+    if (pending_frame.valid && !target_before_pending) {
+      current_frame = std::move(pending_frame);
+      pending_frame.clear();
+      if (target_frame_index >= 0 &&
+          current_frame.frame_index == target_frame_index) {
+        *out_image = current_frame.image;
+        info.last_requested_seconds = target_seconds;
+        info.last_resolved_seconds = current_frame.seconds;
+        info.last_resolved_frame_index = current_frame.frame_index;
+        info.last_decode_millis =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - decode_start)
+                .count();
+        return true;
+      }
+    }
+
     if (shouldSeek(target_seconds, target_frame_index) &&
         !seekToSeconds(target_seconds)) {
       return false;
     }
 
+    av_frame_unref(candidate_frame.frame);
+    bool candidate_valid = false;
+    double candidate_seconds = 0.0;
+    std::int64_t candidate_frame_index = -1;
     while (true) {
       AVFrame* frame = nullptr;
       double frame_seconds = 0.0;
@@ -769,6 +793,7 @@ struct MediaDecodeSession::Impl {
       const FrameReadStatus read_status =
           readNextDecodedFrame(&frame, &frame_seconds, &frame_index);
       if (read_status == FrameReadStatus::Error) {
+        av_frame_unref(candidate_frame.frame);
         if (allow_runtime_fallback &&
             fallbackToSoftware(
                 "runtime " +
@@ -782,16 +807,47 @@ struct MediaDecodeSession::Impl {
         break;
       }
 
-      if (current_frame.valid &&
+      if ((current_frame.valid || candidate_valid) &&
           frame_seconds > target_seconds + kTimeEpsilon) {
-        pending_frame_boundary.valid = true;
-        pending_frame_boundary.seconds = frame_seconds;
-        pending_frame_boundary.frame_index = frame_index;
+        ImageRgba8 pending_image;
+        if (!convertFrameToRgba(*frame, &pending_image)) {
+          if (allow_runtime_fallback &&
+              fallbackToSoftware(
+                  "runtime " +
+                  std::string(media_decode_backend_name(info.selected_backend)) +
+                  " failure: " + last_error_message)) {
+            return decodeFrameAtSecondsInternal(seconds, out_image, false);
+          }
+          return false;
+        }
+        pending_frame.valid = true;
+        pending_frame.image = std::move(pending_image);
+        pending_frame.seconds = frame_seconds;
+        pending_frame.frame_index = frame_index;
         break;
       }
 
+      av_frame_unref(candidate_frame.frame);
+      const int ref_ret = av_frame_ref(candidate_frame.frame, frame);
+      av_frame_unref(decode_frame.frame);
+      if (ref_ret < 0) {
+        last_error_message =
+            "frame ref failed: " + ffmpeg_utils::error_string(ref_ret);
+        return false;
+      }
+      candidate_valid = true;
+      candidate_seconds = frame_seconds;
+      candidate_frame_index = frame_index;
+      pending_frame.clear();
+      if (candidate_seconds > target_seconds + kTimeEpsilon) {
+        break;
+      }
+    }
+
+    if (candidate_valid) {
       ImageRgba8 image;
-      if (!convertFrameToRgba(*frame, &image)) {
+      if (!convertFrameToRgba(*candidate_frame.frame, &image)) {
+        av_frame_unref(candidate_frame.frame);
         if (allow_runtime_fallback &&
             fallbackToSoftware(
                 "runtime " +
@@ -801,26 +857,11 @@ struct MediaDecodeSession::Impl {
         }
         return false;
       }
-
-      VideoFrameCache candidate;
-      candidate.valid = true;
-      candidate.image = std::move(image);
-      candidate.seconds = frame_seconds;
-      candidate.frame_index = frame_index;
-      pending_frame_boundary.clear();
-
-      if (!current_frame.valid) {
-        current_frame = candidate;
-        if (candidate.seconds > target_seconds + kTimeEpsilon) {
-          break;
-        }
-        continue;
-      }
-
-      if (candidate.seconds <= target_seconds + kTimeEpsilon) {
-        current_frame = candidate;
-        continue;
-      }
+      current_frame.valid = true;
+      current_frame.image = std::move(image);
+      current_frame.seconds = candidate_seconds;
+      current_frame.frame_index = candidate_frame_index;
+      av_frame_unref(candidate_frame.frame);
     }
 
     if (!current_frame.valid) {
@@ -841,13 +882,16 @@ struct MediaDecodeSession::Impl {
             .count();
 #ifndef NDEBUG
     ENGINE_LOG(
-        "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f",
+        "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f decoded=%u converted=%u seek=%d",
         info.source_path.c_str(),
         target_seconds,
         info.last_resolved_seconds,
         static_cast<long long>(info.last_resolved_frame_index),
         media_decode_backend_name(info.selected_backend),
-        info.last_decode_millis);
+        info.last_decode_millis,
+        info.last_decoded_frame_count,
+        info.last_converted_frame_count,
+        info.last_seek_performed ? 1 : 0);
 #endif
     return true;
   }
@@ -861,15 +905,10 @@ struct MediaDecodeSession::Impl {
 
   bool shouldSeek(double target_seconds, std::int64_t target_frame_index) const {
     if (!current_frame.valid) {
-      return true;
+      return target_frame_index >= 0 &&
+             target_frame_index > kMaxSequentialFrameAdvance;
     }
     if (target_seconds + kTimeEpsilon < current_frame.seconds) {
-      return true;
-    }
-    if (pending_frame_boundary.valid &&
-        (((target_frame_index >= 0 && pending_frame_boundary.frame_index >= 0) &&
-          target_frame_index >= pending_frame_boundary.frame_index) ||
-         target_seconds >= pending_frame_boundary.seconds - kTimeEpsilon)) {
       return true;
     }
     if (target_frame_index >= 0 && current_frame.frame_index >= 0) {
@@ -913,10 +952,12 @@ struct MediaDecodeSession::Impl {
     avcodec_flush_buffers(codec_context.ctx);
     eof_sent = false;
     current_frame.clear();
-    pending_frame_boundary.clear();
+    pending_frame.clear();
     av_frame_unref(decode_frame.frame);
     av_frame_unref(transfer_frame.frame);
+    av_frame_unref(candidate_frame.frame);
     av_packet_unref(packet.packet);
+    info.last_seek_performed = true;
     return true;
   }
 
@@ -933,6 +974,7 @@ struct MediaDecodeSession::Impl {
       const int receive_ret =
           avcodec_receive_frame(codec_context.ctx, decode_frame.frame);
       if (receive_ret == 0) {
+        ++info.last_decoded_frame_count;
         *out_frame = decode_frame.frame;
         *out_seconds = frameSeconds(*decode_frame.frame);
         *out_frame_index = seconds_to_frame_index(
@@ -1077,6 +1119,7 @@ struct MediaDecodeSession::Impl {
           height);
       return false;
     }
+    ++info.last_converted_frame_count;
 
     const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(source_format);
     const bool has_alpha =

@@ -28,7 +28,6 @@ struct MediaFrameUploadKey {
     std::string source_id;
     std::uint64_t source_revision = 0u;
     std::uint32_t stream_index = 0u;
-    std::uint32_t quality_tier = 0u;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
     MediaAlphaMode alpha_mode = MediaAlphaMode::Straight;
@@ -40,7 +39,6 @@ struct MediaFrameUploadKey {
         return source_id == other.source_id &&
                source_revision == other.source_revision &&
                stream_index == other.stream_index &&
-               quality_tier == other.quality_tier &&
                width == other.width &&
                height == other.height &&
                alpha_mode == other.alpha_mode &&

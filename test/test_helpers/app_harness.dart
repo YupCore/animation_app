@@ -2400,6 +2400,14 @@ EngineLayerSnapshot _copyLayer(
     scaleY: scaleY ?? layer.scaleY,
     rotationDegrees: rotationDegrees ?? layer.rotationDegrees,
     opacity: opacity ?? layer.opacity,
+    mediaSourceType: layer.mediaSourceType,
+    mediaWidth: layer.mediaWidth,
+    mediaHeight: layer.mediaHeight,
+    mediaDurationFrames: layer.mediaDurationFrames,
+    mediaFpsNumerator: layer.mediaFpsNumerator,
+    mediaFpsDenominator: layer.mediaFpsDenominator,
+    mediaResolved: layer.mediaResolved,
+    mediaMissing: layer.mediaMissing,
   );
 }
 
