@@ -83,15 +83,15 @@ void main() {
       expect(state.expandedLayerIds, {12});
       expect(
         state.selectedProperty,
-        const TimelineAnimatedPropertySelection(
+        TimelineAnimatedPropertySelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 5,
         ),
       });
@@ -132,35 +132,35 @@ void main() {
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 3,
         ),
         isTrue,
       );
       expect(
         state.selectedProperty,
-        const TimelineAnimatedPropertySelection(
+        TimelineAnimatedPropertySelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
 
       controller.selectProperty(
         layerId: 12,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
       );
       state = container.read(timelinePanelControllerProvider);
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 3,
         ),
       });
 
       await controller.togglePropertyKeyAtCurrentFrame(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
       );
 
       state = container.read(timelinePanelControllerProvider);
@@ -168,7 +168,7 @@ void main() {
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 3,
         ),
         isFalse,
@@ -182,16 +182,16 @@ void main() {
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 3,
         ),
         isTrue,
       );
       expect(
         state.selectedProperty,
-        const TimelineAnimatedPropertySelection(
+        TimelineAnimatedPropertySelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
     },
@@ -235,7 +235,7 @@ void main() {
 
       await controller.selectKeyframe(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
       await controller.moveSelectedKeyframesBy(2);
@@ -245,14 +245,14 @@ void main() {
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 4,
         ),
       });
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 4,
         ),
         isTrue,
@@ -269,14 +269,14 @@ void main() {
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 10,
         ),
       });
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 10,
         ),
         isTrue,
@@ -290,7 +290,7 @@ void main() {
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 10,
         ),
         isFalse,
@@ -298,7 +298,7 @@ void main() {
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 4,
         ),
         isTrue,
@@ -344,20 +344,20 @@ void main() {
 
       await controller.selectKeyframe(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
       await controller.transformSelectedGraphKeyframes(
         frameDelta: 2,
         valueDeltaByChannel: {
-          const TimelineGraphChannelAddress(
+          TimelineGraphChannelAddress(
             layerId: 12,
-            propertyId: TimelineTransformPropertyId.position,
+            propertyId: TimelineTransformPropertyId.position.animatedProperty,
             componentIndex: 0,
           ): 5,
-          const TimelineGraphChannelAddress(
+          TimelineGraphChannelAddress(
             layerId: 12,
-            propertyId: TimelineTransformPropertyId.position,
+            propertyId: TimelineTransformPropertyId.position.animatedProperty,
             componentIndex: 1,
           ): -3,
         },
@@ -367,14 +367,14 @@ void main() {
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           frameIndex: 4,
         ),
       });
       final groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       final channels = timelineChannelsForProperty(
         groups: groups,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
       ).toList();
       expect(channels[0].keyframes.first.frameIndex, 4);
       expect(channels[0].keyframes.first.value, 15);
@@ -425,16 +425,16 @@ void main() {
       controller.setGraphSnapToFrames(false);
       await controller.selectKeyframe(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
       await controller.applyInterpolationPresetToSelectedKeyframes(
         TimelineGraphInterpolationPreset.easeInOut,
       );
       await controller.setGraphKeyframeTangents(
-        channelAddress: const TimelineGraphChannelAddress(
+        channelAddress: TimelineGraphChannelAddress(
           layerId: 12,
-          propertyId: TimelineTransformPropertyId.position,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
           componentIndex: 0,
         ),
         frameIndex: 2,
@@ -452,7 +452,7 @@ void main() {
       final groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       final xChannel = timelineChannelsForProperty(
         groups: groups,
-        propertyId: TimelineTransformPropertyId.position,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
       ).firstWhere((channel) => channel.componentIndex == 0);
       final keyframe = xChannel.keyframes.firstWhere(
         (entry) => entry.frameIndex == 2,
@@ -509,7 +509,7 @@ void main() {
           .animatedPropertyGroupsByLayerId[12];
       await controller.selectKeyframe(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.rotation,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
         frameIndex: 2,
       );
       await controller.togglePropertyAnimationForLayer(
@@ -518,15 +518,15 @@ void main() {
       );
       await controller.togglePropertyKeyAtCurrentFrame(
         layer: layer,
-        propertyId: TimelineTransformPropertyId.rotation,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
       );
       await controller.moveSelectedKeyframesBy(2);
       await controller.transformSelectedGraphKeyframes(
         frameDelta: 1,
         valueDeltaByChannel: {
-          const TimelineGraphChannelAddress(
+          TimelineGraphChannelAddress(
             layerId: 12,
-            propertyId: TimelineTransformPropertyId.rotation,
+            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
             componentIndex: 0,
           ): 5,
         },

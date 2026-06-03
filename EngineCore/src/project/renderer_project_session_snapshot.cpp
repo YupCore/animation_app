@@ -272,16 +272,13 @@ namespace AnimationAPP
                     raster->exposures.size());
             }
             for (const AnimationChannel& channel : layer.animation.channels) {
-                LayerAnimationChannelId channel_id;
                 if (channel.keyframes.empty() ||
-                    !try_get_layer_animation_channel_id(
+                    !is_supported_layer_animation_property_address(
                         channel.domain,
                         channel.slot_index,
-                        channel.component_index,
-                        &channel_id)) {
+                        channel.component_index)) {
                     continue;
                 }
-                (void)channel_id;
                 AnimatedGroupRef* matching_group = nullptr;
                 for (AnimatedGroupRef& group : animated_groups) {
                     if (group.layer == &layer &&

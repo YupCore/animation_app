@@ -285,7 +285,7 @@ void main() {
     expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
-        propertyId: TimelineTransformPropertyId.rotation,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
         frameIndex: 24,
       ),
     });
@@ -368,7 +368,7 @@ void main() {
     expect(state.selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
-        propertyId: TimelineTransformPropertyId.rotation,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
         frameIndex: 12,
       ),
     });
@@ -380,7 +380,7 @@ void main() {
     expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
-        propertyId: TimelineTransformPropertyId.rotation,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
         frameIndex: 12,
       ),
     });

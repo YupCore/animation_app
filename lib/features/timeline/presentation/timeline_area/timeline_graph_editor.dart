@@ -1147,7 +1147,7 @@ class _GraphSelectionKey {
   });
 
   final int layerId;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
   final int timeUnits;
 
   @override
@@ -1339,22 +1339,32 @@ Offset _tangentHandleOffset({
 }
 
 Color _seriesColor(TimelineGraphChannelAddress address) {
-  return switch (address.propertyId) {
-    TimelineTransformPropertyId.anchorPoint =>
-      address.componentIndex == 0
-          ? const Color(0xFFD97706)
-          : const Color(0xFFF59E0B),
-    TimelineTransformPropertyId.position =>
-      address.componentIndex == 0
-          ? const Color(0xFF2F8CFF)
-          : const Color(0xFF00B9C9),
-    TimelineTransformPropertyId.scale =>
-      address.componentIndex == 0
-          ? const Color(0xFF22A06B)
-          : const Color(0xFF7AD17A),
-    TimelineTransformPropertyId.rotation => const Color(0xFFE06767),
-    TimelineTransformPropertyId.opacity => const Color(0xFFD6D368),
-  };
+  final transformProperty = address.propertyId.transformProperty;
+  if (transformProperty != null) {
+    return switch (transformProperty) {
+      TimelineTransformPropertyId.anchorPoint =>
+        address.componentIndex == 0
+            ? const Color(0xFFD97706)
+            : const Color(0xFFF59E0B),
+      TimelineTransformPropertyId.position =>
+        address.componentIndex == 0
+            ? const Color(0xFF2F8CFF)
+            : const Color(0xFF00B9C9),
+      TimelineTransformPropertyId.scale =>
+        address.componentIndex == 0
+            ? const Color(0xFF22A06B)
+            : const Color(0xFF7AD17A),
+      TimelineTransformPropertyId.rotation => const Color(0xFFE06767),
+      TimelineTransformPropertyId.opacity => const Color(0xFFD6D368),
+    };
+  }
+  final palette = <Color>[
+    const Color(0xFFCC6B49),
+    const Color(0xFF7B8CDE),
+    const Color(0xFF3BAA7A),
+    const Color(0xFFC46FD3),
+  ];
+  return palette[address.componentIndex % palette.length];
 }
 
 String _formatGraphFrameLabel(EngineAnimationKeyframeSnapshot keyframe) {
@@ -1378,16 +1388,18 @@ String _presetLabel(TimelineGraphInterpolationPreset preset) {
   };
 }
 
-TimelineTransformPropertyId _propertyIdForKeyframe(
+TimelineAnimatedPropertyId _propertyIdForKeyframe(
   EngineAnimationKeyframeSnapshot keyframe,
 ) {
-  for (final propertyId in TimelineTransformPropertyId.values) {
-    if (propertyId.domain == keyframe.domain &&
-        propertyId.slotIndex == keyframe.slotIndex) {
-      return propertyId;
-    }
-  }
-  return TimelineTransformPropertyId.position;
+  return TimelineAnimatedPropertyId.fromGroup(
+    EngineAnimatedPropertyGroupSnapshot(
+      compositionId: keyframe.compositionId,
+      layerId: keyframe.layerId,
+      domain: keyframe.domain,
+      slotIndex: keyframe.slotIndex,
+      channels: const [],
+    ),
+  );
 }
 
 bool _isShiftPressed() {

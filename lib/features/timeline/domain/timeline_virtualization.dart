@@ -14,6 +14,109 @@ const double timelineExpandedLayerSectionExtent =
 
 enum TimelineVisibleRowKind { layer, propertyGroup, property }
 
+class TimelineAnimatedPropertyId {
+  const TimelineAnimatedPropertyId({
+    required this.label,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentCount,
+    required this.componentLabels,
+    this.transformProperty,
+  });
+
+  factory TimelineAnimatedPropertyId.fromTransform(
+    TimelineTransformPropertyId property,
+  ) {
+    return TimelineAnimatedPropertyId(
+      label: property.label,
+      domain: property.domain,
+      slotIndex: property.slotIndex,
+      componentCount: property.componentCount,
+      componentLabels: switch (property) {
+        TimelineTransformPropertyId.anchorPoint => const ['X', 'Y'],
+        TimelineTransformPropertyId.position => const ['X', 'Y'],
+        TimelineTransformPropertyId.scale => const ['X', 'Y'],
+        TimelineTransformPropertyId.rotation => const ['Rot'],
+        TimelineTransformPropertyId.opacity => const ['Opacity'],
+      },
+      transformProperty: property,
+    );
+  }
+
+  factory TimelineAnimatedPropertyId.fromGroup(
+    EngineAnimatedPropertyGroupSnapshot group,
+  ) {
+    for (final property in TimelineTransformPropertyId.values) {
+      if (property.domain == group.domain && property.slotIndex == group.slotIndex) {
+        return property.animatedProperty;
+      }
+    }
+    return TimelineAnimatedPropertyId(
+      label: switch (group.domain) {
+        EngineAnimatedPropertyDomain.layerEffectParameter =>
+          'Effect ${group.slotIndex + 1}',
+        EngineAnimatedPropertyDomain.layerTransform =>
+          'Property ${group.slotIndex + 1}',
+        EngineAnimatedPropertyDomain.layerOpacity => 'Opacity',
+      },
+      domain: group.domain,
+      slotIndex: group.slotIndex,
+      componentCount: switch (group.domain) {
+        EngineAnimatedPropertyDomain.layerEffectParameter => 4,
+        EngineAnimatedPropertyDomain.layerTransform => 1,
+        EngineAnimatedPropertyDomain.layerOpacity => 1,
+      },
+      componentLabels: switch (group.domain) {
+        EngineAnimatedPropertyDomain.layerEffectParameter =>
+          const ['P1', 'P2', 'P3', 'P4'],
+        EngineAnimatedPropertyDomain.layerTransform => const ['Value'],
+        EngineAnimatedPropertyDomain.layerOpacity => const ['Opacity'],
+      },
+    );
+  }
+
+  final String label;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentCount;
+  final List<String> componentLabels;
+  final TimelineTransformPropertyId? transformProperty;
+
+  String componentLabel(int componentIndex) {
+    if (componentIndex < 0 || componentIndex >= componentLabels.length) {
+      return 'P${componentIndex + 1}';
+    }
+    return componentLabels[componentIndex];
+  }
+
+  String shortLabelForComponent(int componentIndex) {
+    return componentCount <= 1 ? label : '$label ${componentLabel(componentIndex)}';
+  }
+
+  String get keyName {
+    final transform = transformProperty;
+    if (transform != null) {
+      return transform.name;
+    }
+    return '${domain.name}_$slotIndex';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineAnimatedPropertyId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex;
+  }
+
+  @override
+  int get hashCode => Object.hash(domain, slotIndex);
+}
+
+extension TimelineTransformAnimatedPropertyId on TimelineTransformPropertyId {
+  TimelineAnimatedPropertyId get animatedProperty =>
+      TimelineAnimatedPropertyId.fromTransform(this);
+}
+
 class TimelineGraphChannelAddress {
   const TimelineGraphChannelAddress({
     required this.layerId,
@@ -22,28 +125,12 @@ class TimelineGraphChannelAddress {
   });
 
   final int layerId;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
   final int componentIndex;
 
-  String get componentLabel {
-    return switch (propertyId) {
-      TimelineTransformPropertyId.anchorPoint ||
-      TimelineTransformPropertyId.position ||
-      TimelineTransformPropertyId.scale => componentIndex == 0 ? 'X' : 'Y',
-      TimelineTransformPropertyId.rotation => 'Rot',
-      TimelineTransformPropertyId.opacity => 'Opacity',
-    };
-  }
+  String get componentLabel => propertyId.componentLabel(componentIndex);
 
-  String get shortLabel {
-    return switch (propertyId) {
-      TimelineTransformPropertyId.anchorPoint => 'Anchor $componentLabel',
-      TimelineTransformPropertyId.position => 'Position $componentLabel',
-      TimelineTransformPropertyId.scale => 'Scale $componentLabel',
-      TimelineTransformPropertyId.rotation => 'Rotation',
-      TimelineTransformPropertyId.opacity => 'Opacity',
-    };
-  }
+  String get shortLabel => propertyId.shortLabelForComponent(componentIndex);
 
   @override
   bool operator ==(Object other) {
@@ -282,7 +369,7 @@ bool timelineFrameRangeIntersects({
 
 Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
-  required TimelineTransformPropertyId propertyId,
+  required TimelineAnimatedPropertyId propertyId,
 }) sync* {
   for (final group in groups) {
     if (group.domain != propertyId.domain ||
@@ -299,7 +386,7 @@ Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
 
 bool timelinePropertyIsAnimated({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
-  required TimelineTransformPropertyId propertyId,
+  required TimelineAnimatedPropertyId propertyId,
 }) {
   return timelineChannelsForProperty(
     groups: groups,
@@ -309,7 +396,7 @@ bool timelinePropertyIsAnimated({
 
 Map<int, List<EngineAnimationKeyframeSnapshot>> timelineKeyframesByFrame({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
-  required TimelineTransformPropertyId propertyId,
+  required TimelineAnimatedPropertyId propertyId,
 }) {
   final frames = <int, List<EngineAnimationKeyframeSnapshot>>{};
   for (final channel in timelineChannelsForProperty(
@@ -333,7 +420,7 @@ Map<int, List<EngineAnimationKeyframeSnapshot>> timelineKeyframesByFrame({
 
 bool timelinePropertyHasKeyAtFrame({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
-  required TimelineTransformPropertyId propertyId,
+  required TimelineAnimatedPropertyId propertyId,
   required int frameIndex,
 }) {
   return timelineKeyframesByFrame(
@@ -342,12 +429,35 @@ bool timelinePropertyHasKeyAtFrame({
   ).containsKey(frameIndex);
 }
 
+Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+}) sync* {
+  final seen = <TimelineAnimatedPropertyId>{};
+  for (final propertyId in TimelineTransformPropertyId.values) {
+    if (!timelinePropertyIsAnimated(
+      groups: groups,
+      propertyId: propertyId.animatedProperty,
+    )) {
+      continue;
+    }
+    if (seen.add(propertyId.animatedProperty)) {
+      yield propertyId.animatedProperty;
+    }
+  }
+  for (final group in groups) {
+    final propertyId = TimelineAnimatedPropertyId.fromGroup(group);
+    if (seen.add(propertyId)) {
+      yield propertyId;
+    }
+  }
+}
+
 Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
   required int layerId,
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
-  TimelineTransformPropertyId? propertyId,
+  TimelineAnimatedPropertyId? propertyId,
 }) sync* {
-  for (final candidate in TimelineTransformPropertyId.values) {
+  for (final candidate in timelineAnimatedPropertiesForGroups(groups: groups)) {
     if (propertyId != null && candidate != propertyId) {
       continue;
     }

@@ -9787,6 +9787,146 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
     EXPECT_LT(pixel[2], 8u);
 }
 
+TEST_F(WglOpenGLFixture, EffectParameterTimelineSummaryIncludesBlurChannel) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = 64;
+    params.viewport_height = 64;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams composition_settings{};
+    composition_settings.width = 64u;
+    composition_settings.height = 64u;
+    composition_settings.fps_num = 24u;
+    composition_settings.fps_den = 1u;
+    composition_settings.duration_frames = 24u;
+    composition_settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(composition_settings));
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &layer_id));
+
+    AnimationAPP::ProjectDocument& document = renderer.projectSession().document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        1u);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(*composition, layer_id);
+    ASSERT_NE(layer, nullptr);
+
+    AnimationAPP::Effect blur;
+    blur.type = AnimationAPP::EffectType::kFastBlur;
+    blur.enabled = true;
+    blur.param0 = 1.0f;
+    blur.param1 = 1.0f;
+    blur.param2 = 1.0f;
+    blur.param3 = 1.0f;
+    const std::size_t blur_index = layer->effect_stack.add(blur);
+    ASSERT_EQ(blur_index, 0u);
+
+    ASSERT_TRUE(renderer.togglePropertyAnimation(
+        1u,
+        layer_id,
+        AnimationAPP::PropertyDomain::LayerEffectParameter,
+        0u,
+        0u));
+    ASSERT_TRUE(renderer.setPropertyKeyframe(
+        1u,
+        layer_id,
+        AnimationAPP::PropertyDomain::LayerEffectParameter,
+        0u,
+        0u,
+        AnimationAPP::FrameTime{12},
+        3.0f));
+
+    EngineCompositionTimeline timeline = engine_composition_timeline_defaults_v1();
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        nullptr,
+        0u));
+    ASSERT_EQ(timeline.animated_property_group_count, 1u);
+    ASSERT_EQ(timeline.animated_property_channel_count, 1u);
+    ASSERT_EQ(timeline.keyframe_count, 2u);
+
+    std::vector<EngineAnimatedPropertyGroup> groups(
+        timeline.animated_property_group_count,
+        engine_animated_property_group_defaults_v1());
+    std::vector<EngineAnimatedPropertyChannel> channels(
+        timeline.animated_property_channel_count,
+        engine_animated_property_channel_defaults_v1());
+    std::vector<EngineAnimationKeyframeSummary> keyframes(
+        timeline.keyframe_count,
+        engine_animation_keyframe_summary_defaults_v1());
+    ASSERT_TRUE(renderer.getCompositionTimeline(
+        1u,
+        &timeline,
+        nullptr,
+        0u,
+        nullptr,
+        0u,
+        groups.data(),
+        static_cast<std::uint32_t>(groups.size()),
+        channels.data(),
+        static_cast<std::uint32_t>(channels.size()),
+        keyframes.data(),
+        static_cast<std::uint32_t>(keyframes.size())));
+
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_EQ(groups[0].composition_id, 1u);
+    EXPECT_EQ(groups[0].layer_id, layer_id);
+    EXPECT_EQ(
+        groups[0].domain,
+        static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffectParameter));
+    EXPECT_EQ(groups[0].slot_index, 0u);
+    EXPECT_EQ(groups[0].channel_start_index, 0u);
+    EXPECT_EQ(groups[0].channel_count, 1u);
+
+    ASSERT_EQ(channels.size(), 1u);
+    EXPECT_EQ(channels[0].layer_id, layer_id);
+    EXPECT_EQ(
+        channels[0].domain,
+        static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffectParameter));
+    EXPECT_EQ(channels[0].slot_index, 0u);
+    EXPECT_EQ(channels[0].component_index, 0u);
+    EXPECT_EQ(channels[0].keyframe_start_index, 0u);
+    EXPECT_EQ(channels[0].keyframe_count, 2u);
+
+    ASSERT_EQ(keyframes.size(), 2u);
+    EXPECT_EQ(keyframes[0].layer_id, layer_id);
+    EXPECT_EQ(
+        keyframes[0].domain,
+        static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffectParameter));
+    EXPECT_EQ(keyframes[0].slot_index, 0u);
+    EXPECT_EQ(keyframes[0].component_index, 0u);
+    EXPECT_EQ(keyframes[0].frame_index, 0);
+    EXPECT_FLOAT_EQ(keyframes[0].value, 1.0f);
+    EXPECT_EQ(keyframes[1].frame_index, 12);
+    EXPECT_FLOAT_EQ(keyframes[1].value, 3.0f);
+}
+
 TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -10065,7 +10205,7 @@ TEST_F(WglOpenGLFixture, BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerend
     ASSERT_TRUE(composition_renderer.initialize());
 
     AnimationAPP::FrameCache cache;
-    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 7u)));
+    ASSERT_TRUE(cache.initialize(make_cache_config(16u, 7u)));
 
     AnimationAPP::RasterLayerRuntimeLookup lookup;
     lookup.bindings = &bindings;
@@ -10103,6 +10243,151 @@ TEST_F(WglOpenGLFixture, BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerend
     ASSERT_EQ(second_center.size(), 4u);
     ASSERT_EQ(second_neighbor.size(), 4u);
     EXPECT_LT(second_center[0], first_center[0]);
+    EXPECT_NE(second_neighbor, first_neighbor);
+    const AnimationAPP::FrameCacheStats second_stats = cache.stats();
+    EXPECT_GT(second_stats.misses, first_stats.misses);
+    EXPECT_GT(second_stats.stores, first_stats.stores);
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* third_output = composition_renderer.currentOutput();
+    ASSERT_NE(third_output, nullptr);
+    const std::vector<unsigned char> third_center =
+        readTexturePixel(third_output->getColorTexture()->getID(), 3, 3);
+    const std::vector<unsigned char> third_neighbor =
+        readTexturePixel(third_output->getColorTexture()->getID(), 4, 3);
+    EXPECT_EQ(third_center, second_center);
+    EXPECT_EQ(third_neighbor, second_neighbor);
+    const AnimationAPP::FrameCacheStats third_stats = cache.stats();
+    EXPECT_GT(third_stats.hits, second_stats.hits);
+    EXPECT_EQ(third_stats.stores, second_stats.stores);
+}
+
+TEST_F(WglOpenGLFixture, AnimatedBlurEffectCacheMissesOnFrameChangeAndHitsOnFrameRevisit) {
+    AnimationAPP::ProjectDocument document = AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+        document,
+        composition->id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext), nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+
+    composition->width = 7u;
+    composition->height = 7u;
+    AnimationAPP::RasterLayer& raster = layer->content.raster;
+    raster.width = 7u;
+    raster.height = 7u;
+    raster.exposures.push_back({0, 1, 1u});
+
+    std::vector<std::uint8_t> impulse_pixels(7u * 7u * 4u, 0u);
+    for (std::size_t i = 0; i < impulse_pixels.size() / 4u; ++i) {
+        impulse_pixels[i * 4u + 3u] = 255u;
+    }
+    const std::size_t center_index = ((3u * 7u) + 3u) * 4u;
+    impulse_pixels[center_index + 0u] = 255u;
+    impulse_pixels[center_index + 1u] = 255u;
+    impulse_pixels[center_index + 2u] = 255u;
+    impulse_pixels[center_index + 3u] = 255u;
+    auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    ASSERT_TRUE(canvas->initialize(7, 7));
+    ASSERT_TRUE(canvas->importSrgbRgba8(
+        impulse_pixels.data(),
+        7,
+        7,
+        /*pixels_top_to_bottom=*/true));
+
+    AnimationAPP::RasterLayerRuntimeState runtime;
+    runtime.width = 7u;
+    runtime.height = 7u;
+    runtime.paint_workspace = std::move(canvas);
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+    runtime_states.push_back(std::move(runtime));
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    bindings.push_back(AnimationAPP::RasterLayerBinding{
+        composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
+
+    AnimationAPP::Effect blur;
+    blur.type = AnimationAPP::EffectType::kFastBlur;
+    blur.enabled = true;
+    blur.param0 = 1.0f;
+    blur.param1 = 1.0f;
+    blur.param2 = 1.0f;
+    blur.param3 = 1.0f;
+    const std::size_t blur_index = layer->effect_stack.add(blur);
+
+    ASSERT_TRUE(AnimationAPP::toggle_layer_property_animation(
+        document,
+        composition->id,
+        layer->id,
+        AnimationAPP::PropertyDomain::LayerEffectParameter,
+        static_cast<std::uint32_t>(blur_index),
+        0u));
+    ASSERT_TRUE(AnimationAPP::set_layer_property_keyframe(
+        document,
+        composition->id,
+        layer->id,
+        AnimationAPP::PropertyDomain::LayerEffectParameter,
+        static_cast<std::uint32_t>(blur_index),
+        0u,
+        AnimationAPP::FrameTime{6},
+        3.0f));
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::EffectPass effect_pass;
+    ASSERT_TRUE(effect_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(
+        &composite_pass, &effect_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 7u)));
+
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+    lookup.bindings = &bindings;
+    lookup.runtime_states = &runtime_states;
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition->id;
+    request.frame = AnimationAPP::FrameTime{0};
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    const std::vector<unsigned char> first_center =
+        readTexturePixel(first_output->getColorTexture()->getID(), 3, 3);
+    const std::vector<unsigned char> first_neighbor =
+        readTexturePixel(first_output->getColorTexture()->getID(), 4, 3);
+    ASSERT_EQ(first_center.size(), 4u);
+    ASSERT_EQ(first_neighbor.size(), 4u);
+    const AnimationAPP::FrameCacheStats first_stats = cache.stats();
+    EXPECT_EQ(first_stats.hits, 0u);
+    EXPECT_GE(first_stats.misses, 1u);
+    EXPECT_GE(first_stats.stores, 1u);
+
+    request.frame = AnimationAPP::FrameTime{6};
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    const std::vector<unsigned char> second_center =
+        readTexturePixel(second_output->getColorTexture()->getID(), 3, 3);
+    const std::vector<unsigned char> second_neighbor =
+        readTexturePixel(second_output->getColorTexture()->getID(), 4, 3);
+    ASSERT_EQ(second_center.size(), 4u);
+    ASSERT_EQ(second_neighbor.size(), 4u);
+    EXPECT_NE(second_center, first_center);
     EXPECT_NE(second_neighbor, first_neighbor);
     const AnimationAPP::FrameCacheStats second_stats = cache.stats();
     EXPECT_GT(second_stats.misses, first_stats.misses);

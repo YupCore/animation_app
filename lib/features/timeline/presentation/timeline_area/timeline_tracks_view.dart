@@ -552,7 +552,8 @@ class _TimelinePropertyTrackRowState
       timelinePanelControllerProvider.select(
         (state) =>
             state.selectedProperty?.layerId == widget.layer.id &&
-            state.selectedProperty?.propertyId == widget.propertyId,
+            state.selectedProperty?.propertyId ==
+                widget.propertyId.animatedProperty,
       ),
     );
     final selectedKeyframes = ref.watch(
@@ -563,7 +564,7 @@ class _TimelinePropertyTrackRowState
     final keyedFrames = _keyframesByTime(
       timelineChannelsForProperty(
         groups: widget.animatedGroups,
-        propertyId: widget.propertyId,
+        propertyId: widget.propertyId.animatedProperty,
       ),
     );
     return GestureDetector(
@@ -576,7 +577,7 @@ class _TimelinePropertyTrackRowState
         unawaited(controller.selectLayer(widget.layer));
         controller.selectProperty(
           layerId: widget.layer.id,
-          propertyId: widget.propertyId,
+          propertyId: widget.propertyId.animatedProperty,
         );
         final frame =
             ((details.localPosition.dx - AppDims.timelineFrameStartGutter) /
@@ -619,7 +620,7 @@ class _TimelinePropertyTrackRowState
                   builder: (context) {
                     final keySelection = TimelineKeyframeSelection(
                       layerId: widget.layer.id,
-                      propertyId: widget.propertyId,
+                      propertyId: widget.propertyId.animatedProperty,
                       timeUnits: entry.key,
                     );
                     final selectedKey = selectedKeyframes.contains(
@@ -646,7 +647,8 @@ class _TimelinePropertyTrackRowState
                                 .read(timelinePanelControllerProvider.notifier)
                                 .selectKeyframe(
                                   layer: widget.layer,
-                                  propertyId: widget.propertyId,
+                                  propertyId:
+                                      widget.propertyId.animatedProperty,
                                   timeUnits: entry.key,
                                   toggle: _isControlPressed(),
                                   additive: _isShiftPressed(),

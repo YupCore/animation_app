@@ -267,7 +267,7 @@ class TimelineAnimatedPropertySelection {
   });
 
   final int layerId;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
 
   @override
   bool operator ==(Object other) {
@@ -290,7 +290,7 @@ class TimelineKeyframeSelection {
        timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
 
   final int layerId;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
   final int timeUnits;
   int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
   double get frameTime => timeUnits / engineAnimationTimeUnitsPerFrame;
@@ -317,7 +317,7 @@ class TimelineClipboardKeyframe {
   });
 
   final int layerId;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
   final int componentIndex;
   final EngineAnimationKeyframeSnapshot keyframe;
 

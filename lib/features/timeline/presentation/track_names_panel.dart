@@ -1559,23 +1559,24 @@ class _TimelineLayerTableRowState
             propertyId: LayerTransformEditorPropertyState(
               animated: timelinePropertyIsAnimated(
                 groups: groups,
-                propertyId: propertyId,
+                propertyId: propertyId.animatedProperty,
               ),
               selected:
                   state.selectedProperty?.layerId == widget.layer.id &&
-                  state.selectedProperty?.propertyId == propertyId,
+                  state.selectedProperty?.propertyId ==
+                      propertyId.animatedProperty,
               keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
                 groups: groups,
-                propertyId: propertyId,
+                propertyId: propertyId.animatedProperty,
                 frameIndex: state.activeFrame,
               ),
               canJumpToPreviousKey: timelineKeyframesByFrame(
                 groups: groups,
-                propertyId: propertyId,
+                propertyId: propertyId.animatedProperty,
               ).keys.any((frame) => frame < state.activeFrame),
               canJumpToNextKey: timelineKeyframesByFrame(
                 groups: groups,
-                propertyId: propertyId,
+                propertyId: propertyId.animatedProperty,
               ).keys.any((frame) => frame > state.activeFrame),
             ),
         };
@@ -1603,7 +1604,10 @@ class _TimelineLayerTableRowState
           },
           onSelectProperty: (propertyId) => ref
               .read(timelinePanelControllerProvider.notifier)
-              .selectProperty(layerId: widget.layer.id, propertyId: propertyId),
+              .selectProperty(
+                layerId: widget.layer.id,
+                propertyId: propertyId.animatedProperty,
+              ),
           onTogglePropertyAnimation: (propertyId) {
             unawaited(
               ref
@@ -1620,7 +1624,7 @@ class _TimelineLayerTableRowState
                   .read(timelinePanelControllerProvider.notifier)
                   .togglePropertyKeyAtCurrentFrame(
                     layer: widget.layer,
-                    propertyId: propertyId,
+                    propertyId: propertyId.animatedProperty,
                   ),
             );
           },
@@ -1630,7 +1634,7 @@ class _TimelineLayerTableRowState
                   .read(timelinePanelControllerProvider.notifier)
                   .jumpToPropertyKeyframe(
                     layerId: widget.layer.id,
-                    propertyId: propertyId,
+                    propertyId: propertyId.animatedProperty,
                     direction: -1,
                   ),
             );
@@ -1641,7 +1645,7 @@ class _TimelineLayerTableRowState
                   .read(timelinePanelControllerProvider.notifier)
                   .jumpToPropertyKeyframe(
                     layerId: widget.layer.id,
-                    propertyId: propertyId,
+                    propertyId: propertyId.animatedProperty,
                     direction: 1,
                   ),
             );

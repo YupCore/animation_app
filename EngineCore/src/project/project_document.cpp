@@ -584,6 +584,28 @@ bool resolve_supported_layer_animation_channel(
       out_channel_id);
 }
 
+bool layer_supports_property_channel(
+    const Layer& layer,
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  if (find_animation_channel(
+          layer.animation,
+          domain,
+          slot_index,
+          component_index)) {
+    return true;
+  }
+  if (domain == PropertyDomain::LayerEffectParameter) {
+    return slot_index < layer.effect_stack.effects.size() &&
+           component_index < 4u;
+  }
+  return is_supported_layer_animation_property_address(
+      domain,
+      slot_index,
+      component_index);
+}
+
 AnimationChannel* ensure_animation_channel(
     LayerAnimation& animation,
     PropertyDomain domain,
@@ -644,7 +666,35 @@ Layer* find_editable_layer_for_animation(
 float evaluated_layer_channel_value(
     const Layer& layer,
     FrameTime frame,
-    LayerAnimationChannelId channel_id) {
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  if (domain == PropertyDomain::LayerEffectParameter) {
+    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
+    if (slot_index >= effects.size()) {
+      return 0.0f;
+    }
+    switch (component_index) {
+      case 0u:
+        return effects[slot_index].param0;
+      case 1u:
+        return effects[slot_index].param1;
+      case 2u:
+        return effects[slot_index].param2;
+      case 3u:
+        return effects[slot_index].param3;
+      default:
+        return 0.0f;
+    }
+  }
+  LayerAnimationChannelId channel_id;
+  if (!resolve_supported_layer_animation_channel(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return 0.0f;
+  }
   const EvaluatedLayerProperties properties =
       evaluate_layer_properties(layer, frame);
   switch (channel_id) {
@@ -668,8 +718,15 @@ float evaluated_layer_channel_value(
   return 0.0f;
 }
 
-void mark_layer_animation_changed(Composition& composition, Layer& layer) {
-  ++layer.transform_revision;
+void mark_layer_animation_changed(
+    Composition& composition,
+    Layer& layer,
+    PropertyDomain domain) {
+  if (domain == PropertyDomain::LayerEffectParameter) {
+    ++layer.effect_stack.revision;
+  } else {
+    ++layer.transform_revision;
+  }
   ++layer.render_revision;
   ++composition.render_revision;
 }
@@ -1298,15 +1355,6 @@ bool toggle_layer_property_animation(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index) {
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
       document,
@@ -1333,8 +1381,16 @@ bool toggle_layer_property_animation(
                   entry.component_index == component_index;
             }),
         layer->animation.channels.end());
-    mark_layer_animation_changed(*composition, *layer);
+    mark_layer_animation_changed(*composition, *layer, domain);
     return true;
+  }
+
+  if (!layer_supports_property_channel(
+          *layer,
+          domain,
+          slot_index,
+          component_index)) {
+    return false;
   }
 
   channel = ensure_animation_channel(
@@ -1350,10 +1406,15 @@ bool toggle_layer_property_animation(
   if (!upsert_animation_keyframe(
           *channel,
           frame,
-          evaluated_layer_channel_value(*layer, frame, channel_id))) {
+          evaluated_layer_channel_value(
+              *layer,
+              frame,
+              domain,
+              slot_index,
+              component_index))) {
     return false;
   }
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
@@ -1370,15 +1431,6 @@ bool set_layer_property_keyframe(
   if (!std::isfinite(value) || frame_units < 0) {
     return false;
   }
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-  (void)channel_id;
 
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
@@ -1392,6 +1444,13 @@ bool set_layer_property_keyframe(
               static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
     return false;
   }
+  if (!layer_supports_property_channel(
+          *layer,
+          domain,
+          slot_index,
+          component_index)) {
+    return false;
+  }
 
   AnimationChannel* channel = ensure_animation_channel(
       layer->animation,
@@ -1401,7 +1460,7 @@ bool set_layer_property_keyframe(
   if (!channel || !upsert_animation_keyframe(*channel, frame, value)) {
     return false;
   }
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
@@ -1417,15 +1476,6 @@ bool delete_layer_property_keyframes(
   if (!frames || frame_count == 0u) {
     return false;
   }
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-  (void)channel_id;
 
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
@@ -1471,7 +1521,7 @@ bool delete_layer_property_keyframes(
             }),
         layer->animation.channels.end());
   }
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
@@ -1489,15 +1539,6 @@ bool move_layer_property_keyframes(
   if (!frames || frame_count == 0u || frame_delta_units == 0) {
     return false;
   }
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-  (void)channel_id;
 
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
@@ -1562,7 +1603,7 @@ bool move_layer_property_keyframes(
       [](const AnimationKeyframe& lhs, const AnimationKeyframe& rhs) {
         return lhs.frame.to_frame_units() < rhs.frame.to_frame_units();
       });
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
@@ -1579,15 +1620,6 @@ bool set_layer_property_keyframe_interpolation(
   if (!frames || frame_count == 0u) {
     return false;
   }
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-  (void)channel_id;
 
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
@@ -1618,7 +1650,7 @@ bool set_layer_property_keyframe_interpolation(
     }
     keyframe.interpolation = interpolation;
   }
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
@@ -1640,15 +1672,6 @@ bool set_layer_property_keyframe_tangents(
       !std::isfinite(out_tangent_slope)) {
     return false;
   }
-  LayerAnimationChannelId channel_id;
-  if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
-    return false;
-  }
-  (void)channel_id;
 
   Composition* composition = nullptr;
   Layer* layer = find_editable_layer_for_animation(
@@ -1682,7 +1705,7 @@ bool set_layer_property_keyframe_tangents(
     keyframe.in_tangent_slope = in_tangent_slope;
     keyframe.out_tangent_slope = out_tangent_slope;
   }
-  mark_layer_animation_changed(*composition, *layer);
+  mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 

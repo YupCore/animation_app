@@ -282,6 +282,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     ASSERT_TRUE(processor_a.process(
         AnimationAPP::LayerPostProcessRequest{
             &layer,
+            AnimationAPP::FrameTime{0},
             nullptr,
             &source,
             &cache_a,
@@ -305,6 +306,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     ASSERT_TRUE(processor_b.process(
         AnimationAPP::LayerPostProcessRequest{
             &layer,
+            AnimationAPP::FrameTime{0},
             nullptr,
             &source,
             &cache_b,
@@ -351,6 +353,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     ASSERT_TRUE(writer.process(
         AnimationAPP::LayerPostProcessRequest{
             &layer,
+            AnimationAPP::FrameTime{0},
             nullptr,
             &source,
             &cache,
@@ -370,6 +373,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     ASSERT_TRUE(reader_without_cache.process(
         AnimationAPP::LayerPostProcessRequest{
             &layer,
+            AnimationAPP::FrameTime{0},
             nullptr,
             &source,
             nullptr,
@@ -415,6 +419,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
     ASSERT_TRUE(processor.process(
         AnimationAPP::LayerPostProcessRequest{
             &layer,
+            AnimationAPP::FrameTime{0},
             nullptr,
             &source,
             nullptr,

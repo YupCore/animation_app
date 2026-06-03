@@ -29,7 +29,7 @@ Update rule:
 | 7 | Done | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene | New `MediaLayerRenderer` routes `LayerKind::Media` through `CompositionRenderer`, skips unresolved/decode-failed layers without aborting the composition render, and keeps effect/post-process support on media outputs; focused GL compositor coverage added for still, sequence, video, effect, and missing-source cases |
 | 8 | Done | Native cache | Raw RGBA disk post-effect cache | Versioned cache read/write works and stale revisions miss | New `DiskFrameCache` persists disposable `PostEffectLayer` RGBA files under `AssetResolver` frame-cache root, reloads them through `LayerPostProcessor` after RAM-cache misses, and trims LRU files by byte budget; targeted GL verification passed |
 | 9 | Done | Native effect | Real fast/gaussian blur effect | Blur works on raster/media layers and stores `PostEffectLayer` cache | Added `EffectType::kFastBlur`, separable blur shader/pass wiring, media+raster coverage, and disk-cache reload checks; targeted GL suites green |
-| 10 | Todo | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting |  |
+| 10 | Done | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting | Effect parameter channels now evaluate per frame in the compositor/cache path, timeline snapshots expose `LayerEffectParameter` groups/channels, and Dart timeline graph discovery can see effect channels; targeted native + Dart checks passed |
 | 11 | Todo | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots |  |
 | 12 | Todo | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors |  |
 | 13 | Todo | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params |  |
@@ -300,7 +300,47 @@ Notes:
 
 ### Phase 10
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/project/layer.h`
+- `EngineCore/src/project/project_document.cpp`
+- `EngineCore/src/engine/engine_command_handler.cpp`
+- `EngineCore/src/project/renderer_project_session_snapshot.cpp`
+- `EngineCore/include/rendering/composition/layer_post_processor.h`
+- `EngineCore/src/rendering/composition/layer_post_processor.cpp`
+- `EngineCore/src/rendering/composition/composition_layer_renderer.cpp`
+- `EngineCore/src/rendering/composition/composition_renderer.cpp`
+- `EngineCore/src/rendering/media/media_layer_renderer.cpp`
+- `EngineCore/src/rendering/raster/raster_layer_renderer.cpp`
+- `EngineCore/tests/disk_frame_cache_test.cpp`
+- `EngineCore/tests/engine_project_document_test.cpp`
+- `EngineCore/tests/gl_integration_test.cpp`
+- `lib/shared/engine/engine_timeline_snapshot.dart`
+- `lib/features/timeline/domain/timeline_virtualization.dart`
+- `lib/features/timeline/domain/timeline_panel_state.dart`
+- `lib/features/timeline/application/timeline_panel_controller.dart`
+- `lib/features/timeline/presentation/track_names_panel.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_tracks_view.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_graph_editor.dart`
+- `test/features/timeline/domain/timeline_virtualization_test.dart`
+- `test/features/timeline/application/timeline_panel_controller_test.dart`
+- `test/features/timeline/presentation/timeline_panel_widget_test.dart`
+
+Checks:
+
+- `dart analyze test/features/timeline/domain/timeline_virtualization_test.dart lib/features/timeline/domain/timeline_virtualization.dart lib/shared/engine/engine_timeline_snapshot.dart`
+- `flutter test test/features/timeline/domain/timeline_virtualization_test.dart`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_gl_tests engine_core_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_core_tests.exe --gtest_filter=EngineProjectDocumentTest.EvaluateLayerEffectsUsesAnimatedParameterChannels"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && out\build\x64-debug-tests\tests\engine_gl_tests.exe --gtest_filter=WglOpenGLFixture.EffectParameterTimelineSummaryIncludesBlurChannel:WglOpenGLFixture.AnimatedBlurEffectCacheMissesOnFrameChangeAndHitsOnFrameRevisit:WglOpenGLFixture.BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerender"`
+
+Notes:
+
+- `PropertyDomain::LayerEffectParameter` now flows through the existing property-animation bridge and document helpers; `slot_index` stays the effect index and `component_index` stays the parameter index.
+- `evaluate_layer_effects(...)` computes the effective per-frame effect list before layer/post-effect/composition cache keys are built, so animated blur settings are sampled from keyframes instead of the static effect stack.
+- Timeline snapshots now surface effect-domain animated property groups/channels/keyframes, and the Dart timeline virtualization/graph-editor model now treats those groups as first-class animated properties instead of transform-only rows.
 
 ### Phase 11
 

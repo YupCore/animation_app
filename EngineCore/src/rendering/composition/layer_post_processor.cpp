@@ -193,6 +193,7 @@ bool LayerPostProcessor::executeEffectStage(
     const Framebuffer* effect_result = nullptr;
     if (!executeEffectChain(
             *request.layer,
+            request.frame,
             *input_framebuffer,
             &effect_result)) {
         return false;
@@ -250,6 +251,7 @@ bool LayerPostProcessor::ensureEffectChainTargets(int width, int height) {
 
 bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
+    FrameTime frame,
     const Framebuffer& layer_source,
     const Framebuffer** out_effect_result) {
     if (!out_effect_result) {
@@ -275,7 +277,9 @@ bool LayerPostProcessor::executeEffectChain(
     Framebuffer* current_dst = &m_effect_output;
     bool applied_effect = false;
 
-    for (const Effect& effect : layer.effect_stack.effects) {
+    const std::vector<Effect> evaluated_effects =
+        evaluate_layer_effects(layer, frame);
+    for (const Effect& effect : evaluated_effects) {
         if (!effect.enabled) {
             continue;
         }

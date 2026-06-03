@@ -16,6 +16,7 @@ struct MediaLayerSourceResult;
 
 struct LayerPostProcessRequest {
     const Layer* layer = nullptr;
+    FrameTime frame;
     const RasterLayerSourceResult* raster_source = nullptr;
     const Framebuffer* source_framebuffer = nullptr;
     FrameCache* cache = nullptr;
@@ -62,6 +63,7 @@ private:
     bool ensureEffectChainTargets(int width, int height);
     bool executeEffectChain(
         const Layer& layer,
+        FrameTime frame,
         const Framebuffer& layer_source,
         const Framebuffer** out_effect_result);
 

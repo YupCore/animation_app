@@ -149,7 +149,11 @@ std::uint64_t build_layer_stack_revision(
             }
         }
         hash = hash_combine(hash, layer.effect_stack.revision);
-        hash = hash_combine(hash, static_cast<std::uint64_t>(layer.effect_stack.effects.size()));
+        const std::vector<Effect> evaluated_effects =
+            evaluate_layer_effects(layer, frame);
+        hash = hash_combine(
+            hash,
+            static_cast<std::uint64_t>(evaluated_effects.size()));
         if (const RasterLayer* raster = raster_content(layer)) {
             hash = hash_combine(hash, raster->width);
             hash = hash_combine(hash, raster->height);
@@ -183,7 +187,7 @@ std::uint64_t build_layer_stack_revision(
                         recursion_stack));
             }
         }
-        for (const Effect& effect : layer.effect_stack.effects) {
+        for (const Effect& effect : evaluated_effects) {
             hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
             hash = hash_combine(hash, effect.enabled ? 1u : 0u);
             hash = hash_combine(hash, float_bits(effect.param0));

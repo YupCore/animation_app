@@ -602,6 +602,22 @@ inline PropertyAddress make_layer_animation_property_address(
   return address;
 }
 
+inline bool is_supported_layer_animation_property_address(
+    PropertyDomain domain,
+    std::uint32_t slot_index,
+    std::uint32_t component_index) {
+  LayerAnimationChannelId channel_id;
+  if (try_get_layer_animation_channel_id(
+          domain,
+          slot_index,
+          component_index,
+          &channel_id)) {
+    return true;
+  }
+  return domain == PropertyDomain::LayerEffectParameter &&
+         component_index < 4u;
+}
+
 inline const AnimationChannel* find_animation_channel(
     const LayerAnimation& animation,
     PropertyDomain domain,
@@ -744,6 +760,61 @@ inline EvaluatedLayerProperties evaluate_layer_properties(
       LayerAnimationChannelId::Opacity,
       properties.opacity);
   return properties;
+}
+
+inline std::vector<Effect> evaluate_layer_effects(
+    const Layer& layer,
+    FrameTime frame,
+    bool* out_has_animated_value = nullptr) {
+  bool has_animated_value = false;
+  std::vector<Effect> effects = layer.effect_stack.effects;
+  for (std::uint32_t effect_index = 0u;
+       effect_index < effects.size();
+       ++effect_index) {
+    Effect& effect = effects[effect_index];
+    for (std::uint32_t component_index = 0u;
+         component_index < 4u;
+         ++component_index) {
+      const AnimationChannel* channel = find_animation_channel(
+          layer.animation,
+          PropertyDomain::LayerEffectParameter,
+          effect_index,
+          component_index);
+      if (!channel || channel->keyframes.empty()) {
+        continue;
+      }
+      has_animated_value = true;
+      const float fallback_value = component_index == 0u
+          ? effect.param0
+          : component_index == 1u
+          ? effect.param1
+          : component_index == 2u
+          ? effect.param2
+          : effect.param3;
+      const float value =
+          evaluate_animation_channel(*channel, frame, fallback_value);
+      switch (component_index) {
+        case 0u:
+          effect.param0 = value;
+          break;
+        case 1u:
+          effect.param1 = value;
+          break;
+        case 2u:
+          effect.param2 = value;
+          break;
+        case 3u:
+          effect.param3 = value;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  if (out_has_animated_value) {
+    *out_has_animated_value = has_animated_value;
+  }
+  return effects;
 }
 
 inline RasterLayerContent* raster_content(Layer& layer) {

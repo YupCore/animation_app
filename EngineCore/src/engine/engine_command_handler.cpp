@@ -953,6 +953,9 @@ bool DecodePropertyDomain(
         case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerOpacity):
             *out_domain = AnimationAPP::PropertyDomain::LayerOpacity;
             return true;
+        case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffectParameter):
+            *out_domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+            return true;
         default:
             return false;
     }
@@ -1023,16 +1026,13 @@ EngineStatus ValidatePropertyAddressPayload(
         SetLastError(std::string(context) + ": unsupported property domain");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    AnimationAPP::LayerAnimationChannelId channel_id;
-    if (!AnimationAPP::try_get_layer_animation_channel_id(
+    if (!AnimationAPP::is_supported_layer_animation_property_address(
             domain,
             payload.slot_index,
-            payload.component_index,
-            &channel_id)) {
+            payload.component_index)) {
         SetLastError(std::string(context) + ": unsupported property address");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    (void)channel_id;
     if (out_domain) {
         *out_domain = domain;
     }

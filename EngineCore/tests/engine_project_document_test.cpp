@@ -373,6 +373,62 @@ TEST(EngineProjectDocumentTest, EvaluateLayerPropertiesUsesAnimatedChannelValues
   EXPECT_FLOAT_EQ(evaluated.opacity, 0.75f);
 }
 
+TEST(EngineProjectDocumentTest, EvaluateLayerEffectsUsesAnimatedParameterChannels) {
+  AnimationAPP::Layer layer;
+
+  AnimationAPP::Effect blur;
+  blur.type = AnimationAPP::EffectType::kFastBlur;
+  blur.enabled = true;
+  blur.param0 = 1.0f;
+  blur.param1 = 2.0f;
+  blur.param2 = 0.5f;
+  blur.param3 = 1.0f;
+  layer.effect_stack.add(blur);
+
+  AnimationAPP::AnimationChannel blur_radius;
+  blur_radius.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+  blur_radius.slot_index = 0u;
+  blur_radius.component_index = 0u;
+  blur_radius.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+  blur_radius.keyframes.push_back(
+      {AnimationAPP::FrameTime{10},
+       3.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+
+  AnimationAPP::AnimationChannel blur_mix;
+  blur_mix.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+  blur_mix.slot_index = 0u;
+  blur_mix.component_index = 3u;
+  blur_mix.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+  blur_mix.keyframes.push_back(
+      {AnimationAPP::FrameTime{5},
+       0.25f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+
+  layer.animation.channels.push_back(blur_radius);
+  layer.animation.channels.push_back(blur_mix);
+
+  bool has_animated_value = false;
+  const std::vector<AnimationAPP::Effect> evaluated =
+      AnimationAPP::evaluate_layer_effects(
+          layer, AnimationAPP::FrameTime{5}, &has_animated_value);
+
+  ASSERT_EQ(evaluated.size(), 1u);
+  EXPECT_TRUE(has_animated_value);
+  EXPECT_EQ(evaluated[0].type, AnimationAPP::EffectType::kFastBlur);
+  EXPECT_TRUE(evaluated[0].enabled);
+  EXPECT_FLOAT_EQ(evaluated[0].param0, 2.0f);
+  EXPECT_FLOAT_EQ(evaluated[0].param1, 2.0f);
+  EXPECT_FLOAT_EQ(evaluated[0].param2, 0.5f);
+  EXPECT_FLOAT_EQ(evaluated[0].param3, 0.25f);
+}
+
 TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

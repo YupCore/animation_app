@@ -27,6 +27,23 @@ std::uint64_t media_source_desc_revision(const MediaLayerSourceResult& source) {
     return hash;
 }
 
+std::uint64_t effect_revision_for_frame(
+    const Layer& layer,
+    FrameTime frame) {
+    std::uint64_t hash = hash_combine(kHashSeed64, layer.effect_stack.revision);
+    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
+    hash = hash_combine(hash, static_cast<std::uint64_t>(effects.size()));
+    for (const Effect& effect : effects) {
+        hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
+        hash = hash_combine(hash, effect.enabled ? 1u : 0u);
+        hash = hash_combine(hash, float_bits(effect.param0));
+        hash = hash_combine(hash, float_bits(effect.param1));
+        hash = hash_combine(hash, float_bits(effect.param2));
+        hash = hash_combine(hash, float_bits(effect.param3));
+    }
+    return hash;
+}
+
 FrameCacheKey make_layer_source_key(
     const MediaLayerSourceResult& source,
     FrameTime frame,
@@ -44,7 +61,7 @@ FrameCacheKey make_layer_source_key(
     key.target_desc_revision = framebuffer_desc_revision(source_framebuffer);
     if (source.layer) {
         key.content_revision = source.layer->content_revision;
-        key.effect_revision = source.layer->effect_stack.revision;
+        key.effect_revision = effect_revision_for_frame(*source.layer, frame);
         key.mask_revision = source.layer->mask_stack_revision;
     }
     return key;
@@ -187,6 +204,7 @@ bool MediaLayerRenderer::buildLayerOutput(
     if (!m_post_processor->process(
             LayerPostProcessRequest{
                 source.layer,
+                frame,
                 nullptr,
                 &source_framebuffer,
                 cache,
