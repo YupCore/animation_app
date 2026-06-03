@@ -89,6 +89,9 @@ struct DecodedVideoFrame {
   std::array<int, 4> plane_strides{};
   std::array<int, 4> plane_widths{};
   std::array<int, 4> plane_heights{};
+  int yuv_sample_bytes = 1;
+  int yuv_bits_per_sample = 8;
+  bool yuv_uv_swapped = false;
 
   // RGBA8 fallback path used when the source format is already RGBA-like.
   std::vector<std::uint8_t> pixels;

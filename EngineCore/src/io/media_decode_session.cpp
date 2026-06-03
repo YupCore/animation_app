@@ -312,6 +312,41 @@ bool is_planar_yuv_format(AVPixelFormat format) {
   return chroma_plane_count(format) > 0;
 }
 
+int yuv_sample_bytes(AVPixelFormat format) {
+  switch (format) {
+    case AV_PIX_FMT_P010LE:
+    case AV_PIX_FMT_P010BE:
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+int yuv_bits_per_sample(AVPixelFormat format) {
+  switch (format) {
+    case AV_PIX_FMT_P010LE:
+    case AV_PIX_FMT_P010BE:
+      return 10;
+    default:
+      return 8;
+  }
+}
+
+bool yuv_is_420(AVPixelFormat format) {
+  switch (format) {
+    case AV_PIX_FMT_NV12:
+    case AV_PIX_FMT_NV21:
+    case AV_PIX_FMT_P010LE:
+    case AV_PIX_FMT_P010BE:
+    case AV_PIX_FMT_YUV420P:
+    case AV_PIX_FMT_YUVJ420P:
+    case AV_PIX_FMT_YUVA420P:
+      return true;
+    default:
+      return false;
+  }
+}
+
 MediaColorRange map_color_range(AVColorRange range) {
   return range == AVCOL_RANGE_JPEG ? MediaColorRange::Full
                                    : MediaColorRange::Limited;
@@ -370,6 +405,9 @@ bool extract_planar_frame(
   out->has_yuv_planes = true;
   out->color_range = map_color_range(source.color_range);
   out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->yuv_sample_bytes = yuv_sample_bytes(format);
+  out->yuv_bits_per_sample = yuv_bits_per_sample(format);
+  out->yuv_uv_swapped = format == AV_PIX_FMT_NV21;
   out->pixels.clear();
   out->pixels.shrink_to_fit();
   out->plane_data.clear();
@@ -379,18 +417,8 @@ bool extract_planar_frame(
   out->plane_heights.fill(0);
 
   const int chroma_planes = chroma_plane_count(format);
-  const int horizontal_subsample =
-      (format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P ||
-       format == AV_PIX_FMT_YUVA420P || format == AV_PIX_FMT_NV12 ||
-       format == AV_PIX_FMT_NV21)
-          ? 2
-          : 1;
-  const int vertical_subsample =
-      (format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P ||
-       format == AV_PIX_FMT_YUVA420P || format == AV_PIX_FMT_NV12 ||
-       format == AV_PIX_FMT_NV21)
-          ? 2
-          : 1;
+  const int horizontal_subsample = yuv_is_420(format) ? 2 : 1;
+  const int vertical_subsample = yuv_is_420(format) ? 2 : 1;
 
   const int chroma_width = (width + horizontal_subsample - 1) / horizontal_subsample;
   const int chroma_height = (height + vertical_subsample - 1) / vertical_subsample;
@@ -1266,6 +1294,7 @@ struct MediaDecodeSession::Impl {
             ffmpeg_utils::error_string(transfer_ret).c_str());
         return false;
       }
+      av_frame_copy_props(transfer_frame.frame, &frame);
       source = transfer_frame.frame;
     }
 

@@ -3,6 +3,7 @@
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/media/media_frame_upload_cache.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -318,6 +319,55 @@ protected:
 std::unique_ptr<AnimationAPP::WglTestContext> MediaLayerRendererGlFixture::s_context;
 bool MediaLayerRendererGlFixture::s_context_ready = false;
 
+TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb) {
+    AnimationAPP::DecodedVideoFrame frame;
+    frame.width = 4;
+    frame.height = 4;
+    frame.has_yuv_planes = true;
+    frame.color_range = AnimationAPP::MediaColorRange::Limited;
+    frame.color_matrix = AnimationAPP::MediaColorMatrix::BT709;
+    frame.plane_widths[0] = 4;
+    frame.plane_heights[0] = 4;
+    frame.plane_strides[0] = 4;
+    frame.plane_widths[1] = 2;
+    frame.plane_heights[1] = 2;
+    frame.plane_strides[1] = 4;
+    frame.plane_offsets[0] = 0u;
+    frame.plane_offsets[1] = 16u;
+
+    frame.plane_data.assign(16u, 128u);
+    frame.plane_data.insert(
+        frame.plane_data.end(),
+        {
+            128u, 128u, 128u, 255u,
+            128u, 128u, 128u, 128u,
+        });
+
+    AnimationAPP::MediaFrameUploadCache cache;
+    AnimationAPP::MediaFrameUploadKey key;
+    key.source_id = "nv12_chroma_sampling";
+    key.width = 4u;
+    key.height = 4u;
+    const AnimationAPP::Framebuffer* framebuffer = nullptr;
+    ASSERT_TRUE(cache.upload(key, frame, &framebuffer));
+    ASSERT_NE(framebuffer, nullptr);
+    ASSERT_TRUE(framebuffer->isValid());
+    const AnimationAPP::Texture* texture = framebuffer->getColorTexture();
+    ASSERT_NE(texture, nullptr);
+
+    const std::array<unsigned char, 4u> top_left =
+        read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 0, 0);
+    EXPECT_LT(top_left[0], 80u);
+    EXPECT_LT(top_left[1], 80u);
+    EXPECT_LT(top_left[2], 80u);
+
+    const std::array<unsigned char, 4u> top_right =
+        read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 3, 0);
+    EXPECT_GT(top_right[0], 190u);
+    EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[1]) + 40);
+    EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[2]) + 80);
+}
+
 TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughCompositionRenderer) {
     const fs::path folder = unique_folder("media_layer_renderer_static");
     fs::remove_all(folder);
@@ -426,9 +476,12 @@ TEST_F(MediaLayerRendererGlFixture, VideoLayerUsesRequestedTimelineFrame) {
 
     const std::array<unsigned char, 4u> pixel =
         render_pixel(document, composition.id, AnimationAPP::FrameTime{6}, 4, 4);
-    EXPECT_GT(pixel[0], 40u);
-    EXPECT_GT(pixel[1], 40u);
-    EXPECT_GT(pixel[2], 50u);
+    EXPECT_GT(pixel[0], 5u);
+    EXPECT_GT(pixel[1], 5u);
+    EXPECT_GT(pixel[2], 8u);
+    EXPECT_LT(pixel[0], 48u);
+    EXPECT_LT(pixel[1], 48u);
+    EXPECT_LT(pixel[2], 48u);
     EXPECT_GT(pixel[3], 240u);
 
     std::error_code ec;

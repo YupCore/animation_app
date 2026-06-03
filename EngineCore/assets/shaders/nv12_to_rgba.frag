@@ -7,6 +7,8 @@ uniform sampler2D uYTexture;
 uniform sampler2D uUvTexture;
 uniform int uColorRange; // 0 = limited (16..235 / 16..240), 1 = full (0..255)
 uniform int uColorMatrix; // 0 = BT.601, 1 = BT.709
+uniform int uUvSwapped; // 0 = UV/NV12, 1 = VU/NV21
+uniform int uBitsPerSample; // 8 for NV12/YUV420P, 10 for P010
 
 // NV12 (8-bit YUV 4:2:0 semi-planar) -> RGBA conversion done in the fragment
 // shader. The caller is responsible for uploading the Y plane and the
@@ -17,31 +19,48 @@ uniform int uColorMatrix; // 0 = BT.601, 1 = BT.709
 // v when sampling both planes. This keeps the picture right-side-up in the
 // final texture and matches the rest of the renderer's "top-down image into
 // bottom-up texture" convention without an extra copy.
+float normalizeYuvSample(float sampleValue) {
+    if (uBitsPerSample == 10) {
+        return clamp(sampleValue * (65535.0 / 65472.0), 0.0, 1.0);
+    }
+    return sampleValue;
+}
+
 void main() {
     float y_uv_y = 1.0 - fragmentUv.y;
     vec2 y_sample = vec2(fragmentUv.x, y_uv_y);
     vec2 uv_sample = vec2(fragmentUv.x, y_uv_y);
 
-    float y_sample_value = texture(uYTexture, y_sample).r;
-    vec2 uv_sample_value = texture(uUvTexture, uv_sample).rg;
+    float y_sample_value = normalizeYuvSample(texture(uYTexture, y_sample).r);
+    vec2 uv_sample_value = vec2(
+        normalizeYuvSample(texture(uUvTexture, uv_sample).r),
+        normalizeYuvSample(texture(uUvTexture, uv_sample).g));
+    if (uUvSwapped != 0) {
+        uv_sample_value = uv_sample_value.gr;
+    }
 
     float y_scaled;
     vec2 c_scaled;
+    float max_code = uBitsPerSample == 10 ? 1023.0 : 255.0;
+    float limited_y_min = uBitsPerSample == 10 ? 64.0 : 16.0;
+    float limited_y_range = uBitsPerSample == 10 ? 876.0 : 219.0;
+    float chroma_center = uBitsPerSample == 10 ? 512.0 : 128.0;
+    float limited_chroma_range = uBitsPerSample == 10 ? 896.0 : 224.0;
     if (uColorRange == 0) {
-        // Limited range: Y in [16, 235], C in [16, 240] centered at 128.
-        y_scaled = (y_sample_value - 16.0 / 255.0) * (255.0 / 219.0);
-        c_scaled = uv_sample_value - vec2(0.5);
+        // Limited range: 8-bit Y [16,235] C [16,240], 10-bit Y [64,940] C [64,960].
+        y_scaled = (y_sample_value - limited_y_min / max_code) *
+            (max_code / limited_y_range);
+        c_scaled = (uv_sample_value - vec2(chroma_center / max_code)) *
+            (max_code / limited_chroma_range);
     } else {
-        // Full range: Y and C in [0, 1], C centered at 0.5.
+        // Full range: Y in [0,max], C centered at the midpoint code.
         y_scaled = y_sample_value;
-        c_scaled = uv_sample_value - vec2(0.5);
+        c_scaled = uv_sample_value - vec2(chroma_center / max_code);
     }
 
     vec3 rgb;
     if (uColorMatrix == 0) {
-        // BT.601 limited/full coefficients (no extra scaling needed because
-        // Y/C are already normalized around 0). NV12 stores Cb in the U
-        // channel and Cr in the V channel.
+        // BT.601 coefficients. NV12 stores Cb in U and Cr in V.
         rgb = vec3(
             y_scaled + 1.402 * c_scaled.y,
             y_scaled - 0.344136 * c_scaled.x - 0.714136 * c_scaled.y,

@@ -48,6 +48,8 @@ public:
         GLuint uv_texture,
         Nv12ColorMatrix matrix,
         Nv12ColorRange range,
+        bool uv_swapped,
+        int bits_per_sample,
         const Framebuffer& dst);
 
 private:
@@ -60,6 +62,8 @@ private:
     GLint m_u_uv_texture = -1;
     GLint m_u_color_matrix = -1;
     GLint m_u_color_range = -1;
+    GLint m_u_uv_swapped = -1;
+    GLint m_u_bits_per_sample = -1;
 };
 
 } // namespace AnimationAPP

@@ -105,11 +105,11 @@ private:
     bool uploadRgba(
         const DecodedVideoFrame& frame,
         Framebuffer& dst);
-    bool ensureYuvScratch(int width, int height);
+    bool ensureYuvScratch(int width, int height, int sample_bytes);
     bool ensureRgbaScratch(int width, int height);
     static TextureDesc make_rgba_upload_desc(int width, int height);
-    static TextureDesc make_y_upload_desc(int width, int height);
-    static TextureDesc make_uv_upload_desc(int width, int height);
+    static TextureDesc make_y_upload_desc(int width, int height, int sample_bytes);
+    static TextureDesc make_uv_upload_desc(int width, int height, int sample_bytes);
     void destroyScratch();
 
     MediaFrameUploadCacheConfig m_config;
@@ -125,6 +125,7 @@ private:
     Framebuffer m_rgba_scratch;
     int m_scratch_width = 0;
     int m_scratch_height = 0;
+    int m_scratch_sample_bytes = 0;
     std::vector<std::uint8_t> m_interleave_scratch;
 };
 
