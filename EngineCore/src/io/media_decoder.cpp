@@ -41,6 +41,23 @@ struct FfmpegFormatContext {
     }
 };
 
+// Owns the AVIO buffer + context for a custom-IO probe. avformat_close_input
+// does NOT free the avio buffer when AVFMT_FLAG_CUSTOM_IO is set (per
+// avformat_close_input's own logic in demux.c, which nulls pb before calling
+// ff_format_io_close). This wrapper mirrors the FFmpeg avio_read_callback.c
+// sample: free the current buffer pointer (in case the demuxer reallocated
+// it), then free the AVIOContext itself.
+struct FfmpegCustomIO {
+    AVIOContext* ctx = nullptr;
+    ~FfmpegCustomIO() {
+        if (ctx) {
+            // avio_context_free does not free ctx->buffer; we must.
+            av_freep(&ctx->buffer);
+            avio_context_free(&ctx);
+        }
+    }
+};
+
 struct FfmpegCodecContext {
     AVCodecContext* ctx = nullptr;
     FfmpegCodecContext() = default;
@@ -666,10 +683,14 @@ bool read_image_rgba8(
         ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio buffer allocation failed size=%zu", size);
         return false;
     }
-    AVIOContext* avio_ctx = avio_alloc_context(
+    FfmpegCustomIO custom_io;
+    custom_io.ctx = avio_alloc_context(
         io_buffer, kBufferSize, 0, &input, &memory_read_packet, nullptr,
         &memory_seek);
-    if (!avio_ctx) {
+    if (!custom_io.ctx) {
+        // custom_io.ctx is null; the destructor will be a no-op. Free the
+        // orphan buffer directly since avio_alloc_context did not take
+        // ownership.
         av_free(io_buffer);
         ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio context allocation failed size=%zu", size);
         return false;
@@ -678,11 +699,14 @@ bool read_image_rgba8(
     FfmpegFormatContext fmt;
     fmt.ctx = avformat_alloc_context();
     if (!fmt.ctx) {
-        avio_context_free(&avio_ctx);
+        // FfmpegFormatContext destructor is a no-op; FfmpegCustomIO
+        // destructor still owns the avio + buffer.
         ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - format context allocation failed size=%zu", size);
         return false;
     }
-    fmt.ctx->pb = avio_ctx;
+    fmt.ctx->pb = custom_io.ctx;
+    // avformat_open_input sets AVFMT_FLAG_CUSTOM_IO when pb is set; we set
+    // it explicitly so cleanup code does not depend on that side effect.
     fmt.ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
 
     const char* probe_name =
@@ -694,10 +718,9 @@ bool read_image_rgba8(
         nullptr);
     if (open_ret < 0) {
         // avformat_open_input sets *ps to NULL on failure and frees the
-        // format context, but does NOT free the user-supplied avio (we never
-        // set up the format context to own it). Detach the avio from the
-        // now-freed context and free it via the local pointer.
-        avio_context_free(&avio_ctx);
+        // format context, but does NOT free the user-supplied avio
+        // because AVFMT_FLAG_CUSTOM_IO is set. FfmpegCustomIO destructor
+        // still owns the avio + buffer.
         ENGINE_LOG_ERROR(
             "MediaDecoder::read_image_rgba8(memory) - open failed source=%s size=%zu error=%s",
             probe_name,
@@ -706,7 +729,9 @@ bool read_image_rgba8(
         return false;
     }
     // On success, avformat_close_input (called by ~FfmpegFormatContext)
-    // frees the avio and its buffer.
+    // frees the format context but NOT the avio buffer because
+    // AVFMT_FLAG_CUSTOM_IO is set. FfmpegCustomIO destructor still owns
+    // the avio + buffer.
     DecodedImage decoded;
     if (!decode_first_frame_to_rgba8(fmt, &decoded)) {
         ENGINE_LOG_ERROR(

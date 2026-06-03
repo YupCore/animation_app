@@ -23,7 +23,7 @@ Update rule:
 | 1 | Done | Native cache | Byte-budgeted frame cache and gated preview cache | Media under paint layers cannot create persistent composition-frame cache entries | `FrameCache` now enforces byte budgets and default preview/layer-source gate; verification rerun passed on native cache/render checks |
 | 2 | Done | Native assets | Media/cache roots through `AssetResolver` | Media references and disk cache paths resolve through `AssetResolver` | `AssetResolver` now exposes `getMediaCacheRoot()`, `getDiskFrameCacheRoot()`, `makeDisposableCachePath`, and `AssetFileRevision sourceFileRevision(...)`; new roots are distinct from `brush_cache/`; `file://` media URIs still resolve to original paths; 26 new resolver tests pass in both `engine_core_tests` and `engine_gl_tests`; full ctest preset (698 tests) green |
 | 3 | Done | Native model | `LayerKind::Media` and `MediaLayerContent` | Save/load and summaries preserve media metadata | Native layer model now serializes `MediaLayerContent`, C ABI layer summaries expose media metadata/resolution flags, and Dart snapshots reject stale legacy kind `2`; targeted native + Dart checks passed |
-| 4 | Todo | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass |  |
+| 4 | Done | Native FFmpeg | Probe and image sequence detection | Static image, first-frame sequence, folder sequence, FPS default, corrupt/missing tests pass | `MediaProbeResult` (StaticImage / ImageSequence / Video) populated from FFmpeg `avformat_find_stream_info` + `av_find_best_stream`; new `image_sequence_source.{h,cpp}` + `media_probe.{h,cpp}` provide numeric-run detection, prefix/suffix/extension grouping, numeric-index sorting, FFmpeg `%0nd` pattern materialisation, and a folder-level scanner that rejects gap families instead of truncating them; supported image extensions now mirror the pinned FFmpeg 8.1.1 `ff_img_tags` list from `libavformat/img2.c`; native tests cover static images, sequences, real video probe classification, gap rejection, corrupt + missing input, and the extension helper; full ctest preset is 751/751 green; `flutter test` is 494/494 green |
 | 5 | Todo | Native FFmpeg | Video decode session with HW preference/fallback | Debug/test path reports selected hwaccel or software fallback |  |
 | 6 | Todo | Native runtime | Media source resolver and GL upload cache | One timeline frame can produce valid media source framebuffer with correct mismatched-FPS timing |  |
 | 7 | Todo | Native render | Media layer renderer in compositor | Static image, sequence, and video frames composite in scene |  |
@@ -135,7 +135,35 @@ Notes:
 
 ### Phase 4
 
-Pending.
+Done.
+
+Files:
+
+- `EngineCore/include/io/image_sequence_source.h`
+- `EngineCore/include/io/media_probe.h`
+- `EngineCore/src/io/image_sequence_source.cpp`
+- `EngineCore/src/io/media_probe.cpp`
+- `EngineCore/tests/image_sequence_source_test.cpp`
+- `EngineCore/tests/media_probe_test.cpp`
+- `EngineCore/tests/CMakeLists.txt`
+
+Checks:
+
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build --preset x64-debug-tests --target engine_core_tests engine_gl_tests"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R ImageSequenceSourceTest --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R MediaProbeTest --output-on-failure"`
+- `cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests"` (full preset: 751/751 passed)
+- `cmd /c "cd /d D:\source\animation_app && flutter test"` (494/494 passed)
+- `cmd /c "cd /d D:\source\animation_app && flutter analyze lib` (no issues)
+
+Notes:
+
+- `MediaProbeResult::kind` is `StaticImage`, `ImageSequence`, or `Video`. The video path preserves `avg_frame_rate` from the stream as `source_fps_num/den` and `duration` as `duration_seconds`; static image probes do not invent FPS values; the in-memory path (`probe_media_bytes`) also checks `path_has_supported_image_extension` so PNG/JPEG from buffers still classify as image when FFmpeg's `image2` demuxer cannot run the extension match through custom IO.
+- `SequencePattern` keeps the prefix, suffix, extension, padding, and `first_index`/`last_index` separate; `toFfmpegPattern()` produces the FFmpeg `printf` body so the same struct can drive `av_get_frame_filename` for materialising siblings and for the eventual `image2` demuxer reuse in phase 5.
+- `expand_sequence_from_file_detailed` distinguishes single-frame stills from invalid numbered families, so gapped siblings fail the probe instead of silently downgrading to `StaticImage`.
+- `scan_folder_sequences` buckets files by pattern signature, sorts by numeric index, and rejects the whole family when any gap exists; unrelated extensions and single numbered files are ignored.
+- `is_supported_image_extension` / `path_has_supported_image_extension` mirror the pinned FFmpeg 8.1.1 `ff_img_tags` family (PNG, JPEG, BMP, TGA, TIFF, WebP, PGMYUV, SUN raster, XFACE, JPEG XL, JPEG XS, etc.) and reject formats outside that list such as GIF, MP4, PSD, AVIF, and HEIC.
+- The legacy `MediaDecoder` decode/encode API is unchanged; `media_decoder.cpp` keeps its read/write helpers for `ImageRgba8`. The new probe and sequence modules sit alongside it and only depend on it for the sample-frame dimensions probe.
 
 ### Phase 5
 
