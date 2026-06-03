@@ -8,11 +8,10 @@ const int timelineVerticalOverscanRows = 3;
 const double timelineHorizontalOverscanPx = 64;
 const double timelineExpandedLayerSectionExtent =
     AppDims.timelineTrackRowHeight +
-    (AppDims.timelineTransformTreeRowHeight *
-        (1 + timelineTransformPropertyRowCount)) +
+    (AppDims.timelineTransformTreeRowHeight * 11) +
     timelineLayerDropSlotHeight;
 
-enum TimelineVisibleRowKind { layer, propertyGroup, property }
+enum TimelineVisibleRowKind { layer, group, property }
 
 class TimelineAnimatedPropertyId {
   const TimelineAnimatedPropertyId({
@@ -22,6 +21,7 @@ class TimelineAnimatedPropertyId {
     required this.componentCount,
     required this.componentLabels,
     this.transformProperty,
+    this.componentIndexFilter,
   });
 
   factory TimelineAnimatedPropertyId.fromTransform(
@@ -43,36 +43,45 @@ class TimelineAnimatedPropertyId {
     );
   }
 
-  factory TimelineAnimatedPropertyId.fromGroup(
-    EngineAnimatedPropertyGroupSnapshot group,
+  factory TimelineAnimatedPropertyId.fromEffectParameter({
+    required int slotIndex,
+    required int componentIndex,
+  }) {
+    return TimelineAnimatedPropertyId(
+      label: timelineEffectParameterLabel(componentIndex),
+      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+      slotIndex: slotIndex,
+      componentCount: 1,
+      componentLabels: const ['Value'],
+      componentIndexFilter: componentIndex,
+    );
+  }
+
+  factory TimelineAnimatedPropertyId.fromKeyframe(
+    EngineAnimationKeyframeSnapshot keyframe,
   ) {
     for (final property in TimelineTransformPropertyId.values) {
-      if (property.domain == group.domain && property.slotIndex == group.slotIndex) {
+      if (property.domain == keyframe.domain &&
+          property.slotIndex == keyframe.slotIndex) {
         return property.animatedProperty;
       }
     }
-    return TimelineAnimatedPropertyId(
-      label: switch (group.domain) {
-        EngineAnimatedPropertyDomain.layerEffectParameter =>
-          'Effect ${group.slotIndex + 1}',
-        EngineAnimatedPropertyDomain.layerTransform =>
-          'Property ${group.slotIndex + 1}',
-        EngineAnimatedPropertyDomain.layerOpacity => 'Opacity',
-      },
-      domain: group.domain,
-      slotIndex: group.slotIndex,
-      componentCount: switch (group.domain) {
-        EngineAnimatedPropertyDomain.layerEffectParameter => 4,
-        EngineAnimatedPropertyDomain.layerTransform => 1,
-        EngineAnimatedPropertyDomain.layerOpacity => 1,
-      },
-      componentLabels: switch (group.domain) {
-        EngineAnimatedPropertyDomain.layerEffectParameter =>
-          const ['P1', 'P2', 'P3', 'P4'],
-        EngineAnimatedPropertyDomain.layerTransform => const ['Value'],
-        EngineAnimatedPropertyDomain.layerOpacity => const ['Opacity'],
-      },
-    );
+    return switch (keyframe.domain) {
+      EngineAnimatedPropertyDomain.layerEffectParameter =>
+        TimelineAnimatedPropertyId.fromEffectParameter(
+          slotIndex: keyframe.slotIndex,
+          componentIndex: keyframe.componentIndex,
+        ),
+      EngineAnimatedPropertyDomain.layerTransform => TimelineAnimatedPropertyId(
+        label: 'Property ${keyframe.slotIndex + 1}',
+        domain: keyframe.domain,
+        slotIndex: keyframe.slotIndex,
+        componentCount: 1,
+        componentLabels: const ['Value'],
+      ),
+      EngineAnimatedPropertyDomain.layerOpacity =>
+        TimelineTransformPropertyId.opacity.animatedProperty,
+    };
   }
 
   final String label;
@@ -81,6 +90,7 @@ class TimelineAnimatedPropertyId {
   final int componentCount;
   final List<String> componentLabels;
   final TimelineTransformPropertyId? transformProperty;
+  final int? componentIndexFilter;
 
   String componentLabel(int componentIndex) {
     if (componentIndex < 0 || componentIndex >= componentLabels.length) {
@@ -98,6 +108,11 @@ class TimelineAnimatedPropertyId {
     if (transform != null) {
       return transform.name;
     }
+    final component = componentIndexFilter;
+    if (domain == EngineAnimatedPropertyDomain.layerEffectParameter &&
+        component != null) {
+      return 'effect_${slotIndex}_$component';
+    }
     return '${domain.name}_$slotIndex';
   }
 
@@ -105,11 +120,12 @@ class TimelineAnimatedPropertyId {
   bool operator ==(Object other) {
     return other is TimelineAnimatedPropertyId &&
         other.domain == domain &&
-        other.slotIndex == slotIndex;
+        other.slotIndex == slotIndex &&
+        other.componentIndexFilter == componentIndexFilter;
   }
 
   @override
-  int get hashCode => Object.hash(domain, slotIndex);
+  int get hashCode => Object.hash(domain, slotIndex, componentIndexFilter);
 }
 
 extension TimelineTransformAnimatedPropertyId on TimelineTransformPropertyId {
@@ -200,6 +216,7 @@ class TimelineVisibleRow {
     required this.targetIndexAfter,
     required this.height,
     this.propertyId,
+    this.groupKey,
   });
 
   final TimelineVisibleRowKind kind;
@@ -210,13 +227,26 @@ class TimelineVisibleRow {
   final int targetIndexBefore;
   final int targetIndexAfter;
   final double height;
-  final TimelineTransformPropertyId? propertyId;
+  final TimelineAnimatedPropertyId? propertyId;
+  final String? groupKey;
 
   bool get isLayerRow => kind == TimelineVisibleRowKind.layer;
 
-  bool get isPropertyGroupRow => kind == TimelineVisibleRowKind.propertyGroup;
+  bool get isGroupRow => kind == TimelineVisibleRowKind.group;
 
   bool get isPropertyRow => kind == TimelineVisibleRowKind.property;
+}
+
+class TimelineEffectStackEntry {
+  const TimelineEffectStackEntry({
+    required this.slotIndex,
+    required this.label,
+    required this.properties,
+  });
+
+  final int slotIndex;
+  final String label;
+  final List<TimelineAnimatedPropertyId> properties;
 }
 
 class TimelineVisibleFrameWindow {
@@ -233,6 +263,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
   required List<EngineLayerSnapshot> layers,
   required Set<int> expandedLayerIds,
   required String searchQuery,
+  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId = const {},
 }) {
   final normalizedQuery = searchQuery.trim().toLowerCase();
   final visualLayers = layers.reversed.toList(growable: false);
@@ -270,9 +301,56 @@ List<TimelineVisibleRow> timelineVisibleRows({
     if (!expanded) {
       continue;
     }
+    final groups = groupsByLayerId[layer.id] ?? const [];
+    final effectEntries = timelineEffectStackEntries(groups: groups);
+    if (effectEntries.isNotEmpty) {
+      rows.add(
+        TimelineVisibleRow(
+          kind: TimelineVisibleRowKind.group,
+          layer: layer,
+          visualIndex: visualIndex,
+          displayOrder: displayOrder,
+          expanded: true,
+          targetIndexBefore: 0,
+          targetIndexAfter: 0,
+          height: AppDims.timelineTransformTreeRowHeight,
+          groupKey: 'effects',
+        ),
+      );
+      for (final effect in effectEntries) {
+        rows.add(
+          TimelineVisibleRow(
+            kind: TimelineVisibleRowKind.group,
+            layer: layer,
+            visualIndex: visualIndex,
+            displayOrder: displayOrder,
+            expanded: true,
+            targetIndexBefore: 0,
+            targetIndexAfter: 0,
+            height: AppDims.timelineTransformTreeRowHeight,
+            groupKey: 'effect_${effect.slotIndex}',
+          ),
+        );
+        for (final propertyId in effect.properties) {
+          rows.add(
+            TimelineVisibleRow(
+              kind: TimelineVisibleRowKind.property,
+              layer: layer,
+              visualIndex: visualIndex,
+              displayOrder: displayOrder,
+              expanded: true,
+              targetIndexBefore: 0,
+              targetIndexAfter: 0,
+              height: AppDims.timelineTransformTreeRowHeight,
+              propertyId: propertyId,
+            ),
+          );
+        }
+      }
+    }
     rows.add(
       TimelineVisibleRow(
-        kind: TimelineVisibleRowKind.propertyGroup,
+        kind: TimelineVisibleRowKind.group,
         layer: layer,
         visualIndex: visualIndex,
         displayOrder: displayOrder,
@@ -280,6 +358,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
         targetIndexBefore: 0,
         targetIndexAfter: 0,
         height: AppDims.timelineTransformTreeRowHeight,
+        groupKey: 'transform',
       ),
     );
     for (final propertyId in TimelineTransformPropertyId.values) {
@@ -293,7 +372,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
           targetIndexBefore: 0,
           targetIndexAfter: 0,
           height: AppDims.timelineTransformTreeRowHeight,
-          propertyId: propertyId,
+          propertyId: propertyId.animatedProperty,
         ),
       );
     }
@@ -377,7 +456,12 @@ Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
       continue;
     }
     for (final channel in group.channels) {
-      if (channel.componentIndex < propertyId.componentCount) {
+      final componentFilter = propertyId.componentIndexFilter;
+      if (componentFilter != null && channel.componentIndex != componentFilter) {
+        continue;
+      }
+      if (componentFilter != null ||
+          channel.componentIndex < propertyId.componentCount) {
         yield channel;
       }
     }
@@ -444,13 +528,61 @@ Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
       yield propertyId.animatedProperty;
     }
   }
-  for (final group in groups) {
-    final propertyId = TimelineAnimatedPropertyId.fromGroup(group);
-    if (seen.add(propertyId)) {
-      yield propertyId;
+  for (final effect in timelineEffectStackEntries(groups: groups)) {
+    for (final propertyId in effect.properties) {
+      if (seen.add(propertyId)) {
+        yield propertyId;
+      }
     }
   }
 }
+
+List<TimelineEffectStackEntry> timelineEffectStackEntries({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+}) {
+  final effectGroups = <int, List<int>>{};
+  for (final group in groups) {
+    if (group.domain != EngineAnimatedPropertyDomain.layerEffectParameter) {
+      continue;
+    }
+    final components = effectGroups.putIfAbsent(group.slotIndex, () => <int>[]);
+    for (final channel in group.channels) {
+      if (!components.contains(channel.componentIndex)) {
+        components.add(channel.componentIndex);
+      }
+    }
+  }
+  final orderedSlots = effectGroups.keys.toList()..sort();
+  return [
+    for (final slotIndex in orderedSlots)
+      TimelineEffectStackEntry(
+        slotIndex: slotIndex,
+        label: timelineEffectLabel(slotIndex),
+        properties: [
+          for (final componentIndex in (effectGroups[slotIndex]!..sort()))
+            TimelineAnimatedPropertyId.fromEffectParameter(
+              slotIndex: slotIndex,
+              componentIndex: componentIndex,
+            ),
+        ],
+      ),
+  ];
+}
+
+String timelineEffectLabel(int slotIndex) {
+  return slotIndex == 0 ? 'Fast Blur' : 'Fast Blur ${slotIndex + 1}';
+}
+
+String timelineEffectParameterLabel(int componentIndex) {
+  return switch (componentIndex) {
+    0 => 'Radius X',
+    1 => 'Radius Y',
+    2 => 'Repeat Edge Pixels',
+    3 => 'Blend Opacity',
+    _ => 'Param ${componentIndex + 1}',
+  };
+}
+
 
 Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
   required int layerId,

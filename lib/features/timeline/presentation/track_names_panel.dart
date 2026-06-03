@@ -372,10 +372,16 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
+    final animatedPropertyGroupsByLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.animatedPropertyGroupsByLayerId,
+      ),
+    );
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       searchQuery: widget.searchQuery,
+      groupsByLayerId: animatedPropertyGroupsByLayerId,
     );
     final layerRows = [
       for (final row in visibleRows)
@@ -1391,7 +1397,10 @@ class _TimelineLayerTableRowState
                 ),
               ),
             ),
-            if (expanded) _buildTransformPanel(colors),
+            if (expanded) ...[
+              _buildEffectsPanel(colors),
+              _buildTransformPanel(colors),
+            ],
           ],
         ),
       ),
@@ -1569,6 +1578,134 @@ class _TimelineLayerTableRowState
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEffectsPanel(ColorScheme colors) {
+    final effectState = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        final entries = timelineEffectStackEntries(groups: groups);
+        final propertyStates = <TimelineAnimatedPropertyId,
+            LayerTransformEditorPropertyState>{
+          for (final entry in entries)
+            for (final propertyId in entry.properties)
+              propertyId: LayerTransformEditorPropertyState(
+                animated: timelinePropertyIsAnimated(
+                  groups: groups,
+                  propertyId: propertyId,
+                ),
+                selected:
+                    state.selectedProperty?.layerId == widget.layer.id &&
+                    state.selectedProperty?.propertyId == propertyId,
+                keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
+                  groups: groups,
+                  propertyId: propertyId,
+                  frameIndex: state.activeFrame,
+                ),
+                canJumpToPreviousKey: timelineKeyframesByFrame(
+                  groups: groups,
+                  propertyId: propertyId,
+                ).keys.any((frame) => frame < state.activeFrame),
+                canJumpToNextKey: timelineKeyframesByFrame(
+                  groups: groups,
+                  propertyId: propertyId,
+                ).keys.any((frame) => frame > state.activeFrame),
+              ),
+        };
+        return (entries, propertyStates);
+      }),
+    );
+    final effectEntries = effectState.$1;
+    final propertyStates = effectState.$2;
+    if (effectEntries.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final leadingWidth = _timelineTransformTreeLeadingWidth(widget.widths);
+    return SizedBox(
+      width: widget.tableWidth,
+      child: ColoredBox(
+        key: ValueKey('timeline-layer-effects-panel-${widget.layer.id}'),
+        color: colors.trackItem.withValues(alpha: 0.94),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TimelineTreeSectionHeader(
+              key: ValueKey('timeline-layer-effects-header-${widget.layer.id}'),
+              leadingWidth: leadingWidth,
+              label: 'Effects',
+            ),
+            for (final effect in effectEntries) ...[
+              _TimelineTreeSectionLabelRow(
+                key: ValueKey(
+                  'timeline-layer-effect-row-${widget.layer.id}-${effect.slotIndex}',
+                ),
+                leadingWidth: leadingWidth,
+                label: effect.label,
+              ),
+              for (final propertyId in effect.properties)
+                _TimelineAnimatedPropertyTreeRow(
+                  key: ValueKey(
+                    'timeline-layer-effect-property-row-${widget.layer.id}-${propertyId.keyName}',
+                  ),
+                  leadingWidth: leadingWidth,
+                  label: propertyId.label,
+                  state: propertyStates[propertyId] ??
+                      LayerTransformEditorPropertyState.empty,
+                  onSelect: () => ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .selectProperty(
+                        layerId: widget.layer.id,
+                        propertyId: propertyId,
+                      ),
+                  onToggleAnimation: () {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .toggleAnimatedPropertyForLayer(
+                            layer: widget.layer,
+                            propertyId: propertyId,
+                          ),
+                    );
+                  },
+                  onToggleKeyframe: () {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .togglePropertyKeyAtCurrentFrame(
+                            layer: widget.layer,
+                            propertyId: propertyId,
+                          ),
+                    );
+                  },
+                  onPreviousKey: () {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .jumpToPropertyKeyframe(
+                            layerId: widget.layer.id,
+                            propertyId: propertyId,
+                            direction: -1,
+                          ),
+                    );
+                  },
+                  onNextKey: () {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .jumpToPropertyKeyframe(
+                            layerId: widget.layer.id,
+                            propertyId: propertyId,
+                            direction: 1,
+                          ),
+                    );
+                  },
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1928,6 +2065,251 @@ TimelineLayerProperties _timelinePropertiesFromValue(
     rotationDegrees: value.rotationDegrees,
     opacity: value.opacity,
   );
+}
+
+class _TimelineTreeSectionHeader extends StatelessWidget {
+  const _TimelineTreeSectionHeader({
+    required this.leadingWidth,
+    required this.label,
+    super.key,
+  });
+
+  final double leadingWidth;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: AppDims.timelineTransformTreeRowHeight,
+      child: Row(
+        children: [
+          SizedBox(width: leadingWidth + 16),
+          Text(label).xSmall.foreground,
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineTreeSectionLabelRow extends StatelessWidget {
+  const _TimelineTreeSectionLabelRow({
+    required this.leadingWidth,
+    required this.label,
+    super.key,
+  });
+
+  final double leadingWidth;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: AppDims.timelineTransformTreeRowHeight,
+      child: Row(
+        children: [
+          SizedBox(width: leadingWidth + 30),
+          Expanded(child: Text(label).xSmall.foreground),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
+  const _TimelineAnimatedPropertyTreeRow({
+    required this.leadingWidth,
+    required this.label,
+    required this.state,
+    required this.onSelect,
+    required this.onToggleAnimation,
+    required this.onToggleKeyframe,
+    required this.onPreviousKey,
+    required this.onNextKey,
+    super.key,
+  });
+
+  final double leadingWidth;
+  final String label;
+  final LayerTransformEditorPropertyState state;
+  final VoidCallback onSelect;
+  final VoidCallback onToggleAnimation;
+  final VoidCallback onToggleKeyframe;
+  final VoidCallback onPreviousKey;
+  final VoidCallback onNextKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      decoration: state.selected
+          ? BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            )
+          : null,
+      child: SizedBox(
+        height: AppDims.timelineTransformTreeRowHeight,
+        child: Row(
+          children: [
+            SizedBox(width: leadingWidth + 16),
+            SizedBox(
+              width: 134,
+              child: Row(
+                children: [
+                  _TimelineTreeIconAction(
+                    tooltip: state.animated
+                        ? 'Disable animation'
+                        : 'Enable animation',
+                    enabled: true,
+                    selected: state.animated,
+                    onPressed: onToggleAnimation,
+                    child: SvgPicture.asset(
+                      CustomIcon.stopwatch,
+                      width: 12,
+                      height: 12,
+                      colorFilter: const ColorFilter.mode(
+                        Color(0xFFFFFFFF),
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onSelect,
+                      child: Text(label).xSmall.singleLine.ellipsis.foreground,
+                    ),
+                  ),
+                  _TimelineTreeIconAction(
+                    tooltip: 'Previous key',
+                    enabled: state.canJumpToPreviousKey,
+                    onPressed: onPreviousKey,
+                    child: const Icon(LucideIcons.chevronLeft, size: 11),
+                  ),
+                  _TimelineTreeIconAction(
+                    tooltip: 'Next key',
+                    enabled: state.canJumpToNextKey,
+                    onPressed: onNextKey,
+                    child: const Icon(LucideIcons.chevronRight, size: 11),
+                  ),
+                  _TimelineTreeIconAction(
+                    tooltip: state.keyAtCurrentFrame
+                        ? 'Remove key at current frame'
+                        : 'Add key at current frame',
+                    enabled: state.animated,
+                    selected: state.keyAtCurrentFrame,
+                    onPressed: onToggleKeyframe,
+                    child: const _TimelineTreeKeyDiamondIcon(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineTreeIconAction extends StatefulWidget {
+  const _TimelineTreeIconAction({
+    required this.enabled,
+    required this.onPressed,
+    required this.child,
+    this.tooltip,
+    this.selected = false,
+  });
+
+  final bool enabled;
+  final VoidCallback onPressed;
+  final Widget child;
+  final String? tooltip;
+  final bool selected;
+
+  @override
+  State<_TimelineTreeIconAction> createState() => _TimelineTreeIconActionState();
+}
+
+class _TimelineTreeIconActionState extends State<_TimelineTreeIconAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final enabled = widget.enabled;
+    final body = MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) {
+        if (enabled) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.easeOut,
+          width: 14,
+          height: 16,
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? Color.lerp(
+                    colors.editorControlSurfaceRaised,
+                    colors.primary,
+                    0.5,
+                  )!
+                : _hovered && enabled
+                ? colors.editorValueText.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(
+              color: widget.selected
+                  ? colors.foreground
+                  : enabled
+                  ? (_hovered ? colors.primary : colors.editorValueText)
+                  : colors.mutedForeground.withValues(alpha: 0.45),
+              size: 11,
+            ),
+            child: Center(child: widget.child),
+          ),
+        ),
+      ),
+    );
+    final tooltip = widget.tooltip;
+    if (tooltip == null || tooltip.isEmpty) {
+      return body;
+    }
+    return AppTooltip(message: tooltip, child: body);
+  }
+}
+
+class _TimelineTreeKeyDiamondIcon extends StatelessWidget {
+  const _TimelineTreeKeyDiamondIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Transform.rotate(
+      angle: 0.7853981633974483,
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          border: Border.all(color: colors.foreground, width: 1),
+        ),
+      ),
+    );
+  }
 }
 
 bool _isSecondaryPointerDown(PointerDownEvent event) =>

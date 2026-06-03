@@ -19,6 +19,7 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
     required this.pixelsPerFrame,
     required this.active,
     required this.bodyInteractive,
+    this.bodyMovable = false,
     this.maxStartFrame,
     this.minEndFrame,
     this.showBody = true,
@@ -34,6 +35,7 @@ class TimelineLayerRangeBlock extends ConsumerStatefulWidget {
   final double pixelsPerFrame;
   final bool active;
   final bool bodyInteractive;
+  final bool bodyMovable;
   final int? maxStartFrame;
   final int? minEndFrame;
   final bool showBody;
@@ -55,9 +57,12 @@ class TimelineLayerRangeBlockState
   int _dragStartFrame = 0;
   int _dragEndFrame = 0;
   double _dragDeltaX = 0;
+  int _moveFrameDelta = 0;
 
   int get _visualStart => _draftStart ?? widget.layerStart;
   int get _visualEnd => _draftEnd ?? widget.layerEnd;
+  int get _previewFrameOffset =>
+      _activeHandle == null && widget.bodyMovable ? _moveFrameDelta : 0;
 
   @override
   Widget build(BuildContext context) {
@@ -73,24 +78,7 @@ class TimelineLayerRangeBlockState
       children: [
         if (widget.showBody)
           Positioned.fill(
-            child: widget.bodyInteractive
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) =>
-                        _setFrameFromLocalX(details.localPosition.dx),
-                    child: _LayerRangeDecoration(
-                      active: widget.active,
-                      borderColor: borderColor,
-                      labelColor: widget.labelColor,
-                    ),
-                  )
-                : IgnorePointer(
-                    child: _LayerRangeDecoration(
-                      active: widget.active,
-                      borderColor: borderColor,
-                      labelColor: widget.labelColor,
-                    ),
-                  ),
+            child: _buildBody(borderColor),
           ),
         if (widget.showHandles)
           _RangeResizeHandles(
@@ -130,7 +118,7 @@ class TimelineLayerRangeBlockState
     return Positioned(
       left:
           AppDims.timelineFrameStartGutter +
-          _visualStart * widget.pixelsPerFrame,
+          (_visualStart + _previewFrameOffset) * widget.pixelsPerFrame,
       top: 1,
       width: width,
       height: AppDims.timelineTrackRowHeight - 2,
@@ -142,6 +130,7 @@ class TimelineLayerRangeBlockState
     _dragStartFrame = widget.layerStart;
     _dragEndFrame = widget.layerEnd;
     _dragDeltaX = 0;
+    _moveFrameDelta = 0;
     setState(() {
       _activeHandle = handle;
       _draftStart = widget.layerStart;
@@ -185,6 +174,7 @@ class TimelineLayerRangeBlockState
       _activeHandle = null;
       _draftStart = null;
       _draftEnd = null;
+      _moveFrameDelta = 0;
     });
     if (start == widget.layerStart && end == widget.layerEnd) {
       return;
@@ -201,11 +191,89 @@ class TimelineLayerRangeBlockState
   }
 
   void _setFrameFromLocalX(double localX) {
-    final frame = (_visualStart + (localX / widget.pixelsPerFrame).floor())
+    final frame = (_visualStart +
+            _previewFrameOffset +
+            (localX / widget.pixelsPerFrame).floor())
         .clamp(0, widget.durationFrames - 1)
         .toInt();
     unawaited(
       ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
+    );
+  }
+
+  void _beginMoveDrag() {
+    _dragStartFrame = widget.layerStart;
+    _dragEndFrame = widget.layerEnd;
+    _dragDeltaX = 0;
+    _moveFrameDelta = 0;
+  }
+
+  void _updateMoveDrag(double dx) {
+    _dragDeltaX += dx;
+    final deltaFrames = (_dragDeltaX / widget.pixelsPerFrame).round();
+    final minDelta = -_dragStartFrame;
+    final maxDelta = widget.durationFrames - _dragEndFrame;
+    final boundedDelta = deltaFrames.clamp(minDelta, maxDelta).toInt();
+    if (boundedDelta == _moveFrameDelta) {
+      return;
+    }
+    setState(() => _moveFrameDelta = boundedDelta);
+  }
+
+  void _commitMoveDrag() {
+    final frameDelta = _moveFrameDelta;
+    _cancelMoveDrag();
+    if (frameDelta == 0) {
+      return;
+    }
+    unawaited(
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setLayerFrameRange(
+            widget.layer,
+            startFrame: widget.layerStart + frameDelta,
+            endFrameExclusive: widget.layerEnd + frameDelta,
+          ),
+    );
+  }
+
+  void _cancelMoveDrag() {
+    if (_moveFrameDelta == 0) {
+      return;
+    }
+    setState(() => _moveFrameDelta = 0);
+  }
+
+  Widget _buildBody(Color borderColor) {
+    final decoration = _LayerRangeDecoration(
+      active: widget.active,
+      borderColor: borderColor,
+      labelColor: widget.labelColor,
+    );
+    if (!widget.bodyInteractive) {
+      return IgnorePointer(child: decoration);
+    }
+    if (!widget.bodyMovable) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (details) => _setFrameFromLocalX(details.localPosition.dx),
+        child: decoration,
+      );
+    }
+    return widgets.Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) {
+        _setFrameFromLocalX(event.localPosition.dx);
+        _beginMoveDrag();
+      },
+      onPointerMove: (event) {
+        if (event.buttons != 0) {
+          _updateMoveDrag(event.delta.dx);
+        }
+      },
+      onPointerUp: (_) => _commitMoveDrag(),
+      onPointerCancel: (_) => _cancelMoveDrag(),
+      child: decoration,
     );
   }
 }

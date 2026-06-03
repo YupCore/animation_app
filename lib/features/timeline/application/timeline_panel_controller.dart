@@ -1784,30 +1784,61 @@ class TimelinePanelController extends _$TimelinePanelController {
     required EngineLayerSnapshot layer,
     required TimelineTransformPropertyId propertyId,
   }) async {
+    await toggleAnimatedPropertyForLayer(
+      layer: layer,
+      propertyId: propertyId.animatedProperty,
+    );
+  }
+
+  Future<void> toggleAnimatedPropertyForLayer({
+    required EngineLayerSnapshot layer,
+    required TimelineAnimatedPropertyId propertyId,
+  }) async {
     final compositionId = _activeCompositionIdForLayer(layer);
     if (compositionId == null || layer.locked) {
       return;
     }
-    final animatedProperty = propertyId.animatedProperty;
-    final before = _capturePropertyChannelSnapshots(layer.id, animatedProperty);
+    final before = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final transformProperty = propertyId.transformProperty;
+    if (before.isEmpty && transformProperty == null) {
+      state = state.copyWith(
+        errorMessage: () =>
+            'Effect animation needs an existing animated channel.',
+      );
+      return;
+    }
     if (state.activeLayerId != layer.id) {
       await selectLayer(layer);
     }
     try {
-      for (
-        var componentIndex = 0;
-        componentIndex < propertyId.componentCount;
-        componentIndex += 1
-      ) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .togglePropertyAnimation(
-              compositionId: compositionId,
-              layerId: layer.id,
-              domain: propertyId.domain,
-              slotIndex: propertyId.slotIndex,
-              componentIndex: componentIndex,
-            );
+      if (before.isEmpty && transformProperty != null) {
+        for (
+          var componentIndex = 0;
+          componentIndex < transformProperty.componentCount;
+          componentIndex += 1
+        ) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .togglePropertyAnimation(
+                compositionId: compositionId,
+                layerId: layer.id,
+                domain: propertyId.domain,
+                slotIndex: propertyId.slotIndex,
+                componentIndex: componentIndex,
+              );
+        }
+      } else {
+        for (final channel in before) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .togglePropertyAnimation(
+                compositionId: compositionId,
+                layerId: layer.id,
+                domain: propertyId.domain,
+                slotIndex: propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+              );
+        }
       }
     } catch (error) {
       state = state.copyWith(
@@ -1816,7 +1847,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     await _refreshTimelineOnly(compositionId);
-    final after = _capturePropertyChannelSnapshots(layer.id, animatedProperty);
+    final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
@@ -1830,7 +1861,7 @@ class TimelinePanelController extends _$TimelinePanelController {
                   touchedProperties: {
                     TimelineAnimatedPropertySelection(
                       layerId: layer.id,
-                      propertyId: animatedProperty,
+                      propertyId: propertyId,
                     ),
                   },
                 ),
@@ -1842,22 +1873,26 @@ class TimelinePanelController extends _$TimelinePanelController {
                   touchedProperties: {
                     TimelineAnimatedPropertySelection(
                       layerId: layer.id,
-                      propertyId: animatedProperty,
+                      propertyId: propertyId,
                     ),
                   },
                 ),
           ),
         );
     state = state.copyWith(
-      selectedProperty: () => TimelineAnimatedPropertySelection(
-        layerId: layer.id,
-        propertyId: animatedProperty,
-      ),
-      selectedKeyframes: _keyframeSelectionsAtFrame(
-        layerId: layer.id,
-        propertyId: animatedProperty,
-        frameIndex: state.activeFrame,
-      ),
+      selectedProperty: after.isEmpty
+          ? () => null
+          : () => TimelineAnimatedPropertySelection(
+              layerId: layer.id,
+              propertyId: propertyId,
+            ),
+      selectedKeyframes: after.isEmpty
+          ? const {}
+          : _keyframeSelectionsAtFrame(
+              layerId: layer.id,
+              propertyId: propertyId,
+              frameIndex: state.activeFrame,
+            ),
       errorMessage: () => null,
     );
   }

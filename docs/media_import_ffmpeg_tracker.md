@@ -32,7 +32,7 @@ Update rule:
 | 10 | Done | Native keyframes | Effect parameter keyframe evaluation | Animated blur params change cache key per frame and hit when revisiting | Effect parameter channels now evaluate per frame in the compositor/cache path, timeline snapshots expose `LayerEffectParameter` groups/channels, and Dart timeline graph discovery can see effect channels; targeted native + Dart checks passed |
 | 11 | Done | Bridge | Typed import/media/effect operations | Bad args fail clearly; success returns IDs/snapshots | Added typed lifecycle wrappers for media import/layer/effect ops in `engine_service.dart`, completed host/C ABI/native session plumbing, and covered both mocked Flutter bridge payloads and native C ABI success/error paths; targeted Flutter + native bridge checks passed |
 | 12 | Done | Flutter media | Import file/folder UX and media panel rows | Widget tests cover import actions, media rows, and errors | Media import controller now owns guarded file/folder import, imported media rows, missing-media rows, breadcrumb/error state, and media drag-to-create via the timeline drop target; Flutter widget + hotkey regressions rerun green |
-| 13 | Todo | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params |  |
+| 13 | Done | Flutter timeline | Media rows, source-type trim behavior, and Effects block before Transform | Static images extend as holds; sequence/video trims cut source in/out; graph editor can keyframe blur params | Timeline virtualization now surfaces effect-stack section rows before Transform, effect parameter rows are component-addressed for graph/dope-sheet selection, and non-raster timeline bars support body-drag clip moves; targeted Flutter analyze + timeline suites passed |
 | 14 | Todo | Flutter FX | AE-style FX panel with watch/keyframe controls | Effect rows edit/keyframe blur params without broad panel rebuild churn |  |
 | 15 | Todo | Sampling | Source tools sample media through composition prefix | Smudge/blur/source sampling sees media below active paint layer |  |
 | 16 | Todo | E2E | Manual import/playback/scrub/save-load hardening | Mismatched-FPS video/sequence imports, scrubs, composites, keyframed blur animates, cache stays bounded |  |
@@ -390,7 +390,33 @@ Notes:
 
 ### Phase 13
 
-Pending.
+Done.
+
+Files:
+
+- `lib/features/timeline/domain/timeline_virtualization.dart`
+- `lib/features/timeline/application/timeline_panel_controller.dart`
+- `lib/features/timeline/presentation/track_names_panel.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_tracks_view.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_graph_editor.dart`
+- `lib/features/timeline/presentation/timeline_area/timeline_range_blocks.dart`
+- `test/features/timeline/domain/timeline_virtualization_test.dart`
+- `test/features/timeline/application/timeline_panel_controller_test.dart`
+- `test/features/timeline/presentation/timeline_panel_widget_test.dart`
+
+Checks:
+
+- `flutter analyze lib/features/timeline/domain/timeline_virtualization.dart lib/features/timeline/presentation/timeline_area/timeline_tracks_view.dart lib/features/timeline/presentation/timeline_area/timeline_graph_editor.dart lib/features/timeline/presentation/track_names_panel.dart lib/features/timeline/presentation/timeline_area/timeline_range_blocks.dart lib/features/timeline/application/timeline_panel_controller.dart test/features/timeline/domain/timeline_virtualization_test.dart test/features/timeline/presentation/timeline_panel_widget_test.dart test/features/timeline/application/timeline_panel_controller_test.dart`
+- `flutter test test/features/timeline/domain/timeline_virtualization_test.dart`
+- `flutter test test/features/timeline/application/timeline_panel_controller_test.dart`
+- `flutter test test/features/timeline/presentation/timeline_panel_widget_test.dart`
+
+Notes:
+
+- Expanded dope-sheet rows are no longer transform-only. The left tree now renders `Effects` before `Transform`, with `Fast Blur` parameter rows (`Radius X`, `Radius Y`, `Repeat Edge Pixels`, optional `Blend Opacity`) aligned to matching dope-sheet rows.
+- Effect parameter rows use component-scoped `TimelineAnimatedPropertyId`s, so dope-sheet selection, graph filtering, keyframe diamonds, and adjacent-keyframe navigation all target the individual blur channel instead of collapsing the whole effect slot into one row.
+- `TimelinePanelController.toggleAnimatedPropertyForLayer(...)` now covers existing effect channels so timeline watch icons can disable animated blur channels and undo restores them through the existing snapshot/history path.
+- Non-raster timeline bars now support body dragging in addition to trim handles. That keeps media/composition layer time moves in the timeline path while native `setLayerFrameRange` continues to own source-trim semantics for sequences/videos and hold semantics for stills.
 
 ### Phase 14
 

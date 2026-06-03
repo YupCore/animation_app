@@ -102,6 +102,7 @@ class TimelineTracks extends ConsumerWidget {
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       searchQuery: searchQuery,
+      groupsByLayerId: animatedPropertyGroupsByLayerId,
     );
     if (visibleRows.isEmpty) {
       return widgets.SliverFillRemaining(
@@ -128,7 +129,7 @@ class TimelineTracks extends ConsumerWidget {
               final row = visibleRows[index];
               return Column(
                 key: ValueKey(
-                  'timeline-track-row-${row.layer.id}-${row.kind.name}-${row.propertyId?.name ?? 'root'}',
+                  'timeline-track-row-${row.layer.id}-${row.kind.name}-${row.propertyId?.keyName ?? row.groupKey ?? 'root'}',
                 ),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -139,8 +140,10 @@ class TimelineTracks extends ConsumerWidget {
                       pixelsPerFrame: pixelsPerFrame,
                       visibleFrameWindow: visibleFrameWindow,
                     ),
-                    TimelineVisibleRowKind.propertyGroup =>
-                      _TimelinePropertyGroupTrackRow(layer: row.layer),
+                    TimelineVisibleRowKind.group => _TimelineGroupTrackRow(
+                      key: ValueKey(_timelineGroupRowKey(row)),
+                      layer: row.layer,
+                    ),
                     TimelineVisibleRowKind.property =>
                       _TimelinePropertyTrackRow(
                         layer: row.layer,
@@ -160,17 +163,7 @@ class TimelineTracks extends ConsumerWidget {
               );
             },
             childCount: visibleRows.length,
-            findChildIndexCallback: (key) {
-              if (key is! ValueKey<int>) {
-                return null;
-              }
-              for (var index = 0; index < visibleRows.length; index += 1) {
-                if (visibleRows[index].layer.id == key.value) {
-                  return index;
-                }
-              }
-              return null;
-            },
+            findChildIndexCallback: (_) => null,
           ),
         ),
         widgets.SliverFillRemaining(
@@ -425,6 +418,7 @@ class TimelineTrackRow extends ConsumerWidget {
                   pixelsPerFrame: pixelsPerFrame,
                   active: active,
                   bodyInteractive: true,
+                  bodyMovable: !layer.locked,
                   labelColor: labelColor,
                 ),
             ],
@@ -463,8 +457,8 @@ class TimelineTrackRow extends ConsumerWidget {
   }
 }
 
-class _TimelinePropertyGroupTrackRow extends ConsumerWidget {
-  const _TimelinePropertyGroupTrackRow({required this.layer});
+class _TimelineGroupTrackRow extends ConsumerWidget {
+  const _TimelineGroupTrackRow({required this.layer, super.key});
 
   final EngineLayerSnapshot layer;
 
@@ -482,7 +476,6 @@ class _TimelinePropertyGroupTrackRow extends ConsumerWidget {
       ),
     );
     return Container(
-      key: ValueKey('timeline-track-group-row-${layer.id}'),
       height: AppDims.timelineTransformTreeRowHeight,
       color: colors.trackItem.withValues(
         alpha: active
@@ -519,7 +512,7 @@ class _TimelinePropertyTrackRow extends ConsumerStatefulWidget {
   });
 
   final EngineLayerSnapshot layer;
-  final TimelineTransformPropertyId propertyId;
+  final TimelineAnimatedPropertyId propertyId;
   final int durationFrames;
   final double pixelsPerFrame;
   final TimelineVisibleFrameWindow visibleFrameWindow;
@@ -552,8 +545,7 @@ class _TimelinePropertyTrackRowState
       timelinePanelControllerProvider.select(
         (state) =>
             state.selectedProperty?.layerId == widget.layer.id &&
-            state.selectedProperty?.propertyId ==
-                widget.propertyId.animatedProperty,
+            state.selectedProperty?.propertyId == widget.propertyId,
       ),
     );
     final selectedKeyframes = ref.watch(
@@ -564,12 +556,12 @@ class _TimelinePropertyTrackRowState
     final keyedFrames = _keyframesByTime(
       timelineChannelsForProperty(
         groups: widget.animatedGroups,
-        propertyId: widget.propertyId.animatedProperty,
+        propertyId: widget.propertyId,
       ),
     );
     return GestureDetector(
       key: ValueKey(
-        'timeline-property-track-row-${widget.layer.id}-${widget.propertyId.name}',
+        'timeline-property-track-row-${widget.layer.id}-${widget.propertyId.keyName}',
       ),
       behavior: HitTestBehavior.opaque,
       onTapDown: (details) {
@@ -577,7 +569,7 @@ class _TimelinePropertyTrackRowState
         unawaited(controller.selectLayer(widget.layer));
         controller.selectProperty(
           layerId: widget.layer.id,
-          propertyId: widget.propertyId.animatedProperty,
+          propertyId: widget.propertyId,
         );
         final frame =
             ((details.localPosition.dx - AppDims.timelineFrameStartGutter) /
@@ -620,7 +612,7 @@ class _TimelinePropertyTrackRowState
                   builder: (context) {
                     final keySelection = TimelineKeyframeSelection(
                       layerId: widget.layer.id,
-                      propertyId: widget.propertyId.animatedProperty,
+                      propertyId: widget.propertyId,
                       timeUnits: entry.key,
                     );
                     final selectedKey = selectedKeyframes.contains(
@@ -647,8 +639,7 @@ class _TimelinePropertyTrackRowState
                                 .read(timelinePanelControllerProvider.notifier)
                                 .selectKeyframe(
                                   layer: widget.layer,
-                                  propertyId:
-                                      widget.propertyId.animatedProperty,
+                                  propertyId: widget.propertyId,
                                   timeUnits: entry.key,
                                   toggle: _isControlPressed(),
                                   additive: _isShiftPressed(),
@@ -663,7 +654,7 @@ class _TimelinePropertyTrackRowState
                         onPanCancel: _cancelKeyDrag,
                         child: _TimelinePropertyKeyDiamond(
                           key: ValueKey(
-                            'timeline-keyframe-${widget.layer.id}-${widget.propertyId.name}-${entry.key}',
+                            'timeline-keyframe-${widget.layer.id}-${widget.propertyId.keyName}-${entry.key}',
                           ),
                           selected: selectedKey,
                           stacked: entry.value.length > 1,
@@ -753,6 +744,14 @@ class _TimelinePropertyTrackRowState
           .moveSelectedKeyframesBy(frameDelta),
     );
   }
+}
+
+String _timelineGroupRowKey(TimelineVisibleRow row) {
+  final groupKey = row.groupKey ?? 'group';
+  if (groupKey == 'transform') {
+    return 'timeline-track-group-row-${row.layer.id}';
+  }
+  return 'timeline-track-group-row-${row.layer.id}-$groupKey';
 }
 
 class _TimelinePropertyKeyDiamond extends StatelessWidget {

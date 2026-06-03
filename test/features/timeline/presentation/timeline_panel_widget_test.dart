@@ -168,6 +168,134 @@ void main() {
     );
   });
 
+  testWidgets('effect rows render before transform and expose blur channels', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(
+          id: 21,
+          name: 'Clip 21',
+          kind: EngineLayerKind.media,
+          fxCount: 1,
+          mediaSourceType: EngineMediaSourceType.video,
+          mediaWidth: 1920,
+          mediaHeight: 1080,
+          mediaDurationFrames: 48,
+          mediaFpsNumerator: 24,
+          mediaFpsDenominator: 1,
+        ),
+      ],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+            slotIndex: 0,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                slotIndex: 0,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                    slotIndex: 0,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 8,
+                  ),
+                ],
+              ),
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                slotIndex: 0,
+                componentIndex: 1,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                    slotIndex: 0,
+                    componentIndex: 1,
+                    frameIndex: 18,
+                    value: 12,
+                  ),
+                ],
+              ),
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                slotIndex: 0,
+                componentIndex: 2,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+                    slotIndex: 0,
+                    componentIndex: 2,
+                    frameIndex: 24,
+                    value: 1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-effects-panel-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-effect-row-21-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-property-row-21-effect_0_0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('timeline-property-track-row-21-effect_0_0'),
+      ),
+      findsOneWidget,
+    );
+
+    final effectsDy = tester
+        .getTopLeft(find.text('Effects').first)
+        .dy;
+    final blurDy = tester
+        .getTopLeft(find.text('Fast Blur').first)
+        .dy;
+    final radiusXDy = tester
+        .getTopLeft(find.text('Radius X').first)
+        .dy;
+    final transformDy = tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byKey(const ValueKey('timeline-layer-transform-panel-21')),
+            matching: find.text('Transform'),
+          ),
+        )
+        .dy;
+
+    expect(effectsDy, lessThan(blurDy));
+    expect(blurDy, lessThan(radiusXDy));
+    expect(radiusXDy, lessThan(transformDy));
+  });
+
   testWidgets('timeline switches into graph editor mode', (
     WidgetTester tester,
   ) async {
@@ -1185,6 +1313,41 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.layerId, 21);
     expect(calls.single.startFrame, 6);
+    expect(calls.single.endFrameExclusive, 20);
+  });
+
+  testWidgets('dragging media layer body moves clip range without retiming', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetLayerFrameRangeCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(
+          id: 21,
+          name: 'Clip 21',
+          kind: EngineLayerKind.media,
+          startFrame: 6,
+          endFrameExclusive: 18,
+          mediaSourceType: EngineMediaSourceType.video,
+          mediaWidth: 1920,
+          mediaHeight: 1080,
+          mediaDurationFrames: 48,
+          mediaFpsNumerator: 24,
+          mediaFpsDenominator: 1,
+        ),
+      ],
+      layerFrameRangeCalls: calls,
+    );
+
+    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+    await tester.drag(rangeBar, const Offset(24, 0));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.layerId, 21);
+    expect(calls.single.startFrame, 8);
     expect(calls.single.endFrameExclusive, 20);
   });
 
@@ -3094,6 +3257,13 @@ EngineLayerSnapshot _layer({
   int startFrame = 0,
   int endFrameExclusive = 600,
   int labelSlot = 0,
+  int fxCount = 0,
+  EngineMediaSourceType? mediaSourceType,
+  int mediaWidth = 0,
+  int mediaHeight = 0,
+  int mediaDurationFrames = 0,
+  int mediaFpsNumerator = 0,
+  int mediaFpsDenominator = 0,
 }) {
   return EngineLayerSnapshot(
     compositionId: 1,
@@ -3103,11 +3273,17 @@ EngineLayerSnapshot _layer({
     name: name,
     visible: true,
     locked: false,
-    fxCount: 0,
+    fxCount: fxCount,
     sourceCompositionId: sourceCompositionId,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
     labelSlot: labelSlot,
+    mediaSourceType: mediaSourceType,
+    mediaWidth: mediaWidth,
+    mediaHeight: mediaHeight,
+    mediaDurationFrames: mediaDurationFrames,
+    mediaFpsNumerator: mediaFpsNumerator,
+    mediaFpsDenominator: mediaFpsDenominator,
   );
 }
 

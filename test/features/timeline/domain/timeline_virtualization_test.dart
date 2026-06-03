@@ -101,12 +101,9 @@ void main() {
 
         expect(timelineAnimatedPropertiesForGroups(groups: groups).toList(), [
           TimelineTransformPropertyId.position.animatedProperty,
-          const TimelineAnimatedPropertyId(
-            label: 'Effect 1',
-            domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+          TimelineAnimatedPropertyId.fromEffectParameter(
             slotIndex: 0,
-            componentCount: 4,
-            componentLabels: ['P1', 'P2', 'P3', 'P4'],
+            componentIndex: 0,
           ),
         ]);
       },
@@ -156,25 +153,23 @@ void main() {
         ),
       ];
 
-      const propertyId = TimelineAnimatedPropertyId(
-        label: 'Effect 1',
-        domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-        slotIndex: 0,
-        componentCount: 4,
-        componentLabels: ['P1', 'P2', 'P3', 'P4'],
-      );
-
       expect(
         timelineGraphChannelAddresses(layerId: 5, groups: groups).toList(),
-        const [
+        [
           TimelineGraphChannelAddress(
             layerId: 5,
-            propertyId: propertyId,
+            propertyId: TimelineAnimatedPropertyId.fromEffectParameter(
+              slotIndex: 0,
+              componentIndex: 0,
+            ),
             componentIndex: 0,
           ),
           TimelineGraphChannelAddress(
             layerId: 5,
-            propertyId: propertyId,
+            propertyId: TimelineAnimatedPropertyId.fromEffectParameter(
+              slotIndex: 0,
+              componentIndex: 2,
+            ),
             componentIndex: 2,
           ),
         ],

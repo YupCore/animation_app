@@ -1391,15 +1391,7 @@ String _presetLabel(TimelineGraphInterpolationPreset preset) {
 TimelineAnimatedPropertyId _propertyIdForKeyframe(
   EngineAnimationKeyframeSnapshot keyframe,
 ) {
-  return TimelineAnimatedPropertyId.fromGroup(
-    EngineAnimatedPropertyGroupSnapshot(
-      compositionId: keyframe.compositionId,
-      layerId: keyframe.layerId,
-      domain: keyframe.domain,
-      slotIndex: keyframe.slotIndex,
-      channels: const [],
-    ),
-  );
+  return TimelineAnimatedPropertyId.fromKeyframe(keyframe);
 }
 
 bool _isShiftPressed() {

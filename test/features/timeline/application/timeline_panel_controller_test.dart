@@ -197,6 +197,94 @@ void main() {
     },
   );
 
+  test('toggleAnimatedPropertyForLayer disables effect channel and undo restores',
+      () async {
+    final layer = _layer(id: 12);
+    final effectGroup = EngineAnimatedPropertyGroupSnapshot(
+      compositionId: 1,
+      layerId: 12,
+      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+      slotIndex: 0,
+      channels: [
+        EngineAnimatedPropertyChannelSnapshot(
+          compositionId: 1,
+          layerId: 12,
+          domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+          slotIndex: 0,
+          componentIndex: 0,
+          keyframes: [
+            EngineAnimationKeyframeSnapshot(
+              compositionId: 1,
+              layerId: 12,
+              domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+              slotIndex: 0,
+              componentIndex: 0,
+              frameIndex: 3,
+              value: 8,
+              interpolation: EngineAnimationInterpolationMode.linear,
+              inTangentMode: EngineAnimationTangentMode.auto,
+              outTangentMode: EngineAnimationTangentMode.auto,
+              inTangentSlope: 0,
+              outTangentSlope: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    final fakeEngine = _TimelineEngineService(layers: [layer])..activeFrame = 3;
+    fakeEngine.animatedPropertyGroupOverrides[12] = [effectGroup];
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+      timeline: _timelineWithAnimatedGroups(
+        activeLayerId: 12,
+        activeFrame: 3,
+        animatedPropertyGroups: [effectGroup],
+      ),
+    );
+
+    const propertyId = TimelineAnimatedPropertyId(
+      label: 'Radius X',
+      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+      slotIndex: 0,
+      componentCount: 1,
+      componentLabels: ['Value'],
+      componentIndexFilter: 0,
+    );
+
+    await controller.toggleAnimatedPropertyForLayer(
+      layer: layer,
+      propertyId: propertyId,
+    );
+
+    var groups = container
+            .read(timelinePanelControllerProvider)
+            .animatedPropertyGroupsByLayerId[12] ??
+        const [];
+    expect(
+      timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+      isFalse,
+    );
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    groups = container
+            .read(timelinePanelControllerProvider)
+            .animatedPropertyGroupsByLayerId[12] ??
+        const [];
+    expect(
+      timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+      isTrue,
+    );
+  });
+
   test(
     'selected keyframes can move copy paste and delete as one property selection',
     () async {
