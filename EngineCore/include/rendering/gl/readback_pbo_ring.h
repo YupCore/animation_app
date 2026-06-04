@@ -8,6 +8,13 @@ namespace AnimationAPP {
 
 class Framebuffer;
 
+struct ReadbackPboMetadata {
+    std::uint32_t composition_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint64_t render_time_us = 0u;
+    bool valid = false;
+};
+
 // Asynchronous RGBA8 readback helper backed by a small ring of
 // GL_PIXEL_PACK_BUFFER PBOs. Each call to readFramebufferRgba8 does
 // two things on the render thread:
@@ -23,10 +30,8 @@ class Framebuffer;
 // The N=2 ring is double-buffered: one PBO is being written, one is
 // the "previous" write we are about to consume. With this depth the
 // bytes the host receives are 1 frame stale. That is acceptable for
-// the playback path because the Dart layer does not assume
-// "I-requested-frame-F, I-get-frame-F-pixels" -- it polls
-// `getPresentationStatus` to learn when the engine has actually
-// published.
+// the playback path because the published PBO slot carries the
+// metadata for the bytes actually copied into the host buffer.
 //
 // PBO lifetime is tied to the FBO we read from. The helper must be
 // destroyed (or flush()ed) on context loss / resize before the FBO
@@ -59,6 +64,7 @@ public:
     // first call (warmup) should check this and fall back to a
     // synchronous readback if it returns false.
     [[nodiscard]] bool isPrimed() const;
+    [[nodiscard]] bool hasPendingValidReadback() const;
 
     int width() const { return m_width; }
     int height() const { return m_height; }
@@ -88,7 +94,9 @@ public:
         const Framebuffer& src,
         Framebuffer& flipped_dst,
         void* dst,
-        int dst_stride);
+        int dst_stride,
+        const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
+        ReadbackPboMetadata* out_published_metadata = nullptr);
 
     // Destroy all PBOs and fences. Called on context loss / resize
     // before the source FBO is replaced.
@@ -98,6 +106,7 @@ private:
     struct Slot {
         GLuint pbo = 0u;
         GLsync fence = nullptr;
+        ReadbackPboMetadata metadata{};
     };
 
     bool allocateSlot(Slot& slot, int width, int height);

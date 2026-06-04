@@ -2057,8 +2057,10 @@ void main() {
     );
   });
 
-  test('setPreviewFrame parses presentation request response', () async {
+  test('setPreviewPlaybackActive sends native playback state', () async {
+    final calls = <MethodCall>[];
     setLifecycleHandler((call) async {
+      calls.add(call);
       switch (call.method) {
         case 'init':
           return 3;
@@ -2067,13 +2069,8 @@ void main() {
             'statusCode': 0,
             'projectSnapshot': _projectSnapshotMap(),
           };
-        case 'setPreviewFrame':
-          return <String, Object>{
-            'statusCode': 0,
-            'requestId': 42,
-            'compositionId': 1,
-            'frameIndex': 12,
-          };
+        case 'setPreviewPlaybackActive':
+          return 0;
         default:
           return null;
       }
@@ -2086,78 +2083,18 @@ void main() {
     await service.init(640, 480);
     await service.createProject(const EngineCompositionSettings.defaults());
 
-    final request = await service.setPreviewFrame(
+    await service.setPreviewPlaybackActive(
       compositionId: 1,
-      frameIndex: 12,
+      playing: true,
     );
 
-    expect(request.requestId, 42);
-    expect(request.compositionId, 1);
-    expect(request.frameIndex, 12);
-  });
-
-  test('getPresentationStatus parses presentation fields', () async {
-    setLifecycleHandler((call) async {
-      switch (call.method) {
-        case 'init':
-          return 3;
-        case 'getPresentationStatus':
-          return <String, Object>{
-            'statusCode': 0,
-            'lastRequestedRequestId': 7,
-            'lastRequestedCompositionId': 1,
-            'lastRequestedFrameIndex': 5,
-            'lastPublishedRequestId': 7,
-            'lastPublishedCompositionId': 1,
-            'lastPublishedFrameIndex': 5,
-            'lastPresentedRequestId': 7,
-            'lastPresentedCompositionId': 1,
-            'lastPresentedFrameIndex': 5,
-            'renderTimeUs': 1200,
-            'readbackTimeUs': 300,
-            'publishTimeUs': 40,
-          };
-        default:
-          return null;
-      }
-    });
-
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
-
-    await service.init(640, 480);
-    final status = await service.getPresentationStatus();
-
-    expect(status.lastPresentedRequestId, 7);
-    expect(status.lastPresentedFrameIndex, 5);
-    expect(status.renderTimeUs, 1200);
-    expect(status.readbackTimeUs, 300);
-    expect(status.publishTimeUs, 40);
-  });
-
-  test('getPresentationStatus rejects malformed response', () async {
-    setLifecycleHandler((call) async {
-      switch (call.method) {
-        case 'init':
-          return 3;
-        case 'getPresentationStatus':
-          return <String, Object>{'statusCode': 0};
-        default:
-          return null;
-      }
-    });
-
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
-
-    await service.init(640, 480);
-
-    await expectLater(
-      service.getPresentationStatus(),
-      throwsA(isA<PlatformException>()),
+    final playbackCall = calls.lastWhere(
+      (call) => call.method == 'setPreviewPlaybackActive',
     );
+    expect(playbackCall.arguments, <String, Object>{
+      'compositionId': 1,
+      'playing': true,
+    });
   });
 
   test('engineCommand mutations surface native error messages', () async {

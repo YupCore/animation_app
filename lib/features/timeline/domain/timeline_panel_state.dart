@@ -2,7 +2,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 
-enum PreviewBackPressureReason { idle, commitBusy, renderBusy }
+enum PreviewBackPressureReason { idle, renderBusy }
 
 enum TimelineViewMode { dopeSheet, graphEditor }
 
@@ -45,10 +45,9 @@ class TimelinePanelState {
   final int fpsDenominator;
   final EngineOnionSkinSettingsSnapshot onionSkin;
   final bool activeFrameCommitInFlight;
-  // True while a playback-driven setPreviewFrame is in flight. This is
-  // surfaced as a separate flag so the viewport input gate can ignore
-  // it: brush and transform input should remain enabled during playback
-  // even though the engine is still publishing a recent preview frame.
+  // True while native playback has started but no presentation event has
+  // arrived yet. The viewport input gate ignores it so brush and
+  // transform input remain enabled during playback.
   final bool activeFrameCommitInFlightForPlayback;
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;

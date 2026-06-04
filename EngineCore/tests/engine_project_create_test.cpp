@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 TEST(EngineProjectCreateTest, DefaultsProvideVersionedStructContract) {
     const EngineCompositionSettingsParams params =
         engine_composition_settings_params_defaults_v1();
@@ -18,6 +20,25 @@ TEST(EngineProjectCreateTest, DefaultsProvideVersionedStructContract) {
     EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
     EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
     EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
+}
+
+TEST(EngineProjectCreateTest, PresentationPumpDefaultsProvideVersionedContract) {
+    const EnginePresentationPumpParams params =
+        engine_presentation_pump_params_defaults();
+
+    EXPECT_EQ(params.struct_size, sizeof(EnginePresentationPumpParams));
+    EXPECT_EQ(params.playback_active, 0);
+    EXPECT_EQ(params.force_present, 0);
+    EXPECT_EQ(params.reserved0, 0u);
+    EXPECT_EQ(params.reserved1, 0u);
+
+    EnginePresentationPumpResult result{};
+    result.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    EXPECT_EQ(result.struct_size, sizeof(EnginePresentationPumpResult));
+    EXPECT_EQ(result.rendered, 0);
+    EXPECT_EQ(result.readback_queued, 0);
+    EXPECT_EQ(result.readback_published, 0);
 }
 
 TEST(EngineProjectCreateTest, AbiDefaultsMatchNativeDefaultsContract) {
@@ -141,4 +162,3 @@ TEST(EngineProjectCreateTest, LayerCreateDefaultsProvideVersionedStructContract)
     EXPECT_EQ(params.reserved1, 0u);
     EXPECT_EQ(params.reserved2, 0u);
 }
-

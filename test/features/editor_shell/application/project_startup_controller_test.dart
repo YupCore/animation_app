@@ -18,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('project window state allows one active create or settings window', () {
     final engine = _FakeEngineService(
       initialized: true,

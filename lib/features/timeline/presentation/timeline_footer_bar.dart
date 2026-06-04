@@ -100,7 +100,6 @@ class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
     final colors = ColorScheme.of(context);
     final reason = switch (diagnostics.$4) {
       PreviewBackPressureReason.idle => null,
-      PreviewBackPressureReason.commitBusy => 'commit',
       PreviewBackPressureReason.renderBusy => 'render',
     };
     final segments = [

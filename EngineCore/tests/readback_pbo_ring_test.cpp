@@ -131,6 +131,47 @@ TEST_F(ReadbackPboRingGlFixture, WarmupCallReturnsFalseUntilSecondCall) {
     EXPECT_TRUE(ring.isPrimed() || primed_after_first);
 }
 
+TEST_F(ReadbackPboRingGlFixture, PublishedSlotCarriesQueuedMetadata) {
+    AnimationAPP::ReadbackPboRing ring;
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("PboRingMetadataSource", 2, 2);
+    AnimationAPP::Framebuffer flipped =
+        make_rgba8_framebuffer("PboRingMetadataFlipped", 2, 2);
+    ASSERT_TRUE(source.isValid());
+    ASSERT_TRUE(flipped.isValid());
+
+    std::vector<std::uint8_t> result(2u * 2u * 4u, 0u);
+    AnimationAPP::ReadbackPboMetadata queued{};
+    queued.composition_id = 42u;
+    queued.frame_index = 7;
+    queued.render_time_us = 1234u;
+    queued.valid = true;
+
+    AnimationAPP::ReadbackPboMetadata published{};
+    (void)ring.readFramebufferRgba8FlippedTopToBottom(
+        source,
+        flipped,
+        result.data(),
+        2 * 4,
+        queued,
+        &published);
+    const bool did_publish = ring.readFramebufferRgba8FlippedTopToBottom(
+        source,
+        flipped,
+        result.data(),
+        2 * 4,
+        AnimationAPP::ReadbackPboMetadata{},
+        &published);
+
+    if (!did_publish) {
+        GTEST_SKIP() << "PBO publish unavailable on this GL context";
+    }
+    ASSERT_TRUE(published.valid);
+    EXPECT_EQ(published.composition_id, queued.composition_id);
+    EXPECT_EQ(published.frame_index, queued.frame_index);
+    EXPECT_EQ(published.render_time_us, queued.render_time_us);
+}
+
 TEST_F(ReadbackPboRingGlFixture, StridedReadbackUsesRowLength) {
     // Smoke test: a strided readback on a non-PBO-compatible test
     // context must not crash. The byte-level assertions live in the

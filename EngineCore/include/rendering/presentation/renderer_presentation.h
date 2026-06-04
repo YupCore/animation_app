@@ -29,6 +29,11 @@ public:
         const PresentOutputRect* output_rect);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
     bool readPixels(void* dst, int stride);
+    bool readPixelsAsync(
+        void* dst,
+        int stride,
+        const ReadbackPboMetadata& queued_metadata,
+        ReadbackPboMetadata* out_published_metadata = nullptr);
 
     // Synchronous readback path. Used for thumbnails and IO paths
     // that need the pixels for the *current* frame and cannot afford
@@ -45,6 +50,9 @@ public:
     // Test/debug hooks for the PBO ring state.
     [[nodiscard]] bool pboRingReady() const { return m_pboRing.isReady(); }
     [[nodiscard]] bool pboRingPrimed() const { return m_pboRing.isPrimed(); }
+    [[nodiscard]] bool pboRingHasPendingValidReadback() const {
+        return m_pboRing.hasPendingValidReadback();
+    }
     void flushPboRing() { m_pboRing.flush(); }
 
 private:

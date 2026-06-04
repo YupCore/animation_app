@@ -33,6 +33,34 @@ AnimationAPP::EngineInstance* EngineFromHandle(void* handle)
     return static_cast<AnimationAPP::EngineInstance*>(handle);
 }
 
+bool AdvancePlaybackFrame(AnimationAPP::EngineInstance* engine)
+{
+    if (!engine || !engine->hasActiveProject()) {
+        return false;
+    }
+    AnimationAPP::ProjectDocument& document =
+        engine->projectSession().document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(
+            document,
+            document.active_composition_id);
+    if (!composition || composition->duration_frames == 0u) {
+        return false;
+    }
+    const std::int64_t duration =
+        static_cast<std::int64_t>(composition->duration_frames);
+    std::int64_t next_frame = composition->active_frame.frame_index + 1;
+    if (next_frame >= duration) {
+        next_frame = 0;
+    }
+    if (next_frame < 0) {
+        next_frame = 0;
+    }
+    return engine->setActiveFrame(
+        composition->id,
+        AnimationAPP::FrameTime(next_frame));
+}
+
 void SetLastError(const std::string& message)
 {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
@@ -668,6 +696,114 @@ EngineFrameInfo engine_render_frame(void* handle, int force_present, void* dst, 
     return info;
 }
 
+EngineStatus engine_pump_presentation(
+    void* handle,
+    const EnginePresentationPumpParams* params,
+    void* dst,
+    int stride,
+    EnginePresentationPumpResult* out_result) {
+    if (!handle) {
+        SetLastError("engine_pump_presentation: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!params || !out_result) {
+        SetLastError("engine_pump_presentation: null params or output");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EnginePresentationPumpParams) ||
+        out_result->struct_size < sizeof(EnginePresentationPumpResult)) {
+        SetLastError("engine_pump_presentation: unsupported struct size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    EnginePresentationPumpResult result{};
+    result.struct_size = static_cast<std::uint32_t>(
+        sizeof(EnginePresentationPumpResult));
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_pump_presentation: invalid renderer handle");
+        *out_result = result;
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->hasActiveProject()) {
+        *out_result = result;
+        ClearLastError();
+        return ENGINE_STATUS_OK;
+    }
+
+    if (params->playback_active != 0) {
+        AdvancePlaybackFrame(engine);
+    }
+
+    const bool force_present = params->force_present != 0;
+    const bool should_render =
+        force_present || engine->needsContinuousRendering();
+    AnimationAPP::RenderFrameResult frame_result =
+        AnimationAPP::RenderFrameResult::kUnchanged;
+
+    const auto render_start = std::chrono::steady_clock::now();
+    if (should_render) {
+        frame_result = engine->renderFrame(force_present);
+    }
+    const auto render_end = std::chrono::steady_clock::now();
+    if (frame_result.failed()) {
+        SetLastError("engine_pump_presentation: renderer failed to render frame");
+        *out_result = result;
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
+    const std::uint64_t current_render_time_us = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            render_end - render_start)
+            .count());
+    result.render_time_us = current_render_time_us;
+    result.rendered = frame_result.rendered() ? 1 : 0;
+    result.content_rendered = frame_result.contentRendered() ? 1 : 0;
+    result.overlay_rendered = frame_result.overlayRendered() ? 1 : 0;
+    result.queued_composition_id = engine->activeCompositionId();
+    result.queued_frame_index = engine->activeFrameIndex();
+
+    const bool should_readback =
+        dst != nullptr &&
+        (frame_result.presentationPublished() ||
+         engine->hasPendingPresentationReadback());
+    if (should_readback) {
+        AnimationAPP::ReadbackPboMetadata queued_metadata{};
+        if (frame_result.presentationPublished()) {
+            queued_metadata.composition_id = result.queued_composition_id;
+            queued_metadata.frame_index = result.queued_frame_index;
+            queued_metadata.render_time_us = current_render_time_us;
+            queued_metadata.valid = true;
+            result.readback_queued = 1;
+        }
+        AnimationAPP::ReadbackPboMetadata published_metadata{};
+        const auto readback_start = std::chrono::steady_clock::now();
+        const bool readback_published = engine->readPixels(
+            dst,
+            stride,
+            queued_metadata,
+            &published_metadata);
+        const auto readback_end = std::chrono::steady_clock::now();
+        result.readback_time_us = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                readback_end - readback_start)
+                .count());
+        if (readback_published && published_metadata.valid) {
+            result.readback_published = 1;
+            result.published_composition_id = published_metadata.composition_id;
+            result.published_frame_index = published_metadata.frame_index;
+            result.render_time_us = published_metadata.render_time_us;
+        }
+        if (frame_result.presentationPublished() && !result.readback_published) {
+            engine->requestFrame();
+        }
+    }
+
+    *out_result = result;
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
     int force_present,
@@ -759,11 +895,6 @@ EngineStatus engine_get_active_composition_timing(
     }
     ClearLastError();
     return ENGINE_STATUS_OK;
-}
-
-int engine_needs_render_tick(void* handle) {
-    auto* engine = EngineFromHandle(handle);
-    return engine && engine->needsContinuousRendering() ? 1 : 0;
 }
 
 EngineStatus engine_render_thumbnail_rgba8(

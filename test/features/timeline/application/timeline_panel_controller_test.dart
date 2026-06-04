@@ -13,11 +13,12 @@ import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test(
     'refreshActiveCompositionLayers reads native rows for active comp',
     () async {
@@ -1004,72 +1005,13 @@ void main() {
     expect(container.read(timelinePanelControllerProvider).pixelsPerFrame, 20);
   });
 
-  test('playback ticks active frame and wraps at duration', () async {
-    // 10 fps composition, 600-frame loop starting at 599. This test
-    // verifies that wraparound works and playback does not stall.
+  test('playback starts native pump and mirrors presentation events', () async {
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
     );
     final controller = container.read(timelinePanelControllerProvider.notifier);
     addTearDown(container.dispose);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [_layer(id: 12)],
-      ),
-      timeline: const EngineCompositionTimelineSnapshot(
-        compositionId: 1,
-        activeLayerId: 12,
-        activeFrame: 599,
-        durationFrames: 600,
-        fpsNumerator: 10,
-        fpsDenominator: 1,
-        rasterLayers: [],
-      ),
-    );
-
-    controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-
-    var state = container.read(timelinePanelControllerProvider);
-    expect(state.playbackActive, isTrue);
-    expect(state.activeFrame, 0);
-    expect(fakeEngine.activeFrameCalls, [const (1, 0)]);
-
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-
-    state = container.read(timelinePanelControllerProvider);
-    // Two additional frames should have been committed past 0 by
-    // 340 ms total elapsed (frame 1 and frame 2). The wrap from 599
-    // to 0 already happened.
-    expect(state.activeFrame, greaterThanOrEqualTo(1));
-    expect(
-      fakeEngine.activeFrameCalls
-          .where((call) => call.$1 == 1)
-          .map((call) => call.$2)
-          .toList(),
-      contains(0),
-    );
-    expect(
-      fakeEngine.activeFrameCalls
-          .where((call) => call.$1 == 1)
-          .map((call) => call.$2)
-          .toList(),
-      isNot(contains(599)),
-    );
-
-    controller.setPlaybackActive(false);
-  });
-
-  test('playback at 24fps does not advance on every preview tick', () async {
-    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(timelinePanelControllerProvider.notifier);
     controller.applyActiveCompositionLayers(
       EngineCompositionLayerList(
         compositionId: 1,
@@ -1080,7 +1022,7 @@ void main() {
         compositionId: 1,
         activeLayerId: 12,
         activeFrame: 0,
-        durationFrames: 60,
+        durationFrames: 600,
         fpsNumerator: 24,
         fpsDenominator: 1,
         rasterLayers: [],
@@ -1088,56 +1030,85 @@ void main() {
     );
 
     controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 35));
+    await Future<void>.delayed(Duration.zero);
 
-    expect(fakeEngine.activeFrameCalls, isEmpty);
-
-    controller.setPlaybackActive(false);
-  });
-
-  test('playback at high fps stays sequential', () async {
-    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [_layer(id: 12)],
-      ),
-      timeline: const EngineCompositionTimelineSnapshot(
-        compositionId: 1,
-        activeLayerId: 12,
-        activeFrame: 0,
-        durationFrames: 240,
-        fpsNumerator: 120,
-        fpsDenominator: 1,
-        rasterLayers: [],
-      ),
-    );
-
-    controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 90));
-    controller.setPlaybackActive(false);
-
-    expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
+    var state = container.read(timelinePanelControllerProvider);
+    expect(state.playbackActive, isTrue);
+    expect(state.activeFrame, 0);
+    expect(fakeEngine.previewPlaybackCalls, [const (1, true)]);
     expect(
-      fakeEngine.activeFrameCalls.map((call) => call.$2),
-      orderedEquals(
-        List<int>.generate(fakeEngine.activeFrameCalls.length, (i) => i + 1),
-      ),
+      state.previewBackPressureReason,
+      PreviewBackPressureReason.renderBusy,
     );
+
+    fakeEngine.publishPresentationEvent(
+      compositionId: 1,
+      frameIndex: 7,
+      renderTimeUs: 2100,
+      readbackTimeUs: 400,
+      publishTimeUs: 30,
+    );
+    await Future<void>.delayed(Duration.zero);
+    state = container.read(timelinePanelControllerProvider);
+    expect(state.activeFrame, 7);
+    expect(state.lastPresentedFrame, 7);
+    expect(state.previewRenderTimeUs, 2100);
+    expect(state.previewReadbackTimeUs, 400);
+    expect(state.previewPublishTimeUs, 30);
+    expect(state.activeFrameCommitInFlightForPlayback, isFalse);
+    expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+
+    controller.setPlaybackActive(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(fakeEngine.previewPlaybackCalls, [
+      const (1, true),
+      const (1, false),
+    ]);
   });
 
-  test('playback waits for slow native frame commits', () async {
-    final frameCommit = Completer<void>();
-    final fakeEngine = _TimelineEngineService(
-      layers: [_layer(id: 12)],
-      setActiveFrameCompleter: frameCommit,
-    );
+  test(
+    'presentation events do not drive frames after playback stops',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 24,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(Duration.zero);
+      controller.setPlaybackActive(false);
+      await Future<void>.delayed(Duration.zero);
+      fakeEngine.publishPresentationEvent(compositionId: 1, frameIndex: 9);
+      await Future<void>.delayed(Duration.zero);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.activeFrame, 0);
+      expect(state.lastPresentedFrame, 9);
+    },
+  );
+
+  test('presentation events from other compositions are ignored', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
     );
@@ -1161,30 +1132,22 @@ void main() {
     );
 
     controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 70));
-
-    expect(fakeEngine.activeFrameCalls, hasLength(1));
-
-    frameCommit.complete();
     await Future<void>.delayed(Duration.zero);
-    controller.setPlaybackActive(false);
+    fakeEngine.publishPresentationEvent(compositionId: 2, frameIndex: 15);
+    await Future<void>.delayed(Duration.zero);
 
-    expect(fakeEngine.activeFrameCalls, hasLength(1));
-    expect(
-      container.read(timelinePanelControllerProvider).activeFrame,
-      fakeEngine.activeFrameCalls.single.$2,
-    );
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.activeFrame, 0);
+    expect(state.lastPresentedFrame, 0);
   });
 
   test(
-    'scrubbing resumes prior playback and ignores stale playback commits',
+    'scrubbing resumes prior playback and ignores stale playback publish',
     () async {
-      final playbackCommit = Completer<void>();
       final scrubCommit = Completer<void>();
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
         setActiveFrameCompleter: scrubCommit,
-        setPreviewFrameCompleter: playbackCommit,
       );
       final container = ProviderContainer.test(
         overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -1211,26 +1174,29 @@ void main() {
       );
 
       controller.setPlaybackActive(true);
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-
-      expect(fakeEngine.activeFrameCalls, hasLength(1));
-      final playbackFrame = fakeEngine.activeFrameCalls.single.$2;
+      await Future<void>.delayed(Duration.zero);
 
       controller.beginScrub();
       controller.scrubToFrame(20);
       controller.endScrub();
       await Future<void>.delayed(Duration.zero);
 
-      expect(fakeEngine.activeFrameCalls, [(1, playbackFrame), const (1, 20)]);
+      expect(fakeEngine.previewPlaybackCalls, [
+        const (1, true),
+        const (1, false),
+      ]);
+      expect(fakeEngine.activeFrameCalls, [const (1, 20)]);
       expect(
         container.read(timelinePanelControllerProvider).playbackActive,
         isFalse,
       );
       expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
 
-      scrubCommit.complete();
+      fakeEngine.publishPresentationEvent(compositionId: 1, frameIndex: 3);
       await Future<void>.delayed(Duration.zero);
-      playbackCommit.complete();
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
+
+      scrubCommit.complete();
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
@@ -1238,12 +1204,16 @@ void main() {
       expect(state.playbackActive, isTrue);
       expect(state.activeFrame, 20);
       expect(state.activeFrameCommitInFlight, isFalse);
-      expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+      expect(fakeEngine.previewPlaybackCalls, [
+        const (1, true),
+        const (1, false),
+        const (1, true),
+      ]);
       controller.setPlaybackActive(false);
     },
   );
 
-  test('playback stops when native frame commit fails', () async {
+  test('playback stops when native start fails', () async {
     final fakeEngine = _TimelineEngineService(
       layers: [_layer(id: 12)],
       failSetActiveFrame: true,
@@ -1271,20 +1241,16 @@ void main() {
     );
 
     controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 40));
+    await Future<void>.delayed(Duration.zero);
 
     final state = container.read(timelinePanelControllerProvider);
-    expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
+    expect(fakeEngine.previewPlaybackCalls, [const (1, true)]);
     expect(state.playbackActive, isFalse);
-    expect(state.errorMessage, contains('scrub rejected'));
+    expect(state.errorMessage, contains('playback rejected'));
   });
 
   test('playback reports render back pressure before native publish', () async {
-    final fakeEngine = _TimelineEngineService(
-      layers: [_layer(id: 12)],
-      publishPreviewFrames: false,
-      presentPreviewFrames: false,
-    );
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
     );
@@ -1308,7 +1274,7 @@ void main() {
     );
 
     controller.setPlaybackActive(true);
-    await Future<void>.delayed(const Duration(milliseconds: 45));
+    await Future<void>.delayed(Duration.zero);
 
     expect(
       container.read(timelinePanelControllerProvider).previewBackPressureReason,
@@ -1316,100 +1282,6 @@ void main() {
     );
 
     controller.setPlaybackActive(false);
-  });
-
-  test('playback advances when preview is published before raster copy', () {
-    fakeAsync((async) {
-      final fakeEngine = _TimelineEngineService(
-        layers: [_layer(id: 12)],
-        publishPreviewFrames: true,
-        presentPreviewFrames: false,
-      );
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-      );
-      addTearDown(container.dispose);
-      final controller = container.read(
-        timelinePanelControllerProvider.notifier,
-      );
-      controller.applyActiveCompositionLayers(
-        EngineCompositionLayerList(
-          compositionId: 1,
-          activeLayerId: 12,
-          layers: [_layer(id: 12)],
-        ),
-        timeline: const EngineCompositionTimelineSnapshot(
-          compositionId: 1,
-          activeLayerId: 12,
-          activeFrame: 0,
-          durationFrames: 60,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          rasterLayers: [],
-        ),
-      );
-
-      controller.setPlaybackActive(true);
-      async.flushMicrotasks();
-
-      async.elapse(const Duration(milliseconds: 17));
-      async.flushMicrotasks();
-      expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
-      expect(container.read(timelinePanelControllerProvider).activeFrame, 1);
-
-      async.elapse(const Duration(milliseconds: 17));
-      async.flushMicrotasks();
-      expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
-
-      controller.setPlaybackActive(false);
-      async.flushMicrotasks();
-    });
-  });
-
-  test('playback resumes on tick that observes published preview', () {
-    fakeAsync((async) {
-      final fakeEngine = _TimelineEngineService(
-        layers: [_layer(id: 12)],
-        presentPreviewAfterStatusPolls: 1,
-      );
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-      );
-      addTearDown(container.dispose);
-      final controller = container.read(
-        timelinePanelControllerProvider.notifier,
-      );
-      controller.applyActiveCompositionLayers(
-        EngineCompositionLayerList(
-          compositionId: 1,
-          activeLayerId: 12,
-          layers: [_layer(id: 12)],
-        ),
-        timeline: const EngineCompositionTimelineSnapshot(
-          compositionId: 1,
-          activeLayerId: 12,
-          activeFrame: 0,
-          durationFrames: 60,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          rasterLayers: [],
-        ),
-      );
-
-      controller.setPlaybackActive(true);
-      async.flushMicrotasks();
-
-      async.elapse(const Duration(milliseconds: 17));
-      async.flushMicrotasks();
-      expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
-
-      async.elapse(const Duration(milliseconds: 17));
-      async.flushMicrotasks();
-      expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
-
-      controller.setPlaybackActive(false);
-      async.flushMicrotasks();
-    });
   });
 
   test('switching composition stops playback and clears stale clock', () async {
@@ -1459,14 +1331,18 @@ void main() {
         rasterLayers: [],
       ),
     );
-    final callsAfterSwitch = fakeEngine.activeFrameCalls.length;
+    final playbackCallsAfterSwitch = fakeEngine.previewPlaybackCalls.length;
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(
       container.read(timelinePanelControllerProvider).playbackActive,
       isFalse,
     );
-    expect(fakeEngine.activeFrameCalls.length, callsAfterSwitch);
+    expect(fakeEngine.previewPlaybackCalls.length, playbackCallsAfterSwitch);
+    expect(fakeEngine.previewPlaybackCalls, [
+      const (1, true),
+      const (1, false),
+    ]);
   });
 
   test(
@@ -2871,108 +2747,6 @@ void main() {
     expect(state.inlineRenameRequestId, 0);
   });
 
-  test(
-    'playback waits for an in-flight preview request before requesting the next frame',
-    () async {
-      // The mock's setPreviewFrameCompleter blocks the mock's future
-      // to simulate a slow engine. The controller must not request a
-      // later frame until the prior request has been acknowledged.
-      final playbackCompleter = Completer<void>();
-      final fakeEngine = _TimelineEngineService(
-        layers: [_layer(id: 12)],
-        setPreviewFrameCompleter: playbackCompleter,
-      );
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-      );
-      addTearDown(container.dispose);
-      final controller = container.read(
-        timelinePanelControllerProvider.notifier,
-      );
-      controller.applyActiveCompositionLayers(
-        EngineCompositionLayerList(
-          compositionId: 1,
-          activeLayerId: 12,
-          layers: [_layer(id: 12)],
-        ),
-        timeline: const EngineCompositionTimelineSnapshot(
-          compositionId: 1,
-          activeLayerId: 12,
-          activeFrame: 0,
-          durationFrames: 60,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          rasterLayers: [],
-        ),
-      );
-
-      controller.setPlaybackActive(true);
-      // The first tick fires the setPreviewFrame future, which
-      // blocks on the playback completer. The Dart side has not yet
-      // seen the response -- but the engine is "in flight". The
-      // playback timer keeps ticking but must not request another frame.
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-      expect(fakeEngine.activeFrameCalls, hasLength(1));
-
-      // Release the first future. A later tick should fire the next
-      // sequential frame.
-      playbackCompleter.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-
-      // After the request is unblocked, playback can continue.
-      expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
-      expect(
-        container.read(timelinePanelControllerProvider).activeFrame,
-        fakeEngine.activeFrameCalls.last.$2,
-      );
-
-      controller.setPlaybackActive(false);
-    },
-  );
-
-  test(
-    'playback commits the sequential preview request once native publishes it',
-    () async {
-      final fakeEngine = _TimelineEngineService(
-        layers: [_layer(id: 12)],
-        presentPreviewAfterStatusPolls: 2,
-      );
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-      );
-      addTearDown(container.dispose);
-      final controller = container.read(
-        timelinePanelControllerProvider.notifier,
-      );
-      controller.applyActiveCompositionLayers(
-        EngineCompositionLayerList(
-          compositionId: 1,
-          activeLayerId: 12,
-          layers: [_layer(id: 12)],
-        ),
-        timeline: const EngineCompositionTimelineSnapshot(
-          compositionId: 1,
-          activeLayerId: 12,
-          activeFrame: 0,
-          durationFrames: 60,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          rasterLayers: [],
-        ),
-      );
-
-      controller.setPlaybackActive(true);
-      // Run long enough for the status gate to publish a request.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      controller.setPlaybackActive(false);
-
-      final state = container.read(timelinePanelControllerProvider);
-      expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
-      expect(state.activeFrame, fakeEngine.activeFrame);
-      expect(state.activeFrameCommitInFlightForPlayback, isFalse);
-    },
-  );
-
   test('playback trace hook is a no-op when the env override is off', () async {
     // The trace logging is gated on a top-level bool with a test
     // override. With the override off, none of the trace points
@@ -3006,10 +2780,10 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     controller.setPlaybackActive(false);
 
-    // Smoke assertion: the playback ran, so setPreviewFrame was
-    // called at least once. The trace hook being off did not
-    // affect the cadence or the gate.
-    expect(fakeEngine.activeFrameCalls, isNotEmpty);
+    expect(fakeEngine.previewPlaybackCalls, [
+      const (1, true),
+      const (1, false),
+    ]);
   });
 
   test(
@@ -3051,7 +2825,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       controller.setPlaybackActive(false);
 
-      expect(fakeEngine.activeFrameCalls, isNotEmpty);
+      expect(fakeEngine.previewPlaybackCalls, [
+        const (1, true),
+        const (1, false),
+      ]);
     },
   );
 }
@@ -3331,12 +3108,8 @@ class _TimelineEngineService extends EngineService {
     this.failCreateCompositionLayer = false,
     this.failSetActiveFrame = false,
     this.setActiveFrameCompleter,
-    this.setPreviewFrameCompleter,
     this.failFrameCommand = false,
     this.failTimelineRefresh = false,
-    this.publishPreviewFrames = true,
-    this.presentPreviewFrames = true,
-    this.presentPreviewAfterStatusPolls = 0,
     this.projectSnapshot,
     required List<EngineLayerSnapshot> layers,
   }) : layers = List<EngineLayerSnapshot>.from(layers),
@@ -3347,12 +3120,8 @@ class _TimelineEngineService extends EngineService {
   final bool failCreateCompositionLayer;
   final bool failSetActiveFrame;
   final Completer<void>? setActiveFrameCompleter;
-  final Completer<void>? setPreviewFrameCompleter;
   final bool failFrameCommand;
   final bool failTimelineRefresh;
-  bool publishPreviewFrames;
-  bool presentPreviewFrames;
-  final int presentPreviewAfterStatusPolls;
   final EngineProjectSnapshot? projectSnapshot;
   List<EngineLayerSnapshot> layers;
   int activeLayerId;
@@ -3362,9 +3131,9 @@ class _TimelineEngineService extends EngineService {
   final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
-  EnginePresentationRequest? lastPreviewRequest;
-  int nextPreviewRequestId = 1;
-  int previewStatusPollsSinceRequest = 0;
+  final List<(int compositionId, bool playing)> previewPlaybackCalls = [];
+  final StreamController<EnginePresentationEvent> _presentationEvents =
+      StreamController<EnginePresentationEvent>.broadcast();
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
   final List<
@@ -3538,63 +3307,37 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
-  Future<EnginePresentationRequest> setPreviewFrame({
-    required int compositionId,
-    required int frameIndex,
-  }) async {
-    activeFrameCalls.add((compositionId, frameIndex));
-    await (setPreviewFrameCompleter ?? setActiveFrameCompleter)?.future;
-    if (failSetActiveFrame) {
-      throw StateError('scrub rejected');
-    }
-    activeFrame = frameIndex;
-    final request = EnginePresentationRequest(
-      requestId: nextPreviewRequestId++,
-      compositionId: compositionId,
-      frameIndex: frameIndex,
-    );
-    lastPreviewRequest = request;
-    previewStatusPollsSinceRequest = 0;
-    return request;
-  }
+  Stream<EnginePresentationEvent> get presentationEvents =>
+      _presentationEvents.stream;
 
   @override
-  Future<EnginePresentationStatus> getPresentationStatus() async {
-    final request = lastPreviewRequest;
-    final canPresentPreview =
-        presentPreviewFrames &&
-        request != null &&
-        previewStatusPollsSinceRequest >= presentPreviewAfterStatusPolls;
-    final publishedRequestId = publishPreviewFrames && request != null
-        ? request.requestId
-        : 0;
-    final publishedCompositionId = publishPreviewFrames && request != null
-        ? request.compositionId
-        : 0;
-    final publishedFrameIndex = publishPreviewFrames && request != null
-        ? request.frameIndex
-        : 0;
-    final presentedRequestId = canPresentPreview ? request.requestId : 0;
-    final presentedCompositionId = canPresentPreview
-        ? request.compositionId
-        : 0;
-    final presentedFrameIndex = canPresentPreview ? request.frameIndex : 0;
-    if (request != null) {
-      previewStatusPollsSinceRequest += 1;
+  Future<void> setPreviewPlaybackActive({
+    required int compositionId,
+    required bool playing,
+  }) async {
+    previewPlaybackCalls.add((compositionId, playing));
+    if (failSetActiveFrame) {
+      throw StateError('playback rejected');
     }
-    return EnginePresentationStatus(
-      lastRequestedRequestId: request?.requestId ?? 0,
-      lastRequestedCompositionId: request?.compositionId ?? 0,
-      lastRequestedFrameIndex: request?.frameIndex ?? 0,
-      lastPublishedRequestId: publishedRequestId,
-      lastPublishedCompositionId: publishedCompositionId,
-      lastPublishedFrameIndex: publishedFrameIndex,
-      lastPresentedRequestId: presentedRequestId,
-      lastPresentedCompositionId: presentedCompositionId,
-      lastPresentedFrameIndex: presentedFrameIndex,
-      renderTimeUs: 1200,
-      readbackTimeUs: 300,
-      publishTimeUs: 40,
+  }
+
+  void publishPresentationEvent({
+    required int compositionId,
+    required int frameIndex,
+    int renderTimeUs = 1200,
+    int readbackTimeUs = 300,
+    int publishTimeUs = 40,
+  }) {
+    activeFrame = frameIndex;
+    _presentationEvents.add(
+      EnginePresentationEvent(
+        compositionId: compositionId,
+        frameIndex: frameIndex,
+        renderTimeUs: renderTimeUs,
+        readbackTimeUs: readbackTimeUs,
+        publishTimeUs: publishTimeUs,
+        reason: 'published',
+      ),
     );
   }
 

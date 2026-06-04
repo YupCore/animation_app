@@ -45,6 +45,18 @@ bool ReadbackPboRing::isPrimed() const {
     return false;
 }
 
+bool ReadbackPboRing::hasPendingValidReadback() const {
+    if (!isReady()) {
+        return false;
+    }
+    for (const Slot& slot : m_slots) {
+        if (slot.fence != nullptr && slot.metadata.valid) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ReadbackPboRing::allocateSlot(Slot& slot, int width, int height) {
     destroySlot(slot);
     glGenBuffers(1, &slot.pbo);
@@ -70,6 +82,7 @@ void ReadbackPboRing::destroySlot(Slot& slot) {
         glDeleteBuffers(1, &slot.pbo);
         slot.pbo = 0u;
     }
+    slot.metadata = ReadbackPboMetadata{};
 }
 
 void ReadbackPboRing::flush() {
@@ -109,7 +122,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     const Framebuffer& src,
     Framebuffer& flipped_dst,
     void* dst,
-    int dst_stride) {
+    int dst_stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata) {
+    if (out_published_metadata) {
+        *out_published_metadata = ReadbackPboMetadata{};
+    }
     if (!dst || !src.isValid() || !flipped_dst.isValid()) {
         m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
@@ -203,6 +221,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         m_last_outcome = LastOutcome::WaitFailed;
         return false;
     }
+    write_slot.metadata = queued_metadata;
     m_write_index = (m_write_index + 1u) % kDepth;
 
     // Step 3: read the *previous* slot -- the one written at the call
@@ -264,6 +283,10 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     }
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+    if (out_published_metadata) {
+        *out_published_metadata = read_slot.metadata;
+    }
+    read_slot.metadata = ReadbackPboMetadata{};
     m_last_outcome = LastOutcome::Ok;
     if (playback_trace_enabled()) {
         ENGINE_LOG(

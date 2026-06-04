@@ -7,7 +7,6 @@
 #include "rendering/render_debug.h"
 
 #include <algorithm>
-#include <cmath>
 #include <vector>
 
 namespace AnimationAPP
@@ -453,7 +452,9 @@ bool Renderer::executeRendererFramePlan(
     const Framebuffer* composition_output,
     const PresentOutputRect* present_rect,
     void* readback_dst,
-    int readback_stride)
+    int readback_stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata)
 {
     if (!plan) {
         return false;
@@ -483,7 +484,14 @@ bool Renderer::executeRendererFramePlan(
             if (!readback_dst) {
                 continue;
             }
-            if (!m_presentation.readPixels(readback_dst, readback_stride)) {
+            const bool readback_ok = out_published_metadata
+                ? m_presentation.readPixelsAsync(
+                    readback_dst,
+                    readback_stride,
+                    queued_metadata,
+                    out_published_metadata)
+                : m_presentation.readPixels(readback_dst, readback_stride);
+            if (!readback_ok) {
                 return false;
             }
             break;
@@ -551,7 +559,11 @@ bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_outp
     return true;
 }
 
-bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
+bool Renderer::readbackOutputPixelsWithPlan(
+    void* dst,
+    int stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata)
 {
     if (!dst || !m_presentation.outputValid()) {
         return false;
@@ -595,7 +607,9 @@ bool Renderer::readbackOutputPixelsWithPlan(void* dst, int stride)
             nullptr,
             nullptr,
             dst,
-            stride)) {
+            stride,
+            queued_metadata,
+            out_published_metadata)) {
         return false;
     }
 

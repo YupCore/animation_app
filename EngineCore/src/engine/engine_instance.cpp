@@ -132,6 +132,19 @@ bool EngineInstance::readPixels(void* dst, int stride)
     return m_renderer->readPixels(dst, stride);
 }
 
+bool EngineInstance::readPixels(
+    void* dst,
+    int stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata)
+{
+    return m_renderer->readPixels(
+        dst,
+        stride,
+        queued_metadata,
+        out_published_metadata);
+}
+
 bool EngineInstance::presentOutputToCurrentSurface(
     int surface_width,
     int surface_height)
@@ -165,6 +178,11 @@ bool EngineInstance::activeCompositionTiming(
     EngineCompositionTiming* out_timing) const
 {
     return m_renderer->activeCompositionTiming(out_timing);
+}
+
+bool EngineInstance::hasPendingPresentationReadback() const
+{
+    return m_renderer->hasPendingPresentationReadback();
 }
 
 bool EngineInstance::hasActiveProject() const
@@ -1033,4 +1051,3 @@ bool EngineInstance::loadBrushPreset(const std::string& preset_name)
 }
 
 } // namespace AnimationAPP
-

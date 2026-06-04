@@ -417,11 +417,19 @@ class EngineState {
 class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static const _input = MethodChannel('engine/input');
+  static const _presentationEvents = EventChannel(
+    'engine/presentation_events',
+  );
   static const _engineStatusOk = 0;
   static const _commandPayloadVersion = 1;
 
   @override
   EngineState build() => const EngineState.initial();
+
+  Stream<EnginePresentationEvent> get presentationEvents =>
+      _presentationEvents.receiveBroadcastStream().map(
+        EnginePresentationEvent.fromEvent,
+      );
 
   void _requireInitialized() {
     if (!state.initialized) {
@@ -1141,22 +1149,15 @@ class EngineService extends _$EngineService {
     });
   }
 
-  Future<EnginePresentationRequest> setPreviewFrame({
+  Future<void> setPreviewPlaybackActive({
     required int compositionId,
-    required int frameIndex,
+    required bool playing,
   }) async {
     _requireProjectReady();
-    final result = await _invokeLifecycleResult('setPreviewFrame', {
+    await _invokeLifecycleStatus('setPreviewPlaybackActive', {
       'compositionId': compositionId,
-      'frameIndex': frameIndex,
+      'playing': playing,
     });
-    return EnginePresentationRequest.fromMethodChannelResult(result);
-  }
-
-  Future<EnginePresentationStatus> getPresentationStatus() async {
-    _requireInitialized();
-    final result = await _invokeLifecycleResult('getPresentationStatus');
-    return EnginePresentationStatus.fromMethodChannelResult(result);
   }
 
   Future<Uint8List> createBlankFrameForUndo({

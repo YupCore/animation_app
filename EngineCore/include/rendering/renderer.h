@@ -108,6 +108,11 @@ public:
     // dst must hold at least width * height * 4 bytes.
     // stride is the row pitch in bytes; pass 0 to use width*4.
     bool readPixels(void* dst, int stride);
+    bool readPixels(
+        void* dst,
+        int stride,
+        const ReadbackPboMetadata& queued_metadata,
+        ReadbackPboMetadata* out_published_metadata);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
@@ -123,6 +128,9 @@ public:
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
     bool activeCompositionTiming(EngineCompositionTiming* out_timing) const;
+    bool hasPendingPresentationReadback() const {
+        return m_presentation.pboRingHasPendingValidReadback();
+    }
     const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
     const RendererFrameTrace& lastFrameTrace() const { return m_lastFrameTrace; }
 
@@ -208,9 +216,15 @@ private:
         const Framebuffer* composition_output,
         const PresentOutputRect* present_rect,
         void* readback_dst,
-        int readback_stride);
+        int readback_stride,
+        const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
+        ReadbackPboMetadata* out_published_metadata = nullptr);
     bool presentCompositionWithOverlay(const Framebuffer* composition_output);
-    bool readbackOutputPixelsWithPlan(void* dst, int stride);
+    bool readbackOutputPixelsWithPlan(
+        void* dst,
+        int stride,
+        const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
+        ReadbackPboMetadata* out_published_metadata = nullptr);
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

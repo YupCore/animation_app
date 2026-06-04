@@ -35,49 +35,4 @@ void main() {
     });
   });
 
-  group('PreviewPlaybackClock', () {
-    test('uses active composition frame interval', () {
-      final clock = PreviewPlaybackClock(
-        timebase: const CompositionTimebase(
-          fpsNumerator: 12,
-          fpsDenominator: 1,
-          durationFrames: 120,
-        ),
-        startFrame: 0,
-      );
-
-      expect(clock.frameInterval.inMicroseconds, 83333);
-    });
-
-    test('advances exactly one frame per committed playback step', () {
-      final clock = PreviewPlaybackClock(
-        timebase: const CompositionTimebase(
-          fpsNumerator: 120,
-          fpsDenominator: 1,
-          durationFrames: 240,
-        ),
-        startFrame: 0,
-      );
-
-      expect(clock.nextSequentialFrame(), 1);
-      expect(clock.nextSequentialFrame(), isNull);
-      clock.markFrameCommitted(1);
-      expect(clock.nextSequentialFrame(), 2);
-    });
-
-    test('wraps sequential playback at durationFrames', () {
-      final clock = PreviewPlaybackClock(
-        timebase: const CompositionTimebase(
-          fpsNumerator: 24,
-          fpsDenominator: 1,
-          durationFrames: 4,
-        ),
-        startFrame: 2,
-      );
-
-      expect(clock.nextSequentialFrame(), 3);
-      clock.markFrameCommitted(3);
-      expect(clock.nextSequentialFrame(), 0);
-    });
-  });
 }

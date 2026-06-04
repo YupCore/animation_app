@@ -4,6 +4,9 @@
 #include <windows.h>
 
 #include <flutter/encodable_value.h>
+#include <flutter/event_channel.h>
+#include <flutter/event_sink.h>
+#include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/texture_registrar.h>
@@ -75,22 +78,7 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread entry point
   void RenderLoop();
   void PostEngineTask(std::function<void()> task);
-  // Fire-and-forget variant: queues the task and returns without
-  // capturing a std::promise. Use for the playback path
-  // (setPreviewFrame) where the MethodChannel promise resolution is
-  // the signal the Dart side waits for, and the actual engine work
-  // can complete asynchronously on the render thread. The task is
-  // tagged as preview-related so the bounded queue in Phase 3.3
-  // can drop oldest-preview-first when the queue overflows.
   void PostEngineTaskNoWait(std::function<void()> task);
-  // Same as PostEngineTaskNoWait, with optional trace labels
-  // surfaced in the playback trace log. Pass zero/empty labels to
-  // suppress. No behavior change.
-  void PostEngineTaskNoWaitWithTrace(
-      std::function<void()> task,
-      uint64_t request_id,
-      uint32_t composition_id,
-      int64_t frame_index);
   bool DrainEngineTasks();
   bool DrainInputEvents();
   void EnqueueInputEvent(const EnginePointerEvent& event);
@@ -98,7 +86,6 @@ class EnginePlugin : public flutter::Plugin {
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
   std::chrono::steady_clock::duration CompositionFrameInterval() const;
-  flutter::EncodableValue PresentationStatusValue();
 
   struct HostTextureRecord;
 
@@ -109,11 +96,11 @@ class EnginePlugin : public flutter::Plugin {
       size_t height);
 
   // Flutter objects
+  flutter::PluginRegistrarWindows* plugin_registrar_ = nullptr;
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
 
   struct HostTextureRecord {
     struct PresentationMetadata {
-      uint64_t request_id = 0;
       uint32_t composition_id = 0;
       int64_t frame_index = 0;
       uint64_t render_time_us = 0;
@@ -133,11 +120,8 @@ class EnginePlugin : public flutter::Plugin {
     std::vector<uint8_t> pres_buf;
     PresentationMetadata back_metadata{};
     PresentationMetadata presented_metadata{};
-    PresentationMetadata pbo_pending_metadata{};
-    bool pbo_pending_metadata_valid = false;
     int pres_buf_readers = 0;
     bool buf_ready = false;
-    bool dirty = true;
     bool active = true;
     bool is_thumbnail = false;
     bool thumbnail_queued = false;
@@ -147,6 +131,9 @@ class EnginePlugin : public flutter::Plugin {
     std::string cache_key;
     EngineThumbnailRequest thumbnail_request{};
   };
+
+  void EmitPresentationEvent(const HostTextureRecord::PresentationMetadata& metadata);
+  void DrainPresentationEvents();
 
   void AllocateBuffers(
       HostTextureRecord& record,
@@ -171,6 +158,14 @@ class EnginePlugin : public flutter::Plugin {
       lifecycle_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       input_channel_;
+  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>>
+      presentation_event_channel_;
+  std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>
+      presentation_event_sink_;
+  std::deque<HostTextureRecord::PresentationMetadata>
+      pending_presentation_events_;
+  std::mutex presentation_event_mutex_;
+  int window_proc_delegate_id_ = 0;
   HWND flutter_hwnd_ = nullptr;
   bool viewport_debug_enabled_ = false;
   bool debug_viewport_focused_ = false;
@@ -205,22 +200,13 @@ class EnginePlugin : public flutter::Plugin {
   std::condition_variable task_cv_;
   struct EngineTask {
     std::function<void()> task;
-    // True for queued preview tasks (setPreviewFrame path).
-    // Preview tasks are tagged only for diagnostics.
+    // True for queued preview/playback tasks. Preview tasks are
+    // tagged only for diagnostics.
     bool is_preview;
-    // Optional trace-only labels. Captured by the closure at the
-    // call site so the drain log can correlate queued tasks with
-    // the Dart side. The labels are not used for any control flow.
-    uint64_t trace_request_id = 0u;
-    uint32_t trace_composition_id = 0u;
-    int64_t trace_frame_index = 0;
-    // Wall-clock timestamp (steady_clock) when the task was posted.
-    // Used by the drain log to surface "oldest age" so we can spot
-    // queue pile-ups that exceed the playback frame budget.
     std::chrono::steady_clock::time_point trace_posted_at{};
   };
   std::deque<EngineTask> pending_tasks_;
-  // Generous bound for user commands and sequential preview requests.
+  // Generous bound for user commands and playback toggles.
   static constexpr size_t kMaxEngineTaskQueueDepth = 64u;
   std::mutex input_mutex_;
   std::condition_variable input_cv_;
@@ -230,7 +216,8 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread control
   std::thread       render_thread_;
   std::atomic<bool> running_{false};
-  std::atomic<uint64_t> next_preview_request_id_{0};
+  std::atomic<bool> preview_playback_active_{false};
+  std::atomic<uint32_t> preview_playback_composition_id_{0};
   std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
   std::atomic<int64_t> last_input_time_ms_{0};
 
@@ -247,21 +234,6 @@ class EnginePlugin : public flutter::Plugin {
 
   mutable std::mutex debug_viewport_mutex_;
   DebugViewportInteractionState debug_viewport_interaction_state_;
-
-  struct PreviewRequest {
-    uint64_t request_id = 0;
-    uint32_t composition_id = 0;
-    int64_t frame_index = 0;
-  };
-
-  struct PresentationStatus {
-    HostTextureRecord::PresentationMetadata last_published{};
-    HostTextureRecord::PresentationMetadata last_raster_copied{};
-    PreviewRequest last_requested{};
-  };
-
-  std::mutex presentation_status_mutex_;
-  PresentationStatus presentation_status_;
 
   // Bridge transport metrics (Phase 0 instrumentation).
   std::atomic<uint64_t> pointer_events_window_{0};

@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <future>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,6 +47,8 @@ constexpr uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr auto kThumbnailRefreshDelay = std::chrono::milliseconds(250);
 constexpr auto kThumbnailInputQuietDelay = std::chrono::milliseconds(250);
 constexpr auto kThumbnailGenerationSpacing = std::chrono::milliseconds(75);
+constexpr UINT kPresentationEventMessage = WM_APP + 0x3A7;
+constexpr size_t kMaxPresentationEventQueueDepth = 8u;
 
 struct PresentationSize {
   int width = 1;
@@ -1757,12 +1760,21 @@ void EnginePlugin::RegisterWithRegistrar(
 // ---------------------------------------------------------------------------
 
 EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
-    : texture_registrar_(registrar->texture_registrar()),
+    : plugin_registrar_(registrar),
+      texture_registrar_(registrar->texture_registrar()),
       viewport_debug_enabled_(ViewportDebugEnabled()) {
   using namespace flutter;
   if (FlutterView* view = registrar->GetView()) {
     flutter_hwnd_ = view->GetNativeWindow();
   }
+  window_proc_delegate_id_ = registrar->RegisterTopLevelWindowProcDelegate(
+      [this](HWND, UINT message, WPARAM, LPARAM) -> std::optional<LRESULT> {
+        if (message != kPresentationEventMessage) {
+          return std::nullopt;
+        }
+        DrainPresentationEvents();
+        return 0;
+      });
 
   // engine/lifecycle  —  init / resize / dispose / save / load
   lifecycle_channel_ = std::make_unique<MethodChannel<EncodableValue>>(
@@ -1785,10 +1797,35 @@ EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
              std::unique_ptr<MethodResult<EncodableValue>> result) {
         HandleInputCall(call, std::move(result));
       });
+
+  presentation_event_channel_ = std::make_unique<EventChannel<EncodableValue>>(
+      registrar->messenger(), "engine/presentation_events",
+      &StandardMethodCodec::GetInstance());
+  presentation_event_channel_->SetStreamHandler(
+      std::make_unique<StreamHandlerFunctions<EncodableValue>>(
+          [this](const EncodableValue*,
+                 std::unique_ptr<EventSink<EncodableValue>>&& events)
+              -> std::unique_ptr<StreamHandlerError<EncodableValue>> {
+            std::lock_guard<std::mutex> lock(presentation_event_mutex_);
+            presentation_event_sink_ = std::move(events);
+            return nullptr;
+          },
+          [this](const EncodableValue*)
+              -> std::unique_ptr<StreamHandlerError<EncodableValue>> {
+            std::lock_guard<std::mutex> lock(presentation_event_mutex_);
+            presentation_event_sink_.reset();
+            pending_presentation_events_.clear();
+            return nullptr;
+          }));
 }
 
 EnginePlugin::~EnginePlugin() {
   Shutdown();
+  if (plugin_registrar_ && window_proc_delegate_id_ != 0) {
+    plugin_registrar_->UnregisterTopLevelWindowProcDelegate(
+        window_proc_delegate_id_);
+    window_proc_delegate_id_ = 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1878,15 +1915,12 @@ void EnginePlugin::AllocateBuffers(
     record.pres_buf.assign(bytes, 0);
     record.back_metadata = HostTextureRecord::PresentationMetadata{};
     record.presented_metadata = HostTextureRecord::PresentationMetadata{};
-    record.pbo_pending_metadata = HostTextureRecord::PresentationMetadata{};
-    record.pbo_pending_metadata_valid = false;
     record.presented_width = 0;
     record.presented_height = 0;
     record.buf_ready = false;
   } else if (record.pres_buf.empty()) {
     record.pres_buf.assign(bytes, 0);
   }
-  record.dirty = true;
 }
 
 EnginePlugin::HostTextureRecord* EnginePlugin::GetTextureRecordLocked() {
@@ -2155,7 +2189,6 @@ bool EnginePlugin::GenerateThumbnail(HostTextureRecord* record) {
   record->presented_width = static_cast<int>(result.width);
   record->presented_height = static_cast<int>(result.height);
   record->buf_ready = true;
-  record->dirty = false;
   return true;
 }
 
@@ -2234,20 +2267,9 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
 }
 
 void EnginePlugin::PostEngineTaskNoWait(std::function<void()> task) {
-  PostEngineTaskNoWaitWithTrace(std::move(task), 0u, 0u, 0);
-}
-
-void EnginePlugin::PostEngineTaskNoWaitWithTrace(
-    std::function<void()> task,
-    uint64_t request_id,
-    uint32_t composition_id,
-    int64_t frame_index) {
   EngineTask entry{};
   entry.task = std::move(task);
   entry.is_preview = true;
-  entry.trace_request_id = request_id;
-  entry.trace_composition_id = composition_id;
-  entry.trace_frame_index = frame_index;
   entry.trace_posted_at = std::chrono::steady_clock::now();
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
@@ -2262,11 +2284,7 @@ void EnginePlugin::PostEngineTaskNoWaitWithTrace(
   }
   if (PlaybackTraceEnabled()) {
     LogPlaybackTrace(
-        "[playback.trace] post task kind=preview request_id=%llu "
-        "composition_id=%u frame_index=%lld queue_depth=%llu",
-        static_cast<unsigned long long>(request_id),
-        static_cast<unsigned>(composition_id),
-        static_cast<long long>(frame_index),
+        "[playback.trace] post task kind=preview queue_depth=%llu",
         static_cast<unsigned long long>(pending_tasks_.size()));
   }
   task_cv_.notify_one();
@@ -2297,16 +2315,6 @@ bool EnginePlugin::DrainEngineTasks() {
         drain_started - entry.trace_posted_at).count();
     if (static_cast<uint64_t>(age_us) > oldest_age_us) {
       oldest_age_us = static_cast<uint64_t>(age_us);
-    }
-    if (PlaybackTraceEnabled() && entry.is_preview &&
-        entry.trace_request_id != 0u) {
-      LogPlaybackTrace(
-          "[playback.trace] drain run request_id=%llu composition_id=%u "
-          "frame_index=%lld age_us=%lld",
-          static_cast<unsigned long long>(entry.trace_request_id),
-          static_cast<unsigned>(entry.trace_composition_id),
-          static_cast<long long>(entry.trace_frame_index),
-          static_cast<long long>(age_us));
     }
     if (entry.task) {
       entry.task();
@@ -2471,40 +2479,54 @@ std::chrono::steady_clock::duration EnginePlugin::CompositionFrameInterval() con
       std::chrono::microseconds(16667));
 }
 
-flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
-  PresentationStatus status{};
-  {
-    std::lock_guard<std::mutex> lock(presentation_status_mutex_);
-    status = presentation_status_;
+void EnginePlugin::EmitPresentationEvent(
+    const HostTextureRecord::PresentationMetadata& metadata) {
+  HWND target = flutter_hwnd_ ? GetAncestor(flutter_hwnd_, GA_ROOT) : nullptr;
+  if (!target) {
+    target = flutter_hwnd_;
   }
-  return flutter::EncodableValue(flutter::EncodableMap{
-      {flutter::EncodableValue("statusCode"),
-       flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-      {flutter::EncodableValue("lastRequestedRequestId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.request_id))},
-      {flutter::EncodableValue("lastRequestedCompositionId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.composition_id))},
-      {flutter::EncodableValue("lastRequestedFrameIndex"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_requested.frame_index))},
-      {flutter::EncodableValue("lastPublishedRequestId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.request_id))},
-      {flutter::EncodableValue("lastPublishedCompositionId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.composition_id))},
-      {flutter::EncodableValue("lastPublishedFrameIndex"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.frame_index))},
-      {flutter::EncodableValue("lastPresentedRequestId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.request_id))},
-      {flutter::EncodableValue("lastPresentedCompositionId"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.composition_id))},
-      {flutter::EncodableValue("lastPresentedFrameIndex"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_raster_copied.frame_index))},
+  if (!target) {
+    return;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(presentation_event_mutex_);
+    if (!presentation_event_sink_) {
+      return;
+    }
+    if (pending_presentation_events_.size() >=
+        kMaxPresentationEventQueueDepth) {
+      pending_presentation_events_.pop_front();
+    }
+    pending_presentation_events_.push_back(metadata);
+  }
+  PostMessage(target, kPresentationEventMessage, 0, 0);
+}
+
+void EnginePlugin::DrainPresentationEvents() {
+  std::lock_guard<std::mutex> lock(presentation_event_mutex_);
+  if (!presentation_event_sink_) {
+    pending_presentation_events_.clear();
+    return;
+  }
+  while (!pending_presentation_events_.empty()) {
+    const auto metadata = pending_presentation_events_.front();
+    pending_presentation_events_.pop_front();
+    presentation_event_sink_->Success(flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(metadata.composition_id))},
+      {flutter::EncodableValue("frameIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(metadata.frame_index))},
       {flutter::EncodableValue("renderTimeUs"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.render_time_us))},
+       flutter::EncodableValue(static_cast<int64_t>(metadata.render_time_us))},
       {flutter::EncodableValue("readbackTimeUs"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.readback_time_us))},
+       flutter::EncodableValue(static_cast<int64_t>(metadata.readback_time_us))},
       {flutter::EncodableValue("publishTimeUs"),
-       flutter::EncodableValue(static_cast<int64_t>(status.last_published.publish_time_us))},
-  });
+       flutter::EncodableValue(static_cast<int64_t>(metadata.publish_time_us))},
+      {flutter::EncodableValue("reason"),
+       flutter::EncodableValue(std::string("published"))},
+    }));
+  }
 }
 
 flutter::EncodableValue EnginePlugin::ViewportDebugStateValue() const {
@@ -3096,13 +3118,15 @@ void EnginePlugin::RenderLoop() {
   while (running_.load()) {
     const bool ran_tasks = DrainEngineTasks();
     const bool had_input = DrainInputEvents();
-    const bool native_dirty =
-        engine_ && engine_needs_render_tick(engine_) != 0;
 
     int64_t texture_to_mark = -1;
+    bool emit_presentation_event = false;
+    HostTextureRecord::PresentationMetadata event_metadata{};
     HostTextureRecord* record = nullptr;
-    EngineFrameInfo frame{};
-    bool force_present = false;
+    EngineFrameInfo debug_frame{};
+    EnginePresentationPumpResult pump_result{};
+    pump_result.struct_size =
+        static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
     bool can_render = false;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
@@ -3112,17 +3136,12 @@ void EnginePlugin::RenderLoop() {
       if (viewport_debug_enabled_) {
         const bool window_presentable =
             debug_viewport_window_ && debug_viewport_window_->hdc();
-        if (window_presentable && native_dirty) {
-          force_present = true;
-          can_render = true;
-        }
+        can_render = window_presentable;
       } else {
         record = GetTextureRecordLocked();
         if (record &&
             record->active &&
-            !record->back_buf.empty() &&
-            (record->dirty || native_dirty)) {
-          force_present = record->dirty;
+            !record->back_buf.empty()) {
           texture_record_rendering_ = true;
           can_render = true;
         }
@@ -3133,87 +3152,42 @@ void EnginePlugin::RenderLoop() {
       if (viewport_debug_enabled_) {
         EngineStatus present_status = engine_render_frame_to_current_surface(
             engine_,
-            force_present ? 1 : 0,
-            &frame);
+            0,
+            &debug_frame);
         if (present_status == ENGINE_STATUS_OK &&
             debug_viewport_window_ &&
             debug_viewport_window_->hdc()) {
-          const auto swap_start = clock::now();
           SwapBuffers(debug_viewport_window_->hdc());
-          const auto swap_end = clock::now();
-          if (frame.presentation_published != 0) {
-            PreviewRequest request{};
-            {
-              std::lock_guard<std::mutex> status_lock(
-                  presentation_status_mutex_);
-              request = presentation_status_.last_requested;
-            }
-            const bool request_matches =
-                request.request_id != 0u &&
-                request.composition_id == frame.composition_id &&
-                request.frame_index == frame.frame_index;
-            HostTextureRecord::PresentationMetadata frame_metadata{};
-            frame_metadata.request_id =
-                request_matches ? request.request_id : 0u;
-            frame_metadata.composition_id = frame.composition_id;
-            frame_metadata.frame_index = frame.frame_index;
-            frame_metadata.render_time_us = frame.render_time_us;
-            frame_metadata.readback_time_us = frame.readback_time_us;
-            frame_metadata.publish_time_us =
-                static_cast<uint64_t>(
-                    std::chrono::duration_cast<std::chrono::microseconds>(
-                        swap_end - swap_start)
-                        .count());
-            std::lock_guard<std::mutex> status_lock(
-                presentation_status_mutex_);
-            presentation_status_.last_published = frame_metadata;
-            presentation_status_.last_raster_copied = frame_metadata;
-          }
         }
       } else {
-        frame = engine_render_frame(
+        EnginePresentationPumpParams params =
+            engine_presentation_pump_params_defaults();
+        params.playback_active =
+            preview_playback_active_.load(std::memory_order_relaxed) ? 1 : 0;
+        params.force_present = 0;
+        (void)engine_pump_presentation(
             engine_,
-            force_present ? 1 : 0,
+            &params,
             record->back_buf.data(),
-            0);
+            0,
+            &pump_result);
       }
     }
 
     if (!viewport_debug_enabled_) {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
-      if (can_render && frame.rendered) {
-          const bool rendered = frame.presentation_published != 0 &&
-                                record->pbo_pending_metadata_valid;
-          PreviewRequest request{};
-          {
-            std::lock_guard<std::mutex> status_lock(
-                presentation_status_mutex_);
-            request = presentation_status_.last_requested;
-          }
-          const bool request_matches =
-              request.request_id != 0u &&
-              request.composition_id == frame.composition_id &&
-              request.frame_index == frame.frame_index;
-          HostTextureRecord::PresentationMetadata frame_metadata{};
-          frame_metadata.request_id = request_matches ? request.request_id : 0u;
-          frame_metadata.composition_id = frame.composition_id;
-          frame_metadata.frame_index = frame.frame_index;
-          frame_metadata.render_time_us = frame.render_time_us;
-          frame_metadata.readback_time_us = frame.readback_time_us;
-          HostTextureRecord::PresentationMetadata published_metadata =
-              rendered ? record->pbo_pending_metadata
-                       : HostTextureRecord::PresentationMetadata{};
-          if (rendered) {
-            published_metadata.readback_time_us = frame.readback_time_us;
-          }
-
+      const bool published =
+          can_render && pump_result.readback_published != 0;
+      if (can_render &&
+          (pump_result.rendered != 0 || pump_result.readback_queued != 0 ||
+           pump_result.readback_published != 0)) {
           readback_time_us_window_.fetch_add(
-              frame.readback_time_us,
+              pump_result.readback_time_us,
               std::memory_order_relaxed);
           readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
 
-          buffer_cv_.wait(lock, [record, rendered, this] {
-            return (!rendered || record->pres_buf_readers == 0) ||
+          buffer_cv_.wait(lock, [record, published, this] {
+            return (!published || record->pres_buf_readers == 0) ||
                    !running_.load();
           });
           if (!running_.load()) {
@@ -3224,26 +3198,33 @@ void EnginePlugin::RenderLoop() {
           }
 
           const size_t presented_bytes = record->back_buf.size();
-          if (rendered && record->pres_buf.size() != presented_bytes) {
+          if (published && record->pres_buf.size() != presented_bytes) {
             record->pres_buf.resize(presented_bytes);
           }
 
           const auto copy_start = std::chrono::steady_clock::now();
-          if (rendered) {
+          if (published) {
             record->pres_buf.swap(record->back_buf);
           }
           const auto copy_end = std::chrono::steady_clock::now();
-          frame_metadata.publish_time_us =
-              static_cast<uint64_t>(
-                  std::chrono::duration_cast<std::chrono::microseconds>(
-                      copy_end - copy_start)
-                      .count());
-          if (rendered) {
-            record->back_metadata = published_metadata;
+          if (published) {
+            record->back_metadata.composition_id =
+                pump_result.published_composition_id;
+            record->back_metadata.frame_index =
+                pump_result.published_frame_index;
+            record->back_metadata.render_time_us =
+                pump_result.render_time_us;
+            record->back_metadata.readback_time_us =
+                pump_result.readback_time_us;
+            record->back_metadata.publish_time_us =
+                static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        copy_end - copy_start)
+                        .count());
             record->presented_metadata = record->back_metadata;
           }
           buffer_copy_bytes_window_.fetch_add(
-              rendered ? presented_bytes : 0u,
+              published ? presented_bytes : 0u,
               std::memory_order_relaxed);
           buffer_copy_time_us_window_.fetch_add(
               static_cast<uint64_t>(
@@ -3252,25 +3233,16 @@ void EnginePlugin::RenderLoop() {
                       .count()),
               std::memory_order_relaxed);
           buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
-          if (rendered) {
+          if (published) {
             record->presented_width = record->width;
             record->presented_height = record->height;
             record->buf_ready = true;
-            record->dirty = false;
           }
-          if (frame.readback_queued != 0) {
-            record->pbo_pending_metadata = frame_metadata;
-            record->pbo_pending_metadata_valid = true;
-          }
-          if (rendered) {
-            std::lock_guard<std::mutex> status_lock(
-                presentation_status_mutex_);
-            presentation_status_.last_published =
-                record->presented_metadata;
-          }
-          if (rendered) {
+          if (published) {
             texture_to_mark = record->texture_id;
-            if (frame.content_rendered != 0) {
+            event_metadata = record->presented_metadata;
+            emit_presentation_event = true;
+            if (pump_result.content_rendered != 0) {
               MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
             }
           }
@@ -3285,6 +3257,9 @@ void EnginePlugin::RenderLoop() {
 
     if (!viewport_debug_enabled_ && texture_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+      if (emit_presentation_event) {
+        EmitPresentationEvent(event_metadata);
+      }
     }
 
     const int64_t thumbnail_to_mark =
@@ -3293,34 +3268,35 @@ void EnginePlugin::RenderLoop() {
       texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
     }
 
-    if (PlaybackTraceEnabled() && frame.rendered) {
+    if (PlaybackTraceEnabled() &&
+        (pump_result.rendered != 0 || pump_result.readback_published != 0)) {
       render_tick_count_window_.fetch_add(1, std::memory_order_relaxed);
-      const bool swapped_pres_buf =
-          can_render && frame.rendered && frame.presentation_published != 0;
       LogPlaybackTrace(
           "[playback.trace] render_tick can_render=%d ran_tasks=%d "
-          "had_input=%d native_dirty=%d rendered=%d presentation_published=%d "
-          "swapped=%d composition_id=%u frame_index=%lld "
+          "had_input=%d rendered=%d readback_queued=%d "
+          "readback_published=%d composition_id=%u frame_index=%lld "
           "render_us=%llu readback_us=%llu",
           can_render ? 1 : 0,
           ran_tasks ? 1 : 0,
           had_input ? 1 : 0,
-          native_dirty ? 1 : 0,
-          frame.rendered,
-          frame.presentation_published,
-          swapped_pres_buf ? 1 : 0,
-          static_cast<unsigned>(frame.composition_id),
-          static_cast<long long>(frame.frame_index),
-          static_cast<unsigned long long>(frame.render_time_us),
-          static_cast<unsigned long long>(frame.readback_time_us));
+          pump_result.rendered,
+          pump_result.readback_queued,
+          pump_result.readback_published,
+          static_cast<unsigned>(pump_result.published_composition_id),
+          static_cast<long long>(pump_result.published_frame_index),
+          static_cast<unsigned long long>(pump_result.render_time_us),
+          static_cast<unsigned long long>(pump_result.readback_time_us));
     }
 
-    next_tick += CompositionFrameInterval();
+    const auto interval = CompositionFrameInterval();
+    next_tick += interval;
+    const auto now = clock::now();
+    if (next_tick <= now) {
+      next_tick = now + interval;
+    }
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
     task_cv_.wait_until(wait_lock, next_tick, [this] {
-      return !pending_tasks_.empty() ||
-             input_queue_depth_.load(std::memory_order_relaxed) != 0u ||
-             !running_.load();
+      return !running_.load();
     });
 
     LogBridgeTransportMetricsIfNeeded();
@@ -3348,10 +3324,6 @@ const FlutterDesktopPixelBuffer* EnginePlugin::CopyPixelBuffer(
   }
 
   ++record->pres_buf_readers;
-  if (!record->is_thumbnail) {
-    std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
-    presentation_status_.last_raster_copied = record->presented_metadata;
-  }
   record->desktop_pixel_buffer.buffer = record->pres_buf.data();
   record->desktop_pixel_buffer.width =
       static_cast<size_t>(record->presented_width);
@@ -4801,82 +4773,60 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
-  } else if (name == "setPreviewFrame") {
+  } else if (name == "setPreviewPlaybackActive") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "setPreviewFrame expects a map"); return; }
-    if (!engine_) { result->Error("SET_PREVIEW_FRAME_FAILED", "missing engine instance"); return; }
+    if (!args) {
+      result->Error("BAD_ARGS", "setPreviewPlaybackActive expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SET_PREVIEW_PLAYBACK_FAILED", "missing engine instance");
+      return;
+    }
 
     uint32_t composition_id = 0u;
-    int64_t frame_index = 0;
+    bool playing = false;
     std::string parse_error;
-    if (!ReadRequiredUint32(*args, "compositionId", "setPreviewFrame", &composition_id, &parse_error) ||
-        !ReadRequiredInt64AllowZero(*args, "frameIndex", "setPreviewFrame", &frame_index, &parse_error)) {
+    if (!ReadRequiredUint32(
+            *args,
+            "compositionId",
+            "setPreviewPlaybackActive",
+            &composition_id,
+            &parse_error) ||
+        !ReadRequiredBool(
+            *args,
+            "playing",
+            "setPreviewPlaybackActive",
+            &playing,
+            &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
-    // Queue one preview request. The Dart side sends the next frame
-    // only after getPresentationStatus reports this request published.
-    PreviewRequest request{};
-    request.request_id = next_preview_request_id_.fetch_add(
-        1u,
-        std::memory_order_relaxed) + 1u;
-    request.composition_id = composition_id;
-    request.frame_index = frame_index;
-    {
-      std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
-      presentation_status_.last_requested = request;
-    }
-
-    const uint64_t captured_request_id = request.request_id;
-    const uint32_t captured_composition_id = composition_id;
-    const int64_t captured_frame_index = frame_index;
-    PostEngineTaskNoWaitWithTrace(
-        [this, captured_request_id, captured_composition_id,
-          captured_frame_index]() {
+    preview_playback_composition_id_.store(
+        composition_id,
+        std::memory_order_relaxed);
+    preview_playback_active_.store(playing, std::memory_order_relaxed);
+    if (playing) {
+      const uint32_t captured_composition_id = composition_id;
+      PostEngineTaskNoWait(
+          [this, captured_composition_id]() {
           if (!engine_) {
             return;
           }
-          const EngineStatus status = engine_set_active_frame(
-              engine_, captured_composition_id, captured_frame_index);
+          const EngineStatus status = engine_set_active_composition(
+              engine_, captured_composition_id);
           if (status != ENGINE_STATUS_OK) {
             HostEngineLog(
                 1,
-                "[engine.setPreviewFrame] async status=%d request_id=%llu\n",
-                static_cast<int>(status),
-                static_cast<unsigned long long>(captured_request_id));
-            return;
+                "[engine.setPreviewPlaybackActive] active composition status=%d\n",
+                static_cast<int>(status));
           }
-          if (viewport_debug_enabled_) {
-            return;
-          }
-          std::lock_guard<std::mutex> lock(buffer_mutex_);
-          HostTextureRecord* record = GetTextureRecordLocked();
-          if (record && record->active && !record->back_buf.empty()) {
-            record->dirty = true;
-          }
-        },
-        captured_request_id,
-        captured_composition_id,
-        captured_frame_index);
-
-    result->Success(flutter::EncodableValue(flutter::EncodableMap{
-        {flutter::EncodableValue("statusCode"),
-         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-        {flutter::EncodableValue("requestId"),
-         flutter::EncodableValue(static_cast<int64_t>(request.request_id))},
-        {flutter::EncodableValue("compositionId"),
-         flutter::EncodableValue(static_cast<int64_t>(composition_id))},
-        {flutter::EncodableValue("frameIndex"),
-         flutter::EncodableValue(static_cast<int64_t>(frame_index))},
-    }));
-
-  } else if (name == "getPresentationStatus") {
-    if (!engine_) {
-      result->Error("PRESENTATION_STATUS_FAILED", "missing engine instance");
-      return;
+        });
     }
-    result->Success(PresentationStatusValue());
+    task_cv_.notify_one();
+
+    result->Success(StatusOkValue());
 
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

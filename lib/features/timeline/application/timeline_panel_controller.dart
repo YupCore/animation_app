@@ -8,7 +8,6 @@ import 'package:animation_app/features/editor_shell/domain/editor_history_models
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
-import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -23,10 +22,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'timeline_panel_controller.g.dart';
 
 // Playback hot-path tracing. Mirrors ANIMATIONAPP_PLAYBACK_TRACE on the
-// native side. When enabled, the controller emits per-tick logs that
-// show the playback gate state, the pending request id, the latest
-// published request id, and the catch-up math. Off by default; flip
-// it on in dev with:
+// native side. When enabled, the controller logs native playback start/stop
+// requests and presentation events. Off by default; flip it on in dev with:
 //   flutter run --dart-define=ANIMATIONAPP_PLAYBACK_TRACE=true
 // or set the env var on the host before launching the app.
 bool get _playbackTraceEnabled {
@@ -64,12 +61,9 @@ bool _envTruthy(String? value) {
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
-  Timer? _playbackTimer;
-  PreviewPlaybackClock? _playbackClock;
-  int _playbackGeneration = 0;
-  EnginePresentationRequest? _pendingPresentationRequest;
-  bool _playbackTickInFlight = false;
-  bool _presentationStatusPollInFlight = false;
+  StreamSubscription<EnginePresentationEvent>? _presentationEventsSub;
+  EngineService? _engineService;
+  int? _nativePlaybackCompositionId;
   int _activeFrameCommitGeneration = 0;
   bool _scrubActive = false;
   bool _scrubCommitInFlight = false;
@@ -79,7 +73,34 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   @override
   TimelinePanelState build() {
-    ref.onDispose(() => _stopPlaybackTimer(updateState: false));
+    final engineService = ref.read(engineServiceProvider.notifier);
+    _engineService = engineService;
+    _presentationEventsSub = engineService.presentationEvents.listen(
+      _handlePresentationEvent,
+      onError: (Object error, StackTrace stackTrace) {
+        if (state.playbackActive) {
+          state = state.copyWith(errorMessage: () => error.toString());
+          setPlaybackActive(false);
+        }
+      },
+    );
+    ref.onDispose(() {
+      unawaited(_presentationEventsSub?.cancel());
+      _presentationEventsSub = null;
+      final compositionId = _nativePlaybackCompositionId;
+      _nativePlaybackCompositionId = null;
+      _engineService = null;
+      if (compositionId != null && compositionId > 0) {
+        unawaited(
+          engineService
+              .setPreviewPlaybackActive(
+                compositionId: compositionId,
+                playing: false,
+              )
+              .catchError((Object _) {}),
+        );
+      }
+    });
     return TimelinePanelState.initial();
   }
 
@@ -126,7 +147,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       loading: true,
     );
     if (!keepCurrentRows) {
-      _stopPlaybackTimer();
+      _stopNativePlayback();
     }
     try {
       await _refreshLayersAndTimeline(
@@ -218,11 +239,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       errorMessage: () => null,
     );
     ref.invalidate(projectFrameLibraryProvider);
-    if (state.playbackActive) {
-      _startPlaybackTimer();
-    } else {
-      _stopPlaybackTimer();
-    }
+    _syncNativePlaybackWithState();
   }
 
   Future<void> createRasterLayerAndEditName() async {
@@ -1065,7 +1082,6 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeFrameCommitInFlight: true,
       errorMessage: () => null,
     );
-    _playbackClock?.resetToFrame(boundedFrame);
     _pumpScrubCommit();
   }
 
@@ -1133,24 +1149,24 @@ class TimelinePanelController extends _$TimelinePanelController {
 
     if (_playbackTraceEnabled) {
       _logPlaybackTrace(
-        'playback.toggle active=$active playback_generation_before=$_playbackGeneration '
+        'playback.toggle active=$active '
         'active_frame=${state.activeFrame} duration_frames=${state.durationFrames}',
       );
     }
 
-    // Tear down the timer before mutating playbackActive, so an
-    // in-flight Timer tick that already passed its cancellation check
-    // cannot re-enter _advancePlaybackFrame with playbackActive=false
-    // but the timer still firing.
-    if (active) {
-      _startPlaybackTimer();
-    } else {
-      _stopPlaybackTimer();
-    }
     state = state.copyWith(
       playbackActive: active,
+      activeFrameCommitInFlightForPlayback: active,
+      previewBackPressureReason: active
+          ? PreviewBackPressureReason.renderBusy
+          : PreviewBackPressureReason.idle,
       errorMessage: active ? () => null : null,
     );
+    if (active) {
+      unawaited(_startNativePlayback(compositionId!));
+    } else {
+      _stopNativePlayback();
+    }
   }
 
   void togglePlayback() {
@@ -1172,14 +1188,6 @@ class TimelinePanelController extends _$TimelinePanelController {
         'composition_id=$compositionId',
       );
     }
-    // Cancel any in-flight playback-driven setPreviewFrame before
-    // committing a user-initiated scrub. The pending playback request
-    // would otherwise race the scrub's setActiveFrame on the engine
-    // side and could leave the active frame pointing at a stale
-    // playback tick.
-    _playbackGeneration += 1;
-    _pendingPresentationRequest = null;
-    _playbackTickInFlight = false;
     final commitGeneration = ++_activeFrameCommitGeneration;
     state = state.copyWith(activeFrameCommitInFlight: true);
     final scrubStart = _playbackTraceEnabled ? DateTime.now() : null;
@@ -1193,9 +1201,6 @@ class TimelinePanelController extends _$TimelinePanelController {
                 errorMessage: () => null,
               )
             : state.copyWith(activeFrameCommitInFlight: false);
-        if (state.activeCompositionId == compositionId) {
-          _playbackClock?.resetToFrame(boundedFrame);
-        }
       }
       if (_playbackTraceEnabled && scrubStart != null) {
         _logPlaybackTrace(
@@ -3863,7 +3868,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void clearLayers() {
-    _stopPlaybackTimer();
+    _stopNativePlayback();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&
@@ -4633,46 +4638,54 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  void _startPlaybackTimer() {
-    _playbackGeneration += 1;
-    _playbackTimer?.cancel();
-    if (state.activeCompositionId == null ||
-        state.activeCompositionId! <= 0 ||
-        state.durationFrames <= 1 ||
-        state.fpsNumerator <= 0 ||
-        state.fpsDenominator <= 0) {
-      _playbackClock = null;
-      setPlaybackActive(false);
-      return;
+  void _syncNativePlaybackWithState() {
+    final compositionId = state.activeCompositionId;
+    if (state.playbackActive && compositionId != null && compositionId > 0) {
+      unawaited(_startNativePlayback(compositionId));
+    } else {
+      _stopNativePlayback();
     }
-    _pendingPresentationRequest = null;
-    _presentationStatusPollInFlight = false;
-    state = state.copyWith(
-      previewBackPressureReason: PreviewBackPressureReason.idle,
-    );
-    _playbackClock = PreviewPlaybackClock(
-      timebase: CompositionTimebase(
-        fpsNumerator: state.fpsNumerator,
-        fpsDenominator: state.fpsDenominator,
-        durationFrames: state.durationFrames,
-      ),
-      startFrame: state.activeFrame,
-    );
-    _playbackTimer = Timer.periodic(
-      _playbackClock!.frameInterval,
-      (_) => _advancePlaybackFrame(),
-    );
-    _pollPresentationStatus();
   }
 
-  void _stopPlaybackTimer({bool updateState = true}) {
-    _playbackGeneration += 1;
-    _playbackTimer?.cancel();
-    _playbackTimer = null;
-    _playbackClock = null;
-    _pendingPresentationRequest = null;
-    _playbackTickInFlight = false;
-    _presentationStatusPollInFlight = false;
+  Future<void> _startNativePlayback(int compositionId) async {
+    final engineService =
+        (_engineService ?? ref.read(engineServiceProvider.notifier))!;
+    _nativePlaybackCompositionId = compositionId;
+    try {
+      await engineService.setPreviewPlaybackActive(
+        compositionId: compositionId,
+        playing: true,
+      );
+    } catch (error) {
+      if (state.playbackActive &&
+          state.activeCompositionId == compositionId &&
+          _nativePlaybackCompositionId == compositionId) {
+        _nativePlaybackCompositionId = null;
+        state = state.copyWith(
+          playbackActive: false,
+          activeFrameCommitInFlightForPlayback: false,
+          previewBackPressureReason: PreviewBackPressureReason.idle,
+          errorMessage: () => error.toString(),
+        );
+      }
+    }
+  }
+
+  void _stopNativePlayback({bool updateState = true}) {
+    final compositionId = _nativePlaybackCompositionId;
+    _nativePlaybackCompositionId = null;
+    if (compositionId != null && compositionId > 0) {
+      final engineService =
+          (_engineService ?? ref.read(engineServiceProvider.notifier))!;
+      unawaited(
+        engineService
+            .setPreviewPlaybackActive(
+              compositionId: compositionId,
+              playing: false,
+            )
+            .catchError((Object _) {}),
+      );
+    }
     if (updateState) {
       state = state.copyWith(
         activeFrameCommitInFlight: false,
@@ -4682,205 +4695,33 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
-  void _advancePlaybackFrame() {
-    final clock = _playbackClock;
-    if (!state.playbackActive || clock == null) {
+  void _handlePresentationEvent(EnginePresentationEvent event) {
+    if (state.activeCompositionId != event.compositionId) {
       return;
     }
-    if (_playbackTraceEnabled) {
-      _logPlaybackTrace(
-        'playback.advance.tick tick_in_flight=$_playbackTickInFlight '
-        'pending_rid=${_pendingPresentationRequest?.requestId} '
-        'pending_frame=${_pendingPresentationRequest?.frameIndex} '
-        'current_frame=${clock.currentFrame} '
-        'last_committed_frame=${state.activeFrame}',
-      );
-    }
-    if (_playbackTickInFlight) {
-      _setPreviewBackPressure(PreviewBackPressureReason.commitBusy);
-      return;
-    }
-    if (_pendingPresentationRequest != null) {
-      _pollPresentationStatus();
-      return;
-    }
-    if (state.activeCompositionId == null || state.durationFrames <= 1) {
-      setPlaybackActive(false);
-      return;
-    }
-
-    final nextFrame = clock.nextSequentialFrame();
-    if (nextFrame == null) {
-      return;
-    }
-    final playbackGeneration = _playbackGeneration;
-    _playbackTickInFlight = true;
-    // Playback commits use a separate flag so the viewport input gate
-    // can keep brush/transform input enabled while a preview frame is
-    // still being published. The old activeFrameCommitInFlight is
-    // reserved for user-initiated scrubs.
+    final eventFrame = _clampFrame(event.frameIndex, state.durationFrames);
+    final shouldMirrorFrame =
+        state.playbackActive && !state.activeFrameCommitInFlight;
+    final frame = shouldMirrorFrame ? eventFrame : state.activeFrame;
     state = state.copyWith(
-      activeFrameCommitInFlightForPlayback: true,
-      previewBackPressureReason: PreviewBackPressureReason.commitBusy,
+      activeFrame: frame,
+      activeFrameCommitInFlightForPlayback: shouldMirrorFrame
+          ? false
+          : state.activeFrameCommitInFlightForPlayback,
+      previewBackPressureReason: PreviewBackPressureReason.idle,
+      lastPresentedFrame: eventFrame,
+      previewRenderTimeUs: event.renderTimeUs,
+      previewReadbackTimeUs: event.readbackTimeUs,
+      previewPublishTimeUs: event.publishTimeUs,
+      errorMessage: () => null,
     );
     if (_playbackTraceEnabled) {
       _logPlaybackTrace(
-        'playback.advance.send composition_id=${state.activeCompositionId} '
-        'frame_index=$nextFrame',
+        'playback.publish event composition_id=${event.compositionId} '
+        'frame_index=${event.frameIndex} render_us=${event.renderTimeUs} '
+        'readback_us=${event.readbackTimeUs} publish_us=${event.publishTimeUs}',
       );
     }
-    unawaited(
-      ref
-          .read(engineServiceProvider.notifier)
-          .setPreviewFrame(
-            compositionId: state.activeCompositionId!,
-            frameIndex: nextFrame,
-          )
-          .then((request) {
-            if (!state.playbackActive ||
-                playbackGeneration != _playbackGeneration) {
-              if (_playbackTraceEnabled) {
-                _logPlaybackTrace(
-                  'playback.advance.send_stale request_id=${request.requestId} '
-                  'frame_index=${request.frameIndex} '
-                  'playback_generation=$playbackGeneration '
-                  'current_generation=$_playbackGeneration',
-                );
-              }
-              return;
-            }
-            _pendingPresentationRequest = request;
-            _setPreviewBackPressure(PreviewBackPressureReason.renderBusy);
-            if (_playbackTraceEnabled) {
-              _logPlaybackTrace(
-                'playback.advance.send_ack request_id=${request.requestId} '
-                'frame_index=${request.frameIndex}',
-              );
-            }
-            _pollPresentationStatus();
-          })
-          .catchError((Object error) {
-            if (playbackGeneration != _playbackGeneration) {
-              return;
-            }
-            state = state.copyWith(errorMessage: () => error.toString());
-            setPlaybackActive(false);
-          })
-          .whenComplete(() {
-            if (playbackGeneration != _playbackGeneration) {
-              return;
-            }
-            _playbackTickInFlight = false;
-          }),
-    );
-  }
-
-  void _pollPresentationStatus() {
-    if (_presentationStatusPollInFlight) {
-      return;
-    }
-    final playbackGeneration = _playbackGeneration;
-    _presentationStatusPollInFlight = true;
-    unawaited(
-      ref
-          .read(engineServiceProvider.notifier)
-          .getPresentationStatus()
-          .then((status) {
-            if (playbackGeneration != _playbackGeneration) {
-              return;
-            }
-            _applyPresentationStatus(status);
-          })
-          .catchError((Object error) {
-            if (playbackGeneration != _playbackGeneration) {
-              return;
-            }
-            if (state.playbackActive) {
-              state = state.copyWith(errorMessage: () => error.toString());
-              setPlaybackActive(false);
-            }
-          })
-          .whenComplete(() {
-            if (playbackGeneration != _playbackGeneration) {
-              return;
-            }
-            _presentationStatusPollInFlight = false;
-          }),
-    );
-  }
-
-  void _applyPresentationStatus(EnginePresentationStatus status) {
-    final pending = _pendingPresentationRequest;
-    final pendingPublished =
-        pending != null && status.hasPublishedRequest(pending);
-    final PreviewBackPressureReason reason;
-    if (_playbackTickInFlight) {
-      reason = PreviewBackPressureReason.commitBusy;
-    } else if (pending == null) {
-      reason = PreviewBackPressureReason.idle;
-    } else if (pendingPublished) {
-      reason = PreviewBackPressureReason.idle;
-    } else {
-      reason = PreviewBackPressureReason.renderBusy;
-    }
-
-    // Skip the copyWith when nothing actually changed. Every copyWith
-    // produces a new TimelinePanelState object, and since the state class
-    // does not override ==, Riverpod would otherwise re-run every
-    // selector watch on every status poll even when the polled values
-    // are identical to the previous tick.
-    if (state.previewBackPressureReason != reason ||
-        state.lastPresentedFrame != status.lastPresentedFrameIndex ||
-        state.previewRenderTimeUs != status.renderTimeUs ||
-        state.previewReadbackTimeUs != status.readbackTimeUs ||
-        state.previewPublishTimeUs != status.publishTimeUs) {
-      state = state.copyWith(
-        previewBackPressureReason: reason,
-        lastPresentedFrame: status.lastPresentedFrameIndex,
-        previewRenderTimeUs: status.renderTimeUs,
-        previewReadbackTimeUs: status.readbackTimeUs,
-        previewPublishTimeUs: status.publishTimeUs,
-      );
-    }
-
-    if (pendingPublished) {
-      _pendingPresentationRequest = null;
-      _playbackClock?.markFrameCommitted(pending.frameIndex);
-      if (state.activeCompositionId == pending.compositionId) {
-        state = state.copyWith(
-          activeFrame: pending.frameIndex,
-          activeFrameCommitInFlightForPlayback: false,
-          previewBackPressureReason: PreviewBackPressureReason.idle,
-          errorMessage: () => null,
-        );
-        if (_playbackTraceEnabled) {
-          _logPlaybackTrace(
-            'playback.publish unblock pending_rid=${pending.requestId} '
-            'pending_frame=${pending.frameIndex} '
-            'last_published_rid=${status.lastPublishedRequestId} '
-            'last_published_frame=${status.lastPublishedFrameIndex} '
-            'active_frame=${state.activeFrame} '
-            'render_us=${status.renderTimeUs} readback_us=${status.readbackTimeUs} '
-            'publish_us=${status.publishTimeUs}',
-          );
-        }
-      }
-    } else if (_playbackTraceEnabled && pending != null) {
-      _logPlaybackTrace(
-        'playback.publish blocked pending_rid=${pending.requestId} '
-        'pending_frame=${pending.frameIndex} '
-        'last_published_rid=${status.lastPublishedRequestId} '
-        'last_published_frame=${status.lastPublishedFrameIndex} '
-        'reason=$reason',
-      );
-    }
-  }
-
-  void _setPreviewBackPressure(PreviewBackPressureReason reason) {
-    if (state.previewBackPressureReason == reason) {
-      return;
-    }
-    state = state.copyWith(previewBackPressureReason: reason);
   }
 }
 

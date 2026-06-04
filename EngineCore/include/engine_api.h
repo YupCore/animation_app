@@ -1238,6 +1238,39 @@ typedef struct {
 } EngineFrameInfo;
 
 typedef struct {
+    uint32_t struct_size;
+    int playback_active;
+    int force_present;
+    uint32_t reserved0;
+    uint64_t reserved1;
+} EnginePresentationPumpParams;
+
+static inline EnginePresentationPumpParams engine_presentation_pump_params_defaults(void) {
+    EnginePresentationPumpParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EnginePresentationPumpParams);
+    params.playback_active = 0;
+    params.force_present = 0;
+    params.reserved0 = 0u;
+    params.reserved1 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    int rendered;
+    int content_rendered;
+    int overlay_rendered;
+    int readback_queued;
+    int readback_published;
+    uint32_t queued_composition_id;
+    int64_t queued_frame_index;
+    uint32_t published_composition_id;
+    int64_t published_frame_index;
+    uint64_t render_time_us;
+    uint64_t readback_time_us;
+} EnginePresentationPumpResult;
+
+typedef struct {
     uint32_t fps_numerator;
     uint32_t fps_denominator;
     uint64_t frame_interval_us;
@@ -1475,6 +1508,12 @@ EngineStatus engine_get_viewport_camera_snapshot(
     EngineViewportCameraSnapshot* out_snapshot);
 
 EngineFrameInfo engine_render_frame(void* handle, int force_present, void* dst, int stride);
+EngineStatus engine_pump_presentation(
+    void* handle,
+    const EnginePresentationPumpParams* params,
+    void* dst,
+    int stride,
+    EnginePresentationPumpResult* out_result);
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
     int force_present,
@@ -1482,7 +1521,6 @@ EngineStatus engine_render_frame_to_current_surface(
 EngineStatus engine_get_active_composition_timing(
     void* handle,
     EngineCompositionTiming* out_timing);
-int engine_needs_render_tick(void* handle);
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

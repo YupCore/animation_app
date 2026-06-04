@@ -164,6 +164,15 @@ bool RendererPresentation::presentOutputToCurrentSurface(
 
 bool RendererPresentation::readPixels(void* dst, int stride)
 {
+    return readPixelsSync(dst, stride);
+}
+
+bool RendererPresentation::readPixelsAsync(
+    void* dst,
+    int stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata)
+{
     if (!dst || !outputValid()) {
         return false;
     }
@@ -188,7 +197,12 @@ bool RendererPresentation::readPixels(void* dst, int stride)
     // First call after allocation returns false because there is no
     // previous PBO to publish yet.
     return m_pboRing.readFramebufferRgba8FlippedTopToBottom(
-        m_outputFBO, m_flippedReadbackFBO, dst, stride);
+        m_outputFBO,
+        m_flippedReadbackFBO,
+        dst,
+        stride,
+        queued_metadata,
+        out_published_metadata);
 }
 
 bool RendererPresentation::readPixelsSync(void* dst, int stride)
@@ -220,6 +234,23 @@ bool RendererPresentation::readPixelsSync(void* dst, int stride)
 bool Renderer::readPixels(void* dst, int stride)
 {
     if (!readbackOutputPixelsWithPlan(dst, stride)) {
+        ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
+        return false;
+    }
+    return true;
+}
+
+bool Renderer::readPixels(
+    void* dst,
+    int stride,
+    const ReadbackPboMetadata& queued_metadata,
+    ReadbackPboMetadata* out_published_metadata)
+{
+    if (!readbackOutputPixelsWithPlan(
+            dst,
+            stride,
+            queued_metadata,
+            out_published_metadata)) {
         ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
         return false;
     }
