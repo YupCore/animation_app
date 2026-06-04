@@ -96,14 +96,30 @@ class PreviewRefreshPolicy {
 
 class PreviewPlaybackClock {
   PreviewPlaybackClock({required this.timebase, required int startFrame})
-    : _startFrame = timebase.clampFrame(startFrame),
-      _currentFrame = timebase.clampFrame(startFrame);
+    : _currentFrame = timebase.clampFrame(startFrame),
+      _lastCommittedFrame = timebase.clampFrame(startFrame),
+      _baseElapsed = Duration.zero;
 
   final CompositionTimebase timebase;
 
-  int _startFrame;
+  // Cap on how many frames a single tick is allowed to advance past
+  // the last committed frame. Prevents one long stall (e.g. a 200 ms
+  // GC pause) from causing the playback to skip a large chunk of
+  // frames when the engine recovers. 2 covers one full slow tick at
+  // 60 Hz against a 30 fps source, which is the legitimate worst case.
+  static const int _maxCatchUpFramesPerTick = 2;
+
   int _currentFrame;
-  Duration _baseElapsed = Duration.zero;
+  // The most recent frame the engine has actually finished publishing.
+  // nextFrameForElapsed walks forward from this value rather than
+  // jumping to a wall-clock target, so playback never silently drops
+  // frames even when the render thread falls behind.
+  int _lastCommittedFrame;
+  // Elapsed wall-clock time at which _lastCommittedFrame was scheduled
+  // to be presented. Used as the origin for playbackElapsed so that
+  // catch-up math is relative to the last commit, not the start of
+  // playback.
+  Duration _baseElapsed;
   int? _pendingFrame;
 
   int get currentFrame => _currentFrame;
@@ -119,26 +135,34 @@ class PreviewPlaybackClock {
     if (elapsedFrames <= 0) {
       return null;
     }
-
-    final nextFrame = (_startFrame + elapsedFrames) % timebase.durationFrames;
-    if (nextFrame == _currentFrame) {
+    final catchUpFrames = elapsedFrames > _maxCatchUpFramesPerTick
+        ? _maxCatchUpFramesPerTick
+        : elapsedFrames;
+    int candidate = _lastCommittedFrame;
+    for (int i = 0; i < catchUpFrames; ++i) {
+      candidate = timebase.nextFrameAfter(candidate);
+    }
+    if (candidate == _currentFrame) {
       return null;
     }
-    _pendingFrame = nextFrame;
-    return nextFrame;
+    _pendingFrame = candidate;
+    return candidate;
   }
 
   void markFrameCommitted(int frame) {
     _currentFrame = timebase.clampFrame(frame);
+    _lastCommittedFrame = _currentFrame;
+    // Advance the base elapsed to the ideal presentation time of the
+    // just-committed frame, so the next catch-up math measures the
+    // gap from this commit forward, not from playback start.
+    _baseElapsed = timebase.elapsedAtFrame(_lastCommittedFrame);
     _pendingFrame = null;
   }
 
   void resetToFrame(int frame, {Duration elapsed = Duration.zero}) {
-    _startFrame = timebase.clampFrame(frame);
     _currentFrame = timebase.clampFrame(frame);
+    _lastCommittedFrame = _currentFrame;
     _pendingFrame = null;
     _baseElapsed = elapsed;
   }
-
-  void markBackPressured() {}
 }

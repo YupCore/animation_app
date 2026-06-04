@@ -26,6 +26,25 @@ class LayerTransformEditorPropertyState {
   final bool keyAtCurrentFrame;
   final bool canJumpToPreviousKey;
   final bool canJumpToNextKey;
+
+  @override
+  bool operator ==(Object other) {
+    return other is LayerTransformEditorPropertyState &&
+        other.animated == animated &&
+        other.selected == selected &&
+        other.keyAtCurrentFrame == keyAtCurrentFrame &&
+        other.canJumpToPreviousKey == canJumpToPreviousKey &&
+        other.canJumpToNextKey == canJumpToNextKey;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        animated,
+        selected,
+        keyAtCurrentFrame,
+        canJumpToPreviousKey,
+        canJumpToNextKey,
+      );
 }
 
 class LayerTransformEditorValue {

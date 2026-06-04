@@ -78,6 +78,12 @@ private:
         std::vector<std::uint32_t>& recursion_stack);
 
     LayerCompositePass* m_layer_composite_pass = nullptr;
+    // Cache of evaluate_layer_effects() results, keyed on
+    // (layer_id, frame_index, effect_stack_revision). Cleared once per
+    // top-level render to bound memory while still covering all per-layer
+    // callers inside a single frame. Declared before the renderers that
+    // use it so the reference can be wired up at construction time.
+    EvaluatedEffectsCache m_evaluated_effects_cache;
     RasterLayerSourceResolver m_raster_source_resolver;
     CompositionLayerSourceResolver m_composition_source_resolver;
     MediaSourceResolver m_media_source_resolver;
@@ -88,6 +94,11 @@ private:
     CompositionLayerRenderer m_composition_layer_renderer;
     MediaLayerRenderer m_media_layer_renderer;
     RenderPlan m_render_plan;
+    // Reusable scratch storage for layer-stack-revision and composition
+    // recursion tracking. Hoisted from per-frame locals so the underlying
+    // vector capacity survives across frames.
+    std::vector<std::uint32_t> m_revision_stack;
+    std::vector<std::uint32_t> m_recursion_stack;
 };
 
 } // namespace AnimationAPP

@@ -55,15 +55,20 @@ class EnginePresentationStatus {
   final int publishTimeUs;
 
   bool hasPublishedRequest(EnginePresentationRequest request) {
-    return lastPublishedRequestId == request.requestId &&
-        lastPublishedCompositionId == request.compositionId &&
-        lastPublishedFrameIndex == request.frameIndex;
+    // requestId is a monotonic counter incremented per setPreviewFrame call.
+    // The native side may publish a frame that was not the latest request
+    // (because of coalescing under back-pressure) or a frame triggered by
+    // needsContinuousRendering with requestId=0. Accept any published
+    // request whose id is at least as new as the one we are waiting for.
+    return lastPublishedRequestId != 0 &&
+        lastPublishedRequestId >= request.requestId &&
+        lastPublishedCompositionId == request.compositionId;
   }
 
   bool hasPresentedRequest(EnginePresentationRequest request) {
-    return lastPresentedRequestId == request.requestId &&
-        lastPresentedCompositionId == request.compositionId &&
-        lastPresentedFrameIndex == request.frameIndex;
+    return lastPresentedRequestId != 0 &&
+        lastPresentedRequestId >= request.requestId &&
+        lastPresentedCompositionId == request.compositionId;
   }
 
   static EnginePresentationStatus fromMethodChannelResult(Object? result) {

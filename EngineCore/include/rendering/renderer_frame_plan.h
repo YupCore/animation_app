@@ -50,21 +50,21 @@ public:
     // nodes. All flags are reset to false. Callers that want to run a
     // fresh plan call this once before each execution pass.
     void resize(std::size_t node_count) {
-        m_executed.assign(node_count, false);
+        m_executed.assign(node_count, 0u);
     }
 
     // True if the i-th node of the most recent execution pass was actually
     // executed. False for nodes that were skipped (e.g. readback with
     // nullptr dst) or for indices past the trace's current size.
     bool wasExecuted(std::size_t i) const {
-        return i < m_executed.size() && m_executed[i];
+        return i < m_executed.size() && m_executed[i] != 0u;
     }
 
     // Mark the i-th node as executed. executeRendererFramePlan calls this
     // for every node it actually runs.
     void markExecuted(std::size_t i) {
         if (i < m_executed.size()) {
-            m_executed[i] = true;
+            m_executed[i] = 1u;
         }
     }
 
@@ -73,7 +73,7 @@ public:
     // readback node while skipping already-executed work.
     void reset(std::size_t i) {
         if (i < m_executed.size()) {
-            m_executed[i] = false;
+            m_executed[i] = 0u;
         }
     }
 
@@ -84,7 +84,10 @@ public:
     std::string debugDump(const RendererFramePlan& plan) const;
 
 private:
-    std::vector<bool> m_executed;
+    // Stored as uint8_t to avoid vector<bool>'s bit-packed allocator. The
+    // trace is reset and rewritten every frame; the per-element bool
+    // packing provided no benefit and made the storage wasteful.
+    std::vector<std::uint8_t> m_executed;
 };
 
 } // namespace AnimationAPP

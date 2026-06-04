@@ -1020,6 +1020,10 @@ bool _activeLayerAcceptsInputForTimelineState(
   TimelinePanelState state,
   int activeCompositionId,
 ) {
+  // Only the user-scrub commit flag blocks input. The
+  // activeFrameCommitInFlightForPlayback flag is intentionally ignored
+  // here so brush and transform input remain live while a preview frame
+  // is still being published during playback.
   if (state.activeCompositionId != activeCompositionId ||
       state.activeLayerId == 0 ||
       state.activeFrameCommitInFlight) {

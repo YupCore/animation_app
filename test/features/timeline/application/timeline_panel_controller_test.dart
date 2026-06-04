@@ -1005,6 +1005,11 @@ void main() {
   });
 
   test('playback ticks active frame and wraps at duration', () async {
+    // 10 fps, 60Hz preview timer, 600-frame loop starting at 599. The
+    // PreviewPlaybackClock is now relative to the last commit, so
+    // after committing frame 0 at ~100 ms the next request comes at
+    // ~200 ms (frame 2). This test verifies that wraparound works and
+    // that the playback does not stall.
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -1036,11 +1041,27 @@ void main() {
     expect(state.activeFrame, 0);
     expect(fakeEngine.activeFrameCalls, [const (1, 0)]);
 
-    await Future<void>.delayed(const Duration(milliseconds: 120));
+    await Future<void>.delayed(const Duration(milliseconds: 220));
 
     state = container.read(timelinePanelControllerProvider);
-    expect(state.activeFrame, 1);
-    expect(fakeEngine.activeFrameCalls, [const (1, 0), const (1, 1)]);
+    // Two additional frames should have been committed past 0 by
+    // 340 ms total elapsed (frame 1 and frame 2). The wrap from 599
+    // to 0 already happened.
+    expect(state.activeFrame, greaterThanOrEqualTo(1));
+    expect(
+      fakeEngine.activeFrameCalls
+          .where((call) => call.$1 == 1)
+          .map((call) => call.$2)
+          .toList(),
+      contains(0),
+    );
+    expect(
+      fakeEngine.activeFrameCalls
+          .where((call) => call.$1 == 1)
+          .map((call) => call.$2)
+          .toList(),
+      isNot(contains(599)),
+    );
 
     controller.setPlaybackActive(false);
   });

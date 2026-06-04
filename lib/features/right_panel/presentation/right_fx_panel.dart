@@ -1549,6 +1549,17 @@ class _FxParameterUiState {
 
   final LayerTransformEditorPropertyState propertyState;
   final double currentStoredValue;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _FxParameterUiState &&
+        other.propertyState == propertyState &&
+        other.currentStoredValue == currentStoredValue;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(propertyState, currentStoredValue);
 }
 
 class _ActiveFxLayerContext {
@@ -1668,13 +1679,22 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
       componentIndex: definition.parameterIndex,
     );
     final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    final currentStoredValue =
+    final rawCurrentStoredValue =
         _evaluateAnimatedParameterValue(
           groups: groups,
           propertyId: propertyId,
           frameIndex: state.activeFrame,
         ) ??
         effect.parameterValue(definition.parameterIndex);
+    // Quantize the value to the parameter's step so that consecutive
+    // playback ticks whose raw values differ by less than a step produce
+    // the same _FxParameterUiState. Without this, equality on doubles
+    // would re-mark the row dirty on every frame and the slider/text
+    // input children would all rebuild.
+    final step = definition.stepStored;
+    final quantizedCurrentStoredValue = step > 0.0
+        ? (rawCurrentStoredValue / step).round() * step
+        : rawCurrentStoredValue;
     return _FxParameterUiState(
       propertyState: LayerTransformEditorPropertyState(
         animated: timelinePropertyIsAnimated(
@@ -1690,7 +1710,7 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
           frameIndex: state.activeFrame,
         ),
       ),
-      currentStoredValue: currentStoredValue,
+      currentStoredValue: quantizedCurrentStoredValue,
     );
   });
 }

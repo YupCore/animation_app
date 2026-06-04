@@ -112,15 +112,13 @@ Phases 0-1 are low-risk correctness/cleanup that you can land in one PR each wit
 
 ### 2.2 — Readback row flip via negative unpack instead of 1080 memcpys
 - **Files:** `EngineCore/src/rendering/presentation/readback_buffer.cpp:32-62` (`copy_to` loop), and the `glReadPixels` call site in `EngineCore/src/rendering/renderer_presentation.cpp` (find via `grep -n "glReadPixels\|readPixels" EngineCore/src/rendering`).
-- **Change:** Two options, pick one:
-  - **(A, smaller)** Use `GL_PACK_ROW_LENGTH` and `GL_PACK_SKIP_ROWS` together with a vertically-flipped FBO copy via `glBlitFramebuffer` into a small readback-only FBO. Then read that FBO with `glReadPixels(0, 0, w, h, ...)` top-to-bottom with no row flip. Result: one `memcpy` of the whole frame, no per-row flip.
-  - **(B, smaller still)** Bind the source FBO as `GL_READ_FRAMEBUFFER`, set `GL_PACK_ROW_LENGTH = w` and call `glReadPixels(0, 0, w, h, ...)` with a destination stride that already has the rows reversed — but this requires the caller to know the layout. The renderer already does the row flip for top-to-bottom display, so the *simplest* concrete change is to set `GL_PACK_ROW_LENGTH` and pass a flipped destination stride to `copy_to` to drop the loop. In `copy_to` replace the row loop with a single `std::memcpy` if `dst_stride == row_bytes` and the caller has already reversed rows in a wrapped destination.
-- **Concrete recommendation:** go with (A). Add a private readback FBO in `RendererPresentation` sized exactly `outputWidth × outputHeight`, blit the presentation FBO into it flipped (`glBlitFramebuffer` with negative source Y), then `glReadPixels` on that FBO with no per-row work. The cost is one FBO blit + one synchronous readback per frame instead of one readback + 1080 memcpys. The blit itself is GPU-side and overlapable with the readback.
+- **Change:** Use `GL_PACK_ROW_LENGTH` and `GL_PACK_SKIP_ROWS` together with a vertically-flipped FBO copy via `glBlitFramebuffer` into a small readback-only FBO. Then read that FBO with `glReadPixels(0, 0, w, h, ...)` top-to-bottom with no row flip. Result: one `memcpy` of the whole frame, no per-row flip.
+- **Concrete recommendation:** Add a private readback FBO in `RendererPresentation` sized exactly `outputWidth × outputHeight`, blit the presentation FBO into it flipped (`glBlitFramebuffer` with negative source Y), then `glReadPixels` on that FBO with no per-row work. The cost is one FBO blit + one synchronous readback per frame instead of one readback + 1080 memcpys. The blit itself is GPU-side and overlapable with the readback.
 - **Guardrails:**
   - The presentation FBO must remain bound for the rest of the frame plan; only the readback step uses the helper FBO.
   - `copy_to` semantics must not change. Keep it as a stable boundary (`displayRows` top-to-bottom).
   - Add a pixel-regression test: render a 4×1 strip with distinct colors top-to-bottom; after readback, the destination bytes should have the same top-to-bottom order.
-- **Verify:** Manual: instrument `RendererPresentation` with a `ScopedStopwatch` around the readback block. Should drop from `~3-5 ms` (1080p RGBA8) to sub-1 ms.
+- **Verify:** Tests + Manual: instrument `RendererPresentation` with a `ScopedStopwatch` around the readback block. Should drop from `~3-5 ms` (1080p RGBA8) to sub-1 ms.
 
 ---
 

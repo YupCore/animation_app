@@ -50,6 +50,11 @@ class TimelinePanelState {
   final int fpsDenominator;
   final EngineOnionSkinSettingsSnapshot onionSkin;
   final bool activeFrameCommitInFlight;
+  // True while a playback-driven setPreviewFrame is in flight. This is
+  // surfaced as a separate flag so the viewport input gate can ignore
+  // it: brush and transform input should remain enabled during playback
+  // even though the engine is still publishing a recent preview frame.
+  final bool activeFrameCommitInFlightForPlayback;
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
   final Map<int, EngineRasterLayerTimelineSnapshot>
@@ -94,6 +99,7 @@ class TimelinePanelState {
     required this.fpsDenominator,
     required this.onionSkin,
     required this.activeFrameCommitInFlight,
+    required this.activeFrameCommitInFlightForPlayback,
     required this.pixelsPerFrame,
     required this.layers,
     required this.rasterLayerTimelinesByLayerId,
@@ -137,6 +143,7 @@ class TimelinePanelState {
     fpsDenominator: 1,
     onionSkin: EngineOnionSkinSettingsSnapshot.neutral,
     activeFrameCommitInFlight: false,
+    activeFrameCommitInFlightForPlayback: false,
     pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
     rasterLayerTimelinesByLayerId: {},
@@ -180,6 +187,7 @@ class TimelinePanelState {
     int? fpsDenominator,
     EngineOnionSkinSettingsSnapshot? onionSkin,
     bool? activeFrameCommitInFlight,
+    bool? activeFrameCommitInFlightForPlayback,
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
@@ -229,6 +237,9 @@ class TimelinePanelState {
       onionSkin: onionSkin ?? this.onionSkin,
       activeFrameCommitInFlight:
           activeFrameCommitInFlight ?? this.activeFrameCommitInFlight,
+      activeFrameCommitInFlightForPlayback:
+          activeFrameCommitInFlightForPlayback ??
+              this.activeFrameCommitInFlightForPlayback,
       pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
       rasterLayerTimelinesByLayerId:

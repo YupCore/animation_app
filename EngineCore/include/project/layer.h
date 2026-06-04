@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace zpp::serializer {
@@ -815,6 +816,54 @@ inline std::vector<Effect> evaluate_layer_effects(
     *out_has_animated_value = has_animated_value;
   }
   return effects;
+}
+
+// Cache key for the per-layer evaluated-effects cache. Auto-invalidates on
+// frame or effect-stack revision change, so a stale entry is never read.
+struct EvaluatedEffectsCacheKey {
+  std::uint32_t layer_id = 0u;
+  std::int64_t frame_index = 0;
+  std::uint64_t effect_stack_revision = 0u;
+
+  bool operator==(const EvaluatedEffectsCacheKey& other) const {
+    return layer_id == other.layer_id &&
+           frame_index == other.frame_index &&
+           effect_stack_revision == other.effect_stack_revision;
+  }
+};
+
+struct EvaluatedEffectsCacheKeyHash {
+  std::size_t operator()(const EvaluatedEffectsCacheKey& key) const noexcept {
+    std::size_t h = static_cast<std::size_t>(key.layer_id);
+    h ^= static_cast<std::size_t>(key.frame_index) +
+         0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    h ^= static_cast<std::size_t>(key.effect_stack_revision) +
+         0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    return h;
+  }
+};
+
+// Cache of evaluated per-layer effect lists, keyed on
+// (layer_id, frame_index, effect_stack_revision). The owning object
+// typically clears it once per top-level render to bound memory.
+using EvaluatedEffectsCache =
+    std::unordered_map<EvaluatedEffectsCacheKey,
+                       std::vector<Effect>,
+                       EvaluatedEffectsCacheKeyHash>;
+
+inline const std::vector<Effect>& evaluate_layer_effects_cached(
+    EvaluatedEffectsCache& cache,
+    const Layer& layer,
+    FrameTime frame) {
+  const EvaluatedEffectsCacheKey key{
+      layer.id, frame.frame_index, layer.effect_stack.revision};
+  auto it = cache.find(key);
+  if (it != cache.end()) {
+    return it->second;
+  }
+  auto [ins, _] = cache.try_emplace(
+      key, evaluate_layer_effects(layer, frame));
+  return ins->second;
 }
 
 inline RasterLayerContent* raster_content(Layer& layer) {

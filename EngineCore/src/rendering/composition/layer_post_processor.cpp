@@ -58,9 +58,12 @@ bool raster_source_is_being_drawn(const LayerPostProcessRequest& request) {
 
 } // namespace
 
-LayerPostProcessor::LayerPostProcessor(EffectPass* effect_pass)
+LayerPostProcessor::LayerPostProcessor(
+    EffectPass* effect_pass,
+    EvaluatedEffectsCache* evaluated_effects_cache)
     : m_effect_pass(effect_pass),
-      m_disk_cache() {}
+      m_disk_cache(),
+      m_evaluated_effects_cache(evaluated_effects_cache) {}
 
 bool LayerPostProcessor::process(
     const LayerPostProcessRequest& request,
@@ -326,8 +329,11 @@ bool LayerPostProcessor::executeEffectChain(
     Framebuffer* current_dst = &m_effect_output;
     bool applied_effect = false;
 
-    const std::vector<Effect> evaluated_effects =
-        evaluate_layer_effects(layer, frame);
+    const std::vector<Effect>& evaluated_effects =
+        m_evaluated_effects_cache
+            ? evaluate_layer_effects_cached(
+                  *m_evaluated_effects_cache, layer, frame)
+            : evaluate_layer_effects(layer, frame);
     for (const Effect& effect : evaluated_effects) {
         if (!effect.enabled) {
             continue;

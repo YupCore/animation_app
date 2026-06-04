@@ -86,7 +86,8 @@ std::uint64_t build_layer_stack_revision(
     const ProjectDocument& document,
     const Composition& composition,
     FrameTime frame,
-    std::vector<std::uint32_t>& recursion_stack);
+    std::vector<std::uint32_t>& recursion_stack,
+    EvaluatedEffectsCache& evaluated_effects_cache);
 
 namespace {
 
@@ -230,7 +231,8 @@ std::uint64_t apply_layer_stack_frame_overlay(
     const Composition& composition,
     FrameTime frame,
     std::uint64_t structural_hash,
-    std::vector<std::uint32_t>& recursion_stack) {
+    std::vector<std::uint32_t>& recursion_stack,
+    EvaluatedEffectsCache& evaluated_effects_cache) {
     if (structural_hash == 0u) {
         return 0u;
     }
@@ -251,14 +253,15 @@ std::uint64_t apply_layer_stack_frame_overlay(
                         document,
                         *source,
                         frame,
-                        recursion_stack));
+                        recursion_stack,
+                        evaluated_effects_cache));
             }
         }
         if (!layer.effect_stack.has_enabled_effects()) {
             continue;
         }
-        const std::vector<Effect> evaluated_effects =
-            evaluate_layer_effects(layer, frame);
+        const std::vector<Effect>& evaluated_effects =
+            evaluate_layer_effects_cached(evaluated_effects_cache, layer, frame);
         hash = hash_combine(
             hash,
             static_cast<std::uint64_t>(evaluated_effects.size()));
@@ -280,7 +283,8 @@ std::uint64_t build_layer_stack_revision(
     const ProjectDocument& document,
     const Composition& composition,
     FrameTime frame,
-    std::vector<std::uint32_t>& recursion_stack) {
+    std::vector<std::uint32_t>& recursion_stack,
+    EvaluatedEffectsCache& evaluated_effects_cache) {
     const std::uint64_t signature = compute_layer_stack_structural_signature(
         document, composition);
     if (composition.cached_layer_stack_structural_valid &&
@@ -290,7 +294,8 @@ std::uint64_t build_layer_stack_revision(
             composition,
             frame,
             composition.cached_layer_stack_structural_hash,
-            recursion_stack);
+            recursion_stack,
+            evaluated_effects_cache);
     }
     std::vector<std::uint32_t> structural_recursion_stack;
     const std::uint64_t structural_hash = compute_layer_stack_structural_hash(
@@ -303,7 +308,8 @@ std::uint64_t build_layer_stack_revision(
         composition,
         frame,
         structural_hash,
-        recursion_stack);
+        recursion_stack,
+        evaluated_effects_cache);
 }
 
 std::uint64_t build_onion_skin_revision(const OnionSkinSettings& settings) {
@@ -400,7 +406,7 @@ CompositionRenderer::CompositionRenderer(
       m_raster_source_resolver(layer_composite_pass),
       m_media_source_resolver(),
       m_compositor(layer_composite_pass),
-      m_layer_post_processor(effect_pass),
+      m_layer_post_processor(effect_pass, &m_evaluated_effects_cache),
       m_raster_layer_renderer(
           &m_raster_source_resolver,
           &m_layer_post_processor,
@@ -458,7 +464,9 @@ bool CompositionRenderer::renderComposition(
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
-    std::vector<std::uint32_t> recursion_stack;
+    m_recursion_stack.clear();
+    m_recursion_stack.reserve(scratch_depth_count);
+    m_evaluated_effects_cache.clear();
     if (!renderCompositionToTarget(
             document,
             *composition,
@@ -471,7 +479,7 @@ bool CompositionRenderer::renderComposition(
             true,
             false,
             nullptr,
-            recursion_stack)) {
+            m_recursion_stack)) {
         return false;
     }
     return true;
@@ -512,12 +520,14 @@ bool CompositionRenderer::renderWithCache(
     key.quality_tier = request.quality_tier;
     key.composition_revision = composition->render_revision;
     key.settings_revision = build_composition_settings_revision(*composition);
-    std::vector<std::uint32_t> revision_stack;
+    m_revision_stack.clear();
+    m_evaluated_effects_cache.clear();
     key.layer_stack_revision = build_layer_stack_revision(
         *request.document,
         *composition,
         request.frame,
-        revision_stack);
+        m_revision_stack,
+        m_evaluated_effects_cache);
     key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
 
     Framebuffer* cached = cache->find(key);
@@ -570,7 +580,10 @@ bool CompositionRenderer::renderWithCache(
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
-    std::vector<std::uint32_t> recursion_stack;
+    m_revision_stack.clear();
+    m_revision_stack.reserve(composition->layers.size() + scratch_depth_count);
+    m_recursion_stack.clear();
+    m_recursion_stack.reserve(scratch_depth_count);
     if (!renderCompositionToTarget(
             *request.document,
             *composition,
@@ -583,7 +596,7 @@ bool CompositionRenderer::renderWithCache(
             true,
             true,
             nullptr,
-            recursion_stack)) {
+            m_recursion_stack)) {
         return false;
     }
     cache->markFilled(key);
@@ -604,10 +617,11 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
             composition_id);
         return false;
     }
-    std::vector<std::uint32_t> recursion_stack;
     const std::size_t scratch_depth_count = document.compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
+    m_recursion_stack.clear();
+    m_recursion_stack.reserve(scratch_depth_count);
     return renderCompositionToTarget(
         document,
         *composition,
@@ -620,7 +634,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         false,
         true,
         nullptr,
-        recursion_stack);
+        m_recursion_stack);
 }
 
 bool CompositionRenderer::renderChildComposition(
@@ -862,7 +876,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     }
 
     if (render_depth == 0u) {
-        m_render_plan = execution.frame_plan;
+        m_render_plan = std::move(execution.frame_plan);
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");

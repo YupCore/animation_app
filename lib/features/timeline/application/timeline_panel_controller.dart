@@ -1094,15 +1094,19 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
-    state = state.copyWith(
-      playbackActive: active,
-      errorMessage: active ? () => null : null,
-    );
+    // Tear down the timer before mutating playbackActive, so an
+    // in-flight Timer tick that already passed its cancellation check
+    // cannot re-enter _advancePlaybackFrame with playbackActive=false
+    // but the timer still firing.
     if (active) {
       _startPlaybackTimer();
     } else {
       _stopPlaybackTimer();
     }
+    state = state.copyWith(
+      playbackActive: active,
+      errorMessage: active ? () => null : null,
+    );
   }
 
   void togglePlayback() {
@@ -1118,6 +1122,15 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0) {
       return false;
     }
+    // Cancel any in-flight playback-driven setPreviewFrame before
+    // committing a user-initiated scrub. The pending playback request
+    // would otherwise race the scrub's setActiveFrame on the engine
+    // side and could leave the active frame pointing at a stale
+    // playback tick.
+    _playbackGeneration += 1;
+    _pendingPresentationRequest = null;
+    _playbackTickInFlight = false;
+    _resumePlaybackAfterPendingStatus = false;
     final commitGeneration = ++_activeFrameCommitGeneration;
     state = state.copyWith(activeFrameCommitInFlight: true);
     try {
@@ -4610,6 +4623,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (updateState) {
       state = state.copyWith(
         activeFrameCommitInFlight: false,
+        activeFrameCommitInFlightForPlayback: false,
         previewBackPressureReason: PreviewBackPressureReason.idle,
       );
     }
@@ -4621,12 +4635,10 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     if (_playbackTickInFlight) {
-      clock.markBackPressured();
       _setPreviewBackPressure(PreviewBackPressureReason.commitBusy);
       return;
     }
     if (_pendingPresentationRequest != null) {
-      clock.markBackPressured();
       _resumePlaybackAfterPendingStatus = true;
       _pollPresentationStatus();
       return;
@@ -4642,8 +4654,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     final playbackGeneration = _playbackGeneration;
     _playbackTickInFlight = true;
+    // Playback commits use a separate flag so the viewport input gate
+    // can keep brush/transform input enabled while a preview frame is
+    // still being published. The old activeFrameCommitInFlight is
+    // reserved for user-initiated scrubs.
     state = state.copyWith(
-      activeFrameCommitInFlight: true,
+      activeFrameCommitInFlightForPlayback: true,
       previewBackPressureReason: PreviewBackPressureReason.commitBusy,
     );
     unawaited(
@@ -4725,24 +4741,43 @@ class TimelinePanelController extends _$TimelinePanelController {
         pending != null &&
         pendingPublished;
     _resumePlaybackAfterPendingStatus = false;
-    final reason = _playbackTickInFlight
-        ? PreviewBackPressureReason.commitBusy
-        : pending == null
-        ? PreviewBackPressureReason.idle
-        : pendingPublished
-        ? PreviewBackPressureReason.idle
-        : status.hasPublishedRequest(pending)
-        ? PreviewBackPressureReason.presentationBusy
-        : PreviewBackPressureReason.renderBusy;
+    final PreviewBackPressureReason reason;
+    if (_playbackTickInFlight) {
+      reason = PreviewBackPressureReason.commitBusy;
+    } else if (pending == null) {
+      reason = PreviewBackPressureReason.idle;
+    } else if (pendingPublished) {
+      reason = PreviewBackPressureReason.idle;
+    } else if (status.hasPublishedRequest(pending)) {
+      // The native side has a published request with a different
+      // request_id than ours, so the engine is busy presenting something
+      // else. Wait for it to clear.
+      reason = PreviewBackPressureReason.presentationBusy;
+    } else {
+      reason = PreviewBackPressureReason.renderBusy;
+    }
 
-    state = state.copyWith(
-      previewTargetHz: nextPolicy.roundedHz,
-      previewBackPressureReason: reason,
-      lastPresentedFrame: status.lastPresentedFrameIndex,
-      previewRenderTimeUs: status.renderTimeUs,
-      previewReadbackTimeUs: status.readbackTimeUs,
-      previewPublishTimeUs: status.publishTimeUs,
-    );
+    // Skip the copyWith when nothing actually changed. Every copyWith
+    // produces a new TimelinePanelState object, and since the state class
+    // does not override ==, Riverpod would otherwise re-run every
+    // selector watch on every status poll even when the polled values
+    // are identical to the previous tick.
+    final nextRoundedHz = nextPolicy.roundedHz;
+    if (state.previewTargetHz != nextRoundedHz ||
+        state.previewBackPressureReason != reason ||
+        state.lastPresentedFrame != status.lastPresentedFrameIndex ||
+        state.previewRenderTimeUs != status.renderTimeUs ||
+        state.previewReadbackTimeUs != status.readbackTimeUs ||
+        state.previewPublishTimeUs != status.publishTimeUs) {
+      state = state.copyWith(
+        previewTargetHz: nextRoundedHz,
+        previewBackPressureReason: reason,
+        lastPresentedFrame: status.lastPresentedFrameIndex,
+        previewRenderTimeUs: status.renderTimeUs,
+        previewReadbackTimeUs: status.readbackTimeUs,
+        previewPublishTimeUs: status.publishTimeUs,
+      );
+    }
 
     if (policyChanged && state.playbackActive) {
       _playbackTimer?.cancel();
@@ -4758,7 +4793,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       if (state.activeCompositionId == pending.compositionId) {
         state = state.copyWith(
           activeFrame: pending.frameIndex,
-          activeFrameCommitInFlight: false,
+          activeFrameCommitInFlightForPlayback: false,
           previewBackPressureReason: PreviewBackPressureReason.idle,
           errorMessage: () => null,
         );

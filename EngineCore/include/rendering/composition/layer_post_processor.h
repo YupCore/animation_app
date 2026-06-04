@@ -34,7 +34,9 @@ struct LayerPostProcessStageResult {
 
 class LayerPostProcessor {
 public:
-    explicit LayerPostProcessor(EffectPass* effect_pass = nullptr);
+    LayerPostProcessor(
+        EffectPass* effect_pass = nullptr,
+        EvaluatedEffectsCache* evaluated_effects_cache = nullptr);
 
     bool process(
         const LayerPostProcessRequest& request,
@@ -82,6 +84,10 @@ private:
     DiskFrameCache m_disk_cache;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
+    // Non-owning. When set, evaluate_layer_effects() lookups inside
+    // executeEffectChain() are routed through this cache instead of
+    // allocating a fresh vector per layer per frame.
+    EvaluatedEffectsCache* m_evaluated_effects_cache = nullptr;
 };
 
 } // namespace AnimationAPP
