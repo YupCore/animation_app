@@ -2892,6 +2892,139 @@ void main() {
     expect(state.inlineRenameLayerId, 0);
     expect(state.inlineRenameRequestId, 0);
   });
+
+  test(
+    'playback issues the next setPreviewFrame while a previous one is still in flight',
+    () async {
+      // The fire-and-forget change in Phase 3.2 means the playback
+      // tick no longer blocks on the engine thread -- the next tick
+      // can call setPreviewFrame before the engine has acknowledged
+      // the previous one. The mock's setPreviewFrameCompleter
+      // blocks the mock's future to simulate that; the controller
+      // must still issue additional ticks (not wait on the engine)
+      // and must still mark frames as committed when the engine
+      // finally publishes.
+      final playbackCompleter = Completer<void>();
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        setPreviewFrameCompleter: playbackCompleter,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      // The first tick fires the setPreviewFrame future, which
+      // blocks on the playback completer. The Dart side has not yet
+      // seen the response -- but the engine is "in flight". The
+      // playback timer keeps ticking and the controller must not
+      // stall.
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      expect(fakeEngine.activeFrameCalls, hasLength(1));
+
+      // Release the first future. The next tick should fire another
+      // setPreviewFrame (different frame index, because the playback
+      // clock advanced). Releasing between ticks proves the
+      // controller does not serialize against the engine thread.
+      playbackCompleter.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+
+      // After the playback timer ran for ~140ms at ~60Hz the
+      // controller should have issued multiple setPreviewFrame
+      // calls, and the engine should have eventually rendered the
+      // last one.
+      expect(
+        fakeEngine.activeFrameCalls.length,
+        greaterThanOrEqualTo(2),
+      );
+      expect(
+        container.read(timelinePanelControllerProvider).activeFrame,
+        fakeEngine.activeFrameCalls.last.$2,
+      );
+
+      controller.setPlaybackActive(false);
+    },
+  );
+
+  test(
+    'playback coalesces consecutive in-flight setPreviewFrame calls onto the last requested frame',
+    () async {
+      // The Phase 3.2 / 3.3 fire-and-forget path means the engine
+      // may skip intermediate preview requests when the render
+      // thread is behind. The Dart side must mark its own pending
+      // request as committed when the engine publishes a *newer*
+      // request, not the literal pending one. The status helper
+      // `hasPublishedRequest` is what enables this.
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        presentPreviewAfterStatusPolls: 2,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      // Run long enough for at least two setPreviewFrame calls and
+      // the (pollsSinceRequest >= 2) gate that publishes the
+      // presentation. By the time we read the state, the
+      // controller has had a chance to mark the latest frame as
+      // committed.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      controller.setPlaybackActive(false);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+      // The committed frame must equal the *last* requested frame,
+      // not the first or any intermediate one. The mock engine
+      // advances activeFrame to the last setPreviewFrame call, so
+      // the controller's activeFrame must follow that.
+      expect(state.activeFrame, fakeEngine.activeFrame);
+      expect(
+        state.activeFrameCommitInFlightForPlayback,
+        isFalse,
+      );
+    },
+  );
 }
 
 EngineLayerSnapshot _layer({

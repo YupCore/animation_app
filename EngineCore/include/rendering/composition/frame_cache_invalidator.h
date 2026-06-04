@@ -11,6 +11,8 @@ class FrameCache;
 
 class FrameCacheInvalidator {
 public:
+    using RollingSlotInvalidator = void (*)(void*);
+
     FrameCacheInvalidator() = default;
     FrameCacheInvalidator(FrameCache* frame_cache, const ProjectDocument* document);
 
@@ -24,7 +26,22 @@ public:
     // changes. The map is rebuilt on the next invalidation call.
     void markDependentsDirty() { m_dependents_dirty = true; }
 
+    // Optional callback fired after every invalidation so owners of an
+    // out-of-band cache (like CompositionRenderer's rolling preview slot)
+    // can mark their own state dirty without depending on the FrameCache
+    // directly. The callback runs on the same thread that issued the
+    // invalidation; keep it cheap and side-effect free beyond the dirty
+    // mark.
+    void setRollingSlotInvalidator(
+        RollingSlotInvalidator invalidator,
+        void* user_data) {
+        m_rolling_slot_invalidator = invalidator;
+        m_rolling_slot_user_data = user_data;
+    }
+
 private:
+    void notifyRollingSlotInvalidated();
+
     // Reverse-dependency map: dependents[child_index] is the list of parent
     // composition indices in m_document->compositions that reference this
     // composition via a composition layer. Cached on first use and rebuilt
@@ -38,6 +55,8 @@ private:
 
     FrameCache* m_frame_cache = nullptr;
     const ProjectDocument* m_document = nullptr;
+    RollingSlotInvalidator m_rolling_slot_invalidator = nullptr;
+    void* m_rolling_slot_user_data = nullptr;
 };
 
 } // namespace AnimationAPP

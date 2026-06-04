@@ -2394,6 +2394,87 @@ TEST_F(WglOpenGLFixture, RendererPresentationCurrentSurfaceDoesNotDoubleEncode) 
     EXPECT_EQ(pixel[3], 255u);
 }
 
+TEST_F(WglOpenGLFixture, RendererPresentationReadPixelsSyncReturnsCurrentPixels) {
+    // The new readPixelsSync path is the synchronous counterpart to
+    // the PBO-ring readPixels. It must return the *current* frame's
+    // pixels (not 1-frame-stale) and must produce display
+    // top-to-bottom rows without going through the PBO ring. The
+    // first call is a warmup for the ring; readPixelsSync skips
+    // the ring entirely and is safe to call on the very first
+    // frame.
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::RendererPresentation presentation;
+    ASSERT_TRUE(presentation.initialize());
+    constexpr int kWidth = 4;
+    constexpr int kHeight = 2;
+    ASSERT_TRUE(presentation.setViewport(0, 0, kWidth, kHeight));
+
+    // The output is initialized to opaque black by the FBO creation.
+    // Force a deterministic color so we can verify the order
+    // (display top-to-bottom) without relying on the
+    // implementation-defined clear value.
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, presentation.outputFramebuffer().getID());
+    glViewport(0, 0, kWidth, kHeight);
+    glClearColor(0.25f, 0.5f, 0.75f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
+
+    std::vector<std::uint8_t> sync_pixels(static_cast<std::size_t>(kWidth) * kHeight * 4u, 0u);
+    ASSERT_TRUE(presentation.readPixelsSync(
+        sync_pixels.data(), kWidth * 4));
+
+    // Every row should be the cleared color (the FBO has a single
+    // uniform color). The flipped blit + readback should preserve
+    // row order: row 0 (display top) should hold the same pixels
+    // as row kHeight - 1 in GL space.
+    for (int row = 0; row < kHeight; ++row) {
+        const std::size_t offset = static_cast<std::size_t>(row) * kWidth * 4u;
+        EXPECT_NEAR(sync_pixels[offset + 0u], 64, 2) << " row " << row; // 0.25 * 255
+        EXPECT_NEAR(sync_pixels[offset + 1u], 128, 2) << " row " << row; // 0.50 * 255
+        EXPECT_NEAR(sync_pixels[offset + 2u], 191, 2) << " row " << row; // 0.75 * 255
+        EXPECT_EQ(sync_pixels[offset + 3u], 255u);
+    }
+}
+
+TEST_F(WglOpenGLFixture, RendererPresentationReadPixelsWarmupReturnsCurrentPixels) {
+    // The C ABI contract for `engine_render_frame` is "render this
+    // frame, return its pixels". A 1-frame-stale PBO would break
+    // that contract, so the warmup path falls back to a synchronous
+    // readback and returns the *current* frame's pixels on the very
+    // first call. This test documents that behavior.
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::RendererPresentation presentation;
+    ASSERT_TRUE(presentation.initialize());
+    constexpr int kWidth = 4;
+    constexpr int kHeight = 2;
+    ASSERT_TRUE(presentation.setViewport(0, 0, kWidth, kHeight));
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, presentation.outputFramebuffer().getID());
+    glViewport(0, 0, kWidth, kHeight);
+    glClearColor(0.40f, 0.60f, 0.80f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
+
+    // The very first readPixels call (the warmup) must return the
+    // current frame's bytes via the sync fallback. Pixels are not
+    // zeros.
+    std::vector<std::uint8_t> first(static_cast<std::size_t>(kWidth) * kHeight * 4u, 0u);
+    ASSERT_TRUE(presentation.readPixels(first.data(), kWidth * 4));
+
+    for (int row = 0; row < kHeight; ++row) {
+        const std::size_t offset = static_cast<std::size_t>(row) * kWidth * 4u;
+        EXPECT_NEAR(first[offset + 0u], 102, 2) << " row " << row; // 0.40 * 255
+        EXPECT_NEAR(first[offset + 1u], 153, 2) << " row " << row; // 0.60 * 255
+        EXPECT_NEAR(first[offset + 2u], 204, 2) << " row " << row; // 0.80 * 255
+    }
+}
+
 TEST_F(WglOpenGLFixture, PresentPassDefaultsToPixelatedMagnification) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

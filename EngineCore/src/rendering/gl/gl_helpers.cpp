@@ -313,6 +313,56 @@ bool GlHelpers::readFramebufferRgba8TopToBottom(
     return scratch.copy_to(dst, w, h, 4, row_bytes);
 }
 
+bool GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+    const Framebuffer& src,
+    Framebuffer& flipped_dst,
+    void* dst,
+    int dst_stride)
+{
+    if (!dst || !src.isValid() || !flipped_dst.isValid()) return false;
+
+    const int w = src.getWidth();
+    const int h = src.getHeight();
+    if (w <= 0 || h <= 0) return false;
+    if (flipped_dst.getWidth() != w || flipped_dst.getHeight() != h) {
+        return false;
+    }
+    const int row_bytes = (dst_stride > 0) ? dst_stride : w * 4;
+    if (row_bytes < w * 4) return false;
+
+    // Step 1: GPU-side blit with negative source Y. The src rectangle
+    // (0, h, w, 0) reads from src in reverse-Y order so the destination
+    // FBO ends up "upside down" in GL space: GL y=0 holds what was the
+    // display top, GL y=h-1 holds the display bottom. After this blit,
+    // glReadPixels(0, 0, w, h) returns pixels in display top-to-bottom
+    // order with no per-row flip.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
+    glBlitFramebuffer(
+        0, h,
+        w, 0,
+        0, 0,
+        w, h,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+
+    // Step 2: single readback. The blit above is a GPU-side copy that
+    // does not stall the CPU, so the only sync point is the readback
+    // itself. Packed and strided destinations are both handled with
+    // GL_PACK_ROW_LENGTH; the per-row memcpy loop is gone.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
+    const ScopedPackAlignment pack_alignment(1);
+    const int row_pixels = row_bytes / 4;
+    if (row_pixels != w) {
+        glPixelStorei(GL_PACK_ROW_LENGTH, row_pixels);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    } else {
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+    }
+    return true;
+}
+
 bool GlHelpers::readFramebufferFloatRgbaRect(
     const Framebuffer& src,
     int x,

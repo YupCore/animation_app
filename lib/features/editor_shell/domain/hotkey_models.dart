@@ -584,4 +584,20 @@ const Set<String> _validHotkeyKeys = {
   'BracketLeft',
   'BracketRight',
   'Backquote',
+  // Function keys. The default binding for reloadShaders is F5
+  // (Ctrl+Shift+F5) and the engine now treats F1..F12 as legal
+  // editor hotkeys. Add the set here so parseHotkeyIni round-trips
+  // the default bindings through encodeHotkeyIni.
+  'F1',
+  'F2',
+  'F3',
+  'F4',
+  'F5',
+  'F6',
+  'F7',
+  'F8',
+  'F9',
+  'F10',
+  'F11',
+  'F12',
 };

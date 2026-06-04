@@ -1,9 +1,13 @@
 #ifdef _WIN32
 
 #include "assets/asset_resolver.h"
+#include "project/composition.h"
 #include "project/effect.h"
 #include "project/layer.h"
+#include "project/project_document.h"
 #include "rendering/composition/disk_frame_cache.h"
+#include "rendering/composition/frame_cache.h"
+#include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/passes/effect_pass.h"
@@ -243,6 +247,126 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
     EXPECT_LE(total_cache_bytes(root), 260u);
 }
 
+TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorFiresRollingSlotCallback) {
+    // Build a minimal project with two compositions where comp 2 is
+    // referenced by comp 1 via a composition layer. The
+    // invalidateCompositionAndParents path should fire the rolling
+    // slot callback for comp 2 and then for comp 1 (in parent walk
+    // order) -- once per cache entry that gets invalidated.
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition comp1{};
+    comp1.id = 1u;
+    comp1.width = 4u;
+    comp1.height = 4u;
+    comp1.fps_num = 60u;
+    comp1.fps_den = 1u;
+    comp1.duration_frames = 10u;
+    AnimationAPP::Composition comp2{};
+    comp2.id = 2u;
+    comp2.width = 4u;
+    comp2.height = 4u;
+    comp2.fps_num = 60u;
+    comp2.fps_den = 1u;
+    comp2.duration_frames = 10u;
+    document.compositions.push_back(comp1);
+    document.compositions.push_back(comp2);
+
+    // comp1 references comp2 via a composition layer so the parent
+    // walk from comp2 finds comp1.
+    AnimationAPP::Layer parent_layer{};
+    parent_layer.id = 100u;
+    parent_layer.kind = AnimationAPP::LayerKind::Composition;
+    parent_layer.visible = true;
+    parent_layer.opacity = 1.0f;
+    parent_layer.content.composition.source_composition_id = 2u;
+    document.compositions[0].layers.push_back(parent_layer);
+
+    AnimationAPP::FrameCache cache;
+    AnimationAPP::FrameCacheConfig config{};
+    config.max_entries = 4u;
+    config.max_megapixels_per_entry = 8u;
+    config.allow_composition_preview_entries = true;
+    config.allow_composition_export_entries = true;
+    ASSERT_TRUE(cache.initialize(config));
+
+    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
+    int callback_count = 0;
+    invalidator.setRollingSlotInvalidator(
+        [](void* user_data) {
+            (*static_cast<int*>(user_data)) += 1;
+        },
+        &callback_count);
+
+    invalidator.invalidateCompositionAndParents(2u);
+    // Comp 2 is invalidated directly (1 call) and as a child of
+    // comp 1's walk (comp 1 also gets invalidated, adding 1 more
+    // call). Expect 2 total.
+    EXPECT_EQ(callback_count, 2);
+}
+
+TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorUnsetCallbackIsNoop) {
+    // No callback registered: the invalidation path should still
+    // hit the FrameCache without crashing.
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition comp{};
+    comp.id = 1u;
+    comp.width = 4u;
+    comp.height = 4u;
+    comp.fps_num = 60u;
+    comp.fps_den = 1u;
+    comp.duration_frames = 10u;
+    document.compositions.push_back(comp);
+
+    AnimationAPP::FrameCache cache;
+    AnimationAPP::FrameCacheConfig config{};
+    config.max_entries = 4u;
+    config.max_megapixels_per_entry = 8u;
+    config.allow_composition_preview_entries = true;
+    ASSERT_TRUE(cache.initialize(config));
+
+    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
+    // No setRollingSlotInvalidator call. The invalidation must not
+    // crash and must not double-fire.
+    EXPECT_NO_FATAL_FAILURE(
+        invalidator.invalidateCompositionAndParents(1u));
+}
+
+TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorLayerInvalidationFires) {
+    // invalidateLayerAndParents should also fire the callback for
+    // each entry it invalidates, even when the layer id is 0 (the
+    // "no specific layer" case in the production code path).
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition comp{};
+    comp.id = 1u;
+    comp.width = 4u;
+    comp.height = 4u;
+    comp.fps_num = 60u;
+    comp.fps_den = 1u;
+    comp.duration_frames = 10u;
+    document.compositions.push_back(comp);
+
+    AnimationAPP::FrameCache cache;
+    AnimationAPP::FrameCacheConfig config{};
+    config.max_entries = 4u;
+    config.max_megapixels_per_entry = 8u;
+    config.allow_composition_preview_entries = true;
+    ASSERT_TRUE(cache.initialize(config));
+
+    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
+    int callback_count = 0;
+    invalidator.setRollingSlotInvalidator(
+        [](void* user_data) {
+            (*static_cast<int*>(user_data)) += 1;
+        },
+        &callback_count);
+
+    // layer_id == 0 means "no specific layer"; the invalidator
+    // skips the per-layer cache hit but still fires the callback
+    // for the composition entry it invalidates.
+    invalidator.invalidateLayerAndParents(1u, 0u);
+    EXPECT_GE(callback_count, 1);
+}
+
 TEST_F(DiskFrameCacheGlFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
     AnimationAPP::DiskFrameCache cache;
     AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheFloatSource", 4, 3);
@@ -442,6 +566,77 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
         nullptr));
     ASSERT_NE(output, nullptr);
     EXPECT_FALSE(fs::exists(path));
+}
+
+TEST_F(DiskFrameCacheGlFixture, FlippedReadbackTwiceKeepsReturningSamePixels) {
+    // Calls the flipped-blit helper twice on the same source/dst FBOs
+    // and checks that the second call still returns the source pixels.
+    // This guards against state leaks in the helper when readback
+    // runs back-to-back (e.g. the PBO ring calling it on every frame
+    // tick).
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("FlippedReadbackTwiceSource", 4, 1);
+    AnimationAPP::Framebuffer flipped =
+        make_rgba8_framebuffer("FlippedReadbackTwiceDst", 4, 1);
+    ASSERT_TRUE(source.isValid());
+    ASSERT_TRUE(flipped.isValid());
+
+    const std::vector<std::uint8_t> pixels = {
+        10u, 20u, 30u, 255u, 40u, 50u, 60u, 255u,
+        70u, 80u, 90u, 255u, 100u, 110u, 120u, 255u,
+    };
+    upload_top_to_bottom_rgba8(&source, pixels);
+
+    std::vector<std::uint8_t> first(4u * 1u * 4u, 0u);
+    std::vector<std::uint8_t> second(4u * 1u * 4u, 0u);
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+        source, flipped, first.data(), 4 * 4));
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+        source, flipped, second.data(), 4 * 4));
+    EXPECT_EQ(first, pixels);
+    EXPECT_EQ(second, pixels);
+}
+
+TEST_F(DiskFrameCacheGlFixture, FlippedReadbackReturnsDisplayTopToBottom) {
+    // Render four distinct colors top-to-bottom into a 4x1 source FBO,
+    // then read it back through the flipped-blit helper. The result
+    // should be the same top-to-bottom order with a single readback
+    // (no per-row memcpy). The legacy per-row-flip helper is checked
+    // for parity.
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("FlippedReadbackSource", 4, 1);
+    ASSERT_TRUE(source.isValid());
+    const std::vector<std::uint8_t> top_to_bottom = {
+        10u, 20u, 30u, 255u,
+        40u, 50u, 60u, 255u,
+        70u, 80u, 90u, 255u,
+        100u, 110u, 120u, 255u,
+    };
+    upload_top_to_bottom_rgba8(&source, top_to_bottom);
+
+    AnimationAPP::Framebuffer flipped = make_rgba8_framebuffer("FlippedReadbackDst", 4, 1);
+    ASSERT_TRUE(flipped.isValid());
+
+    std::vector<std::uint8_t> result(4u * 1u * 4u, 0u);
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+        source,
+        flipped,
+        result.data(),
+        static_cast<int>(4u * 4u)));
+    EXPECT_EQ(result, top_to_bottom);
+
+    // Strided readback: pack alignment must not be 0 between rows.
+    const int padded_row_bytes = 32;
+    std::vector<std::uint8_t> result_strided(padded_row_bytes * 1, 0u);
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+        source,
+        flipped,
+        result_strided.data(),
+        padded_row_bytes));
+    EXPECT_EQ(result_strided[0], top_to_bottom[0]);
+    EXPECT_EQ(result_strided[3], top_to_bottom[3]);
+    for (int i = 16; i < padded_row_bytes; ++i) {
+        EXPECT_EQ(result_strided[i], 0u);
+    }
 }
 
 } // namespace

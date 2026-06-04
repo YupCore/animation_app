@@ -75,6 +75,14 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread entry point
   void RenderLoop();
   void PostEngineTask(std::function<void()> task);
+  // Fire-and-forget variant: queues the task and returns without
+  // capturing a std::promise. Use for the playback path
+  // (setPreviewFrame) where the MethodChannel promise resolution is
+  // the signal the Dart side waits for, and the actual engine work
+  // can complete asynchronously on the render thread. The task is
+  // tagged as preview-related so the bounded queue in Phase 3.3
+  // can drop oldest-preview-first when the queue overflows.
+  void PostEngineTaskNoWait(std::function<void()> task);
   bool DrainEngineTasks();
   bool DrainInputEvents();
   void EnqueueInputEvent(const EnginePointerEvent& event);
@@ -186,7 +194,22 @@ class EnginePlugin : public flutter::Plugin {
   // Render-thread command queue.
   std::mutex task_mutex_;
   std::condition_variable task_cv_;
-  std::queue<std::function<void()>> pending_tasks_;
+  struct EngineTask {
+    std::function<void()> task;
+    // True for fire-and-forget preview tasks (setPreviewFrame path).
+    // When the bounded queue overflows, the queue drops the oldest
+    // preview task first; synchronous tasks (setActiveFrame, save,
+    // load, composition settings) are never dropped because the
+    // MethodChannel caller is already blocked waiting for them.
+    bool is_preview;
+  };
+  std::deque<EngineTask> pending_tasks_;
+  // Generous bound. 64 is enough headroom for a 240 Hz preview pump
+  // with 4-frame bursts after a GC pause; the fire-and-forget path
+  // keeps this from filling in normal use, and Phase 3.3's
+  // drop-oldest-preview policy makes overflow a graceful
+  // degradation rather than a hang.
+  static constexpr size_t kMaxEngineTaskQueueDepth = 64u;
   std::mutex input_mutex_;
   std::condition_variable input_cv_;
   std::deque<EnginePointerEvent> input_events_;
@@ -247,6 +270,10 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<uint64_t> buffer_copy_bytes_window_{0};
   std::atomic<uint64_t> buffer_copy_time_us_window_{0};
   std::atomic<uint64_t> buffer_copy_samples_window_{0};
+  std::atomic<uint64_t> engine_task_queue_depth_{0};
+  std::atomic<uint64_t> engine_task_queue_depth_peak_{0};
+  std::atomic<uint64_t> engine_task_queue_overflow_dropped_window_{0};
+  std::atomic<uint64_t> engine_task_queue_overflow_skipped_window_{0};
   std::chrono::steady_clock::time_point metrics_window_start_ =
       std::chrono::steady_clock::now();
   std::mutex metrics_mutex_;

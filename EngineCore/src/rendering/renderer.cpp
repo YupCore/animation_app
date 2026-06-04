@@ -84,7 +84,20 @@ Renderer::Renderer(RendererProjectSession& project_session)
           &m_layerCompositePass, &m_effectPass),
       m_frameCacheInvalidator(
           &m_frameCache,
-          &m_projectSession.m_projectDocument) {}
+          &m_projectSession.m_projectDocument) {
+    // The preview-pump bypass renders into a rolling FBO owned by the
+    // composition renderer. Wire the cache invalidator so every edit
+    // path that calls invalidateCompositionAndParents or
+    // invalidateLayerAndParents also marks the rolling slot dirty, so
+    // the next preview-pump render re-runs cleanly instead of serving
+    // the pre-edit pixels.
+    m_frameCacheInvalidator.setRollingSlotInvalidator(
+        [](void* user_data) {
+            static_cast<CompositionRenderer*>(user_data)
+                ->invalidateRollingPreviewSlot();
+        },
+        &m_compositionRenderer);
+}
 
 Renderer::~Renderer()
 {
@@ -361,12 +374,19 @@ bool Renderer::renderActiveCompositionFrame()
             return false;
         }
     } else {
+        // Preview-pump fast path: skip the per-frame cache key build and
+        // write into the renderer's rolling slot. The live-edit path
+        // (above) still calls renderComposition directly so brush strokes
+        // and continuous-render edits do not see the slot. Cache
+        // invalidators dirty the slot when the underlying layer or
+        // composition edits, so this path never serves stale pixels.
         CompositionRenderRequest request;
         request.document = &m_projectSession.m_projectDocument;
         request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
         request.frame = render_frame;
         request.runtime_lookup = &lookup;
         request.quality_tier = 0u;
+        request.preview_pump_bypass = true;
         if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
             return false;

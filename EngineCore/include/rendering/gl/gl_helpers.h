@@ -151,6 +151,20 @@ public:
         void* dst,
         int stride);
 
+    // Flipped readback. The caller owns `flipped_dst` and must size it to
+    // match `src` (call ensure_framebuffer_target with the same desc the
+    // source uses). The helper blits `src` into `flipped_dst` with a
+    // negative source Y, which inverts the GL bottom-origin rows so the
+    // flipped FBO reads out in display top-to-bottom order. After the
+    // blit, glReadPixels(0, 0, w, h, ...) on `flipped_dst` returns the
+    // full frame as one read instead of N row copies. dst_stride must
+    // hold width * bytes_per_pixel bytes per row.
+    static bool readFramebufferRgba8FlippedTopToBottom(
+        const Framebuffer& src,
+        Framebuffer& flipped_dst,
+        void* dst,
+        int dst_stride);
+
     static bool readFramebufferFloatRgbaRect(
         const Framebuffer& src,
         int x,

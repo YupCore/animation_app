@@ -39,14 +39,18 @@ bool RendererPresentation::reloadPassShaders()
 
 void RendererPresentation::shutdown()
 {
+    m_pboRing.flush();
     m_outputFBO.destroy();
+    m_flippedReadbackFBO.destroy();
     m_readbackBuffer = ReadbackBuffer{};
     m_presentPass.shutdown();
 }
 
 void RendererPresentation::releaseContextResources()
 {
+    m_pboRing.flush();
     m_outputFBO.destroy();
+    m_flippedReadbackFBO.destroy();
     m_readbackBuffer = ReadbackBuffer{};
     m_presentPass.shutdown();
 }
@@ -88,6 +92,14 @@ bool RendererPresentation::setViewport(int x, int y, int width, int height)
             "RendererPresentation::setViewport - failed to recreate output FBO");
         return false;
     }
+    // Drop the flipped readback FBO and the PBO ring: both are
+    // sized to the previous output dimensions and would be the
+    // wrong shape for the new output. The next readPixels will
+    // reallocate them lazily. The PBO ring in particular is tied
+    // to the GL context state for the old size, so we must flush
+    // it on resize to avoid leaking GPU memory and stale fences.
+    m_flippedReadbackFBO.destroy();
+    m_pboRing.flush();
     m_readbackBuffer = ReadbackBuffer{};
     return true;
 }
@@ -152,8 +164,72 @@ bool RendererPresentation::presentOutputToCurrentSurface(
 
 bool RendererPresentation::readPixels(void* dst, int stride)
 {
-    return GlHelpers::readFramebufferRgba8TopToBottom(
-        m_outputFBO, m_readbackBuffer, dst, stride);
+    if (!dst || !outputValid()) {
+        return false;
+    }
+    const int w = outputWidth();
+    const int h = outputHeight();
+    if (w <= 0 || h <= 0) {
+        return false;
+    }
+    if (!m_flippedReadbackFBO.isValid() ||
+        m_flippedReadbackFBO.getWidth() != w ||
+        m_flippedReadbackFBO.getHeight() != h) {
+        if (!ensure_framebuffer_target(
+                m_flippedReadbackFBO,
+                "FlippedReadback",
+                make_output_rgba8_desc(w, h))) {
+            ENGINE_LOG_ERROR(
+                "RendererPresentation::readPixels - failed to allocate flipped readback FBO");
+            return false;
+        }
+    }
+    // Warmup: the first call after allocation has no in-flight bytes
+    // in the ring (the write happens during this call, the read on
+    // the next). Fall back to the synchronous flipped readback so the
+    // host sees real pixels on the first frame instead of zeros.
+    // The C ABI contract is "render this frame, return its pixels" --
+    // a 1-frame-stale PBO would break that contract. The playback
+    // path accepts the staleness because the Dart layer polls
+    // `getPresentationStatus` to track which frame was published.
+    if (!m_pboRing.isPrimed()) {
+        return GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+            m_outputFBO, m_flippedReadbackFBO, dst, stride);
+    }
+    // The PBO ring handles the blit+async readback internally. The
+    // helper will return false on a fence timeout (skipping the
+    // readback for this tick) -- the host keeps its last known good
+    // pixels; the next tick will catch up. Callers that need
+    // current-frame bytes (e.g. the engine_command_test suite) can
+    // use `readPixelsSync` instead.
+    return m_pboRing.readFramebufferRgba8FlippedTopToBottom(
+        m_outputFBO, m_flippedReadbackFBO, dst, stride);
+}
+
+bool RendererPresentation::readPixelsSync(void* dst, int stride)
+{
+    if (!dst || !outputValid()) {
+        return false;
+    }
+    const int w = outputWidth();
+    const int h = outputHeight();
+    if (w <= 0 || h <= 0) {
+        return false;
+    }
+    if (!m_flippedReadbackFBO.isValid() ||
+        m_flippedReadbackFBO.getWidth() != w ||
+        m_flippedReadbackFBO.getHeight() != h) {
+        if (!ensure_framebuffer_target(
+                m_flippedReadbackFBO,
+                "FlippedReadbackSync",
+                make_output_rgba8_desc(w, h))) {
+            ENGINE_LOG_ERROR(
+                "RendererPresentation::readPixelsSync - failed to allocate flipped readback FBO");
+            return false;
+        }
+    }
+    return GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+        m_outputFBO, m_flippedReadbackFBO, dst, stride);
 }
 
 void Renderer::readPixels(void* dst, int stride)

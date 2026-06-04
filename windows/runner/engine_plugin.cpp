@@ -2224,24 +2224,86 @@ void EnginePlugin::ClearThumbnailTextures() {
 }
 
 void EnginePlugin::PostEngineTask(std::function<void()> task) {
+  EngineTask entry{};
+  entry.task = std::move(task);
+  entry.is_preview = false;
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
-    pending_tasks_.push(std::move(task));
+    // Sync tasks (setActiveFrame, save, load, composition settings)
+    // are never dropped; the MethodChannel caller is already blocked
+    // waiting on the std::promise, so dropping would deadlock it. If
+    // the queue is full when a sync task arrives, the queue will
+    // hold it; the engine thread catches up at the next tick. This
+    // mirrors the input-event queue's policy for non-coalescible
+    // pointer events.
+    pending_tasks_.push_back(std::move(entry));
+    const uint64_t depth = static_cast<uint64_t>(pending_tasks_.size());
+    engine_task_queue_depth_.store(depth, std::memory_order_relaxed);
+    uint64_t peak = engine_task_queue_depth_peak_.load(std::memory_order_relaxed);
+    while (depth > peak &&
+           !engine_task_queue_depth_peak_.compare_exchange_weak(
+               peak, depth, std::memory_order_relaxed)) {
+    }
+  }
+  task_cv_.notify_one();
+}
+
+void EnginePlugin::PostEngineTaskNoWait(std::function<void()> task) {
+  EngineTask entry{};
+  entry.task = std::move(task);
+  entry.is_preview = true;
+  {
+    std::lock_guard<std::mutex> lock(task_mutex_);
+    if (pending_tasks_.size() >= kMaxEngineTaskQueueDepth) {
+      // Overflow: drop the oldest preview task. If the oldest task
+      // is not a preview task, fall through and queue anyway -- the
+      // engine thread will catch up. The Dart side sees no signal
+      // for the dropped preview request, but the playback is
+      // requestId-coalesced (the next pending setPreviewFrame or
+      // getPresentationStatus will reveal the latest state), so the
+      // user-visible effect is a single skipped frame.
+      bool dropped = false;
+      for (auto it = pending_tasks_.begin(); it != pending_tasks_.end(); ++it) {
+        if (it->is_preview) {
+          pending_tasks_.erase(it);
+          engine_task_queue_overflow_dropped_window_.fetch_add(
+              1, std::memory_order_relaxed);
+          dropped = true;
+          break;
+        }
+      }
+      if (!dropped) {
+        engine_task_queue_overflow_skipped_window_.fetch_add(
+            1, std::memory_order_relaxed);
+      }
+    }
+    pending_tasks_.push_back(std::move(entry));
+    const uint64_t depth = static_cast<uint64_t>(pending_tasks_.size());
+    engine_task_queue_depth_.store(depth, std::memory_order_relaxed);
+    uint64_t peak = engine_task_queue_depth_peak_.load(std::memory_order_relaxed);
+    while (depth > peak &&
+           !engine_task_queue_depth_peak_.compare_exchange_weak(
+               peak, depth, std::memory_order_relaxed)) {
+    }
   }
   task_cv_.notify_one();
 }
 
 bool EnginePlugin::DrainEngineTasks() {
-  std::queue<std::function<void()>> local;
+  std::deque<EngineTask> local;
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
     std::swap(local, pending_tasks_);
+    engine_task_queue_depth_.store(0, std::memory_order_relaxed);
   }
 
   const bool ran_tasks = !local.empty();
   while (!local.empty()) {
-    local.front()();
-    local.pop();
+    EngineTask entry = std::move(local.front());
+    local.pop_front();
+    if (entry.task) {
+      entry.task();
+    }
   }
 
   LogBridgeTransportMetricsIfNeeded();
@@ -2610,6 +2672,9 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     buffer_copy_samples_window_.exchange(0);
     readback_time_us_window_.exchange(0);
     readback_samples_window_.exchange(0);
+    engine_task_queue_depth_peak_.exchange(0);
+    engine_task_queue_overflow_dropped_window_.exchange(0);
+    engine_task_queue_overflow_skipped_window_.exchange(0);
     metrics_window_start_ = now;
     return;
   }
@@ -2635,6 +2700,12 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   const auto copy_samples = buffer_copy_samples_window_.exchange(0);
   const auto readback_us = readback_time_us_window_.exchange(0);
   const auto readback_samples = readback_samples_window_.exchange(0);
+  const auto engine_task_queue_peak =
+      engine_task_queue_depth_peak_.exchange(0);
+  const auto engine_task_dropped =
+      engine_task_queue_overflow_dropped_window_.exchange(0);
+  const auto engine_task_skipped =
+      engine_task_queue_overflow_skipped_window_.exchange(0);
 
   const double pointer_eps = pointer_events / elapsed_s;
   const double request_bytes_per_second = state_request_bytes / elapsed_s;
@@ -2662,7 +2733,9 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "state_command_response_bytes_per_sec=%.2f "
       "undo_commands=%llu undo_request_bytes=%llu undo_response_bytes=%llu "
       "undo_avg_ms=%.3f render_readback_ms=%.3f "
-      "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f",
+      "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f "
+      "engine_task_queue_peak=%llu engine_task_overflow_dropped=%llu "
+      "engine_task_overflow_skipped=%llu",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
@@ -2670,7 +2743,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       static_cast<unsigned long long>(undo_count),
       static_cast<unsigned long long>(undo_request_bytes),
       static_cast<unsigned long long>(undo_response_bytes), undo_avg_ms,
-      readback_ms, copy_ms, copy_bytes_per_frame);
+      readback_ms, copy_ms, copy_bytes_per_frame,
+      static_cast<unsigned long long>(engine_task_queue_peak),
+      static_cast<unsigned long long>(engine_task_dropped),
+      static_cast<unsigned long long>(engine_task_skipped));
 
   metrics_window_start_ = now;
 }
@@ -4664,6 +4740,18 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
+    // Fire-and-forget preview request. The MethodChannel promise
+    // resolves as soon as the task is queued, not when the engine
+    // thread picks it up. This keeps the Dart playback tick from
+    // stalling on the engine thread when it is slow. The render
+    // thread will eventually run the queued engine_set_active_frame
+    // and mark the texture dirty; the Dart side polls
+    // getPresentationStatus to know when the frame is actually
+    // published. The existing requestId-based coalescing (multiple
+    // setPreviewFrame calls in flight) is preserved because
+    // `last_requested` is overwritten before the task runs -- the
+    // engine thread reads the latest value and skips the
+    // intermediates.
     PreviewRequest request{};
     request.request_id = next_preview_request_id_.fetch_add(
         1u,
@@ -4675,41 +4763,34 @@ void EnginePlugin::HandleLifecycleCall(
       presentation_status_.last_requested = request;
     }
 
-    EngineStatus status = ENGINE_STATUS_OK;
-    try {
-      RunEngineTaskSync([this, composition_id, frame_index, &status]() {
-        status = engine_
-            ? engine_set_active_frame(engine_, composition_id, frame_index)
-            : ENGINE_STATUS_INVALID_HANDLE;
-        if (status == ENGINE_STATUS_OK && !viewport_debug_enabled_) {
-          // Preview playback waits for publish metadata; force it even if the
-          // native active frame already matched this request.
-          std::lock_guard<std::mutex> lock(buffer_mutex_);
-          HostTextureRecord* record = GetTextureRecordLocked();
-          if (record && record->active && !record->back_buf.empty()) {
-            record->dirty = true;
-          }
-        }
-      });
-    } catch (const std::exception& e) {
-      result->Error("SET_PREVIEW_FRAME_FAILED", e.what());
-      return;
-    }
-    if (status != ENGINE_STATUS_OK) {
-      {
-        std::lock_guard<std::mutex> status_lock(presentation_status_mutex_);
-        if (presentation_status_.last_requested.request_id ==
-            request.request_id) {
-          presentation_status_.last_requested = PreviewRequest{};
-        }
+    const uint64_t captured_request_id = request.request_id;
+    const uint32_t captured_composition_id = composition_id;
+    const int64_t captured_frame_index = frame_index;
+    PostEngineTaskNoWait([this, captured_request_id, captured_composition_id,
+                          captured_frame_index]() {
+      if (!engine_) {
+        return;
       }
-      FinishEngineStatusError(
-          result.get(),
-          "SET_PREVIEW_FRAME_FAILED",
-          "engine_set_active_frame",
-          status);
-      return;
-    }
+      const EngineStatus status = engine_set_active_frame(
+          engine_, captured_composition_id, captured_frame_index);
+      if (status != ENGINE_STATUS_OK) {
+        HostEngineLog(
+            1,
+            "[engine.setPreviewFrame] async status=%d request_id=%llu\n",
+            static_cast<int>(status),
+            static_cast<unsigned long long>(captured_request_id));
+        return;
+      }
+      if (viewport_debug_enabled_) {
+        return;
+      }
+      std::lock_guard<std::mutex> lock(buffer_mutex_);
+      HostTextureRecord* record = GetTextureRecordLocked();
+      if (record && record->active && !record->back_buf.empty()) {
+        record->dirty = true;
+      }
+    });
+
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},

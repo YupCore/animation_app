@@ -22,6 +22,13 @@ void FrameCacheInvalidator::bind(
     m_dependents_dirty = true;
 }
 
+void FrameCacheInvalidator::notifyRollingSlotInvalidated() {
+    if (!m_rolling_slot_invalidator) {
+        return;
+    }
+    m_rolling_slot_invalidator(m_rolling_slot_user_data);
+}
+
 std::size_t FrameCacheInvalidator::findCompositionIndex(
     std::uint32_t composition_id) const {
     if (!m_document) {
@@ -66,6 +73,7 @@ void FrameCacheInvalidator::invalidateCompositionAndParents(
         return;
     }
     m_frame_cache->invalidateComposition(composition_id);
+    notifyRollingSlotInvalidated();
 
     rebuildDependentsIfDirty();
     const std::size_t start_index = findCompositionIndex(composition_id);
@@ -86,6 +94,7 @@ void FrameCacheInvalidator::invalidateCompositionAndParents(
             visited[parent_index] = true;
             const Composition& parent = m_document->compositions[parent_index];
             m_frame_cache->invalidateComposition(parent.id);
+            notifyRollingSlotInvalidated();
             frontier.push_back(parent_index);
         }
     }
@@ -100,6 +109,7 @@ void FrameCacheInvalidator::invalidateLayerAndParents(
     if (layer_id != 0u) {
         m_frame_cache->invalidateLayer(composition_id, layer_id);
     }
+    notifyRollingSlotInvalidated();
 
     rebuildDependentsIfDirty();
     const std::size_t start_index = findCompositionIndex(composition_id);
@@ -120,6 +130,7 @@ void FrameCacheInvalidator::invalidateLayerAndParents(
             visited[parent_index] = true;
             const Composition& parent = m_document->compositions[parent_index];
             m_frame_cache->invalidateComposition(parent.id);
+            notifyRollingSlotInvalidated();
             frontier.push_back(parent_index);
         }
     }

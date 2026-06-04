@@ -5,6 +5,8 @@
 #include "rendering/color_space.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"
+#include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -432,6 +434,12 @@ void CompositionRenderer::shutdown() {
     m_raster_source_resolver.shutdown();
     m_composition_source_resolver.shutdown();
     m_media_source_resolver.shutdown();
+    m_rolling_preview_slot.destroy();
+    m_rolling_preview_slot_dirty = true;
+}
+
+void CompositionRenderer::invalidateRollingPreviewSlot() {
+    m_rolling_preview_slot_dirty = true;
 }
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
@@ -509,6 +517,61 @@ bool CompositionRenderer::renderWithCache(
     }
     if (composition->width == 0u || composition->height == 0u) {
         return false;
+    }
+
+    // Preview-pump fast path. The preview always advances frame_index, so
+    // it cannot benefit from a per-frame cache hit; the cache key build
+    // (structural signature, layer-stack revision, onion-skin hash) and
+    // the find()/acquireWriteTarget() scans are pure overhead. Render
+    // straight into a reusable rolling FBO and remember it as the current
+    // output. Cache invalidators set m_rolling_preview_slot_dirty so the
+    // next preview pump re-renders cleanly.
+    if (request.preview_pump_bypass) {
+        const int slot_w = static_cast<int>(composition->width);
+        const int slot_h = static_cast<int>(composition->height);
+        if (!m_rolling_preview_slot.isValid() ||
+            m_rolling_preview_slot.getWidth() != slot_w ||
+            m_rolling_preview_slot.getHeight() != slot_h) {
+            if (!ensure_framebuffer_target(
+                    m_rolling_preview_slot,
+                    "RollingPreviewSlot",
+                    make_composition_output_desc(slot_w, slot_h))) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderWithCache - failed to allocate rolling preview slot");
+                return false;
+            }
+            m_rolling_preview_slot_dirty = true;
+        }
+        // The preview pump never re-uses the previous slot's pixels, so
+        // the dirty bit just tracks "we need to re-render after a content
+        // edit". A new frame_index triggers a re-render; edits via the
+        // invalidator chain also set it.
+        (void)m_rolling_preview_slot_dirty;
+        const std::size_t scratch_depth_count =
+            request.document->compositions.size() + 1u;
+        m_compositor.reserveDepth(scratch_depth_count);
+        m_composition_source_resolver.reserveDepth(scratch_depth_count);
+        m_recursion_stack.clear();
+        m_recursion_stack.reserve(scratch_depth_count);
+        m_revision_stack.clear();
+        m_evaluated_effects_cache.clear();
+        if (!renderCompositionToTarget(
+                *request.document,
+                *composition,
+                *request.runtime_lookup,
+                nullptr,
+                0u,
+                request.frame,
+                m_rolling_preview_slot,
+                composition->layers.size(),
+                true,
+                true,
+                nullptr,
+                m_recursion_stack)) {
+            return false;
+        }
+        m_compositor.setCurrentOutput(&m_rolling_preview_slot);
+        return true;
     }
 
     FrameCacheKey key;
