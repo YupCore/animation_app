@@ -374,12 +374,16 @@ bool MediaFrameUploadCache::ensureRgbaScratch(int width, int height) {
 }
 
 TextureDesc MediaFrameUploadCache::make_rgba_upload_desc(int width, int height) {
+    // Half-float so the YUV->RGB matrix and inverse OETF computed in the
+    // shader (srgbToLinear / bt709ToLinear) keep their full precision in
+    // dark frames. An 8-bit UNORM intermediate here reintroduces visible
+    // banding in dark video frames before the float composite ever runs.
     return make_texture_desc(
         width,
         height,
-        GL_RGBA8,
+        GL_RGBA16F,
         GL_RGBA,
-        GL_UNSIGNED_BYTE,
+        GL_FLOAT,
         GL_LINEAR,
         GL_CLAMP_TO_EDGE,
         ResourceUsageIntent::SourceTexture);

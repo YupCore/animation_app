@@ -37,6 +37,18 @@ inline FramebufferDesc make_framebuffer_desc(
     return desc;
 }
 
+// 8-bit sRGB-encoded output descriptor. The present pass writes sRGB
+// values here (the shader applies linearToSrgb), so a bitwise blit to
+// the sRGB swap chain and a bitwise 8-bit readback both return correct
+// sRGB bytes. 8-bit precision in dark frames is the bottleneck for
+// visible banding, but moving the present target to a linear float
+// format breaks the blit-to-sRGB-write control path: the blit from a
+// float source to an sRGB destination is *not* guaranteed to apply
+// sRGB encoding on every driver, and the WGL test suite confirms at
+// least one driver skips it. Until we add a sRGB intermediate blit
+// in the readback path or move the engine API readback to floats,
+// keep this as the 8-bit sRGB-encoded UNORM the rest of the codebase
+// (disk frame cache, thumbnail, integration tests) assumes.
 inline FramebufferDesc make_output_rgba8_desc(int width, int height) {
     return make_framebuffer_desc(make_texture_desc(
         width,
