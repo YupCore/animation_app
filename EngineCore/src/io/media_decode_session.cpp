@@ -596,6 +596,7 @@ struct MediaDecodeSession::Impl {
   FfmpegFormatContext format_context;
   FfmpegCodecContext codec_context;
   FfmpegPacket packet;
+  FfmpegPacket pending_packet;
   FfmpegFrame decode_frame;
   FfmpegFrame transfer_frame;
   FfmpegFrame candidate_stage;
@@ -609,6 +610,7 @@ struct MediaDecodeSession::Impl {
   std::int64_t stream_start_pts = 0;
   AVPixelFormat selected_hw_format = AV_PIX_FMT_NONE;
   bool eof_sent = false;
+  bool pending_packet_valid = false;
   std::string last_error_message;
   VideoFrameCache current_frame;
   VideoFrameCache pending_frame;
@@ -617,6 +619,7 @@ struct MediaDecodeSession::Impl {
     pending_frame.clear();
     current_frame.clear();
     eof_sent = false;
+    pending_packet_valid = false;
     last_error_message.clear();
     selected_hw_format = AV_PIX_FMT_NONE;
     stream_start_pts = 0;
@@ -630,6 +633,7 @@ struct MediaDecodeSession::Impl {
     candidate_stage = FfmpegFrame{};
     transfer_frame = FfmpegFrame{};
     decode_frame = FfmpegFrame{};
+    pending_packet = FfmpegPacket{};
     packet = FfmpegPacket{};
     codec_context = FfmpegCodecContext{};
     format_context = FfmpegFormatContext{};
@@ -638,7 +642,8 @@ struct MediaDecodeSession::Impl {
   bool isOpen() const {
     return format_context.ctx != nullptr && codec_context.ctx != nullptr &&
            packet.packet != nullptr && decode_frame.frame != nullptr &&
-           transfer_frame.frame != nullptr && stream_index >= 0;
+           transfer_frame.frame != nullptr && pending_packet.packet != nullptr &&
+           stream_index >= 0;
   }
 
   static AVPixelFormat get_hw_format(
@@ -877,11 +882,13 @@ struct MediaDecodeSession::Impl {
     }
 
     packet.packet = av_packet_alloc();
+    pending_packet.packet = av_packet_alloc();
     decode_frame.frame = av_frame_alloc();
     transfer_frame.frame = av_frame_alloc();
     candidate_stage.frame = av_frame_alloc();
     pending_stage.frame = av_frame_alloc();
-    if (!packet.packet || !decode_frame.frame || !transfer_frame.frame ||
+    if (!packet.packet || !pending_packet.packet || !decode_frame.frame ||
+        !transfer_frame.frame ||
         !candidate_stage.frame || !pending_stage.frame) {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::openVideoFile - packet/frame allocation failed path=%s",
@@ -1031,6 +1038,7 @@ struct MediaDecodeSession::Impl {
         // Hand the decoded frame off to the pending stage; we'll extract
         // its plane data after the loop so we don't pay the conversion
         // cost for it more than once.
+        av_frame_unref(pending_stage.frame);
         av_frame_move_ref(pending_stage.frame, frame);
         pending_seconds = frame_seconds;
         pending_frame_index = frame_index;
@@ -1039,8 +1047,8 @@ struct MediaDecodeSession::Impl {
       }
 
       // Hand the decoded frame off to the candidate stage. The previous
-      // candidate's buffers are released for free; no per-frame
-      // conversion runs here.
+      // candidate must be explicitly released before av_frame_move_ref.
+      av_frame_unref(candidate_stage.frame);
       av_frame_move_ref(candidate_stage.frame, frame);
       have_candidate = true;
       candidate_seconds = frame_seconds;
@@ -1189,6 +1197,8 @@ struct MediaDecodeSession::Impl {
     av_frame_unref(candidate_stage.frame);
     av_frame_unref(pending_stage.frame);
     av_packet_unref(packet.packet);
+    av_packet_unref(pending_packet.packet);
+    pending_packet_valid = false;
     info.last_seek_performed = true;
     return true;
   }
@@ -1231,9 +1241,43 @@ struct MediaDecodeSession::Impl {
       }
 
       while (true) {
+        if (pending_packet_valid) {
+          const int retry_ret =
+              avcodec_send_packet(codec_context.ctx, pending_packet.packet);
+          if (retry_ret == AVERROR(EAGAIN)) {
+            last_error_message =
+                "decoder returned EAGAIN while retrying retained packet";
+            ENGINE_LOG_ERROR(
+                "MediaDecodeSession::readNextDecodedFrame - retry packet stalled path=%s",
+                info.source_path.c_str());
+            return FrameReadStatus::Error;
+          }
+          if (retry_ret < 0) {
+            last_error_message =
+                "send retained packet failed: " +
+                ffmpeg_utils::error_string(retry_ret);
+            ENGINE_LOG_ERROR(
+                "MediaDecodeSession::readNextDecodedFrame - retained packet send failed path=%s error=%s",
+                info.source_path.c_str(),
+                ffmpeg_utils::error_string(retry_ret).c_str());
+            return FrameReadStatus::Error;
+          }
+          av_packet_unref(pending_packet.packet);
+          pending_packet_valid = false;
+          break;
+        }
+
         const int read_ret = av_read_frame(format_context.ctx, packet.packet);
         if (read_ret < 0) {
           const int flush_ret = avcodec_send_packet(codec_context.ctx, nullptr);
+          if (flush_ret == AVERROR(EAGAIN)) {
+            last_error_message =
+                "flush requested output but receive returned EAGAIN";
+            ENGINE_LOG_ERROR(
+                "MediaDecodeSession::readNextDecodedFrame - flush stalled path=%s",
+                info.source_path.c_str());
+            return FrameReadStatus::Error;
+          }
           if (flush_ret < 0 && flush_ret != AVERROR_EOF &&
               flush_ret != AVERROR(EAGAIN)) {
             last_error_message =
@@ -1253,10 +1297,12 @@ struct MediaDecodeSession::Impl {
         }
         const int send_ret =
             avcodec_send_packet(codec_context.ctx, packet.packet);
-        av_packet_unref(packet.packet);
         if (send_ret == AVERROR(EAGAIN)) {
+          av_packet_move_ref(pending_packet.packet, packet.packet);
+          pending_packet_valid = true;
           break;
         }
+        av_packet_unref(packet.packet);
         if (send_ret < 0) {
           last_error_message =
               "send packet failed: " + ffmpeg_utils::error_string(send_ret);

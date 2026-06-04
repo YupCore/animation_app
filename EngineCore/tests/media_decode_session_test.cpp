@@ -456,6 +456,34 @@ TEST(MediaDecodeSessionTest, ForwardRequestsSkipIntermediateRgbaConversions) {
   fs::remove_all(folder, ec);
 }
 
+TEST(MediaDecodeSessionTest, ScrubLikeRequestsPreserveHardwareBackend) {
+  const fs::path file = engine_core_root() / "tests" / "test_assets" /
+                        "out.mp4";
+  ASSERT_TRUE(fs::is_regular_file(file)) << file.string();
+
+  AnimationAPP::MediaDecodeSession session;
+  ASSERT_TRUE(session.openVideoFile(file.string()));
+  const AnimationAPP::MediaDecodeBackend opened_backend =
+      session.info().selected_backend;
+
+  const std::vector<std::int64_t> requests = {
+      0, 120, 240, 360, 60, 900, 1740, 1620, 780, 3300, 640, 120};
+  for (const std::int64_t frame_index : requests) {
+    AnimationAPP::DecodedVideoFrame frame;
+    ASSERT_TRUE(session.decodeFrameAtIndex(frame_index, &frame))
+        << "frame " << frame_index;
+    EXPECT_EQ(frame.width, 1920);
+    EXPECT_EQ(frame.height, 1080);
+    if (AnimationAPP::is_hardware_media_decode_backend(opened_backend)) {
+      EXPECT_EQ(session.info().selected_backend, opened_backend)
+          << "hardware backend changed while decoding frame " << frame_index
+          << " fallback=" << session.info().fallback_reason;
+      EXPECT_TRUE(session.info().fallback_reason.empty())
+          << session.info().fallback_reason;
+    }
+  }
+}
+
 TEST(MediaDecodeSessionTest, MissingVideoFileFailsToOpen) {
   AnimationAPP::MediaDecodeSession session;
   EXPECT_FALSE(session.openVideoFile(

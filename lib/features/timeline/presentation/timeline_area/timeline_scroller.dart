@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_metrics.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
@@ -226,6 +224,7 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
         behavior: HitTestBehavior.translucent,
         onPointerDown: (event) {
           _activePointer = event.pointer;
+          ref.read(timelinePanelControllerProvider.notifier).beginScrub();
           _setFrameFromGlobalPosition(event.position);
         },
         onPointerMove: (event) {
@@ -260,9 +259,7 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
       return;
     }
     _lastSentFrame = frame;
-    unawaited(
-      ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
-    );
+    ref.read(timelinePanelControllerProvider.notifier).scrubToFrame(frame);
   }
 
   void _endScrub(PointerEvent event) {
@@ -271,6 +268,7 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
     }
     _activePointer = null;
     _lastSentFrame = null;
+    ref.read(timelinePanelControllerProvider.notifier).endScrub();
   }
 }
 

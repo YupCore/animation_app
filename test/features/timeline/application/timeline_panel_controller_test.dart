@@ -906,6 +906,77 @@ void main() {
     expect(state.errorMessage, contains('scrub rejected'));
   });
 
+  test('scrub coalesces native commits to latest pending frame', () async {
+    final frameCommit = Completer<void>();
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      setActiveFrameCompleter: frameCommit,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+    );
+
+    controller.beginScrub();
+    controller.scrubToFrame(7);
+    await Future<void>.delayed(Duration.zero);
+    controller.scrubToFrame(8);
+    controller.scrubToFrame(9);
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 7)]);
+    var state = container.read(timelinePanelControllerProvider);
+    expect(state.activeFrame, 9);
+    expect(state.activeFrameCommitInFlight, isTrue);
+
+    controller.endScrub();
+    frameCommit.complete();
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(fakeEngine.activeFrameCalls, [const (1, 7), const (1, 9)]);
+    state = container.read(timelinePanelControllerProvider);
+    expect(state.activeFrame, 9);
+    expect(state.activeFrameCommitInFlight, isFalse);
+    expect(state.playbackActive, isFalse);
+    expect(state.errorMessage, isNull);
+  });
+
+  test('scrub failure restores last committed frame', () async {
+    final fakeEngine = _TimelineEngineService(
+      layers: [_layer(id: 12)],
+      failSetActiveFrame: true,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+    );
+
+    controller.beginScrub();
+    controller.scrubToFrame(8);
+    controller.endScrub();
+    await Future<void>.delayed(Duration.zero);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.activeFrameCalls, [const (1, 8)]);
+    expect(state.activeFrame, 0);
+    expect(state.activeFrameCommitInFlight, isFalse);
+    expect(state.errorMessage, contains('scrub rejected'));
+  });
+
   test('timeline scale controls clamp and fit duration', () async {
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
@@ -1087,6 +1158,73 @@ void main() {
       fakeEngine.activeFrameCalls.single.$2,
     );
   });
+
+  test(
+    'scrubbing resumes prior playback and ignores stale playback commits',
+    () async {
+      final playbackCommit = Completer<void>();
+      final scrubCommit = Completer<void>();
+      final fakeEngine = _TimelineEngineService(
+        layers: [_layer(id: 12)],
+        setActiveFrameCompleter: scrubCommit,
+        setPreviewFrameCompleter: playbackCommit,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+
+      expect(fakeEngine.activeFrameCalls, hasLength(1));
+      final playbackFrame = fakeEngine.activeFrameCalls.single.$2;
+
+      controller.beginScrub();
+      controller.scrubToFrame(20);
+      controller.endScrub();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fakeEngine.activeFrameCalls, [(1, playbackFrame), const (1, 20)]);
+      expect(
+        container.read(timelinePanelControllerProvider).playbackActive,
+        isFalse,
+      );
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
+
+      scrubCommit.complete();
+      await Future<void>.delayed(Duration.zero);
+      playbackCommit.complete();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.playbackActive, isTrue);
+      expect(state.activeFrame, 20);
+      expect(state.activeFrameCommitInFlight, isFalse);
+      expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+      controller.setPlaybackActive(false);
+    },
+  );
 
   test('playback stops when native frame commit fails', () async {
     final fakeEngine = _TimelineEngineService(
@@ -3010,6 +3148,7 @@ class _TimelineEngineService extends EngineService {
     this.failCreateCompositionLayer = false,
     this.failSetActiveFrame = false,
     this.setActiveFrameCompleter,
+    this.setPreviewFrameCompleter,
     this.failFrameCommand = false,
     this.failTimelineRefresh = false,
     this.publishPreviewFrames = true,
@@ -3025,6 +3164,7 @@ class _TimelineEngineService extends EngineService {
   final bool failCreateCompositionLayer;
   final bool failSetActiveFrame;
   final Completer<void>? setActiveFrameCompleter;
+  final Completer<void>? setPreviewFrameCompleter;
   final bool failFrameCommand;
   final bool failTimelineRefresh;
   bool publishPreviewFrames;
@@ -3220,7 +3360,7 @@ class _TimelineEngineService extends EngineService {
     required int frameIndex,
   }) async {
     activeFrameCalls.add((compositionId, frameIndex));
-    await setActiveFrameCompleter?.future;
+    await (setPreviewFrameCompleter ?? setActiveFrameCompleter)?.future;
     if (failSetActiveFrame) {
       throw StateError('scrub rejected');
     }

@@ -27,12 +27,18 @@ class TimelinePanelController extends _$TimelinePanelController {
   Timer? _playbackTimer;
   Stopwatch? _playbackStopwatch;
   PreviewPlaybackClock? _playbackClock;
+  int _playbackGeneration = 0;
   PreviewRefreshPolicy _previewRefreshPolicy = PreviewRefreshPolicy.default60Hz;
   EnginePresentationRequest? _pendingPresentationRequest;
   bool _playbackTickInFlight = false;
   bool _presentationStatusPollInFlight = false;
   bool _resumePlaybackAfterPendingStatus = false;
   int _activeFrameCommitGeneration = 0;
+  bool _scrubActive = false;
+  bool _scrubCommitInFlight = false;
+  bool _resumePlaybackAfterScrub = false;
+  int? _queuedScrubFrame;
+  int? _scrubRollbackFrame;
 
   @override
   TimelinePanelState build() {
@@ -982,7 +988,54 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> setActiveFrame(int frameIndex) async {
+    _scrubActive = false;
+    _resumePlaybackAfterScrub = false;
+    _queuedScrubFrame = null;
     await _commitActiveFrame(frameIndex);
+  }
+
+  void beginScrub() {
+    if (!_scrubActive) {
+      _resumePlaybackAfterScrub = state.playbackActive;
+      _scrubRollbackFrame = state.activeFrame;
+    }
+    if (state.playbackActive) {
+      setPlaybackActive(false);
+    }
+    _scrubActive = true;
+    _queuedScrubFrame = null;
+  }
+
+  void scrubToFrame(int frameIndex) {
+    if (state.durationFrames <= 0) {
+      return;
+    }
+    final boundedFrame = frameIndex.clamp(0, state.durationFrames - 1).toInt();
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    if (!_scrubActive) {
+      beginScrub();
+    }
+    if (boundedFrame == state.activeFrame &&
+        (_scrubCommitInFlight || _queuedScrubFrame == boundedFrame)) {
+      return;
+    }
+    _queuedScrubFrame = boundedFrame;
+    state = state.copyWith(
+      activeFrame: boundedFrame,
+      activeFrameCommitInFlight: true,
+      errorMessage: () => null,
+    );
+    _playbackClock?.resetToFrame(boundedFrame, elapsed: _playbackElapsed);
+    _pumpScrubCommit();
+  }
+
+  void endScrub() {
+    _scrubActive = false;
+    _pumpScrubCommit();
+    _resumePlaybackAfterScrubIfIdle();
   }
 
   Future<void> stepActiveFrame(int delta) async {
@@ -1068,12 +1121,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     final commitGeneration = ++_activeFrameCommitGeneration;
     state = state.copyWith(activeFrameCommitInFlight: true);
     try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .setActiveFrame(
-            compositionId: compositionId,
-            frameIndex: boundedFrame,
-          );
+      await _sendActiveFrameToEngine(compositionId, boundedFrame);
       if (commitGeneration == _activeFrameCommitGeneration) {
         state = state.activeCompositionId == compositionId
             ? state.copyWith(
@@ -1095,6 +1143,93 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
       }
       return false;
+    }
+  }
+
+  Future<void> _sendActiveFrameToEngine(int compositionId, int frameIndex) {
+    return ref
+        .read(engineServiceProvider.notifier)
+        .setActiveFrame(compositionId: compositionId, frameIndex: frameIndex);
+  }
+
+  void _pumpScrubCommit() {
+    if (_scrubCommitInFlight) {
+      return;
+    }
+    final frame = _queuedScrubFrame;
+    if (frame == null) {
+      if (!_scrubActive && state.activeFrameCommitInFlight) {
+        state = state.copyWith(activeFrameCommitInFlight: false);
+      }
+      return;
+    }
+    final compositionId = state.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      _queuedScrubFrame = null;
+      _scrubCommitInFlight = false;
+      _resumePlaybackAfterScrub = false;
+      state = state.copyWith(activeFrameCommitInFlight: false);
+      return;
+    }
+
+    _queuedScrubFrame = null;
+    _scrubCommitInFlight = true;
+    final commitGeneration = ++_activeFrameCommitGeneration;
+    unawaited(
+      _sendActiveFrameToEngine(compositionId, frame)
+          .then((_) {
+            if (commitGeneration != _activeFrameCommitGeneration) {
+              return;
+            }
+            _scrubRollbackFrame = frame;
+            if (state.activeCompositionId == compositionId) {
+              state = state.copyWith(errorMessage: () => null);
+            }
+          })
+          .catchError((Object error) {
+            if (commitGeneration != _activeFrameCommitGeneration) {
+              return;
+            }
+            final rollbackFrame = _scrubRollbackFrame ?? state.activeFrame;
+            _queuedScrubFrame = null;
+            _scrubActive = false;
+            _resumePlaybackAfterScrub = false;
+            state = state.copyWith(
+              activeFrame: rollbackFrame,
+              activeFrameCommitInFlight: false,
+              errorMessage: () => error.toString(),
+            );
+          })
+          .whenComplete(() {
+            _scrubCommitInFlight = false;
+            if (commitGeneration != _activeFrameCommitGeneration) {
+              _queuedScrubFrame = null;
+              _scrubActive = false;
+              _resumePlaybackAfterScrub = false;
+              return;
+            }
+            if (_queuedScrubFrame != null) {
+              _pumpScrubCommit();
+              return;
+            }
+            if (!state.playbackActive) {
+              state = state.copyWith(activeFrameCommitInFlight: false);
+            }
+            _resumePlaybackAfterScrubIfIdle();
+          }),
+    );
+  }
+
+  void _resumePlaybackAfterScrubIfIdle() {
+    if (!_resumePlaybackAfterScrub ||
+        _scrubActive ||
+        _scrubCommitInFlight ||
+        _queuedScrubFrame != null) {
+      return;
+    }
+    _resumePlaybackAfterScrub = false;
+    if (!state.playbackActive) {
+      setPlaybackActive(true);
     }
   }
 
@@ -3643,10 +3778,14 @@ class TimelinePanelController extends _$TimelinePanelController {
       groups: groups,
       propertyId: propertyId,
     )) {
-      if (channel.componentIndex != componentIndex || channel.keyframes.isEmpty) {
+      if (channel.componentIndex != componentIndex ||
+          channel.keyframes.isEmpty) {
         continue;
       }
-      return _evaluateChannelValueAtTimeUnits(channel.keyframes, state.activeFrame);
+      return _evaluateChannelValueAtTimeUnits(
+        channel.keyframes,
+        state.activeFrame,
+      );
     }
     return 0;
   }
@@ -4423,6 +4562,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void _startPlaybackTimer() {
+    _playbackGeneration += 1;
     _playbackTimer?.cancel();
     if (state.activeCompositionId == null ||
         state.activeCompositionId! <= 0 ||
@@ -4457,6 +4597,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   void _stopPlaybackTimer({bool updateState = true}) {
+    _playbackGeneration += 1;
     _playbackTimer?.cancel();
     _playbackTimer = null;
     _playbackStopwatch?.stop();
@@ -4499,6 +4640,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (nextFrame == null) {
       return;
     }
+    final playbackGeneration = _playbackGeneration;
     _playbackTickInFlight = true;
     state = state.copyWith(
       activeFrameCommitInFlight: true,
@@ -4512,7 +4654,8 @@ class TimelinePanelController extends _$TimelinePanelController {
             frameIndex: nextFrame,
           )
           .then((request) {
-            if (!state.playbackActive) {
+            if (!state.playbackActive ||
+                playbackGeneration != _playbackGeneration) {
               return;
             }
             _pendingPresentationRequest = request;
@@ -4520,10 +4663,16 @@ class TimelinePanelController extends _$TimelinePanelController {
             _pollPresentationStatus();
           })
           .catchError((Object error) {
+            if (playbackGeneration != _playbackGeneration) {
+              return;
+            }
             state = state.copyWith(errorMessage: () => error.toString());
             setPlaybackActive(false);
           })
           .whenComplete(() {
+            if (playbackGeneration != _playbackGeneration) {
+              return;
+            }
             _playbackTickInFlight = false;
           }),
     );
@@ -4533,19 +4682,31 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (_presentationStatusPollInFlight) {
       return;
     }
+    final playbackGeneration = _playbackGeneration;
     _presentationStatusPollInFlight = true;
     unawaited(
       ref
           .read(engineServiceProvider.notifier)
           .getPresentationStatus()
-          .then(_applyPresentationStatus)
+          .then((status) {
+            if (playbackGeneration != _playbackGeneration) {
+              return;
+            }
+            _applyPresentationStatus(status);
+          })
           .catchError((Object error) {
+            if (playbackGeneration != _playbackGeneration) {
+              return;
+            }
             if (state.playbackActive) {
               state = state.copyWith(errorMessage: () => error.toString());
               setPlaybackActive(false);
             }
           })
           .whenComplete(() {
+            if (playbackGeneration != _playbackGeneration) {
+              return;
+            }
             _presentationStatusPollInFlight = false;
           }),
     );
