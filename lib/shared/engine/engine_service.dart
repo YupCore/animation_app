@@ -78,48 +78,23 @@ enum EngineCommandType {
   final int value;
 }
 
-enum EngineThumbnailSourceKind {
-  rasterPayload(0),
-  composition(1);
-
-  const EngineThumbnailSourceKind(this.value);
-  final int value;
-}
-
-enum EngineThumbnailCropMode {
-  alphaBounds(0),
-  fullFrame(1);
-
-  const EngineThumbnailCropMode(this.value);
-  final int value;
-}
-
-class EngineThumbnailRequest {
-  const EngineThumbnailRequest({
-    required this.sourceKind,
-    required this.sourceId,
+class EngineRasterPayloadThumbnailRequest {
+  const EngineRasterPayloadThumbnailRequest({
+    required this.payloadId,
     required this.outputSize,
-    this.frameIndex = 0,
-    this.cropMode = EngineThumbnailCropMode.alphaBounds,
   });
 
-  final EngineThumbnailSourceKind sourceKind;
-  final int sourceId;
-  final int frameIndex;
+  final int payloadId;
   final int outputSize;
-  final EngineThumbnailCropMode cropMode;
 
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
-    'sourceKind': sourceKind.value,
-    'sourceId': sourceId,
-    'frameIndex': frameIndex,
+    'payloadId': payloadId,
     'outputSize': outputSize,
-    'cropMode': cropMode.value,
   };
 }
 
-class EngineThumbnailHandle {
-  const EngineThumbnailHandle({
+class EngineRasterPayloadThumbnailHandle {
+  const EngineRasterPayloadThumbnailHandle({
     required this.textureId,
     required this.width,
     required this.height,
@@ -129,11 +104,14 @@ class EngineThumbnailHandle {
   final int width;
   final int height;
 
-  static EngineThumbnailHandle fromMethodChannelResult(Object? result) {
+  static EngineRasterPayloadThumbnailHandle fromMethodChannelResult(
+    Object? result,
+  ) {
     if (result is! Map) {
       throw PlatformException(
         code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine requestThumbnail response has unexpected shape.',
+        message:
+            'Engine requestRasterPayloadThumbnail response has unexpected shape.',
         details: result,
       );
     }
@@ -143,10 +121,11 @@ class EngineThumbnailHandle {
     if (textureId is! int || width is! int || height is! int) {
       throw PlatformException(
         code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine requestThumbnail response missing texture fields.',
+        message:
+            'Engine requestRasterPayloadThumbnail response missing texture fields.',
       );
     }
-    return EngineThumbnailHandle(
+    return EngineRasterPayloadThumbnailHandle(
       textureId: textureId,
       width: width,
       height: height,
@@ -417,19 +396,16 @@ class EngineState {
 class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static const _input = MethodChannel('engine/input');
-  static const _presentationEvents = EventChannel(
-    'engine/presentation_events',
-  );
+  static const _presentationEvents = EventChannel('engine/presentation_events');
   static const _engineStatusOk = 0;
   static const _commandPayloadVersion = 1;
 
   @override
   EngineState build() => const EngineState.initial();
 
-  Stream<EnginePresentationEvent> get presentationEvents =>
-      _presentationEvents.receiveBroadcastStream().map(
-        EnginePresentationEvent.fromEvent,
-      );
+  Stream<EnginePresentationEvent> get presentationEvents => _presentationEvents
+      .receiveBroadcastStream()
+      .map(EnginePresentationEvent.fromEvent);
 
   void _requireInitialized() {
     if (!state.initialized) {
@@ -1474,12 +1450,12 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<EngineThumbnailHandle> requestThumbnail(
-    EngineThumbnailRequest request,
+  Future<EngineRasterPayloadThumbnailHandle> requestRasterPayloadThumbnail(
+    EngineRasterPayloadThumbnailRequest request,
   ) async {
     _requireProjectReady();
-    if (request.sourceId < 0) {
-      throw ArgumentError.value(request.sourceId, 'sourceId', 'must be >= 0');
+    if (request.payloadId <= 0) {
+      throw ArgumentError.value(request.payloadId, 'payloadId', 'must be > 0');
     }
     if (request.outputSize <= 0 || request.outputSize > 1024) {
       throw ArgumentError.value(
@@ -1489,17 +1465,19 @@ class EngineService extends _$EngineService {
       );
     }
     final result = await _lifecycle.invokeMethod<Object>(
-      'requestThumbnail',
+      'requestRasterPayloadThumbnail',
       request.toMethodChannelPayload(),
     );
-    return EngineThumbnailHandle.fromMethodChannelResult(result);
+    return EngineRasterPayloadThumbnailHandle.fromMethodChannelResult(result);
   }
 
-  Future<void> releaseThumbnail({required int textureId}) async {
+  Future<void> releaseRasterPayloadThumbnail({required int textureId}) async {
     if (textureId < 0) {
       return;
     }
-    await _invokeLifecycleStatus('releaseThumbnail', {'textureId': textureId});
+    await _invokeLifecycleStatus('releaseRasterPayloadThumbnail', {
+      'textureId': textureId,
+    });
   }
 
   Future<void> deleteRasterPayloadReferences({required int payloadId}) async {

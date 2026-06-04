@@ -63,15 +63,16 @@ The clangd MCP server re-reads file content and sends `textDocument/didChange` t
 - `EngineInstance` owns the native object graph behind the C ABI and routes bridge-facing operations to focused owners.
 - `RendererProjectSession` owns `ProjectDocument`, `RasterLayerRuntimeTable`, `BrushToolState`, active project state, native undo entries, brush stroke history, and project/runtime payload state.
 - `Renderer` owns render orchestration: paint edit routing, frame cache, composition renderer, passes, present/readback resources, overlay rendering, and final offscreen presentation FBO. Its public API is limited to rendering/presentation/input access; project and command operations go through `EngineInstance`/`EngineCommandHandler`.
-- `RendererFramePlan` is the per-frame work list for present/overlay/readback scheduling; `RendererFrameTrace` is the matching observability surface that records which plan nodes actually executed.
 - `ViewportCameraController` owns camera context/state/math for native camera commands (`pan`, `zoom-at`, `reset`, `actual-size`) plus viewport camera context sync. Flutter does not push camera snapshot/state parity in production.
-- `ThumbnailRenderer` owns thumbnail FBOs, shaders, alpha-bounds reduction, crop-to-alpha rendering, and thumbnail readback.
-- `engine_render_frame` renders when dirty/active and copies pixels into a caller-provided buffer.
-- Split viewport presentation ABI wrappers were removed; resize/render presentation entrypoints are `engine_resize` and `engine_render_frame`.
-- Viewport overlays (brush preview/gizmos/debug overlay) render into the same output FBO path as composition presentation; production host flow uses a single texture/readback path.
+- `ThumbnailRenderer` is raster-only. It owns thumbnail FBOs, shaders, alpha-bounds reduction, crop-to-alpha rendering, and thumbnail readback for raster payload cels. Composition thumbnail rendering was intentionally removed.
+- `engine_pump_presentation` is the production viewport pump. It advances playback when requested, renders only when native dirty/continuous state requires it, queues current-frame PBO readback, and publishes the previous completed PBO's pixels/metadata into a caller-provided buffer.
+- `engine_render_frame` still exists for narrower debug/test/current-surface paths; production texture playback should use `engine_pump_presentation`.
+- Split viewport presentation ABI wrappers were removed; production resize/presentation entrypoints are `engine_resize` and `engine_pump_presentation`.
+- Raster thumbnail ABI is `engine_render_raster_payload_thumbnail_rgba8`. It accepts raster payload ids only; composition thumbnail entrypoints and generic thumbnail source kinds were removed.
+- Viewport overlays (brush preview/gizmos/debug overlay) render into the same output FBO path as composition presentation; production host flow uses a single texture/readback path with one-frame-behind PBO publication.
 - Project state is represented by `ProjectDocument`, `Composition`, `Layer`, `RasterLayer`, effect stacks, onion skin settings, and active composition/layer IDs. Width, height, fps, duration, and background are composition fields only; do not add duplicate project-level format state.
 - Raster content is backed by `RasterLayerRuntimeTable`, `PaintLayerRuntime`, frame exposures, and project/runtime payload IO.
-- Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, `ThumbnailRenderer`, `ReadbackBuffer`, and direct GL resource wrappers.
+- Current GL rendering includes `LayerCompositePass`, `OnionSkinPass`, `EffectPass`, `CompositionRenderer`, `PresentPass`, `FrameCache`, raster-only `ThumbnailRenderer`, `ReadbackBuffer`, and direct GL resource wrappers.
 - Current bridge-visible project commands include project creation from composition settings, composition settings updates, save/load, binary brush settings/preset commands, and versioned binary pointer input batches.
 - Native brush presets and brush asset cache use the app preference root through `Utilities::getPrefDir(...)`. On Windows this should resolve under `%APPDATA%\AnimationAPP\`, currently `brushes/` and `brush_cache/`.
 - `EngineCore/tests` has core tests and Windows GL integration tests.
@@ -395,7 +396,7 @@ Avoid putting all of this in `Renderer`:
 - Timeline editing.
 - Native bridge command parsing.
 
-Current `Renderer` still owns several real rendering responsibilities: paint edit session routing, composition rendering, pass orchestration, frame-cache integration, overlay rendering, thumbnail/presentation readback, and some transform/overlay interaction state. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
+Current `Renderer` still owns several real rendering responsibilities: paint edit session routing, composition rendering, pass orchestration, frame-cache integration, overlay rendering, presentation readback, raster-thumbnail readback, and some transform/overlay interaction state. Improve this gradually when touched. Extract concrete responsibilities with names that say what they own. Do not add `RendererManager`, `RenderService`, or another vague wrapper.
 
 When refactoring `Renderer`:
 
@@ -615,7 +616,7 @@ The current contract is:
 - Composition, layer, paint, and presentation passes should keep their texture sampling orientation explicit and stable.
 - `PresentPass` must not secretly flip composition Y just to compensate for `glReadPixels`.
 - `ReadbackBuffer::copy_to` is the presentation/readback boundary that converts GL bottom-to-top rows into display top-to-bottom rows for Flutter.
-- `RendererPresentation::readOutputFramebufferPixels` and thumbnail readback must go through that explicit readback conversion path.
+- `RendererPresentation::readOutputFramebufferPixels` and raster thumbnail readback must go through that explicit readback conversion path.
 - GL overlays that receive display-space positions but draw directly into an FBO, such as brush tip preview, may convert top-left display Y to framebuffer Y at the overlay draw boundary only.
 - Do not add a second Y flip in bridge parsing, camera math, present shader sampling, or Flutter input to make one local test pass.
 
@@ -689,7 +690,7 @@ Keep these rules explicit:
 - Composite/writeback shaders must output straight RGBA when writing to canvas,
   paint-layer, or composition targets.
 - Composition and paint intermediates should use float linear formats such as
-  `GL_RGBA16F`. Final viewport/readback/thumbnail targets may use `GL_RGBA8` after
+  `GL_RGBA16F`. Final viewport/readback/raster-thumbnail targets may use `GL_RGBA8` after
   explicit linear-to-sRGB presentation encoding.
 - If a shader computes alpha-over manually into a straight target, it must divide by
   the resulting alpha. `mix(dst.rgb, src.rgb, srcAlpha)` is only valid when

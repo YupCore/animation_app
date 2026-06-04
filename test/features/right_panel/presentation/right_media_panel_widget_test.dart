@@ -15,7 +15,7 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
@@ -51,6 +51,40 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'composition rows use static icons and do not request raster thumbnails',
+    (WidgetTester tester) async {
+      final thumbnailRequests = <EngineRasterPayloadThumbnailRequest>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+            rasterThumbnailRequests: thumbnailRequests,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaPanelWithContainer(tester, container);
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('media-composition-row-1')),
+          matching: find.byIcon(Icons.layers_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('media-composition-row-2')),
+          matching: find.byIcon(Icons.layers_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(thumbnailRequests, isEmpty);
+    },
+  );
 
   testWidgets('root remains visible for a one-composition project', (
     WidgetTester tester,

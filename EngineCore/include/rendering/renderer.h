@@ -155,11 +155,11 @@ public:
     int applyBrushSettings(const BrushSettings& settings);
     bool loadBrushPreset(const std::string& preset_name);
     bool reloadAllShaders();
-    bool renderThumbnailRgba8(
-        const EngineThumbnailRequest& request,
+    bool renderRasterPayloadThumbnailRgba8(
+        const EngineRasterPayloadThumbnailRequest& request,
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes,
-        EngineThumbnailResult* out_result);
+        EngineRasterPayloadThumbnailResult* out_result);
 
 private:
     friend class RendererProjectSession;

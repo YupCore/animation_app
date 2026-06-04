@@ -8433,13 +8433,14 @@ TEST_F(WglOpenGLFixture, DeletingLayerKeepsUnusedRasterPayloadRenderable) {
 
     ASSERT_TRUE(renderer.deleteLayer(1u, original_layer_id));
 
-    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-    request.source_kind = ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
-    request.source_id = drawing_id;
+    EngineRasterPayloadThumbnailRequest request =
+        engine_raster_payload_thumbnail_request_defaults_v1();
+    request.payload_id = drawing_id;
     request.output_size = 32u;
     std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
-    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
-    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+    EngineRasterPayloadThumbnailResult thumbnail_result =
+        engine_raster_payload_thumbnail_result_defaults_v1();
+    ASSERT_TRUE(renderer.renderRasterPayloadThumbnailRgba8(
         request,
         thumbnail_pixels.data(),
         thumbnail_pixels.size(),
@@ -8559,14 +8560,14 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
     ASSERT_EQ(exposures.size(), 1u);
     ASSERT_EQ(exposures[0].is_blank, 0u);
 
-    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-    request.source_kind = ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
-    request.source_id = exposures[0].drawing_id;
+    EngineRasterPayloadThumbnailRequest request =
+        engine_raster_payload_thumbnail_request_defaults_v1();
+    request.payload_id = exposures[0].drawing_id;
     request.output_size = 32u;
-    request.crop_mode = ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS;
     std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
-    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
-    ASSERT_TRUE(renderer.renderThumbnailRgba8(
+    EngineRasterPayloadThumbnailResult thumbnail_result =
+        engine_raster_payload_thumbnail_result_defaults_v1();
+    ASSERT_TRUE(renderer.renderRasterPayloadThumbnailRgba8(
         request,
         thumbnail_pixels.data(),
         thumbnail_pixels.size(),
@@ -8594,66 +8595,6 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailCropsAndCompositesThinTransparent
 
     std::error_code ec;
     std::filesystem::remove(import_png, ec);
-}
-
-TEST_F(WglOpenGLFixture, CompositionThumbnailPreservesSourceAspectRatio) {
-    if (!supportsShaders() || !supportsFramebuffers()) {
-        GTEST_SKIP() << "Required GL APIs unavailable";
-    }
-
-    AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
-    const std::string docs_base = std::filesystem::temp_directory_path().string();
-
-    EngineInitParams params{};
-    params.viewport_width = 64;
-    params.viewport_height = 36;
-    params.assets_path = assets_base.c_str();
-    params.docs_path = docs_base.c_str();
-    params.log_callback = nullptr;
-    ASSERT_TRUE(renderer.initEngine(&params));
-
-    AnimationAPP::CompositionCreateParams settings{};
-    settings.width = 64u;
-    settings.height = 36u;
-    settings.fps_num = 24u;
-    settings.fps_den = 1u;
-    settings.duration_frames = 48u;
-    settings.bg_rgba = {1.0f, 0.0f, 0.0f, 1.0f};
-    ASSERT_TRUE(renderer.createProject(settings));
-
-    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-    request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
-    request.source_id = 1u;
-    request.output_size = 32u;
-    request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
-    std::vector<std::uint8_t> thumbnail_pixels(32u * 32u * 4u);
-    EngineThumbnailResult thumbnail_result = engine_thumbnail_result_defaults_v1();
-    ASSERT_TRUE(renderer.renderThumbnailRgba8(
-        request,
-        thumbnail_pixels.data(),
-        thumbnail_pixels.size(),
-        &thumbnail_result));
-    EXPECT_EQ(thumbnail_result.width, 32u);
-    EXPECT_EQ(thumbnail_result.height, 32u);
-
-    auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
-        return &thumbnail_pixels[static_cast<std::size_t>((y * 32 + x) * 4)];
-    };
-
-    const std::uint8_t* center = pixel_at(16, 16);
-    EXPECT_GT(center[0], 220u);
-    EXPECT_LT(center[1], 40u);
-    EXPECT_LT(center[2], 40u);
-
-    const std::uint8_t* top_bar = pixel_at(16, 1);
-    const std::uint8_t* bottom_bar = pixel_at(16, 30);
-    EXPECT_LT(top_bar[0], 220u);
-    EXPECT_GT(top_bar[1], 100u);
-    EXPECT_GT(top_bar[2], 100u);
-    EXPECT_LT(bottom_bar[0], 220u);
-    EXPECT_GT(bottom_bar[1], 100u);
-    EXPECT_GT(bottom_bar[2], 100u);
 }
 
 TEST_F(WglOpenGLFixture, EmptyProjectRendersCompositionBackground) {
@@ -8775,20 +8716,9 @@ TEST_F(WglOpenGLFixture, BrushColorMatchesSameOpaqueCompositionBackground) {
     ASSERT_TRUE(renderer.handlePointer(pointer));
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
     ASSERT_TRUE(renderer.handlePointer(pointer));
-    EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-    request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
-    request.source_id = 1u;
-    request.output_size = kSize;
-    request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
-    EngineThumbnailResult result = engine_thumbnail_result_defaults_v1();
     std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
-    ASSERT_TRUE(renderer.renderThumbnailRgba8(
-        request,
-        pixels.data(),
-        pixels.size(),
-        &result));
-    ASSERT_EQ(result.width, static_cast<std::uint32_t>(kSize));
-    ASSERT_EQ(result.height, static_cast<std::uint32_t>(kSize));
+    ASSERT_EQ(renderer.renderFrame(), AnimationAPP::RenderFrameResult::kPublished);
+    ASSERT_TRUE(renderer.readPixels(pixels.data(), 0));
     auto pixel_at = [&](int x, int y) -> const unsigned char* {
         return &pixels[static_cast<std::size_t>((y * kSize + x) * 4)];
     };
@@ -8803,6 +8733,55 @@ TEST_F(WglOpenGLFixture, BrushColorMatchesSameOpaqueCompositionBackground) {
     EXPECT_NEAR(static_cast<int>(background[2]), static_cast<int>(kBlue), 5);
     EXPECT_EQ(background[3], 255u);
     EXPECT_EQ(stroke[3], 255u);
+}
+
+TEST_F(WglOpenGLFixture, RasterPayloadThumbnailAbiRejectsInvalidRequests) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 32;
+    const std::string assets_base = shaderAssetsBasePath();
+    const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+    EngineInitParams params{};
+    params.viewport_width = kSize;
+    params.viewport_height = kSize;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    params.log_callback = nullptr;
+
+    void* engine = engine_create(&params);
+    ASSERT_NE(engine, nullptr);
+
+    EngineRasterPayloadThumbnailRequest request =
+        engine_raster_payload_thumbnail_request_defaults_v1();
+    request.output_size = 32u;
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EngineRasterPayloadThumbnailResult result =
+        engine_raster_payload_thumbnail_result_defaults_v1();
+
+    EXPECT_EQ(
+        engine_render_raster_payload_thumbnail_rgba8(
+            engine,
+            &request,
+            pixels.data(),
+            pixels.size(),
+            &result),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    request.payload_id = 1u;
+    request.output_size = 0u;
+    EXPECT_EQ(
+        engine_render_raster_payload_thumbnail_rgba8(
+            engine,
+            &request,
+            pixels.data(),
+            pixels.size(),
+            &result),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+
+    engine_destroy(engine);
 }
 
 TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
@@ -10480,4 +10459,3 @@ TEST_F(WglOpenGLFixture, AnimatedBlurEffectCacheMissesOnFrameChangeAndHitsOnFram
 }
 
 #endif
-

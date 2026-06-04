@@ -210,13 +210,13 @@ void EngineInstance::requestOverlayRender()
     m_renderer->requestOverlayRender();
 }
 
-bool EngineInstance::renderThumbnailRgba8(
-    const EngineThumbnailRequest& request,
+bool EngineInstance::renderRasterPayloadThumbnailRgba8(
+    const EngineRasterPayloadThumbnailRequest& request,
     std::uint8_t* out_pixels,
     std::size_t out_pixel_bytes,
-    EngineThumbnailResult* out_result)
+    EngineRasterPayloadThumbnailResult* out_result)
 {
-    return m_renderer->renderThumbnailRgba8(
+    return m_renderer->renderRasterPayloadThumbnailRgba8(
         request,
         out_pixels,
         out_pixel_bytes,

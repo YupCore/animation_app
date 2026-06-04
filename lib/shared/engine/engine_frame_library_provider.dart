@@ -17,68 +17,72 @@ final projectFrameLibraryProvider = FutureProvider<EngineFrameLibrarySnapshot?>(
   },
 );
 
-class EngineThumbnailProviderKey {
-  const EngineThumbnailProviderKey({
-    required this.sourceKind,
-    required this.sourceId,
+final rasterThumbnailContentEpochProvider = StreamProvider.autoDispose<int>((
+  ref,
+) async* {
+  final service = ref.read(engineServiceProvider.notifier);
+  var epoch = 0;
+  yield epoch;
+  await for (final event in service.presentationEvents) {
+    if (!event.contentRendered) {
+      continue;
+    }
+    epoch += 1;
+    yield epoch;
+  }
+});
+
+class RasterPayloadThumbnailProviderKey {
+  const RasterPayloadThumbnailProviderKey({
+    required this.payloadId,
     required this.outputSize,
-    this.frameIndex = 0,
-    this.cropMode = EngineThumbnailCropMode.alphaBounds,
+    required this.contentEpoch,
   });
 
-  final EngineThumbnailSourceKind sourceKind;
-  final int sourceId;
-  final int frameIndex;
+  final int payloadId;
   final int outputSize;
-  final EngineThumbnailCropMode cropMode;
+  final int contentEpoch;
 
   @override
   bool operator ==(Object other) {
-    return other is EngineThumbnailProviderKey &&
-        other.sourceKind == sourceKind &&
-        other.sourceId == sourceId &&
-        other.frameIndex == frameIndex &&
+    return other is RasterPayloadThumbnailProviderKey &&
+        other.payloadId == payloadId &&
         other.outputSize == outputSize &&
-        other.cropMode == cropMode;
+        other.contentEpoch == contentEpoch;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(sourceKind, sourceId, frameIndex, outputSize, cropMode);
+  int get hashCode => Object.hash(payloadId, outputSize, contentEpoch);
 }
 
-final engineThumbnailProvider = FutureProvider.autoDispose
-    .family<EngineThumbnailHandle, EngineThumbnailProviderKey>((
-      ref,
-      key,
-    ) async {
+final rasterPayloadThumbnailProvider = FutureProvider.autoDispose
+    .family<
+      EngineRasterPayloadThumbnailHandle,
+      RasterPayloadThumbnailProviderKey
+    >((ref, key) async {
       final service = ref.read(engineServiceProvider.notifier);
-      final handle = await service.requestThumbnail(
-        EngineThumbnailRequest(
-          sourceKind: key.sourceKind,
-          sourceId: key.sourceId,
-          frameIndex: key.frameIndex,
+      final handle = await service.requestRasterPayloadThumbnail(
+        EngineRasterPayloadThumbnailRequest(
+          payloadId: key.payloadId,
           outputSize: key.outputSize,
-          cropMode: key.cropMode,
         ),
       );
       ref.onDispose(() {
         unawaited(
-          service.releaseThumbnail(textureId: handle.textureId).catchError((
-            Object error,
-            StackTrace stackTrace,
-          ) {
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stackTrace,
-                library: 'animation_app',
-                context: ErrorDescription(
-                  'while releasing an engine thumbnail texture',
-                ),
-              ),
-            );
-          }),
+          service
+              .releaseRasterPayloadThumbnail(textureId: handle.textureId)
+              .catchError((Object error, StackTrace stackTrace) {
+                FlutterError.reportError(
+                  FlutterErrorDetails(
+                    exception: error,
+                    stack: stackTrace,
+                    library: 'animation_app',
+                    context: ErrorDescription(
+                      'while releasing a raster payload thumbnail texture',
+                    ),
+                  ),
+                );
+              }),
         );
       });
       return handle;

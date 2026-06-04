@@ -365,17 +365,10 @@ TEST_F(MediaSourceSamplingGlFixture, ActiveMediaLayerSilentlyRejectsPointerStrok
             static_cast<std::size_t>(m_viewport_size) * 4u,
         0u);
     {
-        EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-        request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
-        request.source_id = 1u;
-        request.output_size = static_cast<std::uint32_t>(m_viewport_size);
-        request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
-        ASSERT_TRUE(
-            m_renderer.renderThumbnailRgba8(
-                request,
-                before_pixels.data(),
-                before_pixels.size(),
-                nullptr));
+        ASSERT_EQ(
+            m_renderer.renderFrame(),
+            AnimationAPP::RenderFrameResult::kPublished);
+        ASSERT_TRUE(m_renderer.readPixels(before_pixels.data(), 0));
     }
 
     auto pointer = engine_pointer_event_v2_defaults();
@@ -400,17 +393,10 @@ TEST_F(MediaSourceSamplingGlFixture, ActiveMediaLayerSilentlyRejectsPointerStrok
             static_cast<std::size_t>(m_viewport_size) * 4u,
         0u);
     {
-        EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-        request.source_kind = ENGINE_THUMBNAIL_SOURCE_COMPOSITION;
-        request.source_id = 1u;
-        request.output_size = static_cast<std::uint32_t>(m_viewport_size);
-        request.crop_mode = ENGINE_THUMBNAIL_CROP_FULL_FRAME;
-        ASSERT_TRUE(
-            m_renderer.renderThumbnailRgba8(
-                request,
-                after_pixels.data(),
-                after_pixels.size(),
-                nullptr));
+        ASSERT_NE(
+            m_renderer.renderFrame(),
+            AnimationAPP::RenderFrameResult::kFailed);
+        ASSERT_TRUE(m_renderer.readPixels(after_pixels.data(), 0));
     }
 
     EXPECT_TRUE(std::equal(

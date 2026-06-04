@@ -22,6 +22,8 @@ python tools/rebuild_project_structure.py
 
 The current app is a Flutter editor shell backed by the Windows native texture path. The active Flutter feature areas are editor shell, toolbar, viewport, timeline, and right panel. Shared engine code lives under `lib/shared/engine` and includes `EngineService`, `EngineCompositionSettings`, binary payload helpers, pointer input encoding, and brush settings bridge code.
 
+Thumbnail behavior is intentionally narrow now. The media tab keeps native thumbnails only for paint-layer cel raster payloads. Composition items no longer render live preview thumbnails; they use static icons in Flutter. Raster thumbnail refresh is driven from Flutter by real native presentation events with `contentRendered == true`, not by a host-side thumbnail dirty scheduler.
+
 The editor shell also has a routed hotkey system under `lib/features/editor_shell`: `editor_hotkey_controller.dart`, `hotkey_preferences_store.dart`, and `hotkey_models.dart`. It supports editor-wide commands, active-window-scoped commands, text-input guards, and user overrides in `keybindings.ini`. When adding new editor actions, wire keyboard access through this system instead of local ad hoc `RawKeyboard`/`KeyboardListener` handlers.
 
 Composition creation and editing use the shared `CompositionSettingsForm`, not separate project settings UI. New Project, New Composition, and File -> Composition Settings all edit composition format data. Basic FPS is the friendly field; Advanced exposes exact `fpsNumerator` / `fpsDenominator`. Keep these fields synchronized and preserve transparent `(0,0,0,0)` as the default background for newly created compositions.
@@ -30,7 +32,7 @@ The timeline has an AE-style split UI with the layer-name table on the left, tra
 
 The active native model is no longer just a loose canvas. `EngineCore` has `ProjectDocument`, `Composition`, `Layer`, raster payload/runtime tables, effect stacks, onion skin settings, `CompositionRenderer`, `FrameCache`, `PaintEditSession`, GL pass helpers, and project/runtime payload IO. Width, height, fps, duration, and background live only on compositions; a project is just a container with default/active composition IDs.
 
-The current bridge operations include project creation, composition settings, save/load, viewport resize, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method, project-level format settings, or a `pointer` method is stale.
+The current bridge operations include project creation, composition settings, save/load, viewport resize, `setPreviewPlaybackActive`, raster-payload thumbnail requests, presentation events, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method, project-level format settings, `setPreviewFrame`, `getPresentationStatus`, a `pointer` method, generic thumbnail source kinds, or composition thumbnail refresh queues is stale.
 
 Editor app data should stay under the app support area, not scattered through user folders. Current Windows paths use `%APPDATA%\AnimationAPP\` for `keybindings.ini`, native brush presets, and native brush asset cache (`brushes/`, `brush_cache/`).
 
@@ -139,6 +141,7 @@ Flutter owns:
 
 - App shell and window layout.
 - Editor panels, toolbar, media panel, timeline, viewport chrome, tabs, menus, dialogs, and inspector-style UI.
+- Static composition icon rendering and visible raster-cel thumbnail refresh policy in the media panel.
 - High-level editor state and commands.
 - Input capture, hotkey routing, active-editor-window policy, and normalization before native dispatch.
 - File picker UX and platform shell workflows.
@@ -161,10 +164,12 @@ Flutter widgets
   -> Riverpod controllers/services
   -> lib/shared/engine EngineService
   -> MethodChannel: engine/lifecycle, engine/input
+  -> EventChannel: engine/presentation_events
   -> windows/runner/engine_plugin.*
   -> EngineCore engine_api.h C ABI
-  -> Renderer / ProjectDocument / CompositionRenderer / brush systems
-  -> offscreen FBO readback
+  -> EngineInstance / Renderer / ProjectDocument / CompositionRenderer / brush systems
+  -> engine_pump_presentation
+  -> offscreen FBO + one-frame-behind PBO readback
   -> PixelBufferTexture
   -> Flutter Texture widget
 ```

@@ -7,6 +7,7 @@ class EnginePresentationEvent {
     required this.renderTimeUs,
     required this.readbackTimeUs,
     required this.publishTimeUs,
+    required this.contentRendered,
     required this.reason,
   });
 
@@ -15,6 +16,7 @@ class EnginePresentationEvent {
   final int renderTimeUs;
   final int readbackTimeUs;
   final int publishTimeUs;
+  final bool contentRendered;
   final String reason;
 
   static EnginePresentationEvent fromEvent(Object? event) {
@@ -31,6 +33,7 @@ class EnginePresentationEvent {
       renderTimeUs: _readInt(event, 'renderTimeUs'),
       readbackTimeUs: _readInt(event, 'readbackTimeUs'),
       publishTimeUs: _readInt(event, 'publishTimeUs'),
+      contentRendered: _readBool(event, 'contentRendered'),
       reason: _readString(event, 'reason'),
     );
   }
@@ -54,6 +57,18 @@ String _readString(Map<dynamic, dynamic> map, String key) {
     throw PlatformException(
       code: 'ENGINE_INVALID_EVENT',
       message: 'Presentation event missing string $key.',
+      details: value,
+    );
+  }
+  return value;
+}
+
+bool _readBool(Map<dynamic, dynamic> map, String key) {
+  final value = map[key];
+  if (value is! bool) {
+    throw PlatformException(
+      code: 'ENGINE_INVALID_EVENT',
+      message: 'Presentation event missing bool $key.',
       details: value,
     );
   }

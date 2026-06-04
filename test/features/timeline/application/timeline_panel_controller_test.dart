@@ -3327,6 +3327,7 @@ class _TimelineEngineService extends EngineService {
     int renderTimeUs = 1200,
     int readbackTimeUs = 300,
     int publishTimeUs = 40,
+    bool contentRendered = true,
   }) {
     activeFrame = frameIndex;
     _presentationEvents.add(
@@ -3336,6 +3337,7 @@ class _TimelineEngineService extends EngineService {
         renderTimeUs: renderTimeUs,
         readbackTimeUs: readbackTimeUs,
         publishTimeUs: publishTimeUs,
+        contentRendered: contentRendered,
         reason: 'published',
       ),
     );

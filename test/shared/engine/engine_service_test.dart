@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
@@ -22,6 +23,8 @@ void main() {
   const lifecycleChannel = MethodChannel('engine/lifecycle');
   const inputChannel = MethodChannel('engine/input');
   const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+  const presentationEventsChannelName = 'engine/presentation_events';
+  const presentationCodec = StandardMethodCodec();
 
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -36,6 +39,31 @@ void main() {
       }
       return handler(call);
     });
+  }
+
+  void setPresentationEventsHandler() {
+    messenger.setMockMessageHandler(presentationEventsChannelName, (
+      ByteData? message,
+    ) async {
+      if (message == null) {
+        return null;
+      }
+      final call = presentationCodec.decodeMethodCall(message);
+      if (call.method == 'listen' || call.method == 'cancel') {
+        return presentationCodec.encodeSuccessEnvelope(null);
+      }
+      return null;
+    });
+  }
+
+  Future<void> pushPresentationEvent(Map<String, Object?> event) async {
+    final completer = Completer<void>();
+    await messenger.handlePlatformMessage(
+      presentationEventsChannelName,
+      presentationCodec.encodeSuccessEnvelope(event),
+      (_) => completer.complete(),
+    );
+    await completer.future;
   }
 
   test('Composition Settings defaults use opaque white background', () {
@@ -1165,7 +1193,7 @@ void main() {
               'animatedPropertyGroups': const <Object>[],
             },
           };
-        case 'requestThumbnail':
+        case 'requestRasterPayloadThumbnail':
           return <String, Object>{
             'textureId': 77,
             'width': (call.arguments as Map)['outputSize'] as int,
@@ -1299,12 +1327,8 @@ void main() {
       layerId: rasterLayerId,
       beforeLayerId: 0,
     );
-    final thumbnail = await service.requestThumbnail(
-      const EngineThumbnailRequest(
-        sourceKind: EngineThumbnailSourceKind.rasterPayload,
-        sourceId: 0,
-        outputSize: 64,
-      ),
+    final thumbnail = await service.requestRasterPayloadThumbnail(
+      const EngineRasterPayloadThumbnailRequest(payloadId: 10, outputSize: 64),
     );
     await service.deleteRasterPayloadReferences(payloadId: 0);
 
@@ -2083,10 +2107,7 @@ void main() {
     await service.init(640, 480);
     await service.createProject(const EngineCompositionSettings.defaults());
 
-    await service.setPreviewPlaybackActive(
-      compositionId: 1,
-      playing: true,
-    );
+    await service.setPreviewPlaybackActive(compositionId: 1, playing: true);
 
     final playbackCall = calls.lastWhere(
       (call) => call.method == 'setPreviewPlaybackActive',
@@ -2151,13 +2172,13 @@ void main() {
             'statusCode': 0,
             'projectSnapshot': _projectSnapshotMap(),
           };
-        case 'requestThumbnail':
+        case 'requestRasterPayloadThumbnail':
           return <String, Object>{
             'textureId': 77,
             'width': (call.arguments as Map)['outputSize'] as int,
             'height': (call.arguments as Map)['outputSize'] as int,
           };
-        case 'releaseThumbnail':
+        case 'releaseRasterPayloadThumbnail':
           releaseCalls.add((call.arguments as Map)['textureId'] as int);
           return 0;
         default:
@@ -2172,17 +2193,19 @@ void main() {
     await service.init(640, 480);
     await service.createProject(const EngineCompositionSettings.defaults());
 
-    const key = EngineThumbnailProviderKey(
-      sourceKind: EngineThumbnailSourceKind.rasterPayload,
-      sourceId: 10,
+    const key = RasterPayloadThumbnailProviderKey(
+      payloadId: 10,
       outputSize: 64,
+      contentEpoch: 0,
     );
     final subscription = container.listen(
-      engineThumbnailProvider(key),
+      rasterPayloadThumbnailProvider(key),
       (_, _) {},
     );
 
-    final thumbnail = await container.read(engineThumbnailProvider(key).future);
+    final thumbnail = await container.read(
+      rasterPayloadThumbnailProvider(key).future,
+    );
     expect(thumbnail.textureId, 77);
 
     subscription.close();
@@ -2190,6 +2213,59 @@ void main() {
 
     expect(releaseCalls, [77]);
   });
+
+  test(
+    'raster thumbnail content epoch advances only on content publishes',
+    () async {
+      setPresentationEventsHandler();
+      addTearDown(
+        () => messenger.setMockMessageHandler(
+          presentationEventsChannelName,
+          null,
+        ),
+      );
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+
+      final values = <int>[];
+      final subscription = container.listen(
+        rasterThumbnailContentEpochProvider,
+        (_, next) {
+          next.whenData(values.add);
+        },
+        fireImmediately: true,
+      );
+      addTearDown(subscription.close);
+
+      await container.pump();
+      expect(values, [0]);
+
+      await pushPresentationEvent(<String, Object?>{
+        'compositionId': 1,
+        'frameIndex': 12,
+        'renderTimeUs': 1200,
+        'readbackTimeUs': 300,
+        'publishTimeUs': 40,
+        'contentRendered': false,
+        'reason': 'published',
+      });
+      await container.pump();
+      expect(values, [0]);
+
+      await pushPresentationEvent(<String, Object?>{
+        'compositionId': 1,
+        'frameIndex': 13,
+        'renderTimeUs': 1250,
+        'readbackTimeUs': 320,
+        'publishTimeUs': 42,
+        'contentRendered': true,
+        'reason': 'published',
+      });
+      await container.pump();
+      expect(values, [0, 1]);
+    },
+  );
 
   test('deleteComposition sends typed payload and updates snapshot', () async {
     Map<dynamic, dynamic>? deletePayload;

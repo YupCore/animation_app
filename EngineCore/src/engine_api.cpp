@@ -894,51 +894,50 @@ EngineStatus engine_get_active_composition_timing(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_render_thumbnail_rgba8(
+EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     void* handle,
-    const EngineThumbnailRequest* request,
+    const EngineRasterPayloadThumbnailRequest* request,
     void* dst,
     size_t dst_size,
-    EngineThumbnailResult* out_result) {
+    EngineRasterPayloadThumbnailResult* out_result) {
     if (!handle) {
-        SetLastError("engine_render_thumbnail_rgba8: null engine handle");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (!request || !dst || !out_result) {
-        SetLastError("engine_render_thumbnail_rgba8: null argument");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: null argument");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (request->struct_size != sizeof(EngineThumbnailRequest) ||
-        request->version != ENGINE_THUMBNAIL_REQUEST_VERSION_1) {
-        SetLastError("engine_render_thumbnail_rgba8: unsupported request version");
+    if (request->struct_size != sizeof(EngineRasterPayloadThumbnailRequest) ||
+        request->version != ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1) {
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: unsupported request version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
-    if (request->source_kind > ENGINE_THUMBNAIL_SOURCE_COMPOSITION ||
-        request->crop_mode > ENGINE_THUMBNAIL_CROP_FULL_FRAME ||
+    if (request->payload_id == 0u ||
         request->output_size == 0u ||
         request->output_size > 1024u) {
-        SetLastError("engine_render_thumbnail_rgba8: invalid request");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: invalid request");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     const size_t required_size =
         static_cast<size_t>(request->output_size) *
         static_cast<size_t>(request->output_size) * 4u;
     if (dst_size < required_size) {
-        SetLastError("engine_render_thumbnail_rgba8: output buffer too small");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: output buffer too small");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* engine = EngineFromHandle(handle);
     if (!engine) {
-        SetLastError("engine_render_thumbnail_rgba8: invalid renderer handle");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!engine->renderThumbnailRgba8(
+    if (!engine->renderRasterPayloadThumbnailRgba8(
             *request,
             static_cast<std::uint8_t*>(dst),
             dst_size,
             out_result)) {
-        SetLastError("engine_render_thumbnail_rgba8: renderer failed to build thumbnail");
+        SetLastError("engine_render_raster_payload_thumbnail_rgba8: renderer failed to build thumbnail");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

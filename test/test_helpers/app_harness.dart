@@ -5,6 +5,7 @@ import 'package:animation_app/shared/engine/engine_defaults.dart';
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -59,6 +60,7 @@ Override readyEngineServiceOverride({
   List<EngineCreateCompositionCall>? createCompositionCalls,
   List<EngineUpdateCompositionSettingsCall>? updateCompositionSettingsCalls,
   List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls,
+  List<EngineRasterPayloadThumbnailRequest>? rasterThumbnailRequests,
   List<EngineImportMediaFileCall>? importMediaFileCalls,
   List<EngineImportMediaFolderCall>? importMediaFolderCalls,
   List<EngineCreateMediaLayerCall>? createMediaLayerCalls,
@@ -104,6 +106,7 @@ Override readyEngineServiceOverride({
       createCompositionCalls: createCompositionCalls,
       updateCompositionSettingsCalls: updateCompositionSettingsCalls,
       deleteRasterPayloadCalls: deleteRasterPayloadCalls,
+      rasterThumbnailRequests: rasterThumbnailRequests,
       importMediaFileCalls: importMediaFileCalls,
       importMediaFolderCalls: importMediaFolderCalls,
       createMediaLayerCalls: createMediaLayerCalls,
@@ -594,6 +597,7 @@ class _HarnessEngineService extends EngineService {
     required this.createCompositionCalls,
     required this.updateCompositionSettingsCalls,
     required this.deleteRasterPayloadCalls,
+    required this.rasterThumbnailRequests,
     required this.importMediaFileCalls,
     required this.importMediaFolderCalls,
     required this.createMediaLayerCalls,
@@ -655,6 +659,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineUpdateCompositionSettingsCall>?
   updateCompositionSettingsCalls;
   final List<EngineDeleteRasterPayloadReferencesCall>? deleteRasterPayloadCalls;
+  final List<EngineRasterPayloadThumbnailRequest>? rasterThumbnailRequests;
   final List<EngineImportMediaFileCall>? importMediaFileCalls;
   final List<EngineImportMediaFolderCall>? importMediaFolderCalls;
   final List<EngineCreateMediaLayerCall>? createMediaLayerCalls;
@@ -679,6 +684,10 @@ class _HarnessEngineService extends EngineService {
     engineDefaults: initialized ? defaultHarnessEngineDefaults() : null,
     viewportDebugState: viewportDebugStateOverride,
   );
+
+  @override
+  Stream<EnginePresentationEvent> get presentationEvents =>
+      const Stream<EnginePresentationEvent>.empty();
 
   @override
   Future<int> init(int width, int height) async {
@@ -2197,18 +2206,19 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineThumbnailHandle> requestThumbnail(
-    EngineThumbnailRequest request,
+  Future<EngineRasterPayloadThumbnailHandle> requestRasterPayloadThumbnail(
+    EngineRasterPayloadThumbnailRequest request,
   ) async {
-    return EngineThumbnailHandle(
-      textureId: request.sourceId + 1000,
+    rasterThumbnailRequests?.add(request);
+    return EngineRasterPayloadThumbnailHandle(
+      textureId: request.payloadId + 1000,
       width: request.outputSize,
       height: request.outputSize,
     );
   }
 
   @override
-  Future<void> releaseThumbnail({required int textureId}) async {
+  Future<void> releaseRasterPayloadThumbnail({required int textureId}) async {
     return;
   }
 

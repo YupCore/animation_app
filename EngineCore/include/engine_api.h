@@ -1276,41 +1276,28 @@ typedef struct {
     uint64_t frame_interval_us;
 } EngineCompositionTiming;
 
-typedef enum {
-    ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD = 0,
-    ENGINE_THUMBNAIL_SOURCE_COMPOSITION = 1,
-} EngineThumbnailSourceKind;
-
-typedef enum {
-    ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS = 0,
-    ENGINE_THUMBNAIL_CROP_FULL_FRAME = 1,
-} EngineThumbnailCropMode;
-
-#define ENGINE_THUMBNAIL_REQUEST_VERSION_1 1u
+#define ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1 1u
 
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
-    uint32_t source_kind;
-    uint32_t crop_mode;
-    uint64_t source_id;
-    int64_t frame_index;
+    uint64_t payload_id;
     uint32_t output_size;
     uint32_t reserved0;
     uint64_t reserved1;
-} EngineThumbnailRequest;
+    uint64_t reserved2;
+} EngineRasterPayloadThumbnailRequest;
 
-static inline EngineThumbnailRequest engine_thumbnail_request_defaults_v1(void) {
-    EngineThumbnailRequest request = {0};
-    request.struct_size = (uint32_t)sizeof(EngineThumbnailRequest);
-    request.version = ENGINE_THUMBNAIL_REQUEST_VERSION_1;
-    request.source_kind = (uint32_t)ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD;
-    request.crop_mode = (uint32_t)ENGINE_THUMBNAIL_CROP_ALPHA_BOUNDS;
-    request.source_id = 0u;
-    request.frame_index = 0;
+static inline EngineRasterPayloadThumbnailRequest
+engine_raster_payload_thumbnail_request_defaults_v1(void) {
+    EngineRasterPayloadThumbnailRequest request = {0};
+    request.struct_size = (uint32_t)sizeof(EngineRasterPayloadThumbnailRequest);
+    request.version = ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1;
+    request.payload_id = 0u;
     request.output_size = 128u;
     request.reserved0 = 0u;
     request.reserved1 = 0u;
+    request.reserved2 = 0u;
     return request;
 }
 
@@ -1321,12 +1308,13 @@ typedef struct {
     uint32_t height;
     uint64_t content_revision;
     uint64_t reserved0;
-} EngineThumbnailResult;
+} EngineRasterPayloadThumbnailResult;
 
-static inline EngineThumbnailResult engine_thumbnail_result_defaults_v1(void) {
-    EngineThumbnailResult result = {0};
-    result.struct_size = (uint32_t)sizeof(EngineThumbnailResult);
-    result.version = ENGINE_THUMBNAIL_REQUEST_VERSION_1;
+static inline EngineRasterPayloadThumbnailResult
+engine_raster_payload_thumbnail_result_defaults_v1(void) {
+    EngineRasterPayloadThumbnailResult result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineRasterPayloadThumbnailResult);
+    result.version = ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1;
     return result;
 }
 
@@ -1521,12 +1509,12 @@ EngineStatus engine_render_frame_to_current_surface(
 EngineStatus engine_get_active_composition_timing(
     void* handle,
     EngineCompositionTiming* out_timing);
-EngineStatus engine_render_thumbnail_rgba8(
+EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     void* handle,
-    const EngineThumbnailRequest* request,
+    const EngineRasterPayloadThumbnailRequest* request,
     void* dst,
     size_t dst_size,
-    EngineThumbnailResult* out_result);
+    EngineRasterPayloadThumbnailResult* out_result);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);

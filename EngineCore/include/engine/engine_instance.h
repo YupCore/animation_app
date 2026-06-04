@@ -70,11 +70,11 @@ public:
     RenderFrameResult renderFrame(bool force_present = true);
     void requestCompositionRender();
     void requestOverlayRender();
-    bool renderThumbnailRgba8(
-        const EngineThumbnailRequest& request,
+    bool renderRasterPayloadThumbnailRgba8(
+        const EngineRasterPayloadThumbnailRequest& request,
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes,
-        EngineThumbnailResult* out_result);
+        EngineRasterPayloadThumbnailResult* out_result);
     bool handlePointer(const EnginePointerEvent& event);
     PaintLayerRuntime* getActivePaintLayerRuntime();
 

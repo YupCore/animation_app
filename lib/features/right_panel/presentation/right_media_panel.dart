@@ -895,13 +895,15 @@ class _FrameTileBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
     final thumbnailSize = _thumbnailPixelSize(context, itemSize);
+    final contentEpoch = ref
+        .watch(rasterThumbnailContentEpochProvider)
+        .maybeWhen(data: (value) => value, orElse: () => 0);
     final thumbnail = ref.watch(
-      engineThumbnailProvider(
-        EngineThumbnailProviderKey(
-          sourceKind: EngineThumbnailSourceKind.rasterPayload,
-          sourceId: frame.payloadId,
+      rasterPayloadThumbnailProvider(
+        RasterPayloadThumbnailProviderKey(
+          payloadId: frame.payloadId,
           outputSize: thumbnailSize,
-          cropMode: EngineThumbnailCropMode.alphaBounds,
+          contentEpoch: contentEpoch,
         ),
       ),
     );
@@ -1478,18 +1480,6 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
 
   Widget _buildTile(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final thumbnailSize = _thumbnailPixelSize(context, widget.itemSize);
-    final thumbnail = ref.watch(
-      engineThumbnailProvider(
-        EngineThumbnailProviderKey(
-          sourceKind: EngineThumbnailSourceKind.composition,
-          sourceId: widget.composition.id,
-          outputSize: thumbnailSize,
-          frameIndex: 0,
-          cropMode: EngineThumbnailCropMode.fullFrame,
-        ),
-      ),
-    );
     final background = widget.isActive
         ? Color.lerp(colors.panel, colors.primary, 0.22)!
         : _hovered
@@ -1514,17 +1504,13 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
                 Positioned.fill(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                    child: thumbnail.maybeWhen(
-                      data: (handle) => Texture(
-                        textureId: handle.textureId,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                      orElse: () => Center(
-                        child: Icon(
-                          Icons.movie_creation_outlined,
-                          size: (widget.itemSize * 0.36).clamp(24, 52),
-                          color: colors.mutedForeground,
-                        ),
+                    child: Center(
+                      child: Icon(
+                        Icons.layers_rounded,
+                        size: (widget.itemSize * 0.38).clamp(26, 56),
+                        color: widget.isActive
+                            ? colors.foreground
+                            : colors.mutedForeground,
                       ),
                     ),
                   ),

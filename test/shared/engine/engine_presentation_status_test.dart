@@ -11,6 +11,7 @@ void main() {
         'renderTimeUs': 1200,
         'readbackTimeUs': 300,
         'publishTimeUs': 40,
+        'contentRendered': true,
         'reason': 'published',
       });
 
@@ -19,6 +20,7 @@ void main() {
       expect(event.renderTimeUs, 1200);
       expect(event.readbackTimeUs, 300);
       expect(event.publishTimeUs, 40);
+      expect(event.contentRendered, isTrue);
       expect(event.reason, 'published');
     });
 

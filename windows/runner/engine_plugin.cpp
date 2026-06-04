@@ -44,9 +44,6 @@ typedef HGLRC(WINAPI* PFNWGLCREATECONTEXTATTRIBSARBPROC)(
 namespace {
 
 constexpr uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
-constexpr auto kThumbnailRefreshDelay = std::chrono::milliseconds(250);
-constexpr auto kThumbnailInputQuietDelay = std::chrono::milliseconds(250);
-constexpr auto kThumbnailGenerationSpacing = std::chrono::milliseconds(75);
 constexpr UINT kPresentationEventMessage = WM_APP + 0x3A7;
 constexpr size_t kMaxPresentationEventQueueDepth = 8u;
 
@@ -1936,95 +1933,69 @@ bool EnginePlugin::AllPresentationReadersReleasedLocked() const {
   return !record || record->pres_buf_readers == 0;
 }
 
-std::string EnginePlugin::ThumbnailCacheKey(
-    const EngineThumbnailRequest& request) {
-  return std::to_string(request.source_kind) + ":" +
-      std::to_string(request.crop_mode) + ":" +
-      std::to_string(request.source_id) + ":" +
-      std::to_string(request.frame_index) + ":" +
-      std::to_string(request.output_size);
-}
-
-int64_t EnginePlugin::RequestThumbnail(
+int64_t EnginePlugin::RequestRasterPayloadThumbnail(
     const flutter::EncodableMap& args,
     std::string* error) {
   if (!engine_) {
-    if (error) *error = "requestThumbnail requires an initialized engine";
+    if (error) *error = "requestRasterPayloadThumbnail requires an initialized engine";
     return -1;
   }
 
-  EngineThumbnailRequest request = engine_thumbnail_request_defaults_v1();
-  request.source_kind =
-      static_cast<uint32_t>(GetArg<int>(args, "sourceKind", -1));
-  request.crop_mode =
-      static_cast<uint32_t>(GetArg<int>(args, "cropMode", 0));
-  const int64_t source_id_i64 = GetArg<int64_t>(
+  EngineRasterPayloadThumbnailRequest request =
+      engine_raster_payload_thumbnail_request_defaults_v1();
+  const int64_t payload_id_i64 = GetArg<int64_t>(
       args,
-      "sourceId",
-      static_cast<int64_t>(GetArg<int>(args, "sourceId", -1)));
-  request.source_id = static_cast<uint64_t>(source_id_i64);
-  request.frame_index = GetArg<int64_t>(
-      args,
-      "frameIndex",
-      static_cast<int64_t>(GetArg<int>(args, "frameIndex", 0)));
+      "payloadId",
+      static_cast<int64_t>(GetArg<int>(args, "payloadId", -1)));
+  request.payload_id = static_cast<uint64_t>(payload_id_i64);
   request.output_size =
       static_cast<uint32_t>(GetArg<int>(args, "outputSize", 128));
 
-  if (request.source_kind > ENGINE_THUMBNAIL_SOURCE_COMPOSITION ||
-      request.crop_mode > ENGINE_THUMBNAIL_CROP_FULL_FRAME ||
-      source_id_i64 < 0 ||
+  if (payload_id_i64 <= 0 ||
       request.output_size == 0u ||
       request.output_size > 1024u) {
-    if (error) *error = "requestThumbnail received invalid arguments";
+    if (error) *error = "requestRasterPayloadThumbnail received invalid arguments";
     return -1;
   }
 
-  const std::string key = ThumbnailCacheKey(request);
-  {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    auto existing = thumbnail_records_by_key_.find(key);
-    if (existing != thumbnail_records_by_key_.end()) {
-      HostTextureRecord* record = existing->second.get();
-      record->ref_count += 1;
-      const int64_t texture_id = record->texture_id;
-      record->thumbnail_dirty = true;
-      record->thumbnail_due_time =
-          std::chrono::steady_clock::now() + kThumbnailRefreshDelay;
-      task_cv_.notify_one();
-      return texture_id;
+  const size_t byte_count =
+      static_cast<size_t>(request.output_size) *
+      static_cast<size_t>(request.output_size) * 4u;
+  std::vector<uint8_t> pixels(byte_count, 0u);
+  EngineRasterPayloadThumbnailResult thumbnail_result =
+      engine_raster_payload_thumbnail_result_defaults_v1();
+  EngineStatus status = ENGINE_STATUS_OK;
+  try {
+    RunEngineTaskSync([this, &request, &pixels, &thumbnail_result, &status]() {
+      status = engine_render_raster_payload_thumbnail_rgba8(
+          engine_,
+          &request,
+          pixels.data(),
+          pixels.size(),
+          &thumbnail_result);
+    });
+  } catch (const std::exception& e) {
+    if (error) *error = e.what();
+    return -1;
+  }
+  if (status != ENGINE_STATUS_OK) {
+    const auto detail = ReadEngineLastError();
+    if (error) {
+      *error = detail.empty()
+          ? "requestRasterPayloadThumbnail failed"
+          : detail;
     }
+    return -1;
   }
 
   auto record = std::make_unique<HostTextureRecord>();
   record->owner = this;
-  record->is_thumbnail = true;
-  record->cache_key = key;
-  record->thumbnail_request = request;
-  record->ref_count = 1;
-  AllocateBuffers(
-      *record,
-      static_cast<int>(request.output_size),
-      static_cast<int>(request.output_size),
-      /*reset_presentation=*/true);
-  std::fill(record->pres_buf.begin(), record->pres_buf.end(), 0);
-  for (int y = 0; y < record->height; ++y) {
-    for (int x = 0; x < record->width; ++x) {
-      const bool light = (((x / 8) + (y / 8)) % 2) == 0;
-      const uint8_t value = light ? 34u : 24u;
-      const size_t index =
-          (static_cast<size_t>(y) * static_cast<size_t>(record->width) +
-           static_cast<size_t>(x)) *
-          4u;
-      record->pres_buf[index + 0u] = value;
-      record->pres_buf[index + 1u] = value;
-      record->pres_buf[index + 2u] = value;
-      record->pres_buf[index + 3u] = 255u;
-    }
-  }
-  record->presented_width = record->width;
-  record->presented_height = record->height;
+  record->width = static_cast<int>(thumbnail_result.width);
+  record->height = static_cast<int>(thumbnail_result.height);
+  record->presented_width = static_cast<int>(thumbnail_result.width);
+  record->presented_height = static_cast<int>(thumbnail_result.height);
+  record->pres_buf = std::move(pixels);
   record->buf_ready = true;
-
   HostTextureRecord* record_ptr = record.get();
   record->texture_variant = std::make_unique<flutter::TextureVariant>(
       flutter::PixelBufferTexture(
@@ -2036,183 +2007,63 @@ int64_t EnginePlugin::RequestThumbnail(
   record->texture_id =
       texture_registrar_->RegisterTexture(record->texture_variant.get());
   if (record->texture_id == -1) {
-    if (error) *error = "requestThumbnail failed to register texture";
+    if (error) *error = "requestRasterPayloadThumbnail failed to register texture";
     return -1;
   }
 
   const int64_t texture_id = record->texture_id;
   {
     std::lock_guard<std::mutex> lock(buffer_mutex_);
-    thumbnail_records_by_texture_[texture_id] = record_ptr;
-    thumbnail_records_by_key_[key] = std::move(record);
+    thumbnail_records_by_texture_[texture_id] = std::move(record);
   }
   texture_registrar_->MarkTextureFrameAvailable(texture_id);
-  QueueThumbnailGeneration(record_ptr);
   return texture_id;
 }
 
-bool EnginePlugin::ReleaseThumbnail(int64_t texture_id) {
-  std::lock_guard<std::mutex> lock(buffer_mutex_);
-  auto it = thumbnail_records_by_texture_.find(texture_id);
-  if (it == thumbnail_records_by_texture_.end() || !it->second) {
-    return false;
-  }
-  if (it->second->ref_count > 0) {
-    it->second->ref_count -= 1;
-  }
-  return true;
-}
-
-void EnginePlugin::QueueThumbnailGeneration(HostTextureRecord* record) {
-  if (!record || !engine_) {
-    return;
-  }
+bool EnginePlugin::ReleaseRasterPayloadThumbnail(int64_t texture_id) {
+  std::unique_ptr<HostTextureRecord> retired_record;
   {
     std::lock_guard<std::mutex> lock(buffer_mutex_);
-    if (!record->active) {
-      return;
+    auto it = thumbnail_records_by_texture_.find(texture_id);
+    if (it == thumbnail_records_by_texture_.end() || !it->second) {
+      return false;
     }
-    record->thumbnail_dirty = true;
-    record->thumbnail_due_time =
-        std::chrono::steady_clock::now() + kThumbnailRefreshDelay;
+    it->second->active = false;
+    retired_record = std::move(it->second);
+    thumbnail_records_by_texture_.erase(it);
   }
-  task_cv_.notify_one();
-}
-
-void EnginePlugin::MarkLiveThumbnailsDirtyLocked(
-    std::chrono::steady_clock::time_point due_time) {
-  for (auto& entry : thumbnail_records_by_key_) {
-    HostTextureRecord* thumbnail = entry.second.get();
-    if (!thumbnail ||
-        !thumbnail->active ||
-        thumbnail->ref_count <= 0) {
-      continue;
-    }
-    if (!thumbnail->thumbnail_dirty ||
-        thumbnail->thumbnail_due_time ==
-            std::chrono::steady_clock::time_point{}) {
-      thumbnail->thumbnail_due_time = due_time;
-    }
-    thumbnail->thumbnail_dirty = true;
+  if (!retired_record) {
+    return false;
   }
-}
-
-int64_t EnginePlugin::GenerateDueThumbnailIfIdle(
-    std::chrono::steady_clock::time_point now) {
-  if (now < next_thumbnail_generation_time_) {
-    return -1;
+  if (retired_record->texture_id != -1) {
+    texture_registrar_->UnregisterTexture(retired_record->texture_id);
   }
-  if (input_queue_depth_.load(std::memory_order_relaxed) != 0u) {
-    return -1;
-  }
-  const int64_t last_input_ms =
-      last_input_time_ms_.load(std::memory_order_relaxed);
-  if (last_input_ms != 0) {
-    const int64_t quiet_ms = SteadyNowMs() - last_input_ms;
-    if (quiet_ms < kThumbnailInputQuietDelay.count()) {
-      return -1;
-    }
-  }
-
-  HostTextureRecord* record_to_generate = nullptr;
   {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    for (auto& entry : thumbnail_records_by_key_) {
-      HostTextureRecord* thumbnail = entry.second.get();
-      if (!thumbnail ||
-          !thumbnail->active ||
-          thumbnail->ref_count <= 0 ||
-          thumbnail->thumbnail_queued ||
-          !thumbnail->thumbnail_dirty ||
-          thumbnail->thumbnail_due_time > now) {
-        continue;
-      }
-      thumbnail->thumbnail_queued = true;
-      thumbnail->thumbnail_dirty = false;
-      record_to_generate = thumbnail;
-      break;
-    }
+    std::unique_lock<std::mutex> lock(buffer_mutex_);
+    buffer_cv_.wait(lock, [record = retired_record.get()] {
+      return !record || record->pres_buf_readers == 0;
+    });
   }
-
-  if (!record_to_generate) {
-    return -1;
-  }
-
-  const bool generated = GenerateThumbnail(record_to_generate);
-  int64_t texture_to_mark = -1;
-  {
-    std::lock_guard<std::mutex> lock(buffer_mutex_);
-    record_to_generate->thumbnail_queued = false;
-    if (generated && record_to_generate->active) {
-      texture_to_mark = record_to_generate->texture_id;
-    }
-  }
-  next_thumbnail_generation_time_ =
-      std::chrono::steady_clock::now() + kThumbnailGenerationSpacing;
-  return texture_to_mark;
-}
-
-bool EnginePlugin::GenerateThumbnail(HostTextureRecord* record) {
-  if (!record || !engine_) {
-    return false;
-  }
-  const EngineThumbnailRequest request = record->thumbnail_request;
-  const size_t byte_count =
-      static_cast<size_t>(request.output_size) *
-      static_cast<size_t>(request.output_size) * 4u;
-  std::vector<uint8_t> pixels(byte_count);
-  EngineThumbnailResult result = engine_thumbnail_result_defaults_v1();
-  const EngineStatus status = engine_render_thumbnail_rgba8(
-      engine_,
-      &request,
-      pixels.data(),
-      pixels.size(),
-      &result);
-  if (status != ENGINE_STATUS_OK) {
-    const auto detail = ReadEngineLastError();
-    HostEngineLog(
-        1,
-        "[engine.thumbnail] status=%d detail=%s\n",
-        static_cast<int>(status),
-        detail.empty() ? "<none>" : detail.c_str());
-    return false;
-  }
-
-  std::unique_lock<std::mutex> lock(buffer_mutex_);
-  buffer_cv_.wait(lock, [record, this] {
-    return record->pres_buf_readers == 0 || !running_.load();
-  });
-  if (!record->active) {
-    return false;
-  }
-  record->pres_buf = std::move(pixels);
-  record->presented_width = static_cast<int>(result.width);
-  record->presented_height = static_cast<int>(result.height);
-  record->buf_ready = true;
   return true;
 }
 
 void EnginePlugin::ClearThumbnailTextures() {
-  if (engine_ && running_.load()) {
-    try {
-      RunEngineTaskSync([]() {});
-    } catch (...) {
-    }
-  }
-
   std::vector<int64_t> texture_ids;
+  std::vector<std::unique_ptr<HostTextureRecord>> retired_records;
   {
     std::lock_guard<std::mutex> lock(buffer_mutex_);
-    for (auto& entry : thumbnail_records_by_key_) {
-      HostTextureRecord* record = entry.second.get();
-      if (!record) {
+    retired_records.reserve(thumbnail_records_by_texture_.size());
+    for (auto& entry : thumbnail_records_by_texture_) {
+      if (!entry.second) {
         continue;
       }
-      record->active = false;
-      if (record->texture_id != -1) {
-        texture_ids.push_back(record->texture_id);
+      entry.second->active = false;
+      if (entry.second->texture_id != -1) {
+        texture_ids.push_back(entry.second->texture_id);
       }
+      retired_records.push_back(std::move(entry.second));
     }
+    thumbnail_records_by_texture_.clear();
   }
 
   for (int64_t texture_id : texture_ids) {
@@ -2221,17 +2072,14 @@ void EnginePlugin::ClearThumbnailTextures() {
 
   {
     std::unique_lock<std::mutex> lock(buffer_mutex_);
-    buffer_cv_.wait(lock, [this] {
-      for (const auto& entry : thumbnail_records_by_key_) {
-        const HostTextureRecord* record = entry.second.get();
+    buffer_cv_.wait(lock, [&retired_records] {
+      for (const auto& record : retired_records) {
         if (record && record->pres_buf_readers > 0) {
           return false;
         }
       }
       return true;
     });
-    thumbnail_records_by_texture_.clear();
-    thumbnail_records_by_key_.clear();
   }
 }
 
@@ -2523,6 +2371,8 @@ void EnginePlugin::DrainPresentationEvents() {
        flutter::EncodableValue(static_cast<int64_t>(metadata.readback_time_us))},
       {flutter::EncodableValue("publishTimeUs"),
        flutter::EncodableValue(static_cast<int64_t>(metadata.publish_time_us))},
+      {flutter::EncodableValue("contentRendered"),
+       flutter::EncodableValue(metadata.content_rendered)},
       {flutter::EncodableValue("reason"),
        flutter::EncodableValue(std::string("published"))},
     }));
@@ -3221,6 +3071,8 @@ void EnginePlugin::RenderLoop() {
                     std::chrono::duration_cast<std::chrono::microseconds>(
                         copy_end - copy_start)
                         .count());
+            record->back_metadata.content_rendered =
+                pump_result.content_rendered != 0;
             record->presented_metadata = record->back_metadata;
           }
           buffer_copy_bytes_window_.fetch_add(
@@ -3242,9 +3094,6 @@ void EnginePlugin::RenderLoop() {
             texture_to_mark = record->texture_id;
             event_metadata = record->presented_metadata;
             emit_presentation_event = true;
-            if (pump_result.content_rendered != 0) {
-              MarkLiveThumbnailsDirtyLocked(clock::now() + kThumbnailRefreshDelay);
-            }
           }
       }
 
@@ -3260,12 +3109,6 @@ void EnginePlugin::RenderLoop() {
       if (emit_presentation_event) {
         EmitPresentationEvent(event_metadata);
       }
-    }
-
-    const int64_t thumbnail_to_mark =
-        GenerateDueThumbnailIfIdle(clock::now());
-    if (thumbnail_to_mark != -1) {
-      texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
     }
 
     if (PlaybackTraceEnabled() &&
@@ -5117,13 +4960,15 @@ void EnginePlugin::HandleLifecycleCall(
     engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
 
-  } else if (name == "requestThumbnail") {
+  } else if (name == "requestRasterPayloadThumbnail") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "requestThumbnail expects a map"); return; }
+    if (!args) { result->Error("BAD_ARGS", "requestRasterPayloadThumbnail expects a map"); return; }
     std::string error;
-    const int64_t texture_id = RequestThumbnail(*args, &error);
+    const int64_t texture_id = RequestRasterPayloadThumbnail(*args, &error);
     if (texture_id == -1) {
-      result->Error("THUMBNAIL_FAILED", error.empty() ? "thumbnail request failed" : error);
+      result->Error(
+          "THUMBNAIL_FAILED",
+          error.empty() ? "raster payload thumbnail request failed" : error);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
@@ -5135,15 +4980,15 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(GetArg<int>(*args, "outputSize", 128))},
     }));
 
-  } else if (name == "releaseThumbnail") {
+  } else if (name == "releaseRasterPayloadThumbnail") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "releaseThumbnail expects a map"); return; }
+    if (!args) { result->Error("BAD_ARGS", "releaseRasterPayloadThumbnail expects a map"); return; }
     const int64_t texture_id = GetArg<int64_t>(*args, "textureId", -1);
     if (texture_id == -1) {
-      result->Error("BAD_ARGS", "releaseThumbnail missing textureId");
+      result->Error("BAD_ARGS", "releaseRasterPayloadThumbnail missing textureId");
       return;
     }
-    ReleaseThumbnail(texture_id);
+    ReleaseRasterPayloadThumbnail(texture_id);
     result->Success(StatusOkValue());
 
   } else if (name == "engineCommand") {

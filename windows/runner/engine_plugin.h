@@ -106,6 +106,7 @@ class EnginePlugin : public flutter::Plugin {
       uint64_t render_time_us = 0;
       uint64_t readback_time_us = 0;
       uint64_t publish_time_us = 0;
+      bool content_rendered = false;
     };
 
     EnginePlugin* owner = nullptr;
@@ -123,13 +124,6 @@ class EnginePlugin : public flutter::Plugin {
     int pres_buf_readers = 0;
     bool buf_ready = false;
     bool active = true;
-    bool is_thumbnail = false;
-    bool thumbnail_queued = false;
-    bool thumbnail_dirty = false;
-    std::chrono::steady_clock::time_point thumbnail_due_time{};
-    int ref_count = 0;
-    std::string cache_key;
-    EngineThumbnailRequest thumbnail_request{};
   };
 
   void EmitPresentationEvent(const HostTextureRecord::PresentationMetadata& metadata);
@@ -143,16 +137,11 @@ class EnginePlugin : public flutter::Plugin {
   HostTextureRecord* GetTextureRecordLocked();
   const HostTextureRecord* GetTextureRecordLocked() const;
   bool AllPresentationReadersReleasedLocked() const;
-  int64_t RequestThumbnail(const flutter::EncodableMap& args, std::string* error);
-  bool ReleaseThumbnail(int64_t texture_id);
-  void QueueThumbnailGeneration(HostTextureRecord* record);
-  void MarkLiveThumbnailsDirtyLocked(
-      std::chrono::steady_clock::time_point due_time);
-  int64_t GenerateDueThumbnailIfIdle(
-      std::chrono::steady_clock::time_point now);
-  bool GenerateThumbnail(HostTextureRecord* record);
+  int64_t RequestRasterPayloadThumbnail(
+      const flutter::EncodableMap& args,
+      std::string* error);
+  bool ReleaseRasterPayloadThumbnail(int64_t texture_id);
   void ClearThumbnailTextures();
-  static std::string ThumbnailCacheKey(const EngineThumbnailRequest& request);
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       lifecycle_channel_;
@@ -186,9 +175,8 @@ class EnginePlugin : public flutter::Plugin {
 
   int64_t default_texture_id_ = -1;
   std::unique_ptr<HostTextureRecord> texture_record_;
-  std::unordered_map<std::string, std::unique_ptr<HostTextureRecord>>
-      thumbnail_records_by_key_;
-  std::unordered_map<int64_t, HostTextureRecord*> thumbnail_records_by_texture_;
+  std::unordered_map<int64_t, std::unique_ptr<HostTextureRecord>>
+      thumbnail_records_by_texture_;
 
   // pres_buf_readers tracks Flutter-held pointers into per-record pres_buf.
   std::mutex           buffer_mutex_;
@@ -218,7 +206,6 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<bool> running_{false};
   std::atomic<bool> preview_playback_active_{false};
   std::atomic<uint32_t> preview_playback_composition_id_{0};
-  std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
   std::atomic<int64_t> last_input_time_ms_{0};
 
   struct DebugViewportInteractionState {

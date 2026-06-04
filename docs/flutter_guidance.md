@@ -417,6 +417,8 @@ Current lifecycle channel operations include:
 - `save`
 - `load`
 - `engineCommand`
+- `requestRasterPayloadThumbnail`
+- `releaseRasterPayloadThumbnail`
 
 Current input channel operations include:
 
@@ -430,6 +432,21 @@ Current binary engine commands include:
 - `brushPresetLoad`
 
 Current state object is `EngineState` with `initialized`, `textureId`, `currentFilePath`, and `projectSnapshot`. `projectReady` is derived from a non-empty snapshot. Composition format data lives in `EngineCompositionSettings` and composition snapshots, never in a separate project-level settings object.
+
+Current playback contract is intentionally narrow:
+
+- Dart starts/stops preview playback with `EngineService.setPreviewPlaybackActive(...)`.
+- Native owns playback cadence, dirty render decisions, and one-frame-behind PBO publication.
+- Timeline UI mirrors published frames from `EngineService.presentationEvents`.
+- Do not reintroduce Dart-owned playback timers, wall-clock catch-up math, request-id polling, or refresh-rate-derived cadence logic.
+
+Current thumbnail contract is intentionally narrow:
+
+- The media panel renders static composition icons, not live composition previews.
+- Native thumbnails exist only for raster paint-layer payloads.
+- `rasterPayloadThumbnailProvider` is keyed by `payloadId`, `outputSize`, and a Flutter-side content epoch.
+- That epoch advances only on native presentation events where `contentRendered == true`.
+- Overlay-only publishes must not cause raster thumbnail refreshes.
 
 Keep this bridge narrow. If adding new native commands, prefer explicit typed methods on `EngineService` and explicit payload fields. Do not pass giant untyped command maps across the app.
 
@@ -486,6 +503,16 @@ Native owns:
 - In-viewport gizmos/overlays when needed.
 
 Do not assume native owns the OS window in the integrated app. On Windows, native owns a hidden WGL context and offscreen buffers only.
+
+## Media Panel Thumbnail Rules
+
+The media panel should stay simple:
+
+- Composition rows are metadata rows with static icons.
+- Paint-layer cel rows may request raster-payload thumbnails.
+- Thumbnail refresh policy belongs in Flutter, not in the Windows host plugin.
+- Do not reintroduce generic thumbnail source enums, composition-preview invalidation logic, or host-global thumbnail dirty scheduling.
+- If a visible cel preview needs refresh, prefer changing the Flutter provider key from real publish state instead of adding native cache invalidation plumbing.
 
 ## Input Guidance
 

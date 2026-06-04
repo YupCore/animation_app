@@ -9,18 +9,21 @@ For native renderer, brush, GL, asset, serialization, or engine architecture wor
 ## Current Bridge Facts
 
 - Flutter talks to native through `lib/shared/engine/EngineService`.
-- Current channels are `MethodChannel("engine/lifecycle")` and `MethodChannel("engine/input")`.
+- Current channels are `MethodChannel("engine/lifecycle")`, `MethodChannel("engine/input")`, and `EventChannel("engine/presentation_events")`.
 - The Windows host plugin parses method-channel calls in `windows/runner/engine_plugin.*`.
 - The host owns a hidden WGL context, render thread, Flutter texture registration, and presentation buffer lifetimes.
 - `EngineCore/include/engine_api.h` exposes the C ABI.
 - `EngineCore/src/engine_api.cpp` validates the opaque engine handle and stays thin. ABI validation lives in `engine_api_validation`, binary `engineCommand` dispatch lives in `EngineCommandHandler`, and the opaque handle points to `EngineInstance`.
-- The current viewport path renders into an offscreen FBO, reads pixels through `engine_render_frame`, and presents a `PixelBufferTexture` to Flutter.
-- Legacy split viewport presentation ABI wrappers were removed; production uses `engine_resize` and `engine_render_frame`.
+- The current viewport path renders into an offscreen FBO, pumps presentation through `engine_pump_presentation`, reads pixels through a one-frame-behind PBO path, then presents a `PixelBufferTexture` to Flutter.
+- Legacy split viewport presentation ABI wrappers were removed; production uses `engine_resize` and `engine_pump_presentation`.
 - Flutter-visible viewport camera snapshot and camera-state push APIs were removed; production camera flow is native command/context driven.
+- Raster thumbnails are explicit one-shot requests for paint-layer cel payloads only. Composition thumbnail rendering was removed on purpose.
 - Project lifecycle now crosses the bridge through `EngineCompositionSettings` / `EngineCompositionSettingsParams` for `createProject`, `createComposition`, `updateCompositionSettings`, `save`, and `load`. Lifecycle responses refresh `projectSnapshot`; they do not return a separate top-level project format settings object.
 - Composition FPS is represented as `fpsNumerator` / `fpsDenominator` across Dart snapshots and native ABI params. UI may expose this as a simple FPS field, but bridge code must preserve the exact rational values supplied by Advanced Composition Settings.
 - Brush settings and brush presets use the binary `engineCommand` method and `EngineResponse` payloads, not a direct `setBrushColor` method.
 - Pointer input uses binary `pointerBatch` payloads encoded by `EnginePointerInputBatchV2`; `pointer` is stale wording.
+- Presentation events include `contentRendered`, which is the Dart-side signal for "composition pixels changed". Overlay-only publishes may still occur, but they must not be treated as raster-thumbnail invalidation.
+- Timeline playback cadence is native-owned now. Dart sends `setPreviewPlaybackActive(...)`, then mirrors published frames from `presentationEvents`. Do not reintroduce Dart timers, request-id polling, or refresh-derived playback cadence.
 
 Current production flow:
 
@@ -29,13 +32,15 @@ Flutter widget/controller
   -> lib/shared/engine EngineService
   -> MethodChannel("engine/lifecycle") or MethodChannel("engine/input")
   -> windows/runner/engine_plugin.*
+  -> EventChannel("engine/presentation_events") back to Dart after publish
   -> EngineCore/include/engine_api.h C ABI
   -> EngineCore engine_api.cpp ABI translation
   -> engine_api_validation / EngineCommandHandler
   -> EngineInstance
   -> RendererProjectSession / Renderer / CompositionRenderer / BrushEngine
   -> offscreen FBO
-  -> engine_render_frame readback
+  -> engine_pump_presentation
+  -> one-frame-behind PBO readback publish
   -> Windows PixelBufferTexture
   -> Flutter Texture widget
 ```
@@ -224,6 +229,9 @@ Current lifecycle channel operations include:
 - `save`
 - `load`
 - `engineCommand`
+- `setPreviewPlaybackActive`
+- `requestRasterPayloadThumbnail`
+- `releaseRasterPayloadThumbnail`
 
 Current input channel operations include:
 
@@ -235,6 +243,24 @@ Current binary `engineCommand` command types include:
 - `brushSettingsSet`
 - `brushPresetList`
 - `brushPresetLoad`
+
+Current presentation event payload includes:
+
+- `compositionId`
+- `frameIndex`
+- `renderTimeUs`
+- `readbackTimeUs`
+- `publishTimeUs`
+- `contentRendered`
+- `reason`
+
+Thumbnail rules across the bridge:
+
+- Dart requests raster payload thumbnails explicitly through `EngineService.requestRasterPayloadThumbnail(...)`.
+- The Windows host renders the thumbnail once on the engine render thread, registers a texture, and returns it immediately.
+- Dart releases the thumbnail explicitly with `releaseRasterPayloadThumbnail(...)`.
+- The host no longer owns a live thumbnail dirty scheduler, cache key registry, or composition-thumbnail refresh loop.
+- Flutter decides when visible raster thumbnails should refresh; the current policy keys that off presentation events where `contentRendered == true`.
 
 Adding a method is fine when it represents a real product command. Do not invent a generic command router to avoid adding a clear method name.
 
