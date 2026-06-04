@@ -12,6 +12,7 @@ struct ReadbackPboMetadata {
     std::uint32_t composition_id = 0u;
     std::int64_t frame_index = 0;
     std::uint64_t render_time_us = 0u;
+    bool content_rendered = false;
     bool valid = false;
 };
 

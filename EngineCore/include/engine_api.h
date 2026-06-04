@@ -1241,7 +1241,7 @@ typedef struct {
     uint32_t struct_size;
     int playback_active;
     int force_present;
-    uint32_t reserved0;
+    uint32_t playback_advance_frames;
     uint64_t reserved1;
 } EnginePresentationPumpParams;
 
@@ -1250,7 +1250,7 @@ static inline EnginePresentationPumpParams engine_presentation_pump_params_defau
     params.struct_size = (uint32_t)sizeof(EnginePresentationPumpParams);
     params.playback_active = 0;
     params.force_present = 0;
-    params.reserved0 = 0u;
+    params.playback_advance_frames = 0u;
     params.reserved1 = 0u;
     return params;
 }
@@ -1268,6 +1268,7 @@ typedef struct {
     int64_t published_frame_index;
     uint64_t render_time_us;
     uint64_t readback_time_us;
+    int playback_frame_advanced;
 } EnginePresentationPumpResult;
 
 typedef struct {

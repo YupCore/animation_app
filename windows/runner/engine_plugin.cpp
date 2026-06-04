@@ -2374,7 +2374,7 @@ void EnginePlugin::DrainPresentationEvents() {
       {flutter::EncodableValue("contentRendered"),
        flutter::EncodableValue(metadata.content_rendered)},
       {flutter::EncodableValue("reason"),
-       flutter::EncodableValue(std::string("published"))},
+       flutter::EncodableValue(metadata.reason)},
     }));
   }
 }
@@ -2964,6 +2964,10 @@ void EnginePlugin::RenderLoop() {
 
   using clock    = std::chrono::steady_clock;
   auto next_tick = clock::now();
+  bool playback_clock_active = false;
+  auto playback_next_frame_time = next_tick;
+  auto playback_interval = CompositionFrameInterval();
+  constexpr uint32_t kMaxPlaybackFramesPerPump = 240u;
 
   while (running_.load()) {
     const bool ran_tasks = DrainEngineTasks();
@@ -2977,6 +2981,30 @@ void EnginePlugin::RenderLoop() {
     EnginePresentationPumpResult pump_result{};
     pump_result.struct_size =
         static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
+    const bool playback_active =
+        preview_playback_active_.load(std::memory_order_relaxed);
+    const auto interval = CompositionFrameInterval();
+    const auto tick_started = clock::now();
+    uint32_t playback_advance_frames = 0u;
+    if (playback_active) {
+      if (!playback_clock_active || interval != playback_interval) {
+        playback_clock_active = true;
+        playback_next_frame_time = tick_started;
+        playback_interval = interval;
+      }
+      while (playback_next_frame_time <= tick_started &&
+             playback_advance_frames < kMaxPlaybackFramesPerPump) {
+        ++playback_advance_frames;
+        playback_next_frame_time += playback_interval;
+      }
+      if (playback_advance_frames == kMaxPlaybackFramesPerPump &&
+          playback_next_frame_time <= tick_started) {
+        playback_next_frame_time = tick_started + playback_interval;
+      }
+    } else {
+      playback_clock_active = false;
+      playback_interval = interval;
+    }
     bool can_render = false;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
@@ -3012,8 +3040,8 @@ void EnginePlugin::RenderLoop() {
       } else {
         EnginePresentationPumpParams params =
             engine_presentation_pump_params_defaults();
-        params.playback_active =
-            preview_playback_active_.load(std::memory_order_relaxed) ? 1 : 0;
+        params.playback_active = playback_active ? 1 : 0;
+        params.playback_advance_frames = playback_advance_frames;
         params.force_present = 0;
         (void)engine_pump_presentation(
             engine_,
@@ -3028,13 +3056,19 @@ void EnginePlugin::RenderLoop() {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       const bool published =
           can_render && pump_result.readback_published != 0;
+      const bool presentation_work =
+          pump_result.rendered != 0 || pump_result.readback_queued != 0 ||
+          pump_result.readback_published != 0;
+      const bool playback_frame_event =
+          pump_result.playback_frame_advanced != 0;
       if (can_render &&
-          (pump_result.rendered != 0 || pump_result.readback_queued != 0 ||
-           pump_result.readback_published != 0)) {
+          (presentation_work || playback_frame_event)) {
+        if (presentation_work) {
           readback_time_us_window_.fetch_add(
               pump_result.readback_time_us,
               std::memory_order_relaxed);
           readback_samples_window_.fetch_add(1, std::memory_order_relaxed);
+        }
 
           buffer_cv_.wait(lock, [record, published, this] {
             return (!published || record->pres_buf_readers == 0) ||
@@ -3073,18 +3107,21 @@ void EnginePlugin::RenderLoop() {
                         .count());
             record->back_metadata.content_rendered =
                 pump_result.content_rendered != 0;
+            record->back_metadata.reason = "published";
             record->presented_metadata = record->back_metadata;
           }
           buffer_copy_bytes_window_.fetch_add(
               published ? presented_bytes : 0u,
               std::memory_order_relaxed);
-          buffer_copy_time_us_window_.fetch_add(
-              static_cast<uint64_t>(
-                  std::chrono::duration_cast<std::chrono::microseconds>(
-                      copy_end - copy_start)
-                      .count()),
-              std::memory_order_relaxed);
-          buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
+          if (presentation_work) {
+            buffer_copy_time_us_window_.fetch_add(
+                static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        copy_end - copy_start)
+                        .count()),
+                std::memory_order_relaxed);
+            buffer_copy_samples_window_.fetch_add(1, std::memory_order_relaxed);
+          }
           if (published) {
             record->presented_width = record->width;
             record->presented_height = record->height;
@@ -3093,6 +3130,18 @@ void EnginePlugin::RenderLoop() {
           if (published) {
             texture_to_mark = record->texture_id;
             event_metadata = record->presented_metadata;
+            emit_presentation_event = true;
+          }
+          if (!published &&
+              playback_frame_event &&
+              pump_result.readback_queued == 0) {
+            event_metadata.composition_id = pump_result.queued_composition_id;
+            event_metadata.frame_index = pump_result.queued_frame_index;
+            event_metadata.render_time_us = pump_result.render_time_us;
+            event_metadata.readback_time_us = pump_result.readback_time_us;
+            event_metadata.publish_time_us = 0u;
+            event_metadata.content_rendered = false;
+            event_metadata.reason = "playback-frame";
             emit_presentation_event = true;
           }
       }
@@ -3104,42 +3153,56 @@ void EnginePlugin::RenderLoop() {
       buffer_cv_.notify_all();
     }
 
-    if (!viewport_debug_enabled_ && texture_to_mark != -1) {
-      texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+    if (!viewport_debug_enabled_) {
+      if (texture_to_mark != -1) {
+        texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+      }
       if (emit_presentation_event) {
         EmitPresentationEvent(event_metadata);
       }
     }
 
     if (PlaybackTraceEnabled() &&
-        (pump_result.rendered != 0 || pump_result.readback_published != 0)) {
+        (pump_result.rendered != 0 ||
+         pump_result.readback_published != 0 ||
+         pump_result.playback_frame_advanced != 0)) {
       render_tick_count_window_.fetch_add(1, std::memory_order_relaxed);
       LogPlaybackTrace(
           "[playback.trace] render_tick can_render=%d ran_tasks=%d "
           "had_input=%d rendered=%d readback_queued=%d "
-          "readback_published=%d composition_id=%u frame_index=%lld "
-          "render_us=%llu readback_us=%llu",
+          "readback_published=%d playback_advanced=%d "
+          "composition_id=%u frame_index=%lld render_us=%llu readback_us=%llu",
           can_render ? 1 : 0,
           ran_tasks ? 1 : 0,
           had_input ? 1 : 0,
           pump_result.rendered,
           pump_result.readback_queued,
           pump_result.readback_published,
-          static_cast<unsigned>(pump_result.published_composition_id),
-          static_cast<long long>(pump_result.published_frame_index),
+          pump_result.playback_frame_advanced,
+          static_cast<unsigned>(
+              pump_result.readback_published != 0
+                  ? pump_result.published_composition_id
+                  : pump_result.queued_composition_id),
+          static_cast<long long>(
+              pump_result.readback_published != 0
+                  ? pump_result.published_frame_index
+                  : pump_result.queued_frame_index),
           static_cast<unsigned long long>(pump_result.render_time_us),
           static_cast<unsigned long long>(pump_result.readback_time_us));
     }
 
-    const auto interval = CompositionFrameInterval();
-    next_tick += interval;
+    next_tick = playback_active
+        ? playback_next_frame_time
+        : (clock::now() + interval);
     const auto now = clock::now();
-    if (next_tick <= now) {
+    if (!playback_active && next_tick <= now) {
       next_tick = now + interval;
     }
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
     task_cv_.wait_until(wait_lock, next_tick, [this] {
-      return !running_.load();
+      return !running_.load() ||
+             engine_task_queue_depth_.load(std::memory_order_relaxed) != 0u ||
+             input_queue_depth_.load(std::memory_order_relaxed) != 0u;
     });
 
     LogBridgeTransportMetricsIfNeeded();

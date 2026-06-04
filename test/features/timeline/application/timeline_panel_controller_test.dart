@@ -1047,6 +1047,8 @@ void main() {
       renderTimeUs: 2100,
       readbackTimeUs: 400,
       publishTimeUs: 30,
+      contentRendered: false,
+      reason: 'playback-frame',
     );
     await Future<void>.delayed(Duration.zero);
     state = container.read(timelinePanelControllerProvider);
@@ -3328,6 +3330,7 @@ class _TimelineEngineService extends EngineService {
     int readbackTimeUs = 300,
     int publishTimeUs = 40,
     bool contentRendered = true,
+    String reason = 'published',
   }) {
     activeFrame = frameIndex;
     _presentationEvents.add(
@@ -3338,7 +3341,7 @@ class _TimelineEngineService extends EngineService {
         readbackTimeUs: readbackTimeUs,
         publishTimeUs: publishTimeUs,
         contentRendered: contentRendered,
-        reason: 'published',
+        reason: reason,
       ),
     );
   }

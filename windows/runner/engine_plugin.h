@@ -107,6 +107,7 @@ class EnginePlugin : public flutter::Plugin {
       uint64_t readback_time_us = 0;
       uint64_t publish_time_us = 0;
       bool content_rendered = false;
+      std::string reason = "published";
     };
 
     EnginePlugin* owner = nullptr;

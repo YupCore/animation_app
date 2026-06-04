@@ -29,7 +29,7 @@ TEST(EngineProjectCreateTest, PresentationPumpDefaultsProvideVersionedContract) 
     EXPECT_EQ(params.struct_size, sizeof(EnginePresentationPumpParams));
     EXPECT_EQ(params.playback_active, 0);
     EXPECT_EQ(params.force_present, 0);
-    EXPECT_EQ(params.reserved0, 0u);
+    EXPECT_EQ(params.playback_advance_frames, 0u);
     EXPECT_EQ(params.reserved1, 0u);
 
     EnginePresentationPumpResult result{};
@@ -39,6 +39,7 @@ TEST(EngineProjectCreateTest, PresentationPumpDefaultsProvideVersionedContract) 
     EXPECT_EQ(result.rendered, 0);
     EXPECT_EQ(result.readback_queued, 0);
     EXPECT_EQ(result.readback_published, 0);
+    EXPECT_EQ(result.playback_frame_advanced, 0);
 }
 
 TEST(EngineProjectCreateTest, AbiDefaultsMatchNativeDefaultsContract) {

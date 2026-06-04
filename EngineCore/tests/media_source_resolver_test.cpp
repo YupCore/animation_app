@@ -155,6 +155,50 @@ TEST(MediaSourceResolverTest, MapPreserveSourceTimingBucketsRepeatedVideoSamples
     EXPECT_EQ(first.cache_time_units, second.cache_time_units);
 }
 
+TEST(MediaSourceResolverTest, SixtyFpsCompositionBucketsThirtyFpsVideoSamples) {
+    AnimationAPP::Composition composition = make_composition(60u, 1u);
+    AnimationAPP::Layer layer = make_media_layer();
+    layer.frame_range.start_frame = 0;
+    layer.frame_range.end_frame_exclusive = 120;
+    AnimationAPP::MediaLayerContent& media = layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::Video;
+    media.source_fps_num = 30u;
+    media.source_fps_den = 1u;
+    media.source_in_seconds = 0.0;
+    media.source_out_seconds = 4.0;
+    media.source_in_frame = 0;
+    media.source_out_frame_exclusive = 120;
+    media.timing_mode = AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+
+    AnimationAPP::MediaFrameRequest first;
+    ASSERT_TRUE(AnimationAPP::map_media_frame_request(
+        composition,
+        layer,
+        media,
+        AnimationAPP::FrameTime{0},
+        &first));
+    AnimationAPP::MediaFrameRequest second;
+    ASSERT_TRUE(AnimationAPP::map_media_frame_request(
+        composition,
+        layer,
+        media,
+        AnimationAPP::FrameTime{1},
+        &second));
+    AnimationAPP::MediaFrameRequest third;
+    ASSERT_TRUE(AnimationAPP::map_media_frame_request(
+        composition,
+        layer,
+        media,
+        AnimationAPP::FrameTime{2},
+        &third));
+
+    EXPECT_EQ(first.source_frame_index, 0);
+    EXPECT_EQ(second.source_frame_index, 0);
+    EXPECT_EQ(third.source_frame_index, 1);
+    EXPECT_EQ(first.cache_time_units, second.cache_time_units);
+    EXPECT_NE(second.cache_time_units, third.cache_time_units);
+}
+
 TEST(MediaSourceResolverTest, MapUseCompositionFpsUsesLayerFrameOffsets) {
     AnimationAPP::Composition composition = make_composition(24u, 1u);
     AnimationAPP::Layer layer = make_media_layer();

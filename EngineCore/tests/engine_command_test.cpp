@@ -1406,6 +1406,158 @@ TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) 
     EXPECT_EQ(second.published_frame_index, first.queued_frame_index);
 }
 
+TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixels) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.fps_numerator = 60u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EnginePresentationPumpParams pump =
+        engine_presentation_pump_params_defaults();
+
+    EnginePresentationPumpResult first{};
+    first.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &first),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(first.rendered, 1);
+    ASSERT_EQ(first.readback_queued, 1);
+
+    EnginePresentationPumpResult drain{};
+    drain.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(drain.readback_published, 1);
+
+    pump.playback_active = 1;
+    pump.playback_advance_frames = 1u;
+    EnginePresentationPumpResult playback{};
+    playback.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &playback),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(playback.playback_frame_advanced, 1);
+    EXPECT_EQ(playback.queued_frame_index, 1);
+    EXPECT_EQ(playback.rendered, 0);
+    EXPECT_EQ(playback.readback_queued, 0);
+    EXPECT_EQ(playback.readback_published, 0);
+    EXPECT_EQ(playback.content_rendered, 0);
+}
+
+TEST_F(EngineCommandFixture, StaticRasterHoldFrameAdvanceDoesNotDirtyRenderer) {
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = engine_assets_path();
+    const std::string docs_base = unique_docs_path();
+
+    EngineInitParams params{};
+    params.viewport_width = 32;
+    params.viewport_height = 32;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 32u;
+    settings.height = 32u;
+    settings.fps_num = 60u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        layer_id,
+        AnimationAPP::FrameTime{0}));
+    ASSERT_EQ(
+        renderer.renderFrame(false),
+        AnimationAPP::RenderFrameResult::kPublished);
+
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{1}));
+    EXPECT_EQ(
+        renderer.renderFrame(false),
+        AnimationAPP::RenderFrameResult::kUnchanged);
+}
+
+TEST_F(EngineCommandFixture, AnimatedLayerFrameAdvanceStillDirtiesRenderer) {
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = engine_assets_path();
+    const std::string docs_base = unique_docs_path();
+
+    EngineInitParams params{};
+    params.viewport_width = 32;
+    params.viewport_height = 32;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 32u;
+    settings.height = 32u;
+    settings.fps_num = 60u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        layer_id,
+        AnimationAPP::FrameTime{0}));
+    ASSERT_EQ(
+        renderer.renderFrame(false),
+        AnimationAPP::RenderFrameResult::kPublished);
+
+    AnimationAPP::ProjectDocument& document = renderer.projectSession().document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* layer =
+        AnimationAPP::find_layer_by_id(*composition, layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::AnimationChannel opacity;
+    opacity.domain = AnimationAPP::PropertyDomain::LayerOpacity;
+    opacity.keyframes.push_back(AnimationAPP::AnimationKeyframe{
+        AnimationAPP::FrameTime{0},
+        1.0f});
+    opacity.keyframes.push_back(AnimationAPP::AnimationKeyframe{
+        AnimationAPP::FrameTime{1},
+        0.5f});
+    layer->animation.channels.push_back(opacity);
+
+    ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{1}));
+    EXPECT_EQ(
+        renderer.renderFrame(false),
+        AnimationAPP::RenderFrameResult::kPublished);
+}
+
 TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation) {
     create_engine();
 

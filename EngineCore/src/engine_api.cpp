@@ -33,9 +33,11 @@ AnimationAPP::EngineInstance* EngineFromHandle(void* handle)
     return static_cast<AnimationAPP::EngineInstance*>(handle);
 }
 
-bool AdvancePlaybackFrame(AnimationAPP::EngineInstance* engine)
+bool AdvancePlaybackFrames(
+    AnimationAPP::EngineInstance* engine,
+    std::uint32_t frame_count)
 {
-    if (!engine || !engine->hasActiveProject()) {
+    if (!engine || !engine->hasActiveProject() || frame_count == 0u) {
         return false;
     }
     AnimationAPP::ProjectDocument& document =
@@ -49,12 +51,19 @@ bool AdvancePlaybackFrame(AnimationAPP::EngineInstance* engine)
     }
     const std::int64_t duration =
         static_cast<std::int64_t>(composition->duration_frames);
-    std::int64_t next_frame = composition->active_frame.frame_index + 1;
-    if (next_frame >= duration) {
-        next_frame = 0;
+    std::int64_t current_frame = composition->active_frame.frame_index;
+    if (current_frame < 0) {
+        current_frame = 0;
+    } else if (current_frame >= duration) {
+        current_frame %= duration;
     }
+    std::int64_t next_frame =
+        (current_frame + static_cast<std::int64_t>(frame_count)) % duration;
     if (next_frame < 0) {
         next_frame = 0;
+    }
+    if (next_frame == composition->active_frame.frame_index) {
+        return false;
     }
     return engine->setActiveFrame(
         composition->id,
@@ -731,8 +740,10 @@ EngineStatus engine_pump_presentation(
         return ENGINE_STATUS_OK;
     }
 
-    if (params->playback_active != 0) {
-        AdvancePlaybackFrame(engine);
+    if (params->playback_active != 0 &&
+        params->playback_advance_frames > 0u) {
+        result.playback_frame_advanced =
+            AdvancePlaybackFrames(engine, params->playback_advance_frames) ? 1 : 0;
     }
 
     const bool force_present = params->force_present != 0;
@@ -773,6 +784,7 @@ EngineStatus engine_pump_presentation(
             queued_metadata.composition_id = result.queued_composition_id;
             queued_metadata.frame_index = result.queued_frame_index;
             queued_metadata.render_time_us = current_render_time_us;
+            queued_metadata.content_rendered = frame_result.contentRendered();
             queued_metadata.valid = true;
             result.readback_queued = 1;
         }
@@ -793,6 +805,7 @@ EngineStatus engine_pump_presentation(
             result.published_composition_id = published_metadata.composition_id;
             result.published_frame_index = published_metadata.frame_index;
             result.render_time_us = published_metadata.render_time_us;
+            result.content_rendered = published_metadata.content_rendered ? 1 : 0;
         }
     }
 
