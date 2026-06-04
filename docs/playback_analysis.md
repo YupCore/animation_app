@@ -1,4 +1,3 @@
-
 ## Playback timing audit — summary of root causes
 **Conclusion up front:** the engine is **not frame-dropping in the traditional sense** — it renders everything the Dart scheduler asks for, on a vsync pump. The "24fps feel" comes from **silent frame skipping in the Dart clock, a synchronous per-frame `glReadPixels` stall, and broad UI rebuild churn** that adds 5-15 ms of latency per playback tick. The FFmpeg pipeline is also not the main culprit on a static image-only composition; it only dominates when a media layer is present.
 
