@@ -44,10 +44,9 @@ namespace AnimationAPP
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        for (const std::uint32_t composition_id : changed_composition_ids) {
-            renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
+        if (!changed_composition_ids.empty()) {
+            renderer.requestCompositionRender();
         }
-        renderer.requestFrame();
         return true;
     }
 
@@ -79,7 +78,6 @@ namespace AnimationAPP
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        renderer.requestFrame();
         return true;
     }
 
@@ -133,7 +131,7 @@ namespace AnimationAPP
         clearBrushStrokeHistory();
         clearNativeUndoStore();
         renderer.m_frameCache.invalidateAll();
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         m_hasActiveProject = true;
         return true;
     }
@@ -159,8 +157,7 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition->id, layer->id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 
@@ -217,10 +214,8 @@ namespace AnimationAPP
             return false;
         }
         markLayerPixelsChanged(*composition, *layer);
-        renderer.m_frameCacheInvalidator.invalidateLayerAndParents(composition->id, layer->id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 
 } // namespace AnimationAPP
-

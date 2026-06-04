@@ -32,7 +32,7 @@ FrameCacheKey make_post_effect_key(
     key.layer_id = source.layer_id;
     key.drawing_id = source.drawing_id;
     key.child_composition_id = source.child_composition_id;
-    key.frame_index = source.frame.frame_index;
+    key.frame_index = source.frame.to_frame_units();
     key.output_width = static_cast<std::uint32_t>(source_framebuffer.getWidth());
     key.output_height = static_cast<std::uint32_t>(source_framebuffer.getHeight());
     key.quality_tier = source.quality_tier;

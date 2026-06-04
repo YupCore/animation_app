@@ -68,7 +68,8 @@ public:
     bool hasActiveProject() const;
     bool needsContinuousRendering() const;
     RenderFrameResult renderFrame(bool force_present = true);
-    void requestFrame();
+    void requestCompositionRender();
+    void requestOverlayRender();
     bool renderThumbnailRgba8(
         const EngineThumbnailRequest& request,
         std::uint8_t* out_pixels,

@@ -27,10 +27,10 @@ void Renderer::setViewport(int x, int y, int width, int height)
     m_viewportWidth = width;
     m_viewportHeight = height;
     m_viewportOverlay.setViewport(width, height);
-    m_brushInput.markOverlayDirty();
     if (!m_presentation.setViewport(x, y, width, height)) {
         ENGINE_LOG_ERROR("Renderer::setViewport - failed to update presentation output");
     }
+    requestOverlayRender();
 }
 
 bool Renderer::setViewportCameraContext(
@@ -80,16 +80,14 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
     if (!m_presentation.setSamplingMode(mode)) {
         return false;
     }
-    requestFrame();
+    requestOverlayRender();
     return true;
 }
 
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {
-    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
-    TransformOverlayContext overlay_context =
-        makeTransformOverlayContext(&brush_input_deps);
+    TransformOverlayContext overlay_context = makeTransformOverlayContext();
     return m_transformOverlayController.setSettings(
         overlay_context,
         settings);

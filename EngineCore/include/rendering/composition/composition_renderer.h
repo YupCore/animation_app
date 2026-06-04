@@ -29,9 +29,7 @@ struct CompositionRenderRequest {
     std::uint32_t quality_tier = 0u;
     // When true, renderWithCache skips the FrameCache key build and writes
     // into a private rolling-slot FBO owned by the renderer. Use this for
-    // the preview pump, which always advances frame_index and never re-uses
-    // a previous cache hit. Cache invalidators still need to mark the slot
-    // dirty so the next render re-runs cleanly.
+    // the preview pump, which always overwrites the slot.
     bool preview_pump_bypass = false;
 };
 
@@ -65,11 +63,6 @@ public:
     const RenderPlan& lastRenderPlan() const;
     void reloadMediaShaders();
 
-    // Mark the rolling preview slot dirty so the next preview-pump render
-    // re-runs cleanly. Called by the cache invalidator chain when a
-    // layer/composition edit happens while the preview-pump bypass is
-    // active, so the bypass path does not serve stale pixels.
-    void invalidateRollingPreviewSlot();
 private:
     bool renderChildComposition(
         const CompositionChildRenderRequest& request,
@@ -115,7 +108,6 @@ private:
     // preview-pump bypass. Sized once per (width,height) and reused
     // across frames so the preview path never reallocates FBOs.
     Framebuffer m_rolling_preview_slot;
-    bool m_rolling_preview_slot_dirty = true;
 };
 
 } // namespace AnimationAPP

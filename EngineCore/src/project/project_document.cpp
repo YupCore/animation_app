@@ -527,13 +527,23 @@ bool composition_reaches(
 bool upsert_animation_keyframe(
     AnimationChannel& channel,
     FrameTime frame,
-    float value) {
+    float value,
+    bool* out_changed = nullptr) {
+  if (out_changed) {
+    *out_changed = false;
+  }
   const std::int64_t target_time_units = frame.to_frame_units();
   for (AnimationKeyframe& keyframe : channel.keyframes) {
     if (keyframe.frame.to_frame_units() != target_time_units) {
       continue;
     }
+    if (keyframe.value == value) {
+      return true;
+    }
     keyframe.value = value;
+    if (out_changed) {
+      *out_changed = true;
+    }
     return true;
   }
 
@@ -548,6 +558,9 @@ bool upsert_animation_keyframe(
         return lhs.frame.to_frame_units() < rhs;
       });
   channel.keyframes.insert(it, keyframe);
+  if (out_changed) {
+    *out_changed = true;
+  }
   return true;
 }
 
@@ -1457,10 +1470,13 @@ bool set_layer_property_keyframe(
       domain,
       slot_index,
       component_index);
-  if (!channel || !upsert_animation_keyframe(*channel, frame, value)) {
+  bool changed = false;
+  if (!channel || !upsert_animation_keyframe(*channel, frame, value, &changed)) {
     return false;
   }
-  mark_layer_animation_changed(*composition, *layer, domain);
+  if (changed) {
+    mark_layer_animation_changed(*composition, *layer, domain);
+  }
   return true;
 }
 
@@ -1500,6 +1516,7 @@ bool delete_layer_property_keyframes(
   for (std::size_t index = 0u; index < frame_count; ++index) {
     selected_frame_units.insert(frames[index].to_frame_units());
   }
+  const std::size_t before_count = channel->keyframes.size();
   channel->keyframes.erase(
       std::remove_if(
           channel->keyframes.begin(),
@@ -1509,6 +1526,9 @@ bool delete_layer_property_keyframes(
                    0u;
           }),
       channel->keyframes.end());
+  if (channel->keyframes.size() == before_count) {
+    return true;
+  }
   if (channel->keyframes.empty()) {
     layer->animation.channels.erase(
         std::remove_if(
@@ -1589,6 +1609,7 @@ bool move_layer_property_keyframes(
     }
   }
 
+  bool moved = false;
   for (AnimationKeyframe& keyframe : channel->keyframes) {
     const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
     if (selected_frame_units.count(keyframe_units) == 0u) {
@@ -1596,6 +1617,10 @@ bool move_layer_property_keyframes(
     }
     keyframe.frame = FrameTime::from_frame_units(
         keyframe_units + frame_delta_units);
+    moved = true;
+  }
+  if (!moved) {
+    return true;
   }
   std::sort(
       channel->keyframes.begin(),
@@ -1644,13 +1669,20 @@ bool set_layer_property_keyframe_interpolation(
   for (std::size_t index = 0u; index < frame_count; ++index) {
     selected_frame_units.insert(frames[index].to_frame_units());
   }
+  bool changed = false;
   for (AnimationKeyframe& keyframe : channel->keyframes) {
     if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
     }
+    if (keyframe.interpolation == interpolation) {
+      continue;
+    }
     keyframe.interpolation = interpolation;
+    changed = true;
   }
-  mark_layer_animation_changed(*composition, *layer, domain);
+  if (changed) {
+    mark_layer_animation_changed(*composition, *layer, domain);
+  }
   return true;
 }
 
@@ -1696,16 +1728,26 @@ bool set_layer_property_keyframe_tangents(
   for (std::size_t index = 0u; index < frame_count; ++index) {
     selected_frame_units.insert(frames[index].to_frame_units());
   }
+  bool changed = false;
   for (AnimationKeyframe& keyframe : channel->keyframes) {
     if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
+      continue;
+    }
+    if (keyframe.in_tangent_mode == in_tangent_mode &&
+        keyframe.out_tangent_mode == out_tangent_mode &&
+        keyframe.in_tangent_slope == in_tangent_slope &&
+        keyframe.out_tangent_slope == out_tangent_slope) {
       continue;
     }
     keyframe.in_tangent_mode = in_tangent_mode;
     keyframe.out_tangent_mode = out_tangent_mode;
     keyframe.in_tangent_slope = in_tangent_slope;
     keyframe.out_tangent_slope = out_tangent_slope;
+    changed = true;
   }
-  mark_layer_animation_changed(*composition, *layer, domain);
+  if (changed) {
+    mark_layer_animation_changed(*composition, *layer, domain);
+  }
   return true;
 }
 

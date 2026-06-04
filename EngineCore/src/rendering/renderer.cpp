@@ -1,7 +1,6 @@
 #include "rendering/renderer.h"
 
 #include "platform/log.h"
-#include "rendering/frame_node_metadata.h"
 #include "rendering/gl/gl_helpers.h"
 #include "platform/time.h"
 #include "rendering/render_debug.h"
@@ -12,25 +11,6 @@
 namespace AnimationAPP
 {
 namespace {
-
-RendererFrameNode* find_frame_node(
-    RendererFramePlan* plan,
-    RendererFrameNodeKind kind,
-    std::size_t* out_index = nullptr) {
-    if (!plan) {
-        return nullptr;
-    }
-    std::vector<RendererFrameNode>& nodes = plan->mutableNodes();
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if (nodes[i].kind == kind) {
-            if (out_index) {
-                *out_index = i;
-            }
-            return &nodes[i];
-        }
-    }
-    return nullptr;
-}
 
 struct DirtyState {
     bool content_dirty = false;
@@ -80,23 +60,7 @@ void commitDirtyFlags(
 Renderer::Renderer(RendererProjectSession& project_session)
     : m_projectSession(project_session),
       m_compositionRenderer(
-          &m_layerCompositePass, &m_effectPass),
-      m_frameCacheInvalidator(
-          &m_frameCache,
-          &m_projectSession.m_projectDocument) {
-    // The preview-pump bypass renders into a rolling FBO owned by the
-    // composition renderer. Wire the cache invalidator so every edit
-    // path that calls invalidateCompositionAndParents or
-    // invalidateLayerAndParents also marks the rolling slot dirty, so
-    // the next preview-pump render re-runs cleanly instead of serving
-    // the pre-edit pixels.
-    m_frameCacheInvalidator.setRollingSlotInvalidator(
-        [](void* user_data) {
-            static_cast<CompositionRenderer*>(user_data)
-                ->invalidateRollingPreviewSlot();
-        },
-        &m_compositionRenderer);
-}
+          &m_layerCompositePass, &m_effectPass) {}
 
 Renderer::~Renderer()
 {
@@ -279,15 +243,12 @@ bool Renderer::activeCompositionTiming(EngineCompositionTiming* out_timing) cons
     return out_timing->frame_interval_us > 0u;
 }
 
-TransformOverlayContext Renderer::makeTransformOverlayContext(
-    RendererBrushInputDeps* brush_input_deps)
+TransformOverlayContext Renderer::makeTransformOverlayContext()
 {
-    (void)brush_input_deps;
     TransformOverlayContext context;
     context.renderer = this;
     context.project_document = &m_projectSession.m_projectDocument;
     context.composition_renderer = &m_compositionRenderer;
-    context.frame_cache_invalidator = &m_frameCacheInvalidator;
     context.camera_controller = &m_cameraController;
     context.output_width = presentationOutputWidth();
     context.output_height = presentationOutputHeight();
@@ -329,24 +290,17 @@ void Renderer::setTransparencyBackground(
     float b)
 {
     m_presentation.setTransparencyBackground(mode, r, g, b);
-    requestFrame();
+    requestOverlayRender();
 }
 
-void Renderer::requestFrame()
+void Renderer::requestCompositionRender()
 {
     m_contentDirty = true;
 }
 
-void Renderer::invalidateActiveCompositionFrameCache()
+void Renderer::requestOverlayRender()
 {
-    Composition* composition = find_composition_by_id(
-        m_projectSession.m_projectDocument,
-        m_projectSession.m_projectDocument.active_composition_id);
-    if (!composition) {
-        m_frameCache.invalidateAll();
-        return;
-    }
-    m_frameCache.invalidateComposition(composition->id);
+    m_brushInput.markOverlayDirty();
 }
 
 bool Renderer::renderActiveCompositionFrame()
@@ -396,11 +350,9 @@ bool Renderer::renderActiveCompositionFrame()
         }
     } else {
         // Preview-pump fast path: skip the per-frame cache key build and
-        // write into the renderer's rolling slot. The live-edit path
-        // (above) still calls renderComposition directly so brush strokes
-        // and continuous-render edits do not see the slot. Cache
-        // invalidators dirty the slot when the underlying layer or
-        // composition edits, so this path never serves stale pixels.
+        // write into the renderer's rolling slot. Real content edits now
+        // publish through revisioned cache keys or explicit composition
+        // render requests; the rolling slot is always overwritten on use.
         CompositionRenderRequest request;
         request.document = &m_projectSession.m_projectDocument;
         request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
@@ -446,120 +398,21 @@ bool Renderer::renderActiveCompositionFrame()
     return true;
 }
 
-bool Renderer::executeRendererFramePlan(
-    RendererFramePlan* plan,
-    RendererFrameTrace* trace,
-    const Framebuffer* composition_output,
-    const PresentOutputRect* present_rect,
-    void* readback_dst,
-    int readback_stride,
-    const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata)
-{
-    if (!plan) {
-        return false;
-    }
-
-    std::vector<RendererFrameNode>& nodes = plan->mutableNodes();
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        RendererFrameNode& node = nodes[i];
-        if (trace && trace->wasExecuted(i)) {
-            continue;
-        }
-        switch (node.kind) {
-        case RendererFrameNodeKind::PresentComposition:
-            if (!composition_output || !composition_output->isValid()) {
-                return false;
-            }
-            if (!m_presentation.presentComposition(*composition_output, present_rect)) {
-                return false;
-            }
-            break;
-        case RendererFrameNodeKind::RenderOverlay:
-            if (!renderViewportOverlayFrame()) {
-                return false;
-            }
-            break;
-        case RendererFrameNodeKind::ReadbackOutput:
-            if (!readback_dst) {
-                continue;
-            }
-            const bool readback_ok = out_published_metadata
-                ? m_presentation.readPixelsAsync(
-                    readback_dst,
-                    readback_stride,
-                    queued_metadata,
-                    out_published_metadata)
-                : m_presentation.readPixels(readback_dst, readback_stride);
-            if (!readback_ok) {
-                return false;
-            }
-            break;
-        }
-        if (trace) {
-            trace->markExecuted(i);
-        }
-    }
-    return true;
-}
-
 bool Renderer::presentCompositionWithOverlay(const Framebuffer* composition_output)
 {
-    const Composition* active_composition = find_composition_by_id(
-        m_projectSession.m_projectDocument,
-        m_projectSession.m_projectDocument.active_composition_id);
-    const FrameTime active_frame =
-        active_composition ? active_composition->active_frame : FrameTime{};
-    RendererFramePlan outer_plan;
-    outer_plan.clear(RendererFramePlanInfo{
-        m_projectSession.m_projectDocument.active_composition_id,
-        active_frame.frame_index,
-        static_cast<std::uint32_t>(std::max(0, m_presentation.outputWidth())),
-        static_cast<std::uint32_t>(std::max(0, m_presentation.outputHeight())),
-    });
-
-    PresentOutputRect present_rect = {};
-    const bool has_present = composition_output && composition_output->isValid();
-    if (has_present) {
-        RendererFrameNode& present_node =
-            outer_plan.append(RendererFrameNodeKind::PresentComposition);
-        present_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-        writeSourceMetadata(composition_output, &present_node.fb_metadata);
-        writeTargetMetadata(&m_presentation.outputFramebuffer(), &present_node.fb_metadata);
-        present_rect = resolvePresentOutputRect();
+    if (composition_output && composition_output->isValid()) {
+        const PresentOutputRect present_rect = resolvePresentOutputRect();
+        if (!m_presentation.presentComposition(*composition_output, &present_rect)) {
+            return false;
+        }
     }
-
-    RendererFrameNode& overlay_node =
-        outer_plan.append(RendererFrameNodeKind::RenderOverlay);
-    overlay_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-    writeTargetMetadata(&m_presentation.outputFramebuffer(), &overlay_node.fb_metadata);
-
-    RendererFrameNode& readback_node =
-        outer_plan.append(RendererFrameNodeKind::ReadbackOutput);
-    readback_node.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-    writeSourceMetadata(&m_presentation.outputFramebuffer(), &readback_node.fb_metadata);
-    writeTargetMetadata(&m_presentation.outputFramebuffer(), &readback_node.fb_metadata);
-
-    m_lastFrameTrace.resize(outer_plan.size());
-    if (!executeRendererFramePlan(
-            &outer_plan,
-            &m_lastFrameTrace,
-            composition_output,
-            has_present ? &present_rect : nullptr,
-            nullptr,
-            0)) {
+    if (!renderViewportOverlayFrame()) {
         return false;
-    }
-
-    m_lastFramePlan = outer_plan;
-    if (render_debug_enabled()) {
-        const std::string frame_plan_dump = m_lastFramePlan.debugDump();
-        ENGINE_LOG("[render.debug] executed %s", frame_plan_dump.c_str());
     }
     return true;
 }
 
-bool Renderer::readbackOutputPixelsWithPlan(
+bool Renderer::readbackOutputPixels(
     void* dst,
     int stride,
     const ReadbackPboMetadata& queued_metadata,
@@ -568,63 +421,18 @@ bool Renderer::readbackOutputPixelsWithPlan(
     if (!dst || !m_presentation.outputValid()) {
         return false;
     }
-
-    std::size_t readback_node_index = 0u;
-    RendererFrameNode* readback_node =
-        find_frame_node(
-            &m_lastFramePlan,
-            RendererFrameNodeKind::ReadbackOutput,
-            &readback_node_index);
-    if (!readback_node) {
-        const Composition* active_composition = find_composition_by_id(
-            m_projectSession.m_projectDocument,
-            m_projectSession.m_projectDocument.active_composition_id);
-        const FrameTime active_frame =
-            active_composition ? active_composition->active_frame : FrameTime{};
-        m_lastFramePlan.clear(RendererFramePlanInfo{
-            m_projectSession.m_projectDocument.active_composition_id,
-            active_frame.frame_index,
-            static_cast<std::uint32_t>(std::max(0, m_presentation.outputWidth())),
-            static_cast<std::uint32_t>(std::max(0, m_presentation.outputHeight())),
-        });
-        m_lastFrameTrace.resize(m_lastFramePlan.size());
-        RendererFrameNode& fallback_readback =
-            m_lastFramePlan.append(RendererFrameNodeKind::ReadbackOutput);
-        fallback_readback.composition_id =
-            m_projectSession.m_projectDocument.active_composition_id;
-        readback_node = &fallback_readback;
-        readback_node_index = m_lastFramePlan.size() - 1u;
-    }
-
-    readback_node->readback_stride = stride;
-    m_lastFrameTrace.reset(readback_node_index);
-    writeSourceMetadata(&m_presentation.outputFramebuffer(), &readback_node->fb_metadata);
-    writeTargetMetadata(&m_presentation.outputFramebuffer(), &readback_node->fb_metadata);
-
-    if (!executeRendererFramePlan(
-            &m_lastFramePlan,
-            &m_lastFrameTrace,
-            nullptr,
-            nullptr,
-            dst,
-            stride,
-            queued_metadata,
-            out_published_metadata)) {
-        return false;
-    }
-
-    if (render_debug_enabled()) {
-        const std::string frame_plan_dump = m_lastFramePlan.debugDump();
-        ENGINE_LOG("[render.debug] executed %s", frame_plan_dump.c_str());
-    }
-    return true;
+    return out_published_metadata
+        ? m_presentation.readPixelsAsync(
+              dst,
+              stride,
+              queued_metadata,
+              out_published_metadata)
+        : m_presentation.readPixels(dst, stride);
 }
 
 bool Renderer::renderViewportOverlayFrame()
 {
-    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
-    TransformOverlayContext overlay_context =
-        makeTransformOverlayContext(&brush_input_deps);
+    TransformOverlayContext overlay_context = makeTransformOverlayContext();
     return m_transformOverlayController.renderOverlayFrame(overlay_context);
 }
 

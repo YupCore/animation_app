@@ -6,10 +6,8 @@
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/composition/frame_cache.h"
-#include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/renderer_brush_input.h"
-#include "rendering/renderer_frame_plan.h"
 #include "rendering/presentation/renderer_presentation.h"
 #include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/viewport_camera_controller.h"
@@ -116,7 +114,8 @@ public:
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
-    void requestFrame();
+    void requestCompositionRender();
+    void requestOverlayRender();
 
     // Input — forwarded from Flutter / platform layer.
     bool handlePointer(const EnginePointerEvent& event);
@@ -131,8 +130,6 @@ public:
     bool hasPendingPresentationReadback() const {
         return m_presentation.pboRingHasPendingValidReadback();
     }
-    const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
-    const RendererFrameTrace& lastFrameTrace() const { return m_lastFrameTrace; }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -168,7 +165,6 @@ private:
     friend class RendererProjectSession;
     friend class RendererBrushInput;
     friend class TransformOverlayController;
-    void invalidateActiveCompositionFrameCache();
 
     int m_viewportWidth  = 0;
     int m_viewportHeight = 0;
@@ -182,11 +178,8 @@ private:
     EffectPass m_effectPass;
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
-    FrameCacheInvalidator m_frameCacheInvalidator;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};
     ThumbnailRenderer m_thumbnailRenderer;
-    RendererFramePlan m_lastFramePlan;
-    RendererFrameTrace m_lastFrameTrace;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
     TransformOverlayController m_transformOverlayController;
@@ -197,8 +190,7 @@ private:
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
     RendererBrushInputDeps makeBrushInputDeps();
-    TransformOverlayContext makeTransformOverlayContext(
-        RendererBrushInputDeps* brush_input_deps);
+    TransformOverlayContext makeTransformOverlayContext();
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
@@ -210,17 +202,8 @@ private:
         bool require_inside,
         bool clamp_to_bounds,
         EnginePointerEvent* out_composition_event) const;
-    bool executeRendererFramePlan(
-        RendererFramePlan* plan,
-        RendererFrameTrace* trace,
-        const Framebuffer* composition_output,
-        const PresentOutputRect* present_rect,
-        void* readback_dst,
-        int readback_stride,
-        const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
-        ReadbackPboMetadata* out_published_metadata = nullptr);
     bool presentCompositionWithOverlay(const Framebuffer* composition_output);
-    bool readbackOutputPixelsWithPlan(
+    bool readbackOutputPixels(
         void* dst,
         int stride,
         const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},

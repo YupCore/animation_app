@@ -96,16 +96,12 @@ namespace {
 // Aggregates a cheap "did anything structural change" signature for the
 // layer_stack_revision. Two signatures compare equal if and only if the
 // structural hash is guaranteed to be the same, so the cache can be
-// validated without re-walking the keyframe / exposure data. Edit paths
-// do not need to bump anything extra: structure_revision and the per-layer
-// render_revision / content_revision / transform_revision / mask_stack_revision
-// / effect_stack.revision fields are all already bumped by the existing
-// edit commands, and raster exposure edits bump drawing_token + content_revision.
+// validated without re-walking the keyframe / exposure data. Metadata-only
+// structure changes are intentionally excluded from render cache keys.
 std::uint64_t compute_layer_stack_structural_signature(
     const ProjectDocument& document,
     const Composition& composition) {
     std::uint64_t signature = kHashSeed64;
-    signature = hash_combine(signature, composition.structure_revision);
     signature = hash_combine(signature, composition.render_revision);
     for (const Layer& layer : composition.layers) {
         signature = hash_combine(signature, layer.id);
@@ -146,7 +142,6 @@ std::uint64_t compute_layer_stack_structural_hash(
     recursion_stack.push_back(composition.id);
 
     hash = hash_combine(hash, static_cast<std::uint64_t>(composition.layers.size()));
-    hash = hash_combine(hash, composition.structure_revision);
     for (const Layer& layer : composition.layers) {
         hash = hash_combine(hash, layer.id);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.kind));
@@ -435,11 +430,6 @@ void CompositionRenderer::shutdown() {
     m_composition_source_resolver.shutdown();
     m_media_source_resolver.shutdown();
     m_rolling_preview_slot.destroy();
-    m_rolling_preview_slot_dirty = true;
-}
-
-void CompositionRenderer::invalidateRollingPreviewSlot() {
-    m_rolling_preview_slot_dirty = true;
 }
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
@@ -524,8 +514,7 @@ bool CompositionRenderer::renderWithCache(
     // (structural signature, layer-stack revision, onion-skin hash) and
     // the find()/acquireWriteTarget() scans are pure overhead. Render
     // straight into a reusable rolling FBO and remember it as the current
-    // output. Cache invalidators set m_rolling_preview_slot_dirty so the
-    // next preview pump re-renders cleanly.
+    // output.
     if (request.preview_pump_bypass) {
         const int slot_w = static_cast<int>(composition->width);
         const int slot_h = static_cast<int>(composition->height);
@@ -540,13 +529,7 @@ bool CompositionRenderer::renderWithCache(
                     "CompositionRenderer::renderWithCache - failed to allocate rolling preview slot");
                 return false;
             }
-            m_rolling_preview_slot_dirty = true;
         }
-        // The preview pump never re-uses the previous slot's pixels, so
-        // the dirty bit just tracks "we need to re-render after a content
-        // edit". A new frame_index triggers a re-render; edits via the
-        // invalidator chain also set it.
-        (void)m_rolling_preview_slot_dirty;
         const std::size_t scratch_depth_count =
             request.document->compositions.size() + 1u;
         m_compositor.reserveDepth(scratch_depth_count);

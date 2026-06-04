@@ -53,6 +53,9 @@ public:
     [[nodiscard]] bool pboRingHasPendingValidReadback() const {
         return m_pboRing.hasPendingValidReadback();
     }
+    [[nodiscard]] ReadbackPboRing::LastOutcome pboRingLastOutcome() const {
+        return m_pboRing.lastOutcome();
+    }
     void flushPboRing() { m_pboRing.flush(); }
 
 private:

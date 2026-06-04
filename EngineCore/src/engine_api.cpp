@@ -794,9 +794,6 @@ EngineStatus engine_pump_presentation(
             result.published_frame_index = published_metadata.frame_index;
             result.render_time_us = published_metadata.render_time_us;
         }
-        if (frame_result.presentationPublished() && !result.readback_published) {
-            engine->requestFrame();
-        }
     }
 
     *out_result = result;
@@ -1029,7 +1026,6 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
         SetLastError("engine_create_project: renderer failed to create project");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1126,7 +1122,6 @@ EngineStatus engine_load_project(void* handle, const char* path) {
         SetLastError(std::string("engine_load_project: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1192,7 +1187,6 @@ EngineStatus engine_update_composition_settings(
         SetLastError("engine_update_composition_settings: renderer failed to update composition settings");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1238,7 +1232,6 @@ EngineStatus engine_delete_composition(
         SetLastError("engine_delete_composition: renderer failed to delete composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1259,7 +1252,6 @@ EngineStatus engine_set_default_composition(
         SetLastError("engine_set_default_composition: renderer failed to set default composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1300,7 +1292,6 @@ EngineStatus engine_create_raster_layer(
         SetLastError("engine_create_raster_layer: renderer failed to create raster layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1341,7 +1332,6 @@ EngineStatus engine_create_composition_layer(
         SetLastError("engine_create_composition_layer: renderer failed to create composition layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1573,7 +1563,6 @@ EngineStatus engine_create_media_layer(
         SetLastError("engine_create_media_layer: renderer failed to create media layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1618,7 +1607,6 @@ EngineStatus engine_add_layer_effect(
         SetLastError("engine_add_layer_effect: renderer failed to add effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1657,7 +1645,6 @@ EngineStatus engine_update_layer_effect(
         SetLastError("engine_update_layer_effect: renderer failed to update effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1680,7 +1667,6 @@ EngineStatus engine_remove_layer_effect(
         SetLastError("engine_remove_layer_effect: renderer failed to remove effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1708,7 +1694,6 @@ EngineStatus engine_set_layer_effect_enabled(
         SetLastError("engine_set_layer_effect_enabled: renderer failed to toggle effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1758,7 +1743,6 @@ EngineStatus engine_precompose_layers(
         SetLastError("engine_precompose_layers: renderer failed to precompose layers");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1779,7 +1763,6 @@ EngineStatus engine_set_active_composition(
         SetLastError("engine_set_active_composition: renderer failed to set active composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1801,7 +1784,6 @@ EngineStatus engine_set_active_layer(
         SetLastError("engine_set_active_layer: renderer failed to set active layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    engine->requestFrame();
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

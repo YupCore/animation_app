@@ -336,7 +336,7 @@ namespace AnimationAPP
         }
         renderer.resetEditPreviewState();
         renderer.m_frameCache.invalidateAll();
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 

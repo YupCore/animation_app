@@ -71,11 +71,6 @@ private:
         const Framebuffer** out_effect_result);
 
 public:
-    // B12 wiring: FrameCacheInvalidator needs a handle to the disk
-    // cache so the invalidate path can drive budget cleanup in lock
-    // step with the RAM cache. The disk cache is still owned here
-    // (LayerPostProcessor is the sole production writer); this is a
-    // non-owning accessor.
     DiskFrameCache& diskCache() { return m_disk_cache; }
     const DiskFrameCache& diskCache() const { return m_disk_cache; }
 

@@ -15,6 +15,42 @@ namespace AnimationAPP
 
 namespace {
 
+std::uint64_t composition_render_revision(
+    const ProjectDocument& document,
+    std::uint32_t composition_id)
+{
+    const Composition* composition =
+        find_composition_by_id(document, composition_id);
+    return composition ? composition->render_revision : 0u;
+}
+
+bool composition_render_changed(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint64_t before_revision)
+{
+    const Composition* composition =
+        find_composition_by_id(document, composition_id);
+    return composition &&
+           composition->render_revision != before_revision;
+}
+
+bool onion_skin_settings_equal(
+    const OnionSkinSettings& left,
+    const OnionSkinSettings& right)
+{
+    return left.enabled == right.enabled &&
+           left.previous_count == right.previous_count &&
+           left.next_count == right.next_count &&
+           left.color_mode == right.color_mode &&
+           left.opacity_levels_enabled == right.opacity_levels_enabled &&
+           left.opacity_start == right.opacity_start &&
+           left.opacity_step == right.opacity_step &&
+           left.previous_tint_rgba == right.previous_tint_rgba &&
+           left.next_tint_rgba == right.next_tint_rgba &&
+           left.sampling == right.sampling;
+}
+
 } // namespace
 
     bool RendererProjectSession::moveLayer(Renderer& renderer, 
@@ -25,6 +61,8 @@ namespace {
         if (!m_hasActiveProject) {
             return false;
         }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
         if (!AnimationAPP::move_layer(
                 m_projectDocument,
                 composition_id,
@@ -32,8 +70,10 @@ namespace {
                 before_layer_id)) {
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
         return true;
     }
 
@@ -54,7 +94,7 @@ namespace {
             if (composition_id == m_projectDocument.active_composition_id) {
                 renderer.resetEditPreviewState();
             }
-            renderer.requestFrame();
+            renderer.requestCompositionRender();
         }
         return true;
     }
@@ -120,8 +160,7 @@ namespace {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         ENGINE_LOG(
             "RendererProjectSession::createBlankFrame - success composition=%u layer=%u drawing=%llu",
             composition_id,
@@ -208,8 +247,7 @@ namespace {
             return false;
         }
 
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 
@@ -243,8 +281,7 @@ namespace {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 
@@ -277,8 +314,7 @@ namespace {
             log_structural_cel_zero_export("insert_hold_frame", false);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         log_structural_cel_zero_export("insert_hold_frame", true);
         return true;
     }
@@ -312,8 +348,7 @@ namespace {
             log_structural_cel_zero_export("clear_exposure", false);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         log_structural_cel_zero_export("clear_exposure", true);
         return true;
     }
@@ -349,8 +384,7 @@ namespace {
             log_structural_cel_zero_export("set_raster_exposure_frame_range", false);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         log_structural_cel_zero_export("set_raster_exposure_frame_range", true);
         return true;
     }
@@ -388,8 +422,7 @@ namespace {
             log_structural_cel_zero_export("batch_edit_raster_exposures", false);
             return false;
         }
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         log_structural_cel_zero_export("batch_edit_raster_exposures", true);
         return true;
     }
@@ -428,11 +461,13 @@ namespace {
             normalized.color_mode != OnionSkinColorMode::Monochrome) {
             return false;
         }
+        if (onion_skin_settings_equal(composition->onion_skin, normalized)) {
+            return true;
+        }
 
         composition->onion_skin = normalized;
         ++composition->render_revision;
-        renderer.m_frameCacheInvalidator.invalidateCompositionAndParents(composition_id);
-        renderer.requestFrame();
+        renderer.requestCompositionRender();
         return true;
     }
 

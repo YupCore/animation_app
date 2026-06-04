@@ -200,9 +200,14 @@ RenderFrameResult EngineInstance::renderFrame(bool force_present)
     return m_renderer->renderFrame(force_present);
 }
 
-void EngineInstance::requestFrame()
+void EngineInstance::requestCompositionRender()
 {
-    m_renderer->requestFrame();
+    m_renderer->requestCompositionRender();
+}
+
+void EngineInstance::requestOverlayRender()
+{
+    m_renderer->requestOverlayRender();
 }
 
 bool EngineInstance::renderThumbnailRgba8(

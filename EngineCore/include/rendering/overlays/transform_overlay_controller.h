@@ -15,7 +15,6 @@ namespace AnimationAPP {
 
 class CompositionRenderer;
 class Framebuffer;
-class FrameCacheInvalidator;
 class LayerCompositePass;
 class Renderer;
 class RendererBrushInput;
@@ -28,7 +27,6 @@ struct TransformOverlayContext {
     Renderer* renderer = nullptr;
     ProjectDocument* project_document = nullptr;
     CompositionRenderer* composition_renderer = nullptr;
-    FrameCacheInvalidator* frame_cache_invalidator = nullptr;
     ViewportCameraController* camera_controller = nullptr;
     int output_width = 0;
     int output_height = 0;
@@ -36,12 +34,12 @@ struct TransformOverlayContext {
 
     ProjectDocument& projectDocument() const { return *project_document; }
     CompositionRenderer& compositionRenderer() const { return *composition_renderer; }
-    FrameCacheInvalidator& frameCacheInvalidator() const { return *frame_cache_invalidator; }
     ViewportCameraController& cameraController() const { return *camera_controller; }
     int outputWidth() const { return output_width; }
     int outputHeight() const { return output_height; }
     bool outputValid() const { return output_valid; }
-    void requestFrame() const;
+    void requestCompositionRender() const;
+    void requestOverlayRender() const;
 };
 
 class TransformOverlayController {
@@ -99,7 +97,7 @@ private:
         std::uint32_t source_height = 0u;
         std::uint32_t source_kind = 0u;
         std::uint64_t source_id = 0u;
-        std::int64_t source_frame_index = 0;
+        std::int64_t source_frame_units = 0;
         std::uint64_t source_revision = 0u;
         std::uint64_t layer_content_revision = 0u;
         std::uint64_t layer_effect_revision = 0u;
@@ -174,7 +172,7 @@ private:
         std::uint32_t source_width,
         std::uint32_t source_height,
         RasterIntRect* out_source_bounds);
-    bool applyLayerTransformWithCacheInvalidation(
+    bool applyLayerTransform(
         TransformOverlayContext& context,
         Composition& composition,
         Layer& layer,

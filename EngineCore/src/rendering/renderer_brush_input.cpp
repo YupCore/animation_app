@@ -547,8 +547,7 @@ int Renderer::applyBrushSettings(const BrushSettings& settings)
     if (active_runtime && !active_runtime->refreshBrushToolState()) {
         return 2;
     }
-    m_brushInput.markOverlayDirty();
-    requestFrame();
+    requestOverlayRender();
     return 0;
 }
 
@@ -582,8 +581,7 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
     }
     if (static_cast<EnginePointerEventType>(event.phase) == ENGINE_POINTER_CANCEL) {
         m_brushInput.clearBrushPreview(m_viewportOverlay);
-        m_brushInput.markOverlayDirty();
-        requestFrame();
+        requestOverlayRender();
     }
     if (m_transformOverlayController.enabled()) {
         return true;
@@ -601,9 +599,7 @@ bool Renderer::handlePointer(const EnginePointerEvent& event)
 
 bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
 {
-    RendererBrushInputDeps brush_input_deps = makeBrushInputDeps();
-    TransformOverlayContext overlay_context =
-        makeTransformOverlayContext(&brush_input_deps);
+    TransformOverlayContext overlay_context = makeTransformOverlayContext();
     return m_transformOverlayController.routePointerEvent(
         overlay_context,
         event);

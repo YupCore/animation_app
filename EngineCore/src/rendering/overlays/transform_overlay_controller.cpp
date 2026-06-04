@@ -4,7 +4,6 @@
 #include "platform/time.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/renderer.h"
-#include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/overlays/viewport_overlay.h"
 #include "rendering/presentation/thumbnail_renderer.h"
@@ -28,9 +27,14 @@ constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
 
 } // namespace
 
-void TransformOverlayContext::requestFrame() const
+void TransformOverlayContext::requestCompositionRender() const
 {
-    renderer->requestFrame();
+    renderer->requestCompositionRender();
+}
+
+void TransformOverlayContext::requestOverlayRender() const
+{
+    renderer->requestOverlayRender();
 }
 
 void TransformOverlayController::releaseContextResources()
@@ -91,8 +95,7 @@ bool TransformOverlayController::setSettings(
     }
     m_settings = settings;
     context.renderer->m_viewportOverlay.setTransformOverlaySettings(settings);
-    context.renderer->m_brushInput.markOverlayDirty();
-    context.requestFrame();
+    context.requestOverlayRender();
     return true;
 }
 
@@ -159,8 +162,7 @@ bool TransformOverlayController::routePointerEvent(
         }
     }
     if (m_settings.enabled != 0u) {
-        context.renderer->m_brushInput.markOverlayDirty();
-        context.requestFrame();
+        context.requestOverlayRender();
     }
     return true;
 }
@@ -509,7 +511,7 @@ bool TransformOverlayController::updateRectTransformDrag(
             return true;
     }
 
-    if (!applyLayerTransformWithCacheInvalidation(context,
+    if (!applyLayerTransform(context,
             *composition,
             *layer,
             next)) {
@@ -536,7 +538,7 @@ bool TransformOverlayController::cancelRectTransformDrag(TransformOverlayContext
         ? find_layer_by_id(*composition, m_rectTransformDragState.layer_id)
         : nullptr;
     if (composition && layer) {
-        if (!applyLayerTransformWithCacheInvalidation(context,*composition,
+        if (!applyLayerTransform(context,*composition,
                 *layer,
                 m_rectTransformDragState.start_transform)) {
             return false;
@@ -657,7 +659,7 @@ bool TransformOverlayController::updateGizmoTransformDrag(
             &next)) {
         return true;
     }
-    if (!applyLayerTransformWithCacheInvalidation(context,
+    if (!applyLayerTransform(context,
             *composition,
             *layer,
             next)) {
@@ -684,7 +686,7 @@ bool TransformOverlayController::cancelGizmoTransformDrag(TransformOverlayContex
         ? find_layer_by_id(*composition, m_gizmoTransformDragState.layer_id)
         : nullptr;
     if (composition && layer) {
-        if (!applyLayerTransformWithCacheInvalidation(context,*composition,
+        if (!applyLayerTransform(context,*composition,
                 *layer,
                 m_gizmoTransformDragState.start_transform)) {
             return false;
@@ -1282,17 +1284,13 @@ bool TransformOverlayController::decomposeLayerToCompositionMatrix(
     return true;
 }
 
-bool TransformOverlayController::applyLayerTransformWithCacheInvalidation(
+bool TransformOverlayController::applyLayerTransform(
     TransformOverlayContext& context,
     Composition& composition,
     Layer& layer,
     const LayerTransform& transform)
 {
-    const bool changed =
-        layer.transform.position != transform.position ||
-        layer.transform.scale != transform.scale ||
-        layer.transform.rotation_radians != transform.rotation_radians ||
-        layer.transform.anchor != transform.anchor;
+    const std::uint64_t before_revision = composition.render_revision;
     if (!AnimationAPP::set_layer_properties(
             context.projectDocument(),
             composition.id,
@@ -1301,9 +1299,8 @@ bool TransformOverlayController::applyLayerTransformWithCacheInvalidation(
             layer.opacity)) {
         return false;
     }
-    if (changed) {
-        context.frameCacheInvalidator().invalidateCompositionAndParents(composition.id);
-        context.requestFrame();
+    if (composition.render_revision != before_revision) {
+        context.requestCompositionRender();
     }
     return true;
 }
@@ -1519,7 +1516,7 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
     key.layer_id = layer.id;
     key.source_width = source_width;
     key.source_height = source_height;
-    key.source_frame_index = composition.active_frame.frame_index;
+    key.source_frame_units = composition.active_frame.to_frame_units();
     key.layer_content_revision = layer.content_revision;
     key.layer_effect_revision = layer.effect_stack.revision;
     key.layer_mask_revision = layer.mask_stack_revision;
@@ -1567,8 +1564,8 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
                 key.source_kind &&
             m_transformContentBoundsCache.key.source_id ==
                 key.source_id &&
-            m_transformContentBoundsCache.key.source_frame_index ==
-                key.source_frame_index &&
+            m_transformContentBoundsCache.key.source_frame_units ==
+                key.source_frame_units &&
             m_transformContentBoundsCache.key.source_revision ==
                 key.source_revision &&
             m_transformContentBoundsCache.key.layer_content_revision ==
@@ -1590,17 +1587,22 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
         if (!source || source->width == 0u || source->height == 0u) {
             return true;
         }
-        FrameTime source_frame;
-        source_frame.frame_index = std::clamp<std::int64_t>(
-            composition.active_frame.frame_index,
-            0,
-            std::max<std::int64_t>(
+        const std::int64_t source_frame_units =
+            std::clamp<std::int64_t>(
+                composition.active_frame.to_frame_units(),
                 0,
-                static_cast<std::int64_t>(source->duration_frames) - 1));
+                std::max<std::int64_t>(
+                    0,
+                    static_cast<std::int64_t>(source->duration_frames) *
+                            static_cast<std::int64_t>(
+                                FrameTime::kSubframeResolution) -
+                        1));
+        const FrameTime source_frame =
+            FrameTime::from_frame_units(source_frame_units);
 
         key.source_kind = kTransformBoundsSourceComposition;
         key.source_id = source->id;
-        key.source_frame_index = source_frame.frame_index;
+        key.source_frame_units = source_frame.to_frame_units();
         key.source_revision = source->render_revision;
         if (m_transformContentBoundsCache.valid &&
             m_transformContentBoundsCache.key.layer_identity ==
@@ -1617,8 +1619,8 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
                 key.source_kind &&
             m_transformContentBoundsCache.key.source_id ==
                 key.source_id &&
-            m_transformContentBoundsCache.key.source_frame_index ==
-                key.source_frame_index &&
+            m_transformContentBoundsCache.key.source_frame_units ==
+                key.source_frame_units &&
             m_transformContentBoundsCache.key.source_revision ==
                 key.source_revision &&
             m_transformContentBoundsCache.key.layer_content_revision ==
@@ -1688,6 +1690,3 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
 }
 
 } // namespace AnimationAPP
-
-
-

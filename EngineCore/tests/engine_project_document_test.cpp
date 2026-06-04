@@ -429,6 +429,50 @@ TEST(EngineProjectDocumentTest, EvaluateLayerEffectsUsesAnimatedParameterChannel
   EXPECT_FLOAT_EQ(evaluated[0].param3, 0.25f);
 }
 
+TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {
+  AnimationAPP::Layer layer;
+  layer.id = 7u;
+
+  AnimationAPP::Effect blur;
+  blur.type = AnimationAPP::EffectType::kFastBlur;
+  blur.enabled = true;
+  blur.param0 = 0.0f;
+  layer.effect_stack.add(blur);
+
+  AnimationAPP::AnimationChannel blur_radius;
+  blur_radius.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+  blur_radius.slot_index = 0u;
+  blur_radius.component_index = 0u;
+  blur_radius.keyframes.push_back(
+      {AnimationAPP::FrameTime{0, 0u},
+       0.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+  blur_radius.keyframes.push_back(
+      {AnimationAPP::FrameTime{0, AnimationAPP::FrameTime::kSubframeResolution / 2u},
+       10.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+  layer.animation.channels.push_back(blur_radius);
+
+  AnimationAPP::EvaluatedEffectsCache cache;
+  const std::vector<AnimationAPP::Effect>& start =
+      AnimationAPP::evaluate_layer_effects_cached(
+          cache,
+          layer,
+          AnimationAPP::FrameTime{0, 0u});
+  const std::vector<AnimationAPP::Effect>& half =
+      AnimationAPP::evaluate_layer_effects_cached(
+          cache,
+          layer,
+          AnimationAPP::FrameTime{
+              0,
+              AnimationAPP::FrameTime::kSubframeResolution / 2u});
+
+  ASSERT_EQ(start.size(), 1u);
+  ASSERT_EQ(half.size(), 1u);
+  EXPECT_FLOAT_EQ(start[0].param0, 0.0f);
+  EXPECT_FLOAT_EQ(half[0].param0, 10.0f);
+}
+
 TEST(EngineProjectDocumentTest, DetachedCompositionDoesNotChangeDefaultUntilSet) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

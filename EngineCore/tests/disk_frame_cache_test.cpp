@@ -7,7 +7,6 @@
 #include "project/project_document.h"
 #include "rendering/composition/disk_frame_cache.h"
 #include "rendering/composition/frame_cache.h"
-#include "rendering/composition/frame_cache_invalidator.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/passes/effect_pass.h"
@@ -247,125 +246,6 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
     EXPECT_LE(total_cache_bytes(root), 260u);
 }
 
-TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorFiresRollingSlotCallback) {
-    // Build a minimal project with two compositions where comp 2 is
-    // referenced by comp 1 via a composition layer. The
-    // invalidateCompositionAndParents path should fire the rolling
-    // slot callback for comp 2 and then for comp 1 (in parent walk
-    // order) -- once per cache entry that gets invalidated.
-    AnimationAPP::ProjectDocument document;
-    AnimationAPP::Composition comp1{};
-    comp1.id = 1u;
-    comp1.width = 4u;
-    comp1.height = 4u;
-    comp1.fps_num = 60u;
-    comp1.fps_den = 1u;
-    comp1.duration_frames = 10u;
-    AnimationAPP::Composition comp2{};
-    comp2.id = 2u;
-    comp2.width = 4u;
-    comp2.height = 4u;
-    comp2.fps_num = 60u;
-    comp2.fps_den = 1u;
-    comp2.duration_frames = 10u;
-    document.compositions.push_back(comp1);
-    document.compositions.push_back(comp2);
-
-    // comp1 references comp2 via a composition layer so the parent
-    // walk from comp2 finds comp1.
-    AnimationAPP::Layer parent_layer{};
-    parent_layer.id = 100u;
-    parent_layer.kind = AnimationAPP::LayerKind::Composition;
-    parent_layer.visible = true;
-    parent_layer.opacity = 1.0f;
-    parent_layer.content.composition.source_composition_id = 2u;
-    document.compositions[0].layers.push_back(parent_layer);
-
-    AnimationAPP::FrameCache cache;
-    AnimationAPP::FrameCacheConfig config{};
-    config.max_entries = 4u;
-    config.max_megapixels_per_entry = 8u;
-    config.allow_composition_preview_entries = true;
-    config.allow_composition_export_entries = true;
-    ASSERT_TRUE(cache.initialize(config));
-
-    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
-    int callback_count = 0;
-    invalidator.setRollingSlotInvalidator(
-        [](void* user_data) {
-            (*static_cast<int*>(user_data)) += 1;
-        },
-        &callback_count);
-
-    invalidator.invalidateCompositionAndParents(2u);
-    // Comp 2 is invalidated directly (1 call) and as a child of
-    // comp 1's walk (comp 1 also gets invalidated, adding 1 more
-    // call). Expect 2 total.
-    EXPECT_EQ(callback_count, 2);
-}
-
-TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorUnsetCallbackIsNoop) {
-    // No callback registered: the invalidation path should still
-    // hit the FrameCache without crashing.
-    AnimationAPP::ProjectDocument document;
-    AnimationAPP::Composition comp{};
-    comp.id = 1u;
-    comp.width = 4u;
-    comp.height = 4u;
-    comp.fps_num = 60u;
-    comp.fps_den = 1u;
-    comp.duration_frames = 10u;
-    document.compositions.push_back(comp);
-
-    AnimationAPP::FrameCache cache;
-    AnimationAPP::FrameCacheConfig config{};
-    config.max_entries = 4u;
-    config.max_megapixels_per_entry = 8u;
-    config.allow_composition_preview_entries = true;
-    ASSERT_TRUE(cache.initialize(config));
-
-    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
-    // No setRollingSlotInvalidator call. The invalidation must not
-    // crash and must not double-fire.
-    EXPECT_NO_FATAL_FAILURE(
-        invalidator.invalidateCompositionAndParents(1u));
-}
-
-TEST_F(DiskFrameCacheGlFixture, FrameCacheInvalidatorLayerInvalidationFires) {
-    // invalidateLayerAndParents should also fire the callback for
-    // each entry it invalidates, even when the layer id is 0 (the
-    // "no specific layer" case in the production code path).
-    AnimationAPP::ProjectDocument document;
-    AnimationAPP::Composition comp{};
-    comp.id = 1u;
-    comp.width = 4u;
-    comp.height = 4u;
-    comp.fps_num = 60u;
-    comp.fps_den = 1u;
-    comp.duration_frames = 10u;
-    document.compositions.push_back(comp);
-
-    AnimationAPP::FrameCache cache;
-    AnimationAPP::FrameCacheConfig config{};
-    config.max_entries = 4u;
-    config.max_megapixels_per_entry = 8u;
-    config.allow_composition_preview_entries = true;
-    ASSERT_TRUE(cache.initialize(config));
-
-    AnimationAPP::FrameCacheInvalidator invalidator(&cache, &document);
-    int callback_count = 0;
-    invalidator.setRollingSlotInvalidator(
-        [](void* user_data) {
-            (*static_cast<int*>(user_data)) += 1;
-        },
-        &callback_count);
-
-    // layer_id == 0 means "no specific layer"; the invalidator
-    // skips the per-layer cache hit but still fires the callback
-    // for the composition entry it invalidates.
-    invalidator.invalidateLayerAndParents(1u, 0u);
-    EXPECT_GE(callback_count, 1);
-}
 
 TEST_F(DiskFrameCacheGlFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
     AnimationAPP::DiskFrameCache cache;

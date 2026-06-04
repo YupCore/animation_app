@@ -1162,7 +1162,7 @@ TEST_F(EngineCommandFixture, RenderFrameSeparatesRenderTickFromDirtyState) {
         << (engine_last_error() ? engine_last_error() : "");
     EngineFrameInfo after_explicit_open =
         engine_render_frame(m_handle, 0u, pixels.data(), 0);
-    EXPECT_EQ(after_explicit_open.rendered, 1);
+    EXPECT_EQ(after_explicit_open.rendered, 0);
 }
 
 TEST_F(EngineCommandFixture, SetActiveFrameDoesNotDirtyUnchangedFrame) {
@@ -1187,6 +1187,223 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotDirtyUnchangedFrame) {
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 1), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+}
+
+TEST_F(EngineCommandFixture, NoOpLayerCommandsDoNotDirtyFrame) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    constexpr std::uint32_t kCompositionId = 1u;
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = kCompositionId;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_RENAME_LAYER,
+            LayerNameCommandPayloadV1ForTest{
+                1u,
+                kCompositionId,
+                layer_id,
+                "Metadata Only"}),
+        ENGINE_STATUS_OK);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_LABEL_SLOT,
+            LayerLabelSlotCommandPayloadV1ForTest{
+                1u,
+                kCompositionId,
+                layer_id,
+                3u}),
+        ENGINE_STATUS_OK);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_VISIBLE,
+            LayerVisibleCommandPayloadV1ForTest{
+                1u,
+                kCompositionId,
+                layer_id,
+                1u}),
+        ENGINE_STATUS_OK);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_FRAME_RANGE,
+            LayerFrameRangeCommandPayloadV1ForTest{
+                1u,
+                kCompositionId,
+                layer_id,
+                0,
+                24}),
+        ENGINE_STATUS_OK);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_PROPERTIES,
+            LayerPropertiesCommandPayloadV1ForTest{
+                1u,
+                kCompositionId,
+                layer_id,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0.0f,
+                16.0f,
+                16.0f,
+                1.0f}),
+        ENGINE_STATUS_OK);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(engine_set_active_layer(m_handle, kCompositionId, layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+}
+
+TEST_F(EngineCommandFixture, NoOpEffectCommandsDoNotDirtyFrame) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    constexpr std::uint32_t kCompositionId = 1u;
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = kCompositionId;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &layer_id), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(layer_id, 0u);
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    EngineLayerEffectParams effect = engine_layer_effect_params_defaults_v1();
+    effect.composition_id = kCompositionId;
+    effect.layer_id = layer_id;
+    effect.effect_type = static_cast<std::uint32_t>(
+        AnimationAPP::EffectType::kFastBlur);
+    effect.enabled = 1u;
+    effect.param0 = 2.0f;
+    effect.param1 = 1.0f;
+    effect.param2 = 0.0f;
+    effect.param3 = 1.0f;
+
+    std::uint32_t effect_index = 0u;
+    ASSERT_EQ(engine_add_layer_effect(m_handle, &effect, &effect_index), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    effect.effect_index = effect_index;
+    ASSERT_EQ(engine_update_layer_effect(m_handle, &effect), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        engine_set_layer_effect_enabled(
+            m_handle,
+            kCompositionId,
+            layer_id,
+            effect_index,
+            1u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        engine_set_layer_effect_enabled(
+            m_handle,
+            kCompositionId,
+            layer_id,
+            effect_index,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+}
+
+TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EnginePresentationPumpParams pump =
+        engine_presentation_pump_params_defaults();
+
+    EnginePresentationPumpResult first{};
+    first.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    const EngineStatus first_status = engine_pump_presentation(
+        m_handle,
+        &pump,
+        pixels.data(),
+        0,
+        &first);
+    if (first_status != ENGINE_STATUS_OK) {
+        GTEST_SKIP() << "async presentation readback unavailable: "
+                     << (engine_last_error() ? engine_last_error() : "");
+    }
+    ASSERT_EQ(first.rendered, 1);
+    ASSERT_EQ(first.readback_queued, 1);
+    ASSERT_EQ(first.readback_published, 0);
+
+    EnginePresentationPumpResult second{};
+    second.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(
+            m_handle,
+            &pump,
+            pixels.data(),
+            0,
+            &second),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(second.rendered, 0);
+    EXPECT_EQ(second.readback_queued, 0);
+    EXPECT_EQ(second.readback_published, 1);
+    EXPECT_EQ(second.published_composition_id, first.queued_composition_id);
+    EXPECT_EQ(second.published_frame_index, first.queued_frame_index);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameRerendersAfterActiveCompositionMutation) {
@@ -3677,6 +3894,114 @@ TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesCommandRemovesAllRefs)
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(timeline.raster_layer_count, 1u);
     EXPECT_EQ(timeline.exposure_count, 0u);
+}
+
+TEST_F(EngineCommandFixture, DeleteRasterPayloadReferencesWithoutRefsDoesNotDirtyFrame) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 23}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CLEAR_EXPOSURE,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 23}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES,
+            RasterPayloadCommandPayloadV1ForTest{1u, 1u}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+}
+
+TEST_F(EngineCommandFixture, DeleteUnusedRasterPayloadsDoesNotDirtyFrame) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CREATE_BLANK_FRAME,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 23}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_CLEAR_EXPOSURE,
+            FrameCommandPayloadV1ForTest{1u, 1u, raster_layer_id, 23}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(render_frame_until_published(m_handle, pixels).rendered, 1);
+    ASSERT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
+
+    ASSERT_EQ(
+        post_raw_status_command(
+            m_handle,
+            ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS,
+            {}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
 }
 
 TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {

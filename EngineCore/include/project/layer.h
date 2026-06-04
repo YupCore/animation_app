@@ -822,12 +822,12 @@ inline std::vector<Effect> evaluate_layer_effects(
 // frame or effect-stack revision change, so a stale entry is never read.
 struct EvaluatedEffectsCacheKey {
   std::uint32_t layer_id = 0u;
-  std::int64_t frame_index = 0;
+  std::int64_t frame_units = 0;
   std::uint64_t effect_stack_revision = 0u;
 
   bool operator==(const EvaluatedEffectsCacheKey& other) const {
     return layer_id == other.layer_id &&
-           frame_index == other.frame_index &&
+           frame_units == other.frame_units &&
            effect_stack_revision == other.effect_stack_revision;
   }
 };
@@ -835,7 +835,7 @@ struct EvaluatedEffectsCacheKey {
 struct EvaluatedEffectsCacheKeyHash {
   std::size_t operator()(const EvaluatedEffectsCacheKey& key) const noexcept {
     std::size_t h = static_cast<std::size_t>(key.layer_id);
-    h ^= static_cast<std::size_t>(key.frame_index) +
+    h ^= static_cast<std::size_t>(key.frame_units) +
          0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
     h ^= static_cast<std::size_t>(key.effect_stack_revision) +
          0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
@@ -844,7 +844,7 @@ struct EvaluatedEffectsCacheKeyHash {
 };
 
 // Cache of evaluated per-layer effect lists, keyed on
-// (layer_id, frame_index, effect_stack_revision). The owning object
+// (layer_id, frame_units, effect_stack_revision). The owning object
 // typically clears it once per top-level render to bound memory.
 using EvaluatedEffectsCache =
     std::unordered_map<EvaluatedEffectsCacheKey,
@@ -856,7 +856,7 @@ inline const std::vector<Effect>& evaluate_layer_effects_cached(
     const Layer& layer,
     FrameTime frame) {
   const EvaluatedEffectsCacheKey key{
-      layer.id, frame.frame_index, layer.effect_stack.revision};
+      layer.id, frame.to_frame_units(), layer.effect_stack.revision};
   auto it = cache.find(key);
   if (it != cache.end()) {
     return it->second;

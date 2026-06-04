@@ -10,14 +10,9 @@
 
 namespace {
 
-// The new preview-pump bypass and rolling-slot invalidation surface
-// need the full CompositionRenderer cpp linked in. Those tests live
-// here (in the GL test target) rather than in the core unit-test
-// target, because the core target omits the renderer cpp to keep its
-// link surface minimal. The tests exercise the public surface
-// without requiring a live GL context (the renderer's
-// `invalidateRollingPreviewSlot` is a pure dirty-flag set, and
-// `CompositionRenderRequest` is a plain struct).
+// The preview-pump bypass surface needs the full CompositionRenderer cpp
+// linked in. These tests live in the GL target because the core target
+// keeps its link surface minimal.
 class CompositionRendererGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -66,24 +61,6 @@ TEST_F(CompositionRendererGlFixture, PreviewPumpBypassIsOptInPerRequest) {
     b.preview_pump_bypass = true;
     EXPECT_FALSE(a.preview_pump_bypass);
     EXPECT_TRUE(b.preview_pump_bypass);
-}
-
-TEST_F(CompositionRendererGlFixture, RollingPreviewSlotDirtyFlagTogglesOnDemand) {
-    // The rolling slot dirty flag is the bridge between the cache
-    // invalidator chain and the preview-pump render path. The
-    // renderer owns it; callers just call
-    // invalidateRollingPreviewSlot to mark it. The flag is
-    // implementation-private; the public surface is the
-    // invalidate call. After the call, the next preview-pump
-    // render re-runs cleanly. This test only exercises the
-    // public surface (no rendering, no GL state queries).
-    AnimationAPP::LayerCompositePass pass;
-    AnimationAPP::CompositionRenderer renderer(&pass, nullptr);
-    renderer.invalidateRollingPreviewSlot();
-    // Calling it again is idempotent.
-    renderer.invalidateRollingPreviewSlot();
-    // Renderer's destructor must release any allocated FBO without
-    // crashing even when no slot was ever allocated.
 }
 
 }  // namespace

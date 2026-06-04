@@ -233,7 +233,7 @@ bool RendererPresentation::readPixelsSync(void* dst, int stride)
 
 bool Renderer::readPixels(void* dst, int stride)
 {
-    if (!readbackOutputPixelsWithPlan(dst, stride)) {
+    if (!readbackOutputPixels(dst, stride)) {
         ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
         return false;
     }
@@ -246,11 +246,17 @@ bool Renderer::readPixels(
     const ReadbackPboMetadata& queued_metadata,
     ReadbackPboMetadata* out_published_metadata)
 {
-    if (!readbackOutputPixelsWithPlan(
+    if (!readbackOutputPixels(
             dst,
             stride,
             queued_metadata,
             out_published_metadata)) {
+        if (dst &&
+            m_presentation.outputValid() &&
+            m_presentation.pboRingLastOutcome() ==
+            ReadbackPboRing::LastOutcome::SkipNoFence) {
+            return false;
+        }
         ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
         return false;
     }

@@ -28,7 +28,6 @@ set(CORE_SUPPORT_SOURCES
     ../src/rendering/media/media_source_resolver.cpp
     ../src/rendering/media/nv12_to_rgba_pass.cpp
     ../src/rendering/render_debug.cpp
-    ../src/rendering/renderer_frame_plan.cpp
     ../src/rendering/overlays/overlay_planner.cpp
     ../src/rendering/presentation/readback_buffer.cpp
     ../src/rendering/viewport_camera_controller.cpp
