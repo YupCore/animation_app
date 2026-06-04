@@ -449,9 +449,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                       if (layers.isEmpty)
                         const widgets.SliverFillRemaining(
                           hasScrollBody: false,
-                          child: _TimelineCompositionDropTarget(
-                            child: _TimelineEmptyLayerArea(),
-                          ),
+                          child: _TimelineEmptyLayerArea(),
                         )
                       else if (layerRows.isEmpty)
                         widgets.SliverFillRemaining(
@@ -537,6 +535,16 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                     ],
                   ),
                 );
+                final layerBody = needsVerticalScroll
+                    ? widgets.RawScrollbar(
+                        key: const ValueKey('timeline-layer-name-v-scrollbar'),
+                        controller: _verticalScrollController,
+                        thumbVisibility: true,
+                        thickness: 6,
+                        radius: const Radius.circular(3),
+                        child: layerScrollView,
+                      )
+                    : layerScrollView;
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Listener(
@@ -612,18 +620,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                             child: Listener(
                               behavior: HitTestBehavior.translucent,
                               onPointerSignal: widget.onPointerSignal,
-                              child: needsVerticalScroll
-                                  ? widgets.RawScrollbar(
-                                      key: const ValueKey(
-                                        'timeline-layer-name-v-scrollbar',
-                                      ),
-                                      controller: _verticalScrollController,
-                                      thumbVisibility: true,
-                                      thickness: 6,
-                                      radius: const Radius.circular(3),
-                                      child: layerScrollView,
-                                    )
-                                  : layerScrollView,
+                              child: _TimelineMediaDropTarget(child: layerBody),
                             ),
                           ),
                         ],
@@ -1122,18 +1119,18 @@ class _TimelineLabelPickerRow extends StatelessWidget {
   }
 }
 
-class _TimelineCompositionDropTarget extends ConsumerStatefulWidget {
-  const _TimelineCompositionDropTarget({required this.child});
+class _TimelineMediaDropTarget extends ConsumerStatefulWidget {
+  const _TimelineMediaDropTarget({required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<_TimelineCompositionDropTarget> createState() =>
-      _TimelineCompositionDropTargetState();
+  ConsumerState<_TimelineMediaDropTarget> createState() =>
+      _TimelineMediaDropTargetState();
 }
 
-class _TimelineCompositionDropTargetState
-    extends ConsumerState<_TimelineCompositionDropTarget> {
+class _TimelineMediaDropTargetState
+    extends ConsumerState<_TimelineMediaDropTarget> {
   bool _hovered = false;
 
   @override
@@ -1588,33 +1585,33 @@ class _TimelineLayerTableRowState
         final groups =
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         final entries = timelineEffectStackEntries(groups: groups);
-        final propertyStates = <TimelineAnimatedPropertyId,
-            LayerTransformEditorPropertyState>{
-          for (final entry in entries)
-            for (final propertyId in entry.properties)
-              propertyId: LayerTransformEditorPropertyState(
-                animated: timelinePropertyIsAnimated(
-                  groups: groups,
-                  propertyId: propertyId,
-                ),
-                selected:
-                    state.selectedProperty?.layerId == widget.layer.id &&
-                    state.selectedProperty?.propertyId == propertyId,
-                keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
-                  groups: groups,
-                  propertyId: propertyId,
-                  frameIndex: state.activeFrame,
-                ),
-                canJumpToPreviousKey: timelineKeyframesByFrame(
-                  groups: groups,
-                  propertyId: propertyId,
-                ).keys.any((frame) => frame < state.activeFrame),
-                canJumpToNextKey: timelineKeyframesByFrame(
-                  groups: groups,
-                  propertyId: propertyId,
-                ).keys.any((frame) => frame > state.activeFrame),
-              ),
-        };
+        final propertyStates =
+            <TimelineAnimatedPropertyId, LayerTransformEditorPropertyState>{
+              for (final entry in entries)
+                for (final propertyId in entry.properties)
+                  propertyId: LayerTransformEditorPropertyState(
+                    animated: timelinePropertyIsAnimated(
+                      groups: groups,
+                      propertyId: propertyId,
+                    ),
+                    selected:
+                        state.selectedProperty?.layerId == widget.layer.id &&
+                        state.selectedProperty?.propertyId == propertyId,
+                    keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
+                      groups: groups,
+                      propertyId: propertyId,
+                      frameIndex: state.activeFrame,
+                    ),
+                    canJumpToPreviousKey: timelineKeyframesByFrame(
+                      groups: groups,
+                      propertyId: propertyId,
+                    ).keys.any((frame) => frame < state.activeFrame),
+                    canJumpToNextKey: timelineKeyframesByFrame(
+                      groups: groups,
+                      propertyId: propertyId,
+                    ).keys.any((frame) => frame > state.activeFrame),
+                  ),
+            };
         return (entries, propertyStates);
       }),
     );
@@ -1652,7 +1649,8 @@ class _TimelineLayerTableRowState
                   ),
                   leadingWidth: leadingWidth,
                   label: propertyId.label,
-                  state: propertyStates[propertyId] ??
+                  state:
+                      propertyStates[propertyId] ??
                       LayerTransformEditorPropertyState.empty,
                   onSelect: () => ref
                       .read(timelinePanelControllerProvider.notifier)
@@ -2228,7 +2226,8 @@ class _TimelineTreeIconAction extends StatefulWidget {
   final bool selected;
 
   @override
-  State<_TimelineTreeIconAction> createState() => _TimelineTreeIconActionState();
+  State<_TimelineTreeIconAction> createState() =>
+      _TimelineTreeIconActionState();
 }
 
 class _TimelineTreeIconActionState extends State<_TimelineTreeIconAction> {

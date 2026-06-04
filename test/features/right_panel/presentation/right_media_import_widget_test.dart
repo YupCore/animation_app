@@ -302,6 +302,66 @@ void main() {
   );
 
   testWidgets(
+    'dragging imported media onto an existing timeline row creates a media layer',
+    (WidgetTester tester) async {
+      final createCalls = <EngineCreateMediaLayerCall>[];
+      final importCalls = <EngineImportMediaFileCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: defaultHarnessProjectSnapshot(),
+            importMediaFileCalls: importCalls,
+            createMediaLayerCalls: createCalls,
+            timelineLayers: [
+              _mediaLayer(compositionId: 1, id: 10, name: 'Paint'),
+              _mediaLayer(compositionId: 1, id: 11, name: 'Video'),
+            ],
+          ),
+          mediaFilePickerClientProvider.overrideWithValue(
+            _StubMediaFilePicker(filePath: 'D:/media/still.png'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaAndTimeline(tester, container);
+
+      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
+      await tester.pumpAndSettle();
+
+      await _doubleTap(
+        tester,
+        find.byKey(const ValueKey('media-folder-imported')),
+      );
+
+      final source = find.byKey(
+        const ValueKey('media-import-tile-file:///D:/media/still.png'),
+      );
+      final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
+      expect(source, findsOneWidget);
+      expect(target, findsOneWidget);
+
+      await tester.drag(
+        source,
+        tester.getCenter(target) - tester.getCenter(source),
+      );
+      await tester.pumpAndSettle();
+
+      expect(createCalls, hasLength(1));
+      expect(createCalls.single.compositionId, 1);
+      expect(createCalls.single.sourceType, EngineMediaSourceType.staticImage);
+      final timeline = container.read(timelinePanelControllerProvider);
+      expect(timeline.activeCompositionId, 1);
+      expect(timeline.layers, hasLength(3));
+      final createdLayer = timeline.layers.firstWhere(
+        (layer) => layer.name == 'still.png',
+      );
+      expect(createdLayer.kind, EngineLayerKind.media);
+      expect(createdLayer.id, isNot(anyOf(10, 11)));
+    },
+  );
+
+  testWidgets(
     'missing media folder shows count when a media layer is unresolved',
     (WidgetTester tester) async {
       final missingLayer = _mediaLayer(

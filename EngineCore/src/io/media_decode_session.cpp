@@ -933,10 +933,17 @@ struct MediaDecodeSession::Impl {
     if (!isOpen() || !out_frame || !std::isfinite(seconds)) {
       return false;
     }
-    const auto decode_start = std::chrono::steady_clock::now();
+    const auto request_start = std::chrono::steady_clock::now();
+    const auto finish_wall_millis = [&]() {
+      return std::chrono::duration<double, std::milli>(
+                 std::chrono::steady_clock::now() - request_start)
+          .count();
+    };
     info.last_decoded_frame_count = 0u;
     info.last_converted_frame_count = 0u;
     info.last_seek_performed = false;
+    info.last_decode_millis = 0.0;
+    info.last_wall_millis = 0.0;
     const double target_seconds = std::max(0.0, seconds);
     const std::int64_t target_frame_index = seconds_to_frame_index(
         target_seconds, info.source_fps_num, info.source_fps_den);
@@ -948,10 +955,7 @@ struct MediaDecodeSession::Impl {
       info.last_requested_seconds = target_seconds;
       info.last_resolved_seconds = current_frame.seconds;
       info.last_resolved_frame_index = current_frame.frame_index;
-      info.last_decode_millis =
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - decode_start)
-              .count();
+      info.last_wall_millis = finish_wall_millis();
       return true;
     }
 
@@ -964,10 +968,7 @@ struct MediaDecodeSession::Impl {
       info.last_requested_seconds = target_seconds;
       info.last_resolved_seconds = current_frame.seconds;
       info.last_resolved_frame_index = current_frame.frame_index;
-      info.last_decode_millis =
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - decode_start)
-              .count();
+      info.last_wall_millis = finish_wall_millis();
       return true;
     }
 
@@ -980,10 +981,7 @@ struct MediaDecodeSession::Impl {
         info.last_requested_seconds = target_seconds;
         info.last_resolved_seconds = current_frame.seconds;
         info.last_resolved_frame_index = current_frame.frame_index;
-        info.last_decode_millis =
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - decode_start)
-                .count();
+        info.last_wall_millis = finish_wall_millis();
         return true;
       }
     }
@@ -1000,6 +998,7 @@ struct MediaDecodeSession::Impl {
     std::int64_t candidate_frame_index = -1;
     double pending_seconds = 0.0;
     std::int64_t pending_frame_index = -1;
+    double decode_work_millis = 0.0;
 
     // We hold the most recently decoded AVFrame in one of two staging
     // frames so that we can extract the plane bytes only for the *final*
@@ -1014,8 +1013,13 @@ struct MediaDecodeSession::Impl {
       AVFrame* frame = nullptr;
       double frame_seconds = 0.0;
       std::int64_t frame_index = -1;
+      const auto read_start = std::chrono::steady_clock::now();
       const FrameReadStatus read_status =
           readNextDecodedFrame(&frame, &frame_seconds, &frame_index);
+      decode_work_millis +=
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - read_start)
+              .count();
       if (read_status == FrameReadStatus::Error) {
         decoded_pending = DecodedVideoFrame{};
         av_frame_unref(candidate_stage.frame);
@@ -1059,7 +1063,14 @@ struct MediaDecodeSession::Impl {
     }
 
     if (have_pending) {
-      if (!extractDecodedFrame(*pending_stage.frame, &decoded_pending)) {
+      const auto extract_pending_start = std::chrono::steady_clock::now();
+      const bool extracted_pending =
+          extractDecodedFrame(*pending_stage.frame, &decoded_pending);
+      decode_work_millis +=
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - extract_pending_start)
+              .count();
+      if (!extracted_pending) {
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
         if (allow_runtime_fallback &&
@@ -1083,7 +1094,14 @@ struct MediaDecodeSession::Impl {
 
     if (have_candidate) {
       DecodedVideoFrame decoded_current;
-      if (!extractDecodedFrame(*candidate_stage.frame, &decoded_current)) {
+      const auto extract_candidate_start = std::chrono::steady_clock::now();
+      const bool extracted_candidate =
+          extractDecodedFrame(*candidate_stage.frame, &decoded_current);
+      decode_work_millis +=
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - extract_candidate_start)
+              .count();
+      if (!extracted_candidate) {
         av_frame_unref(candidate_stage.frame);
         if (allow_runtime_fallback &&
             fallbackToSoftware(
@@ -1115,19 +1133,20 @@ struct MediaDecodeSession::Impl {
     info.last_requested_seconds = target_seconds;
     info.last_resolved_seconds = current_frame.seconds;
     info.last_resolved_frame_index = current_frame.frame_index;
-    info.last_decode_millis =
-        std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - decode_start)
-            .count();
+    // decode_ms should reflect the exact frame batch work done inside this
+    // request, not caller-side scheduling gaps between decode polls.
+    info.last_decode_millis = decode_work_millis;
+    info.last_wall_millis = finish_wall_millis();
 #ifndef NDEBUG
     ENGINE_LOG(
-        "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f decoded=%u converted=%u seek=%d",
+        "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f wall_ms=%.3f decoded=%u converted=%u seek=%d",
         info.source_path.c_str(),
         target_seconds,
         info.last_resolved_seconds,
         static_cast<long long>(info.last_resolved_frame_index),
         media_decode_backend_name(info.selected_backend),
         info.last_decode_millis,
+        info.last_wall_millis,
         info.last_decoded_frame_count,
         info.last_converted_frame_count,
         info.last_seek_performed ? 1 : 0);

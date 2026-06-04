@@ -63,7 +63,12 @@ struct MediaDecodeSessionInfo {
   std::uint32_t source_fps_den = 0u;
   MediaDecodeBackend selected_backend = MediaDecodeBackend::None;
   std::string fallback_reason;
+  // Time spent doing the exact decode/extract batch for the last request.
+  // Excludes caller-side idle time between decode polls.
   double last_decode_millis = 0.0;
+  // Full wall-clock time for the last request, including seeks, frame reuse,
+  // and any blocking inside the decode path.
+  double last_wall_millis = 0.0;
   double last_requested_seconds = 0.0;
   double last_resolved_seconds = 0.0;
   std::int64_t last_resolved_frame_index = -1;

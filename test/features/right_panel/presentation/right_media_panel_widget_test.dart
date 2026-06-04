@@ -885,6 +885,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'dropping non-root composition onto an existing timeline row creates composition layer',
+    (WidgetTester tester) async {
+      final createLayerCalls = <EngineCreateCompositionLayerCall>[];
+      final activeLayerCalls = <EngineSetActiveLayerCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: _twoCompositionSnapshot(),
+            createCompositionLayerCalls: createLayerCalls,
+            activeLayerCalls: activeLayerCalls,
+            timelineLayers: [
+              _mediaLayer(compositionId: 1, id: 10, name: 'Paint 1'),
+              _mediaLayer(compositionId: 1, id: 11, name: 'Paint 2'),
+            ],
+          ),
+        ],
+      );
+      await _pumpMediaAndTimeline(tester, container);
+
+      final source = find.byKey(const ValueKey('media-composition-drag-2'));
+      final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
+      await tester.drag(
+        source,
+        tester.getCenter(target) - tester.getCenter(source),
+      );
+      await tester.pumpAndSettle();
+
+      expect(createLayerCalls, hasLength(1));
+      expect(createLayerCalls.single.compositionId, 1);
+      expect(createLayerCalls.single.sourceCompositionId, 2);
+      expect(activeLayerCalls, hasLength(1));
+      expect(activeLayerCalls.single.layerId, isNot(anyOf(10, 11)));
+      final timeline = container.read(timelinePanelControllerProvider);
+      expect(timeline.layers, hasLength(3));
+      expect(
+        timeline.layers.any((layer) => layer.sourceCompositionId == 2),
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('media row hover does not rebuild media root or timeline rows', (
     WidgetTester tester,
   ) async {
