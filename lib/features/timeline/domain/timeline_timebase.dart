@@ -149,13 +149,24 @@ class PreviewPlaybackClock {
     return candidate;
   }
 
-  void markFrameCommitted(int frame) {
+  void markFrameCommitted(int frame, {required Duration wallClock}) {
     _currentFrame = timebase.clampFrame(frame);
     _lastCommittedFrame = _currentFrame;
-    // Advance the base elapsed to the ideal presentation time of the
-    // just-committed frame, so the next catch-up math measures the
-    // gap from this commit forward, not from playback start.
-    _baseElapsed = timebase.elapsedAtFrame(_lastCommittedFrame);
+    // Anchor the catch-up math to the wall clock at commit time, not
+    // the ideal presentation time of the just-committed frame. The
+    // old design used elapsedAtFrame(_lastCommittedFrame) and
+    // jumped backwards at composition loop-around (frame N -> frame
+    // 0). Once _baseElapsed was in the past relative to the
+    // monotonic wall clock, every subsequent nextFrameForElapsed
+    // call saw a giant playbackElapsed and hit the
+    // _maxCatchUpFramesPerTick=2 cap, advancing 2 source frames
+    // per tick. For a 30 fps source in a 60 Hz comp that was 2x
+    // playback speed, persisting until the next scrub or stop.
+    // Anchoring to the wall clock bounds the catch-up window to
+    // the actual gap between engine commits, which is the engine's
+    // render time, not the elapsed time of frame 0 since the
+    // composition started.
+    _baseElapsed = wallClock;
     _pendingFrame = null;
   }
 

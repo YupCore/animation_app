@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
@@ -16,11 +17,52 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'timeline_panel_controller.g.dart';
 
 Duration Function()? timelinePlaybackElapsedOverrideForTesting;
+
+// Playback hot-path tracing. Mirrors ANIMATIONAPP_PLAYBACK_TRACE on the
+// native side. When enabled, the controller emits per-tick logs that
+// show the playback gate state, the pending request id, the latest
+// published request id, and the catch-up math. Off by default; flip
+// it on in dev with:
+//   flutter run --dart-define=ANIMATIONAPP_PLAYBACK_TRACE=true
+// or set the env var on the host before launching the app.
+bool get _playbackTraceEnabled {
+  if (_playbackTraceOverride != null) {
+    return _playbackTraceOverride!;
+  }
+  return _envTruthy(Platform.environment['ANIMATIONAPP_PLAYBACK_TRACE']);
+}
+
+bool? _playbackTraceOverride;
+
+@visibleForTesting
+void debugSetPlaybackTraceEnabled(bool? value) {
+  _playbackTraceOverride = value;
+}
+
+void _logPlaybackTrace(String message) {
+  developer.log(message, name: 'playback.trace');
+}
+
+bool _envTruthy(String? value) {
+  if (value == null || value.isEmpty) {
+    return false;
+  }
+  switch (value.toLowerCase()) {
+    case '1':
+    case 'true':
+    case 'yes':
+    case 'on':
+      return true;
+    default:
+      return false;
+  }
+}
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
@@ -1094,6 +1136,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
 
+    if (_playbackTraceEnabled) {
+      _logPlaybackTrace(
+        'playback.toggle active=$active playback_generation_before=$_playbackGeneration '
+        'active_frame=${state.activeFrame} duration_frames=${state.durationFrames}',
+      );
+    }
+
     // Tear down the timer before mutating playbackActive, so an
     // in-flight Timer tick that already passed its cancellation check
     // cannot re-enter _advancePlaybackFrame with playbackActive=false
@@ -1122,6 +1171,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0) {
       return false;
     }
+    if (_playbackTraceEnabled) {
+      _logPlaybackTrace(
+        'scrub.start from=${state.activeFrame} to=$boundedFrame '
+        'composition_id=$compositionId',
+      );
+    }
     // Cancel any in-flight playback-driven setPreviewFrame before
     // committing a user-initiated scrub. The pending playback request
     // would otherwise race the scrub's setActiveFrame on the engine
@@ -1133,6 +1188,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     _resumePlaybackAfterPendingStatus = false;
     final commitGeneration = ++_activeFrameCommitGeneration;
     state = state.copyWith(activeFrameCommitInFlight: true);
+    final scrubStart = _playbackTraceEnabled ? DateTime.now() : null;
     try {
       await _sendActiveFrameToEngine(compositionId, boundedFrame);
       if (commitGeneration == _activeFrameCommitGeneration) {
@@ -1147,12 +1203,23 @@ class TimelinePanelController extends _$TimelinePanelController {
           _playbackClock?.resetToFrame(boundedFrame, elapsed: _playbackElapsed);
         }
       }
+      if (_playbackTraceEnabled && scrubStart != null) {
+        _logPlaybackTrace(
+          'scrub.end from=${state.activeFrame} to=$boundedFrame '
+          'await_ms=${DateTime.now().difference(scrubStart).inMilliseconds}',
+        );
+      }
       return true;
     } catch (error) {
       if (commitGeneration == _activeFrameCommitGeneration) {
         state = state.copyWith(
           activeFrameCommitInFlight: false,
           errorMessage: () => error.toString(),
+        );
+      }
+      if (_playbackTraceEnabled && scrubStart != null) {
+        _logPlaybackTrace(
+          'scrub.error to=$boundedFrame error=$error',
         );
       }
       return false;
@@ -4634,6 +4701,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (!state.playbackActive || clock == null) {
       return;
     }
+    if (_playbackTraceEnabled) {
+      _logPlaybackTrace(
+        'playback.advance.tick tick_in_flight=$_playbackTickInFlight '
+        'pending_rid=${_pendingPresentationRequest?.requestId} '
+        'pending_frame=${_pendingPresentationRequest?.frameIndex} '
+        'current_frame=${clock.currentFrame} '
+        'last_committed_frame=${state.activeFrame} '
+        'elapsed_us=${_playbackElapsed.inMicroseconds}',
+      );
+    }
     if (_playbackTickInFlight) {
       _setPreviewBackPressure(PreviewBackPressureReason.commitBusy);
       return;
@@ -4662,6 +4739,12 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeFrameCommitInFlightForPlayback: true,
       previewBackPressureReason: PreviewBackPressureReason.commitBusy,
     );
+    if (_playbackTraceEnabled) {
+      _logPlaybackTrace(
+        'playback.advance.send composition_id=${state.activeCompositionId} '
+        'frame_index=$nextFrame',
+      );
+    }
     unawaited(
       ref
           .read(engineServiceProvider.notifier)
@@ -4672,10 +4755,24 @@ class TimelinePanelController extends _$TimelinePanelController {
           .then((request) {
             if (!state.playbackActive ||
                 playbackGeneration != _playbackGeneration) {
+              if (_playbackTraceEnabled) {
+                _logPlaybackTrace(
+                  'playback.advance.send_stale request_id=${request.requestId} '
+                  'frame_index=${request.frameIndex} '
+                  'playback_generation=$playbackGeneration '
+                  'current_generation=$_playbackGeneration',
+                );
+              }
               return;
             }
             _pendingPresentationRequest = request;
             _setPreviewBackPressure(PreviewBackPressureReason.renderBusy);
+            if (_playbackTraceEnabled) {
+              _logPlaybackTrace(
+                'playback.advance.send_ack request_id=${request.requestId} '
+                'frame_index=${request.frameIndex}',
+              );
+            }
             _pollPresentationStatus();
           })
           .catchError((Object error) {
@@ -4789,7 +4886,10 @@ class TimelinePanelController extends _$TimelinePanelController {
 
     if (pendingPublished) {
       _pendingPresentationRequest = null;
-      _playbackClock?.markFrameCommitted(pending.frameIndex);
+      _playbackClock?.markFrameCommitted(
+        pending.frameIndex,
+        wallClock: _playbackElapsed,
+      );
       if (state.activeCompositionId == pending.compositionId) {
         state = state.copyWith(
           activeFrame: pending.frameIndex,
@@ -4797,7 +4897,26 @@ class TimelinePanelController extends _$TimelinePanelController {
           previewBackPressureReason: PreviewBackPressureReason.idle,
           errorMessage: () => null,
         );
+        if (_playbackTraceEnabled) {
+          _logPlaybackTrace(
+            'playback.publish unblock pending_rid=${pending.requestId} '
+            'pending_frame=${pending.frameIndex} '
+            'last_published_rid=${status.lastPublishedRequestId} '
+            'last_published_frame=${status.lastPublishedFrameIndex} '
+            'active_frame=${state.activeFrame} '
+            'render_us=${status.renderTimeUs} readback_us=${status.readbackTimeUs} '
+            'publish_us=${status.publishTimeUs}',
+          );
+        }
       }
+    } else if (_playbackTraceEnabled && pending != null) {
+      _logPlaybackTrace(
+        'playback.publish blocked pending_rid=${pending.requestId} '
+        'pending_frame=${pending.frameIndex} '
+        'last_published_rid=${status.lastPublishedRequestId} '
+        'last_published_frame=${status.lastPublishedFrameIndex} '
+        'reason=$reason',
+      );
     }
     if (shouldResumeAfterPendingStatus && state.playbackActive) {
       _advancePlaybackFrame();

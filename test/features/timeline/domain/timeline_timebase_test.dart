@@ -58,9 +58,23 @@ void main() {
       expect(clock.nextFrameForElapsed(tick), isNull);
       expect(clock.nextFrameForElapsed(tick * 2), isNull);
       expect(clock.nextFrameForElapsed(tick * 3), 1);
-      clock.markFrameCommitted(1);
+      // Wall clock at commit = tick * 3. Anchoring the catch-up
+      // to the wall clock (not the ideal frame time) is the fix
+      // for the loop-around 2x bug.
+      clock.markFrameCommitted(1, wallClock: tick * 3);
+      // At tick*4, the wall clock has advanced 1 tick since the
+      // commit. For a 24 fps source, 1 tick (16.67 ms) is less
+      // than 1 frame interval (41.67 ms), so no advance.
       expect(clock.nextFrameForElapsed(tick * 4), isNull);
-      expect(clock.nextFrameForElapsed(tick * 5), 2);
+      // At tick*5, the wall clock has advanced 2 ticks (~33.33 ms)
+      // since the commit. Still less than 1 frame interval
+      // (41.67 ms), so no advance -- the test previously expected
+      // 2 here, but that was the old "ideal frame time" math.
+      expect(clock.nextFrameForElapsed(tick * 5), isNull);
+      // At tick*6, the wall clock has advanced 3 ticks (~50 ms)
+      // since the commit. That is at least 1 frame interval
+      // (41.67 ms), so the next frame is 2.
+      expect(clock.nextFrameForElapsed(tick * 6), 2);
     });
 
     test('high frame rates cap advance at 2 frames per catch-up tick', () {
@@ -81,9 +95,9 @@ void main() {
       final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
 
       expect(clock.nextFrameForElapsed(tick), 2);
-      clock.markFrameCommitted(2);
+      clock.markFrameCommitted(2, wallClock: tick);
       expect(clock.nextFrameForElapsed(tick * 2), 4);
-      clock.markFrameCommitted(4);
+      clock.markFrameCommitted(4, wallClock: tick * 2);
       expect(clock.nextFrameForElapsed(tick * 3), 6);
     });
 
@@ -126,7 +140,9 @@ void main() {
         if (nextFrame == null) {
           continue;
         }
-        clock.markFrameCommitted(nextFrame);
+        // Anchor the catch-up to the wall clock at commit. The
+        // test's `elapsed` is the wall clock by construction.
+        clock.markFrameCommitted(nextFrame, wallClock: elapsed);
         committedFrames += 1;
       }
 
@@ -154,14 +170,13 @@ void main() {
       // any commit. 100 ms at 60 fps is 6 frames, but the cap is 2,
       // so the next request is frame 2.
       expect(clock.nextFrameForElapsed(const Duration(milliseconds: 100)), 2);
-      clock.markFrameCommitted(2);
-      // Another 100 ms wall-clock with no commit beyond frame 2.
-      // The base elapsed has been advanced to 2 frames * (1/60)
-      // ~= 33.33 ms, so the catch-up math starts there. 100 ms
-      // minus 33.33 ms is ~66.67 ms, which is 4 frames at 60 fps.
-      // Capped at 2, the next request is frame 4.
+      // The wall clock is 100 ms at the time of the commit.
+      clock.markFrameCommitted(2, wallClock: const Duration(milliseconds: 100));
+      // 200 ms wall-clock total: 200 - 100 = 100 ms since last
+      // commit, which is 6 frames at 60 fps. Capped at 2, the next
+      // request is frame 4.
       expect(
-        clock.nextFrameForElapsed(const Duration(milliseconds: 100)),
+        clock.nextFrameForElapsed(const Duration(milliseconds: 200)),
         4,
       );
     });
@@ -184,17 +199,17 @@ void main() {
 
       expect(clock.nextFrameForElapsed(tick), 2);
       expect(clock.nextFrameForElapsed(tick * 2), isNull);
-      clock.markFrameCommitted(2);
-      // Two more ticks later, base elapsed has advanced to 2/120 s
-      // ~= 16.67 ms. tick*2 = 33.33 ms, so the catch-up math sees
-      // 33.33 - 16.67 = 16.67 ms ~= 2 frames, capped at 2.
+      clock.markFrameCommitted(2, wallClock: tick);
+      // Wall clock is now tick*2 = 33.33 ms; the catch-up window
+      // (33.33 - 16.67 ~= 16.67 ms) is exactly 2 source frames,
+      // capped at 2.
       expect(clock.nextFrameForElapsed(tick * 2), 4);
     });
 
     test('wraps around at durationFrames', () {
       // 24 fps, 4-frame loop. After committing frame 3, the next
-      // request comes at frame 3's ideal elapsed time plus one frame
-      // interval, which wraps to frame 0.
+      // request comes at frame 3's wall-clock-anchored elapsed plus
+      // one frame interval, which wraps to frame 0.
       final clock = PreviewPlaybackClock(
         timebase: const CompositionTimebase(
           fpsNumerator: 24,
@@ -206,21 +221,26 @@ void main() {
       final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
 
       expect(clock.nextFrameForElapsed(tick * 3), 3);
-      clock.markFrameCommitted(3);
-      // Frame 3's ideal time is 3 * (1/24) ~= 125 ms. The next
-      // request is the frame after 3, which is 0, requested at
-      // 125 ms + 1 frame interval ~= 166.67 ms.
+      // Anchor to the wall clock (== tick*3 here).
+      clock.markFrameCommitted(3, wallClock: tick * 3);
+      // The next request is the frame after 3, which is 0, one
+      // frame interval past the commit's wall clock.
       expect(
         clock.nextFrameForElapsed(
-          const Duration(milliseconds: 167),
+          tick * 3 + const Duration(milliseconds: 42),
         ),
         0,
       );
-      clock.markFrameCommitted(0);
-      // After committing 0, the next frame is 1 once ~42 ms (1 frame
-      // interval at 24 fps) has elapsed past frame 0's base of 0.
+      clock.markFrameCommitted(
+        0,
+        wallClock: tick * 3 + const Duration(milliseconds: 42),
+      );
+      // After committing 0, the next frame is 1 once one frame
+      // interval (1/24 s ~= 42 ms) has elapsed past the wall clock.
       expect(
-        clock.nextFrameForElapsed(const Duration(milliseconds: 50)),
+        clock.nextFrameForElapsed(
+          tick * 3 + const Duration(milliseconds: 84),
+        ),
         1,
       );
     });
@@ -237,13 +257,84 @@ void main() {
 
       clock.resetToFrame(30, elapsed: const Duration(seconds: 2));
 
-      // 2.05s elapsed with last commit at frame 30 maps to 3
-      // elapsed frames, but the catch-up cap is 2, so the next
-      // requested frame is 32.
+      // 50 ms past the reset's wall clock is 3 source frames at
+      // 60 fps, capped at 2, so the next request is frame 32.
       expect(
         clock.nextFrameForElapsed(const Duration(seconds: 2, milliseconds: 50)),
         32,
       );
+    });
+
+    test(
+        'loop-around does not trigger persistent 2x catch-up after wall-clock anchor',
+        () {
+      // Regression test for the loop-around 2x speedup.
+      //
+      // Before the fix: markFrameCommitted set _baseElapsed to
+      // elapsedAtFrame(_lastCommittedFrame), which jumps
+      // backwards at composition loop-around (frame N -> frame
+      // 0). The wall clock is monotonic, so the next
+      // nextFrameForElapsed call saw a giant playbackElapsed,
+      // hit the catch-up cap of 2, and advanced 2 source frames
+      // per Dart tick. Persisted until the next scrub.
+      //
+      // After the fix: markFrameCommitted anchors _baseElapsed
+      // to the wall clock at commit time, so the catch-up
+      // window is the gap between commits (one tick interval),
+      // not the gap from playback start. The catch-up math
+      // measures real drift, which is bounded.
+      //
+      // This test simulates a 60Hz Dart timer against a
+      // composition that loops at frame 59 -> frame 0. We
+      // commit each source frame at the wall clock equal to
+      // the tick index * tickInterval. The test asserts the
+      // source frame advances by exactly 1 per Dart tick
+      // throughout, including immediately after the
+      // loop-around. The bug would have given 2 per tick after
+      // the loop, compounding across multiple loops.
+      const int compFps = 60;
+      const int durationFrames = 60;
+      final clock = PreviewPlaybackClock(
+        timebase: const CompositionTimebase(
+          fpsNumerator: compFps,
+          fpsDenominator: 1,
+          durationFrames: durationFrames,
+        ),
+        startFrame: 0,
+      );
+      final tick = PreviewRefreshPolicy.default60Hz.tickInterval;
+      int sourceFrame = 0;
+      Duration wallClock = Duration.zero;
+      const int ticksToSimulate = 200;
+
+      for (int i = 0; i < ticksToSimulate; ++i) {
+        wallClock += tick;
+        clock.markFrameCommitted(sourceFrame, wallClock: wallClock);
+        final next = clock.nextFrameForElapsed(wallClock + tick);
+        if (next == null) continue;
+        // Compute the expected next frame. It is either
+        // sourceFrame + 1 (normal advance) or 0 (wraparound at
+        // the end of the composition).
+        final expected = (sourceFrame + 1) % durationFrames;
+        expect(next, expected,
+            reason: 'tick $i expected $expected got $next '
+                '(wallClock=$wallClock sourceFrame=$sourceFrame). '
+                'A value of ${sourceFrame + 2} would indicate the '
+                '2x catch-up bug.');
+        sourceFrame = next;
+      }
+
+      // 200 ticks * 16.67 ms = 3.33 s of wall clock. At 60 fps
+      // source with +1 per tick, that's 200 source advances.
+      // Composition has 60 frames, so the source loops 3 times
+      // (180) and is at frame 20. The bug would have advanced
+      // 2 per tick after each loop, leaving the source at
+      // frame ~140 (way past the loop point).
+      expect(sourceFrame, inInclusiveRange(15, 25),
+          reason:
+              'source frame after 200 ticks should be near 20 '
+              '(3 loops of 60 plus 20 advances), not near 140 '
+              '(2x bug compounding across loops)');
     });
   });
 }

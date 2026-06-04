@@ -53,6 +53,10 @@ bool render_debug_enabled() {
     return cached_env_truthy("ANIMATIONAPP_RENDER_DEBUG");
 }
 
+bool playback_trace_enabled() {
+    return cached_env_truthy("ANIMATIONAPP_PLAYBACK_TRACE");
+}
+
 bool input_debug_enabled() {
     return cached_env_truthy("ANIMATIONAPP_INPUT_DEBUG");
 }

@@ -83,6 +83,14 @@ class EnginePlugin : public flutter::Plugin {
   // tagged as preview-related so the bounded queue in Phase 3.3
   // can drop oldest-preview-first when the queue overflows.
   void PostEngineTaskNoWait(std::function<void()> task);
+  // Same as PostEngineTaskNoWait, with optional trace labels
+  // surfaced in the playback trace log. Pass zero/empty labels to
+  // suppress. No behavior change.
+  void PostEngineTaskNoWaitWithTrace(
+      std::function<void()> task,
+      uint64_t request_id,
+      uint32_t composition_id,
+      int64_t frame_index);
   bool DrainEngineTasks();
   bool DrainInputEvents();
   void EnqueueInputEvent(const EnginePointerEvent& event);
@@ -202,6 +210,16 @@ class EnginePlugin : public flutter::Plugin {
     // load, composition settings) are never dropped because the
     // MethodChannel caller is already blocked waiting for them.
     bool is_preview;
+    // Optional trace-only labels. Captured by the closure at the
+    // call site so the drain log can correlate queued tasks with
+    // the Dart side. The labels are not used for any control flow.
+    uint64_t trace_request_id = 0u;
+    uint32_t trace_composition_id = 0u;
+    int64_t trace_frame_index = 0;
+    // Wall-clock timestamp (steady_clock) when the task was posted.
+    // Used by the drain log to surface "oldest age" so we can spot
+    // queue pile-ups that exceed the playback frame budget.
+    std::chrono::steady_clock::time_point trace_posted_at{};
   };
   std::deque<EngineTask> pending_tasks_;
   // Generous bound. 64 is enough headroom for a 240 Hz preview pump
@@ -274,6 +292,16 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<uint64_t> engine_task_queue_depth_peak_{0};
   std::atomic<uint64_t> engine_task_queue_overflow_dropped_window_{0};
   std::atomic<uint64_t> engine_task_queue_overflow_skipped_window_{0};
+  // Per-window playback trace counters. Surfaced in the bridge
+  // transport log so the playback hot path is observable without
+  // attaching a debugger. PBO ring outcomes are emitted by the
+  // engine itself (same log channel), so we only track host-side
+  // state here.
+  std::atomic<uint64_t> engine_task_preview_drained_window_{0};
+  std::atomic<uint64_t> engine_task_sync_drained_window_{0};
+  std::atomic<uint64_t> engine_task_drain_wall_time_us_window_{0};
+  std::atomic<uint64_t> engine_task_oldest_age_us_window_peak_{0};
+  std::atomic<uint64_t> render_tick_count_window_{0};
   std::chrono::steady_clock::time_point metrics_window_start_ =
       std::chrono::steady_clock::now();
   std::mutex metrics_mutex_;

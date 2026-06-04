@@ -3025,6 +3025,93 @@ void main() {
       );
     },
   );
+
+  test(
+    'playback trace hook is a no-op when the env override is off',
+    () async {
+      // The trace logging is gated on a top-level bool with a test
+      // override. With the override off, none of the trace points
+      // should run, and playback must continue to work as before.
+      debugSetPlaybackTraceEnabled(false);
+      addTearDown(() => debugSetPlaybackTraceEnabled(null));
+
+      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.setPlaybackActive(false);
+
+      // Smoke assertion: the playback ran, so setPreviewFrame was
+      // called at least once. The trace hook being off did not
+      // affect the cadence or the gate.
+      expect(fakeEngine.activeFrameCalls, isNotEmpty);
+    },
+  );
+
+  test(
+    'playback trace hook can be enabled from a test without changing behavior',
+    () async {
+      // When the override is on, the trace code paths run. We don't
+      // capture the developer.log output here -- that goes through
+      // dart:developer and into the test runner's debug log. The
+      // assertion is that the controller still drives playback
+      // normally with the hook enabled.
+      debugSetPlaybackTraceEnabled(true);
+      addTearDown(() => debugSetPlaybackTraceEnabled(null));
+
+      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.setPlaybackActive(false);
+
+      expect(fakeEngine.activeFrameCalls, isNotEmpty);
+    },
+  );
 }
 
 EngineLayerSnapshot _layer({

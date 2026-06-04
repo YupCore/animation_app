@@ -7,6 +7,12 @@ namespace AnimationAPP {
 bool render_debug_enabled();
 bool input_debug_enabled();
 bool render_debug_texture_summary_enabled();
+// Playback hot-path tracing. When enabled, the engine emits per-tick
+// logs covering the preview-task queue, the PBO ring outcome, and the
+// engine_render_frame readback. Toggle on with
+// ANIMATIONAPP_PLAYBACK_TRACE=1 (or true/yes/on). The companion
+// Dart-side flag is read from the same name through Platform.environment.
+bool playback_trace_enabled();
 void render_debug_push_gl_group(const char* label);
 void render_debug_pop_gl_group();
 void render_debug_label_gl_object(GLenum identifier, GLuint name, const char* label);

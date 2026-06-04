@@ -1667,9 +1667,18 @@ EngineStatus engine_set_active_frame(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
-    if (!engine->setActiveFrame(
-            composition_id,
-            AnimationAPP::FrameTime{frame_index})) {
+    const bool ok = engine->setActiveFrame(
+        composition_id,
+        AnimationAPP::FrameTime{frame_index});
+    if (AnimationAPP::playback_trace_enabled()) {
+        ENGINE_LOG(
+            "[playback.trace] engine_set_active_frame ok=%d "
+            "composition_id=%u frame_index=%lld",
+            ok ? 1 : 0,
+            static_cast<unsigned>(composition_id),
+            static_cast<long long>(frame_index));
+    }
+    if (!ok) {
         SetLastError("engine_set_active_frame: renderer failed to set active frame");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

@@ -21,6 +21,30 @@ ReadbackPboRing::~ReadbackPboRing() {
     flush();
 }
 
+const char* ReadbackPboRing::lastOutcomeName() const {
+    switch (m_last_outcome) {
+    case LastOutcome::Ok:
+        return "ok";
+    case LastOutcome::SkipNoFence:
+        return "skip_no_fence";
+    case LastOutcome::SkipBadArguments:
+        return "skip_bad_args";
+    case LastOutcome::SkipAllocFailed:
+        return "skip_alloc_failed";
+    case LastOutcome::SkipBlitFailed:
+        return "skip_blit_failed";
+    case LastOutcome::SkipTimeoutWriteSlot:
+        return "skip_timeout_write_slot";
+    case LastOutcome::SkipTimeoutReadSlot:
+        return "skip_timeout_read_slot";
+    case LastOutcome::WaitFailed:
+        return "wait_failed";
+    case LastOutcome::MapFailed:
+        return "map_failed";
+    }
+    return "unknown";
+}
+
 bool ReadbackPboRing::isReady() const {
     if (m_width <= 0 || m_height <= 0) {
         return false;
@@ -111,22 +135,33 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     void* dst,
     int dst_stride) {
     if (!dst || !src.isValid() || !flipped_dst.isValid()) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
     }
     const int w = src.getWidth();
     const int h = src.getHeight();
     if (w <= 0 || h <= 0) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
     }
     if (flipped_dst.getWidth() != w || flipped_dst.getHeight() != h) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
     }
     const int row_bytes = (dst_stride > 0) ? dst_stride : w * 4;
     if (row_bytes < w * 4) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
     }
     if (!ensureSize(w, h)) {
         ENGINE_LOG_ERROR("ReadbackPboRing - ensureSize failed");
+        m_last_outcome = LastOutcome::SkipAllocFailed;
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] pbo_ring outcome=skip_alloc_failed w=%d h=%d",
+                w,
+                h);
+        }
         return false;
     }
 
@@ -151,6 +186,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
             static_cast<unsigned>(blit_err),
             static_cast<unsigned>(src.getID()),
             static_cast<unsigned>(flipped_dst.getID()));
+        m_last_outcome = LastOutcome::SkipBlitFailed;
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] pbo_ring outcome=skip_blit_failed err=0x%x",
+                static_cast<unsigned>(blit_err));
+        }
     }
 
     // Step 2: async PBO write. The "current" slot is the one we are
@@ -167,11 +208,21 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
             // GPU is still finishing the previous write into this
             // PBO. Skip this frame's readback entirely; the next
             // call will retry the overwrite and the read.
+            m_last_outcome = LastOutcome::SkipTimeoutWriteSlot;
+            if (playback_trace_enabled()) {
+                ENGINE_LOG(
+                    "[playback.trace] pbo_ring outcome=skip_timeout_write_slot "
+                    "write_index=%u w=%d h=%d",
+                    just_written_index,
+                    w,
+                    h);
+            }
             return false;
         }
         if (wait == GL_WAIT_FAILED) {
             ENGINE_LOG_ERROR(
                 "ReadbackPboRing - glClientWaitSync failed on overwrite");
+            m_last_outcome = LastOutcome::WaitFailed;
             return false;
         }
         glDeleteSync(write_slot.fence);
@@ -194,6 +245,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     write_slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!write_slot.fence) {
         ENGINE_LOG_ERROR("ReadbackPboRing - glFenceSync returned null");
+        m_last_outcome = LastOutcome::WaitFailed;
         return false;
     }
     m_write_index = (m_write_index + 1u) % kDepth;
@@ -212,6 +264,13 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         // PBO, not into the client pointer. The client pointer still
         // holds whatever the caller passed in, so we cannot return
         // success yet.
+        m_last_outcome = LastOutcome::SkipNoFence;
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] pbo_ring outcome=skip_no_fence w=%d h=%d",
+                w,
+                h);
+        }
         return false;
     }
     const GLenum wait_status =
@@ -220,11 +279,21 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         // GPU is behind. Drop this frame's readback. We will retry
         // on the next tick with the same slot, by which point the
         // fence should have fired.
+        m_last_outcome = LastOutcome::SkipTimeoutReadSlot;
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] pbo_ring outcome=skip_timeout_read_slot "
+                "read_index=%u w=%d h=%d",
+                read_slot_index,
+                w,
+                h);
+        }
         return false;
     }
     if (wait_status == GL_WAIT_FAILED) {
         ENGINE_LOG_ERROR(
             "ReadbackPboRing - glClientWaitSync failed on read");
+        m_last_outcome = LastOutcome::WaitFailed;
         return false;
     }
     glDeleteSync(read_slot.fence);
@@ -238,6 +307,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     if (!mapped) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
         ENGINE_LOG_ERROR("ReadbackPboRing - glMapBufferRange returned null");
+        m_last_outcome = LastOutcome::MapFailed;
         return false;
     }
     if (row_bytes == w * 4) {
@@ -254,6 +324,14 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     }
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+    m_last_outcome = LastOutcome::Ok;
+    if (playback_trace_enabled()) {
+        ENGINE_LOG(
+            "[playback.trace] pbo_ring outcome=ok w=%d h=%d size_bytes=%llu",
+            w,
+            h,
+            static_cast<unsigned long long>(copy_bytes));
+    }
     return true;
 }
 

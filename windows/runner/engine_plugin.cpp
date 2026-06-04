@@ -102,6 +102,19 @@ void HostEngineLog(int level, const char* fmt, ...) {
   engine_log_message(level, message);
 }
 
+bool PlaybackTraceEnabled() {
+  return EnvEnabled("ANIMATIONAPP_PLAYBACK_TRACE");
+}
+
+void LogPlaybackTrace(const char* fmt, ...) {
+  char message[2048];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(message, sizeof(message), fmt, args);
+  va_end(args);
+  HostEngineLog(0, "%s", message);
+}
+
 void HostBridgeTransportLog(const char* fmt, ...) {
   char message[2048];
   va_list args;
@@ -2227,6 +2240,7 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
   EngineTask entry{};
   entry.task = std::move(task);
   entry.is_preview = false;
+  entry.trace_posted_at = std::chrono::steady_clock::now();
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
     // Sync tasks (setActiveFrame, save, load, composition settings)
@@ -2245,13 +2259,30 @@ void EnginePlugin::PostEngineTask(std::function<void()> task) {
                peak, depth, std::memory_order_relaxed)) {
     }
   }
+  if (PlaybackTraceEnabled()) {
+    LogPlaybackTrace(
+        "[playback.trace] post task kind=sync queue_depth=%llu",
+        static_cast<unsigned long long>(pending_tasks_.size()));
+  }
   task_cv_.notify_one();
 }
 
 void EnginePlugin::PostEngineTaskNoWait(std::function<void()> task) {
+  PostEngineTaskNoWaitWithTrace(std::move(task), 0u, 0u, 0);
+}
+
+void EnginePlugin::PostEngineTaskNoWaitWithTrace(
+    std::function<void()> task,
+    uint64_t request_id,
+    uint32_t composition_id,
+    int64_t frame_index) {
   EngineTask entry{};
   entry.task = std::move(task);
   entry.is_preview = true;
+  entry.trace_request_id = request_id;
+  entry.trace_composition_id = composition_id;
+  entry.trace_frame_index = frame_index;
+  entry.trace_posted_at = std::chrono::steady_clock::now();
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
     if (pending_tasks_.size() >= kMaxEngineTaskQueueDepth) {
@@ -2265,6 +2296,14 @@ void EnginePlugin::PostEngineTaskNoWait(std::function<void()> task) {
       bool dropped = false;
       for (auto it = pending_tasks_.begin(); it != pending_tasks_.end(); ++it) {
         if (it->is_preview) {
+          if (PlaybackTraceEnabled()) {
+            LogPlaybackTrace(
+                "[playback.trace] drop_oldest_preview request_id=%llu "
+                "composition_id=%u frame_index=%lld reason=overflow",
+                static_cast<unsigned long long>(it->trace_request_id),
+                static_cast<unsigned>(it->trace_composition_id),
+                static_cast<long long>(it->trace_frame_index));
+          }
           pending_tasks_.erase(it);
           engine_task_queue_overflow_dropped_window_.fetch_add(
               1, std::memory_order_relaxed);
@@ -2286,6 +2325,15 @@ void EnginePlugin::PostEngineTaskNoWait(std::function<void()> task) {
                peak, depth, std::memory_order_relaxed)) {
     }
   }
+  if (PlaybackTraceEnabled()) {
+    LogPlaybackTrace(
+        "[playback.trace] post task kind=preview request_id=%llu "
+        "composition_id=%u frame_index=%lld queue_depth=%llu",
+        static_cast<unsigned long long>(request_id),
+        static_cast<unsigned>(composition_id),
+        static_cast<long long>(frame_index),
+        static_cast<unsigned long long>(pending_tasks_.size()));
+  }
   task_cv_.notify_one();
 }
 
@@ -2298,12 +2346,69 @@ bool EnginePlugin::DrainEngineTasks() {
   }
 
   const bool ran_tasks = !local.empty();
+  const auto drain_started = std::chrono::steady_clock::now();
+  uint64_t preview_count = 0u;
+  uint64_t sync_count = 0u;
+  uint64_t oldest_age_us = 0u;
   while (!local.empty()) {
     EngineTask entry = std::move(local.front());
     local.pop_front();
+    if (entry.is_preview) {
+      ++preview_count;
+    } else {
+      ++sync_count;
+    }
+    const auto age_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        drain_started - entry.trace_posted_at).count();
+    if (static_cast<uint64_t>(age_us) > oldest_age_us) {
+      oldest_age_us = static_cast<uint64_t>(age_us);
+    }
+    if (PlaybackTraceEnabled() && entry.is_preview &&
+        entry.trace_request_id != 0u) {
+      LogPlaybackTrace(
+          "[playback.trace] drain run request_id=%llu composition_id=%u "
+          "frame_index=%lld age_us=%lld",
+          static_cast<unsigned long long>(entry.trace_request_id),
+          static_cast<unsigned>(entry.trace_composition_id),
+          static_cast<long long>(entry.trace_frame_index),
+          static_cast<long long>(age_us));
+    }
     if (entry.task) {
       entry.task();
     }
+  }
+  const auto drain_ended = std::chrono::steady_clock::now();
+  const auto drain_us =
+      std::chrono::duration_cast<std::chrono::microseconds>(
+          drain_ended - drain_started).count();
+
+  if (preview_count != 0u) {
+    engine_task_preview_drained_window_.fetch_add(
+        preview_count, std::memory_order_relaxed);
+  }
+  if (sync_count != 0u) {
+    engine_task_sync_drained_window_.fetch_add(
+        sync_count, std::memory_order_relaxed);
+  }
+  engine_task_drain_wall_time_us_window_.fetch_add(
+      static_cast<uint64_t>(drain_us), std::memory_order_relaxed);
+  {
+    uint64_t peak_age = engine_task_oldest_age_us_window_peak_.load(
+        std::memory_order_relaxed);
+    while (oldest_age_us > peak_age &&
+           !engine_task_oldest_age_us_window_peak_.compare_exchange_weak(
+               peak_age, oldest_age_us, std::memory_order_relaxed)) {
+    }
+  }
+
+  if (PlaybackTraceEnabled() && ran_tasks) {
+    LogPlaybackTrace(
+        "[playback.trace] drain complete preview=%llu sync=%llu "
+        "wall_us=%lld oldest_age_us=%llu",
+        static_cast<unsigned long long>(preview_count),
+        static_cast<unsigned long long>(sync_count),
+        static_cast<long long>(drain_us),
+        static_cast<unsigned long long>(oldest_age_us));
   }
 
   LogBridgeTransportMetricsIfNeeded();
@@ -2675,6 +2780,11 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     engine_task_queue_depth_peak_.exchange(0);
     engine_task_queue_overflow_dropped_window_.exchange(0);
     engine_task_queue_overflow_skipped_window_.exchange(0);
+    engine_task_preview_drained_window_.exchange(0);
+    engine_task_sync_drained_window_.exchange(0);
+    engine_task_drain_wall_time_us_window_.exchange(0);
+    engine_task_oldest_age_us_window_peak_.exchange(0);
+    render_tick_count_window_.exchange(0);
     metrics_window_start_ = now;
     return;
   }
@@ -2706,6 +2816,15 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       engine_task_queue_overflow_dropped_window_.exchange(0);
   const auto engine_task_skipped =
       engine_task_queue_overflow_skipped_window_.exchange(0);
+  const auto engine_task_preview_drained =
+      engine_task_preview_drained_window_.exchange(0);
+  const auto engine_task_sync_drained =
+      engine_task_sync_drained_window_.exchange(0);
+  const auto engine_task_drain_wall_us =
+      engine_task_drain_wall_time_us_window_.exchange(0);
+  const auto engine_task_oldest_age_peak_us =
+      engine_task_oldest_age_us_window_peak_.exchange(0);
+  const auto render_tick_count = render_tick_count_window_.exchange(0);
 
   const double pointer_eps = pointer_events / elapsed_s;
   const double request_bytes_per_second = state_request_bytes / elapsed_s;
@@ -2725,6 +2844,15 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       ? (static_cast<double>(readback_us) / static_cast<double>(readback_samples)) /
             1000.0
       : 0.0;
+  const double render_ticks_per_sec = render_tick_count / elapsed_s;
+  const double engine_task_drain_per_sec =
+      (engine_task_preview_drained + engine_task_sync_drained) / elapsed_s;
+  const double engine_task_drain_avg_us =
+      (engine_task_preview_drained + engine_task_sync_drained) > 0
+      ? static_cast<double>(engine_task_drain_wall_us) /
+            static_cast<double>(
+                engine_task_preview_drained + engine_task_sync_drained)
+      : 0.0;
 
   HostBridgeTransportLog(
       "pointer_eps=%.2f input_queue_depth=%llu "
@@ -2735,7 +2863,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "undo_avg_ms=%.3f render_readback_ms=%.3f "
       "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f "
       "engine_task_queue_peak=%llu engine_task_overflow_dropped=%llu "
-      "engine_task_overflow_skipped=%llu",
+      "engine_task_overflow_skipped=%llu "
+      "engine_task_preview_drained=%llu engine_task_sync_drained=%llu "
+      "engine_task_drain_per_sec=%.2f engine_task_drain_avg_us=%.2f "
+      "engine_task_oldest_age_peak_us=%llu render_ticks_per_sec=%.2f",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
@@ -2746,7 +2877,12 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       readback_ms, copy_ms, copy_bytes_per_frame,
       static_cast<unsigned long long>(engine_task_queue_peak),
       static_cast<unsigned long long>(engine_task_dropped),
-      static_cast<unsigned long long>(engine_task_skipped));
+      static_cast<unsigned long long>(engine_task_skipped),
+      static_cast<unsigned long long>(engine_task_preview_drained),
+      static_cast<unsigned long long>(engine_task_sync_drained),
+      engine_task_drain_per_sec, engine_task_drain_avg_us,
+      static_cast<unsigned long long>(engine_task_oldest_age_peak_us),
+      render_ticks_per_sec);
 
   metrics_window_start_ = now;
 }
@@ -3238,6 +3374,29 @@ void EnginePlugin::RenderLoop() {
         GenerateDueThumbnailIfIdle(clock::now());
     if (thumbnail_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(thumbnail_to_mark);
+    }
+
+    if (PlaybackTraceEnabled() && frame.rendered) {
+      render_tick_count_window_.fetch_add(1, std::memory_order_relaxed);
+      const bool swapped_pres_buf =
+          can_render && frame.rendered && frame.presentation_published != 0;
+      LogPlaybackTrace(
+          "[playback.trace] render_tick id=%llu can_render=%d ran_tasks=%d "
+          "had_input=%d poll_active=%d rendered=%d presentation_published=%d "
+          "swapped=%d composition_id=%u frame_index=%lld "
+          "render_us=%llu readback_us=%llu",
+          static_cast<unsigned long long>(frame_id_),
+          can_render ? 1 : 0,
+          ran_tasks ? 1 : 0,
+          had_input ? 1 : 0,
+          render_poll_active ? 1 : 0,
+          frame.rendered,
+          frame.presentation_published,
+          swapped_pres_buf ? 1 : 0,
+          static_cast<unsigned>(frame.composition_id),
+          static_cast<long long>(frame.frame_index),
+          static_cast<unsigned long long>(frame.render_time_us),
+          static_cast<unsigned long long>(frame.readback_time_us));
     }
 
     next_tick += PreviewPumpInterval();
@@ -4766,30 +4925,34 @@ void EnginePlugin::HandleLifecycleCall(
     const uint64_t captured_request_id = request.request_id;
     const uint32_t captured_composition_id = composition_id;
     const int64_t captured_frame_index = frame_index;
-    PostEngineTaskNoWait([this, captured_request_id, captured_composition_id,
-                          captured_frame_index]() {
-      if (!engine_) {
-        return;
-      }
-      const EngineStatus status = engine_set_active_frame(
-          engine_, captured_composition_id, captured_frame_index);
-      if (status != ENGINE_STATUS_OK) {
-        HostEngineLog(
-            1,
-            "[engine.setPreviewFrame] async status=%d request_id=%llu\n",
-            static_cast<int>(status),
-            static_cast<unsigned long long>(captured_request_id));
-        return;
-      }
-      if (viewport_debug_enabled_) {
-        return;
-      }
-      std::lock_guard<std::mutex> lock(buffer_mutex_);
-      HostTextureRecord* record = GetTextureRecordLocked();
-      if (record && record->active && !record->back_buf.empty()) {
-        record->dirty = true;
-      }
-    });
+    PostEngineTaskNoWaitWithTrace(
+        [this, captured_request_id, captured_composition_id,
+          captured_frame_index]() {
+          if (!engine_) {
+            return;
+          }
+          const EngineStatus status = engine_set_active_frame(
+              engine_, captured_composition_id, captured_frame_index);
+          if (status != ENGINE_STATUS_OK) {
+            HostEngineLog(
+                1,
+                "[engine.setPreviewFrame] async status=%d request_id=%llu\n",
+                static_cast<int>(status),
+                static_cast<unsigned long long>(captured_request_id));
+            return;
+          }
+          if (viewport_debug_enabled_) {
+            return;
+          }
+          std::lock_guard<std::mutex> lock(buffer_mutex_);
+          HostTextureRecord* record = GetTextureRecordLocked();
+          if (record && record->active && !record->back_buf.empty()) {
+            record->dirty = true;
+          }
+        },
+        captured_request_id,
+        captured_composition_id,
+        captured_frame_index);
 
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("statusCode"),

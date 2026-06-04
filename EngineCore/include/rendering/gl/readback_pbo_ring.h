@@ -72,6 +72,28 @@ public:
     // waiting for a slow GPU.
     static constexpr std::uint64_t kFenceTimeoutNs = 1'000'000ull;
 
+    // Per-call outcome of readFramebufferRgba8FlippedTopToBottom.
+    // Exposed for the playback trace so the host can see whether a
+    // missing readback was a warmup, a write-slot timeout, a read-slot
+    // timeout, a fence-wait failure, or a map failure. The values are
+    // monotonic in severity -- the host only needs to count timeouts
+    // (SkipTimeoutWriteSlot / SkipTimeoutReadSlot) and hard failures
+    // (WaitFailed / MapFailed) to know how much the ring is hurting.
+    enum class LastOutcome : std::uint8_t {
+        Ok = 0u,
+        SkipNoFence = 1u,            // first call, nothing in flight
+        SkipBadArguments = 2u,       // null/empty inputs
+        SkipAllocFailed = 3u,        // PBO allocation failed
+        SkipBlitFailed = 4u,         // glBlitFramebuffer failed
+        SkipTimeoutWriteSlot = 5u,   // write-slot fence did not signal in 1ms
+        SkipTimeoutReadSlot = 6u,    // read-slot fence did not signal in 1ms
+        WaitFailed = 7u,             // glClientWaitSync returned GL_WAIT_FAILED
+        MapFailed = 8u,              // glMapBufferRange returned null
+    };
+
+    [[nodiscard]] LastOutcome lastOutcome() const { return m_last_outcome; }
+    [[nodiscard]] const char* lastOutcomeName() const;
+
     // Performs the async readback described in the class comment. On
     // success, `dst` holds the bytes the *previous* frame wrote. On
     // timeout, returns false and leaves `dst` untouched; the engine
@@ -103,6 +125,7 @@ private:
     std::uint32_t m_write_index = 0u;
     int m_width = 0;
     int m_height = 0;
+    LastOutcome m_last_outcome = LastOutcome::Ok;
 };
 
 } // namespace AnimationAPP
