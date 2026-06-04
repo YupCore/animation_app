@@ -258,6 +258,28 @@ std::int64_t Renderer::activeFrameIndex() const
     return composition ? composition->active_frame.frame_index : 0;
 }
 
+bool Renderer::activeCompositionTiming(EngineCompositionTiming* out_timing) const
+{
+    if (!out_timing) {
+        return false;
+    }
+    const Composition* composition = find_composition_by_id(
+        m_projectSession.m_projectDocument,
+        m_projectSession.m_projectDocument.active_composition_id);
+    if (!composition || composition->fps_num == 0u || composition->fps_den == 0u) {
+        return false;
+    }
+    out_timing->fps_numerator = composition->fps_num;
+    out_timing->fps_denominator = composition->fps_den;
+    constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000ull;
+    out_timing->frame_interval_us =
+        (kMicrosecondsPerSecond *
+             static_cast<std::uint64_t>(composition->fps_den) +
+         static_cast<std::uint64_t>(composition->fps_num / 2u)) /
+        static_cast<std::uint64_t>(composition->fps_num);
+    return out_timing->frame_interval_us > 0u;
+}
+
 TransformOverlayContext Renderer::makeTransformOverlayContext(
     RendererBrushInputDeps* brush_input_deps)
 {

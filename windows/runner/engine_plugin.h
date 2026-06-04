@@ -97,8 +97,7 @@ class EnginePlugin : public flutter::Plugin {
   bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
-  int DetectPreviewRefreshHz() const;
-  std::chrono::steady_clock::duration PreviewPumpInterval() const;
+  std::chrono::steady_clock::duration CompositionFrameInterval() const;
   flutter::EncodableValue PresentationStatusValue();
 
   struct HostTextureRecord;
@@ -134,6 +133,8 @@ class EnginePlugin : public flutter::Plugin {
     std::vector<uint8_t> pres_buf;
     PresentationMetadata back_metadata{};
     PresentationMetadata presented_metadata{};
+    PresentationMetadata pbo_pending_metadata{};
+    bool pbo_pending_metadata_valid = false;
     int pres_buf_readers = 0;
     bool buf_ready = false;
     bool dirty = true;
@@ -204,11 +205,8 @@ class EnginePlugin : public flutter::Plugin {
   std::condition_variable task_cv_;
   struct EngineTask {
     std::function<void()> task;
-    // True for fire-and-forget preview tasks (setPreviewFrame path).
-    // When the bounded queue overflows, the queue drops the oldest
-    // preview task first; synchronous tasks (setActiveFrame, save,
-    // load, composition settings) are never dropped because the
-    // MethodChannel caller is already blocked waiting for them.
+    // True for queued preview tasks (setPreviewFrame path).
+    // Preview tasks are tagged only for diagnostics.
     bool is_preview;
     // Optional trace-only labels. Captured by the closure at the
     // call site so the drain log can correlate queued tasks with
@@ -222,11 +220,7 @@ class EnginePlugin : public flutter::Plugin {
     std::chrono::steady_clock::time_point trace_posted_at{};
   };
   std::deque<EngineTask> pending_tasks_;
-  // Generous bound. 64 is enough headroom for a 240 Hz preview pump
-  // with 4-frame bursts after a GC pause; the fire-and-forget path
-  // keeps this from filling in normal use, and Phase 3.3's
-  // drop-oldest-preview policy makes overflow a graceful
-  // degradation rather than a hang.
+  // Generous bound for user commands and sequential preview requests.
   static constexpr size_t kMaxEngineTaskQueueDepth = 64u;
   std::mutex input_mutex_;
   std::condition_variable input_cv_;
@@ -236,9 +230,7 @@ class EnginePlugin : public flutter::Plugin {
   // Render thread control
   std::thread       render_thread_;
   std::atomic<bool> running_{false};
-  uint64_t          frame_id_ = 0;
   std::atomic<uint64_t> next_preview_request_id_{0};
-  std::atomic<int> preview_target_hz_{60};
   std::chrono::steady_clock::time_point next_thumbnail_generation_time_{};
   std::atomic<int64_t> last_input_time_ms_{0};
 
@@ -290,8 +282,6 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<uint64_t> buffer_copy_samples_window_{0};
   std::atomic<uint64_t> engine_task_queue_depth_{0};
   std::atomic<uint64_t> engine_task_queue_depth_peak_{0};
-  std::atomic<uint64_t> engine_task_queue_overflow_dropped_window_{0};
-  std::atomic<uint64_t> engine_task_queue_overflow_skipped_window_{0};
   // Per-window playback trace counters. Surfaced in the bridge
   // transport log so the playback hot path is observable without
   // attaching a debugger. PBO ring outcomes are emitted by the

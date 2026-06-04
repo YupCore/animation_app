@@ -2,12 +2,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 
-enum PreviewBackPressureReason {
-  idle,
-  commitBusy,
-  renderBusy,
-  presentationBusy,
-}
+enum PreviewBackPressureReason { idle, commitBusy, renderBusy }
 
 enum TimelineViewMode { dopeSheet, graphEditor }
 
@@ -69,7 +64,6 @@ class TimelinePanelState {
   final int onionSettingsRequestId;
   final bool playbackActive;
   final PreviewBackPressureReason previewBackPressureReason;
-  final int previewTargetHz;
   final int lastPresentedFrame;
   final int previewRenderTimeUs;
   final int previewReadbackTimeUs;
@@ -112,7 +106,6 @@ class TimelinePanelState {
     required this.onionSettingsRequestId,
     required this.playbackActive,
     required this.previewBackPressureReason,
-    required this.previewTargetHz,
     required this.lastPresentedFrame,
     required this.previewRenderTimeUs,
     required this.previewReadbackTimeUs,
@@ -156,7 +149,6 @@ class TimelinePanelState {
     onionSettingsRequestId: 0,
     playbackActive: false,
     previewBackPressureReason: PreviewBackPressureReason.idle,
-    previewTargetHz: 60,
     lastPresentedFrame: 0,
     previewRenderTimeUs: 0,
     previewReadbackTimeUs: 0,
@@ -201,7 +193,6 @@ class TimelinePanelState {
     int? onionSettingsRequestId,
     bool? playbackActive,
     PreviewBackPressureReason? previewBackPressureReason,
-    int? previewTargetHz,
     int? lastPresentedFrame,
     int? previewRenderTimeUs,
     int? previewReadbackTimeUs,
@@ -239,7 +230,7 @@ class TimelinePanelState {
           activeFrameCommitInFlight ?? this.activeFrameCommitInFlight,
       activeFrameCommitInFlightForPlayback:
           activeFrameCommitInFlightForPlayback ??
-              this.activeFrameCommitInFlightForPlayback,
+          this.activeFrameCommitInFlightForPlayback,
       pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
       rasterLayerTimelinesByLayerId:
@@ -259,7 +250,6 @@ class TimelinePanelState {
       playbackActive: playbackActive ?? this.playbackActive,
       previewBackPressureReason:
           previewBackPressureReason ?? this.previewBackPressureReason,
-      previewTargetHz: previewTargetHz ?? this.previewTargetHz,
       lastPresentedFrame: lastPresentedFrame ?? this.lastPresentedFrame,
       previewRenderTimeUs: previewRenderTimeUs ?? this.previewRenderTimeUs,
       previewReadbackTimeUs:

@@ -1005,11 +1005,8 @@ void main() {
   });
 
   test('playback ticks active frame and wraps at duration', () async {
-    // 10 fps, 60Hz preview timer, 600-frame loop starting at 599. The
-    // PreviewPlaybackClock is now relative to the last commit, so
-    // after committing frame 0 at ~100 ms the next request comes at
-    // ~200 ms (frame 2). This test verifies that wraparound works and
-    // that the playback does not stall.
+    // 10 fps composition, 600-frame loop starting at 599. This test
+    // verifies that wraparound works and playback does not stall.
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -1098,7 +1095,7 @@ void main() {
     controller.setPlaybackActive(false);
   });
 
-  test('playback at high fps follows elapsed time', () async {
+  test('playback at high fps stays sequential', () async {
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -1127,11 +1124,10 @@ void main() {
     controller.setPlaybackActive(false);
 
     expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
-    expect(fakeEngine.activeFrameCalls.first.$2, greaterThan(1));
     expect(
       fakeEngine.activeFrameCalls.map((call) => call.$2),
       orderedEquals(
-        fakeEngine.activeFrameCalls.map((call) => call.$2).toList()..sort(),
+        List<int>.generate(fakeEngine.activeFrameCalls.length, (i) => i + 1),
       ),
     );
   });
@@ -1324,13 +1320,6 @@ void main() {
 
   test('playback advances when preview is published before raster copy', () {
     fakeAsync((async) {
-      var elapsed = Duration.zero;
-      final previousElapsedOverride = timelinePlaybackElapsedOverrideForTesting;
-      timelinePlaybackElapsedOverrideForTesting = () => elapsed;
-      addTearDown(
-        () =>
-            timelinePlaybackElapsedOverrideForTesting = previousElapsedOverride,
-      );
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
         publishPreviewFrames: true,
@@ -1363,13 +1352,11 @@ void main() {
       controller.setPlaybackActive(true);
       async.flushMicrotasks();
 
-      elapsed += const Duration(milliseconds: 17);
       async.elapse(const Duration(milliseconds: 17));
       async.flushMicrotasks();
       expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
       expect(container.read(timelinePanelControllerProvider).activeFrame, 1);
 
-      elapsed += const Duration(milliseconds: 17);
       async.elapse(const Duration(milliseconds: 17));
       async.flushMicrotasks();
       expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
@@ -1381,13 +1368,6 @@ void main() {
 
   test('playback resumes on tick that observes published preview', () {
     fakeAsync((async) {
-      var elapsed = Duration.zero;
-      final previousElapsedOverride = timelinePlaybackElapsedOverrideForTesting;
-      timelinePlaybackElapsedOverrideForTesting = () => elapsed;
-      addTearDown(
-        () =>
-            timelinePlaybackElapsedOverrideForTesting = previousElapsedOverride,
-      );
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
         presentPreviewAfterStatusPolls: 1,
@@ -1419,12 +1399,10 @@ void main() {
       controller.setPlaybackActive(true);
       async.flushMicrotasks();
 
-      elapsed += const Duration(milliseconds: 17);
       async.elapse(const Duration(milliseconds: 17));
       async.flushMicrotasks();
       expect(fakeEngine.activeFrameCalls, [const (1, 1)]);
 
-      elapsed += const Duration(milliseconds: 17);
       async.elapse(const Duration(milliseconds: 17));
       async.flushMicrotasks();
       expect(fakeEngine.activeFrameCalls, [const (1, 1), const (1, 2)]);
@@ -2894,16 +2872,11 @@ void main() {
   });
 
   test(
-    'playback issues the next setPreviewFrame while a previous one is still in flight',
+    'playback waits for an in-flight preview request before requesting the next frame',
     () async {
-      // The fire-and-forget change in Phase 3.2 means the playback
-      // tick no longer blocks on the engine thread -- the next tick
-      // can call setPreviewFrame before the engine has acknowledged
-      // the previous one. The mock's setPreviewFrameCompleter
-      // blocks the mock's future to simulate that; the controller
-      // must still issue additional ticks (not wait on the engine)
-      // and must still mark frames as committed when the engine
-      // finally publishes.
+      // The mock's setPreviewFrameCompleter blocks the mock's future
+      // to simulate a slow engine. The controller must not request a
+      // later frame until the prior request has been acknowledged.
       final playbackCompleter = Completer<void>();
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
@@ -2937,26 +2910,17 @@ void main() {
       // The first tick fires the setPreviewFrame future, which
       // blocks on the playback completer. The Dart side has not yet
       // seen the response -- but the engine is "in flight". The
-      // playback timer keeps ticking and the controller must not
-      // stall.
+      // playback timer keeps ticking but must not request another frame.
       await Future<void>.delayed(const Duration(milliseconds: 70));
       expect(fakeEngine.activeFrameCalls, hasLength(1));
 
-      // Release the first future. The next tick should fire another
-      // setPreviewFrame (different frame index, because the playback
-      // clock advanced). Releasing between ticks proves the
-      // controller does not serialize against the engine thread.
+      // Release the first future. A later tick should fire the next
+      // sequential frame.
       playbackCompleter.complete();
       await Future<void>.delayed(const Duration(milliseconds: 70));
 
-      // After the playback timer ran for ~140ms at ~60Hz the
-      // controller should have issued multiple setPreviewFrame
-      // calls, and the engine should have eventually rendered the
-      // last one.
-      expect(
-        fakeEngine.activeFrameCalls.length,
-        greaterThanOrEqualTo(2),
-      );
+      // After the request is unblocked, playback can continue.
+      expect(fakeEngine.activeFrameCalls.length, greaterThanOrEqualTo(2));
       expect(
         container.read(timelinePanelControllerProvider).activeFrame,
         fakeEngine.activeFrameCalls.last.$2,
@@ -2967,14 +2931,8 @@ void main() {
   );
 
   test(
-    'playback coalesces consecutive in-flight setPreviewFrame calls onto the last requested frame',
+    'playback commits the sequential preview request once native publishes it',
     () async {
-      // The Phase 3.2 / 3.3 fire-and-forget path means the engine
-      // may skip intermediate preview requests when the render
-      // thread is behind. The Dart side must mark its own pending
-      // request as committed when the engine publishes a *newer*
-      // request, not the literal pending one. The status helper
-      // `hasPublishedRequest` is what enables this.
       final fakeEngine = _TimelineEngineService(
         layers: [_layer(id: 12)],
         presentPreviewAfterStatusPolls: 2,
@@ -3004,71 +2962,55 @@ void main() {
       );
 
       controller.setPlaybackActive(true);
-      // Run long enough for at least two setPreviewFrame calls and
-      // the (pollsSinceRequest >= 2) gate that publishes the
-      // presentation. By the time we read the state, the
-      // controller has had a chance to mark the latest frame as
-      // committed.
+      // Run long enough for the status gate to publish a request.
       await Future<void>.delayed(const Duration(milliseconds: 200));
       controller.setPlaybackActive(false);
 
       final state = container.read(timelinePanelControllerProvider);
       expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
-      // The committed frame must equal the *last* requested frame,
-      // not the first or any intermediate one. The mock engine
-      // advances activeFrame to the last setPreviewFrame call, so
-      // the controller's activeFrame must follow that.
       expect(state.activeFrame, fakeEngine.activeFrame);
-      expect(
-        state.activeFrameCommitInFlightForPlayback,
-        isFalse,
-      );
+      expect(state.activeFrameCommitInFlightForPlayback, isFalse);
     },
   );
 
-  test(
-    'playback trace hook is a no-op when the env override is off',
-    () async {
-      // The trace logging is gated on a top-level bool with a test
-      // override. With the override off, none of the trace points
-      // should run, and playback must continue to work as before.
-      debugSetPlaybackTraceEnabled(false);
-      addTearDown(() => debugSetPlaybackTraceEnabled(null));
+  test('playback trace hook is a no-op when the env override is off', () async {
+    // The trace logging is gated on a top-level bool with a test
+    // override. With the override off, none of the trace points
+    // should run, and playback must continue to work as before.
+    debugSetPlaybackTraceEnabled(false);
+    addTearDown(() => debugSetPlaybackTraceEnabled(null));
 
-      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
-      final container = ProviderContainer.test(
-        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-      );
-      addTearDown(container.dispose);
-      final controller = container.read(
-        timelinePanelControllerProvider.notifier,
-      );
-      controller.applyActiveCompositionLayers(
-        EngineCompositionLayerList(
-          compositionId: 1,
-          activeLayerId: 12,
-          layers: [_layer(id: 12)],
-        ),
-        timeline: const EngineCompositionTimelineSnapshot(
-          compositionId: 1,
-          activeLayerId: 12,
-          activeFrame: 0,
-          durationFrames: 60,
-          fpsNumerator: 60,
-          fpsDenominator: 1,
-          rasterLayers: [],
-        ),
-      );
-      controller.setPlaybackActive(true);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      controller.setPlaybackActive(false);
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    controller.setPlaybackActive(false);
 
-      // Smoke assertion: the playback ran, so setPreviewFrame was
-      // called at least once. The trace hook being off did not
-      // affect the cadence or the gate.
-      expect(fakeEngine.activeFrameCalls, isNotEmpty);
-    },
-  );
+    // Smoke assertion: the playback ran, so setPreviewFrame was
+    // called at least once. The trace hook being off did not
+    // affect the cadence or the gate.
+    expect(fakeEngine.activeFrameCalls, isNotEmpty);
+  });
 
   test(
     'playback trace hook can be enabled from a test without changing behavior',
@@ -3641,8 +3583,6 @@ class _TimelineEngineService extends EngineService {
       previewStatusPollsSinceRequest += 1;
     }
     return EnginePresentationStatus(
-      previewTargetHz: 60,
-      pumpIntervalUs: 16667,
       lastRequestedRequestId: request?.requestId ?? 0,
       lastRequestedCompositionId: request?.compositionId ?? 0,
       lastRequestedFrameIndex: request?.frameIndex ?? 0,

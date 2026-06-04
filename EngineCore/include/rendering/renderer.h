@@ -107,7 +107,7 @@ public:
     // Read the last rendered frame (RGBA, top-to-bottom) into dst.
     // dst must hold at least width * height * 4 bytes.
     // stride is the row pitch in bytes; pass 0 to use width*4.
-    void readPixels(void* dst, int stride);
+    bool readPixels(void* dst, int stride);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
@@ -122,6 +122,7 @@ public:
     int getViewportHeight() const { return m_viewportHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
+    bool activeCompositionTiming(EngineCompositionTiming* out_timing) const;
     const RendererFramePlan& lastFramePlan() const { return m_lastFramePlan; }
     const RendererFrameTrace& lastFrameTrace() const { return m_lastFrameTrace; }
 

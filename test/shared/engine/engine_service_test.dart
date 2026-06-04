@@ -2096,7 +2096,7 @@ void main() {
     expect(request.frameIndex, 12);
   });
 
-  test('getPresentationStatus parses timing fields', () async {
+  test('getPresentationStatus parses presentation fields', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {
         case 'init':
@@ -2104,8 +2104,6 @@ void main() {
         case 'getPresentationStatus':
           return <String, Object>{
             'statusCode': 0,
-            'previewTargetHz': 120,
-            'pumpIntervalUs': 8333,
             'lastRequestedRequestId': 7,
             'lastRequestedCompositionId': 1,
             'lastRequestedFrameIndex': 5,
@@ -2131,7 +2129,6 @@ void main() {
     await service.init(640, 480);
     final status = await service.getPresentationStatus();
 
-    expect(status.previewTargetHz, 120);
     expect(status.lastPresentedRequestId, 7);
     expect(status.lastPresentedFrameIndex, 5);
     expect(status.renderTimeUs, 1200);
@@ -2145,7 +2142,7 @@ void main() {
         case 'init':
           return 3;
         case 'getPresentationStatus':
-          return <String, Object>{'statusCode': 0, 'previewTargetHz': 60};
+          return <String, Object>{'statusCode': 0};
         default:
           return null;
       }

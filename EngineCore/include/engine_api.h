@@ -1234,8 +1234,14 @@ typedef struct {
     int content_rendered;
     int overlay_rendered;
     int presentation_published;
-    int needs_more_frames; // 1 when host should keep polling render_frame.
+    int readback_queued;
 } EngineFrameInfo;
+
+typedef struct {
+    uint32_t fps_numerator;
+    uint32_t fps_denominator;
+    uint64_t frame_interval_us;
+} EngineCompositionTiming;
 
 typedef enum {
     ENGINE_THUMBNAIL_SOURCE_RASTER_PAYLOAD = 0,
@@ -1468,11 +1474,15 @@ EngineStatus engine_get_viewport_camera_snapshot(
     void* handle,
     EngineViewportCameraSnapshot* out_snapshot);
 
-EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride);
+EngineFrameInfo engine_render_frame(void* handle, int force_present, void* dst, int stride);
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
-    uint64_t frame_id,
+    int force_present,
     EngineFrameInfo* out_info);
+EngineStatus engine_get_active_composition_timing(
+    void* handle,
+    EngineCompositionTiming* out_timing);
+int engine_needs_render_tick(void* handle);
 EngineStatus engine_render_thumbnail_rgba8(
     void* handle,
     const EngineThumbnailRequest* request,

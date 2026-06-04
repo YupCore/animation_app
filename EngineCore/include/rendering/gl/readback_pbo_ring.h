@@ -17,10 +17,8 @@ class Framebuffer;
 //      flips), then `glReadPixels(0, 0, w, h, ..., nullptr)` with the
 //      current PBO bound -- this returns immediately and the driver
 //      streams the bytes into the PBO without stalling.
-//   2. Wait for the *previous* PBO's fence (one frame behind). If the
-//      fence has fired, map that PBO read-only and memcpy into `dst`.
-//      If the timeout expires, return false so the caller can skip
-//      this frame's readback and retry on the next tick.
+//   2. Wait for the *previous* PBO's fence (one frame behind), map
+//      that PBO read-only, and memcpy into `dst`.
 //
 // The N=2 ring is double-buffered: one PBO is being written, one is
 // the "previous" write we are about to consume. With this depth the
@@ -66,42 +64,26 @@ public:
     int height() const { return m_height; }
     std::uint32_t depth() const { return kDepth; }
 
-    // Hard timeout for waiting on a PBO's fence, in nanoseconds. 1 ms
-    // is the contract from the playback plan: the engine is allowed
-    // to skip one frame's readback rather than block the render loop
-    // waiting for a slow GPU.
-    static constexpr std::uint64_t kFenceTimeoutNs = 1'000'000ull;
-
     // Per-call outcome of readFramebufferRgba8FlippedTopToBottom.
     // Exposed for the playback trace so the host can see whether a
-    // missing readback was a warmup, a write-slot timeout, a read-slot
-    // timeout, a fence-wait failure, or a map failure. The values are
-    // monotonic in severity -- the host only needs to count timeouts
-    // (SkipTimeoutWriteSlot / SkipTimeoutReadSlot) and hard failures
-    // (WaitFailed / MapFailed) to know how much the ring is hurting.
+    // missing readback was a warmup, allocation/blit failure,
+    // fence-wait failure, or map failure.
     enum class LastOutcome : std::uint8_t {
         Ok = 0u,
         SkipNoFence = 1u,            // first call, nothing in flight
         SkipBadArguments = 2u,       // null/empty inputs
         SkipAllocFailed = 3u,        // PBO allocation failed
         SkipBlitFailed = 4u,         // glBlitFramebuffer failed
-        SkipTimeoutWriteSlot = 5u,   // write-slot fence did not signal in 1ms
-        SkipTimeoutReadSlot = 6u,    // read-slot fence did not signal in 1ms
-        WaitFailed = 7u,             // glClientWaitSync returned GL_WAIT_FAILED
-        MapFailed = 8u,              // glMapBufferRange returned null
+        WaitFailed = 5u,             // glClientWaitSync returned GL_WAIT_FAILED
+        MapFailed = 6u,              // glMapBufferRange returned null
     };
 
     [[nodiscard]] LastOutcome lastOutcome() const { return m_last_outcome; }
-    [[nodiscard]] const char* lastOutcomeName() const;
 
     // Performs the async readback described in the class comment. On
     // success, `dst` holds the bytes the *previous* frame wrote. On
-    // timeout, returns false and leaves `dst` untouched; the engine
-    // should treat that as a "frame dropped on readback" and continue
-    // to the next tick. Returns false on a hard failure (no PBOs,
-    // FBO mismatch, OOM, no in-flight data on the first call) so
-    // the caller can fall back to a synchronous readback if it has
-    // one.
+    // first call, returns false and leaves `dst` untouched because
+    // there is not yet a previous PBO to publish.
     bool readFramebufferRgba8FlippedTopToBottom(
         const Framebuffer& src,
         Framebuffer& flipped_dst,

@@ -180,41 +180,6 @@ PresentationSize ClampPresentationSize(int width, int height) {
   return {clamped_width, clamped_height};
 }
 
-int ClampRefreshHz(int hz) {
-
-  if (hz < 30) {
-    return 30;
-  }
-  if (hz > 240) {
-    return 240;
-  }
-  return hz;
-}
-
-int DetectWindowRefreshHz(HWND hwnd) {
-  if (!hwnd) {
-    return 60;
-  }
-  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-  if (!monitor) {
-    return 60;
-  }
-  MONITORINFOEXW monitor_info{};
-  monitor_info.cbSize = sizeof(monitor_info);
-  if (!GetMonitorInfoW(monitor, &monitor_info)) {
-    return 60;
-  }
-  DEVMODEW mode{};
-  mode.dmSize = sizeof(mode);
-  if (!EnumDisplaySettingsW(
-          monitor_info.szDevice,
-          ENUM_CURRENT_SETTINGS,
-          &mode)) {
-    return 60;
-  }
-  return ClampRefreshHz(static_cast<int>(mode.dmDisplayFrequency));
-}
-
 template <typename T>
 static T GetArg(const flutter::EncodableMap& map, const char* key,
                 T default_val) {
@@ -1798,7 +1763,6 @@ EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
   if (FlutterView* view = registrar->GetView()) {
     flutter_hwnd_ = view->GetNativeWindow();
   }
-  preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
 
   // engine/lifecycle  —  init / resize / dispose / save / load
   lifecycle_channel_ = std::make_unique<MethodChannel<EncodableValue>>(
@@ -1914,6 +1878,8 @@ void EnginePlugin::AllocateBuffers(
     record.pres_buf.assign(bytes, 0);
     record.back_metadata = HostTextureRecord::PresentationMetadata{};
     record.presented_metadata = HostTextureRecord::PresentationMetadata{};
+    record.pbo_pending_metadata = HostTextureRecord::PresentationMetadata{};
+    record.pbo_pending_metadata_valid = false;
     record.presented_width = 0;
     record.presented_height = 0;
     record.buf_ready = false;
@@ -2285,37 +2251,6 @@ void EnginePlugin::PostEngineTaskNoWaitWithTrace(
   entry.trace_posted_at = std::chrono::steady_clock::now();
   {
     std::lock_guard<std::mutex> lock(task_mutex_);
-    if (pending_tasks_.size() >= kMaxEngineTaskQueueDepth) {
-      // Overflow: drop the oldest preview task. If the oldest task
-      // is not a preview task, fall through and queue anyway -- the
-      // engine thread will catch up. The Dart side sees no signal
-      // for the dropped preview request, but the playback is
-      // requestId-coalesced (the next pending setPreviewFrame or
-      // getPresentationStatus will reveal the latest state), so the
-      // user-visible effect is a single skipped frame.
-      bool dropped = false;
-      for (auto it = pending_tasks_.begin(); it != pending_tasks_.end(); ++it) {
-        if (it->is_preview) {
-          if (PlaybackTraceEnabled()) {
-            LogPlaybackTrace(
-                "[playback.trace] drop_oldest_preview request_id=%llu "
-                "composition_id=%u frame_index=%lld reason=overflow",
-                static_cast<unsigned long long>(it->trace_request_id),
-                static_cast<unsigned>(it->trace_composition_id),
-                static_cast<long long>(it->trace_frame_index));
-          }
-          pending_tasks_.erase(it);
-          engine_task_queue_overflow_dropped_window_.fetch_add(
-              1, std::memory_order_relaxed);
-          dropped = true;
-          break;
-        }
-      }
-      if (!dropped) {
-        engine_task_queue_overflow_skipped_window_.fetch_add(
-            1, std::memory_order_relaxed);
-      }
-    }
     pending_tasks_.push_back(std::move(entry));
     const uint64_t depth = static_cast<uint64_t>(pending_tasks_.size());
     engine_task_queue_depth_.store(depth, std::memory_order_relaxed);
@@ -2523,19 +2458,17 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
   fut.get();
 }
 
-int EnginePlugin::DetectPreviewRefreshHz() const {
-  if (viewport_debug_enabled_ && debug_viewport_window_ &&
-      debug_viewport_window_->hwnd()) {
-    return DetectWindowRefreshHz(debug_viewport_window_->hwnd());
+std::chrono::steady_clock::duration EnginePlugin::CompositionFrameInterval() const {
+  EngineCompositionTiming timing{};
+  if (engine_ &&
+      engine_get_active_composition_timing(engine_, &timing) == ENGINE_STATUS_OK &&
+      timing.frame_interval_us > 0u) {
+    return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::microseconds(
+            static_cast<int64_t>(timing.frame_interval_us)));
   }
-  return DetectWindowRefreshHz(flutter_hwnd_);
-}
-
-std::chrono::steady_clock::duration EnginePlugin::PreviewPumpInterval() const {
-  const int hz = ClampRefreshHz(
-      preview_target_hz_.load(std::memory_order_relaxed));
   return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-      std::chrono::duration<double>(1.0 / static_cast<double>(hz)));
+      std::chrono::microseconds(16667));
 }
 
 flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
@@ -2544,18 +2477,9 @@ flutter::EncodableValue EnginePlugin::PresentationStatusValue() {
     std::lock_guard<std::mutex> lock(presentation_status_mutex_);
     status = presentation_status_;
   }
-  const auto pump_us =
-      std::chrono::duration_cast<std::chrono::microseconds>(
-          PreviewPumpInterval())
-          .count();
   return flutter::EncodableValue(flutter::EncodableMap{
       {flutter::EncodableValue("statusCode"),
        flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-      {flutter::EncodableValue("previewTargetHz"),
-       flutter::EncodableValue(static_cast<int>(ClampRefreshHz(
-           preview_target_hz_.load(std::memory_order_relaxed))))},
-      {flutter::EncodableValue("pumpIntervalUs"),
-       flutter::EncodableValue(static_cast<int64_t>(pump_us))},
       {flutter::EncodableValue("lastRequestedRequestId"),
        flutter::EncodableValue(static_cast<int64_t>(status.last_requested.request_id))},
       {flutter::EncodableValue("lastRequestedCompositionId"),
@@ -2778,8 +2702,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     readback_time_us_window_.exchange(0);
     readback_samples_window_.exchange(0);
     engine_task_queue_depth_peak_.exchange(0);
-    engine_task_queue_overflow_dropped_window_.exchange(0);
-    engine_task_queue_overflow_skipped_window_.exchange(0);
     engine_task_preview_drained_window_.exchange(0);
     engine_task_sync_drained_window_.exchange(0);
     engine_task_drain_wall_time_us_window_.exchange(0);
@@ -2812,10 +2734,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   const auto readback_samples = readback_samples_window_.exchange(0);
   const auto engine_task_queue_peak =
       engine_task_queue_depth_peak_.exchange(0);
-  const auto engine_task_dropped =
-      engine_task_queue_overflow_dropped_window_.exchange(0);
-  const auto engine_task_skipped =
-      engine_task_queue_overflow_skipped_window_.exchange(0);
   const auto engine_task_preview_drained =
       engine_task_preview_drained_window_.exchange(0);
   const auto engine_task_sync_drained =
@@ -2862,8 +2780,7 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "undo_commands=%llu undo_request_bytes=%llu undo_response_bytes=%llu "
       "undo_avg_ms=%.3f render_readback_ms=%.3f "
       "buffer_publish_ms=%.3f buffer_publish_bytes_per_frame=%.2f "
-      "engine_task_queue_peak=%llu engine_task_overflow_dropped=%llu "
-      "engine_task_overflow_skipped=%llu "
+      "engine_task_queue_peak=%llu "
       "engine_task_preview_drained=%llu engine_task_sync_drained=%llu "
       "engine_task_drain_per_sec=%.2f engine_task_drain_avg_us=%.2f "
       "engine_task_oldest_age_peak_us=%llu render_ticks_per_sec=%.2f",
@@ -2876,8 +2793,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       static_cast<unsigned long long>(undo_response_bytes), undo_avg_ms,
       readback_ms, copy_ms, copy_bytes_per_frame,
       static_cast<unsigned long long>(engine_task_queue_peak),
-      static_cast<unsigned long long>(engine_task_dropped),
-      static_cast<unsigned long long>(engine_task_skipped),
       static_cast<unsigned long long>(engine_task_preview_drained),
       static_cast<unsigned long long>(engine_task_sync_drained),
       engine_task_drain_per_sec, engine_task_drain_avg_us,
@@ -3176,18 +3091,18 @@ void EnginePlugin::RenderLoop() {
   wglMakeCurrent(present_hdc, gl_ctx_);
 
   using clock    = std::chrono::steady_clock;
-  preview_target_hz_.store(DetectPreviewRefreshHz(), std::memory_order_relaxed);
   auto next_tick = clock::now();
-  bool render_poll_active = false;
 
   while (running_.load()) {
     const bool ran_tasks = DrainEngineTasks();
     const bool had_input = DrainInputEvents();
+    const bool native_dirty =
+        engine_ && engine_needs_render_tick(engine_) != 0;
 
     int64_t texture_to_mark = -1;
     HostTextureRecord* record = nullptr;
     EngineFrameInfo frame{};
-    uint64_t render_frame_id = frame_id_;
+    bool force_present = false;
     bool can_render = false;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
@@ -3197,9 +3112,8 @@ void EnginePlugin::RenderLoop() {
       if (viewport_debug_enabled_) {
         const bool window_presentable =
             debug_viewport_window_ && debug_viewport_window_->hdc();
-        if (window_presentable &&
-            (ran_tasks || had_input || render_poll_active)) {
-          render_frame_id = frame_id_;
+        if (window_presentable && native_dirty) {
+          force_present = true;
           can_render = true;
         }
       } else {
@@ -3207,11 +3121,8 @@ void EnginePlugin::RenderLoop() {
         if (record &&
             record->active &&
             !record->back_buf.empty() &&
-            (record->dirty ||
-             ran_tasks ||
-             had_input ||
-             render_poll_active)) {
-          render_frame_id = record->dirty ? 0u : frame_id_;
+            (record->dirty || native_dirty)) {
+          force_present = record->dirty;
           texture_record_rendering_ = true;
           can_render = true;
         }
@@ -3222,7 +3133,7 @@ void EnginePlugin::RenderLoop() {
       if (viewport_debug_enabled_) {
         EngineStatus present_status = engine_render_frame_to_current_surface(
             engine_,
-            render_frame_id,
+            force_present ? 1 : 0,
             &frame);
         if (present_status == ENGINE_STATUS_OK &&
             debug_viewport_window_ &&
@@ -3262,7 +3173,7 @@ void EnginePlugin::RenderLoop() {
       } else {
         frame = engine_render_frame(
             engine_,
-            render_frame_id,
+            force_present ? 1 : 0,
             record->back_buf.data(),
             0);
       }
@@ -3271,7 +3182,8 @@ void EnginePlugin::RenderLoop() {
     if (!viewport_debug_enabled_) {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
       if (can_render && frame.rendered) {
-          const bool rendered = frame.presentation_published != 0;
+          const bool rendered = frame.presentation_published != 0 &&
+                                record->pbo_pending_metadata_valid;
           PreviewRequest request{};
           {
             std::lock_guard<std::mutex> status_lock(
@@ -3288,6 +3200,12 @@ void EnginePlugin::RenderLoop() {
           frame_metadata.frame_index = frame.frame_index;
           frame_metadata.render_time_us = frame.render_time_us;
           frame_metadata.readback_time_us = frame.readback_time_us;
+          HostTextureRecord::PresentationMetadata published_metadata =
+              rendered ? record->pbo_pending_metadata
+                       : HostTextureRecord::PresentationMetadata{};
+          if (rendered) {
+            published_metadata.readback_time_us = frame.readback_time_us;
+          }
 
           readback_time_us_window_.fetch_add(
               frame.readback_time_us,
@@ -3321,7 +3239,7 @@ void EnginePlugin::RenderLoop() {
                       copy_end - copy_start)
                       .count());
           if (rendered) {
-            record->back_metadata = frame_metadata;
+            record->back_metadata = published_metadata;
             record->presented_metadata = record->back_metadata;
           }
           buffer_copy_bytes_window_.fetch_add(
@@ -3340,6 +3258,10 @@ void EnginePlugin::RenderLoop() {
             record->buf_ready = true;
             record->dirty = false;
           }
+          if (frame.readback_queued != 0) {
+            record->pbo_pending_metadata = frame_metadata;
+            record->pbo_pending_metadata_valid = true;
+          }
           if (rendered) {
             std::lock_guard<std::mutex> status_lock(
                 presentation_status_mutex_);
@@ -3356,15 +3278,10 @@ void EnginePlugin::RenderLoop() {
 
       if (can_render) {
         texture_record_rendering_ = false;
-        render_poll_active = frame.needs_more_frames != 0;
       }
       lock.unlock();
       buffer_cv_.notify_all();
     }
-    else {
-      render_poll_active = frame.needs_more_frames != 0;
-    }
-    ++frame_id_;
 
     if (!viewport_debug_enabled_ && texture_to_mark != -1) {
       texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
@@ -3381,15 +3298,14 @@ void EnginePlugin::RenderLoop() {
       const bool swapped_pres_buf =
           can_render && frame.rendered && frame.presentation_published != 0;
       LogPlaybackTrace(
-          "[playback.trace] render_tick id=%llu can_render=%d ran_tasks=%d "
-          "had_input=%d poll_active=%d rendered=%d presentation_published=%d "
+          "[playback.trace] render_tick can_render=%d ran_tasks=%d "
+          "had_input=%d native_dirty=%d rendered=%d presentation_published=%d "
           "swapped=%d composition_id=%u frame_index=%lld "
           "render_us=%llu readback_us=%llu",
-          static_cast<unsigned long long>(frame_id_),
           can_render ? 1 : 0,
           ran_tasks ? 1 : 0,
           had_input ? 1 : 0,
-          render_poll_active ? 1 : 0,
+          native_dirty ? 1 : 0,
           frame.rendered,
           frame.presentation_published,
           swapped_pres_buf ? 1 : 0,
@@ -3399,7 +3315,7 @@ void EnginePlugin::RenderLoop() {
           static_cast<unsigned long long>(frame.readback_time_us));
     }
 
-    next_tick += PreviewPumpInterval();
+    next_tick += CompositionFrameInterval();
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
     task_cv_.wait_until(wait_lock, next_tick, [this] {
       return !pending_tasks_.empty() ||
@@ -4899,18 +4815,8 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
-    // Fire-and-forget preview request. The MethodChannel promise
-    // resolves as soon as the task is queued, not when the engine
-    // thread picks it up. This keeps the Dart playback tick from
-    // stalling on the engine thread when it is slow. The render
-    // thread will eventually run the queued engine_set_active_frame
-    // and mark the texture dirty; the Dart side polls
-    // getPresentationStatus to know when the frame is actually
-    // published. The existing requestId-based coalescing (multiple
-    // setPreviewFrame calls in flight) is preserved because
-    // `last_requested` is overwritten before the task runs -- the
-    // engine thread reads the latest value and skips the
-    // intermediates.
+    // Queue one preview request. The Dart side sends the next frame
+    // only after getPresentationStatus reports this request published.
     PreviewRequest request{};
     request.request_id = next_preview_request_id_.fetch_add(
         1u,
@@ -4970,9 +4876,6 @@ void EnginePlugin::HandleLifecycleCall(
       result->Error("PRESENTATION_STATUS_FAILED", "missing engine instance");
       return;
     }
-    preview_target_hz_.store(
-        DetectPreviewRefreshHz(),
-        std::memory_order_relaxed);
     result->Success(PresentationStatusValue());
 
   } else if (name == "getCompositionLayers") {

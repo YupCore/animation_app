@@ -184,24 +184,9 @@ bool RendererPresentation::readPixels(void* dst, int stride)
             return false;
         }
     }
-    // Warmup: the first call after allocation has no in-flight bytes
-    // in the ring (the write happens during this call, the read on
-    // the next). Fall back to the synchronous flipped readback so the
-    // host sees real pixels on the first frame instead of zeros.
-    // The C ABI contract is "render this frame, return its pixels" --
-    // a 1-frame-stale PBO would break that contract. The playback
-    // path accepts the staleness because the Dart layer polls
-    // `getPresentationStatus` to track which frame was published.
-    if (!m_pboRing.isPrimed()) {
-        return GlHelpers::readFramebufferRgba8FlippedTopToBottom(
-            m_outputFBO, m_flippedReadbackFBO, dst, stride);
-    }
-    // The PBO ring handles the blit+async readback internally. The
-    // helper will return false on a fence timeout (skipping the
-    // readback for this tick) -- the host keeps its last known good
-    // pixels; the next tick will catch up. Callers that need
-    // current-frame bytes (e.g. the engine_command_test suite) can
-    // use `readPixelsSync` instead.
+    // The PBO ring queues this frame and publishes the previous one.
+    // First call after allocation returns false because there is no
+    // previous PBO to publish yet.
     return m_pboRing.readFramebufferRgba8FlippedTopToBottom(
         m_outputFBO, m_flippedReadbackFBO, dst, stride);
 }
@@ -232,11 +217,13 @@ bool RendererPresentation::readPixelsSync(void* dst, int stride)
         m_outputFBO, m_flippedReadbackFBO, dst, stride);
 }
 
-void Renderer::readPixels(void* dst, int stride)
+bool Renderer::readPixels(void* dst, int stride)
 {
     if (!readbackOutputPixelsWithPlan(dst, stride)) {
         ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");
+        return false;
     }
+    return true;
 }
 
 } // namespace AnimationAPP

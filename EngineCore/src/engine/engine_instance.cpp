@@ -127,9 +127,9 @@ bool EngineInstance::getViewportCameraSnapshot(
     return m_renderer->getViewportCameraSnapshot(out_snapshot);
 }
 
-void EngineInstance::readPixels(void* dst, int stride)
+bool EngineInstance::readPixels(void* dst, int stride)
 {
-    m_renderer->readPixels(dst, stride);
+    return m_renderer->readPixels(dst, stride);
 }
 
 bool EngineInstance::presentOutputToCurrentSurface(
@@ -159,6 +159,12 @@ std::uint32_t EngineInstance::activeCompositionId() const
 std::int64_t EngineInstance::activeFrameIndex() const
 {
     return m_renderer->activeFrameIndex();
+}
+
+bool EngineInstance::activeCompositionTiming(
+    EngineCompositionTiming* out_timing) const
+{
+    return m_renderer->activeCompositionTiming(out_timing);
 }
 
 bool EngineInstance::hasActiveProject() const
@@ -1027,5 +1033,4 @@ bool EngineInstance::loadBrushPreset(const std::string& preset_name)
 }
 
 } // namespace AnimationAPP
-
 

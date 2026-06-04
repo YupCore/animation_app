@@ -52,12 +52,13 @@ public:
         const EngineTransformOverlaySettings& settings);
     bool getViewportCameraSnapshot(
         EngineViewportCameraSnapshot* out_snapshot) const;
-    void readPixels(void* dst, int stride);
+    bool readPixels(void* dst, int stride);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
     int viewportWidth() const;
     int viewportHeight() const;
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
+    bool activeCompositionTiming(EngineCompositionTiming* out_timing) const;
     bool hasActiveProject() const;
     bool needsContinuousRendering() const;
     RenderFrameResult renderFrame(bool force_present = true);

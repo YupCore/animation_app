@@ -23,8 +23,6 @@ class EnginePresentationRequest {
 
 class EnginePresentationStatus {
   const EnginePresentationStatus({
-    required this.previewTargetHz,
-    required this.pumpIntervalUs,
     required this.lastRequestedRequestId,
     required this.lastRequestedCompositionId,
     required this.lastRequestedFrameIndex,
@@ -39,8 +37,6 @@ class EnginePresentationStatus {
     required this.publishTimeUs,
   });
 
-  final int previewTargetHz;
-  final int pumpIntervalUs;
   final int lastRequestedRequestId;
   final int lastRequestedCompositionId;
   final int lastRequestedFrameIndex;
@@ -56,10 +52,8 @@ class EnginePresentationStatus {
 
   bool hasPublishedRequest(EnginePresentationRequest request) {
     // requestId is a monotonic counter incremented per setPreviewFrame call.
-    // The native side may publish a frame that was not the latest request
-    // (because of coalescing under back-pressure) or a frame triggered by
-    // needsContinuousRendering with requestId=0. Accept any published
-    // request whose id is at least as new as the one we are waiting for.
+    // Accept any published request whose id is at least as new as the
+    // one we are waiting for.
     return lastPublishedRequestId != 0 &&
         lastPublishedRequestId >= request.requestId &&
         lastPublishedCompositionId == request.compositionId;
@@ -74,12 +68,6 @@ class EnginePresentationStatus {
   static EnginePresentationStatus fromMethodChannelResult(Object? result) {
     final map = _readMap(result, 'getPresentationStatus');
     return EnginePresentationStatus(
-      previewTargetHz: _readInt(
-        map,
-        'previewTargetHz',
-        'getPresentationStatus',
-      ),
-      pumpIntervalUs: _readInt(map, 'pumpIntervalUs', 'getPresentationStatus'),
       lastRequestedRequestId: _readInt(
         map,
         'lastRequestedRequestId',

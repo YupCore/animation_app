@@ -595,7 +595,7 @@ EngineStatus engine_get_viewport_camera_snapshot(
     return ENGINE_STATUS_OK;
 }
 
-EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, int stride) {
+EngineFrameInfo engine_render_frame(void* handle, int force_present, void* dst, int stride) {
     EngineFrameInfo info{};
     if (!handle || !dst) return info;
 
@@ -611,16 +611,13 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         return info;
     }
 
-    auto finish_info = [&]() {
-        info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
-        return info;
-    };
+    auto finish_info = [&]() { return info; };
 
-    const bool shouldRender = (frame_id == 0) || engine->needsContinuousRendering();
+    const bool shouldRender = force_present != 0 || engine->needsContinuousRendering();
     if (shouldRender && AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] engine_render_frame render frame_id=%llu output=%dx%d",
-            static_cast<unsigned long long>(frame_id),
+            "[render.debug] engine_render_frame render force=%d output=%dx%d",
+            force_present != 0 ? 1 : 0,
             info.width,
             info.height);
     }
@@ -629,7 +626,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
     const auto render_start = std::chrono::steady_clock::now();
     const AnimationAPP::RenderFrameResult frame_result =
-        engine->renderFrame(frame_id == 0);
+        engine->renderFrame(force_present != 0);
     const auto render_end = std::chrono::steady_clock::now();
     if (frame_result.unchanged()) {
         return finish_info();
@@ -639,8 +636,10 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
         return info;
     }
     const auto readback_start = std::chrono::steady_clock::now();
+    bool readback_published = false;
     if (frame_result.presentationPublished()) {
-        engine->readPixels(dst, stride);
+        info.readback_queued = 1;
+        readback_published = engine->readPixels(dst, stride);
     }
     const auto readback_end = std::chrono::steady_clock::now();
     info.render_time_us = static_cast<uint64_t>(
@@ -657,13 +656,11 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
     info.rendered = frame_result.rendered() ? 1 : 0;
     info.content_rendered = frame_result.contentRendered() ? 1 : 0;
     info.overlay_rendered = frame_result.overlayRendered() ? 1 : 0;
-    info.presentation_published =
-        frame_result.presentationPublished() ? 1 : 0;
-    info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
+    info.presentation_published = readback_published ? 1 : 0;
     if (AnimationAPP::render_debug_enabled()) {
         ENGINE_LOG(
-            "[render.debug] engine_render_frame rendered frame_id=%llu readback_us=%llu",
-            static_cast<unsigned long long>(frame_id),
+            "[render.debug] engine_render_frame rendered force=%d readback_us=%llu",
+            force_present != 0 ? 1 : 0,
             static_cast<unsigned long long>(info.readback_time_us));
         AnimationAPP::render_debug_log_gl_errors("engine_render_frame");
     }
@@ -673,7 +670,7 @@ EngineFrameInfo engine_render_frame(void* handle, uint64_t frame_id, void* dst, 
 
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
-    uint64_t frame_id,
+    int force_present,
     EngineFrameInfo* out_info) {
     if (!handle) {
         SetLastError("engine_render_frame_to_current_surface: null engine handle");
@@ -698,19 +695,18 @@ EngineStatus engine_render_frame_to_current_surface(
     info.frame_index = engine->activeFrameIndex();
 
     if (!engine->hasActiveProject()) {
-        info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
         *out_info = info;
         ClearLastError();
         return ENGINE_STATUS_OK;
     }
 
     const bool should_render =
-        (frame_id == 0) || engine->needsContinuousRendering();
+        force_present != 0 || engine->needsContinuousRendering();
     AnimationAPP::RenderFrameResult frame_result =
         AnimationAPP::RenderFrameResult::kUnchanged;
     const auto render_start = std::chrono::steady_clock::now();
     if (should_render) {
-        frame_result = engine->renderFrame(frame_id == 0);
+        frame_result = engine->renderFrame(force_present != 0);
     }
     const auto render_end = std::chrono::steady_clock::now();
     if (frame_result.failed()) {
@@ -739,10 +735,35 @@ EngineStatus engine_render_frame_to_current_surface(
     info.content_rendered = frame_result.contentRendered() ? 1 : 0;
     info.overlay_rendered = frame_result.overlayRendered() ? 1 : 0;
     info.presentation_published = 1;
-    info.needs_more_frames = engine->needsContinuousRendering() ? 1 : 0;
     *out_info = info;
     ClearLastError();
     return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_active_composition_timing(
+    void* handle,
+    EngineCompositionTiming* out_timing) {
+    if (!handle || !out_timing) {
+        SetLastError("engine_get_active_composition_timing: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_timing = EngineCompositionTiming{};
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_get_active_composition_timing: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->activeCompositionTiming(out_timing)) {
+        SetLastError("engine_get_active_composition_timing: no active composition timing");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+int engine_needs_render_tick(void* handle) {
+    auto* engine = EngineFromHandle(handle);
+    return engine && engine->needsContinuousRendering() ? 1 : 0;
 }
 
 EngineStatus engine_render_thumbnail_rgba8(

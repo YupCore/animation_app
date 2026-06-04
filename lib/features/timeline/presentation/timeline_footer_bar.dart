@@ -90,7 +90,6 @@ class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
     final diagnostics = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (
-          state.previewTargetHz,
           state.lastPresentedFrame,
           state.previewRenderTimeUs,
           state.previewReadbackTimeUs,
@@ -99,17 +98,15 @@ class TimelineFooterPreviewDiagnostics extends ConsumerWidget {
       ),
     );
     final colors = ColorScheme.of(context);
-    final reason = switch (diagnostics.$5) {
+    final reason = switch (diagnostics.$4) {
       PreviewBackPressureReason.idle => null,
       PreviewBackPressureReason.commitBusy => 'commit',
       PreviewBackPressureReason.renderBusy => 'render',
-      PreviewBackPressureReason.presentationBusy => 'present',
     };
     final segments = [
-      'Frame ${diagnostics.$2}',
-      'Render ${_formatUs(diagnostics.$3)}',
-      'Read ${_formatUs(diagnostics.$4)}',
-      '${diagnostics.$1}Hz',
+      'Frame ${diagnostics.$1}',
+      'Render ${_formatUs(diagnostics.$2)}',
+      'Read ${_formatUs(diagnostics.$3)}',
       ?reason,
     ];
     return Padding(

@@ -21,30 +21,6 @@ ReadbackPboRing::~ReadbackPboRing() {
     flush();
 }
 
-const char* ReadbackPboRing::lastOutcomeName() const {
-    switch (m_last_outcome) {
-    case LastOutcome::Ok:
-        return "ok";
-    case LastOutcome::SkipNoFence:
-        return "skip_no_fence";
-    case LastOutcome::SkipBadArguments:
-        return "skip_bad_args";
-    case LastOutcome::SkipAllocFailed:
-        return "skip_alloc_failed";
-    case LastOutcome::SkipBlitFailed:
-        return "skip_blit_failed";
-    case LastOutcome::SkipTimeoutWriteSlot:
-        return "skip_timeout_write_slot";
-    case LastOutcome::SkipTimeoutReadSlot:
-        return "skip_timeout_read_slot";
-    case LastOutcome::WaitFailed:
-        return "wait_failed";
-    case LastOutcome::MapFailed:
-        return "map_failed";
-    }
-    return "unknown";
-}
-
 bool ReadbackPboRing::isReady() const {
     if (m_width <= 0 || m_height <= 0) {
         return false;
@@ -201,24 +177,10 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     if (write_slot.fence) {
         // We are about to overwrite a PBO that may still be in
         // flight. Wait for the previous fence so the driver does not
-        // race the GPU against itself. Use the same 1 ms budget.
+        // race the GPU against itself. Playback slows down here
+        // instead of skipping a frame.
         const GLenum wait =
-            glClientWaitSync(write_slot.fence, 0, kFenceTimeoutNs);
-        if (wait == GL_TIMEOUT_EXPIRED) {
-            // GPU is still finishing the previous write into this
-            // PBO. Skip this frame's readback entirely; the next
-            // call will retry the overwrite and the read.
-            m_last_outcome = LastOutcome::SkipTimeoutWriteSlot;
-            if (playback_trace_enabled()) {
-                ENGINE_LOG(
-                    "[playback.trace] pbo_ring outcome=skip_timeout_write_slot "
-                    "write_index=%u w=%d h=%d",
-                    just_written_index,
-                    w,
-                    h);
-            }
-            return false;
-        }
+            glClientWaitSync(write_slot.fence, 0, GL_TIMEOUT_IGNORED);
         if (wait == GL_WAIT_FAILED) {
             ENGINE_LOG_ERROR(
                 "ReadbackPboRing - glClientWaitSync failed on overwrite");
@@ -232,14 +194,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     {
         const ScopedPackAlignment pack_alignment(1);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, write_slot.pbo);
-        const int row_pixels = row_bytes / 4;
-        if (row_pixels != w) {
-            glPixelStorei(GL_PACK_ROW_LENGTH, row_pixels);
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-        } else {
-            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-        }
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     }
     write_slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -274,22 +229,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         return false;
     }
     const GLenum wait_status =
-        glClientWaitSync(read_slot.fence, 0, kFenceTimeoutNs);
-    if (wait_status == GL_TIMEOUT_EXPIRED) {
-        // GPU is behind. Drop this frame's readback. We will retry
-        // on the next tick with the same slot, by which point the
-        // fence should have fired.
-        m_last_outcome = LastOutcome::SkipTimeoutReadSlot;
-        if (playback_trace_enabled()) {
-            ENGINE_LOG(
-                "[playback.trace] pbo_ring outcome=skip_timeout_read_slot "
-                "read_index=%u w=%d h=%d",
-                read_slot_index,
-                w,
-                h);
-        }
-        return false;
-    }
+        glClientWaitSync(read_slot.fence, 0, GL_TIMEOUT_IGNORED);
     if (wait_status == GL_WAIT_FAILED) {
         ENGINE_LOG_ERROR(
             "ReadbackPboRing - glClientWaitSync failed on read");

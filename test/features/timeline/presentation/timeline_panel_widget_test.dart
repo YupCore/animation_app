@@ -267,21 +267,13 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(
-        const ValueKey('timeline-property-track-row-21-effect_0_0'),
-      ),
+      find.byKey(const ValueKey('timeline-property-track-row-21-effect_0_0')),
       findsOneWidget,
     );
 
-    final effectsDy = tester
-        .getTopLeft(find.text('Effects').first)
-        .dy;
-    final blurDy = tester
-        .getTopLeft(find.text('Fast Blur').first)
-        .dy;
-    final radiusXDy = tester
-        .getTopLeft(find.text('Radius X').first)
-        .dy;
+    final effectsDy = tester.getTopLeft(find.text('Effects').first).dy;
+    final blurDy = tester.getTopLeft(find.text('Fast Blur').first).dy;
+    final radiusXDy = tester.getTopLeft(find.text('Radius X').first).dy;
     final transformDy = tester
         .getTopLeft(
           find.descendant(
@@ -1089,7 +1081,7 @@ void main() {
       ),
     );
 
-    expect(diagnostics.data, 'Frame 0  Render 0.0ms  Read 0.0ms  60Hz');
+    expect(diagnostics.data, 'Frame 0  Render 0.0ms  Read 0.0ms');
     expect(diagnostics.data, isNot(contains('Pub')));
     expect(diagnostics.data, isNot(contains('idle')));
   });
