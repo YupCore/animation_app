@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +29,11 @@ abstract class ExportFilePicker {
 }
 
 class StaticExportFilePicker extends ExportFilePicker {
-  const StaticExportFilePicker();
+  const StaticExportFilePicker({
+    this.nativeDialogs = const MethodChannelNativeFileDialogClient(),
+  });
+
+  final NativeFileDialogClient nativeDialogs;
 
   @override
   Future<String?> saveExportFile({
@@ -35,12 +42,20 @@ class StaticExportFilePicker extends ExportFilePicker {
     required FileType type,
     required List<String> allowedExtensions,
   }) {
+    if (Platform.isWindows) {
+      return nativeDialogs.pickSaveFile(
+        title: dialogTitle,
+        suggestedName: fileName,
+        filterLabel: '${allowedExtensions.first.toUpperCase()} Export',
+        allowedExtensions: allowedExtensions,
+        defaultExtension: allowedExtensions.first,
+      );
+    }
     return FilePicker.saveFile(
       dialogTitle: dialogTitle,
       fileName: fileName,
       type: type,
       allowedExtensions: allowedExtensions,
-      lockParentWindow: true,
     );
   }
 }

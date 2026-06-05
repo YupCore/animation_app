@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,16 +24,18 @@ abstract class ProjectFilePicker {
     required List<String> allowedExtensions,
   });
 
-  Future<FilePickerResult?> pickProjectFile({
+  Future<String?> pickProjectFile({
     required String dialogTitle,
-    required FileType type,
     required List<String> allowedExtensions,
-    required bool allowMultiple,
   });
 }
 
 class StaticProjectFilePicker extends ProjectFilePicker {
-  const StaticProjectFilePicker();
+  const StaticProjectFilePicker({
+    this.nativeDialogs = const MethodChannelNativeFileDialogClient(),
+  });
+
+  final NativeFileDialogClient nativeDialogs;
 
   @override
   Future<String?> saveProjectFile({
@@ -39,29 +44,42 @@ class StaticProjectFilePicker extends ProjectFilePicker {
     required FileType type,
     required List<String> allowedExtensions,
   }) {
+    if (Platform.isWindows) {
+      return nativeDialogs.pickSaveFile(
+        title: dialogTitle,
+        suggestedName: fileName,
+        filterLabel: 'AnimationAPP Project',
+        allowedExtensions: allowedExtensions,
+        defaultExtension: allowedExtensions.first,
+      );
+    }
     return FilePicker.saveFile(
       dialogTitle: dialogTitle,
       fileName: fileName,
       type: type,
       allowedExtensions: allowedExtensions,
-      lockParentWindow: true,
     );
   }
 
   @override
-  Future<FilePickerResult?> pickProjectFile({
+  Future<String?> pickProjectFile({
     required String dialogTitle,
-    required FileType type,
     required List<String> allowedExtensions,
-    required bool allowMultiple,
-  }) {
-    return FilePicker.pickFiles(
+  }) async {
+    if (Platform.isWindows) {
+      return nativeDialogs.pickOpenFile(
+        title: dialogTitle,
+        filterLabel: 'AnimationAPP Project',
+        allowedExtensions: allowedExtensions,
+      );
+    }
+    final result = await FilePicker.pickFiles(
       dialogTitle: dialogTitle,
-      type: type,
+      type: FileType.custom,
       allowedExtensions: allowedExtensions,
-      allowMultiple: allowMultiple,
-      lockParentWindow: true,
+      allowMultiple: false,
     );
+    return result?.files.singleOrNull?.path;
   }
 }
 
@@ -88,15 +106,12 @@ class FilePickerProjectFileDialogClient implements ProjectFileDialogClient {
 
   @override
   Future<String?> pickOpenProjectPath() async {
-    return _runGuardedPicker(() async {
-      final result = await picker.pickProjectFile(
+    return _runGuardedPicker(
+      () => picker.pickProjectFile(
         dialogTitle: 'Open Project',
-        type: FileType.custom,
         allowedExtensions: ['animproj'],
-        allowMultiple: false,
-      );
-      return result?.files.singleOrNull?.path;
-    });
+      ),
+    );
   }
 
   Future<String?> _runGuardedPicker(Future<String?> Function() pick) async {

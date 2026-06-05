@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/export/application/composition_export_controller.dart';
@@ -6,6 +8,7 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -254,16 +257,26 @@ class StaticMediaFilePicker implements MediaFilePickerClient {
 }
 
 class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
-  const FilePickerMediaFilePickerClient();
+  const FilePickerMediaFilePickerClient({
+    this.nativeDialogs = const MethodChannelNativeFileDialogClient(),
+  });
+
+  final NativeFileDialogClient nativeDialogs;
 
   @override
   Future<String?> pickMediaFile() {
     return _runGuarded(() async {
+      if (Platform.isWindows) {
+        return nativeDialogs.pickOpenFile(
+          title: 'Import Media',
+          filterLabel: 'Supported Media',
+          allowedExtensions: MediaImportController.supportedFileExtensions,
+        );
+      }
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
         allowMultiple: false,
         allowedExtensions: MediaImportController.supportedFileExtensions,
-        lockParentWindow: true,
       );
       return result?.files.singleOrNull?.path;
     });
@@ -272,7 +285,10 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
   @override
   Future<String?> pickMediaFolder() {
     return _runGuarded(() async {
-      return FilePicker.getDirectoryPath(lockParentWindow: true);
+      if (Platform.isWindows) {
+        return nativeDialogs.pickDirectory(title: 'Import Media Folder');
+      }
+      return FilePicker.getDirectoryPath();
     });
   }
 

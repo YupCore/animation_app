@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:animation_app/shared/engine/brush_settings_service.dart';
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -27,7 +28,11 @@ class BrushAssetLibraryController {
     this._ref, {
     Future<String?> Function(List<String> extensions)? pickFilePath,
     Future<Directory> Function()? appDataRoot,
-  }) : _pickFilePath = pickFilePath ?? _defaultPickFilePath,
+    NativeFileDialogClient nativeDialogs =
+        const MethodChannelNativeFileDialogClient(),
+  }) : _pickFilePath =
+           pickFilePath ??
+           ((extensions) => _defaultPickFilePath(extensions, nativeDialogs)),
        _appDataRoot = appDataRoot ?? _defaultAppDataRoot;
 
   final Ref? _ref;
@@ -144,12 +149,21 @@ class BrushAssetLibraryController {
     );
   }
 
-  static Future<String?> _defaultPickFilePath(List<String> extensions) async {
+  static Future<String?> _defaultPickFilePath(
+    List<String> extensions,
+    NativeFileDialogClient nativeDialogs,
+  ) async {
+    if (Platform.isWindows) {
+      return nativeDialogs.pickOpenFile(
+        title: 'Import Brush Asset',
+        filterLabel: 'Brush Assets',
+        allowedExtensions: extensions,
+      );
+    }
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowMultiple: false,
       allowedExtensions: extensions,
-      lockParentWindow: true,
     );
     return result?.files.single.path;
   }

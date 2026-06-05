@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:animation_app/features/right_panel/application/brush_asset_library_controller.dart';
 import 'package:animation_app/shared/engine/brush_settings_service.dart';
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -35,8 +36,7 @@ void main() {
 
   test('importFromPath hashes duplicate basenames by content', () async {
     final temp = await createLocalTempDir('brush_asset_hash_');
-    final a = File(localTempPath(temp, 'tip.png'))
-      ..writeAsBytesSync([1, 2, 3]);
+    final a = File(localTempPath(temp, 'tip.png'))..writeAsBytesSync([1, 2, 3]);
     final b = File(localTempPath(temp, 'nested/tip.png'));
     await b.parent.create(recursive: true);
     await b.writeAsBytes([4, 5, 6]);
@@ -92,10 +92,7 @@ void main() {
       )..writeAsBytesSync([1])).path,
     );
     await File(
-      localTempPath(
-        temp,
-        'AnimationAPP/brushes/assets/tips/skip.txt',
-      ),
+      localTempPath(temp, 'AnimationAPP/brushes/assets/tips/skip.txt'),
     ).writeAsBytes([1]);
 
     final assets = await controller.listManagedAssets(BrushAssetKind.tip);
@@ -103,4 +100,65 @@ void main() {
     expect(assets, hasLength(1));
     expect(assets.single.extension, 'png');
   });
+
+  test(
+    'importWithPicker routes supported extensions through native dialog client',
+    () async {
+      final nativeDialogs = _FakeNativeFileDialogClient();
+      final controller = BrushAssetLibraryController(
+        null,
+        nativeDialogs: nativeDialogs,
+      );
+
+      final result = await controller.importWithPicker(BrushAssetKind.tip);
+
+      expect(result, isNull);
+      expect(nativeDialogs.lastTitle, 'Import Brush Asset');
+      expect(nativeDialogs.lastFilterLabel, 'Brush Assets');
+      expect(
+        nativeDialogs.lastExtensions,
+        BrushAssetLibraryController.supportedExtensions.toList(growable: false),
+      );
+    },
+    skip: !Platform.isWindows,
+  );
+}
+
+class _FakeNativeFileDialogClient implements NativeFileDialogClient {
+  String? lastTitle;
+  String? lastFilterLabel;
+  List<String>? lastExtensions;
+
+  @override
+  Future<String?> pickDirectory({
+    String? title,
+    String? initialDirectory,
+  }) async {
+    return null;
+  }
+
+  @override
+  Future<String?> pickOpenFile({
+    String? title,
+    String? initialDirectory,
+    required String filterLabel,
+    required List<String> allowedExtensions,
+  }) async {
+    lastTitle = title;
+    lastFilterLabel = filterLabel;
+    lastExtensions = List<String>.from(allowedExtensions);
+    return null;
+  }
+
+  @override
+  Future<String?> pickSaveFile({
+    String? title,
+    String? initialDirectory,
+    String? suggestedName,
+    required String filterLabel,
+    required List<String> allowedExtensions,
+    required String defaultExtension,
+  }) async {
+    return null;
+  }
 }
