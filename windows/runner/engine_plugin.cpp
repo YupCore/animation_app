@@ -2330,46 +2330,25 @@ bool EnginePlugin::DrainViewportPreviewCommands() {
 void EnginePlugin::EnqueuePreviewFrameRequest(
     uint32_t composition_id,
     int64_t frame_index,
-    uint64_t generation,
-    bool allow_frame_drop) {
+    uint64_t generation) {
   PreviewFrameRequest request{};
   request.composition_id = composition_id;
   request.frame_index = frame_index;
   request.generation = generation;
-  request.allow_frame_drop = allow_frame_drop;
   request.posted_at = std::chrono::steady_clock::now();
-  preview_frame_drop_allowed_.store(
-      allow_frame_drop,
-      std::memory_order_relaxed);
 
   {
     std::lock_guard<std::mutex> lock(preview_mutex_);
-    if (allow_frame_drop) {
-      if (latest_preview_frame_.has_value()) {
-        preview_frame_dropped_window_.fetch_add(1u, std::memory_order_relaxed);
-      }
-      if (!ordered_preview_frames_.empty()) {
-        preview_frame_dropped_window_.fetch_add(
-            static_cast<uint64_t>(ordered_preview_frames_.size()),
-            std::memory_order_relaxed);
-        ordered_preview_frames_.clear();
-      }
-      latest_preview_frame_ = request;
-    } else {
-      ordered_preview_frames_.push_back(request);
-      const uint64_t backlog =
-          static_cast<uint64_t>(ordered_preview_frames_.size());
-      uint64_t peak = preview_no_drop_backlog_peak_.load(
-          std::memory_order_relaxed);
-      while (backlog > peak &&
-             !preview_no_drop_backlog_peak_.compare_exchange_weak(
-                 peak, backlog, std::memory_order_relaxed)) {
-      }
+    uint64_t dropped = 0u;
+    if (latest_preview_frame_.has_value()) {
+      ++dropped;
     }
-    const uint64_t depth =
-        (latest_preview_frame_.has_value() ? 1u : 0u) +
-        static_cast<uint64_t>(ordered_preview_frames_.size());
-    preview_frame_queue_depth_.store(depth, std::memory_order_relaxed);
+    if (dropped > 0u) {
+      preview_frame_dropped_window_.fetch_add(
+          dropped, std::memory_order_relaxed);
+    }
+    latest_preview_frame_ = request;
+    preview_frame_queue_depth_.store(1u, std::memory_order_relaxed);
   }
   task_cv_.notify_one();
 }
@@ -2380,28 +2359,20 @@ bool EnginePlugin::DrainPreviewFrameRequest(
   bool has_request = false;
   {
     std::lock_guard<std::mutex> lock(preview_mutex_);
-    if (!ordered_preview_frames_.empty()) {
-      request = ordered_preview_frames_.front();
-      ordered_preview_frames_.pop_front();
-      has_request = true;
-    } else if (latest_preview_frame_.has_value()) {
+    if (latest_preview_frame_.has_value()) {
       request = *latest_preview_frame_;
       latest_preview_frame_.reset();
       has_request = true;
     }
-    const uint64_t depth =
-        (latest_preview_frame_.has_value() ? 1u : 0u) +
-        static_cast<uint64_t>(ordered_preview_frames_.size());
-    preview_frame_queue_depth_.store(depth, std::memory_order_relaxed);
+    preview_frame_queue_depth_.store(
+        latest_preview_frame_.has_value() ? 1u : 0u,
+        std::memory_order_relaxed);
   }
   if (!has_request || !engine_) {
     return false;
   }
 
   preview_frame_drained_window_.fetch_add(1u, std::memory_order_relaxed);
-  preview_frame_drop_allowed_.store(
-      request.allow_frame_drop,
-      std::memory_order_relaxed);
   const EngineStatus active_status = engine_set_active_composition(
       engine_, request.composition_id);
   const EngineStatus frame_status = active_status == ENGINE_STATUS_OK
@@ -2774,7 +2745,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     engine_task_oldest_age_us_window_peak_.exchange(0);
     preview_frame_dropped_window_.exchange(0);
     preview_frame_drained_window_.exchange(0);
-    preview_no_drop_backlog_peak_.exchange(0);
     preview_camera_coalesced_window_.exchange(0);
     render_tick_count_window_.exchange(0);
     metrics_window_start_ = now;
@@ -2816,8 +2786,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       preview_frame_dropped_window_.exchange(0);
   const auto preview_frame_drained =
       preview_frame_drained_window_.exchange(0);
-  const auto preview_no_drop_backlog_peak =
-      preview_no_drop_backlog_peak_.exchange(0);
   const auto preview_camera_coalesced =
       preview_camera_coalesced_window_.exchange(0);
   const auto render_tick_count = render_tick_count_window_.exchange(0);
@@ -2863,7 +2831,7 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "engine_task_drain_per_sec=%.2f engine_task_drain_avg_us=%.2f "
       "engine_task_oldest_age_peak_us=%llu "
       "preview_frame_drained=%llu preview_frame_dropped=%llu "
-      "preview_no_drop_backlog_peak=%llu preview_camera_coalesced=%llu "
+      "preview_camera_coalesced=%llu "
       "render_ticks_per_sec=%.2f",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
@@ -2880,7 +2848,6 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       static_cast<unsigned long long>(engine_task_oldest_age_peak_us),
       static_cast<unsigned long long>(preview_frame_drained),
       static_cast<unsigned long long>(preview_frame_dropped),
-      static_cast<unsigned long long>(preview_no_drop_backlog_peak),
       static_cast<unsigned long long>(preview_camera_coalesced),
       render_ticks_per_sec);
 
@@ -4950,7 +4917,6 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     int64_t frame_index = 0;
-    bool allow_frame_drop = true;
     std::string parse_error;
     if (!ReadRequiredUint32(
             *args,
@@ -4963,12 +4929,6 @@ void EnginePlugin::HandleLifecycleCall(
             "frameIndex",
             "requestPreviewFrame",
             &frame_index,
-            &parse_error) ||
-        !ReadRequiredBool(
-            *args,
-            "allowFrameDrop",
-            "requestPreviewFrame",
-            &allow_frame_drop,
             &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
@@ -4989,8 +4949,7 @@ void EnginePlugin::HandleLifecycleCall(
     EnqueuePreviewFrameRequest(
         composition_id,
         frame_index,
-        static_cast<uint64_t>(generation_number),
-        allow_frame_drop);
+        static_cast<uint64_t>(generation_number));
     result->Success(StatusOkValue());
 
   } else if (name == "setPreviewFrameDropPolicy") {
@@ -5013,18 +4972,6 @@ void EnginePlugin::HandleLifecycleCall(
     preview_frame_drop_allowed_.store(
         allow_frame_drop,
         std::memory_order_relaxed);
-    if (allow_frame_drop) {
-      std::lock_guard<std::mutex> lock(preview_mutex_);
-      if (!ordered_preview_frames_.empty()) {
-        preview_frame_dropped_window_.fetch_add(
-            static_cast<uint64_t>(ordered_preview_frames_.size()),
-            std::memory_order_relaxed);
-        ordered_preview_frames_.clear();
-        preview_frame_queue_depth_.store(
-            latest_preview_frame_.has_value() ? 1u : 0u,
-            std::memory_order_relaxed);
-      }
-    }
     task_cv_.notify_one();
     result->Success(StatusOkValue());
 
@@ -5062,6 +5009,19 @@ void EnginePlugin::HandleLifecycleCall(
         composition_id,
         std::memory_order_relaxed);
     preview_playback_active_.store(playing, std::memory_order_relaxed);
+    if (!playing) {
+      std::lock_guard<std::mutex> lock(preview_mutex_);
+      uint64_t dropped = 0u;
+      if (latest_preview_frame_.has_value()) {
+        ++dropped;
+        latest_preview_frame_.reset();
+      }
+      if (dropped > 0u) {
+        preview_frame_dropped_window_.fetch_add(
+            dropped, std::memory_order_relaxed);
+      }
+      preview_frame_queue_depth_.store(0u, std::memory_order_relaxed);
+    }
     if (playing) {
       const uint32_t captured_composition_id = composition_id;
       PostEngineTaskNoWait(

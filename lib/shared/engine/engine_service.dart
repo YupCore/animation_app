@@ -1129,14 +1129,12 @@ class EngineService extends _$EngineService {
     required int compositionId,
     required int frameIndex,
     required int generation,
-    required bool allowFrameDrop,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('requestPreviewFrame', {
       'compositionId': compositionId,
       'frameIndex': frameIndex,
       'generation': generation,
-      'allowFrameDrop': allowFrameDrop,
     });
   }
 

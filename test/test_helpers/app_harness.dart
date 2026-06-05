@@ -315,13 +315,11 @@ class EnginePreviewFrameCall {
     required this.compositionId,
     required this.frameIndex,
     required this.generation,
-    required this.allowFrameDrop,
   });
 
   final int compositionId;
   final int frameIndex;
   final int generation;
-  final bool allowFrameDrop;
 }
 
 class EngineFrameCommandCall {
@@ -1307,14 +1305,12 @@ class _HarnessEngineService extends EngineService {
     required int compositionId,
     required int frameIndex,
     required int generation,
-    required bool allowFrameDrop,
   }) async {
     previewFrameCalls?.add(
       EnginePreviewFrameCall(
         compositionId: compositionId,
         frameIndex: frameIndex,
         generation: generation,
-        allowFrameDrop: allowFrameDrop,
       ),
     );
     activeFrame = frameIndex;

@@ -933,7 +933,6 @@ void main() {
 
     expect(fakeEngine.activeFrameCalls, isEmpty);
     expect(fakeEngine.previewFrameCalls.map((call) => call.frameIndex), [7]);
-    expect(fakeEngine.previewFrameCalls.single.allowFrameDrop, isTrue);
     var state = container.read(timelinePanelControllerProvider);
     expect(state.activeFrame, 9);
     expect(state.activeFrameCommitInFlight, isTrue);
@@ -953,7 +952,7 @@ void main() {
   });
 
   test(
-    'scrub sends ordered preview policy when frame dropping is disabled',
+    'scrub preview remains latest-wins when frame dropping is disabled',
     () async {
       final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
       final container = ProviderContainer.test(
@@ -985,7 +984,6 @@ void main() {
 
       expect(fakeEngine.previewFrameCalls, hasLength(1));
       expect(fakeEngine.previewFrameCalls.single.frameIndex, 11);
-      expect(fakeEngine.previewFrameCalls.single.allowFrameDrop, isFalse);
     },
   );
 
@@ -1219,6 +1217,7 @@ void main() {
       controller.setPlaybackActive(true);
       await Future<void>.delayed(Duration.zero);
 
+      fakeEngine.setPreviewPlaybackCompleter = Completer<void>();
       controller.beginScrub();
       controller.scrubToFrame(20);
       controller.endScrub();
@@ -1229,7 +1228,7 @@ void main() {
         const (1, false),
       ]);
       expect(fakeEngine.activeFrameCalls, isEmpty);
-      expect(fakeEngine.previewFrameCalls.map((call) => call.frameIndex), [20]);
+      expect(fakeEngine.previewFrameCalls, isEmpty);
       expect(
         container.read(timelinePanelControllerProvider).playbackActive,
         isFalse,
@@ -1239,6 +1238,11 @@ void main() {
       fakeEngine.publishPresentationEvent(compositionId: 1, frameIndex: 3);
       await Future<void>.delayed(Duration.zero);
       expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
+
+      fakeEngine.setPreviewPlaybackCompleter!.complete();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeEngine.previewFrameCalls.map((call) => call.frameIndex), [20]);
 
       scrubCommit.complete();
       await Future<void>.delayed(Duration.zero);
@@ -3164,6 +3168,7 @@ class _TimelineEngineService extends EngineService {
   final bool failCreateCompositionLayer;
   final bool failSetActiveFrame;
   final Completer<void>? setActiveFrameCompleter;
+  Completer<void>? setPreviewPlaybackCompleter;
   final bool failFrameCommand;
   final bool failTimelineRefresh;
   final EngineProjectSnapshot? projectSnapshot;
@@ -3175,9 +3180,7 @@ class _TimelineEngineService extends EngineService {
   final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
-  final List<
-    ({int compositionId, int frameIndex, int generation, bool allowFrameDrop})
-  >
+  final List<({int compositionId, int frameIndex, int generation})>
   previewFrameCalls = [];
   final List<(int compositionId, bool playing)> previewPlaybackCalls = [];
   final StreamController<EnginePresentationEvent> _presentationEvents =
@@ -3359,13 +3362,11 @@ class _TimelineEngineService extends EngineService {
     required int compositionId,
     required int frameIndex,
     required int generation,
-    required bool allowFrameDrop,
   }) async {
     previewFrameCalls.add((
       compositionId: compositionId,
       frameIndex: frameIndex,
       generation: generation,
-      allowFrameDrop: allowFrameDrop,
     ));
     await setActiveFrameCompleter?.future;
     if (failSetActiveFrame) {
@@ -3389,6 +3390,7 @@ class _TimelineEngineService extends EngineService {
     required bool playing,
   }) async {
     previewPlaybackCalls.add((compositionId, playing));
+    await setPreviewPlaybackCompleter?.future;
     if (failSetActiveFrame) {
       throw StateError('playback rejected');
     }

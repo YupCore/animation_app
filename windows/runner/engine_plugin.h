@@ -93,8 +93,7 @@ class EnginePlugin : public flutter::Plugin {
   void EnqueuePreviewFrameRequest(
       uint32_t composition_id,
       int64_t frame_index,
-      uint64_t generation,
-      bool allow_frame_drop);
+      uint64_t generation);
   void EnqueueInputEvent(const EnginePointerEvent& event);
   bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);
@@ -227,17 +226,14 @@ class EnginePlugin : public flutter::Plugin {
     uint32_t composition_id = 0u;
     int64_t frame_index = 0;
     uint64_t generation = 0u;
-    bool allow_frame_drop = true;
     std::chrono::steady_clock::time_point posted_at{};
   };
 
   std::mutex preview_mutex_;
   std::optional<PreviewFrameRequest> latest_preview_frame_;
-  std::deque<PreviewFrameRequest> ordered_preview_frames_;
   std::atomic<uint64_t> preview_frame_queue_depth_{0};
   std::atomic<uint64_t> preview_frame_dropped_window_{0};
   std::atomic<uint64_t> preview_frame_drained_window_{0};
-  std::atomic<uint64_t> preview_no_drop_backlog_peak_{0};
 
   std::mutex preview_camera_mutex_;
   bool preview_pan_pending_ = false;

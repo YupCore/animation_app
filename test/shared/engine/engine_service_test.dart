@@ -2118,7 +2118,7 @@ void main() {
     });
   });
 
-  test('requestPreviewFrame sends ordered preview payload', () async {
+  test('requestPreviewFrame sends latest preview payload', () async {
     final calls = <MethodCall>[];
     setLifecycleHandler((call) async {
       calls.add(call);
@@ -2147,7 +2147,6 @@ void main() {
       compositionId: 1,
       frameIndex: 12,
       generation: 44,
-      allowFrameDrop: false,
     );
 
     final previewCall = calls.lastWhere(
@@ -2157,7 +2156,6 @@ void main() {
       'compositionId': 1,
       'frameIndex': 12,
       'generation': 44,
-      'allowFrameDrop': false,
     });
   });
 

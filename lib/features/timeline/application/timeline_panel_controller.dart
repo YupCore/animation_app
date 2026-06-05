@@ -68,6 +68,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   bool _scrubActive = false;
   bool _scrubCommitInFlight = false;
   bool _resumePlaybackAfterScrub = false;
+  Future<void>? _nativePlaybackStopFuture;
   int? _queuedScrubFrame;
   int? _scrubRollbackFrame;
 
@@ -1234,21 +1235,28 @@ class TimelinePanelController extends _$TimelinePanelController {
     int frameIndex,
     int generation,
   ) {
-    final allowFrameDrop = ref
-        .read(editorPreferencesValueProvider)
-        .allowPreviewFrameDropping;
     return ref
         .read(engineServiceProvider.notifier)
         .requestPreviewFrame(
           compositionId: compositionId,
           frameIndex: frameIndex,
           generation: generation,
-          allowFrameDrop: allowFrameDrop,
         );
   }
 
   void _pumpScrubCommit() {
     if (_scrubCommitInFlight) {
+      return;
+    }
+    final stopFuture = _nativePlaybackStopFuture;
+    if (stopFuture != null) {
+      unawaited(
+        stopFuture.whenComplete(() {
+          if (!_scrubCommitInFlight && _queuedScrubFrame != null) {
+            _pumpScrubCommit();
+          }
+        }),
+      );
       return;
     }
     final frame = _queuedScrubFrame;
@@ -4689,21 +4697,27 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
-  void _stopNativePlayback({bool updateState = true}) {
+  Future<void> _stopNativePlayback({bool updateState = true}) {
     final compositionId = _nativePlaybackCompositionId;
     _nativePlaybackCompositionId = null;
+    Future<void> stopFuture = Future<void>.value();
     if (compositionId != null && compositionId > 0) {
       final engineService =
           (_engineService ?? ref.read(engineServiceProvider.notifier))!;
-      unawaited(
-        engineService
-            .setPreviewPlaybackActive(
-              compositionId: compositionId,
-              playing: false,
-            )
-            .catchError((Object _) {}),
-      );
+      stopFuture = engineService
+          .setPreviewPlaybackActive(
+            compositionId: compositionId,
+            playing: false,
+          )
+          .catchError((Object _) {});
     }
+    late final Future<void> trackedStopFuture;
+    trackedStopFuture = stopFuture.whenComplete(() {
+      if (identical(_nativePlaybackStopFuture, trackedStopFuture)) {
+        _nativePlaybackStopFuture = null;
+      }
+    });
+    _nativePlaybackStopFuture = trackedStopFuture;
     if (updateState) {
       state = state.copyWith(
         activeFrameCommitInFlight: false,
@@ -4711,6 +4725,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         previewBackPressureReason: PreviewBackPressureReason.idle,
       );
     }
+    return trackedStopFuture;
   }
 
   void _handlePresentationEvent(EnginePresentationEvent event) {
