@@ -69,6 +69,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   bool _scrubCommitInFlight = false;
   bool _resumePlaybackAfterScrub = false;
   Future<void>? _nativePlaybackStopFuture;
+  int? _playbackResumeFrameGate;
   int? _queuedScrubFrame;
   int? _scrubRollbackFrame;
 
@@ -1045,6 +1046,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   Future<void> setActiveFrame(int frameIndex) async {
     _scrubActive = false;
     _resumePlaybackAfterScrub = false;
+    _playbackResumeFrameGate = null;
     _queuedScrubFrame = null;
     await _commitActiveFrame(frameIndex);
   }
@@ -1053,6 +1055,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (!_scrubActive) {
       _resumePlaybackAfterScrub = state.playbackActive;
       _scrubRollbackFrame = state.activeFrame;
+      _playbackResumeFrameGate = null;
     }
     if (state.playbackActive) {
       setPlaybackActive(false);
@@ -1332,6 +1335,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     _resumePlaybackAfterScrub = false;
     if (!state.playbackActive) {
+      _playbackResumeFrameGate = state.activeFrame;
       setPlaybackActive(true);
     }
   }
@@ -4733,8 +4737,20 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final eventFrame = _clampFrame(event.frameIndex, state.durationFrames);
-    final shouldMirrorFrame =
+    var shouldMirrorFrame =
         state.playbackActive && !state.activeFrameCommitInFlight;
+    var blockedByPlaybackResumeGate = false;
+    final resumeGateFrame = _playbackResumeFrameGate;
+    if (shouldMirrorFrame && resumeGateFrame != null) {
+      final caughtUpToScrubFrame =
+          eventFrame == resumeGateFrame || eventFrame == resumeGateFrame + 1;
+      if (caughtUpToScrubFrame) {
+        _playbackResumeFrameGate = null;
+      } else {
+        shouldMirrorFrame = false;
+        blockedByPlaybackResumeGate = true;
+      }
+    }
     final frame = shouldMirrorFrame ? eventFrame : state.activeFrame;
     state = state.copyWith(
       activeFrame: frame,
@@ -4742,7 +4758,9 @@ class TimelinePanelController extends _$TimelinePanelController {
           ? false
           : state.activeFrameCommitInFlightForPlayback,
       previewBackPressureReason: PreviewBackPressureReason.idle,
-      lastPresentedFrame: eventFrame,
+      lastPresentedFrame: blockedByPlaybackResumeGate
+          ? state.lastPresentedFrame
+          : eventFrame,
       previewRenderTimeUs: event.renderTimeUs,
       previewReadbackTimeUs: event.readbackTimeUs,
       previewPublishTimeUs: event.publishTimeUs,

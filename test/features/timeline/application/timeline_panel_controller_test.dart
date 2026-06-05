@@ -1257,6 +1257,30 @@ void main() {
         const (1, false),
         const (1, true),
       ]);
+
+      fakeEngine.publishPresentationEvent(
+        compositionId: 1,
+        frameIndex: 3,
+        reason: 'playback-frame',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
+
+      fakeEngine.publishPresentationEvent(
+        compositionId: 1,
+        frameIndex: 20,
+        reason: 'preview-frame',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 20);
+
+      fakeEngine.publishPresentationEvent(
+        compositionId: 1,
+        frameIndex: 21,
+        reason: 'playback-frame',
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 21);
       controller.setPlaybackActive(false);
     },
   );
