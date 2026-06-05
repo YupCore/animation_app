@@ -103,10 +103,15 @@ EditorPreferences _parsePreferencesIni(String source) {
     final history = values['history'] ?? const <String, String>{};
     final historyLimit =
         _parseHistoryLimit(history['undoLimit']) ?? defaults.historyLimit;
+    final preview = values['preview'] ?? const <String, String>{};
+    final allowPreviewFrameDropping =
+        _parseBool(preview['allowFrameDropping']) ??
+        defaults.allowPreviewFrameDropping;
     return EditorPreferences(
       labelPalette: List.unmodifiable(palette),
       labelDefaults: Map.unmodifiable(labelDefaults),
       historyLimit: historyLimit,
+      allowPreviewFrameDropping: allowPreviewFrameDropping,
     );
   } catch (_) {
     return EditorPreferences.defaults();
@@ -133,6 +138,11 @@ String _encodePreferencesIni(EditorPreferences preferences) {
     ..writeln('[history]')
     ..writeln(
       'undoLimit=${preferences.historyLimit.clamp(EditorPreferences.minHistoryLimit, EditorPreferences.maxHistoryLimit)}',
+    )
+    ..writeln()
+    ..writeln('[preview]')
+    ..writeln(
+      'allowFrameDropping=${preferences.allowPreviewFrameDropping ? 'true' : 'false'}',
     );
   return buffer.toString();
 }
@@ -148,6 +158,27 @@ int? _parseHistoryLimit(String? value) {
         EditorPreferences.maxHistoryLimit,
       )
       .toInt();
+}
+
+bool? _parseBool(String? value) {
+  final text = value?.trim().toLowerCase();
+  if (text == null || text.isEmpty) {
+    return null;
+  }
+  switch (text) {
+    case '1':
+    case 'true':
+    case 'yes':
+    case 'on':
+      return true;
+    case '0':
+    case 'false':
+    case 'no':
+    case 'off':
+      return false;
+    default:
+      return null;
+  }
 }
 
 int? _parseArgb(String? value) {

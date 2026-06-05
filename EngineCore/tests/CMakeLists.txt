@@ -25,6 +25,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/rendering/gl/shader.cpp
     ../src/rendering/gl/texture.cpp
     ../src/rendering/media/media_frame_upload_cache.cpp
+    ../src/rendering/media/media_decode_worker.cpp
     ../src/rendering/media/media_source_resolver.cpp
     ../src/rendering/media/nv12_to_rgba_pass.cpp
     ../src/rendering/render_debug.cpp

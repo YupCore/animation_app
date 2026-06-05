@@ -23,6 +23,7 @@
 #include <memory>
 #include <mutex>
 #include <deque>
+#include <optional>
 #include <queue>
 #include <string>
 #include <thread>
@@ -76,18 +77,29 @@ class EnginePlugin : public flutter::Plugin {
   void DestroyGLContext();
 
   // Render thread entry point
+  struct HostTextureRecord;
+
   void RenderLoop();
   void PostEngineTask(std::function<void()> task);
   void PostEngineTaskNoWait(std::function<void()> task);
   bool DrainEngineTasks();
   bool DrainInputEvents();
+  bool DrainViewportPreviewCommands();
+  void EnqueueViewportPan(double output_dx, double output_dy);
+  void EnqueueViewportZoom(
+      double anchor_output_x,
+      double anchor_output_y,
+      double zoom_factor);
+  void EnqueuePreviewFrameRequest(
+      uint32_t composition_id,
+      int64_t frame_index,
+      uint64_t generation,
+      bool allow_frame_drop);
   void EnqueueInputEvent(const EnginePointerEvent& event);
   bool TryDropOldestMoveEventLocked();
   void RunEngineTaskSync(const std::function<void()>& task);
   void LogBridgeTransportMetricsIfNeeded();
   std::chrono::steady_clock::duration CompositionFrameInterval() const;
-
-  struct HostTextureRecord;
 
   // PixelBufferTexture callback — called on Flutter raster thread
   const FlutterDesktopPixelBuffer* CopyPixelBuffer(
@@ -127,6 +139,7 @@ class EnginePlugin : public flutter::Plugin {
     bool active = true;
   };
 
+  bool DrainPreviewFrameRequest(HostTextureRecord::PresentationMetadata* metadata);
   void EmitPresentationEvent(const HostTextureRecord::PresentationMetadata& metadata);
   void DrainPresentationEvents();
 
@@ -207,7 +220,35 @@ class EnginePlugin : public flutter::Plugin {
   std::atomic<bool> running_{false};
   std::atomic<bool> preview_playback_active_{false};
   std::atomic<uint32_t> preview_playback_composition_id_{0};
+  std::atomic<bool> preview_frame_drop_allowed_{true};
   std::atomic<int64_t> last_input_time_ms_{0};
+
+  struct PreviewFrameRequest {
+    uint32_t composition_id = 0u;
+    int64_t frame_index = 0;
+    uint64_t generation = 0u;
+    bool allow_frame_drop = true;
+    std::chrono::steady_clock::time_point posted_at{};
+  };
+
+  std::mutex preview_mutex_;
+  std::optional<PreviewFrameRequest> latest_preview_frame_;
+  std::deque<PreviewFrameRequest> ordered_preview_frames_;
+  std::atomic<uint64_t> preview_frame_queue_depth_{0};
+  std::atomic<uint64_t> preview_frame_dropped_window_{0};
+  std::atomic<uint64_t> preview_frame_drained_window_{0};
+  std::atomic<uint64_t> preview_no_drop_backlog_peak_{0};
+
+  std::mutex preview_camera_mutex_;
+  bool preview_pan_pending_ = false;
+  double preview_pan_dx_ = 0.0;
+  double preview_pan_dy_ = 0.0;
+  bool preview_zoom_pending_ = false;
+  double preview_zoom_anchor_x_ = 0.0;
+  double preview_zoom_anchor_y_ = 0.0;
+  double preview_zoom_factor_ = 1.0;
+  std::atomic<uint64_t> preview_camera_queue_depth_{0};
+  std::atomic<uint64_t> preview_camera_coalesced_window_{0};
 
   struct DebugViewportInteractionState {
     std::string selected_tool;

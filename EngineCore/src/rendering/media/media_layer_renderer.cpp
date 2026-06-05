@@ -95,6 +95,10 @@ bool MediaLayerRenderer::renderLayer(
             source.sample_source_id.c_str());
         return true;
     }
+    m_source_resolver->prefetchPlaybackFrames(
+        source,
+        *request.composition,
+        request.frame);
     if (!resolved_source || !resolved_source->isValid()) {
         return true;
     }

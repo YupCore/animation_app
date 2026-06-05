@@ -171,7 +171,8 @@ bool RendererPresentation::readPixelsAsync(
     void* dst,
     int stride,
     const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata)
+    ReadbackPboMetadata* out_published_metadata,
+    bool allow_frame_drop)
 {
     if (!dst || !outputValid()) {
         return false;
@@ -202,7 +203,8 @@ bool RendererPresentation::readPixelsAsync(
         dst,
         stride,
         queued_metadata,
-        out_published_metadata);
+        out_published_metadata,
+        allow_frame_drop);
 }
 
 bool RendererPresentation::readPixelsSync(void* dst, int stride)
@@ -244,17 +246,21 @@ bool Renderer::readPixels(
     void* dst,
     int stride,
     const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata)
+    ReadbackPboMetadata* out_published_metadata,
+    bool allow_frame_drop)
 {
     if (!readbackOutputPixels(
             dst,
             stride,
             queued_metadata,
-            out_published_metadata)) {
+            out_published_metadata,
+            allow_frame_drop)) {
         if (dst &&
             m_presentation.outputValid() &&
-            m_presentation.pboRingLastOutcome() ==
-            ReadbackPboRing::LastOutcome::SkipNoFence) {
+            (m_presentation.pboRingLastOutcome() ==
+             ReadbackPboRing::LastOutcome::SkipNoFence ||
+             m_presentation.pboRingLastOutcome() ==
+             ReadbackPboRing::LastOutcome::SkipFenceNotReady)) {
             return false;
         }
         ENGINE_LOG_ERROR("Renderer::readPixels - output readback failed");

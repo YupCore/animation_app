@@ -110,8 +110,11 @@ public:
         void* dst,
         int stride,
         const ReadbackPboMetadata& queued_metadata,
-        ReadbackPboMetadata* out_published_metadata);
+        ReadbackPboMetadata* out_published_metadata,
+        bool allow_frame_drop = false);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
+    void setPreviewFrameDropPolicy(bool allow_frame_drop);
+    void setPreviewPlaybackActive(bool active);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
     void requestCompositionRender();
@@ -186,6 +189,7 @@ private:
 
     RendererBrushInput m_brushInput;
     bool  m_contentDirty        = false;
+    bool m_previewPlaybackActive = false;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -207,7 +211,8 @@ private:
         void* dst,
         int stride,
         const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
-        ReadbackPboMetadata* out_published_metadata = nullptr);
+        ReadbackPboMetadata* out_published_metadata = nullptr,
+        bool allow_frame_drop = false);
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

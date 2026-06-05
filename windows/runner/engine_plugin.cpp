@@ -2233,6 +2233,200 @@ bool EnginePlugin::DrainInputEvents() {
   return had_events;
 }
 
+void EnginePlugin::EnqueueViewportPan(double output_dx, double output_dy) {
+  {
+    std::lock_guard<std::mutex> lock(preview_camera_mutex_);
+    if (preview_pan_pending_) {
+      preview_camera_coalesced_window_.fetch_add(1u, std::memory_order_relaxed);
+    }
+    preview_pan_pending_ = true;
+    preview_pan_dx_ += output_dx;
+    preview_pan_dy_ += output_dy;
+    preview_camera_queue_depth_.store(
+        (preview_pan_pending_ ? 1u : 0u) +
+            (preview_zoom_pending_ ? 1u : 0u),
+        std::memory_order_relaxed);
+  }
+  task_cv_.notify_one();
+}
+
+void EnginePlugin::EnqueueViewportZoom(
+    double anchor_output_x,
+    double anchor_output_y,
+    double zoom_factor) {
+  {
+    std::lock_guard<std::mutex> lock(preview_camera_mutex_);
+    if (preview_zoom_pending_) {
+      preview_camera_coalesced_window_.fetch_add(1u, std::memory_order_relaxed);
+    }
+    preview_zoom_pending_ = true;
+    preview_zoom_anchor_x_ = anchor_output_x;
+    preview_zoom_anchor_y_ = anchor_output_y;
+    preview_zoom_factor_ *= zoom_factor;
+    preview_camera_queue_depth_.store(
+        (preview_pan_pending_ ? 1u : 0u) +
+            (preview_zoom_pending_ ? 1u : 0u),
+        std::memory_order_relaxed);
+  }
+  task_cv_.notify_one();
+}
+
+bool EnginePlugin::DrainViewportPreviewCommands() {
+  bool pan_pending = false;
+  double pan_dx = 0.0;
+  double pan_dy = 0.0;
+  bool zoom_pending = false;
+  double zoom_x = 0.0;
+  double zoom_y = 0.0;
+  double zoom_factor = 1.0;
+  {
+    std::lock_guard<std::mutex> lock(preview_camera_mutex_);
+    pan_pending = preview_pan_pending_;
+    pan_dx = preview_pan_dx_;
+    pan_dy = preview_pan_dy_;
+    zoom_pending = preview_zoom_pending_;
+    zoom_x = preview_zoom_anchor_x_;
+    zoom_y = preview_zoom_anchor_y_;
+    zoom_factor = preview_zoom_factor_;
+    preview_pan_pending_ = false;
+    preview_pan_dx_ = 0.0;
+    preview_pan_dy_ = 0.0;
+    preview_zoom_pending_ = false;
+    preview_zoom_factor_ = 1.0;
+    preview_camera_queue_depth_.store(0u, std::memory_order_relaxed);
+  }
+  if (!engine_) {
+    return false;
+  }
+  bool applied = false;
+  if (pan_pending && (pan_dx != 0.0 || pan_dy != 0.0)) {
+    const EngineStatus status = engine_pan_viewport_by(
+        engine_, static_cast<float>(pan_dx), static_cast<float>(pan_dy));
+    applied = applied || status == ENGINE_STATUS_OK;
+    if (status != ENGINE_STATUS_OK) {
+      HostEngineLog(
+          1,
+          "[engine.viewport] pan status=%d\n",
+          static_cast<int>(status));
+    }
+  }
+  if (zoom_pending && std::isfinite(zoom_factor) && zoom_factor > 0.0) {
+    const EngineStatus status = engine_zoom_viewport_at(
+        engine_,
+        static_cast<float>(zoom_x),
+        static_cast<float>(zoom_y),
+        static_cast<float>(zoom_factor));
+    applied = applied || status == ENGINE_STATUS_OK;
+    if (status != ENGINE_STATUS_OK) {
+      HostEngineLog(
+          1,
+          "[engine.viewport] zoom status=%d\n",
+          static_cast<int>(status));
+    }
+  }
+  return applied;
+}
+
+void EnginePlugin::EnqueuePreviewFrameRequest(
+    uint32_t composition_id,
+    int64_t frame_index,
+    uint64_t generation,
+    bool allow_frame_drop) {
+  PreviewFrameRequest request{};
+  request.composition_id = composition_id;
+  request.frame_index = frame_index;
+  request.generation = generation;
+  request.allow_frame_drop = allow_frame_drop;
+  request.posted_at = std::chrono::steady_clock::now();
+  preview_frame_drop_allowed_.store(
+      allow_frame_drop,
+      std::memory_order_relaxed);
+
+  {
+    std::lock_guard<std::mutex> lock(preview_mutex_);
+    if (allow_frame_drop) {
+      if (latest_preview_frame_.has_value()) {
+        preview_frame_dropped_window_.fetch_add(1u, std::memory_order_relaxed);
+      }
+      if (!ordered_preview_frames_.empty()) {
+        preview_frame_dropped_window_.fetch_add(
+            static_cast<uint64_t>(ordered_preview_frames_.size()),
+            std::memory_order_relaxed);
+        ordered_preview_frames_.clear();
+      }
+      latest_preview_frame_ = request;
+    } else {
+      ordered_preview_frames_.push_back(request);
+      const uint64_t backlog =
+          static_cast<uint64_t>(ordered_preview_frames_.size());
+      uint64_t peak = preview_no_drop_backlog_peak_.load(
+          std::memory_order_relaxed);
+      while (backlog > peak &&
+             !preview_no_drop_backlog_peak_.compare_exchange_weak(
+                 peak, backlog, std::memory_order_relaxed)) {
+      }
+    }
+    const uint64_t depth =
+        (latest_preview_frame_.has_value() ? 1u : 0u) +
+        static_cast<uint64_t>(ordered_preview_frames_.size());
+    preview_frame_queue_depth_.store(depth, std::memory_order_relaxed);
+  }
+  task_cv_.notify_one();
+}
+
+bool EnginePlugin::DrainPreviewFrameRequest(
+    HostTextureRecord::PresentationMetadata* metadata) {
+  PreviewFrameRequest request{};
+  bool has_request = false;
+  {
+    std::lock_guard<std::mutex> lock(preview_mutex_);
+    if (!ordered_preview_frames_.empty()) {
+      request = ordered_preview_frames_.front();
+      ordered_preview_frames_.pop_front();
+      has_request = true;
+    } else if (latest_preview_frame_.has_value()) {
+      request = *latest_preview_frame_;
+      latest_preview_frame_.reset();
+      has_request = true;
+    }
+    const uint64_t depth =
+        (latest_preview_frame_.has_value() ? 1u : 0u) +
+        static_cast<uint64_t>(ordered_preview_frames_.size());
+    preview_frame_queue_depth_.store(depth, std::memory_order_relaxed);
+  }
+  if (!has_request || !engine_) {
+    return false;
+  }
+
+  preview_frame_drained_window_.fetch_add(1u, std::memory_order_relaxed);
+  preview_frame_drop_allowed_.store(
+      request.allow_frame_drop,
+      std::memory_order_relaxed);
+  const EngineStatus active_status = engine_set_active_composition(
+      engine_, request.composition_id);
+  const EngineStatus frame_status = active_status == ENGINE_STATUS_OK
+      ? engine_set_active_frame(engine_, request.composition_id, request.frame_index)
+      : active_status;
+  if (frame_status != ENGINE_STATUS_OK) {
+    HostEngineLog(
+        1,
+        "[engine.preview] request frame status=%d composition_id=%u frame=%lld generation=%llu\n",
+        static_cast<int>(frame_status),
+        static_cast<unsigned>(request.composition_id),
+        static_cast<long long>(request.frame_index),
+        static_cast<unsigned long long>(request.generation));
+    return false;
+  }
+
+  if (metadata) {
+    metadata->composition_id = request.composition_id;
+    metadata->frame_index = request.frame_index;
+    metadata->content_rendered = false;
+    metadata->reason = "preview-frame";
+  }
+  return true;
+}
+
 bool EnginePlugin::TryDropOldestMoveEventLocked() {
   for (auto it = input_events_.begin(); it != input_events_.end(); ++it) {
     if (it->phase == static_cast<uint16_t>(ENGINE_POINTER_MOVE) ||
@@ -2578,6 +2772,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     engine_task_sync_drained_window_.exchange(0);
     engine_task_drain_wall_time_us_window_.exchange(0);
     engine_task_oldest_age_us_window_peak_.exchange(0);
+    preview_frame_dropped_window_.exchange(0);
+    preview_frame_drained_window_.exchange(0);
+    preview_no_drop_backlog_peak_.exchange(0);
+    preview_camera_coalesced_window_.exchange(0);
     render_tick_count_window_.exchange(0);
     metrics_window_start_ = now;
     return;
@@ -2614,6 +2812,14 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       engine_task_drain_wall_time_us_window_.exchange(0);
   const auto engine_task_oldest_age_peak_us =
       engine_task_oldest_age_us_window_peak_.exchange(0);
+  const auto preview_frame_dropped =
+      preview_frame_dropped_window_.exchange(0);
+  const auto preview_frame_drained =
+      preview_frame_drained_window_.exchange(0);
+  const auto preview_no_drop_backlog_peak =
+      preview_no_drop_backlog_peak_.exchange(0);
+  const auto preview_camera_coalesced =
+      preview_camera_coalesced_window_.exchange(0);
   const auto render_tick_count = render_tick_count_window_.exchange(0);
 
   const double pointer_eps = pointer_events / elapsed_s;
@@ -2655,7 +2861,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       "engine_task_queue_peak=%llu "
       "engine_task_preview_drained=%llu engine_task_sync_drained=%llu "
       "engine_task_drain_per_sec=%.2f engine_task_drain_avg_us=%.2f "
-      "engine_task_oldest_age_peak_us=%llu render_ticks_per_sec=%.2f",
+      "engine_task_oldest_age_peak_us=%llu "
+      "preview_frame_drained=%llu preview_frame_dropped=%llu "
+      "preview_no_drop_backlog_peak=%llu preview_camera_coalesced=%llu "
+      "render_ticks_per_sec=%.2f",
       pointer_eps, static_cast<unsigned long long>(queue_peak),
       static_cast<unsigned long long>(pointer_move_coalesced),
       static_cast<unsigned long long>(pointer_move_dropped),
@@ -2669,6 +2878,10 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
       static_cast<unsigned long long>(engine_task_sync_drained),
       engine_task_drain_per_sec, engine_task_drain_avg_us,
       static_cast<unsigned long long>(engine_task_oldest_age_peak_us),
+      static_cast<unsigned long long>(preview_frame_drained),
+      static_cast<unsigned long long>(preview_frame_dropped),
+      static_cast<unsigned long long>(preview_no_drop_backlog_peak),
+      static_cast<unsigned long long>(preview_camera_coalesced),
       render_ticks_per_sec);
 
   metrics_window_start_ = now;
@@ -2970,8 +3183,12 @@ void EnginePlugin::RenderLoop() {
   constexpr uint32_t kMaxPlaybackFramesPerPump = 240u;
 
   while (running_.load()) {
-    const bool ran_tasks = DrainEngineTasks();
     const bool had_input = DrainInputEvents();
+    const bool ran_camera_preview = DrainViewportPreviewCommands();
+    HostTextureRecord::PresentationMetadata preview_frame_metadata{};
+    const bool preview_frame_event =
+        DrainPreviewFrameRequest(&preview_frame_metadata);
+    const bool ran_tasks = DrainEngineTasks();
 
     int64_t texture_to_mark = -1;
     bool emit_presentation_event = false;
@@ -2983,11 +3200,23 @@ void EnginePlugin::RenderLoop() {
         static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
     const bool playback_active =
         preview_playback_active_.load(std::memory_order_relaxed);
+    const bool allow_frame_drop =
+        preview_frame_drop_allowed_.load(std::memory_order_relaxed);
     const auto interval = CompositionFrameInterval();
     const auto tick_started = clock::now();
     uint32_t playback_advance_frames = 0u;
     if (playback_active) {
-      if (!playback_clock_active || interval != playback_interval) {
+      if (!allow_frame_drop) {
+        if (!playback_clock_active || interval != playback_interval) {
+          playback_clock_active = true;
+          playback_next_frame_time = tick_started;
+        }
+        playback_interval = interval;
+        if (playback_next_frame_time <= tick_started) {
+          playback_advance_frames = 1u;
+          playback_next_frame_time = tick_started + interval;
+        }
+      } else if (!playback_clock_active || interval != playback_interval) {
         playback_clock_active = true;
         playback_next_frame_time = tick_started;
         playback_interval = interval;
@@ -3042,6 +3271,7 @@ void EnginePlugin::RenderLoop() {
             engine_presentation_pump_params_defaults();
         params.playback_active = playback_active ? 1 : 0;
         params.playback_advance_frames = playback_advance_frames;
+        params.allow_frame_drop = allow_frame_drop ? 1 : 0;
         params.force_present = 0;
         (void)engine_pump_presentation(
             engine_,
@@ -3058,11 +3288,12 @@ void EnginePlugin::RenderLoop() {
           can_render && pump_result.readback_published != 0;
       const bool presentation_work =
           pump_result.rendered != 0 || pump_result.readback_queued != 0 ||
-          pump_result.readback_published != 0;
+          pump_result.readback_published != 0 ||
+          pump_result.readback_skipped != 0;
       const bool playback_frame_event =
           pump_result.playback_frame_advanced != 0;
       if (can_render &&
-          (presentation_work || playback_frame_event)) {
+          (presentation_work || playback_frame_event || preview_frame_event)) {
         if (presentation_work) {
           readback_time_us_window_.fetch_add(
               pump_result.readback_time_us,
@@ -3133,6 +3364,22 @@ void EnginePlugin::RenderLoop() {
             emit_presentation_event = true;
           }
           if (!published &&
+              pump_result.readback_skipped != 0) {
+            event_metadata.composition_id = preview_frame_event
+                ? preview_frame_metadata.composition_id
+                : pump_result.queued_composition_id;
+            event_metadata.frame_index = preview_frame_event
+                ? preview_frame_metadata.frame_index
+                : pump_result.queued_frame_index;
+            event_metadata.render_time_us = pump_result.render_time_us;
+            event_metadata.readback_time_us = pump_result.readback_time_us;
+            event_metadata.publish_time_us = 0u;
+            event_metadata.content_rendered = false;
+            event_metadata.reason = preview_frame_event
+                ? "preview-frame-readback-skipped"
+                : "readback-skipped";
+            emit_presentation_event = true;
+          } else if (!published &&
               playback_frame_event &&
               pump_result.readback_queued == 0) {
             event_metadata.composition_id = pump_result.queued_composition_id;
@@ -3142,6 +3389,17 @@ void EnginePlugin::RenderLoop() {
             event_metadata.publish_time_us = 0u;
             event_metadata.content_rendered = false;
             event_metadata.reason = "playback-frame";
+            emit_presentation_event = true;
+          }
+          if (!published &&
+              !playback_frame_event &&
+              preview_frame_event &&
+              pump_result.readback_queued == 0) {
+            event_metadata = preview_frame_metadata;
+            event_metadata.render_time_us = pump_result.render_time_us;
+            event_metadata.readback_time_us = pump_result.readback_time_us;
+            event_metadata.publish_time_us = 0u;
+            event_metadata.content_rendered = false;
             emit_presentation_event = true;
           }
       }
@@ -3169,16 +3427,21 @@ void EnginePlugin::RenderLoop() {
       render_tick_count_window_.fetch_add(1, std::memory_order_relaxed);
       LogPlaybackTrace(
           "[playback.trace] render_tick can_render=%d ran_tasks=%d "
-          "had_input=%d rendered=%d readback_queued=%d "
-          "readback_published=%d playback_advanced=%d "
-          "composition_id=%u frame_index=%lld render_us=%llu readback_us=%llu",
+          "had_input=%d camera_preview=%d rendered=%d readback_queued=%d "
+          "readback_published=%d readback_skipped=%d playback_advanced=%d "
+          "allow_drop=%d preview_frame=%d composition_id=%u frame_index=%lld "
+          "render_us=%llu readback_us=%llu",
           can_render ? 1 : 0,
           ran_tasks ? 1 : 0,
           had_input ? 1 : 0,
+          ran_camera_preview ? 1 : 0,
           pump_result.rendered,
           pump_result.readback_queued,
           pump_result.readback_published,
+          pump_result.readback_skipped,
           pump_result.playback_frame_advanced,
+          allow_frame_drop ? 1 : 0,
+          preview_frame_event ? 1 : 0,
           static_cast<unsigned>(
               pump_result.readback_published != 0
                   ? pump_result.published_composition_id
@@ -3202,6 +3465,8 @@ void EnginePlugin::RenderLoop() {
     task_cv_.wait_until(wait_lock, next_tick, [this] {
       return !running_.load() ||
              engine_task_queue_depth_.load(std::memory_order_relaxed) != 0u ||
+             preview_camera_queue_depth_.load(std::memory_order_relaxed) != 0u ||
+             preview_frame_queue_depth_.load(std::memory_order_relaxed) != 0u ||
              input_queue_depth_.load(std::memory_order_relaxed) != 0u;
     });
 
@@ -3414,28 +3679,7 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
-    EngineStatus status = ENGINE_STATUS_OK;
-    try {
-      RunEngineTaskSync([this, &status, output_dx, output_dy]() {
-        status = engine_
-            ? engine_pan_viewport_by(
-                  engine_,
-                  static_cast<float>(output_dx),
-                  static_cast<float>(output_dy))
-            : ENGINE_STATUS_INVALID_HANDLE;
-      });
-    } catch (const std::exception& e) {
-      result->Error("PAN_VIEWPORT_FAILED", e.what());
-      return;
-    }
-    if (status != ENGINE_STATUS_OK) {
-      FinishEngineStatusError(
-          result.get(),
-          "PAN_VIEWPORT_FAILED",
-          "engine_pan_viewport_by",
-          status);
-      return;
-    }
+    EnqueueViewportPan(output_dx, output_dy);
     result->Success(StatusOkValue());
 
   } else if (name == "zoomViewportAt") {
@@ -3469,30 +3713,7 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
 
-    EngineStatus status = ENGINE_STATUS_OK;
-    try {
-      RunEngineTaskSync(
-          [this, &status, anchor_output_x, anchor_output_y, zoom_factor]() {
-            status = engine_
-                ? engine_zoom_viewport_at(
-                      engine_,
-                      static_cast<float>(anchor_output_x),
-                      static_cast<float>(anchor_output_y),
-                      static_cast<float>(zoom_factor))
-                : ENGINE_STATUS_INVALID_HANDLE;
-          });
-    } catch (const std::exception& e) {
-      result->Error("ZOOM_VIEWPORT_FAILED", e.what());
-      return;
-    }
-    if (status != ENGINE_STATUS_OK) {
-      FinishEngineStatusError(
-          result.get(),
-          "ZOOM_VIEWPORT_FAILED",
-          "engine_zoom_viewport_at",
-          status);
-      return;
-    }
+    EnqueueViewportZoom(anchor_output_x, anchor_output_y, zoom_factor);
     result->Success(StatusOkValue());
 
   } else if (name == "resetViewportCamera") {
@@ -4677,6 +4898,97 @@ void EnginePlugin::HandleLifecycleCall(
           status);
       return;
     }
+    result->Success(StatusOkValue());
+
+  } else if (name == "requestPreviewFrame") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "requestPreviewFrame expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("REQUEST_PREVIEW_FRAME_FAILED", "missing engine instance");
+      return;
+    }
+
+    uint32_t composition_id = 0u;
+    int64_t frame_index = 0;
+    bool allow_frame_drop = true;
+    std::string parse_error;
+    if (!ReadRequiredUint32(
+            *args,
+            "compositionId",
+            "requestPreviewFrame",
+            &composition_id,
+            &parse_error) ||
+        !ReadRequiredInt64AllowZero(
+            *args,
+            "frameIndex",
+            "requestPreviewFrame",
+            &frame_index,
+            &parse_error) ||
+        !ReadRequiredBool(
+            *args,
+            "allowFrameDrop",
+            "requestPreviewFrame",
+            &allow_frame_drop,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const auto generation_it = args->find(flutter::EncodableValue("generation"));
+    double generation_number = 0.0;
+    if (generation_it == args->end() ||
+        !ReadNumber(generation_it->second, &generation_number) ||
+        generation_number < 0.0 ||
+        generation_number > static_cast<double>((std::numeric_limits<uint64_t>::max)()) ||
+        std::floor(generation_number) != generation_number) {
+      result->Error(
+          "BAD_ARGS",
+          "requestPreviewFrame field must be unsigned integer: generation");
+      return;
+    }
+
+    EnqueuePreviewFrameRequest(
+        composition_id,
+        frame_index,
+        static_cast<uint64_t>(generation_number),
+        allow_frame_drop);
+    result->Success(StatusOkValue());
+
+  } else if (name == "setPreviewFrameDropPolicy") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setPreviewFrameDropPolicy expects a map");
+      return;
+    }
+    bool allow_frame_drop = true;
+    std::string parse_error;
+    if (!ReadRequiredBool(
+            *args,
+            "allowFrameDrop",
+            "setPreviewFrameDropPolicy",
+            &allow_frame_drop,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    preview_frame_drop_allowed_.store(
+        allow_frame_drop,
+        std::memory_order_relaxed);
+    if (allow_frame_drop) {
+      std::lock_guard<std::mutex> lock(preview_mutex_);
+      if (!ordered_preview_frames_.empty()) {
+        preview_frame_dropped_window_.fetch_add(
+            static_cast<uint64_t>(ordered_preview_frames_.size()),
+            std::memory_order_relaxed);
+        ordered_preview_frames_.clear();
+        preview_frame_queue_depth_.store(
+            latest_preview_frame_.has_value() ? 1u : 0u,
+            std::memory_order_relaxed);
+      }
+    }
+    task_cv_.notify_one();
     result->Success(StatusOkValue());
 
   } else if (name == "setPreviewPlaybackActive") {

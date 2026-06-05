@@ -141,12 +141,14 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
     dirty_state.content_dirty =
         force_present ||
         m_contentDirty ||
-        paint_update.painted;
+        paint_update.painted ||
+        m_compositionRenderer.hasPendingMediaDecodeWork();
     dirty_state.camera_dirty = m_cameraController.dirty();
     dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
     dirty_state.runtime_continuous =
-        active_canvas && active_canvas->needsContinuousRendering();
+        (active_canvas && active_canvas->needsContinuousRendering()) ||
+        m_compositionRenderer.hasPendingMediaDecodeWork();
 
     if (!dirty_state.needsPresentation()) {
         if (render_debug_enabled()) {
@@ -270,7 +272,8 @@ bool Renderer::needsContinuousRendering() const
     dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
     dirty_state.runtime_continuous =
-        active_canvas && active_canvas->needsContinuousRendering();
+        (active_canvas && active_canvas->needsContinuousRendering()) ||
+        m_compositionRenderer.hasPendingMediaDecodeWork();
     return dirty_state.needsRenderTick();
 }
 
@@ -281,6 +284,17 @@ bool Renderer::presentOutputToCurrentSurface(
     return m_presentation.presentOutputToCurrentSurface(
         surface_width,
         surface_height);
+}
+
+void Renderer::setPreviewFrameDropPolicy(bool allow_frame_drop)
+{
+    m_compositionRenderer.setPreviewFrameDropPolicy(allow_frame_drop);
+}
+
+void Renderer::setPreviewPlaybackActive(bool active)
+{
+    m_previewPlaybackActive = active;
+    m_compositionRenderer.setPreviewPlaybackActive(active);
 }
 
 void Renderer::setTransparencyBackground(
@@ -416,7 +430,8 @@ bool Renderer::readbackOutputPixels(
     void* dst,
     int stride,
     const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata)
+    ReadbackPboMetadata* out_published_metadata,
+    bool allow_frame_drop)
 {
     if (!dst || !m_presentation.outputValid()) {
         return false;
@@ -426,7 +441,8 @@ bool Renderer::readbackOutputPixels(
               dst,
               stride,
               queued_metadata,
-              out_published_metadata)
+              out_published_metadata,
+              allow_frame_drop)
         : m_presentation.readPixels(dst, stride);
 }
 

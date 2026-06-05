@@ -57,8 +57,11 @@ public:
         void* dst,
         int stride,
         const ReadbackPboMetadata& queued_metadata,
-        ReadbackPboMetadata* out_published_metadata);
+        ReadbackPboMetadata* out_published_metadata,
+        bool allow_frame_drop = false);
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
+    void setPreviewFrameDropPolicy(bool allow_frame_drop);
+    void setPreviewPlaybackActive(bool active);
     int viewportWidth() const;
     int viewportHeight() const;
     std::uint32_t activeCompositionId() const;

@@ -1,0 +1,400 @@
+#include "rendering/media/media_decode_worker.h"
+
+#include "platform/log.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace AnimationAPP {
+
+bool MediaDecodeWorkerKey::operator==(
+    const MediaDecodeWorkerKey& other) const {
+    return source_id == other.source_id &&
+           resolved_path == other.resolved_path &&
+           source_revision == other.source_revision &&
+           stream_index == other.stream_index &&
+           sampling_mode == other.sampling_mode &&
+           source_frame_index == other.source_frame_index &&
+           cache_time_units == other.cache_time_units &&
+           source_seconds == other.source_seconds;
+}
+
+MediaDecodeWorker::MediaDecodeWorker(
+    std::size_t max_video_sessions,
+    MediaDecodeWorkerCacheConfig cache_config,
+    bool start_worker)
+    : m_max_video_sessions((std::max)(std::size_t{1u}, max_video_sessions)),
+      m_cache_config(cache_config) {
+    m_cache_config.max_frames =
+        (std::max)(std::size_t{1u}, m_cache_config.max_frames);
+    m_cache_config.max_bytes =
+        (std::max)(std::size_t{1u}, m_cache_config.max_bytes);
+    if (start_worker) {
+        m_running = true;
+        m_worker_started = true;
+        m_worker = std::thread(&MediaDecodeWorker::workerMain, this);
+    }
+}
+
+MediaDecodeWorker::~MediaDecodeWorker() {
+    shutdown();
+}
+
+MediaDecodeWorkerStatus MediaDecodeWorker::requestFrame(
+    const MediaDecodeWorkerRequest& request,
+    DecodedVideoFrame* out_frame) {
+    if (out_frame) {
+        *out_frame = DecodedVideoFrame{};
+    }
+    if (request.key.resolved_path.empty() ||
+        request.key.sampling_mode == MediaFrameSamplingMode::StaticImage) {
+        return MediaDecodeWorkerStatus::Failed;
+    }
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (DecodedEntry* decoded = findDecodedLocked(request.key)) {
+        decoded->last_use_tick = m_use_tick++;
+        if (!decoded->ready_signal_consumed) {
+            decoded->ready_signal_consumed = true;
+            if (m_ready_signal_count > 0u) {
+                --m_ready_signal_count;
+            }
+        }
+        if (out_frame) {
+            *out_frame = decoded->frame;
+        }
+        return MediaDecodeWorkerStatus::Ready;
+    }
+    if (FailedEntry* failed = findFailedLocked(request.key)) {
+        failed->last_use_tick = m_use_tick++;
+        if (!failed->ready_signal_consumed) {
+            failed->ready_signal_consumed = true;
+            if (m_ready_signal_count > 0u) {
+                --m_ready_signal_count;
+            }
+        }
+        return MediaDecodeWorkerStatus::Failed;
+    }
+    const bool drop_current_request =
+        request.allow_frame_drop && !request.prefetch;
+    if (drop_current_request) {
+        if (!m_queue.empty()) {
+            m_stats.stale_jobs_dropped +=
+                static_cast<std::uint64_t>(m_queue.size());
+            m_queue.clear();
+        }
+        if (m_in_flight.has_value() && m_in_flight->key == request.key) {
+            m_stats.queued = 0u;
+            return MediaDecodeWorkerStatus::Pending;
+        }
+    } else if (isQueuedOrInFlightLocked(request.key)) {
+        return MediaDecodeWorkerStatus::Pending;
+    }
+
+    WorkItem item;
+    item.key = request.key;
+    item.allow_frame_drop = request.allow_frame_drop;
+    item.prefetch = request.prefetch;
+    item.generation = ++m_generation;
+    if (drop_current_request) {
+        m_latest_drop_generation = item.generation;
+    }
+    m_queue.push_back(std::move(item));
+    if (request.allow_frame_drop && request.prefetch) {
+        trimDropPrefetchQueueLocked();
+    }
+    m_stats.queued = static_cast<std::uint64_t>(m_queue.size());
+    m_cv.notify_one();
+    return MediaDecodeWorkerStatus::Pending;
+}
+
+bool MediaDecodeWorker::hasPendingOrReadyWork() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return !m_queue.empty() || m_in_flight.has_value() ||
+           m_ready_signal_count > 0u;
+}
+
+bool MediaDecodeWorker::hasReadyResultFor(
+    const MediaDecodeWorkerKey& key) const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (const DecodedEntry& entry : m_decoded_cache) {
+        if (entry.key == key && !entry.ready_signal_consumed) {
+            return true;
+        }
+    }
+    for (const FailedEntry& entry : m_failed_cache) {
+        if (entry.key == key && !entry.ready_signal_consumed) {
+            return true;
+        }
+    }
+    return false;
+}
+
+MediaDecodeWorkerStats MediaDecodeWorker::stats() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    MediaDecodeWorkerStats stats = m_stats;
+    stats.queued = static_cast<std::uint64_t>(m_queue.size());
+    stats.in_flight = m_in_flight.has_value() ? 1u : 0u;
+    stats.ready = m_ready_signal_count;
+    return stats;
+}
+
+void MediaDecodeWorker::shutdown() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_running = false;
+        m_queue.clear();
+    }
+    m_cv.notify_all();
+    if (m_worker.joinable()) {
+        m_worker.join();
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_worker_started = false;
+    m_in_flight.reset();
+    m_decoded_cache.clear();
+    m_failed_cache.clear();
+    m_video_sessions.clear();
+    m_ready_signal_count = 0u;
+    m_live_bytes = 0u;
+}
+
+void MediaDecodeWorker::workerMain() {
+    while (true) {
+        WorkItem item;
+        {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_cv.wait(lock, [this] {
+                return !m_running || !m_queue.empty();
+            });
+            if (!m_running && m_queue.empty()) {
+                return;
+            }
+            item = std::move(m_queue.front());
+            m_queue.pop_front();
+            m_in_flight = item;
+            m_stats.queued = static_cast<std::uint64_t>(m_queue.size());
+            m_stats.in_flight = 1u;
+        }
+
+        DecodedVideoFrame frame;
+        const bool decoded = decode(item, &frame);
+
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (item.allow_frame_drop &&
+            item.generation < m_latest_drop_generation) {
+            ++m_stats.stale_results_dropped;
+        } else if (decoded) {
+            insertDecodedLocked(item.key, std::move(frame));
+            ++m_stats.completed;
+        } else {
+            insertFailedLocked(item.key);
+            ++m_stats.failed;
+        }
+        if (m_in_flight.has_value() &&
+            m_in_flight->generation == item.generation) {
+            m_in_flight.reset();
+        }
+        m_stats.in_flight = m_in_flight.has_value() ? 1u : 0u;
+    }
+}
+
+bool MediaDecodeWorker::decode(
+    const WorkItem& item,
+    DecodedVideoFrame* out_frame) {
+    if (!out_frame) {
+        return false;
+    }
+    MediaDecodeSession* session = acquireVideoSession(item.key);
+    if (!session) {
+        return false;
+    }
+    switch (item.key.sampling_mode) {
+    case MediaFrameSamplingMode::SourceSeconds:
+        return session->decodeFrameAtSeconds(item.key.source_seconds, out_frame);
+    case MediaFrameSamplingMode::SourceFrameIndex:
+        return session->decodeFrameAtIndex(item.key.source_frame_index, out_frame);
+    case MediaFrameSamplingMode::StaticImage:
+        return false;
+    }
+    return false;
+}
+
+MediaDecodeSession* MediaDecodeWorker::acquireVideoSession(
+    const MediaDecodeWorkerKey& key) {
+    for (VideoSessionEntry& entry : m_video_sessions) {
+        if (!entry.valid) {
+            continue;
+        }
+        if (entry.source_id != key.source_id ||
+            entry.source_revision != key.source_revision ||
+            entry.stream_index != key.stream_index) {
+            continue;
+        }
+        entry.last_use_tick = m_session_use_tick++;
+        return &entry.session;
+    }
+
+    VideoSessionEntry* target = nullptr;
+    if (m_video_sessions.size() < m_max_video_sessions) {
+        m_video_sessions.push_back(VideoSessionEntry{});
+        target = &m_video_sessions.back();
+    } else {
+        auto victim_it = std::min_element(
+            m_video_sessions.begin(),
+            m_video_sessions.end(),
+            [](const VideoSessionEntry& lhs, const VideoSessionEntry& rhs) {
+                return lhs.last_use_tick < rhs.last_use_tick;
+            });
+        if (victim_it == m_video_sessions.end()) {
+            return nullptr;
+        }
+        victim_it->session.reset();
+        target = &(*victim_it);
+    }
+
+    if (!target->session.openVideoFile(
+            key.resolved_path,
+            static_cast<std::int64_t>(key.stream_index))) {
+        ENGINE_LOG_ERROR(
+            "MediaDecodeWorker::acquireVideoSession - failed to open %s",
+            key.resolved_path.c_str());
+        target->valid = false;
+        return nullptr;
+    }
+    target->source_id = key.source_id;
+    target->resolved_path = key.resolved_path;
+    target->source_revision = key.source_revision;
+    target->stream_index = key.stream_index;
+    target->last_use_tick = m_session_use_tick++;
+    target->valid = true;
+    return &target->session;
+}
+
+bool MediaDecodeWorker::isQueuedOrInFlightLocked(
+    const MediaDecodeWorkerKey& key) const {
+    if (m_in_flight.has_value() && m_in_flight->key == key) {
+        return true;
+    }
+    return std::any_of(
+        m_queue.begin(),
+        m_queue.end(),
+        [&](const WorkItem& item) {
+            return item.key == key;
+        });
+}
+
+MediaDecodeWorker::DecodedEntry* MediaDecodeWorker::findDecodedLocked(
+    const MediaDecodeWorkerKey& key) {
+    for (DecodedEntry& entry : m_decoded_cache) {
+        if (entry.key == key) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+MediaDecodeWorker::FailedEntry* MediaDecodeWorker::findFailedLocked(
+    const MediaDecodeWorkerKey& key) {
+    for (FailedEntry& entry : m_failed_cache) {
+        if (entry.key == key) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+void MediaDecodeWorker::insertDecodedLocked(
+    const MediaDecodeWorkerKey& key,
+    DecodedVideoFrame frame) {
+    if (DecodedEntry* existing = findDecodedLocked(key)) {
+        m_live_bytes -= (std::min)(m_live_bytes, existing->byte_size);
+        existing->frame = std::move(frame);
+        existing->byte_size = estimateFrameBytes(existing->frame);
+        existing->last_use_tick = m_use_tick++;
+        existing->ready_signal_consumed = false;
+        m_live_bytes += existing->byte_size;
+        ++m_ready_signal_count;
+        trimCacheLocked();
+        return;
+    }
+    DecodedEntry entry;
+    entry.key = key;
+    entry.frame = std::move(frame);
+    entry.byte_size = estimateFrameBytes(entry.frame);
+    entry.last_use_tick = m_use_tick++;
+    m_live_bytes += entry.byte_size;
+    m_decoded_cache.push_back(std::move(entry));
+    ++m_ready_signal_count;
+    trimCacheLocked();
+}
+
+void MediaDecodeWorker::insertFailedLocked(const MediaDecodeWorkerKey& key) {
+    if (findFailedLocked(key)) {
+        return;
+    }
+    FailedEntry entry;
+    entry.key = key;
+    entry.last_use_tick = m_use_tick++;
+    m_failed_cache.push_back(std::move(entry));
+    ++m_ready_signal_count;
+    while (m_failed_cache.size() > m_cache_config.max_frames) {
+        if (!m_failed_cache.front().ready_signal_consumed &&
+            m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+        m_failed_cache.erase(m_failed_cache.begin());
+    }
+}
+
+void MediaDecodeWorker::trimDropPrefetchQueueLocked() {
+    std::size_t prefetch_count = 0u;
+    for (const WorkItem& item : m_queue) {
+        if (item.allow_frame_drop && item.prefetch) {
+            ++prefetch_count;
+        }
+    }
+    while (prefetch_count > m_max_drop_prefetch_queue) {
+        auto victim_it = std::find_if(
+            m_queue.begin(),
+            m_queue.end(),
+            [](const WorkItem& item) {
+                return item.allow_frame_drop && item.prefetch;
+            });
+        if (victim_it == m_queue.end()) {
+            return;
+        }
+        m_queue.erase(victim_it);
+        --prefetch_count;
+        ++m_stats.stale_jobs_dropped;
+    }
+}
+
+void MediaDecodeWorker::trimCacheLocked() {
+    while ((!m_decoded_cache.empty() &&
+            m_decoded_cache.size() > m_cache_config.max_frames) ||
+           m_live_bytes > m_cache_config.max_bytes) {
+        auto victim_it = std::min_element(
+            m_decoded_cache.begin(),
+            m_decoded_cache.end(),
+            [](const DecodedEntry& lhs, const DecodedEntry& rhs) {
+                return lhs.last_use_tick < rhs.last_use_tick;
+            });
+        if (victim_it == m_decoded_cache.end()) {
+            return;
+        }
+        if (!victim_it->ready_signal_consumed &&
+            m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+        m_live_bytes -= (std::min)(m_live_bytes, victim_it->byte_size);
+        m_decoded_cache.erase(victim_it);
+    }
+}
+
+std::size_t MediaDecodeWorker::estimateFrameBytes(
+    const DecodedVideoFrame& frame) {
+    return frame.pixels.size() + frame.plane_data.size();
+}
+
+} // namespace AnimationAPP

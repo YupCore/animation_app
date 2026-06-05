@@ -1229,6 +1229,24 @@ class TimelinePanelController extends _$TimelinePanelController {
         .setActiveFrame(compositionId: compositionId, frameIndex: frameIndex);
   }
 
+  Future<void> _requestPreviewFrameFromEngine(
+    int compositionId,
+    int frameIndex,
+    int generation,
+  ) {
+    final allowFrameDrop = ref
+        .read(editorPreferencesValueProvider)
+        .allowPreviewFrameDropping;
+    return ref
+        .read(engineServiceProvider.notifier)
+        .requestPreviewFrame(
+          compositionId: compositionId,
+          frameIndex: frameIndex,
+          generation: generation,
+          allowFrameDrop: allowFrameDrop,
+        );
+  }
+
   void _pumpScrubCommit() {
     if (_scrubCommitInFlight) {
       return;
@@ -1253,7 +1271,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     _scrubCommitInFlight = true;
     final commitGeneration = ++_activeFrameCommitGeneration;
     unawaited(
-      _sendActiveFrameToEngine(compositionId, frame)
+      _requestPreviewFrameFromEngine(compositionId, frame, commitGeneration)
           .then((_) {
             if (commitGeneration != _activeFrameCommitGeneration) {
               return;

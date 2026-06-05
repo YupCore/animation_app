@@ -5,9 +5,11 @@
 #include "platform/log.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <thread>
 
 namespace AnimationAPP {
 
@@ -140,6 +142,30 @@ bool media_seconds_in_range(
     return std::isfinite(source_seconds) &&
            source_seconds >= content.source_in_seconds &&
            source_seconds < content.source_out_seconds;
+}
+
+bool same_video_source(
+    const MediaDecodeWorkerKey& lhs,
+    const MediaDecodeWorkerKey& rhs) {
+    return lhs.source_id == rhs.source_id &&
+           lhs.resolved_path == rhs.resolved_path &&
+           lhs.source_revision == rhs.source_revision &&
+           lhs.stream_index == rhs.stream_index;
+}
+
+MediaDecodeWorkerKey make_video_decode_key(
+    const MediaLayerSourceResult& source,
+    const MediaFrameRequest& request) {
+    MediaDecodeWorkerKey key;
+    key.source_id = source.sample_source_id;
+    key.resolved_path = source.sample_resolved_path;
+    key.source_revision = source.sample_source_revision;
+    key.stream_index = source.content ? source.content->stream_index : 0u;
+    key.sampling_mode = request.sampling_mode;
+    key.source_frame_index = request.source_frame_index;
+    key.cache_time_units = request.cache_time_units;
+    key.source_seconds = request.source_seconds;
+    return key;
 }
 
 std::int64_t source_seconds_to_frame_index(
@@ -316,7 +342,7 @@ MediaSourceResolver::MediaSourceResolver(
     std::size_t max_video_sessions,
     std::size_t resolved_source_budget)
     : m_asset_resolver(asset_resolver ? asset_resolver : &AssetResolver::instance()),
-      m_max_video_sessions((std::max)(std::size_t{1u}, max_video_sessions)),
+      m_decode_worker((std::max)(std::size_t{1u}, max_video_sessions)),
       m_resolved_source_budget((std::max)(std::size_t{1u}, resolved_source_budget)) {}
 
 bool MediaSourceResolver::resolveSource(
@@ -595,15 +621,14 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     // decoded frame for video sources below.
     upload_key.color_transfer = Nv12ColorTransfer::Unknown;
 
-    if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
-        if (out_source_framebuffer) {
-            *out_source_framebuffer = cached;
-        }
-        return true;
-    }
-
     switch (content.source_type) {
     case MediaSourceType::StaticImage:
+        if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
+            if (out_source_framebuffer) {
+                *out_source_framebuffer = cached;
+            }
+            return true;
+        }
         if (!read_image_rgba8(
                 source.sample_resolved_path.c_str(),
                 &decoded_image)) {
@@ -616,6 +641,12 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         use_decoded_frame = true;
         break;
     case MediaSourceType::ImageSequence:
+        if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
+            if (out_source_framebuffer) {
+                *out_source_framebuffer = cached;
+            }
+            return true;
+        }
         if (!read_image_rgba8(
                 source.sample_resolved_path.c_str(),
                 &decoded_image)) {
@@ -628,26 +659,48 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         use_decoded_frame = true;
         break;
     case MediaSourceType::Video: {
-        MediaDecodeSession* session = acquireVideoSession(source);
-        if (!session) {
-            return false;
+        MediaDecodeWorkerRequest decode_request;
+        decode_request.allow_frame_drop = m_allow_frame_drop;
+        decode_request.key =
+            make_video_decode_key(source, source.frame_request);
+        rememberActiveVideoDecodeKey(decode_request.key);
+        if (const Framebuffer* cached =
+                findUploadedVideoFrame(decode_request.key)) {
+            if (out_source_framebuffer) {
+                *out_source_framebuffer = cached;
+            }
+            return true;
         }
-        switch (source.frame_request.sampling_mode) {
-        case MediaFrameSamplingMode::SourceSeconds:
-            if (!session->decodeFrameAtSeconds(
-                    source.frame_request.source_seconds,
-                    &decoded_frame)) {
-                return false;
+        const MediaDecodeWorkerStatus status =
+            m_decode_worker.requestFrame(decode_request, &decoded_frame);
+        if (status == MediaDecodeWorkerStatus::Pending) {
+            if (!m_allow_frame_drop) {
+                for (;;) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    const MediaDecodeWorkerStatus retry_status =
+                        m_decode_worker.requestFrame(decode_request, &decoded_frame);
+                    if (retry_status == MediaDecodeWorkerStatus::Ready) {
+                        upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
+                            static_cast<std::uint8_t>(
+                                decoded_frame.color_transfer));
+                        use_decoded_frame = true;
+                        break;
+                    }
+                    if (retry_status == MediaDecodeWorkerStatus::Failed) {
+                        return false;
+                    }
+                }
+                break;
             }
-            break;
-        case MediaFrameSamplingMode::SourceFrameIndex:
-            if (!session->decodeFrameAtIndex(
-                    source.frame_request.source_frame_index,
-                    &decoded_frame)) {
-                return false;
+            if (const Framebuffer* cached =
+                    findLastUploadedVideoFrameForSource(decode_request.key)) {
+                if (out_source_framebuffer) {
+                    *out_source_framebuffer = cached;
+                }
             }
-            break;
-        case MediaFrameSamplingMode::StaticImage:
+            return true;
+        }
+        if (status == MediaDecodeWorkerStatus::Failed) {
             return false;
         }
         upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
@@ -672,22 +725,188 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         return false;
     }
 
-    if (!m_upload_cache.upload(upload_key, decoded_frame, out_source_framebuffer)) {
+    const bool uploaded =
+        m_upload_cache.upload(upload_key, decoded_frame, out_source_framebuffer);
+    if (!uploaded) {
         return false;
+    }
+    if (content.source_type == MediaSourceType::Video) {
+        MediaDecodeWorkerKey decode_key =
+            make_video_decode_key(source, source.frame_request);
+        rememberVideoUploadKey(decode_key, upload_key);
     }
     return true;
 }
 
+void MediaSourceResolver::beginFrameResolve() {
+    m_current_video_decode_keys.clear();
+}
+
+void MediaSourceResolver::prefetchPlaybackFrames(
+    const MediaLayerSourceResult& source,
+    const Composition& composition,
+    FrameTime frame) {
+    if (!m_preview_playback_active ||
+        !m_allow_frame_drop ||
+        !source.layer ||
+        !source.content ||
+        source.content->source_type != MediaSourceType::Video ||
+        source.status != MediaLayerRuntimeStatus::Ready) {
+        return;
+    }
+
+    constexpr std::int64_t kLookAheadFrames = 4;
+    for (std::int64_t offset = 1; offset <= kLookAheadFrames; ++offset) {
+        FrameTime future_frame = frame;
+        future_frame.frame_index += offset;
+        MediaFrameRequest future_request;
+        if (!map_media_frame_request(
+                composition,
+                *source.layer,
+                *source.content,
+                future_frame,
+                &future_request)) {
+            break;
+        }
+
+        MediaDecodeWorkerRequest decode_request;
+        decode_request.allow_frame_drop = true;
+        decode_request.prefetch = true;
+        decode_request.key = make_video_decode_key(source, future_request);
+        DecodedVideoFrame ignored;
+        (void)m_decode_worker.requestFrame(decode_request, &ignored);
+    }
+}
+
 void MediaSourceResolver::shutdown() {
+    m_decode_worker.shutdown();
     m_upload_cache.shutdown();
     m_resolved_sources.clear();
-    m_video_sessions.clear();
+    m_video_uploads.clear();
+    m_current_video_decode_keys.clear();
     m_use_tick = 1u;
 }
 
 void MediaSourceResolver::reloadShaders() {
     ENGINE_LOG("MediaSourceResolver::reloadShaders - reloading upload cache shaders");
     m_upload_cache.reloadShaders();
+}
+
+void MediaSourceResolver::setPreviewFrameDropPolicy(bool allow_frame_drop) {
+    m_allow_frame_drop = allow_frame_drop;
+}
+
+void MediaSourceResolver::setPreviewPlaybackActive(bool active) {
+    m_preview_playback_active = active;
+}
+
+bool MediaSourceResolver::hasPendingDecodeWork() const {
+    for (const MediaDecodeWorkerKey& key : m_current_video_decode_keys) {
+        if (m_decode_worker.hasReadyResultFor(key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MediaSourceResolver::rememberActiveVideoDecodeKey(
+    const MediaDecodeWorkerKey& key) {
+    for (const MediaDecodeWorkerKey& current_key : m_current_video_decode_keys) {
+        if (current_key == key) {
+            return;
+        }
+    }
+    m_current_video_decode_keys.push_back(key);
+}
+
+const Framebuffer* MediaSourceResolver::findUploadedVideoFrame(
+    const MediaDecodeWorkerKey& key) {
+    for (VideoUploadEntry& entry : m_video_uploads) {
+        if (!entry.valid || !(entry.decode_key == key)) {
+            continue;
+        }
+        const Framebuffer* cached = m_upload_cache.find(entry.upload_key);
+        if (!cached) {
+            entry.valid = false;
+            continue;
+        }
+        entry.last_use_tick = m_use_tick++;
+        return cached;
+    }
+    return nullptr;
+}
+
+const Framebuffer* MediaSourceResolver::findLastUploadedVideoFrameForSource(
+    const MediaDecodeWorkerKey& key) {
+    VideoUploadEntry* best = nullptr;
+    for (VideoUploadEntry& entry : m_video_uploads) {
+        if (!entry.valid || !same_video_source(entry.decode_key, key)) {
+            continue;
+        }
+        if (!best || entry.last_use_tick > best->last_use_tick) {
+            best = &entry;
+        }
+    }
+    while (best) {
+        const Framebuffer* cached = m_upload_cache.find(best->upload_key);
+        if (cached) {
+            best->last_use_tick = m_use_tick++;
+            return cached;
+        }
+        best->valid = false;
+        best = nullptr;
+        for (VideoUploadEntry& entry : m_video_uploads) {
+            if (!entry.valid || !same_video_source(entry.decode_key, key)) {
+                continue;
+            }
+            if (!best || entry.last_use_tick > best->last_use_tick) {
+                best = &entry;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void MediaSourceResolver::rememberVideoUploadKey(
+    const MediaDecodeWorkerKey& decode_key,
+    const MediaFrameUploadKey& upload_key) {
+    for (VideoUploadEntry& entry : m_video_uploads) {
+        if (!entry.valid || !(entry.decode_key == decode_key)) {
+            continue;
+        }
+        entry.upload_key = upload_key;
+        entry.last_use_tick = m_use_tick++;
+        return;
+    }
+
+    VideoUploadEntry* target = nullptr;
+    for (VideoUploadEntry& entry : m_video_uploads) {
+        if (!entry.valid) {
+            target = &entry;
+            break;
+        }
+    }
+    if (!target && m_video_uploads.size() < 32u) {
+        m_video_uploads.push_back(VideoUploadEntry{});
+        target = &m_video_uploads.back();
+    }
+    if (!target) {
+        auto victim_it = std::min_element(
+            m_video_uploads.begin(),
+            m_video_uploads.end(),
+            [](const VideoUploadEntry& lhs, const VideoUploadEntry& rhs) {
+                return lhs.last_use_tick < rhs.last_use_tick;
+            });
+        if (victim_it == m_video_uploads.end()) {
+            return;
+        }
+        target = &(*victim_it);
+    }
+
+    target->decode_key = decode_key;
+    target->upload_key = upload_key;
+    target->last_use_tick = m_use_tick++;
+    target->valid = true;
 }
 
 LayerCompositeState MediaSourceResolver::compositeStateForFramebuffer(
@@ -699,62 +918,6 @@ LayerCompositeState MediaSourceResolver::compositeStateForFramebuffer(
     state.source_texture_height =
         static_cast<std::uint32_t>(source_framebuffer.getHeight());
     return state;
-}
-
-MediaDecodeSession* MediaSourceResolver::acquireVideoSession(
-    const MediaLayerSourceResult& source) {
-    if (!source.content) {
-        return nullptr;
-    }
-
-    for (VideoSessionEntry& entry : m_video_sessions) {
-        if (!entry.valid) {
-            continue;
-        }
-        if (entry.source_id != source.source_id ||
-            entry.source_revision != source.source_revision ||
-            entry.stream_index != source.content->stream_index) {
-            continue;
-        }
-        entry.last_use_tick = m_use_tick++;
-        return &entry.session;
-    }
-
-    VideoSessionEntry* target = nullptr;
-    if (m_video_sessions.size() < m_max_video_sessions) {
-        m_video_sessions.push_back(VideoSessionEntry{});
-        target = &m_video_sessions.back();
-    } else {
-        auto victim_it = std::min_element(
-            m_video_sessions.begin(),
-            m_video_sessions.end(),
-            [](const VideoSessionEntry& lhs, const VideoSessionEntry& rhs) {
-                return lhs.last_use_tick < rhs.last_use_tick;
-            });
-        if (victim_it == m_video_sessions.end()) {
-            return nullptr;
-        }
-        victim_it->session.reset();
-        target = &(*victim_it);
-    }
-
-    if (!target->session.openVideoFile(
-            source.resolved_path,
-            static_cast<std::int64_t>(source.content->stream_index))) {
-        ENGINE_LOG_ERROR(
-            "MediaSourceResolver::acquireVideoSession - failed to open %s",
-            source.resolved_path.c_str());
-        target->valid = false;
-        return nullptr;
-    }
-
-    target->source_id = source.source_id;
-    target->resolved_path = source.resolved_path;
-    target->source_revision = source.source_revision;
-    target->stream_index = source.content->stream_index;
-    target->last_use_tick = m_use_tick++;
-    target->valid = true;
-    return &target->session;
 }
 
 } // namespace AnimationAPP

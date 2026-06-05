@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -10,12 +13,25 @@ part 'editor_preferences_controller.g.dart';
 class EditorPreferencesController extends _$EditorPreferencesController {
   @override
   Future<EditorPreferencesState> build() async {
+    ref.listen<bool>(
+      engineServiceProvider.select((state) => state.initialized),
+      (previous, next) {
+        if (!next) {
+          return;
+        }
+        final current = _currentState()?.preferences;
+        if (current != null) {
+          _syncPreviewFrameDropPolicy(current.allowPreviewFrameDropping);
+        }
+      },
+    );
     final preferences = await ref
         .watch(editorPreferencesStoreProvider)
         .loadPreferences();
     ref
         .read(editorHistoryControllerProvider.notifier)
         .setLimit(preferences.historyLimit);
+    _syncPreviewFrameDropPolicy(preferences.allowPreviewFrameDropping);
     return EditorPreferencesState(preferences: preferences);
   }
 
@@ -57,6 +73,7 @@ class EditorPreferencesController extends _$EditorPreferencesController {
       ref
           .read(editorHistoryControllerProvider.notifier)
           .setLimit(preferences.historyLimit);
+      _syncPreviewFrameDropPolicy(preferences.allowPreviewFrameDropping);
       state = AsyncData(
         current.copyWith(
           preferences: preferences,
@@ -75,11 +92,36 @@ class EditorPreferencesController extends _$EditorPreferencesController {
     }
   }
 
+  Future<void> setPreviewFrameDroppingAllowed(bool allowFrameDropping) async {
+    final current =
+        _currentState() ??
+        EditorPreferencesState(preferences: EditorPreferences.defaults());
+    if (current.preferences.allowPreviewFrameDropping == allowFrameDropping) {
+      _syncPreviewFrameDropPolicy(allowFrameDropping);
+      return;
+    }
+    await savePreferences(
+      current.preferences.copyWith(
+        allowPreviewFrameDropping: allowFrameDropping,
+      ),
+      closeWindow: false,
+    );
+  }
+
   EditorPreferencesState? _currentState() {
     return state.when(
       data: (value) => value,
       error: (_, _) => null,
       loading: () => null,
+    );
+  }
+
+  void _syncPreviewFrameDropPolicy(bool allowFrameDropping) {
+    unawaited(
+      ref
+          .read(engineServiceProvider.notifier)
+          .setPreviewFrameDropPolicy(allowFrameDrop: allowFrameDropping)
+          .catchError((Object _) {}),
     );
   }
 }

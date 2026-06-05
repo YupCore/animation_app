@@ -1125,6 +1125,30 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> requestPreviewFrame({
+    required int compositionId,
+    required int frameIndex,
+    required int generation,
+    required bool allowFrameDrop,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('requestPreviewFrame', {
+      'compositionId': compositionId,
+      'frameIndex': frameIndex,
+      'generation': generation,
+      'allowFrameDrop': allowFrameDrop,
+    });
+  }
+
+  Future<void> setPreviewFrameDropPolicy({required bool allowFrameDrop}) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('setPreviewFrameDropPolicy', {
+      'allowFrameDrop': allowFrameDrop,
+    });
+  }
+
   Future<void> setPreviewPlaybackActive({
     required int compositionId,
     required bool playing,

@@ -47,6 +47,8 @@ Override readyEngineServiceOverride({
   List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
   List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
+  List<EnginePreviewFrameCall>? previewFrameCalls,
+  List<bool>? frameDropPolicyCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
   List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls,
@@ -93,6 +95,8 @@ Override readyEngineServiceOverride({
       layerFrameRangeCalls: layerFrameRangeCalls,
       exposureFrameRangeCalls: exposureFrameRangeCalls,
       activeFrameCalls: activeFrameCalls,
+      previewFrameCalls: previewFrameCalls,
+      frameDropPolicyCalls: frameDropPolicyCalls,
       frameCommandCalls: frameCommandCalls,
       exposureOptionsCalls: exposureOptionsCalls,
       onionSkinSettingsCalls: onionSkinSettingsCalls,
@@ -306,6 +310,20 @@ class EngineSetActiveFrameCall {
   final int frameIndex;
 }
 
+class EnginePreviewFrameCall {
+  const EnginePreviewFrameCall({
+    required this.compositionId,
+    required this.frameIndex,
+    required this.generation,
+    required this.allowFrameDrop,
+  });
+
+  final int compositionId;
+  final int frameIndex;
+  final int generation;
+  final bool allowFrameDrop;
+}
+
 class EngineFrameCommandCall {
   const EngineFrameCommandCall({
     required this.command,
@@ -490,6 +508,8 @@ Future<void> pumpAnimationApp(
   List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls,
   List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls,
   List<EngineSetActiveFrameCall>? activeFrameCalls,
+  List<EnginePreviewFrameCall>? previewFrameCalls,
+  List<bool>? frameDropPolicyCalls,
   List<EngineFrameCommandCall>? frameCommandCalls,
   List<EngineExposureOptionsCall>? exposureOptionsCalls,
   List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls,
@@ -530,6 +550,8 @@ Future<void> pumpAnimationApp(
               layerFrameRangeCalls: layerFrameRangeCalls,
               exposureFrameRangeCalls: exposureFrameRangeCalls,
               activeFrameCalls: activeFrameCalls,
+              previewFrameCalls: previewFrameCalls,
+              frameDropPolicyCalls: frameDropPolicyCalls,
               frameCommandCalls: frameCommandCalls,
               exposureOptionsCalls: exposureOptionsCalls,
               onionSkinSettingsCalls: onionSkinSettingsCalls,
@@ -584,6 +606,8 @@ class _HarnessEngineService extends EngineService {
     required this.layerFrameRangeCalls,
     required this.exposureFrameRangeCalls,
     required this.activeFrameCalls,
+    required this.previewFrameCalls,
+    required this.frameDropPolicyCalls,
     required this.frameCommandCalls,
     required this.exposureOptionsCalls,
     required this.onionSkinSettingsCalls,
@@ -645,6 +669,8 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetLayerFrameRangeCall>? layerFrameRangeCalls;
   final List<EngineSetExposureFrameRangeCall>? exposureFrameRangeCalls;
   final List<EngineSetActiveFrameCall>? activeFrameCalls;
+  final List<EnginePreviewFrameCall>? previewFrameCalls;
+  final List<bool>? frameDropPolicyCalls;
   final List<EngineFrameCommandCall>? frameCommandCalls;
   final List<EngineExposureOptionsCall>? exposureOptionsCalls;
   final List<EngineOnionSkinSettingsCall>? onionSkinSettingsCalls;
@@ -1274,6 +1300,29 @@ class _HarnessEngineService extends EngineService {
       ),
     );
     activeFrame = frameIndex;
+  }
+
+  @override
+  Future<void> requestPreviewFrame({
+    required int compositionId,
+    required int frameIndex,
+    required int generation,
+    required bool allowFrameDrop,
+  }) async {
+    previewFrameCalls?.add(
+      EnginePreviewFrameCall(
+        compositionId: compositionId,
+        frameIndex: frameIndex,
+        generation: generation,
+        allowFrameDrop: allowFrameDrop,
+      ),
+    );
+    activeFrame = frameIndex;
+  }
+
+  @override
+  Future<void> setPreviewFrameDropPolicy({required bool allowFrameDrop}) async {
+    frameDropPolicyCalls?.add(allowFrameDrop);
   }
 
   @override

@@ -30,6 +30,8 @@ TEST(EngineProjectCreateTest, PresentationPumpDefaultsProvideVersionedContract) 
     EXPECT_EQ(params.playback_active, 0);
     EXPECT_EQ(params.force_present, 0);
     EXPECT_EQ(params.playback_advance_frames, 0u);
+    EXPECT_EQ(params.allow_frame_drop, 1);
+    EXPECT_EQ(params.reserved0, 0u);
     EXPECT_EQ(params.reserved1, 0u);
 
     EnginePresentationPumpResult result{};

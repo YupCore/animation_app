@@ -108,6 +108,7 @@ TEST_F(ReadbackPboRingGlFixture, WarmupCallReturnsFalseUntilSecondCall) {
     // verify the ring's API surface (warmup return, ready/primed
     // transitions) on this test fixture.
     AnimationAPP::ReadbackPboRing ring;
+    EXPECT_EQ(ring.depth(), 3u);
     AnimationAPP::Framebuffer source =
         make_rgba8_framebuffer("PboRingSource", 4, 2);
     AnimationAPP::Framebuffer flipped =
@@ -154,6 +155,13 @@ TEST_F(ReadbackPboRingGlFixture, PublishedSlotCarriesQueuedMetadata) {
         result.data(),
         2 * 4,
         queued,
+        &published);
+    (void)ring.readFramebufferRgba8FlippedTopToBottom(
+        source,
+        flipped,
+        result.data(),
+        2 * 4,
+        AnimationAPP::ReadbackPboMetadata{},
         &published);
     const bool did_publish = ring.readFramebufferRgba8FlippedTopToBottom(
         source,

@@ -1186,7 +1186,7 @@ TEST_F(EngineCommandFixture, SetActiveFrameDoesNotDirtyUnchangedFrame) {
 
     ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 1), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 1);
+    EXPECT_EQ(engine_render_frame(m_handle, 0u, pixels.data(), 0).rendered, 0);
 }
 
 TEST_F(EngineCommandFixture, NoOpLayerCommandsDoNotDirtyFrame) {
@@ -1369,6 +1369,7 @@ TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) 
     std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
     EnginePresentationPumpParams pump =
         engine_presentation_pump_params_defaults();
+    pump.allow_frame_drop = 0;
 
     EnginePresentationPumpResult first{};
     first.struct_size =
@@ -1401,9 +1402,25 @@ TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) 
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(second.rendered, 0);
     EXPECT_EQ(second.readback_queued, 0);
-    EXPECT_EQ(second.readback_published, 1);
-    EXPECT_EQ(second.published_composition_id, first.queued_composition_id);
-    EXPECT_EQ(second.published_frame_index, first.queued_frame_index);
+    EXPECT_EQ(second.readback_published, 0);
+
+    EnginePresentationPumpResult third{};
+    third.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(
+            m_handle,
+            &pump,
+            pixels.data(),
+            0,
+            &third),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(third.rendered, 0);
+    EXPECT_EQ(third.readback_queued, 0);
+    EXPECT_EQ(third.readback_published, 1);
+    EXPECT_EQ(third.published_composition_id, first.queued_composition_id);
+    EXPECT_EQ(third.published_frame_index, first.queued_frame_index);
 }
 
 TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixels) {
@@ -1422,6 +1439,7 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
     std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
     EnginePresentationPumpParams pump =
         engine_presentation_pump_params_defaults();
+    pump.allow_frame_drop = 0;
 
     EnginePresentationPumpResult first{};
     first.struct_size =
@@ -1440,7 +1458,14 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
         engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(drain.readback_published, 1);
+    EnginePresentationPumpResult drain2{};
+    drain2.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain2),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(drain2.readback_published, 1);
 
     pump.playback_active = 1;
     pump.playback_advance_frames = 1u;
@@ -1453,10 +1478,10 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(playback.playback_frame_advanced, 1);
     EXPECT_EQ(playback.queued_frame_index, 1);
-    EXPECT_EQ(playback.rendered, 0);
-    EXPECT_EQ(playback.readback_queued, 0);
+    EXPECT_EQ(playback.rendered, 1);
+    EXPECT_EQ(playback.readback_queued, 1);
     EXPECT_EQ(playback.readback_published, 0);
-    EXPECT_EQ(playback.content_rendered, 0);
+    EXPECT_EQ(playback.content_rendered, 1);
 }
 
 TEST_F(EngineCommandFixture, StaticRasterHoldFrameAdvanceDoesNotDirtyRenderer) {

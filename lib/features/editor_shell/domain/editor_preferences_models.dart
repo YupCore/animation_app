@@ -23,6 +23,7 @@ class EditorPreferences {
     required this.labelPalette,
     required this.labelDefaults,
     required this.historyLimit,
+    required this.allowPreviewFrameDropping,
   });
 
   static const noneLabelName = 'None';
@@ -32,26 +33,32 @@ class EditorPreferences {
   static const defaultHistoryLimit = 100;
   static const minHistoryLimit = 1;
   static const maxHistoryLimit = 500;
+  static const defaultAllowPreviewFrameDropping = true;
 
   final List<EditorLabelPaletteEntry> labelPalette;
   final Map<String, int> labelDefaults;
   final int historyLimit;
+  final bool allowPreviewFrameDropping;
 
   factory EditorPreferences.defaults() => const EditorPreferences(
     labelPalette: defaultEditorLabelPalette,
     labelDefaults: defaultEditorLabelDefaults,
     historyLimit: defaultHistoryLimit,
+    allowPreviewFrameDropping: defaultAllowPreviewFrameDropping,
   );
 
   EditorPreferences copyWith({
     List<EditorLabelPaletteEntry>? labelPalette,
     Map<String, int>? labelDefaults,
     int? historyLimit,
+    bool? allowPreviewFrameDropping,
   }) {
     return EditorPreferences(
       labelPalette: labelPalette ?? this.labelPalette,
       labelDefaults: labelDefaults ?? this.labelDefaults,
       historyLimit: historyLimit ?? this.historyLimit,
+      allowPreviewFrameDropping:
+          allowPreviewFrameDropping ?? this.allowPreviewFrameDropping,
     );
   }
 }

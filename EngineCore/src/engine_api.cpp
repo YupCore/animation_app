@@ -747,14 +747,21 @@ EngineStatus engine_pump_presentation(
     }
 
     const bool force_present = params->force_present != 0;
+    engine->setPreviewFrameDropPolicy(params->allow_frame_drop != 0);
+    engine->setPreviewPlaybackActive(params->playback_active != 0);
+    const bool playback_frame_advanced =
+        result.playback_frame_advanced != 0;
     const bool should_render =
-        force_present || engine->needsContinuousRendering();
+        force_present ||
+        playback_frame_advanced ||
+        engine->needsContinuousRendering();
     AnimationAPP::RenderFrameResult frame_result =
         AnimationAPP::RenderFrameResult::kUnchanged;
 
     const auto render_start = std::chrono::steady_clock::now();
     if (should_render) {
-        frame_result = engine->renderFrame(force_present);
+        frame_result =
+            engine->renderFrame(force_present || playback_frame_advanced);
     }
     const auto render_end = std::chrono::steady_clock::now();
     if (frame_result.failed()) {
@@ -794,7 +801,8 @@ EngineStatus engine_pump_presentation(
             dst,
             stride,
             queued_metadata,
-            &published_metadata);
+            &published_metadata,
+            params->allow_frame_drop != 0);
         const auto readback_end = std::chrono::steady_clock::now();
         result.readback_time_us = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(
@@ -806,6 +814,8 @@ EngineStatus engine_pump_presentation(
             result.published_frame_index = published_metadata.frame_index;
             result.render_time_us = published_metadata.render_time_us;
             result.content_rendered = published_metadata.content_rendered ? 1 : 0;
+        } else if (params->allow_frame_drop != 0) {
+            result.readback_skipped = 1;
         }
     }
 

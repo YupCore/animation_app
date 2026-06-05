@@ -2118,6 +2118,78 @@ void main() {
     });
   });
 
+  test('requestPreviewFrame sends ordered preview payload', () async {
+    final calls = <MethodCall>[];
+    setLifecycleHandler((call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'requestPreviewFrame':
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.requestPreviewFrame(
+      compositionId: 1,
+      frameIndex: 12,
+      generation: 44,
+      allowFrameDrop: false,
+    );
+
+    final previewCall = calls.lastWhere(
+      (call) => call.method == 'requestPreviewFrame',
+    );
+    expect(previewCall.arguments, <String, Object>{
+      'compositionId': 1,
+      'frameIndex': 12,
+      'generation': 44,
+      'allowFrameDrop': false,
+    });
+  });
+
+  test('setPreviewFrameDropPolicy sends native policy after init', () async {
+    final calls = <MethodCall>[];
+    setLifecycleHandler((call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'setPreviewFrameDropPolicy':
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.setPreviewFrameDropPolicy(allowFrameDrop: false);
+    await service.init(640, 480);
+    await service.setPreviewFrameDropPolicy(allowFrameDrop: false);
+
+    expect(
+      calls.where((call) => call.method == 'setPreviewFrameDropPolicy'),
+      hasLength(1),
+    );
+    expect(calls.last.arguments, <String, Object>{'allowFrameDrop': false});
+  });
+
   test('engineCommand mutations surface native error messages', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {

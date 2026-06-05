@@ -1,9 +1,9 @@
 #pragma once
 
 #include "assets/asset_resolver.h"
-#include "io/media_decode_session.h"
 #include "project/composition.h"
 #include "rendering/layer_composite_types.h"
+#include "rendering/media/media_decode_worker.h"
 #include "rendering/media/media_frame_upload_cache.h"
 
 #include <cstdint>
@@ -62,8 +62,16 @@ public:
         std::uint32_t quality_tier,
         const Framebuffer** out_source_framebuffer);
 
+    void beginFrameResolve();
+    void prefetchPlaybackFrames(
+        const MediaLayerSourceResult& source,
+        const Composition& composition,
+        FrameTime frame);
     void shutdown();
     void reloadShaders();
+    void setPreviewFrameDropPolicy(bool allow_frame_drop);
+    void setPreviewPlaybackActive(bool active);
+    bool hasPendingDecodeWork() const;
 
     static LayerCompositeState compositeStateForFramebuffer(
         LayerCompositeState state,
@@ -84,12 +92,9 @@ private:
         bool valid = false;
     };
 
-    struct VideoSessionEntry {
-        std::string source_id;
-        std::string resolved_path;
-        std::uint64_t source_revision = 0u;
-        std::uint32_t stream_index = 0u;
-        MediaDecodeSession session;
+    struct VideoUploadEntry {
+        MediaDecodeWorkerKey decode_key;
+        MediaFrameUploadKey upload_key;
         std::uint64_t last_use_tick = 0u;
         bool valid = false;
     };
@@ -99,16 +104,25 @@ private:
         std::uint64_t content_revision_hint,
         ResolvedSourceEntry** out_entry);
     bool populateSampleSource(MediaLayerSourceResult* out_source);
-    MediaDecodeSession* acquireVideoSession(
-        const MediaLayerSourceResult& source);
+    void rememberActiveVideoDecodeKey(const MediaDecodeWorkerKey& key);
+    const Framebuffer* findUploadedVideoFrame(
+        const MediaDecodeWorkerKey& key);
+    const Framebuffer* findLastUploadedVideoFrameForSource(
+        const MediaDecodeWorkerKey& key);
+    void rememberVideoUploadKey(
+        const MediaDecodeWorkerKey& decode_key,
+        const MediaFrameUploadKey& upload_key);
 
     AssetResolver* m_asset_resolver = nullptr;
     std::vector<ResolvedSourceEntry> m_resolved_sources;
-    std::vector<VideoSessionEntry> m_video_sessions;
+    std::vector<VideoUploadEntry> m_video_uploads;
+    std::vector<MediaDecodeWorkerKey> m_current_video_decode_keys;
+    MediaDecodeWorker m_decode_worker;
     MediaFrameUploadCache m_upload_cache;
     std::uint64_t m_use_tick = 1u;
-    std::size_t m_max_video_sessions = 12u;
     std::size_t m_resolved_source_budget = 256u;
+    bool m_allow_frame_drop = true;
+    bool m_preview_playback_active = false;
 };
 
 } // namespace AnimationAPP

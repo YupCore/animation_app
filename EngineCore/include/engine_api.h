@@ -1242,6 +1242,8 @@ typedef struct {
     int playback_active;
     int force_present;
     uint32_t playback_advance_frames;
+    int allow_frame_drop;
+    uint32_t reserved0;
     uint64_t reserved1;
 } EnginePresentationPumpParams;
 
@@ -1251,6 +1253,8 @@ static inline EnginePresentationPumpParams engine_presentation_pump_params_defau
     params.playback_active = 0;
     params.force_present = 0;
     params.playback_advance_frames = 0u;
+    params.allow_frame_drop = 1;
+    params.reserved0 = 0u;
     params.reserved1 = 0u;
     return params;
 }
@@ -1262,6 +1266,7 @@ typedef struct {
     int overlay_rendered;
     int readback_queued;
     int readback_published;
+    int readback_skipped;
     uint32_t queued_composition_id;
     int64_t queued_frame_index;
     uint32_t published_composition_id;

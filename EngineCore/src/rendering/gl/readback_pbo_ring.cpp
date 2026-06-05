@@ -124,7 +124,8 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     void* dst,
     int dst_stride,
     const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata) {
+    ReadbackPboMetadata* out_published_metadata,
+    bool allow_frame_drop) {
     if (out_published_metadata) {
         *out_published_metadata = ReadbackPboMetadata{};
     }
@@ -194,11 +195,23 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     Slot& write_slot = m_slots[just_written_index];
     if (write_slot.fence) {
         // We are about to overwrite a PBO that may still be in
-        // flight. Wait for the previous fence so the driver does not
-        // race the GPU against itself. Playback slows down here
-        // instead of skipping a frame.
-        const GLenum wait =
-            glClientWaitSync(write_slot.fence, 0, GL_TIMEOUT_IGNORED);
+        // flight. In responsive preview mode, poll once and skip
+        // this publish if the GPU has not finished; exact/no-drop
+        // mode waits so ordered preview can fall behind instead.
+        const GLenum wait = glClientWaitSync(
+            write_slot.fence,
+            0,
+            allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
+        if (allow_frame_drop && wait == GL_TIMEOUT_EXPIRED) {
+            m_last_outcome = LastOutcome::SkipFenceNotReady;
+            if (playback_trace_enabled()) {
+                ENGINE_LOG(
+                    "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=overwrite w=%d h=%d",
+                    w,
+                    h);
+            }
+            return false;
+        }
         if (wait == GL_WAIT_FAILED) {
             ENGINE_LOG_ERROR(
                 "ReadbackPboRing - glClientWaitSync failed on overwrite");
@@ -224,12 +237,11 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     write_slot.metadata = queued_metadata;
     m_write_index = (m_write_index + 1u) % kDepth;
 
-    // Step 3: read the *previous* slot -- the one written at the call
-    // before this one. Its index is one before just_written_index
-    // (mod N). We are allowed to copy its bytes into `dst` only after
-    // the GPU has finished writing them.
-    const std::uint32_t read_slot_index =
-        (just_written_index + kDepth - 1u) % kDepth;
+    // Step 3: read the oldest queued slot. With a three-deep ring this is
+    // two calls behind the just-written slot, giving the GPU enough slack
+    // for responsive frame-drop mode instead of polling the previous slot
+    // too early and skipping most publishes.
+    const std::uint32_t read_slot_index = m_write_index;
     Slot& read_slot = m_slots[read_slot_index];
     if (!read_slot.fence) {
         // First readback: nothing in flight. The bytes themselves
@@ -247,8 +259,20 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         }
         return false;
     }
-    const GLenum wait_status =
-        glClientWaitSync(read_slot.fence, 0, GL_TIMEOUT_IGNORED);
+    const GLenum wait_status = glClientWaitSync(
+        read_slot.fence,
+        0,
+        allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
+    if (allow_frame_drop && wait_status == GL_TIMEOUT_EXPIRED) {
+        m_last_outcome = LastOutcome::SkipFenceNotReady;
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=read w=%d h=%d",
+                w,
+                h);
+        }
+        return false;
+    }
     if (wait_status == GL_WAIT_FAILED) {
         ENGINE_LOG_ERROR(
             "ReadbackPboRing - glClientWaitSync failed on read");

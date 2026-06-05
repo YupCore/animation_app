@@ -21,6 +21,7 @@ void main() {
     expect(preferences.labelDefaults['paint'], 1);
     expect(preferences.labelDefaults['media'], 5);
     expect(preferences.historyLimit, EditorPreferences.defaultHistoryLimit);
+    expect(preferences.allowPreviewFrameDropping, isTrue);
     expect(preferences.labelDefaults, isNot(contains('video')));
     expect(preferences.labelDefaults, isNot(contains('still')));
     expect(await file.exists(), isTrue);
@@ -31,6 +32,8 @@ void main() {
     expect(text, contains('paint=1'));
     expect(text, contains('[history]'));
     expect(text, contains('undoLimit=100'));
+    expect(text, contains('[preview]'));
+    expect(text, contains('allowFrameDropping=true'));
     expect(text, isNot(contains('video=')));
   });
 
@@ -51,6 +54,9 @@ composition=
 
 [history]
 undoLimit=999
+
+[preview]
+allowFrameDropping=false
 ''');
     final store = EditorPreferencesStore(fileResolver: () async => file);
 
@@ -68,12 +74,14 @@ undoLimit=999
     expect(preferences.labelDefaults['paint'], 1);
     expect(preferences.labelDefaults['media'], 5);
     expect(preferences.historyLimit, EditorPreferences.maxHistoryLimit);
+    expect(preferences.allowPreviewFrameDropping, isFalse);
     final repaired = await file.readAsString();
     expect(repaired, contains('16.name=Dark Green'));
     expect(repaired, contains('2.color=#FFE4D84C'));
     expect(repaired, contains('composition=0'));
     expect(repaired, contains('paint=1'));
     expect(repaired, contains('undoLimit=500'));
+    expect(repaired, contains('allowFrameDropping=false'));
     expect(repaired, isNot(contains('video=')));
   });
 
@@ -93,6 +101,7 @@ undoLimit=999
       ],
       labelDefaults: {...defaults.labelDefaults, 'solid': 1, 'paint': 8},
       historyLimit: 42,
+      allowPreviewFrameDropping: false,
     );
 
     await store.savePreferences(custom);
@@ -103,5 +112,6 @@ undoLimit=999
     expect(loaded.labelDefaults['solid'], 1);
     expect(loaded.labelDefaults['paint'], 8);
     expect(loaded.historyLimit, 42);
+    expect(loaded.allowPreviewFrameDropping, isFalse);
   });
 }

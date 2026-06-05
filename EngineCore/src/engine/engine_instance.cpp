@@ -40,6 +40,14 @@ EngineInstance::~EngineInstance()
 
 bool EngineInstance::initEngine(const EngineInitParams* params)
 {
+    if (params) {
+        if (params->log_callback) {
+            setLogCallback(params->log_callback);
+        }
+        Utilities::setBasePaths(
+            params->assets_path ? params->assets_path : "assets/",
+            params->docs_path ? params->docs_path : "");
+    }
     if (!m_renderer) {
         m_renderer = std::make_unique<Renderer>(m_projectSession);
     }
@@ -136,13 +144,15 @@ bool EngineInstance::readPixels(
     void* dst,
     int stride,
     const ReadbackPboMetadata& queued_metadata,
-    ReadbackPboMetadata* out_published_metadata)
+    ReadbackPboMetadata* out_published_metadata,
+    bool allow_frame_drop)
 {
     return m_renderer->readPixels(
         dst,
         stride,
         queued_metadata,
-        out_published_metadata);
+        out_published_metadata,
+        allow_frame_drop);
 }
 
 bool EngineInstance::presentOutputToCurrentSurface(
@@ -152,6 +162,16 @@ bool EngineInstance::presentOutputToCurrentSurface(
     return m_renderer->presentOutputToCurrentSurface(
         surface_width,
         surface_height);
+}
+
+void EngineInstance::setPreviewFrameDropPolicy(bool allow_frame_drop)
+{
+    m_renderer->setPreviewFrameDropPolicy(allow_frame_drop);
+}
+
+void EngineInstance::setPreviewPlaybackActive(bool active)
+{
+    m_renderer->setPreviewPlaybackActive(active);
 }
 
 int EngineInstance::viewportWidth() const

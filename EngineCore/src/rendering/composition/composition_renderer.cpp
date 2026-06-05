@@ -465,6 +465,7 @@ bool CompositionRenderer::renderComposition(
     m_recursion_stack.clear();
     m_recursion_stack.reserve(scratch_depth_count);
     m_evaluated_effects_cache.clear();
+    m_media_source_resolver.beginFrameResolve();
     if (!renderCompositionToTarget(
             document,
             *composition,
@@ -538,6 +539,7 @@ bool CompositionRenderer::renderWithCache(
         m_recursion_stack.reserve(scratch_depth_count);
         m_revision_stack.clear();
         m_evaluated_effects_cache.clear();
+        m_media_source_resolver.beginFrameResolve();
         if (!renderCompositionToTarget(
                 *request.document,
                 *composition,
@@ -576,6 +578,7 @@ bool CompositionRenderer::renderWithCache(
         m_evaluated_effects_cache);
     key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
 
+    m_media_source_resolver.beginFrameResolve();
     Framebuffer* cached = cache->find(key);
     if (cached) {
         if (render_debug_enabled()) {
@@ -630,6 +633,7 @@ bool CompositionRenderer::renderWithCache(
     m_revision_stack.reserve(composition->layers.size() + scratch_depth_count);
     m_recursion_stack.clear();
     m_recursion_stack.reserve(scratch_depth_count);
+    m_media_source_resolver.beginFrameResolve();
     if (!renderCompositionToTarget(
             *request.document,
             *composition,
@@ -668,6 +672,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
     m_recursion_stack.clear();
     m_recursion_stack.reserve(scratch_depth_count);
+    m_media_source_resolver.beginFrameResolve();
     return renderCompositionToTarget(
         document,
         *composition,
@@ -940,6 +945,18 @@ const RenderPlan& CompositionRenderer::lastRenderPlan() const {
 void CompositionRenderer::reloadMediaShaders() {
     ENGINE_LOG("CompositionRenderer::reloadMediaShaders - reloading media shaders");
     m_media_source_resolver.reloadShaders();
+}
+
+void CompositionRenderer::setPreviewFrameDropPolicy(bool allow_frame_drop) {
+    m_media_source_resolver.setPreviewFrameDropPolicy(allow_frame_drop);
+}
+
+void CompositionRenderer::setPreviewPlaybackActive(bool active) {
+    m_media_source_resolver.setPreviewPlaybackActive(active);
+}
+
+bool CompositionRenderer::hasPendingMediaDecodeWork() const {
+    return m_media_source_resolver.hasPendingDecodeWork();
 }
 
 } // namespace AnimationAPP

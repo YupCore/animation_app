@@ -73,6 +73,7 @@ class _EditorPreferencesFormState
   late List<widgets.TextEditingController> _nameControllers;
   late widgets.TextEditingController _historyLimitController;
   late tv.TabbedViewController _tabs;
+  late bool _allowPreviewFrameDropping;
 
   @override
   void initState() {
@@ -184,6 +185,7 @@ class _EditorPreferencesFormState
     _historyLimitController = widgets.TextEditingController(
       text: preferences.historyLimit.toString(),
     );
+    _allowPreviewFrameDropping = preferences.allowPreviewFrameDropping;
     _tabs = tv.TabbedViewController([
       tv.TabData(
         id: 'general',
@@ -345,6 +347,7 @@ class _EditorPreferencesFormState
       labelPalette: List.unmodifiable(_palette),
       labelDefaults: Map.unmodifiable(_defaults),
       historyLimit: _parseHistoryLimit(_historyLimitController.text),
+      allowPreviewFrameDropping: _allowPreviewFrameDropping,
     );
     try {
       await ref

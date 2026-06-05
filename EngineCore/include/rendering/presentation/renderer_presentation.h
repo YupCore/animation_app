@@ -33,7 +33,8 @@ public:
         void* dst,
         int stride,
         const ReadbackPboMetadata& queued_metadata,
-        ReadbackPboMetadata* out_published_metadata = nullptr);
+        ReadbackPboMetadata* out_published_metadata = nullptr,
+        bool allow_frame_drop = false);
 
     // Synchronous readback path. Used for thumbnails and IO paths
     // that need the pixels for the *current* frame and cannot afford

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
+import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
@@ -71,7 +73,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    await pumpAnimationApp(tester, container: container);
+    await _pumpViewportOnlyBounded(tester, container);
 
     expect(
       find.byKey(const ValueKey('detached-viewport-placeholder')),
@@ -90,7 +92,7 @@ void main() {
     final pointerEvents = <EnginePointerEvent>[];
     final container = _viewportInputContainer(pointerEvents: pointerEvents);
     addTearDown(container.dispose);
-    await _pumpViewportOnly(tester, container);
+    await _pumpViewportOnlyBounded(tester, container);
 
     MouseRegion mouseRegion() => tester.widget<MouseRegion>(
       find.byKey(const ValueKey('viewport-mouse-region')),
@@ -152,6 +154,39 @@ void main() {
 
     expect(find.text('Filtered'), findsOneWidget);
     expect(commandCalls.map((entry) => entry.command), ['sampling:filtered']);
+  });
+
+  testWidgets('viewport control bar toggles preview frame dropping', (
+    WidgetTester tester,
+  ) async {
+    final frameDropPolicyCalls = <bool>[];
+    final preferencesStore = _MemoryEditorPreferencesStore();
+    final container = ProviderContainer.test(
+      overrides: [
+        editorPreferencesStoreProvider.overrideWithValue(preferencesStore),
+        readyEngineServiceOverride(
+          initialized: true,
+          frameDropPolicyCalls: frameDropPolicyCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await _pumpViewportOnlyBounded(tester, container);
+
+    final toggleFinder = find.byKey(
+      const ValueKey('viewport-preview-frame-drop-toggle'),
+    );
+    expect(toggleFinder, findsOneWidget);
+    expect(tester.widget<EditorSwitch>(toggleFinder).value, isTrue);
+
+    await tester.tap(toggleFinder);
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.widget<EditorSwitch>(toggleFinder).value, isFalse);
+    expect(frameDropPolicyCalls, contains(false));
+    expect(preferencesStore.preferences.allowPreviewFrameDropping, isFalse);
   });
 
   testWidgets('transform tool shows floating transform controls', (
@@ -867,6 +902,21 @@ class _CountingSessionStore extends ProjectSessionStore {
   }
 }
 
+class _MemoryEditorPreferencesStore extends EditorPreferencesStore {
+  _MemoryEditorPreferencesStore({EditorPreferences? initialPreferences})
+    : preferences = initialPreferences ?? EditorPreferences.defaults();
+
+  EditorPreferences preferences;
+
+  @override
+  Future<EditorPreferences> loadPreferences() async => preferences;
+
+  @override
+  Future<void> savePreferences(EditorPreferences preferences) async {
+    this.preferences = preferences;
+  }
+}
+
 Future<void> _pumpMediaAndViewport(
   WidgetTester tester,
   ProviderContainer container,
@@ -901,6 +951,23 @@ Future<void> _pumpViewportOnly(
   WidgetTester tester,
   ProviderContainer container,
 ) async {
+  await _pumpViewportOnlyWidget(tester, container);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpViewportOnlyBounded(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await _pumpViewportOnlyWidget(tester, container);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+Future<void> _pumpViewportOnlyWidget(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -915,7 +982,6 @@ Future<void> _pumpViewportOnly(
       ),
     ),
   );
-  await tester.pumpAndSettle();
 }
 
 Future<void> _strokeViewport(WidgetTester tester) async {

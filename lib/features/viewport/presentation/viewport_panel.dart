@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:animation_app/features/editor_shell/application/editor_hotkey_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
@@ -25,6 +26,7 @@ import 'package:animation_app/shared/engine/viewport_debug_config.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -123,7 +125,59 @@ class _ViewportControlBar extends StatelessWidget {
         border: Border(top: BorderSide(color: colors.editorControlBorder)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: const Row(children: [_ViewportSamplingSelect(), Spacer()]),
+      child: const Row(
+        children: [
+          _ViewportSamplingSelect(),
+          SizedBox(width: 12),
+          _ViewportFrameDropToggle(),
+          Spacer(),
+        ],
+      ),
+    );
+  }
+}
+
+class _ViewportFrameDropToggle extends ConsumerWidget {
+  const _ViewportFrameDropToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowFrameDropping = ref.watch(
+      editorPreferencesValueProvider.select(
+        (preferences) => preferences.allowPreviewFrameDropping,
+      ),
+    );
+    final colors = ColorScheme.of(context);
+    return AppTooltip(
+      message: allowFrameDropping
+          ? 'Frame dropping is enabled for responsive preview playback and scrubbing.'
+          : 'Frame dropping is disabled; preview frames render in order and may fall behind.',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Drop Frames',
+            style: TextStyle(
+              color: colors.mutedForeground,
+              fontSize: 11,
+              height: 1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 6),
+          EditorSwitch(
+            key: const ValueKey('viewport-preview-frame-drop-toggle'),
+            value: allowFrameDropping,
+            onChanged: (next) {
+              unawaited(
+                ref
+                    .read(editorPreferencesControllerProvider.notifier)
+                    .setPreviewFrameDroppingAllowed(next),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

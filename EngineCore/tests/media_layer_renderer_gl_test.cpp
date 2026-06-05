@@ -22,6 +22,7 @@
 #include <memory>
 #include <process.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -254,7 +255,8 @@ std::array<unsigned char, 4u> render_pixel(
     std::uint32_t composition_id,
     AnimationAPP::FrameTime frame,
     int x,
-    int y) {
+    int y,
+    bool wait_for_content = false) {
     AnimationAPP::LayerCompositePass composite_pass;
     EXPECT_TRUE(composite_pass.initialize());
 
@@ -265,11 +267,34 @@ std::array<unsigned char, 4u> render_pixel(
     EXPECT_TRUE(renderer.initialize());
 
     const AnimationAPP::RasterLayerRuntimeLookup runtime_lookup{};
-    EXPECT_TRUE(renderer.renderComposition(
-        document,
-        composition_id,
-        frame,
-        runtime_lookup));
+    bool rendered = false;
+    std::array<unsigned char, 4u> pixel{};
+    for (int attempt = 0; attempt < 80; ++attempt) {
+        EXPECT_TRUE(renderer.renderComposition(
+            document,
+            composition_id,
+            frame,
+            runtime_lookup));
+        const AnimationAPP::Framebuffer* maybe_output = renderer.currentOutput();
+        if (maybe_output && maybe_output->isValid()) {
+            const AnimationAPP::Texture* maybe_texture =
+                maybe_output->getColorTexture();
+            if (maybe_texture) {
+                pixel = read_texture_pixel_top_left(
+                    maybe_texture->getID(),
+                    maybe_output->getHeight(),
+                    x,
+                    y);
+            }
+            if (!renderer.hasPendingMediaDecodeWork() &&
+                (!wait_for_content || pixel[3] > 0u)) {
+                rendered = true;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_TRUE(rendered);
 
     const AnimationAPP::Framebuffer* output = renderer.currentOutput();
     EXPECT_NE(output, nullptr);
@@ -278,8 +303,7 @@ std::array<unsigned char, 4u> render_pixel(
         output ? output->getColorTexture() : nullptr;
     EXPECT_NE(texture, nullptr);
 
-    std::array<unsigned char, 4u> pixel{};
-    if (texture) {
+    if (texture && pixel[3] == 0u && !wait_for_content) {
         pixel = read_texture_pixel_top_left(
             texture->getID(),
             output->getHeight(),
@@ -587,7 +611,13 @@ TEST_F(MediaLayerRendererGlFixture, VideoLayerUsesRequestedTimelineFrame) {
     document.compositions.push_back(composition);
 
     const std::array<unsigned char, 4u> pixel =
-        render_pixel(document, composition.id, AnimationAPP::FrameTime{6}, 4, 4);
+        render_pixel(
+            document,
+            composition.id,
+            AnimationAPP::FrameTime{6},
+            4,
+            4,
+            true);
     EXPECT_GT(pixel[0], 5u);
     EXPECT_GT(pixel[1], 5u);
     EXPECT_GT(pixel[2], 8u);

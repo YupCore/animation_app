@@ -15,6 +15,7 @@
 #include <memory>
 #include <process.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -262,7 +263,12 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
     ASSERT_EQ(source.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
 
     const AnimationAPP::Framebuffer* framebuffer = nullptr;
-    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+    for (int attempt = 0; attempt < 80 && framebuffer == nullptr; ++attempt) {
+        ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+        if (!framebuffer) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
     ASSERT_NE(framebuffer, nullptr);
     ASSERT_TRUE(framebuffer->isValid());
 
@@ -329,7 +335,12 @@ TEST_F(MediaSourceResolverGlFixture, ImageSequenceUploadResolvesRequestedFrame) 
     EXPECT_EQ(source.frame_request.source_frame_index, 2);
 
     const AnimationAPP::Framebuffer* framebuffer = nullptr;
-    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+    for (int attempt = 0; attempt < 80 && framebuffer == nullptr; ++attempt) {
+        ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+        if (!framebuffer) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
     ASSERT_NE(framebuffer, nullptr);
 
     const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
@@ -379,7 +390,12 @@ TEST_F(MediaSourceResolverGlFixture, VideoUploadUsesPreserveSourceTiming) {
         AnimationAPP::MediaFrameSamplingMode::SourceSeconds);
 
     const AnimationAPP::Framebuffer* framebuffer = nullptr;
-    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+    for (int attempt = 0; attempt < 80 && framebuffer == nullptr; ++attempt) {
+        ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+        if (!framebuffer) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
     ASSERT_NE(framebuffer, nullptr);
 
     const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
@@ -394,6 +410,57 @@ TEST_F(MediaSourceResolverGlFixture, VideoUploadUsesPreserveSourceTiming) {
     EXPECT_LT(pixel[0], 60u);
     EXPECT_LT(pixel[1], 60u);
     EXPECT_LT(pixel[2], 60u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_F(MediaSourceResolverGlFixture, NoDropVideoResolveWaitsForAcceptedFrame) {
+    const fs::path folder = unique_folder("media_source_resolver_no_drop_video");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "clip.mp4";
+    ASSERT_TRUE(write_h264_test_video(file));
+
+    AnimationAPP::Composition composition = make_composition();
+    AnimationAPP::Layer layer = make_media_layer(
+        AnimationAPP::MediaSourceType::Video,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        64u,
+        48u);
+    layer.content.media.source_fps_num = 8u;
+    layer.content.media.source_fps_den = 1u;
+    layer.content.media.source_out_frame_exclusive = 8;
+    layer.content.media.duration_frames = 8u;
+    layer.content.media.source_out_seconds = 1.0;
+    layer.content.media.timing_mode =
+        AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+
+    AnimationAPP::MediaSourceResolver resolver;
+    resolver.setPreviewFrameDropPolicy(false);
+    AnimationAPP::MediaLayerSourceResult source;
+    ASSERT_TRUE(resolver.resolveLayer(
+        composition,
+        layer,
+        AnimationAPP::FrameTime{6},
+        &source));
+    ASSERT_EQ(source.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
+
+    const AnimationAPP::Framebuffer* framebuffer = nullptr;
+    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+    ASSERT_NE(framebuffer, nullptr);
+    ASSERT_TRUE(framebuffer->isValid());
+
+    const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
+        framebuffer->getColorTexture()->getID(),
+        framebuffer->getHeight(),
+        4,
+        4);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_GT(pixel[3], 240u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

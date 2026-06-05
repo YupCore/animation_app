@@ -28,9 +28,9 @@ struct ReadbackPboMetadata {
 //   2. Wait for the *previous* PBO's fence (one frame behind), map
 //      that PBO read-only, and memcpy into `dst`.
 //
-// The N=2 ring is double-buffered: one PBO is being written, one is
-// the "previous" write we are about to consume. With this depth the
-// bytes the host receives are 1 frame stale. That is acceptable for
+// The N=3 ring is triple-buffered: one PBO is being written, one can
+// be in flight, and one older write can be consumed. With this depth the
+// bytes the host receives are up to 2 frames stale. That is acceptable for
 // the playback path because the published PBO slot carries the
 // metadata for the bytes actually copied into the host buffer.
 //
@@ -39,11 +39,10 @@ struct ReadbackPboMetadata {
 // goes away.
 class ReadbackPboRing {
 public:
-    // Ring depth. 2 = double-buffered; 3 = triple-buffered (smoother
-    // on slower GPUs at the cost of one extra frame of latency and
-    // one extra N*w*h PBO of GPU memory). 2 is the default and is
-    // enough for the playback path on iGPU-class hardware.
-    static constexpr std::uint32_t kDepth = 2u;
+    // Ring depth. 3 avoids overwriting a still-busy PBO during preview
+    // bursts and gives the nonblocking fence-poll path room to skip
+    // a publish without stalling the render thread.
+    static constexpr std::uint32_t kDepth = 3u;
 
     ReadbackPboRing();
     ~ReadbackPboRing();
@@ -83,6 +82,7 @@ public:
         SkipBlitFailed = 4u,         // glBlitFramebuffer failed
         WaitFailed = 5u,             // glClientWaitSync returned GL_WAIT_FAILED
         MapFailed = 6u,              // glMapBufferRange returned null
+        SkipFenceNotReady = 7u,      // nonblocking fence poll was not ready
     };
 
     [[nodiscard]] LastOutcome lastOutcome() const { return m_last_outcome; }
@@ -97,7 +97,8 @@ public:
         void* dst,
         int dst_stride,
         const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
-        ReadbackPboMetadata* out_published_metadata = nullptr);
+        ReadbackPboMetadata* out_published_metadata = nullptr,
+        bool allow_frame_drop = false);
 
     // Destroy all PBOs and fences. Called on context loss / resize
     // before the source FBO is replaced.

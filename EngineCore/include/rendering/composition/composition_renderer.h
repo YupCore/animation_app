@@ -62,6 +62,9 @@ public:
     const Framebuffer* currentOutput() const;
     const RenderPlan& lastRenderPlan() const;
     void reloadMediaShaders();
+    void setPreviewFrameDropPolicy(bool allow_frame_drop);
+    void setPreviewPlaybackActive(bool active);
+    bool hasPendingMediaDecodeWork() const;
 
 private:
     bool renderChildComposition(
