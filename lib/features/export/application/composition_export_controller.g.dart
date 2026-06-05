@@ -49,6 +49,7 @@ String _$compositionExportControllerHash() =>
 abstract class _$CompositionExportController
     extends $Notifier<CompositionExportState> {
   CompositionExportState build();
+
   @$mustCallSuper
   @override
   void runBuild() {

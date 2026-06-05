@@ -1,0 +1,529 @@
+/// Domain types for the composition export draft UI.
+///
+/// These types stay local to the export feature. They describe the user's
+/// draft form state and the resolved encoder summary that the form reads
+/// back from the native capability snapshot. They are intentionally not
+/// `EngineService` shapes; that is a Phase 3 concern.
+library;
+
+enum CompositionExportContainer {
+  mp4('mp4', 'MP4'),
+  webm('webm', 'WebM');
+
+  const CompositionExportContainer(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static CompositionExportContainer fromId(String id) {
+    for (final container in CompositionExportContainer.values) {
+      if (container.id == id) {
+        return container;
+      }
+    }
+    throw FormatException('Unknown export container id: $id');
+  }
+}
+
+enum CompositionExportCodec {
+  h264('h264', 'H.264'),
+  av1('av1', 'AV1'),
+  vp8('vp8', 'VP8'),
+  vp9('vp9', 'VP9');
+
+  const CompositionExportCodec(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static CompositionExportCodec fromId(String id) {
+    for (final codec in CompositionExportCodec.values) {
+      if (codec.id == id) {
+        return codec;
+      }
+    }
+    throw FormatException('Unknown export codec id: $id');
+  }
+
+  bool isSupportedIn(CompositionExportContainer container) {
+    switch (container) {
+      case CompositionExportContainer.mp4:
+        return this == CompositionExportCodec.h264 ||
+            this == CompositionExportCodec.av1;
+      case CompositionExportContainer.webm:
+        return this == CompositionExportCodec.vp8 ||
+            this == CompositionExportCodec.vp9 ||
+            this == CompositionExportCodec.av1;
+    }
+  }
+
+  List<CompositionExportCodec> compatibleWith(CompositionExportContainer c) => [
+    for (final codec in CompositionExportCodec.values)
+      if (codec.isSupportedIn(c)) codec,
+  ];
+}
+
+enum CompositionExportEncoderMode {
+  auto('auto', 'Auto'),
+  hardware('hardware', 'Hardware'),
+  software('software', 'Software');
+
+  const CompositionExportEncoderMode(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static CompositionExportEncoderMode fromId(String id) {
+    for (final mode in CompositionExportEncoderMode.values) {
+      if (mode.id == id) {
+        return mode;
+      }
+    }
+    throw FormatException('Unknown export encoder mode id: $id');
+  }
+}
+
+enum CompositionExportRateControl {
+  cbr('cbr', 'CBR'),
+  vbr('vbr', 'VBR'),
+  cq('cq', 'Constant Quality');
+
+  const CompositionExportRateControl(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static CompositionExportRateControl fromId(String id) {
+    for (final rc in CompositionExportRateControl.values) {
+      if (rc.id == id) {
+        return rc;
+      }
+    }
+    throw FormatException('Unknown export rate control id: $id');
+  }
+}
+
+class CompositionExportPreset {
+  const CompositionExportPreset({
+    required this.id,
+    required this.label,
+    required this.container,
+    required this.codec,
+    required this.encoderMode,
+    required this.rateControl,
+    required this.bitrateMbps,
+  });
+
+  final String id;
+  final String label;
+  final CompositionExportContainer container;
+  final CompositionExportCodec codec;
+  final CompositionExportEncoderMode encoderMode;
+  final CompositionExportRateControl rateControl;
+  final double bitrateMbps;
+
+  static const CompositionExportPreset webSocialH264 = CompositionExportPreset(
+    id: 'web_social_h264',
+    label: 'Web / Social (H.264)',
+    container: CompositionExportContainer.mp4,
+    codec: CompositionExportCodec.h264,
+    encoderMode: CompositionExportEncoderMode.auto,
+    rateControl: CompositionExportRateControl.vbr,
+    bitrateMbps: 12,
+  );
+
+  static const CompositionExportPreset webSocialVp9 = CompositionExportPreset(
+    id: 'web_social_vp9',
+    label: 'Web / Social (VP9)',
+    container: CompositionExportContainer.webm,
+    codec: CompositionExportCodec.vp9,
+    encoderMode: CompositionExportEncoderMode.auto,
+    rateControl: CompositionExportRateControl.vbr,
+    bitrateMbps: 8,
+  );
+
+  static const CompositionExportPreset archivalAv1 = CompositionExportPreset(
+    id: 'archival_av1',
+    label: 'Archival (AV1)',
+    container: CompositionExportContainer.mp4,
+    codec: CompositionExportCodec.av1,
+    encoderMode: CompositionExportEncoderMode.software,
+    rateControl: CompositionExportRateControl.cq,
+    bitrateMbps: 6,
+  );
+
+  static const CompositionExportPreset custom = CompositionExportPreset(
+    id: 'custom',
+    label: 'Custom',
+    container: CompositionExportContainer.mp4,
+    codec: CompositionExportCodec.h264,
+    encoderMode: CompositionExportEncoderMode.auto,
+    rateControl: CompositionExportRateControl.vbr,
+    bitrateMbps: 10,
+  );
+
+  static const List<CompositionExportPreset> defaults = [
+    webSocialH264,
+    webSocialVp9,
+    archivalAv1,
+    custom,
+  ];
+
+  static CompositionExportPreset byId(String id) {
+    for (final preset in defaults) {
+      if (preset.id == id) {
+        return preset;
+      }
+    }
+    throw FormatException('Unknown export preset id: $id');
+  }
+}
+
+/// Snapshot of native capability for one container/codec pair.
+///
+/// Phase 3 will populate this from real native results; the UI consumes
+/// it through the controller.
+class CompositionExportCapability {
+  const CompositionExportCapability({
+    required this.container,
+    required this.codec,
+    required this.hardwareEncoders,
+    required this.softwareEncoders,
+  });
+
+  final CompositionExportContainer container;
+  final CompositionExportCodec codec;
+  final List<String> hardwareEncoders;
+  final List<String> softwareEncoders;
+
+  bool get isUsable =>
+      hardwareEncoders.isNotEmpty || softwareEncoders.isNotEmpty;
+  bool get hasHardware => hardwareEncoders.isNotEmpty;
+
+  static const List<CompositionExportCapability> defaults = [
+    CompositionExportCapability(
+      container: CompositionExportContainer.mp4,
+      codec: CompositionExportCodec.h264,
+      hardwareEncoders: ['h264_nvenc'],
+      softwareEncoders: ['libx264'],
+    ),
+    CompositionExportCapability(
+      container: CompositionExportContainer.mp4,
+      codec: CompositionExportCodec.av1,
+      hardwareEncoders: ['av1_nvenc'],
+      softwareEncoders: ['libsvtav1'],
+    ),
+    CompositionExportCapability(
+      container: CompositionExportContainer.webm,
+      codec: CompositionExportCodec.vp8,
+      hardwareEncoders: [],
+      softwareEncoders: ['libvpx'],
+    ),
+    CompositionExportCapability(
+      container: CompositionExportContainer.webm,
+      codec: CompositionExportCodec.vp9,
+      hardwareEncoders: ['vp9_qsv'],
+      softwareEncoders: ['libvpx-vp9'],
+    ),
+    CompositionExportCapability(
+      container: CompositionExportContainer.webm,
+      codec: CompositionExportCodec.av1,
+      hardwareEncoders: ['av1_qsv'],
+      softwareEncoders: ['libaom-av1'],
+    ),
+  ];
+}
+
+/// A read-only summary string resolved against capabilities.
+///
+/// The export window renders this as a muted single line under the
+/// encoder controls so the user sees the effective encoder before submit.
+class CompositionExportEncoderSummary {
+  const CompositionExportEncoderSummary({
+    required this.encoderMode,
+    required this.encoderId,
+    required this.encoderName,
+    required this.isHardwareAccelerated,
+  });
+
+  final CompositionExportEncoderMode encoderMode;
+  final String encoderId;
+  final String encoderName;
+  final bool isHardwareAccelerated;
+}
+
+class CompositionExportDraft {
+  const CompositionExportDraft({
+    required this.outputPath,
+    required this.presetId,
+    required this.container,
+    required this.codec,
+    required this.encoderMode,
+    required this.rateControl,
+    required this.bitrateMbps,
+  });
+
+  final String outputPath;
+  final String presetId;
+  final CompositionExportContainer container;
+  final CompositionExportCodec codec;
+  final CompositionExportEncoderMode encoderMode;
+  final CompositionExportRateControl rateControl;
+  final double bitrateMbps;
+
+  CompositionExportDraft copyWith({
+    String? outputPath,
+    String? presetId,
+    CompositionExportContainer? container,
+    CompositionExportCodec? codec,
+    CompositionExportEncoderMode? encoderMode,
+    CompositionExportRateControl? rateControl,
+    double? bitrateMbps,
+  }) {
+    return CompositionExportDraft(
+      outputPath: outputPath ?? this.outputPath,
+      presetId: presetId ?? this.presetId,
+      container: container ?? this.container,
+      codec: codec ?? this.codec,
+      encoderMode: encoderMode ?? this.encoderMode,
+      rateControl: rateControl ?? this.rateControl,
+      bitrateMbps: bitrateMbps ?? this.bitrateMbps,
+    );
+  }
+
+  bool get hasOutputPath => outputPath.trim().isNotEmpty;
+
+  @override
+  bool operator ==(Object other) {
+    return other is CompositionExportDraft &&
+        other.outputPath == outputPath &&
+        other.presetId == presetId &&
+        other.container == container &&
+        other.codec == codec &&
+        other.encoderMode == encoderMode &&
+        other.rateControl == rateControl &&
+        other.bitrateMbps == bitrateMbps;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    outputPath,
+    presetId,
+    container,
+    codec,
+    encoderMode,
+    rateControl,
+    bitrateMbps,
+  );
+}
+
+CompositionExportDraft applyPresetToExportDraft(
+  CompositionExportDraft draft,
+  CompositionExportPreset preset,
+) {
+  final nextPath = compositionExportAppendExtension(
+    stripKnownExtension(draft.outputPath),
+    preset.container,
+  );
+  return draft.copyWith(
+    outputPath: nextPath,
+    presetId: preset.id,
+    container: preset.container,
+    codec: preset.codec,
+    encoderMode: preset.encoderMode,
+    rateControl: preset.rateControl,
+    bitrateMbps: preset.bitrateMbps,
+  );
+}
+
+CompositionExportDraft applyContainerToExportDraft(
+  CompositionExportDraft draft,
+  CompositionExportContainer container,
+) {
+  final nextCodec = draft.codec.isSupportedIn(container)
+      ? draft.codec
+      : container == CompositionExportContainer.mp4
+      ? CompositionExportCodec.h264
+      : CompositionExportCodec.vp9;
+  final nextPath = compositionExportAppendExtension(
+    stripKnownExtension(draft.outputPath),
+    container,
+  );
+  return draft.copyWith(
+    outputPath: nextPath,
+    presetId: CompositionExportPreset.custom.id,
+    container: container,
+    codec: nextCodec,
+  );
+}
+
+CompositionExportEncoderSummary resolveCompositionExportEncoderSummary({
+  required CompositionExportDraft draft,
+  required List<CompositionExportCapability> capabilities,
+}) {
+  final capability = findCompositionExportCapability(
+    capabilities: capabilities,
+    draft: draft,
+  );
+  if (capability == null) {
+    return CompositionExportEncoderSummary(
+      encoderMode: draft.encoderMode,
+      encoderId: '${draft.codec.id}_pending',
+      encoderName: '${draft.codec.label} (capability probe pending)',
+      isHardwareAccelerated: false,
+    );
+  }
+  switch (draft.encoderMode) {
+    case CompositionExportEncoderMode.hardware:
+      if (capability.hardwareEncoders.isNotEmpty) {
+        return CompositionExportEncoderSummary(
+          encoderMode: draft.encoderMode,
+          encoderId: capability.hardwareEncoders.first,
+          encoderName: capability.hardwareEncoders.first,
+          isHardwareAccelerated: true,
+        );
+      }
+      return CompositionExportEncoderSummary(
+        encoderMode: draft.encoderMode,
+        encoderId: '',
+        encoderName: 'No hardware encoder available for ${draft.codec.label}',
+        isHardwareAccelerated: false,
+      );
+    case CompositionExportEncoderMode.software:
+      if (capability.softwareEncoders.isNotEmpty) {
+        return CompositionExportEncoderSummary(
+          encoderMode: draft.encoderMode,
+          encoderId: capability.softwareEncoders.first,
+          encoderName: capability.softwareEncoders.first,
+          isHardwareAccelerated: false,
+        );
+      }
+      return CompositionExportEncoderSummary(
+        encoderMode: draft.encoderMode,
+        encoderId: '',
+        encoderName: 'No software encoder available for ${draft.codec.label}',
+        isHardwareAccelerated: false,
+      );
+    case CompositionExportEncoderMode.auto:
+      if (capability.hardwareEncoders.isNotEmpty) {
+        return CompositionExportEncoderSummary(
+          encoderMode: draft.encoderMode,
+          encoderId: capability.hardwareEncoders.first,
+          encoderName: '${capability.hardwareEncoders.first} (auto)',
+          isHardwareAccelerated: true,
+        );
+      }
+      if (capability.softwareEncoders.isNotEmpty) {
+        return CompositionExportEncoderSummary(
+          encoderMode: draft.encoderMode,
+          encoderId: capability.softwareEncoders.first,
+          encoderName:
+              '${capability.softwareEncoders.first} (software fallback)',
+          isHardwareAccelerated: false,
+        );
+      }
+      return CompositionExportEncoderSummary(
+        encoderMode: draft.encoderMode,
+        encoderId: '',
+        encoderName: 'No encoder available for ${draft.codec.label}',
+        isHardwareAccelerated: false,
+      );
+  }
+}
+
+CompositionExportCapability? findCompositionExportCapability({
+  required List<CompositionExportCapability> capabilities,
+  required CompositionExportDraft draft,
+}) {
+  for (final capability in capabilities) {
+    if (capability.container == draft.container &&
+        capability.codec == draft.codec) {
+      return capability;
+    }
+  }
+  return null;
+}
+
+enum CompositionExportJobStatus { idle, running, completed, failed }
+
+class CompositionExportJobState {
+  const CompositionExportJobState({
+    this.status = CompositionExportJobStatus.idle,
+    this.totalFrames = 0,
+    this.completedFrames = 0,
+    this.resolvedEncoderId = '',
+    this.resolvedEncoderName = '',
+    this.errorText,
+  });
+
+  final CompositionExportJobStatus status;
+  final int totalFrames;
+  final int completedFrames;
+  final String resolvedEncoderId;
+  final String resolvedEncoderName;
+  final String? errorText;
+
+  double get progress {
+    if (totalFrames <= 0) {
+      return 0;
+    }
+    final clamped = completedFrames.clamp(0, totalFrames);
+    return clamped / totalFrames;
+  }
+
+  CompositionExportJobState copyWith({
+    CompositionExportJobStatus? status,
+    int? totalFrames,
+    int? completedFrames,
+    String? resolvedEncoderId,
+    String? resolvedEncoderName,
+    String? Function()? errorText,
+  }) {
+    return CompositionExportJobState(
+      status: status ?? this.status,
+      totalFrames: totalFrames ?? this.totalFrames,
+      completedFrames: completedFrames ?? this.completedFrames,
+      resolvedEncoderId: resolvedEncoderId ?? this.resolvedEncoderId,
+      resolvedEncoderName: resolvedEncoderName ?? this.resolvedEncoderName,
+      errorText: errorText != null ? errorText() : this.errorText,
+    );
+  }
+}
+
+String compositionExportDefaultName(String compositionName) {
+  final trimmed = compositionName.trim();
+  if (trimmed.isEmpty) {
+    return 'composition';
+  }
+  final invalid = RegExp(r'[\\/:*?"<>|]');
+  return trimmed.replaceAll(invalid, '_');
+}
+
+String compositionExportAppendExtension(
+  String path,
+  CompositionExportContainer container,
+) {
+  final trimmed = path.trim();
+  if (trimmed.isEmpty) {
+    return trimmed;
+  }
+  final dotIndex = trimmed.lastIndexOf('.');
+  final slashIndex = trimmed.lastIndexOf(RegExp(r'[\\/]'));
+  if (dotIndex > slashIndex && dotIndex >= 0) {
+    return trimmed;
+  }
+  return '$trimmed.${container.id}';
+}
+
+String stripKnownExtension(String path) {
+  final trimmed = path.trim();
+  if (trimmed.isEmpty) {
+    return trimmed;
+  }
+  final dotIndex = trimmed.lastIndexOf('.');
+  final slashIndex = trimmed.lastIndexOf(RegExp(r'[\\/]'));
+  if (dotIndex > slashIndex && dotIndex >= 0) {
+    return trimmed.substring(0, dotIndex);
+  }
+  return trimmed;
+}

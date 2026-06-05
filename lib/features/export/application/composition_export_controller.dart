@@ -1,5 +1,8 @@
+import 'package:animation_app/features/export/domain/composition_export_models.dart';
 import 'package:animation_app/features/export/domain/composition_export_state.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'composition_export_controller.g.dart';
@@ -20,12 +23,14 @@ class CompositionExportController extends _$CompositionExportController {
     if (!snapshot.compositions.any((entry) => entry.id == compositionId)) {
       return;
     }
-    final isSameTarget =
-        state.open && state.compositionId == compositionId;
+    final isSameTarget = state.open && state.compositionId == compositionId;
     state = state.copyWith(
       open: true,
       compositionId: compositionId,
       requestId: isSameTarget ? state.requestId : state.requestId + 1,
+      jobState: isSameTarget
+          ? state.jobState
+          : const CompositionExportJobState(),
     );
   }
 
@@ -35,4 +40,159 @@ class CompositionExportController extends _$CompositionExportController {
     }
     state = const CompositionExportState();
   }
+
+  EngineCompositionSnapshot? lookupComposition(int compositionId) {
+    final snapshot = ref.read(engineServiceProvider).projectSnapshot;
+    if (snapshot == null) {
+      return null;
+    }
+    for (final entry in snapshot.compositions) {
+      if (entry.id == compositionId) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  CompositionExportDraft buildInitialDraft(int compositionId) {
+    final preset = CompositionExportPreset.webSocialH264;
+    final initialPath = buildDefaultFileName(compositionId, preset.container);
+    return CompositionExportDraft(
+      outputPath: initialPath,
+      presetId: preset.id,
+      container: preset.container,
+      codec: preset.codec,
+      encoderMode: preset.encoderMode,
+      rateControl: preset.rateControl,
+      bitrateMbps: preset.bitrateMbps,
+    );
+  }
+
+  String buildDefaultFileName(
+    int compositionId,
+    CompositionExportContainer container,
+  ) {
+    final composition = lookupComposition(compositionId);
+    final baseName = compositionExportDefaultName(
+      composition?.name ?? 'composition',
+    );
+    return '$baseName.${container.id}';
+  }
+
+  String? validateDraft(CompositionExportDraft draft) {
+    if (!draft.hasOutputPath) {
+      return 'Choose an output file before starting export.';
+    }
+    if (!draft.codec.isSupportedIn(draft.container)) {
+      return 'Codec ${draft.codec.label} is not supported in ${draft.container.label}.';
+    }
+    final capability = findCompositionExportCapability(
+      capabilities: state.capabilities,
+      draft: draft,
+    );
+    if (capability == null || !capability.isUsable) {
+      return 'No usable encoder is available for ${draft.container.label} / ${draft.codec.label}.';
+    }
+    final summary = resolveCompositionExportEncoderSummary(
+      draft: draft,
+      capabilities: state.capabilities,
+    );
+    if (summary.encoderId.isEmpty) {
+      return summary.encoderName;
+    }
+    final composition = lookupComposition(state.compositionId);
+    if (composition == null) {
+      return 'Composition ${state.compositionId} is not available in the current project.';
+    }
+    if (composition.durationFrames <= 0) {
+      return 'Composition has no frames to export.';
+    }
+    if (draft.bitrateMbps <= 0) {
+      return 'Bitrate must be greater than zero.';
+    }
+    return null;
+  }
+
+  bool canStart(CompositionExportDraft draft) {
+    return state.open && validateDraft(draft) == null;
+  }
+
+  Future<void> submit(CompositionExportDraft draft) async {
+    if (state.jobState.status == CompositionExportJobStatus.running) {
+      return;
+    }
+    final error = validateDraft(draft);
+    if (error != null) {
+      throw StateError(error);
+    }
+    final composition = lookupComposition(state.compositionId);
+    final totalFrames = composition?.durationFrames ?? 0;
+    final summary = resolveCompositionExportEncoderSummary(
+      draft: draft,
+      capabilities: state.capabilities,
+    );
+    state = state.copyWith(
+      jobState: CompositionExportJobState(
+        status: CompositionExportJobStatus.running,
+        totalFrames: totalFrames,
+        completedFrames: 0,
+        resolvedEncoderId: summary.encoderId,
+        resolvedEncoderName: summary.encoderName,
+        errorText: null,
+      ),
+    );
+    final submitter = ref.read(exportSubmitterProvider);
+    try {
+      await submitter.run(
+        compositionId: state.compositionId,
+        draft: draft,
+        totalFrames: totalFrames,
+      );
+      state = state.copyWith(
+        jobState: state.jobState.copyWith(
+          status: CompositionExportJobStatus.completed,
+          completedFrames: totalFrames,
+        ),
+      );
+    } catch (error) {
+      state = state.copyWith(
+        jobState: state.jobState.copyWith(
+          status: CompositionExportJobStatus.failed,
+          errorText: () => error.toString(),
+        ),
+      );
+    }
+  }
+
+  void cancel() {
+    if (state.jobState.status != CompositionExportJobStatus.running) {
+      return;
+    }
+    state = state.copyWith(jobState: const CompositionExportJobState());
+  }
 }
+
+abstract class ExportSubmitter {
+  const ExportSubmitter();
+
+  Future<void> run({
+    required int compositionId,
+    required CompositionExportDraft draft,
+    required int totalFrames,
+  });
+}
+
+class NoopExportSubmitter extends ExportSubmitter {
+  const NoopExportSubmitter();
+
+  @override
+  Future<void> run({
+    required int compositionId,
+    required CompositionExportDraft draft,
+    required int totalFrames,
+  }) async {}
+}
+
+final exportSubmitterProvider = Provider<ExportSubmitter>((ref) {
+  return const NoopExportSubmitter();
+});
