@@ -54,6 +54,16 @@ EngineStatus validate_media_import_folder_params(
     const char* context,
     EngineApiErrorSink error_sink);
 
+EngineStatus validate_paint_layer_import_file_params(
+    const EnginePaintLayerImportFileParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_paint_layer_import_folder_params(
+    const EnginePaintLayerImportFolderParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
 EngineStatus validate_media_layer_create_params(
     const EngineMediaLayerCreateParams* params,
     const char* context,
@@ -87,6 +97,11 @@ EngineStatus validate_viewport_camera_context(
 
 EngineStatus validate_transform_overlay_settings(
     const EngineTransformOverlaySettings* settings,
+    const char* callsite,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_raster_cel_transform(
+    const EngineRasterCelTransform* transform,
     const char* callsite,
     EngineApiErrorSink error_sink);
 

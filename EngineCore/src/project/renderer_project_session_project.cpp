@@ -4,6 +4,7 @@
 #include "assets/asset_uri.h"
 #include "core/numeric_utils.h"
 #include "io/image_sequence_source.h"
+#include "io/media_decoder.h"
 #include "io/media_probe.h"
 #include "rendering/renderer.h"
 
@@ -68,6 +69,65 @@ namespace AnimationAPP
         const std::filesystem::path fs_path(path);
         const std::string filename = fs_path.filename().string();
         return filename.empty() ? path : filename;
+    }
+
+    bool build_centered_rgba_canvas(
+        std::uint32_t canvas_width,
+        std::uint32_t canvas_height,
+        const ImageRgba8& source,
+        std::vector<std::uint8_t>* out_pixels)
+    {
+        if (!out_pixels ||
+            canvas_width == 0u ||
+            canvas_height == 0u ||
+            source.width <= 0 ||
+            source.height <= 0 ||
+            source.pixels.size() !=
+                static_cast<std::size_t>(source.width) *
+                    static_cast<std::size_t>(source.height) * 4u) {
+            return false;
+        }
+
+        const std::size_t pixel_count =
+            static_cast<std::size_t>(canvas_width) *
+            static_cast<std::size_t>(canvas_height) * 4u;
+        out_pixels->assign(pixel_count, 0u);
+
+        const int offset_x =
+            (static_cast<int>(canvas_width) - source.width) / 2;
+        const int offset_y =
+            (static_cast<int>(canvas_height) - source.height) / 2;
+        for (int source_y = 0; source_y < source.height; ++source_y) {
+            const int target_y = offset_y + source_y;
+            if (target_y < 0 || target_y >= static_cast<int>(canvas_height)) {
+                continue;
+            }
+            for (int source_x = 0; source_x < source.width; ++source_x) {
+                const int target_x = offset_x + source_x;
+                if (target_x < 0 || target_x >= static_cast<int>(canvas_width)) {
+                    continue;
+                }
+                const std::size_t source_offset =
+                    (static_cast<std::size_t>(source_y) *
+                         static_cast<std::size_t>(source.width) +
+                     static_cast<std::size_t>(source_x)) *
+                    4u;
+                const std::size_t target_offset =
+                    (static_cast<std::size_t>(target_y) *
+                         static_cast<std::size_t>(canvas_width) +
+                     static_cast<std::size_t>(target_x)) *
+                    4u;
+                (*out_pixels)[target_offset + 0u] =
+                    source.pixels[source_offset + 0u];
+                (*out_pixels)[target_offset + 1u] =
+                    source.pixels[source_offset + 1u];
+                (*out_pixels)[target_offset + 2u] =
+                    source.pixels[source_offset + 2u];
+                (*out_pixels)[target_offset + 3u] =
+                    source.pixels[source_offset + 3u];
+            }
+        }
+        return true;
     }
 
     const Composition* resolve_import_composition(
@@ -854,6 +914,320 @@ namespace AnimationAPP
             append_imported_media_if_missing(m_projectDocument, source);
         }
         return !out_sources->empty();
+    }
+
+    bool RendererProjectSession::importStillAsPaintLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const std::string& path,
+        FrameIndex start_frame,
+        std::uint32_t label_slot,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_layer_id || path.empty() || start_frame < 0) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition ||
+            start_frame >= static_cast<FrameIndex>(composition->duration_frames)) {
+            return false;
+        }
+
+        ImageRgba8 decoded;
+        if (!read_image_rgba8(path.c_str(), &decoded)) {
+            return false;
+        }
+
+        std::vector<std::uint8_t> centered_pixels;
+        if (!build_centered_rgba_canvas(
+                composition->width,
+                composition->height,
+                decoded,
+                &centered_pixels)) {
+            return false;
+        }
+
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.m_contentDirty,
+        };
+
+        Layer* layer = AnimationAPP::create_raster_layer(
+            m_projectDocument,
+            composition_id,
+            ExposureCreationMode::HoldUntilNext,
+            label_slot);
+        if (!layer) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        const std::uint32_t layer_id = layer->id;
+
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!AnimationAPP::create_blank_frame(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                FrameTime{start_frame},
+                &drawing_id) ||
+            drawing_id == kInvalidDrawingId) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        const RasterLayerRuntimeKey runtime_key{
+            composition_id,
+            layer_id,
+            drawing_id,
+        };
+        if (!m_rasterLayerRuntimes.ensureDrawingRuntime(
+                runtime_key,
+                composition->width,
+                composition->height,
+                &m_brushToolState)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        RasterLayerRuntimeState* runtime = m_rasterLayerRuntimes.find(runtime_key);
+        composition = find_composition_by_id(m_projectDocument, composition_id);
+        layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!runtime || !composition || !layer ||
+            !import_raster_runtime_srgb_rgba8(
+                *runtime,
+                centered_pixels.data(),
+                static_cast<int>(composition->width),
+                static_cast<int>(composition->height),
+                true)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        if (!renderer.ensureActivePaintLayerRuntime()) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        markLayerPixelsChanged(*composition, *layer);
+        renderer.resetEditPreviewState();
+        renderer.requestCompositionRender();
+        *out_layer_id = layer_id;
+        return true;
+    }
+
+    bool RendererProjectSession::importSequenceFolderAsPaintLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const std::string& folder_path,
+        FrameIndex start_frame,
+        std::uint32_t label_slot,
+        std::uint32_t* out_layer_id)
+    {
+        if (!m_hasActiveProject || !out_layer_id || folder_path.empty() || start_frame < 0) {
+            return false;
+        }
+
+        Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition ||
+            start_frame >= static_cast<FrameIndex>(composition->duration_frames)) {
+            return false;
+        }
+
+        const std::vector<ImageSequenceSource> sequences =
+            scan_folder_sequences(folder_path);
+        if (sequences.size() != 1u || sequences.front().entries.empty()) {
+            return false;
+        }
+        const ImageSequenceSource& sequence = sequences.front();
+        const std::int64_t end_frame_exclusive =
+            start_frame + static_cast<std::int64_t>(sequence.entries.size());
+        if (end_frame_exclusive >
+            static_cast<std::int64_t>(composition->duration_frames)) {
+            return false;
+        }
+
+        std::vector<std::vector<std::uint8_t>> decoded_frames;
+        decoded_frames.reserve(sequence.entries.size());
+        for (const ImageSequenceEntry& entry : sequence.entries) {
+            ImageRgba8 decoded;
+            if (!read_image_rgba8(entry.path.c_str(), &decoded) ||
+                decoded.width != static_cast<int>(sequence.width) ||
+                decoded.height != static_cast<int>(sequence.height)) {
+                return false;
+            }
+            std::vector<std::uint8_t> centered_pixels;
+            if (!build_centered_rgba_canvas(
+                    composition->width,
+                    composition->height,
+                    decoded,
+                    &centered_pixels)) {
+                return false;
+            }
+            decoded_frames.push_back(std::move(centered_pixels));
+        }
+
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.m_contentDirty,
+        };
+
+        Layer* layer = AnimationAPP::create_raster_layer(
+            m_projectDocument,
+            composition_id,
+            ExposureCreationMode::SingleFrame,
+            label_slot);
+        if (!layer) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        const std::uint32_t layer_id = layer->id;
+
+        std::vector<DrawingId> drawing_ids;
+        drawing_ids.reserve(decoded_frames.size());
+        for (std::size_t index = 0u; index < decoded_frames.size(); ++index) {
+            DrawingId drawing_id = kInvalidDrawingId;
+            if (!AnimationAPP::create_blank_frame(
+                    m_projectDocument,
+                    composition_id,
+                    layer_id,
+                    FrameTime{start_frame + static_cast<FrameIndex>(index)},
+                    &drawing_id) ||
+                drawing_id == kInvalidDrawingId) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
+            drawing_ids.push_back(drawing_id);
+        }
+
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        for (std::size_t index = 0u; index < drawing_ids.size(); ++index) {
+            const RasterLayerRuntimeKey runtime_key{
+                composition_id,
+                layer_id,
+                drawing_ids[index],
+            };
+            if (!m_rasterLayerRuntimes.ensureDrawingRuntime(
+                    runtime_key,
+                    composition->width,
+                    composition->height,
+                    &m_brushToolState)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
+            RasterLayerRuntimeState* runtime = m_rasterLayerRuntimes.find(runtime_key);
+            if (!runtime ||
+                !import_raster_runtime_srgb_rgba8(
+                    *runtime,
+                    decoded_frames[index].data(),
+                    static_cast<int>(composition->width),
+                    static_cast<int>(composition->height),
+                    true)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
+        }
+
+        composition = find_composition_by_id(m_projectDocument, composition_id);
+        layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+        if (!composition || !layer || !renderer.ensureActivePaintLayerRuntime()) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        markLayerPixelsChanged(*composition, *layer);
+        renderer.resetEditPreviewState();
+        renderer.requestCompositionRender();
+        *out_layer_id = layer_id;
+        return true;
+    }
+
+    bool RendererProjectSession::getRasterCelTransform(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id,
+        LayerTransform* out_transform) const
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        return AnimationAPP::get_raster_cel_transform(
+            m_projectDocument,
+            composition_id,
+            layer_id,
+            drawing_id,
+            out_transform);
+    }
+
+    bool RendererProjectSession::setRasterCelTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id,
+        const LayerTransform& transform)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const Composition* before =
+            find_composition_by_id(m_projectDocument, composition_id);
+        const std::uint64_t before_revision = before ? before->render_revision : 0u;
+        if (!AnimationAPP::set_raster_cel_transform(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                drawing_id,
+                transform)) {
+            return false;
+        }
+        const Composition* after =
+            find_composition_by_id(m_projectDocument, composition_id);
+        if (after && after->render_revision != before_revision) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::resetRasterCelTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const Composition* before =
+            find_composition_by_id(m_projectDocument, composition_id);
+        const std::uint64_t before_revision = before ? before->render_revision : 0u;
+        if (!AnimationAPP::reset_raster_cel_transform(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                drawing_id)) {
+            return false;
+        }
+        const Composition* after =
+            find_composition_by_id(m_projectDocument, composition_id);
+        if (after && after->render_revision != before_revision) {
+            renderer.requestCompositionRender();
+        }
+        return true;
     }
 
     bool RendererProjectSession::createMediaLayer(

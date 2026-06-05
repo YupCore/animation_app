@@ -63,6 +63,8 @@ private:
         bool active = false;
         std::uint32_t composition_id = 0u;
         std::uint32_t layer_id = 0u;
+        DrawingId drawing_id = kInvalidDrawingId;
+        bool cel_target = false;
         std::uint32_t source_width = 0u;
         std::uint32_t source_height = 0u;
         RasterIntRect source_bounds = {0, 0, 0, 0};
@@ -84,6 +86,8 @@ private:
         bool active = false;
         std::uint32_t composition_id = 0u;
         std::uint32_t layer_id = 0u;
+        DrawingId drawing_id = kInvalidDrawingId;
+        bool cel_target = false;
         std::uint32_t source_width = 0u;
         std::uint32_t source_height = 0u;
         LayerTransform start_transform = {};
@@ -162,6 +166,8 @@ private:
         TransformOverlayContext& context,
         Composition** out_composition,
         Layer** out_layer,
+        DrawingId* out_drawing_id,
+        LayerTransform* out_transform,
         std::uint32_t* out_source_width,
         std::uint32_t* out_source_height,
         RasterIntRect* out_source_bounds = nullptr);
@@ -172,10 +178,12 @@ private:
         std::uint32_t source_width,
         std::uint32_t source_height,
         RasterIntRect* out_source_bounds);
-    bool applyLayerTransform(
+    bool applyResolvedTransform(
         TransformOverlayContext& context,
         Composition& composition,
         Layer& layer,
+        DrawingId drawing_id,
+        bool cel_target,
         const LayerTransform& transform);
     static bool resolveRectHandleLocalPoint(
         TransformOverlayRectTarget target,
@@ -187,6 +195,7 @@ private:
         const Composition& composition,
         std::uint32_t source_width,
         std::uint32_t source_height,
+        const LayerTransform* source_transform,
         glm::mat3* out_matrix);
     static bool decomposeLayerToCompositionMatrix(
         const glm::mat3& layer_to_composition,

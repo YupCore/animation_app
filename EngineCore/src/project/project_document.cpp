@@ -1,12 +1,16 @@
 #include "project/project_document.h"
 
+#include "platform/log.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cctype>
 #include <cstddef>
+#include <cstdlib>
 #include <set>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +20,39 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kRootCompositionId = 1u;
+
+bool onion_skin_project_debug_enabled() {
+  static const bool enabled =
+      envTruthy(std::getenv("ANIMATIONAPP_ONION_SKIN_DEBUG"));
+  return enabled;
+}
+
+std::string drawing_id_list_for_debug(const std::vector<DrawingId>& drawings) {
+  std::ostringstream stream;
+  stream << "[";
+  for (std::size_t index = 0u; index < drawings.size(); ++index) {
+    if (index != 0u) {
+      stream << ",";
+    }
+    stream << static_cast<unsigned long long>(drawings[index]);
+  }
+  stream << "]";
+  return stream.str();
+}
+
+const char* exposure_resolve_state_name(ExposureResolveState state) {
+  switch (state) {
+    case ExposureResolveState::InRange:
+      return "in_range";
+    case ExposureResolveState::BeforeRange:
+      return "before_range";
+    case ExposureResolveState::AfterRange:
+      return "after_range";
+    case ExposureResolveState::NoExposure:
+      return "no_exposure";
+  }
+  return "unknown";
+}
 
 template <typename ItemContainer>
 auto find_by_id(ItemContainer& items, std::uint32_t id) -> decltype(&items.front()) {
@@ -58,6 +95,16 @@ bool composition_name_valid(const std::string& name) {
     }
   }
   return false;
+}
+
+bool layer_transform_is_finite(const LayerTransform& transform) {
+  return std::isfinite(transform.position[0]) &&
+         std::isfinite(transform.position[1]) &&
+         std::isfinite(transform.scale[0]) &&
+         std::isfinite(transform.scale[1]) &&
+         std::isfinite(transform.rotation_radians) &&
+         std::isfinite(transform.anchor[0]) &&
+         std::isfinite(transform.anchor[1]);
 }
 
 bool has_composition_id(
@@ -177,6 +224,10 @@ bool find_raster_frame_target(
   *out_raster = raster;
   return true;
 }
+
+bool raster_layer_contains_drawing_id(
+    const RasterLayer& raster_layer,
+    DrawingId drawing_id);
 
 void coalesce_exposure_spans(RasterLayer& raster);
 
@@ -2142,6 +2193,117 @@ bool resolve_raster_drawing_for_frame(
   return true;
 }
 
+const LayerTransform* find_raster_cel_transform(
+    const RasterLayer& raster_layer,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return nullptr;
+  }
+  for (const RasterCelTransformEntry& entry : raster_layer.cel_transforms) {
+    if (entry.drawing_id == drawing_id) {
+      return &entry.transform;
+    }
+  }
+  return nullptr;
+}
+
+bool get_raster_cel_transform(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    LayerTransform* out_transform) {
+  if (!out_transform || drawing_id == kInvalidDrawingId) {
+    return false;
+  }
+  const Composition* composition = find_composition_by_id(document, composition_id);
+  const Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  const RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
+  if (!raster || !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+    return false;
+  }
+  if (const LayerTransform* transform =
+          find_raster_cel_transform(*raster, drawing_id)) {
+    *out_transform = *transform;
+  } else {
+    *out_transform = LayerTransform{};
+  }
+  return true;
+}
+
+bool set_raster_cel_transform(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    const LayerTransform& transform) {
+  if (drawing_id == kInvalidDrawingId || !layer_transform_is_finite(transform)) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
+  if (!composition || !layer || !raster ||
+      !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+    return false;
+  }
+
+  for (RasterCelTransformEntry& entry : raster->cel_transforms) {
+    if (entry.drawing_id != drawing_id) {
+      continue;
+    }
+    if (entry.transform.position == transform.position &&
+        entry.transform.scale == transform.scale &&
+        entry.transform.rotation_radians == transform.rotation_radians &&
+        entry.transform.anchor == transform.anchor) {
+      return true;
+    }
+    entry.transform = transform;
+    ++layer->transform_revision;
+    ++layer->render_revision;
+    ++composition->render_revision;
+    return true;
+  }
+
+  raster->cel_transforms.push_back({drawing_id, transform});
+  ++layer->transform_revision;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool reset_raster_cel_transform(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
+  if (!composition || !layer || !raster ||
+      !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+    return false;
+  }
+
+  const auto it = std::find_if(
+      raster->cel_transforms.begin(),
+      raster->cel_transforms.end(),
+      [drawing_id](const RasterCelTransformEntry& entry) {
+        return entry.drawing_id == drawing_id;
+      });
+  if (it == raster->cel_transforms.end()) {
+    return true;
+  }
+  raster->cel_transforms.erase(it);
+  ++layer->transform_revision;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
 bool resolve_raster_drawing_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,
@@ -2153,9 +2315,25 @@ bool resolve_raster_drawing_for_onion_skin(
 
   RasterDrawingResolveResult result;
   if (!resolve_drawing_for_frame(raster_layer, frame, &result)) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] resolve frame=%lld failed state=%s exposures=%llu",
+          static_cast<long long>(frame.frame_index),
+          exposure_resolve_state_name(result.state),
+          static_cast<unsigned long long>(raster_layer.exposures.size()));
+    }
     return false;
   }
   *out_drawing_id = result.drawing_id;
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] resolve frame=%lld drawing=%llu span=%llu state=%s exposures=%llu",
+        static_cast<long long>(frame.frame_index),
+        static_cast<unsigned long long>(result.drawing_id),
+        static_cast<unsigned long long>(result.span_index),
+        exposure_resolve_state_name(result.state),
+        static_cast<unsigned long long>(raster_layer.exposures.size()));
+  }
   return true;
 }
 
@@ -2183,10 +2361,26 @@ bool push_onion_drawing_if_useful(
           &drawing_id) ||
       drawing_id == kInvalidDrawingId ||
       drawing_id == current_drawing_id) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=%s",
+          static_cast<long long>(frame.frame_index),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id),
+          drawing_id == kInvalidDrawingId ? "invalid_or_unresolved" :
+              (drawing_id == current_drawing_id ? "current_drawing" : "resolve_failed"));
+    }
     return false;
   }
   if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
       drawings->end()) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_same_side",
+          static_cast<long long>(frame.frame_index),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id));
+    }
     return false;
   }
   if (excluded_drawings &&
@@ -2194,10 +2388,25 @@ bool push_onion_drawing_if_useful(
           excluded_drawings->begin(),
           excluded_drawings->end(),
           drawing_id) != excluded_drawings->end()) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_opposite_side",
+          static_cast<long long>(frame.frame_index),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id));
+    }
     return false;
   }
 
   drawings->push_back(drawing_id);
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] candidate accept frame=%lld drawing=%llu current=%llu side_count=%llu",
+        static_cast<long long>(frame.frame_index),
+        static_cast<unsigned long long>(drawing_id),
+        static_cast<unsigned long long>(current_drawing_id),
+        static_cast<unsigned long long>(drawings->size()));
+  }
   return true;
 }
 
@@ -2286,11 +2495,35 @@ bool collect_raster_drawings_for_onion_skin(
   out_previous_drawings->clear();
   out_next_drawings->clear();
 
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] collect start frame=%lld duration=%lld enabled=%d sampling=%u prev_count=%u next_count=%u exposures=%llu",
+        static_cast<long long>(frame.frame_index),
+        static_cast<long long>(duration_frames),
+        settings.enabled ? 1 : 0,
+        static_cast<unsigned>(settings.sampling),
+        settings.previous_count,
+        settings.next_count,
+        static_cast<unsigned long long>(raster_layer.exposures.size()));
+    for (std::size_t index = 0u; index < raster_layer.exposures.size(); ++index) {
+      const ExposureSpan& exposure = raster_layer.exposures[index];
+      ENGINE_LOG(
+          "[onion.debug] exposure index=%llu start=%lld length=%lld drawing=%llu",
+          static_cast<unsigned long long>(index),
+          static_cast<long long>(exposure.start),
+          static_cast<long long>(exposure.length),
+          static_cast<unsigned long long>(exposure.drawing_id));
+    }
+  }
+
   if (!settings.enabled || duration_frames <= 0 ||
       frame.to_frame_units() < 0 ||
       frame.to_frame_units() >=
           duration_frames *
               static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG("[onion.debug] collect early_exit frame=%lld", static_cast<long long>(frame.frame_index));
+    }
     return true;
   }
 
@@ -2298,6 +2531,15 @@ bool collect_raster_drawings_for_onion_skin(
   RasterDrawingResolveResult current;
   if (resolve_drawing_for_frame(raster_layer, frame, &current)) {
     current_drawing_id = current.drawing_id;
+  }
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] current frame=%lld resolved=%d drawing=%llu span=%llu state=%s",
+        static_cast<long long>(frame.frame_index),
+        current_drawing_id == kInvalidDrawingId ? 0 : 1,
+        static_cast<unsigned long long>(current_drawing_id),
+        static_cast<unsigned long long>(current.span_index),
+        exposure_resolve_state_name(current.state));
   }
 
   if (settings.sampling == OnionSkinSampling::ByTimelineFrame) {
@@ -2309,6 +2551,12 @@ bool collect_raster_drawings_for_onion_skin(
         current_drawing_id,
         out_previous_drawings,
         out_next_drawings);
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] collect result sampling=timeline previous=%s next=%s",
+          drawing_id_list_for_debug(*out_previous_drawings).c_str(),
+          drawing_id_list_for_debug(*out_next_drawings).c_str());
+    }
     return true;
   }
 
@@ -2320,6 +2568,12 @@ bool collect_raster_drawings_for_onion_skin(
       current_drawing_id,
       out_previous_drawings,
       out_next_drawings);
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] collect result sampling=distinct previous=%s next=%s",
+        drawing_id_list_for_debug(*out_previous_drawings).c_str(),
+        drawing_id_list_for_debug(*out_next_drawings).c_str());
+  }
   return true;
 }
 
@@ -2474,6 +2728,10 @@ bool duplicate_drawing_at_frame(
           raster->width,
           raster->height)) {
     return false;
+  }
+  if (const LayerTransform* source_transform =
+          find_raster_cel_transform(*raster, resolved.drawing_id)) {
+    raster->cel_transforms.push_back({drawing_id, *source_transform});
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
   *out_source_drawing_id = resolved.drawing_id;
@@ -2899,6 +3157,24 @@ bool target_accepts_payload(
          target_raster.height == height;
 }
 
+namespace {
+
+bool raster_layer_contains_drawing_id(
+    const RasterLayer& raster_layer,
+    DrawingId drawing_id) {
+  if (drawing_id == kInvalidDrawingId) {
+    return false;
+  }
+  for (const ExposureSpan& exposure : raster_layer.exposures) {
+    if (exposure.drawing_id == drawing_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 bool batch_edit_raster_exposures(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -3009,6 +3285,12 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       }
       if (raster->width == 0u || raster->height == 0u) {
         return false;
+      }
+      for (const RasterCelTransformEntry& entry : raster->cel_transforms) {
+        if (entry.drawing_id == kInvalidDrawingId ||
+            !layer_transform_is_finite(entry.transform)) {
+          return false;
+        }
       }
       for (std::size_t exposure_index = 0u;
            exposure_index < raster->exposures.size();

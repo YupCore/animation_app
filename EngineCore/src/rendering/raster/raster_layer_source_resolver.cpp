@@ -78,24 +78,39 @@ bool RasterLayerSourceResolver::resolveLayer(
         return false;
     }
 
-    LayerCompositeState state;
-    if (!buildLayerCompositeState(layer, composition, frame, &state)) {
-        return false;
-    }
-
     RasterLayerSourceResult result;
     result.layer = &layer;
     result.identity.composition_id = composition.id;
     result.identity.layer_id = layer.id;
     result.identity.frame_index = frame.frame_index;
-    result.composite_state = state;
 
     DrawingId current_drawing_id = kInvalidDrawingId;
     if (!resolve_raster_drawing_for_frame(*canonical, frame, &current_drawing_id) ||
         current_drawing_id == kInvalidDrawingId) {
+        LayerCompositeState state;
+        if (!buildLayerCompositeState(
+                layer,
+                composition,
+                frame,
+                kInvalidDrawingId,
+                &state)) {
+            return false;
+        }
+        result.composite_state = state;
         *out_source = std::move(result);
         return true;
     }
+
+    LayerCompositeState state;
+    if (!buildLayerCompositeState(
+            layer,
+            composition,
+            frame,
+            current_drawing_id,
+            &state)) {
+        return false;
+    }
+    result.composite_state = state;
 
     const RasterLayerRuntimeState* runtime =
         runtime_lookup.find(composition.id, layer.id, current_drawing_id);

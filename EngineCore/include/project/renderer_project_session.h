@@ -163,10 +163,40 @@ private:
         std::uint32_t composition_id,
         const std::string& folder_path,
         std::vector<ImportedMediaSource>* out_sources);
+    bool importStillAsPaintLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const std::string& path,
+        FrameIndex start_frame,
+        std::uint32_t label_slot,
+        std::uint32_t* out_layer_id);
+    bool importSequenceFolderAsPaintLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const std::string& folder_path,
+        FrameIndex start_frame,
+        std::uint32_t label_slot,
+        std::uint32_t* out_layer_id);
     bool getImportedMediaSources(
         std::vector<ImportedMediaSource>* out_sources) const;
     bool getMissingMediaLayers(
         std::vector<MissingMediaLayerSummary>* out_layers) const;
+    bool getRasterCelTransform(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id,
+        LayerTransform* out_transform) const;
+    bool setRasterCelTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id,
+        const LayerTransform& transform);
+    bool resetRasterCelTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        DrawingId drawing_id);
     bool createMediaLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

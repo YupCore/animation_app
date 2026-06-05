@@ -257,6 +257,18 @@ struct ExposureSpan {
   }
 };
 
+struct RasterCelTransformEntry {
+  friend zpp::serializer::access;
+
+  DrawingId drawing_id = kInvalidDrawingId;
+  LayerTransform transform;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.drawing_id, self.transform);
+  }
+};
+
 enum class PrePostBehavior : std::uint8_t {
   None = 0u,
   Hold = 1u,
@@ -296,6 +308,7 @@ struct RasterLayerContent {
   PrePostBehavior post_behavior =
       static_cast<PrePostBehavior>(EngineDefaults::kPostBehavior);
   std::uint64_t drawing_token = 1u;
+  std::vector<RasterCelTransformEntry> cel_transforms;
   std::vector<ExposureSpan> exposures;
 
   template <typename Archive, typename Self>
@@ -314,6 +327,7 @@ struct RasterLayerContent {
         pre_behavior_value,
         post_behavior_value,
         self.drawing_token,
+        self.cel_transforms,
         self.exposures);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.creation_mode =

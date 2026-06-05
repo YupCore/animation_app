@@ -202,9 +202,11 @@ class ViewportPanelController extends _$ViewportPanelController {
       ),
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
+      targetKind: _toEngineTransformOverlayTargetKind(transformTool.target),
       space: _toEngineTransformOverlaySpace(transformTool.space),
       pivotCompensationEnabled: transformTool.pivotCompensationEnabled,
       snapEnabled: transformTool.snapEnabled,
+      maintainAspectRatioEnabled: transformTool.maintainAspectRatioEnabled,
       translateSnap: transformTool.translateSnap,
       rotateSnapDegrees: transformTool.rotateSnapDegrees,
       scaleSnap: transformTool.scaleSnap,
@@ -260,6 +262,13 @@ class ViewportPanelController extends _$ViewportPanelController {
     _setTransformToolState(state.transformTool.copyWith(space: space));
   }
 
+  void setTransformTarget(ViewportTransformTarget target) {
+    if (state.transformTool.target == target) {
+      return;
+    }
+    _setTransformToolState(state.transformTool.copyWith(target: target));
+  }
+
   void toggleTransformPivotCompensation() {
     _setTransformToolState(
       state.transformTool.copyWith(
@@ -272,6 +281,15 @@ class ViewportPanelController extends _$ViewportPanelController {
     _setTransformToolState(
       state.transformTool.copyWith(
         snapEnabled: !state.transformTool.snapEnabled,
+      ),
+    );
+  }
+
+  void toggleTransformMaintainAspectRatio() {
+    _setTransformToolState(
+      state.transformTool.copyWith(
+        maintainAspectRatioEnabled:
+            !state.transformTool.maintainAspectRatioEnabled,
       ),
     );
   }
@@ -421,5 +439,14 @@ EngineTransformOverlaySpace _toEngineTransformOverlaySpace(
   return switch (space) {
     ViewportTransformSpace.local => EngineTransformOverlaySpace.local,
     ViewportTransformSpace.world => EngineTransformOverlaySpace.world,
+  };
+}
+
+EngineTransformOverlayTargetKind _toEngineTransformOverlayTargetKind(
+  ViewportTransformTarget target,
+) {
+  return switch (target) {
+    ViewportTransformTarget.layer => EngineTransformOverlayTargetKind.layer,
+    ViewportTransformTarget.cel => EngineTransformOverlayTargetKind.cel,
   };
 }

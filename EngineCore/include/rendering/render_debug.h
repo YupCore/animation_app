@@ -6,6 +6,7 @@ namespace AnimationAPP {
 
 bool render_debug_enabled();
 bool input_debug_enabled();
+bool onion_skin_debug_enabled();
 bool render_debug_texture_summary_enabled();
 // Playback hot-path tracing. When enabled, the engine emits per-tick
 // logs covering the preview-task queue, the PBO ring outcome, and the

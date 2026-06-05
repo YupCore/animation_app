@@ -4,6 +4,7 @@ import 'package:animation_app/features/editor_shell/application/editor_project_s
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/export/application/composition_export_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -421,6 +422,55 @@ class MediaImportController extends Notifier<MediaImportState> {
     }
   }
 
+  Future<void> importStillAsPaintLayer({String? explicitPath}) async {
+    if (state.isImporting) {
+      return;
+    }
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = explicitPath ?? await picker.pickMediaFile();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    if (!_isSupportedPath(path)) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Unsupported media file: ${p.basename(path)}',
+      );
+      return;
+    }
+    final compositionId = ref.read(viewportPanelControllerProvider).activeCompositionId;
+    if (compositionId <= 0) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'No active composition. Open a composition first.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      importingKind: MediaImportKind.file,
+      lastErrorMessage: null,
+    );
+    try {
+      final timeline = ref.read(timelinePanelControllerProvider);
+      await ref.read(engineServiceProvider.notifier).importStillAsPaintLayer(
+        path: path,
+        compositionId: compositionId,
+        startFrame: timeline.activeFrame,
+        labelSlot: 5,
+      );
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+      ref.invalidate(projectFrameLibraryProvider);
+      state = state.copyWith(importingKind: null);
+    } catch (error) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Import paint layer failed: $error',
+      );
+    }
+  }
+
   Future<void> importMediaFolder({String? explicitPath}) async {
     if (state.isImporting) {
       return;
@@ -450,6 +500,50 @@ class MediaImportController extends Notifier<MediaImportState> {
       state = state.copyWith(
         importingKind: null,
         lastErrorMessage: 'Import media folder failed: $error',
+      );
+    }
+  }
+
+  Future<void> importSequenceFolderAsPaintLayer({String? explicitPath}) async {
+    if (state.isImporting) {
+      return;
+    }
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = explicitPath ?? await picker.pickMediaFolder();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    final compositionId = ref.read(viewportPanelControllerProvider).activeCompositionId;
+    if (compositionId <= 0) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'No active composition. Open a composition first.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      importingKind: MediaImportKind.folder,
+      lastErrorMessage: null,
+    );
+    try {
+      final timeline = ref.read(timelinePanelControllerProvider);
+      await ref
+          .read(engineServiceProvider.notifier)
+          .importSequenceFolderAsPaintLayer(
+            folderPath: path,
+            compositionId: compositionId,
+            startFrame: timeline.activeFrame,
+            labelSlot: 6,
+          );
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+      ref.invalidate(projectFrameLibraryProvider);
+      state = state.copyWith(importingKind: null);
+    } catch (error) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Import paint sequence failed: $error',
       );
     }
   }

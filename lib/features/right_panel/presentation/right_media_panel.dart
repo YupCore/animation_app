@@ -16,9 +16,12 @@ import 'package:animation_app/shared/ui/floating_confirmation_window.dart';
 import 'package:flutter/rendering.dart' as rendering;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const _compositionSettingsRegionGroupId = 'media-composition-settings';
+
+enum _MediaImportPlacement { mediaLayer, paintCels }
 
 class RightMediaPanel extends ConsumerWidget {
   const RightMediaPanel({super.key});
@@ -91,7 +94,7 @@ class _MediaHeader extends ConsumerWidget {
             label: 'File',
             enabled: !importState.isImporting,
             busy: importState.importingKind == MediaImportKind.file,
-            onPressed: () => _runImportFile(ref),
+            onPressed: () => _runImportFile(context, ref),
           ),
           const SizedBox(width: AppDims.gapSm),
           _ImportMediaButton(
@@ -100,7 +103,7 @@ class _MediaHeader extends ConsumerWidget {
             label: 'Folder',
             enabled: !importState.isImporting,
             busy: importState.importingKind == MediaImportKind.folder,
-            onPressed: () => _runImportFolder(ref),
+            onPressed: () => _runImportFolder(context, ref),
           ),
           const SizedBox(width: AppDims.gapMd),
           SizedBox(
@@ -113,15 +116,122 @@ class _MediaHeader extends ConsumerWidget {
     );
   }
 
-  void _runImportFile(WidgetRef ref) {
-    unawaited(
-      ref.read(mediaImportControllerProvider.notifier).importMediaFile(),
-    );
+  void _runImportFile(BuildContext context, WidgetRef ref) {
+    unawaited(_runImportFileWithChoice(context, ref));
   }
 
-  void _runImportFolder(WidgetRef ref) {
-    unawaited(
-      ref.read(mediaImportControllerProvider.notifier).importMediaFolder(),
+  void _runImportFolder(BuildContext context, WidgetRef ref) {
+    unawaited(_runImportFolderWithChoice(context, ref));
+  }
+
+  Future<void> _runImportFileWithChoice(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = await picker.pickMediaFile();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    if (_isLikelyVideoFile(path)) {
+      await ref
+          .read(mediaImportControllerProvider.notifier)
+          .importMediaFile(explicitPath: path);
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final placement = await _showImportPlacementDialog(
+      context,
+      title: 'Import Image',
+      paintLabel: 'Paint Cels',
+    );
+    if (placement == null) {
+      return;
+    }
+    if (placement == _MediaImportPlacement.paintCels) {
+      await ref
+          .read(mediaImportControllerProvider.notifier)
+          .importStillAsPaintLayer(explicitPath: path);
+      return;
+    }
+    await ref
+        .read(mediaImportControllerProvider.notifier)
+        .importMediaFile(explicitPath: path);
+  }
+
+  Future<void> _runImportFolderWithChoice(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final path = await picker.pickMediaFolder();
+    if (path == null || path.trim().isEmpty) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final placement = await _showImportPlacementDialog(
+      context,
+      title: 'Import Sequence Folder',
+      paintLabel: 'Paint Cels',
+    );
+    if (placement == null) {
+      return;
+    }
+    if (placement == _MediaImportPlacement.paintCels) {
+      await ref
+          .read(mediaImportControllerProvider.notifier)
+          .importSequenceFolderAsPaintLayer(explicitPath: path);
+      return;
+    }
+    await ref
+        .read(mediaImportControllerProvider.notifier)
+        .importMediaFolder(explicitPath: path);
+  }
+
+  bool _isLikelyVideoFile(String path) {
+    final extension = p.extension(path).replaceFirst('.', '').toLowerCase();
+    return switch (extension) {
+      'mp4' || 'mov' || 'avi' || 'mkv' || 'webm' || 'wmv' || 'm4v' ||
+      'mpg' || 'mpeg' || 'mts' || 'm2ts' || 'flv' || 'ogv' => true,
+      _ => false,
+    };
+  }
+
+  Future<_MediaImportPlacement?> _showImportPlacementDialog(
+    BuildContext context, {
+    required String title,
+    required String paintLabel,
+  }) {
+    return showDialog<_MediaImportPlacement>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: const Text('Choose how to import this source.'),
+        actions: [
+          Button.outline(
+            onPressed: () => Navigator.pop(context, null),
+            child: const Text('Cancel').xSmall,
+          ),
+          Button.outline(
+            onPressed: () => Navigator.pop(
+              context,
+              _MediaImportPlacement.mediaLayer,
+            ),
+            child: const Text('Media Layer').xSmall,
+          ),
+          Button.primary(
+            onPressed: () => Navigator.pop(
+              context,
+              _MediaImportPlacement.paintCels,
+            ),
+            child: Text(paintLabel).xSmall,
+          ),
+        ],
+      ),
     );
   }
 }

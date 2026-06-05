@@ -14,6 +14,8 @@ static_assert(sizeof(EngineCompositionSettingsParams) == 72, "Composition settin
 static_assert(sizeof(EngineLayerCreateParams) == 40, "Layer create params wire size drifted");
 static_assert(sizeof(EngineMediaImportFileParams) == 40, "Media import file params wire size drifted");
 static_assert(sizeof(EngineMediaImportFolderParams) == 40, "Media import folder params wire size drifted");
+static_assert(sizeof(EnginePaintLayerImportFileParams) == 56, "Paint layer import file params wire size drifted");
+static_assert(sizeof(EnginePaintLayerImportFolderParams) == 56, "Paint layer import folder params wire size drifted");
 static_assert(sizeof(EngineImportedMediaSummary) == 144, "Imported media summary wire size drifted");
 static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire size drifted");
 static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
@@ -33,7 +35,8 @@ static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range para
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
-static_assert(sizeof(EngineTransformOverlaySettings) == 52, "Transform overlay settings wire size drifted");
+static_assert(sizeof(EngineTransformOverlaySettings) == 60, "Transform overlay settings wire size drifted");
+static_assert(sizeof(EngineRasterCelTransform) == 64, "Raster cel transform wire size drifted");
 static_assert(sizeof(EngineMediaExportCapabilities) == 32, "Media export capabilities wire size drifted");
 static_assert(sizeof(EngineMediaExportCapability) == 224, "Media export capability wire size drifted");
 static_assert(sizeof(EngineMediaExportRequest) == 64, "Media export request wire size drifted");
@@ -398,6 +401,87 @@ EngineStatus validate_media_import_folder_params(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus validate_paint_layer_import_file_params(
+    const EnginePaintLayerImportFileParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_import_still_as_paint_layer");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EnginePaintLayerImportFileParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_PAINT_LAYER_IMPORT_FILE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->label_slot > 16u) {
+        set_engine_api_error(error_sink, prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->start_frame < 0 || !has_non_whitespace_text(params->path)) {
+        set_engine_api_error(error_sink, prefix + ": start_frame/path invalid");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_paint_layer_import_folder_params(
+    const EnginePaintLayerImportFolderParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_import_sequence_folder_as_paint_layer");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EnginePaintLayerImportFolderParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_PAINT_LAYER_IMPORT_FOLDER_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->label_slot > 16u) {
+        set_engine_api_error(error_sink, prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->start_frame < 0 ||
+        !has_non_whitespace_text(params->folder_path)) {
+        set_engine_api_error(error_sink, prefix + ": start_frame/folder_path invalid");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus validate_media_layer_create_params(
     const EngineMediaLayerCreateParams* params,
     const char* context,
@@ -721,6 +805,11 @@ EngineStatus validate_transform_overlay_settings(
         set_engine_api_error(error_sink, prefix + ": unsupported bounds policy");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
+    if (settings->target_kind >
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_TARGET_CEL)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported target kind");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
     if (settings->space >
         static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_SPACE_WORLD)) {
         set_engine_api_error(error_sink, prefix + ": unsupported transform space");
@@ -734,6 +823,12 @@ EngineStatus validate_transform_overlay_settings(
     }
     if (settings->snap_enabled > 1u) {
         set_engine_api_error(error_sink, prefix + ": snap_enabled must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (settings->maintain_aspect_ratio_enabled > 1u) {
+        set_engine_api_error(
+            error_sink,
+            prefix + ": maintain_aspect_ratio_enabled must be 0 or 1");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (!std::isfinite(settings->translate_snap) ||
@@ -761,6 +856,47 @@ EngineStatus validate_transform_overlay_settings(
         set_engine_api_error(
             error_sink,
             prefix + ": active_layer_id requires active_composition_id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_raster_cel_transform(
+    const EngineRasterCelTransform* transform,
+    const char* callsite,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(callsite, "engine_set_raster_cel_transform");
+    if (!transform) {
+        set_engine_api_error(error_sink, prefix + ": null transform");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->struct_size < sizeof(EngineRasterCelTransform)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->version != ENGINE_RASTER_CEL_TRANSFORM_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (transform->composition_id == 0u || transform->layer_id == 0u ||
+        transform->drawing_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition/layer/drawing ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (int index = 0; index < 2; ++index) {
+        if (!std::isfinite(transform->anchor[index]) ||
+            !std::isfinite(transform->position[index]) ||
+            !std::isfinite(transform->scale[index])) {
+            set_engine_api_error(error_sink, prefix + ": transform components must be finite");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (!std::isfinite(transform->rotation_radians) ||
+        transform->reserved0 != 0u ||
+        transform->reserved1 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": invalid rotation or reserved fields");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     return ENGINE_STATUS_OK;

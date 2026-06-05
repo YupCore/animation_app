@@ -8,6 +8,8 @@ enum TimelineViewMode { dopeSheet, graphEditor }
 
 enum TimelineGraphView { value, speed }
 
+enum TimelineTransformTarget { layer, cel }
+
 enum TimelineGraphInterpolationPreset {
   hold,
   linear,
@@ -34,6 +36,9 @@ class TimelinePanelState {
   final TimelineAnimatedPropertySelection? selectedProperty;
   final Set<TimelineKeyframeSelection> selectedKeyframes;
   final List<TimelineClipboardKeyframe> keyframeClipboard;
+  final TimelineTransformTarget transformTarget;
+  final int activeCelDrawingId;
+  final TimelineLayerProperties? activeCelProperties;
   final TimelineViewMode viewMode;
   final TimelineGraphView graphView;
   final bool graphSelectedOnly;
@@ -81,6 +86,9 @@ class TimelinePanelState {
     required this.selectedProperty,
     required this.selectedKeyframes,
     required this.keyframeClipboard,
+    required this.transformTarget,
+    required this.activeCelDrawingId,
+    required this.activeCelProperties,
     required this.viewMode,
     required this.graphView,
     required this.graphSelectedOnly,
@@ -124,6 +132,9 @@ class TimelinePanelState {
     selectedProperty: null,
     selectedKeyframes: {},
     keyframeClipboard: [],
+    transformTarget: TimelineTransformTarget.layer,
+    activeCelDrawingId: 0,
+    activeCelProperties: null,
     viewMode: TimelineViewMode.dopeSheet,
     graphView: TimelineGraphView.value,
     graphSelectedOnly: true,
@@ -167,6 +178,9 @@ class TimelinePanelState {
     TimelineAnimatedPropertySelection? Function()? selectedProperty,
     Set<TimelineKeyframeSelection>? selectedKeyframes,
     List<TimelineClipboardKeyframe>? keyframeClipboard,
+    TimelineTransformTarget? transformTarget,
+    int? activeCelDrawingId,
+    TimelineLayerProperties? Function()? activeCelProperties,
     TimelineViewMode? viewMode,
     TimelineGraphView? graphView,
     bool? graphSelectedOnly,
@@ -215,6 +229,11 @@ class TimelinePanelState {
           : this.selectedProperty,
       selectedKeyframes: selectedKeyframes ?? this.selectedKeyframes,
       keyframeClipboard: keyframeClipboard ?? this.keyframeClipboard,
+      transformTarget: transformTarget ?? this.transformTarget,
+      activeCelDrawingId: activeCelDrawingId ?? this.activeCelDrawingId,
+      activeCelProperties: activeCelProperties != null
+          ? activeCelProperties()
+          : this.activeCelProperties,
       viewMode: viewMode ?? this.viewMode,
       graphView: graphView ?? this.graphView,
       graphSelectedOnly: graphSelectedOnly ?? this.graphSelectedOnly,

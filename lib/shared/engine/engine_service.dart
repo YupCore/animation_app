@@ -185,6 +185,14 @@ enum EngineTransformOverlaySpace {
   final int value;
 }
 
+enum EngineTransformOverlayTargetKind {
+  layer(0),
+  cel(1);
+
+  const EngineTransformOverlayTargetKind(this.value);
+  final int value;
+}
+
 class EngineTransformOverlaySettings {
   const EngineTransformOverlaySettings({
     required this.enabled,
@@ -192,9 +200,11 @@ class EngineTransformOverlaySettings {
     required this.boundsPolicy,
     required this.activeCompositionId,
     required this.activeLayerId,
+    this.targetKind = EngineTransformOverlayTargetKind.layer,
     this.space = EngineTransformOverlaySpace.local,
     this.pivotCompensationEnabled = true,
     this.snapEnabled = false,
+    this.maintainAspectRatioEnabled = false,
     this.translateSnap = 8.0,
     this.rotateSnapDegrees = 15.0,
     this.scaleSnap = 0.1,
@@ -205,9 +215,11 @@ class EngineTransformOverlaySettings {
   final EngineTransformOverlayBoundsPolicy boundsPolicy;
   final int activeCompositionId;
   final int activeLayerId;
+  final EngineTransformOverlayTargetKind targetKind;
   final EngineTransformOverlaySpace space;
   final bool pivotCompensationEnabled;
   final bool snapEnabled;
+  final bool maintainAspectRatioEnabled;
   final double translateSnap;
   final double rotateSnapDegrees;
   final double scaleSnap;
@@ -218,9 +230,11 @@ class EngineTransformOverlaySettings {
     'boundsPolicy': boundsPolicy.value,
     'activeCompositionId': activeCompositionId,
     'activeLayerId': activeLayerId,
+    'targetKind': targetKind.value,
     'space': space.value,
     'pivotCompensationEnabled': pivotCompensationEnabled,
     'snapEnabled': snapEnabled,
+    'maintainAspectRatioEnabled': maintainAspectRatioEnabled,
     'translateSnap': translateSnap,
     'rotateSnapDegrees': rotateSnapDegrees,
     'scaleSnap': scaleSnap,
@@ -234,9 +248,11 @@ class EngineTransformOverlaySettings {
         other.boundsPolicy == boundsPolicy &&
         other.activeCompositionId == activeCompositionId &&
         other.activeLayerId == activeLayerId &&
+        other.targetKind == targetKind &&
         other.space == space &&
         other.pivotCompensationEnabled == pivotCompensationEnabled &&
         other.snapEnabled == snapEnabled &&
+        other.maintainAspectRatioEnabled == maintainAspectRatioEnabled &&
         other.translateSnap == translateSnap &&
         other.rotateSnapDegrees == rotateSnapDegrees &&
         other.scaleSnap == scaleSnap;
@@ -249,13 +265,54 @@ class EngineTransformOverlaySettings {
     boundsPolicy,
     activeCompositionId,
     activeLayerId,
+    targetKind,
     space,
     pivotCompensationEnabled,
     snapEnabled,
+    maintainAspectRatioEnabled,
     translateSnap,
     rotateSnapDegrees,
     scaleSnap,
   );
+}
+
+class EngineRasterCelTransform {
+  const EngineRasterCelTransform({
+    required this.compositionId,
+    required this.layerId,
+    required this.drawingId,
+    required this.anchorX,
+    required this.anchorY,
+    required this.positionX,
+    required this.positionY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.rotationRadians,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int drawingId;
+  final double anchorX;
+  final double anchorY;
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationRadians;
+
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'compositionId': compositionId,
+    'layerId': layerId,
+    'drawingId': drawingId,
+    'anchorX': anchorX,
+    'anchorY': anchorY,
+    'positionX': positionX,
+    'positionY': positionY,
+    'scaleX': scaleX,
+    'scaleY': scaleY,
+    'rotationRadians': rotationRadians,
+  };
 }
 
 enum EngineEffectType {
@@ -517,6 +574,47 @@ class EngineService extends _$EngineService {
       );
     }
     return value.cast<Object?>();
+  }
+
+  EngineRasterCelTransform _engineRasterCelTransformFromMap(
+    Map<Object?, Object?> map,
+  ) {
+    int readInt(String key) {
+      final value = map[key];
+      if (value is int) {
+        return value;
+      }
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine raster cel transform missing $key.',
+        details: map,
+      );
+    }
+
+    double readDouble(String key) {
+      final value = map[key];
+      if (value is num) {
+        return value.toDouble();
+      }
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine raster cel transform missing $key.',
+        details: map,
+      );
+    }
+
+    return EngineRasterCelTransform(
+      compositionId: readInt('compositionId'),
+      layerId: readInt('layerId'),
+      drawingId: readInt('drawingId'),
+      anchorX: readDouble('anchorX'),
+      anchorY: readDouble('anchorY'),
+      positionX: readDouble('positionX'),
+      positionY: readDouble('positionY'),
+      scaleX: readDouble('scaleX'),
+      scaleY: readDouble('scaleY'),
+      rotationRadians: readDouble('rotationRadians'),
+    );
   }
 
   Future<int> init(int width, int height) async {
@@ -906,8 +1004,98 @@ class EngineService extends _$EngineService {
             message:
                 'Engine importMediaFolder response contains a non-map item.',
             details: item,
-          ),
+      ),
     ]);
+  }
+
+  Future<int> importStillAsPaintLayer({
+    required String path,
+    required int compositionId,
+    required int startFrame,
+    int labelSlot = 0,
+  }) async {
+    _requireProjectReady();
+    final trimmedPath = path.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(path, 'path', 'must contain text');
+    }
+    final result = await _invokeLifecycleResult('importStillAsPaintLayer', {
+      'path': trimmedPath,
+      'compositionId': compositionId,
+      'startFrame': startFrame,
+      'labelSlot': labelSlot,
+    });
+    _applyProjectSnapshotFromResult(result);
+    return _readRequiredResponseId(
+      result,
+      'importStillAsPaintLayer',
+      'layerId',
+    );
+  }
+
+  Future<int> importSequenceFolderAsPaintLayer({
+    required String folderPath,
+    required int compositionId,
+    required int startFrame,
+    int labelSlot = 0,
+  }) async {
+    _requireProjectReady();
+    final trimmedPath = folderPath.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(folderPath, 'folderPath', 'must contain text');
+    }
+    final result = await _invokeLifecycleResult(
+      'importSequenceFolderAsPaintLayer',
+      {
+        'folderPath': trimmedPath,
+        'compositionId': compositionId,
+        'startFrame': startFrame,
+        'labelSlot': labelSlot,
+      },
+    );
+    _applyProjectSnapshotFromResult(result);
+    return _readRequiredResponseId(
+      result,
+      'importSequenceFolderAsPaintLayer',
+      'layerId',
+    );
+  }
+
+  Future<EngineRasterCelTransform> getRasterCelTransform({
+    required int compositionId,
+    required int layerId,
+    required int drawingId,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getRasterCelTransform', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'drawingId': drawingId,
+    });
+    return _engineRasterCelTransformFromMap(
+      _readRequiredResponseMap(result, 'getRasterCelTransform', 'transform'),
+    );
+  }
+
+  Future<void> setRasterCelTransform(EngineRasterCelTransform transform) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus(
+      'setRasterCelTransform',
+      transform.toMethodChannelPayload(),
+    );
+  }
+
+  Future<void> resetRasterCelTransform({
+    required int compositionId,
+    required int layerId,
+    required int drawingId,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('resetRasterCelTransform', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'drawingId': drawingId,
+    });
   }
 
   Future<int> createMediaLayer({

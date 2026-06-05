@@ -509,8 +509,10 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   bool _activeLayerAcceptsInput = false;
   int _activeCompositionId = 0;
   TimelineLayerProperties? _transformDragBeforeProperties;
+  TimelineTransformTarget _transformDragTarget = TimelineTransformTarget.layer;
   int _transformDragCompositionId = 0;
   int _transformDragLayerId = 0;
+  int _transformDragDrawingId = 0;
 
   @override
   void initState() {
@@ -647,30 +649,46 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
       return;
     }
     final layer = activeLayers.first;
-    _transformDragBeforeProperties = TimelineLayerProperties(
-      anchorX: layer.anchorX,
-      anchorY: layer.anchorY,
-      positionX: layer.positionX,
-      positionY: layer.positionY,
-      scaleX: layer.scaleX,
-      scaleY: layer.scaleY,
-      rotationDegrees: layer.rotationDegrees,
-      opacity: layer.opacity,
-    );
+    _transformDragTarget = timelineState.transformTarget;
+    if (_transformDragTarget == TimelineTransformTarget.cel) {
+      final before = timelineState.activeCelProperties;
+      final drawingId = timelineState.activeCelDrawingId;
+      if (before == null || drawingId <= 0) {
+        return;
+      }
+      _transformDragBeforeProperties = before;
+      _transformDragDrawingId = drawingId;
+    } else {
+      _transformDragBeforeProperties = TimelineLayerProperties(
+        anchorX: layer.anchorX,
+        anchorY: layer.anchorY,
+        positionX: layer.positionX,
+        positionY: layer.positionY,
+        scaleX: layer.scaleX,
+        scaleY: layer.scaleY,
+        rotationDegrees: layer.rotationDegrees,
+        opacity: layer.opacity,
+      );
+      _transformDragDrawingId = 0;
+    }
     _transformDragCompositionId = layer.compositionId;
     _transformDragLayerId = layer.id;
   }
 
   void _clearTransformDragBaseline() {
     _transformDragBeforeProperties = null;
+    _transformDragTarget = TimelineTransformTarget.layer;
     _transformDragCompositionId = 0;
     _transformDragLayerId = 0;
+    _transformDragDrawingId = 0;
   }
 
   Future<void> _recordCommittedTransformDragIfAny() async {
     final before = _transformDragBeforeProperties;
+    final target = _transformDragTarget;
     final compositionId = _transformDragCompositionId;
     final layerId = _transformDragLayerId;
+    final drawingId = _transformDragDrawingId;
     if (before == null || compositionId <= 0 || layerId <= 0 || _disposed) {
       return;
     }
@@ -678,6 +696,20 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         .read(timelinePanelControllerProvider.notifier)
         .refreshActiveCompositionLayers();
     if (_disposed) {
+      return;
+    }
+    if (target == TimelineTransformTarget.cel) {
+      if (drawingId <= 0) {
+        return;
+      }
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .commitExternalCelTransform(
+            compositionId: compositionId,
+            layerId: layerId,
+            drawingId: drawingId,
+            beforeProperties: before,
+          );
       return;
     }
     await ref

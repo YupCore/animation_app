@@ -61,6 +61,10 @@ bool input_debug_enabled() {
     return cached_env_truthy("ANIMATIONAPP_INPUT_DEBUG");
 }
 
+bool onion_skin_debug_enabled() {
+    return cached_env_truthy("ANIMATIONAPP_ONION_SKIN_DEBUG");
+}
+
 bool render_debug_texture_summary_enabled() {
     return render_debug_enabled() &&
            cached_env_truthy("ANIMATIONAPP_RENDER_DEBUG_TEXTURES");

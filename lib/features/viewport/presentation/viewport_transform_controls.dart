@@ -1,8 +1,14 @@
+import 'dart:async';
+
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
 import 'package:flutter/widgets.dart';
@@ -68,6 +74,21 @@ class _ViewportTransformControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
     final controller = ref.read(viewportPanelControllerProvider.notifier);
+    final targetUiState = ref.watch(
+      timelinePanelControllerProvider.select((timelineState) {
+        final activeLayer = timelineState.layers.where(
+          (layer) => layer.id == timelineState.activeLayerId,
+        );
+        final celEnabled =
+            activeLayer.isNotEmpty &&
+            activeLayer.first.kind == EngineLayerKind.raster &&
+            _activeDrawingIdForTimelineState(timelineState) > 0;
+        return (
+          target: timelineState.transformTarget,
+          celEnabled: celEnabled,
+        );
+      }),
+    );
     return Column(
       key: const ValueKey('viewport-transform-controls'),
       mainAxisSize: MainAxisSize.min,
@@ -79,6 +100,20 @@ class _ViewportTransformControls extends ConsumerWidget {
             spacing: 10,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _TransformControlRow(
+                label: 'Target',
+                child: _TransformTargetSegmentedControl(
+                  target: targetUiState.target,
+                  celEnabled: targetUiState.celEnabled,
+                  onTargetChanged: (target) {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .setTransformTarget(target),
+                    );
+                  },
+                ),
+              ),
               _TransformControlRow(
                 label: 'Mode',
                 child: SizedBox(
@@ -177,6 +212,22 @@ class _ViewportTransformControls extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (state.mode == ViewportTransformMode.rect ||
+                  state.mode == ViewportTransformMode.scale)
+                _TransformControlRow(
+                  label: 'Maintain Aspect Ratio',
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: EditorSwitch(
+                      key: const ValueKey(
+                        'viewport-transform-maintain-aspect-ratio-switch',
+                      ),
+                      value: state.maintainAspectRatioEnabled,
+                      onChanged: (_) =>
+                          controller.toggleTransformMaintainAspectRatio(),
+                    ),
+                  ),
+                ),
               _TransformControlRow(
                 label: 'Pivot Compensate',
                 child: Align(
@@ -215,6 +266,23 @@ class _ViewportTransformControls extends ConsumerWidget {
   }
 }
 
+int _activeDrawingIdForTimelineState(TimelinePanelState state) {
+  final timeline = state.rasterLayerTimelinesByLayerId[state.activeLayerId];
+  if (timeline == null) {
+    return 0;
+  }
+  for (final exposure in timeline.exposures) {
+    if (exposure.isBlank) {
+      continue;
+    }
+    if (state.activeFrame >= exposure.start &&
+        state.activeFrame < exposure.endExclusive) {
+      return exposure.drawingId;
+    }
+  }
+  return 0;
+}
+
 class _TransformControlRow extends StatelessWidget {
   const _TransformControlRow({required this.label, required this.child});
 
@@ -239,6 +307,122 @@ class _TransformControlRow extends StatelessWidget {
         ),
         Expanded(child: child),
       ],
+    );
+  }
+}
+
+class _TransformTargetSegmentedControl extends StatelessWidget {
+  const _TransformTargetSegmentedControl({
+    required this.target,
+    required this.celEnabled,
+    required this.onTargetChanged,
+  });
+
+  final TimelineTransformTarget target;
+  final bool celEnabled;
+  final ValueChanged<TimelineTransformTarget> onTargetChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      height: 28,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: colors.editorControlSurfaceRaised,
+        border: Border.all(color: colors.editorControlBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _TransformTargetButton(
+              label: 'Layer',
+              selected: target == TimelineTransformTarget.layer,
+              enabled: true,
+              onTap: () => onTargetChanged(TimelineTransformTarget.layer),
+            ),
+          ),
+          Expanded(
+            child: _TransformTargetButton(
+              label: 'Cel',
+              selected: target == TimelineTransformTarget.cel,
+              enabled: celEnabled,
+              onTap: () => onTargetChanged(TimelineTransformTarget.cel),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransformTargetButton extends StatefulWidget {
+  const _TransformTargetButton({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_TransformTargetButton> createState() => _TransformTargetButtonState();
+}
+
+class _TransformTargetButtonState extends State<_TransformTargetButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final background = widget.selected
+        ? colors.primary
+        : _hovered && widget.enabled
+        ? colors.editorValueText.withValues(alpha: 0.10)
+        : Colors.transparent;
+    final foreground = widget.selected
+        ? colors.primaryForeground
+        : widget.enabled
+        ? (_hovered ? colors.primary : colors.foreground)
+        : colors.mutedForeground.withValues(alpha: 0.55);
+    return MouseRegion(
+      cursor: widget.enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) {
+        if (widget.enabled) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.enabled ? widget.onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.easeOut,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

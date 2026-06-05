@@ -393,6 +393,38 @@ bool EngineInstance::importMediaFolder(
         out_sources);
 }
 
+bool EngineInstance::importStillAsPaintLayer(
+    std::uint32_t composition_id,
+    const std::string& path,
+    FrameIndex start_frame,
+    std::uint32_t label_slot,
+    std::uint32_t* out_layer_id)
+{
+    return m_projectSession.importStillAsPaintLayer(
+        *m_renderer,
+        composition_id,
+        path,
+        start_frame,
+        label_slot,
+        out_layer_id);
+}
+
+bool EngineInstance::importSequenceFolderAsPaintLayer(
+    std::uint32_t composition_id,
+    const std::string& folder_path,
+    FrameIndex start_frame,
+    std::uint32_t label_slot,
+    std::uint32_t* out_layer_id)
+{
+    return m_projectSession.importSequenceFolderAsPaintLayer(
+        *m_renderer,
+        composition_id,
+        folder_path,
+        start_frame,
+        label_slot,
+        out_layer_id);
+}
+
 bool EngineInstance::getImportedMediaSources(
     std::vector<ImportedMediaSource>* out_sources) const
 {
@@ -403,6 +435,45 @@ bool EngineInstance::getMissingMediaLayers(
     std::vector<MissingMediaLayerSummary>* out_layers) const
 {
     return m_projectSession.getMissingMediaLayers(out_layers);
+}
+
+bool EngineInstance::getRasterCelTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    LayerTransform* out_transform) const
+{
+    return m_projectSession.getRasterCelTransform(
+        composition_id,
+        layer_id,
+        drawing_id,
+        out_transform);
+}
+
+bool EngineInstance::setRasterCelTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id,
+    const LayerTransform& transform)
+{
+    return m_projectSession.setRasterCelTransform(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        drawing_id,
+        transform);
+}
+
+bool EngineInstance::resetRasterCelTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    DrawingId drawing_id)
+{
+    return m_projectSession.resetRasterCelTransform(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        drawing_id);
 }
 
 bool EngineInstance::createMediaLayer(

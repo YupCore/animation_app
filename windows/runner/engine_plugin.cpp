@@ -858,6 +858,53 @@ static bool ParseMediaImportFolderParams(
   return true;
 }
 
+static bool ParsePaintLayerImportFileParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EnginePaintLayerImportFileParams* out_params,
+    std::string* out_path,
+    std::string* error) {
+  if (!out_path) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EnginePaintLayerImportFileParams params =
+      engine_paint_layer_import_file_params_defaults_v1();
+  if (!ReadRequiredNonEmptyString(map, "path", context, out_path, error) ||
+      !ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredUint32AllowZero(map, "labelSlot", context, &params.label_slot, error)) {
+    return false;
+  }
+  params.path = out_path->c_str();
+  *out_params = params;
+  return true;
+}
+
+static bool ParsePaintLayerImportFolderParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EnginePaintLayerImportFolderParams* out_params,
+    std::string* out_folder_path,
+    std::string* error) {
+  if (!out_folder_path) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EnginePaintLayerImportFolderParams params =
+      engine_paint_layer_import_folder_params_defaults_v1();
+  if (!ReadRequiredNonEmptyString(
+          map, "folderPath", context, out_folder_path, error) ||
+      !ReadRequiredUint32(map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredUint32AllowZero(map, "labelSlot", context, &params.label_slot, error)) {
+    return false;
+  }
+  params.folder_path = out_folder_path->c_str();
+  *out_params = params;
+  return true;
+}
+
 static bool ParseMediaLayerCreateParams(
     const flutter::EncodableMap& map,
     const char* context,
@@ -1159,6 +1206,7 @@ static bool ParseTransformOverlaySettings(
   }
   bool snap_enabled = false;
   bool pivot_compensation_enabled = true;
+  bool maintain_aspect_ratio_enabled = false;
   if (!ReadRequiredUint32AllowZero(
           map,
           "mode",
@@ -1185,6 +1233,12 @@ static bool ParseTransformOverlaySettings(
           error) ||
       !ReadRequiredUint32AllowZero(
           map,
+          "targetKind",
+          context,
+          &settings.target_kind,
+          error) ||
+      !ReadRequiredUint32AllowZero(
+          map,
           "space",
           context,
           &settings.space,
@@ -1200,6 +1254,12 @@ static bool ParseTransformOverlaySettings(
           "snapEnabled",
           context,
           &snap_enabled,
+          error) ||
+      !ReadRequiredBool(
+          map,
+          "maintainAspectRatioEnabled",
+          context,
+          &maintain_aspect_ratio_enabled,
           error) ||
       !ReadRequiredFloatNonNegative(
           map,
@@ -1226,7 +1286,63 @@ static bool ParseTransformOverlaySettings(
   settings.pivot_compensation_enabled =
       pivot_compensation_enabled ? 1u : 0u;
   settings.snap_enabled = snap_enabled ? 1u : 0u;
+  settings.maintain_aspect_ratio_enabled =
+      maintain_aspect_ratio_enabled ? 1u : 0u;
   *out_settings = settings;
+  return true;
+}
+
+static bool ParseRasterCelTransform(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineRasterCelTransform* out_transform,
+    std::string* error) {
+  if (!out_transform) {
+    *error = std::string(context) + " output transform missing";
+    return false;
+  }
+  EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+  double anchor_x = 0.0;
+  double anchor_y = 0.0;
+  double position_x = 0.0;
+  double position_y = 0.0;
+  double scale_x = 1.0;
+  double scale_y = 1.0;
+  double rotation_radians = 0.0;
+  int64_t drawing_id = 0;
+  const auto read_finite_double = [&](const char* key, double* out_value) {
+    const auto it = map.find(flutter::EncodableValue(key));
+    if (it == map.end()) {
+      *error = std::string(context) + " missing field: " + key;
+      return false;
+    }
+    if (!ReadNumber(it->second, out_value) || !std::isfinite(*out_value)) {
+      *error = std::string(context) + " field must be finite number: " + key;
+      return false;
+    }
+    return true;
+  };
+  if (!ReadRequiredUint32(map, "compositionId", context, &transform.composition_id, error) ||
+      !ReadRequiredUint32(map, "layerId", context, &transform.layer_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "drawingId", context, &drawing_id, error) ||
+      !read_finite_double("anchorX", &anchor_x) ||
+      !read_finite_double("anchorY", &anchor_y) ||
+      !read_finite_double("positionX", &position_x) ||
+      !read_finite_double("positionY", &position_y) ||
+      !read_finite_double("scaleX", &scale_x) ||
+      !read_finite_double("scaleY", &scale_y) ||
+      !read_finite_double("rotationRadians", &rotation_radians)) {
+    return false;
+  }
+  transform.drawing_id = static_cast<uint64_t>(drawing_id);
+  transform.anchor[0] = static_cast<float>(anchor_x);
+  transform.anchor[1] = static_cast<float>(anchor_y);
+  transform.position[0] = static_cast<float>(position_x);
+  transform.position[1] = static_cast<float>(position_y);
+  transform.scale[0] = static_cast<float>(scale_x);
+  transform.scale[1] = static_cast<float>(scale_y);
+  transform.rotation_radians = static_cast<float>(rotation_radians);
+  *out_transform = transform;
   return true;
 }
 
@@ -1503,6 +1619,32 @@ static flutter::EncodableList ImportedMediaBatchList(
         ImportedMediaSummaryMap(batch.items[index])));
   }
   return items;
+}
+
+static flutter::EncodableMap RasterCelTransformMap(
+    const EngineRasterCelTransform& transform) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.layer_id))},
+      {flutter::EncodableValue("drawingId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.drawing_id))},
+      {flutter::EncodableValue("anchorX"),
+       flutter::EncodableValue(static_cast<double>(transform.anchor[0]))},
+      {flutter::EncodableValue("anchorY"),
+       flutter::EncodableValue(static_cast<double>(transform.anchor[1]))},
+      {flutter::EncodableValue("positionX"),
+       flutter::EncodableValue(static_cast<double>(transform.position[0]))},
+      {flutter::EncodableValue("positionY"),
+       flutter::EncodableValue(static_cast<double>(transform.position[1]))},
+      {flutter::EncodableValue("scaleX"),
+       flutter::EncodableValue(static_cast<double>(transform.scale[0]))},
+      {flutter::EncodableValue("scaleY"),
+       flutter::EncodableValue(static_cast<double>(transform.scale[1]))},
+      {flutter::EncodableValue("rotationRadians"),
+       flutter::EncodableValue(static_cast<double>(transform.rotation_radians))},
+  };
 }
 
 static flutter::EncodableMap MissingMediaSummaryMap(
@@ -4704,6 +4846,150 @@ void EnginePlugin::HandleLifecycleCall(
     engine_release_imported_media_batch(&imported_media_batch);
     engine_release_missing_media_batch(&missing_media);
 
+  } else if (name == "importStillAsPaintLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "importStillAsPaintLayer expects a map"); return; }
+    if (!engine_) { result->Error("IMPORT_STILL_AS_PAINT_LAYER_FAILED", "missing engine instance"); return; }
+
+    EnginePaintLayerImportFileParams params{};
+    std::string path_storage;
+    std::string parse_error;
+    if (!ParsePaintLayerImportFileParams(
+            *args,
+            "importStillAsPaintLayer",
+            &params,
+            &path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id, &snapshot, &compositions, &imported_media, &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_import_still_as_paint_layer(engine_, &params, &layer_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions,
+            &imported_media,
+            &missing_media);
+      });
+    } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
+      result->Error("IMPORT_STILL_AS_PAINT_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "IMPORT_STILL_AS_PAINT_LAYER_FAILED",
+          "engine_import_still_as_paint_layer",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
+    }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
+
+  } else if (name == "importSequenceFolderAsPaintLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "importSequenceFolderAsPaintLayer expects a map"); return; }
+    if (!engine_) { result->Error("IMPORT_SEQUENCE_FOLDER_AS_PAINT_LAYER_FAILED", "missing engine instance"); return; }
+
+    EnginePaintLayerImportFolderParams params{};
+    std::string folder_path_storage;
+    std::string parse_error;
+    if (!ParsePaintLayerImportFolderParams(
+            *args,
+            "importSequenceFolderAsPaintLayer",
+            &params,
+            &folder_path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id, &snapshot, &compositions, &imported_media, &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_import_sequence_folder_as_paint_layer(engine_, &params, &layer_id);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions,
+            &imported_media,
+            &missing_media);
+      });
+    } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
+      result->Error("IMPORT_SEQUENCE_FOLDER_AS_PAINT_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "IMPORT_SEQUENCE_FOLDER_AS_PAINT_LAYER_FAILED",
+          "engine_import_sequence_folder_as_paint_layer",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
+    }));
+    engine_release_imported_media_batch(&imported_media);
+    engine_release_missing_media_batch(&missing_media);
+
   } else if (name == "createRasterLayer") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "createRasterLayer expects a map"); return; }
@@ -4834,6 +5120,128 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("layerId"),
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
     }));
+
+  } else if (name == "getRasterCelTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getRasterCelTransform expects a map"); return; }
+    if (!engine_) { result->Error("GET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    int64_t drawing_id = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getRasterCelTransform", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getRasterCelTransform", &layer_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "drawingId", "getRasterCelTransform", &drawing_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &status, &transform, composition_id, layer_id, drawing_id]() {
+        status = engine_
+            ? engine_get_raster_cel_transform(
+                engine_,
+                composition_id,
+                layer_id,
+                static_cast<uint64_t>(drawing_id),
+                &transform)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("GET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "GET_RASTER_CEL_TRANSFORM_FAILED",
+          "engine_get_raster_cel_transform",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("transform"),
+         flutter::EncodableValue(RasterCelTransformMap(transform))},
+    }));
+
+  } else if (name == "setRasterCelTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setRasterCelTransform expects a map"); return; }
+    if (!engine_) { result->Error("SET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+    std::string parse_error;
+    if (!ParseRasterCelTransform(*args, "setRasterCelTransform", &transform, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, &transform]() {
+        status = engine_
+            ? engine_set_raster_cel_transform(engine_, &transform)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_RASTER_CEL_TRANSFORM_FAILED",
+          "engine_set_raster_cel_transform",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "resetRasterCelTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "resetRasterCelTransform expects a map"); return; }
+    if (!engine_) { result->Error("RESET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    int64_t drawing_id = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "resetRasterCelTransform", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "resetRasterCelTransform", &layer_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "drawingId", "resetRasterCelTransform", &drawing_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, composition_id, layer_id, drawing_id]() {
+        status = engine_
+            ? engine_reset_raster_cel_transform(
+                engine_,
+                composition_id,
+                layer_id,
+                static_cast<uint64_t>(drawing_id))
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("RESET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "RESET_RASTER_CEL_TRANSFORM_FAILED",
+          "engine_reset_raster_cel_transform",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
 
   } else if (name == "addLayerEffect") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

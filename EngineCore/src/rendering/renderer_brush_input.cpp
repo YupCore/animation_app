@@ -88,14 +88,17 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
         return false;
     }
 
-    glm::mat3 layer_to_composition(1.0f);
-    if (!build_layer_to_composition_matrix(
+    LayerCompositeState composite_state;
+    if (!buildLayerCompositeState(
             *layer,
             *composition,
             composition->active_frame,
-            &layer_to_composition)) {
+            active_drawing_id,
+            &composite_state)) {
         return false;
     }
+    const glm::mat3 source_to_composition =
+        glm::inverse(composite_state.composition_to_layer);
 
     PaintEditSessionContext context;
     context.viewport_width = deps.viewport_width;
@@ -114,7 +117,7 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     }
 
     const glm::vec3 composition_position =
-        layer_to_composition * glm::vec3(preview.layer_position, 1.0f);
+        source_to_composition * glm::vec3(preview.layer_position, 1.0f);
     if (!std::isfinite(composition_position.x) ||
         !std::isfinite(composition_position.y)) {
         return false;
@@ -141,9 +144,9 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
     }
 
     const glm::vec2 layer_x_axis =
-        glm::vec2(layer_to_composition * glm::vec3(1.0f, 0.0f, 0.0f));
+        glm::vec2(source_to_composition * glm::vec3(1.0f, 0.0f, 0.0f));
     const glm::vec2 layer_y_axis =
-        glm::vec2(layer_to_composition * glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::vec2(source_to_composition * glm::vec3(0.0f, 1.0f, 0.0f));
     const float transformed_x_scale =
         glm::length(glm::vec2(
             static_cast<float>(layer_x_axis.x * output_px_per_composition_x),
@@ -289,6 +292,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
                 *layer,
                 *composition,
                 composition->active_frame,
+                active_drawing_id,
                 &composite_state)) {
             return false;
         }

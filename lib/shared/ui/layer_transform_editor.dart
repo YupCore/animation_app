@@ -125,6 +125,7 @@ class LayerTransformEditor extends StatefulWidget {
     this.onPreview,
     this.readOnly = false,
     this.showStopwatch = true,
+    this.showOpacity = true,
     this.showReset = false,
     this.onReset,
     this.onResetValue,
@@ -147,6 +148,7 @@ class LayerTransformEditor extends StatefulWidget {
   final ValueChanged<LayerTransformEditorValue>? onPreview;
   final bool readOnly;
   final bool showStopwatch;
+  final bool showOpacity;
   final bool showReset;
   final VoidCallback? onReset;
   final ValueChanged<LayerTransformEditorValue>? onResetValue;
@@ -433,54 +435,56 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
             onCommit: (next) => _apply(_draft.copyWith(rotationDegrees: next)),
           ),
         ),
-        SizedBox(height: spacing),
-        _SingleRow(
-          rowKey: ValueKey('${widget.keyPrefix}-row-opacity'),
-          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-opacity'),
-          layout: widget.layout,
-          timelineLeadingWidth: widget.timelineLeadingWidth,
-          label: 'Opacity',
-          showStopwatch: widget.showStopwatch,
-          fieldWidth: fieldWidth,
-          unit: '%',
-          propertyState: _propertyState(TimelineTransformPropertyId.opacity),
-          onPropertyTap: widget.onSelectProperty == null
-              ? null
-              : () => widget.onSelectProperty!(
-                  TimelineTransformPropertyId.opacity,
-                ),
-          onToggleAnimation: widget.onTogglePropertyAnimation == null
-              ? null
-              : () => widget.onTogglePropertyAnimation!(
-                  TimelineTransformPropertyId.opacity,
-                ),
-          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
-              ? null
-              : () => widget.onTogglePropertyKeyframe!(
-                  TimelineTransformPropertyId.opacity,
-                ),
-          onPreviousKey: widget.onPreviousPropertyKeyframe == null
-              ? null
-              : () => widget.onPreviousPropertyKeyframe!(
-                  TimelineTransformPropertyId.opacity,
-                ),
-          onNextKey: widget.onNextPropertyKeyframe == null
-              ? null
-              : () => widget.onNextPropertyKeyframe!(
-                  TimelineTransformPropertyId.opacity,
-                ),
-          field: _field(
-            id: '${widget.keyPrefix}-opacity',
-            value: _draft.opacity,
-            decimals: _isTimelineTree ? 0 : 1,
-            percentMode: true,
-            minValue: 0,
-            maxValue: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(opacity: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(opacity: next)),
+        if (widget.showOpacity) ...[
+          SizedBox(height: spacing),
+          _SingleRow(
+            rowKey: ValueKey('${widget.keyPrefix}-row-opacity'),
+            keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-opacity'),
+            layout: widget.layout,
+            timelineLeadingWidth: widget.timelineLeadingWidth,
+            label: 'Opacity',
+            showStopwatch: widget.showStopwatch,
+            fieldWidth: fieldWidth,
+            unit: '%',
+            propertyState: _propertyState(TimelineTransformPropertyId.opacity),
+            onPropertyTap: widget.onSelectProperty == null
+                ? null
+                : () => widget.onSelectProperty!(
+                    TimelineTransformPropertyId.opacity,
+                  ),
+            onToggleAnimation: widget.onTogglePropertyAnimation == null
+                ? null
+                : () => widget.onTogglePropertyAnimation!(
+                    TimelineTransformPropertyId.opacity,
+                  ),
+            onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+                ? null
+                : () => widget.onTogglePropertyKeyframe!(
+                    TimelineTransformPropertyId.opacity,
+                  ),
+            onPreviousKey: widget.onPreviousPropertyKeyframe == null
+                ? null
+                : () => widget.onPreviousPropertyKeyframe!(
+                    TimelineTransformPropertyId.opacity,
+                  ),
+            onNextKey: widget.onNextPropertyKeyframe == null
+                ? null
+                : () => widget.onNextPropertyKeyframe!(
+                    TimelineTransformPropertyId.opacity,
+                  ),
+            field: _field(
+              id: '${widget.keyPrefix}-opacity',
+              value: _draft.opacity,
+              decimals: _isTimelineTree ? 0 : 1,
+              percentMode: true,
+              minValue: 0,
+              maxValue: 1,
+              onPreview: (next) =>
+                  _apply(_draft.copyWith(opacity: next), commit: false),
+              onCommit: (next) => _apply(_draft.copyWith(opacity: next)),
+            ),
           ),
-        ),
+        ],
         if (!_isTimelineTree && !widget.showReset)
           Divider(color: colors.border.withValues(alpha: 0.55), height: 1),
       ],

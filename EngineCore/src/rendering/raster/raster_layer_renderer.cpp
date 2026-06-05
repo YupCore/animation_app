@@ -6,6 +6,7 @@
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
+#include "rendering/render_debug.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include <algorithm>
@@ -275,6 +276,18 @@ bool RasterLayerRenderer::buildOverlayOutput(
 
     LayerCompositeState state = source.composite_state;
     state.opacity = std::clamp(state.opacity * overlay.opacity, 0.0f, 1.0f);
+    if (onion_skin_debug_enabled()) {
+        ENGINE_LOG(
+            "[onion.debug] overlay build start comp=%u layer=%u current_drawing=%llu overlay_drawing=%llu placement=%u base_opacity=%.3f overlay_opacity=%.3f final_opacity=%.3f",
+            source.identity.composition_id,
+            source.identity.layer_id,
+            static_cast<unsigned long long>(source.identity.drawing_id),
+            static_cast<unsigned long long>(overlay.drawing_id),
+            static_cast<unsigned>(overlay.placement),
+            source.composite_state.opacity,
+            overlay.opacity,
+            state.opacity);
+    }
 
     const Framebuffer* overlay_source = nullptr;
     if (!m_source_resolver->resolveDrawingFramebuffer(
@@ -285,9 +298,24 @@ bool RasterLayerRenderer::buildOverlayOutput(
             overlay.drawing_id,
             true,
             &overlay_source)) {
+        if (onion_skin_debug_enabled()) {
+            ENGINE_LOG(
+                "[onion.debug] overlay build resolve_failed comp=%u layer=%u drawing=%llu",
+                source.identity.composition_id,
+                source.identity.layer_id,
+                static_cast<unsigned long long>(overlay.drawing_id));
+        }
         return false;
     }
     if (!overlay_source || !overlay_source->isValid()) {
+        if (onion_skin_debug_enabled()) {
+            ENGINE_LOG(
+                "[onion.debug] overlay build skip comp=%u layer=%u drawing=%llu reason=%s",
+                source.identity.composition_id,
+                source.identity.layer_id,
+                static_cast<unsigned long long>(overlay.drawing_id),
+                overlay_source ? "invalid_framebuffer" : "missing_framebuffer");
+        }
         return true;
     }
 
@@ -303,6 +331,21 @@ bool RasterLayerRenderer::buildOverlayOutput(
         overlay.placement == LayerOverlayPlacement::BeforeLayer
         ? LayerRenderOutputPlacement::OverlayBeforeLayer
         : LayerRenderOutputPlacement::OverlayAfterLayer;
+    if (onion_skin_debug_enabled()) {
+        ENGINE_LOG(
+            "[onion.debug] overlay build ok comp=%u layer=%u drawing=%llu framebuffer=%dx%d output_placement=%u tint_mode=%u tint=(%.3f,%.3f,%.3f,%.3f)",
+            source.identity.composition_id,
+            source.identity.layer_id,
+            static_cast<unsigned long long>(overlay.drawing_id),
+            overlay_source->getWidth(),
+            overlay_source->getHeight(),
+            static_cast<unsigned>(out_output->placement),
+            static_cast<unsigned>(out_output->tint_mode),
+            out_output->tint.r,
+            out_output->tint.g,
+            out_output->tint.b,
+            out_output->tint.a);
+    }
     return true;
 }
 

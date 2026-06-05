@@ -1,6 +1,8 @@
 #include "rendering/overlays/overlay_planner.h"
 
 #include "project/project_document.h"
+#include "platform/log.h"
+#include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <iterator>
@@ -43,14 +45,43 @@ bool OverlayPlanner::buildRasterLayerPlan(
     }
     out_plan->inserts.clear();
 
+    if (onion_skin_debug_enabled()) {
+        ENGINE_LOG(
+            "[onion.debug] plan start comp=%u layer=%u frame=%lld include=%d enabled=%d active_layer=%u layer_kind=%u",
+            composition.id,
+            layer.id,
+            static_cast<long long>(frame.frame_index),
+            include_onion_skin ? 1 : 0,
+            composition.onion_skin.enabled ? 1 : 0,
+            composition.active_layer_id,
+            static_cast<unsigned>(layer.kind));
+    }
+
     if (!include_onion_skin ||
         !composition.onion_skin.enabled ||
         layer.id != composition.active_layer_id) {
+        if (onion_skin_debug_enabled()) {
+            ENGINE_LOG(
+                "[onion.debug] plan skip comp=%u layer=%u reason=%s",
+                composition.id,
+                layer.id,
+                !include_onion_skin ? "include_disabled" :
+                    (!composition.onion_skin.enabled ? "settings_disabled" : "not_active_layer"));
+        }
         return true;
     }
 
     const RasterLayer* raster = raster_content(layer);
     if (!raster || raster->width == 0u || raster->height == 0u) {
+        if (onion_skin_debug_enabled()) {
+            ENGINE_LOG(
+                "[onion.debug] plan skip comp=%u layer=%u reason=invalid_raster raster=%d size=%ux%u",
+                composition.id,
+                layer.id,
+                raster ? 1 : 0,
+                raster ? raster->width : 0u,
+                raster ? raster->height : 0u);
+        }
         return true;
     }
 
@@ -63,7 +94,27 @@ bool OverlayPlanner::buildRasterLayerPlan(
             composition.onion_skin,
             &previous_drawings,
             &next_drawings)) {
+        if (onion_skin_debug_enabled()) {
+            ENGINE_LOG(
+                "[onion.debug] plan collect_failed comp=%u layer=%u frame=%lld",
+                composition.id,
+                layer.id,
+                static_cast<long long>(frame.frame_index));
+        }
         return false;
+    }
+
+    if (onion_skin_debug_enabled()) {
+        ENGINE_LOG(
+            "[onion.debug] plan collected comp=%u layer=%u frame=%lld previous_count=%llu next_count=%llu color_mode=%u opacity_start=%.3f opacity_step=%.3f",
+            composition.id,
+            layer.id,
+            static_cast<long long>(frame.frame_index),
+            static_cast<unsigned long long>(previous_drawings.size()),
+            static_cast<unsigned long long>(next_drawings.size()),
+            static_cast<unsigned>(composition.onion_skin.color_mode),
+            composition.onion_skin.opacity_start,
+            composition.onion_skin.opacity_step);
     }
 
     const glm::vec4 previous_tint(
@@ -93,6 +144,21 @@ bool OverlayPlanner::buildRasterLayerPlan(
                     tint,
                     onion_opacity_for_depth(composition.onion_skin, depth),
                 });
+                if (onion_skin_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[onion.debug] plan insert comp=%u layer=%u drawing=%llu placement=%u depth=%llu opacity=%.3f tint=(%.3f,%.3f,%.3f,%.3f) tint_mode=%u",
+                        composition.id,
+                        layer.id,
+                        static_cast<unsigned long long>(*it),
+                        static_cast<unsigned>(placement),
+                        static_cast<unsigned long long>(depth),
+                        onion_opacity_for_depth(composition.onion_skin, depth),
+                        tint.r,
+                        tint.g,
+                        tint.b,
+                        tint.a,
+                        static_cast<unsigned>(tint_mode));
+                }
             }
         };
 

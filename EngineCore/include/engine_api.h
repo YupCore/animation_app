@@ -122,11 +122,14 @@ typedef struct {
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1 1u
 #define ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1 1u
+#define ENGINE_PAINT_LAYER_IMPORT_FILE_PARAMS_VERSION_1 1u
+#define ENGINE_PAINT_LAYER_IMPORT_FOLDER_PARAMS_VERSION_1 1u
 #define ENGINE_IMPORTED_MEDIA_SUMMARY_VERSION_1 1u
 #define ENGINE_IMPORTED_MEDIA_BATCH_VERSION_1 1u
 #define ENGINE_MISSING_MEDIA_SUMMARY_VERSION_1 1u
 #define ENGINE_MISSING_MEDIA_BATCH_VERSION_1 1u
 #define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_RASTER_CEL_TRANSFORM_VERSION_1 1u
 #define ENGINE_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
@@ -226,6 +229,11 @@ typedef enum {
     ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL = 0,
     ENGINE_TRANSFORM_OVERLAY_SPACE_WORLD = 1,
 } EngineTransformOverlaySpace;
+
+typedef enum {
+    ENGINE_TRANSFORM_OVERLAY_TARGET_LAYER = 0,
+    ENGINE_TRANSFORM_OVERLAY_TARGET_CEL = 1,
+} EngineTransformOverlayTargetKind;
 
 typedef struct {
     uint32_t struct_size;
@@ -538,6 +546,58 @@ static inline EngineMediaImportFolderParams engine_media_import_folder_params_de
     params.struct_size = (uint32_t)sizeof(EngineMediaImportFolderParams);
     params.version = ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1;
     params.composition_id = 0u;
+    params.reserved0 = 0u;
+    params.folder_path = NULL;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t label_slot;
+    int64_t start_frame;
+    uint32_t reserved0;
+    const char* path;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EnginePaintLayerImportFileParams;
+
+static inline EnginePaintLayerImportFileParams engine_paint_layer_import_file_params_defaults_v1(void) {
+    EnginePaintLayerImportFileParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EnginePaintLayerImportFileParams);
+    params.version = ENGINE_PAINT_LAYER_IMPORT_FILE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.label_slot = 0u;
+    params.start_frame = 0;
+    params.reserved0 = 0u;
+    params.path = NULL;
+    params.reserved1 = 0u;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t label_slot;
+    int64_t start_frame;
+    uint32_t reserved0;
+    const char* folder_path;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EnginePaintLayerImportFolderParams;
+
+static inline EnginePaintLayerImportFolderParams engine_paint_layer_import_folder_params_defaults_v1(void) {
+    EnginePaintLayerImportFolderParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EnginePaintLayerImportFolderParams);
+    params.version = ENGINE_PAINT_LAYER_IMPORT_FOLDER_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.label_slot = 0u;
+    params.start_frame = 0;
     params.reserved0 = 0u;
     params.folder_path = NULL;
     params.reserved1 = 0u;
@@ -1197,9 +1257,11 @@ typedef struct {
     uint32_t bounds_policy;
     uint32_t active_composition_id;
     uint32_t active_layer_id;
+    uint32_t target_kind;
     uint32_t space;
     uint32_t pivot_compensation_enabled;
     uint32_t snap_enabled;
+    uint32_t maintain_aspect_ratio_enabled;
     float translate_snap;
     float rotate_snap_degrees;
     float scale_snap;
@@ -1214,13 +1276,48 @@ static inline EngineTransformOverlaySettings engine_transform_overlay_settings_d
     settings.bounds_policy = (uint32_t)ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE;
     settings.active_composition_id = 0u;
     settings.active_layer_id = 0u;
+    settings.target_kind = (uint32_t)ENGINE_TRANSFORM_OVERLAY_TARGET_LAYER;
     settings.space = (uint32_t)ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL;
     settings.pivot_compensation_enabled = 1u;
     settings.snap_enabled = 0u;
+    settings.maintain_aspect_ratio_enabled = 0u;
     settings.translate_snap = 8.0f;
     settings.rotate_snap_degrees = 15.0f;
     settings.scale_snap = 0.1f;
     return settings;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint64_t drawing_id;
+    float anchor[2];
+    float position[2];
+    float scale[2];
+    float rotation_radians;
+    uint32_t reserved0;
+    uint64_t reserved1;
+} EngineRasterCelTransform;
+
+static inline EngineRasterCelTransform engine_raster_cel_transform_defaults_v1(void) {
+    EngineRasterCelTransform transform = {0};
+    transform.struct_size = (uint32_t)sizeof(EngineRasterCelTransform);
+    transform.version = ENGINE_RASTER_CEL_TRANSFORM_VERSION_1;
+    transform.composition_id = 0u;
+    transform.layer_id = 0u;
+    transform.drawing_id = 0u;
+    transform.anchor[0] = 0.0f;
+    transform.anchor[1] = 0.0f;
+    transform.position[0] = 0.0f;
+    transform.position[1] = 0.0f;
+    transform.scale[0] = 1.0f;
+    transform.scale[1] = 1.0f;
+    transform.rotation_radians = 0.0f;
+    transform.reserved0 = 0u;
+    transform.reserved1 = 0u;
+    return transform;
 }
 
 typedef struct {
@@ -1683,11 +1780,16 @@ EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreatePar
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_import_media_file(void* handle, const EngineMediaImportFileParams* params, EngineImportedMediaBatch* out_batch);
 EngineStatus engine_import_media_folder(void* handle, const EngineMediaImportFolderParams* params, EngineImportedMediaBatch* out_batch);
+EngineStatus engine_import_still_as_paint_layer(void* handle, const EnginePaintLayerImportFileParams* params, uint32_t* out_layer_id);
+EngineStatus engine_import_sequence_folder_as_paint_layer(void* handle, const EnginePaintLayerImportFolderParams* params, uint32_t* out_layer_id);
 EngineStatus engine_get_project_imported_media(void* handle, EngineImportedMediaBatch* out_batch);
 void engine_release_imported_media_batch(EngineImportedMediaBatch* batch);
 EngineStatus engine_get_project_missing_media(void* handle, EngineMissingMediaBatch* out_batch);
 void engine_release_missing_media_batch(EngineMissingMediaBatch* batch);
 EngineStatus engine_create_media_layer(void* handle, const EngineMediaLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_get_raster_cel_transform(void* handle, uint32_t composition_id, uint32_t layer_id, uint64_t drawing_id, EngineRasterCelTransform* out_transform);
+EngineStatus engine_set_raster_cel_transform(void* handle, const EngineRasterCelTransform* transform);
+EngineStatus engine_reset_raster_cel_transform(void* handle, uint32_t composition_id, uint32_t layer_id, uint64_t drawing_id);
 EngineStatus engine_add_layer_effect(void* handle, const EngineLayerEffectParams* params, uint32_t* out_effect_index);
 EngineStatus engine_update_layer_effect(void* handle, const EngineLayerEffectParams* params);
 EngineStatus engine_remove_layer_effect(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t effect_index);

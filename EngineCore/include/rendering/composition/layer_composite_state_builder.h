@@ -12,6 +12,7 @@ inline bool buildLayerCompositeState(
     const Layer& layer,
     const Composition& composition,
     FrameTime frame,
+    DrawingId drawing_id,
     LayerCompositeState* out_state) {
     if (!out_state) {
         return false;
@@ -31,16 +32,34 @@ inline bool buildLayerCompositeState(
     out_state->source_texture_width = raster->width;
     out_state->source_texture_height = raster->height;
 
-    glm::mat3 layer_to_composition(1.0f);
-    if (!build_layer_to_composition_matrix(
+    const LayerTransform* cel_transform =
+        find_raster_cel_transform(*raster, drawing_id);
+    glm::mat3 source_to_composition(1.0f);
+    if (!build_source_to_composition_matrix(
             layer,
             composition,
             frame,
-            &layer_to_composition)) {
+            raster->width,
+            raster->height,
+            cel_transform,
+            &source_to_composition)) {
         return false;
     }
-    out_state->composition_to_layer = glm::inverse(layer_to_composition);
+    out_state->composition_to_layer = glm::inverse(source_to_composition);
     return true;
+}
+
+inline bool buildLayerCompositeState(
+    const Layer& layer,
+    const Composition& composition,
+    FrameTime frame,
+    LayerCompositeState* out_state) {
+    return buildLayerCompositeState(
+        layer,
+        composition,
+        frame,
+        kInvalidDrawingId,
+        out_state);
 }
 
 } // namespace AnimationAPP

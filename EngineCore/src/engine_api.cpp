@@ -81,6 +81,49 @@ bool AdvancePlaybackFrames(
         AnimationAPP::FrameTime(next_frame));
 }
 
+AnimationAPP::LayerTransform LayerTransformFromEngineRasterCelTransform(
+    const EngineRasterCelTransform& transform)
+{
+    AnimationAPP::LayerTransform native_transform;
+    native_transform.anchor = {
+        transform.anchor[0],
+        transform.anchor[1],
+    };
+    native_transform.position = {
+        transform.position[0],
+        transform.position[1],
+    };
+    native_transform.scale = {
+        transform.scale[0],
+        transform.scale[1],
+    };
+    native_transform.rotation_radians = transform.rotation_radians;
+    return native_transform;
+}
+
+void WriteEngineRasterCelTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint64_t drawing_id,
+    const AnimationAPP::LayerTransform& native_transform,
+    EngineRasterCelTransform* out_transform)
+{
+    if (!out_transform) {
+        return;
+    }
+    *out_transform = engine_raster_cel_transform_defaults_v1();
+    out_transform->composition_id = composition_id;
+    out_transform->layer_id = layer_id;
+    out_transform->drawing_id = drawing_id;
+    out_transform->anchor[0] = native_transform.anchor[0];
+    out_transform->anchor[1] = native_transform.anchor[1];
+    out_transform->position[0] = native_transform.position[0];
+    out_transform->position[1] = native_transform.position[1];
+    out_transform->scale[0] = native_transform.scale[0];
+    out_transform->scale[1] = native_transform.scale[1];
+    out_transform->rotation_radians = native_transform.rotation_radians;
+}
+
 void SetLastError(const std::string& message)
 {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
@@ -1642,6 +1685,97 @@ EngineStatus engine_import_media_folder(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_import_still_as_paint_layer(
+    void* handle,
+    const EnginePaintLayerImportFileParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_import_still_as_paint_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_import_still_as_paint_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_paint_layer_import_file_params(
+            params,
+            "engine_import_still_as_paint_layer",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_import_still_as_paint_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->importStillAsPaintLayer(
+            params->composition_id,
+            params->path,
+            params->start_frame,
+            params->label_slot,
+            out_layer_id)) {
+        SetLastError("engine_import_still_as_paint_layer: renderer failed to import still");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_import_sequence_folder_as_paint_layer(
+    void* handle,
+    const EnginePaintLayerImportFolderParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_import_sequence_folder_as_paint_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_import_sequence_folder_as_paint_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_paint_layer_import_folder_params(
+            params,
+            "engine_import_sequence_folder_as_paint_layer",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(
+                engine,
+                "engine_import_sequence_folder_as_paint_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->importSequenceFolderAsPaintLayer(
+            params->composition_id,
+            params->folder_path,
+            params->start_frame,
+            params->label_slot,
+            out_layer_id)) {
+        SetLastError(
+            "engine_import_sequence_folder_as_paint_layer: renderer failed to import sequence");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_project_imported_media(
     void* handle,
     EngineImportedMediaBatch* out_batch) {
@@ -1792,6 +1926,115 @@ EngineStatus engine_create_media_layer(
             explicit_name,
             out_layer_id)) {
         SetLastError("engine_create_media_layer: renderer failed to create media layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_raster_cel_transform(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint64_t drawing_id,
+    EngineRasterCelTransform* out_transform) {
+    if (!handle) {
+        SetLastError("engine_get_raster_cel_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_transform) {
+        SetLastError("engine_get_raster_cel_transform: null output transform");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_transform = engine_raster_cel_transform_defaults_v1();
+    if (composition_id == 0u || layer_id == 0u || drawing_id == 0u) {
+        SetLastError("engine_get_raster_cel_transform: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    AnimationAPP::LayerTransform native_transform;
+    if (!engine->getRasterCelTransform(
+            composition_id,
+            layer_id,
+            drawing_id,
+            &native_transform)) {
+        SetLastError("engine_get_raster_cel_transform: renderer failed to read transform");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    WriteEngineRasterCelTransform(
+        composition_id,
+        layer_id,
+        drawing_id,
+        native_transform,
+        out_transform);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_raster_cel_transform(
+    void* handle,
+    const EngineRasterCelTransform* transform) {
+    if (!handle) {
+        SetLastError("engine_set_raster_cel_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_raster_cel_transform(
+            transform,
+            "engine_set_raster_cel_transform",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_raster_cel_transform");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setRasterCelTransform(
+            transform->composition_id,
+            transform->layer_id,
+            transform->drawing_id,
+            LayerTransformFromEngineRasterCelTransform(*transform))) {
+        SetLastError("engine_set_raster_cel_transform: renderer failed to update transform");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_reset_raster_cel_transform(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint64_t drawing_id) {
+    if (!handle) {
+        SetLastError("engine_reset_raster_cel_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u || drawing_id == 0u) {
+        SetLastError("engine_reset_raster_cel_transform: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_reset_raster_cel_transform");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->resetRasterCelTransform(
+            composition_id,
+            layer_id,
+            drawing_id)) {
+        SetLastError("engine_reset_raster_cel_transform: renderer failed to reset transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
