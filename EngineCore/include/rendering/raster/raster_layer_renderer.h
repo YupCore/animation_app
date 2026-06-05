@@ -53,6 +53,7 @@ private:
         LayerRenderOutput* out_output,
         std::vector<LayerStepResult>* out_steps) const;
     bool buildOverlayOutput(
+        const Composition& composition,
         const RasterLayerSourceResult& source,
         const LayerOverlayInsert& overlay,
         const RasterLayerRuntimeLookup& runtime_lookup,

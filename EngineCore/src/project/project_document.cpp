@@ -2372,6 +2372,7 @@ bool push_onion_drawing_if_useful(
     }
     return false;
   }
+
   if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
       drawings->end()) {
     if (onion_skin_project_debug_enabled()) {
@@ -2403,6 +2404,65 @@ bool push_onion_drawing_if_useful(
     ENGINE_LOG(
         "[onion.debug] candidate accept frame=%lld drawing=%llu current=%llu side_count=%llu",
         static_cast<long long>(frame.frame_index),
+        static_cast<unsigned long long>(drawing_id),
+        static_cast<unsigned long long>(current_drawing_id),
+        static_cast<unsigned long long>(drawings->size()));
+  }
+  return true;
+}
+
+bool push_onion_drawing_id_if_useful(
+    FrameIndex sample_frame,
+    DrawingId drawing_id,
+    DrawingId current_drawing_id,
+    const std::vector<DrawingId>* excluded_drawings,
+    std::vector<DrawingId>* drawings) {
+  if (!drawings) {
+    return false;
+  }
+
+  if (drawing_id == kInvalidDrawingId || drawing_id == current_drawing_id) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=%s",
+          static_cast<long long>(sample_frame),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id),
+          drawing_id == kInvalidDrawingId ? "invalid_or_unresolved" : "current_drawing");
+    }
+    return false;
+  }
+  if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
+      drawings->end()) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_same_side",
+          static_cast<long long>(sample_frame),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id));
+    }
+    return false;
+  }
+  if (excluded_drawings &&
+      std::find(
+          excluded_drawings->begin(),
+          excluded_drawings->end(),
+          drawing_id) != excluded_drawings->end()) {
+    if (onion_skin_project_debug_enabled()) {
+      ENGINE_LOG(
+          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_opposite_side",
+          static_cast<long long>(sample_frame),
+          static_cast<unsigned long long>(drawing_id),
+          static_cast<unsigned long long>(current_drawing_id));
+    }
+    return false;
+  }
+
+  drawings->push_back(drawing_id);
+  if (onion_skin_project_debug_enabled()) {
+    ENGINE_LOG(
+        "[onion.debug] candidate accept frame=%lld drawing=%llu current=%llu side_count=%llu",
+        static_cast<long long>(sample_frame),
         static_cast<unsigned long long>(drawing_id),
         static_cast<unsigned long long>(current_drawing_id),
         static_cast<unsigned long long>(drawings->size()));
@@ -2455,25 +2515,43 @@ void collect_distinct_drawing_onion_drawings(
     DrawingId current_drawing_id,
     std::vector<DrawingId>* out_previous_drawings,
     std::vector<DrawingId>* out_next_drawings) {
-  for (std::int64_t frame_index = frame.frame_index - 1;
-       frame_index >= 0 &&
+  if (!out_previous_drawings || !out_next_drawings) {
+    return;
+  }
+
+  for (auto it = raster_layer.exposures.rbegin();
+       it != raster_layer.exposures.rend() &&
        out_previous_drawings->size() < settings.previous_count;
-       --frame_index) {
-    push_onion_drawing_if_useful(
-        raster_layer,
-        FrameTime{frame_index},
+       ++it) {
+    if (it->start >= frame.frame_index) {
+      continue;
+    }
+    const FrameIndex sample_frame =
+        std::max<FrameIndex>(it->start, frame.frame_index - 1);
+    push_onion_drawing_id_if_useful(
+        sample_frame,
+        it->drawing_id,
         current_drawing_id,
         nullptr,
         out_previous_drawings);
   }
 
-  for (std::int64_t frame_index = frame.frame_index + 1;
-       frame_index < duration_frames &&
-       out_next_drawings->size() < settings.next_count;
-       ++frame_index) {
-    push_onion_drawing_if_useful(
-        raster_layer,
-        FrameTime{frame_index},
+  for (const ExposureSpan& exposure : raster_layer.exposures) {
+    if (out_next_drawings->size() >= settings.next_count) {
+      break;
+    }
+    if (span_end_exclusive(exposure) <= frame.frame_index ||
+        exposure.start >= duration_frames) {
+      continue;
+    }
+    const FrameIndex sample_frame =
+        std::max<FrameIndex>(exposure.start, frame.frame_index + 1);
+    if (sample_frame >= duration_frames) {
+      continue;
+    }
+    push_onion_drawing_id_if_useful(
+        sample_frame,
+        exposure.drawing_id,
         current_drawing_id,
         out_previous_drawings,
         out_next_drawings);

@@ -42,6 +42,10 @@ target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib" "shell32.lib" "uuid.lib
 target_link_libraries(${BINARY_NAME} PRIVATE AnimationAPP opengl32 gdi32)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+file(GLOB FFMPEG_RUNTIME_DLLS CONFIGURE_DEPENDS
+  "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/*.dll"
+)
+
 add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     $<TARGET_FILE:AnimationAPP>
@@ -60,13 +64,10 @@ add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
 # loader can find them when the engine shared library is loaded.
 add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avformat-62.dll"
-    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avcodec-62.dll"
-    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/avutil-60.dll"
-    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/swscale-9.dll"
-    "${CMAKE_SOURCE_DIR}/../EngineCore/vendor/ffmpeg-win64-lgpl/bin/swresample-6.dll"
+    ${FFMPEG_RUNTIME_DLLS}
     $<TARGET_FILE_DIR:${BINARY_NAME}>
   COMMENT "Copying ffmpeg runtime DLLs to application output directory"
+  COMMAND_EXPAND_LISTS
 )
 
 # Run the Flutter tool portions of the build. This must not be removed.

@@ -16,7 +16,7 @@
                 "ANIMATIONAPP_UNDO_DEBUG": "0",
                 "ANIMATIONAPP_VIEWPORT_DEBUG": "0",
                 "ANIMATIONAPP_PLAYBACK_TRACE": "0",
-                "ANIMATIONAPP_ONION_SKIN_DEBUG": "1"
+                "ANIMATIONAPP_ONION_SKIN_DEBUG": "0"
             }
         },
         {

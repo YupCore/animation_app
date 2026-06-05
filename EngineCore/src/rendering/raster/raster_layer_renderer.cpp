@@ -4,6 +4,7 @@
 #include "platform/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
+#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/render_debug.h"
@@ -111,6 +112,7 @@ bool RasterLayerRenderer::renderLayer(
         }
         LayerRenderOutput output;
         if (!buildOverlayOutput(
+                *request.composition,
                 source,
                 overlay,
                 *request.runtime_lookup,
@@ -183,6 +185,7 @@ bool RasterLayerRenderer::renderLayer(
         }
         LayerRenderOutput output;
         if (!buildOverlayOutput(
+                *request.composition,
                 source,
                 overlay,
                 *request.runtime_lookup,
@@ -257,6 +260,7 @@ bool RasterLayerRenderer::buildLayerOutput(
 }
 
 bool RasterLayerRenderer::buildOverlayOutput(
+    const Composition& composition,
     const RasterLayerSourceResult& source,
     const LayerOverlayInsert& overlay,
     const RasterLayerRuntimeLookup& runtime_lookup,
@@ -274,7 +278,22 @@ bool RasterLayerRenderer::buildOverlayOutput(
         return true;
     }
 
-    LayerCompositeState state = source.composite_state;
+    if (!source.layer) {
+        return false;
+    }
+    LayerCompositeState state;
+    if (!buildLayerCompositeState(
+            *source.layer,
+            composition,
+            FrameTime{source.identity.frame_index},
+            overlay.drawing_id,
+            &state)) {
+        ENGINE_LOG_ERROR(
+            "RasterLayerRenderer::buildOverlayOutput - failed to build composite state for layer %u drawing=%llu",
+            source.identity.layer_id,
+            static_cast<unsigned long long>(overlay.drawing_id));
+        return false;
+    }
     state.opacity = std::clamp(state.opacity * overlay.opacity, 0.0f, 1.0f);
     if (onion_skin_debug_enabled()) {
         ENGINE_LOG(

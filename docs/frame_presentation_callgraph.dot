@@ -1,0 +1,100 @@
+// AnimationAPP — frame presentation call graph
+// Pixel data flows bottom → top:
+//   composition FBO → output FBO → flipped FBO → PBO → host buffer
+//      → CopyPixelBuffer → Texture widget
+//
+// Orchestration (RenderLoop / engine_pump_presentation) is on the left
+// and drives the data pipeline. The presentation-event channel is a
+// dashed side channel that does not carry pixels.
+//
+// Render:
+//   "H:\Graphviz\bin\dot.exe" -Tsvg -Gdpi=120 frame_presentation_callgraph.dot -o frame_presentation_callgraph.svg
+//   "H:\Graphviz\bin\dot.exe" -Tpng -Gdpi=120 frame_presentation_callgraph.dot -o frame_presentation_callgraph.png
+
+digraph frame_presentation_callgraph {
+    rankdir=BT;
+    bgcolor="white";
+    splines=polyline;
+    nodesep=0.30;
+    ranksep=0.55;
+    compound=true;
+    fontname="Helvetica";
+    label=<<B>AnimationAPP — frame presentation (pixel data flow)</B><BR/><FONT POINT-SIZE="10" COLOR="gray">bottom: native composition FBO  →  top: Flutter Texture widget</FONT>>;
+    labelloc=t;
+    labeljust=c;
+
+    node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, color="#333333", penwidth=1.0];
+    edge [fontname="Helvetica", fontsize=9, color="#555555", penwidth=1.0, arrowsize=0.7];
+
+    // ============================================================================
+    // DATA SPINE — strictly vertical, bottom → top
+    // ============================================================================
+
+    comp_fbo [label=<<B>composition output FBO</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">straight RGBA8, composition size<BR/>written by CompositionRenderer</FONT>>, shape=folder, fillcolor="#bcd9f2"];
+
+    present [label=<<B>PresentPass::presentToOutput</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">present.frag samples uCanvas<BR/>overlay drawn into same FBO</FONT>>, fillcolor="#d6e6f5"];
+
+    output_fbo [label=<<B>m_outputFBO  "RendererOutputCanvas"</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">RGBA8, outputPixelSize<BR/>the frame the user sees</FONT>>, shape=folder, fillcolor="#aee0ae"];
+
+    flipped [label=<<B>FlippedReadback FBO</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">glBlitFramebuffer flips Y<BR/>GL bottom-origin → top-to-bottom</FONT>>, shape=folder, fillcolor="#f5cccc"];
+
+    pbo [label=<<B>PboRing::readFramebufferRgba8FlippedTopToBottom</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">3-slot ring + GL fences<BR/>queues this frame, publishes previous</FONT>>, fillcolor="#f5cccc"];
+
+    pres_buf [label=<<B>pres_buf  (CPU, RGBA8 top-to-bottom)</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">HostTextureRecord::pres_buf<BR/>double-buffered with back_buf</FONT>>, shape=note, fillcolor="#fff2cc"];
+
+    copy [label=<<B>EnginePlugin::CopyPixelBuffer</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">Flutter raster-thread callback<BR/>returns &amp;record-&gt;desktop_pixel_buffer<BR/>buffer = pres_buf.data()</FONT>>, fillcolor="#e0d4ea"];
+
+    texture_widget [label=<<B>Texture(textureId: ...)</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">viewport_panel.dart:83<BR/>each frame: asks PixelBufferTexture for pixels</FONT>>, fillcolor="#b6dab6", penwidth=2.0];
+
+    // ============================================================================
+    // ORCHESTRATION — left column
+    // ============================================================================
+
+    render_loop [label=<<B>EnginePlugin::RenderLoop</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">engine_plugin.cpp:3616<BR/>dedicated render thread, ~60Hz tick</FONT>>, fillcolor="#f0dfc1"];
+
+    pump_abi [label=<<B>engine_pump_presentation</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">engine_api.cpp:761<BR/>C ABI: render + readback + metadata</FONT>>, fillcolor="#f0dfc1"];
+
+    mark [label=<<B>MarkTextureFrameAvailable</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">engine_plugin.cpp:3880<BR/>(texture_id)</FONT>>, fillcolor="#f0dfc1"];
+
+    event_ch [label=<<B>EventChannel("engine/presentation_events")</B><BR/><FONT POINT-SIZE="9" COLOR="#555555">engine_service.dart:458<BR/>metadata only, not pixel data</FONT>>, fillcolor="#f0dfc1"];
+
+    // ============================================================================
+    // DATA-PATH EDGES — bottom → top
+    // ============================================================================
+
+    comp_fbo   -> present      [label="source texture", color="#268bd2", penwidth=1.5];
+    present    -> output_fbo   [label="present.frag draws", color="#2aa198", penwidth=1.5];
+    output_fbo -> flipped      [label="glBlitFramebuffer (flip Y)", color="#dc322f", penwidth=1.5];
+    flipped    -> pbo          [label="glReadPixels into PBO slot", color="#dc322f", penwidth=1.5];
+    pbo        -> pres_buf     [label="publishes previous frame bytes", color="#6c71c4", penwidth=1.5];
+    pres_buf   -> copy         [label="buffer = pres_buf.data()", color="#6c71c4", penwidth=1.5];
+    copy       -> texture_widget [label="FlutterDesktopPixelBuffer*", color="#cb4b16", penwidth=1.5];
+
+    // ============================================================================
+    // ORCHESTRATION EDGES
+    // ============================================================================
+
+    // orchestration column (top → bottom)
+    render_loop -> pump_abi [label="every tick (~60Hz)", color="#cb4b16", penwidth=1.5];
+    pump_abi    -> mark     [label="if readback_published", color="#cb4b16", penwidth=1.5];
+    pump_abi    -> event_ch [label="EmitPresentationEvent (metadata)", style=dashed, color="#859900"];
+
+    // horizontal drive arrows into the data spine
+    pump_abi -> present  [label="renders", style=dashed, color="#cb4b16", lhead=cluster_gpu];
+    pump_abi -> pbo      [label="reads back", style=dashed, color="#cb4b16"];
+
+    // raster thread wake-up + UI feedback
+    mark       -> copy            [label="Flutter raster thread wakes up", style=dotted, color="#cb4b16"];
+    event_ch   -> texture_widget  [label="drives timeline/playback UI", style=dotted, color="#859900"];
+
+    // ============================================================================
+    // CLUSTERS (decorative backgrounds)
+    // ============================================================================
+
+    subgraph cluster_flutter  { label="Flutter / Dart";   labeljust=l; style="rounded,filled"; fillcolor="#ecf3ec"; color="#859900"; fontcolor="#073642"; fontsize=11; texture_widget }
+    subgraph cluster_bridge   { label="CPU / bridge";      labeljust=l; style="rounded,filled"; fillcolor="#f0e8f5"; color="#6c71c4"; fontcolor="#073642"; fontsize=11; copy; pres_buf }
+    subgraph cluster_readback { label="GL readback";       labeljust=l; style="rounded,filled"; fillcolor="#fbe8e8"; color="#dc322f"; fontcolor="#073642"; fontsize=11; pbo; flipped }
+    subgraph cluster_output   { label="presentation canvas"; labeljust=l; style="rounded,filled"; fillcolor="#eaf7ea"; color="#2aa198"; fontcolor="#073642"; fontsize=11; output_fbo }
+    subgraph cluster_gpu      { label="native GPU";        labeljust=l; style="rounded,filled"; fillcolor="#e8f1fb"; color="#268bd2"; fontcolor="#073642"; fontsize=11; comp_fbo; present }
+    subgraph cluster_orch     { label="orchestration";     labeljust=l; style="rounded,filled"; fillcolor="#f5ecdc"; color="#cb4b16"; fontcolor="#073642"; fontsize=11; render_loop; pump_abi; mark; event_ch }
+}
