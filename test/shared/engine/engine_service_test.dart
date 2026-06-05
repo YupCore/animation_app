@@ -24,6 +24,7 @@ void main() {
   const inputChannel = MethodChannel('engine/input');
   const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
   const presentationEventsChannelName = 'engine/presentation_events';
+  const exportEventsChannelName = 'engine/export_events';
   const presentationCodec = StandardMethodCodec();
 
   final messenger =
@@ -56,10 +57,35 @@ void main() {
     });
   }
 
+  void setExportEventsHandler() {
+    messenger.setMockMessageHandler(exportEventsChannelName, (
+      ByteData? message,
+    ) async {
+      if (message == null) {
+        return null;
+      }
+      final call = presentationCodec.decodeMethodCall(message);
+      if (call.method == 'listen' || call.method == 'cancel') {
+        return presentationCodec.encodeSuccessEnvelope(null);
+      }
+      return null;
+    });
+  }
+
   Future<void> pushPresentationEvent(Map<String, Object?> event) async {
     final completer = Completer<void>();
     await messenger.handlePlatformMessage(
       presentationEventsChannelName,
+      presentationCodec.encodeSuccessEnvelope(event),
+      (_) => completer.complete(),
+    );
+    await completer.future;
+  }
+
+  Future<void> pushExportEvent(Map<String, Object?> event) async {
+    final completer = Completer<void>();
+    await messenger.handlePlatformMessage(
+      exportEventsChannelName,
       presentationCodec.encodeSuccessEnvelope(event),
       (_) => completer.complete(),
     );
@@ -332,6 +358,154 @@ void main() {
       );
     },
   );
+
+  test('getMediaExportCapabilities parses typed response', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 7;
+        case 'getMediaExportCapabilities':
+          return <String, Object?>{
+            'capabilities': <Object?>[
+              <String, Object?>{
+                'container': 'mp4',
+                'codec': 'h264',
+                'hardwareEncoders': <Object?>[
+                  <String, Object?>{
+                    'id': 'h264_nvenc',
+                    'name': 'NVIDIA H.264',
+                    'family': 'hardware',
+                  },
+                ],
+                'softwareEncoders': <Object?>[
+                  <String, Object?>{
+                    'id': 'libx264',
+                    'name': 'libx264',
+                    'family': 'software',
+                  },
+                ],
+              },
+            ],
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    final capabilities = await service.getMediaExportCapabilities();
+    final capability = capabilities.findCapability(
+      container: EngineMediaExportContainer.mp4,
+      codec: EngineMediaExportCodec.h264,
+    );
+
+    expect(capability, isNotNull);
+    expect(capability!.hardwareEncoders.single.id, 'h264_nvenc');
+    expect(capability.softwareEncoders.single.id, 'libx264');
+  });
+
+  test('getMediaExportCapabilities rejects malformed responses', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 7;
+        case 'getMediaExportCapabilities':
+          return <String, Object?>{'capabilities': 'bad'};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await expectLater(
+      service.getMediaExportCapabilities(),
+      throwsA(isA<PlatformException>()),
+    );
+  });
+
+  test('startMediaExport sends typed lifecycle payload', () async {
+    Map<dynamic, dynamic>? exportPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 7;
+        case 'createProject':
+          return <String, Object?>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'startMediaExport':
+          exportPayload = call.arguments as Map<dynamic, dynamic>;
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.startMediaExport(
+      const EngineMediaExportRequest(
+        compositionId: 1,
+        outputPath: r'D:\exports\shot.mp4',
+        container: EngineMediaExportContainer.mp4,
+        codec: EngineMediaExportCodec.h264,
+        encoderMode: EngineMediaExportEncoderMode.auto,
+        rateControl: EngineMediaExportRateControl.vbr,
+        bitrateMbps: 14,
+      ),
+    );
+
+    expect(exportPayload?['compositionId'], 1);
+    expect(exportPayload?['outputPath'], r'D:\exports\shot.mp4');
+    expect(exportPayload?['container'], 'mp4');
+    expect(exportPayload?['codec'], 'h264');
+    expect(exportPayload?['encoderMode'], 'auto');
+    expect(exportPayload?['rateControl'], 'vbr');
+    expect(exportPayload?['bitrateMbps'], 14.0);
+  });
+
+  test('exportEvents maps typed native events', () async {
+    setExportEventsHandler();
+    addTearDown(
+      () => messenger.setMockMessageHandler(exportEventsChannelName, null),
+    );
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    final events = <EngineMediaExportEvent>[];
+    final subscription = service.exportEvents.listen(events.add);
+    addTearDown(subscription.cancel);
+
+    await pushExportEvent(<String, Object?>{
+      'type': 'progress',
+      'compositionId': 2,
+      'outputPath': r'D:\exports\shot.webm',
+      'totalFrames': 240,
+      'completedFrames': 80,
+      'resolvedEncoderId': 'vp9_qsv',
+      'resolvedEncoderName': 'Intel VP9',
+    });
+    await container.pump();
+
+    expect(events, hasLength(1));
+    expect(events.single, isA<EngineMediaExportProgressEvent>());
+    expect(events.single.completedFrames, 80);
+  });
 
   test(
     'listBrushPresetsCommand exposes typed platform failure details',

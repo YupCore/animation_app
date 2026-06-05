@@ -10,6 +10,7 @@ import 'binary/binary_reader.dart';
 import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
+import 'engine_export_models.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
 import 'engine_layer_effect_snapshot.dart';
@@ -23,6 +24,7 @@ import 'engine_viewport_debug_state.dart';
 import 'engine_viewport_sampling_mode.dart';
 
 export 'engine_media_models.dart';
+export 'engine_export_models.dart';
 
 part 'engine_service.g.dart';
 
@@ -397,6 +399,7 @@ class EngineService extends _$EngineService {
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static const _input = MethodChannel('engine/input');
   static const _presentationEvents = EventChannel('engine/presentation_events');
+  static const _exportEvents = EventChannel('engine/export_events');
   static const _engineStatusOk = 0;
   static const _commandPayloadVersion = 1;
 
@@ -406,6 +409,10 @@ class EngineService extends _$EngineService {
   Stream<EnginePresentationEvent> get presentationEvents => _presentationEvents
       .receiveBroadcastStream()
       .map(EnginePresentationEvent.fromEvent);
+
+  Stream<EngineMediaExportEvent> get exportEvents => _exportEvents
+      .receiveBroadcastStream()
+      .map(EngineMediaExportEvent.fromEvent);
 
   void _requireInitialized() {
     if (!state.initialized) {
@@ -722,6 +729,22 @@ class EngineService extends _$EngineService {
     state = state.copyWith(
       currentFilePath: () => path,
       projectSnapshot: snapshot == null ? null : () => snapshot,
+    );
+  }
+
+  Future<EngineMediaExportCapabilities> getMediaExportCapabilities() async {
+    _requireInitialized();
+    final result = await _lifecycle.invokeMethod<Object>(
+      'getMediaExportCapabilities',
+    );
+    return EngineMediaExportCapabilities.fromMethodChannelResult(result);
+  }
+
+  Future<void> startMediaExport(EngineMediaExportRequest request) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus(
+      'startMediaExport',
+      request.toMethodChannelPayload(),
     );
   }
 
