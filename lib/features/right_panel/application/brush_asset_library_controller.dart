@@ -149,6 +149,7 @@ class BrushAssetLibraryController {
       type: FileType.custom,
       allowMultiple: false,
       allowedExtensions: extensions,
+      lockParentWindow: true,
     );
     return result?.files.single.path;
   }

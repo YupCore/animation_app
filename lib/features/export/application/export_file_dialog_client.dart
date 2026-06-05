@@ -40,6 +40,7 @@ class StaticExportFilePicker extends ExportFilePicker {
       fileName: fileName,
       type: type,
       allowedExtensions: allowedExtensions,
+      lockParentWindow: true,
     );
   }
 }

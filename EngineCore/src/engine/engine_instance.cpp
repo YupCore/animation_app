@@ -306,16 +306,6 @@ bool EngineInstance::loadProjectFromFile(const std::string& path)
     return m_projectSession.loadProjectFromFile(*m_renderer, path);
 }
 
-bool EngineInstance::importImageToActiveRasterLayer(
-    const char* path,
-    bool fit_to_layer_bounds)
-{
-    return m_projectSession.importImageToActiveRasterLayer(
-        *m_renderer,
-        path,
-        fit_to_layer_bounds);
-}
-
 bool EngineInstance::createComposition(
     const CompositionCreateParams& params,
     std::uint32_t* out_composition_id)

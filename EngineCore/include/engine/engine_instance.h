@@ -98,7 +98,6 @@ public:
         std::uint32_t composition_capacity) const;
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(const std::string& path);
-    bool importImageToActiveRasterLayer(const char* path, bool fit_to_layer_bounds);
     bool createComposition(
         const CompositionCreateParams& params,
         std::uint32_t* out_composition_id);

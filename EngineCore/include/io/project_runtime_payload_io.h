@@ -32,10 +32,4 @@ bool import_project_runtime_payloads(
     RasterLayerRuntimeTable& runtimes,
     const std::vector<LoadedPaintPayload>& payloads);
 
-bool import_png_to_active_paint_payload(
-    ProjectDocument& document,
-    RasterLayerRuntimeTable& runtimes,
-    const char* path,
-    bool fit_to_layer_bounds);
-
 } // namespace AnimationAPP

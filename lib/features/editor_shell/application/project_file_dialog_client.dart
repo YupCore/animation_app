@@ -44,6 +44,7 @@ class StaticProjectFilePicker extends ProjectFilePicker {
       fileName: fileName,
       type: type,
       allowedExtensions: allowedExtensions,
+      lockParentWindow: true,
     );
   }
 
@@ -59,6 +60,7 @@ class StaticProjectFilePicker extends ProjectFilePicker {
       type: type,
       allowedExtensions: allowedExtensions,
       allowMultiple: allowMultiple,
+      lockParentWindow: true,
     );
   }
 }

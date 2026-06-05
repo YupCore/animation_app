@@ -153,7 +153,6 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerEffectParameter), 2u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerMaskParameter), 3u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::PaintPayloadContent), 4u);
 
   AnimationAPP::PropertyAddress address;
   address.composition_id = 7u;

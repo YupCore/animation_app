@@ -263,6 +263,7 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
         type: FileType.custom,
         allowMultiple: false,
         allowedExtensions: MediaImportController.supportedFileExtensions,
+        lockParentWindow: true,
       );
       return result?.files.singleOrNull?.path;
     });
@@ -271,7 +272,7 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
   @override
   Future<String?> pickMediaFolder() {
     return _runGuarded(() async {
-      return FilePicker.getDirectoryPath();
+      return FilePicker.getDirectoryPath(lockParentWindow: true);
     });
   }
 

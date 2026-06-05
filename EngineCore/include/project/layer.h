@@ -106,8 +106,7 @@ enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
   LayerEffectParameter = 2u,
-  LayerMaskParameter = 3u,
-  PaintPayloadContent = 4u,
+  LayerMaskParameter = 3u
 };
 
 struct PropertyAddress {

@@ -136,31 +136,6 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::importImageToActiveRasterLayer(Renderer& renderer, 
-        const char* path,
-        bool fit_to_layer_bounds)
-    {
-        if (!import_png_to_active_paint_payload(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                path,
-                fit_to_layer_bounds)) {
-            return false;
-        }
-        Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
-        Layer* layer = composition
-            ? find_layer_by_id(*composition, composition->active_layer_id)
-            : nullptr;
-        if (!composition || !layer) {
-            return false;
-        }
-        markLayerPixelsChanged(*composition, *layer);
-        renderer.requestCompositionRender();
-        return true;
-    }
-
     bool RendererProjectSession::saveActiveRasterLayerToFile(const std::string& path)
     {
         if (!m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState)) {

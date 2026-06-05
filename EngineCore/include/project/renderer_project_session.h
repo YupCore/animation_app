@@ -420,10 +420,6 @@ private:
         PrePostBehavior post_behavior);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(Renderer& renderer, const std::string& path);
-    bool importImageToActiveRasterLayer(
-        Renderer& renderer,
-        const char* path,
-        bool fit_to_layer_bounds);
     bool saveActiveRasterLayerToFile(const std::string& path);
     bool loadActiveRasterLayerFromFile(Renderer& renderer, const std::string& path);
     bool captureCommittedBrushStrokeUndo(
