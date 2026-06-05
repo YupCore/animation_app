@@ -1,6 +1,7 @@
 #include "assets/asset_resolver.h"
 #include "utils/utilities.h"
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -55,7 +56,9 @@ AssetResolver::AssetResolver() {
     // Build initial cache index from disk
     refreshCacheIndex();
 
-    ENGINE_LOG("AssetResolver initialized. Cache dir: %s", m_cacheDir.c_str());
+    if (render_debug_enabled()) {
+        ENGINE_LOG("AssetResolver initialized. Cache dir: %s", m_cacheDir.c_str());
+    }
 }
 
 void AssetResolver::refreshCacheIndex() {
@@ -73,9 +76,13 @@ void AssetResolver::refreshCacheIndex() {
                 }
             }
         }
-        ENGINE_LOG("AssetResolver: Found %zu cached assets", m_cachedUIDs.size());
+        if (render_debug_enabled()) {
+            ENGINE_LOG("AssetResolver: Found %zu cached assets", m_cachedUIDs.size());
+        }
     } catch (const std::exception& e) {
-        ENGINE_LOG("AssetResolver: Failed to scan cache dir: %s", e.what());
+        if (render_debug_enabled()) {
+            ENGINE_LOG("AssetResolver: Failed to scan cache dir: %s", e.what());
+        }
     }
 }
 
@@ -170,12 +177,16 @@ std::string AssetResolver::resolve(const AssetURI& uri) {
                 return getCachePath(uri.path);
             }
             // Not cached - caller should use fetchAsync()
-            ENGINE_LOG("AssetResolver: uid://%s not cached", uri.path.c_str());
+            if (render_debug_enabled()) {
+                ENGINE_LOG("AssetResolver: uid://%s not cached", uri.path.c_str());
+            }
             return "";
         }
         
         default:
-            ENGINE_LOG("AssetResolver: Invalid URI scheme");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("AssetResolver: Invalid URI scheme");
+            }
             return "";
     }
 }
@@ -198,16 +209,22 @@ bool AssetResolver::isCached(const AssetURI& uri) const {
 
 std::future<std::string> AssetResolver::fetchAsync(const AssetURI& uri) {
     return std::async(std::launch::async, [this, uri]() -> std::string {
-        ENGINE_LOG("AssetResolver: uid remote fetch deferred; cache-only mode for uid://%s",
-                   uri.path.c_str());
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "AssetResolver: uid remote fetch deferred; cache-only mode for uid://%s",
+                uri.path.c_str());
+        }
         return "";
     });
 }
 
 std::future<std::string> AssetResolver::uploadAsset(const std::string& localPath) {
     return std::async(std::launch::async, [localPath]() -> std::string {
-        ENGINE_LOG("AssetResolver: uid upload deferred; cache-only mode for: %s",
-                   localPath.c_str());
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "AssetResolver: uid upload deferred; cache-only mode for: %s",
+                localPath.c_str());
+        }
         return "";
     });
 }
@@ -222,9 +239,13 @@ void AssetResolver::clearCache() {
             }
         }
         m_cachedUIDs.clear();
-        ENGINE_LOG("AssetResolver: Cache cleared");
+        if (render_debug_enabled()) {
+            ENGINE_LOG("AssetResolver: Cache cleared");
+        }
     } catch (const std::exception& e) {
-        ENGINE_LOG("AssetResolver: Failed to clear cache: %s", e.what());
+        if (render_debug_enabled()) {
+            ENGINE_LOG("AssetResolver: Failed to clear cache: %s", e.what());
+        }
     }
 }
 

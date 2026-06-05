@@ -60,20 +60,26 @@ void Renderer::onContextLost()
     m_projectSession.clearNativeUndoStore();
 
 #ifdef PLATFORM_ANDROID
-    ENGINE_LOG("Renderer::onContextLost - Android PlatformBackup path backing up raster runtime pixels");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Renderer::onContextLost - Android PlatformBackup path backing up raster runtime pixels");
+    }
     m_projectSession.m_rasterLayerRuntimes.backupAndReleaseGpuResourcesForPlatformBackup();
 #else
     ENGINE_LOG_ERROR(
         "Renderer::onContextLost - unexpected non-Android context loss; skipping raster readback backups");
 #endif
 
-    ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("OpenGL Context Lost - Cleaning up resources");
+    }
     m_presentation.releaseContextResources();
     m_brushInput.releaseContextResources();
     m_transformOverlayController.releaseContextResources();
     m_thumbnailRenderer.shutdown();
     m_compositionRenderer.shutdown();
-    ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Renderer::onContextLost - frame cache GPU targets invalidated");
+    }
     m_frameCache.shutdown();
     m_projectSession.m_brushToolState.releaseGpuResourcesForContextLoss();
     m_effectPass.shutdown();
@@ -90,7 +96,9 @@ void Renderer::onContextRestored()
     return;
 #endif
 
-    ENGINE_LOG("OpenGL Context Restored - Re-initializing");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("OpenGL Context Restored - Re-initializing");
+    }
 
     if (!initializeGLFunctions()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - GL function reload failed");
@@ -106,10 +114,14 @@ void Renderer::onContextRestored()
         ENGINE_LOG_ERROR("Renderer::onContextRestored - brush tool resources reload failed");
     }
 
-    ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Renderer::onContextRestored - recreating paint runtime targets/resources");
+    }
     m_projectSession.m_rasterLayerRuntimes.recreateGpuResourcesForContextRestore();
 
-    ENGINE_LOG("Renderer::onContextRestored - recreating render passes");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Renderer::onContextRestored - recreating render passes");
+    }
     if (!m_layerCompositePass.recreate()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
     }
@@ -122,14 +134,18 @@ void Renderer::onContextRestored()
     if (!m_compositionRenderer.initialize()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - composition renderer initialization failed");
     }
-    ENGINE_LOG("Renderer::onContextRestored - frame cache starts empty after context restore");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Renderer::onContextRestored - frame cache starts empty after context restore");
+    }
     if (!m_frameCache.initialize(m_frameCacheConfig)) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - frame cache initialization failed");
     }
 
     setViewport(0, 0, m_viewportWidth, m_viewportHeight);
 
-    ENGINE_LOG("Context restoration complete");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Context restoration complete");
+    }
 }
 
 void Renderer::setClearColor(float r, float g, float b, float a)
@@ -155,9 +171,6 @@ bool Renderer::initEngine(const EngineInitParams* params)
     ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
     ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
     ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
-    if (render_debug_enabled()) {
-        ENGINE_LOG("[render.debug] Renderer render debug enabled via ANIMATIONAPP_RENDER_DEBUG");
-    }
     glDisable(GL_DITHER);
 
     if (!m_layerCompositePass.initialize()) {

@@ -164,17 +164,21 @@ namespace AnimationAPP {
             return false;
         }
 
-        ENGINE_LOG("PaintLayerRuntime initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime initialized: %dx%d (Instanced Rendering Enabled)", width, height);
+        }
         return true;
     }
 
     bool PaintLayerRuntime::initializeLayerWorkspace(int width, int height)
     {
-        ENGINE_LOG(
-            "PaintLayerRuntime::initializeLayerWorkspace - begin size=%dx%d brushState=%p",
-            width,
-            height,
-            static_cast<void*>(m_brushToolState));
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "PaintLayerRuntime::initializeLayerWorkspace - begin size=%dx%d brushState=%p",
+                width,
+                height,
+                static_cast<void*>(m_brushToolState));
+        }
         if (width <= 0 || height <= 0) {
             ENGINE_LOG("PaintLayerRuntime::initializeLayerWorkspace - Invalid dimensions: %dx%d", width, height);
             return false;
@@ -194,7 +198,9 @@ namespace AnimationAPP {
         }
         reset_stroke_state(m_strokeState, width, height);
         m_strokeState.runtimeResources = &m_brushToolState->resources();
-        ENGINE_LOG("PaintLayerRuntime layer workspace initialized: %dx%d", width, height);
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime layer workspace initialized: %dx%d", width, height);
+        }
         return true;
     }
 
@@ -238,7 +244,9 @@ namespace AnimationAPP {
         m_rasterPaintPass.resetDrawCache();
         GlHelpers::bindDefaultFramebuffer();
 
-        ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime resized: %dx%d", width, height);
+        }
         return true;
     }
 
@@ -258,10 +266,12 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::initializeSharedResources()
     {
-        ENGINE_LOG(
-            "PaintLayerRuntime::initializeSharedResources - begin brushState=%p ownedBrushState=%p",
-            static_cast<void*>(m_brushToolState),
-            static_cast<void*>(m_ownedBrushToolState.get()));
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "PaintLayerRuntime::initializeSharedResources - begin brushState=%p ownedBrushState=%p",
+                static_cast<void*>(m_brushToolState),
+                static_cast<void*>(m_ownedBrushToolState.get()));
+        }
         if (!m_brushPrograms.initialize()) {
             ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to initialize brush programs");
             return false;
@@ -277,7 +287,9 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - Failed to bind brush tool state");
             return false;
         }
-        ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - success");
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime::initializeSharedResources - success");
+        }
         return true;
     }
 
@@ -1621,35 +1633,47 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::onResourcesRecreated()
     {
-        ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring PaintLayerRuntime state after context loss...");
+        }
 
         if (usesBoundedWorkspace()) {
             TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
             const int layer_width = getLayerWidth();
             const int layer_height = getLayerHeight();
             if (!initializeLayerWorkspace(layer_width, layer_height)) {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate bounded workspace resources");
+                if (render_debug_enabled()) {
+                    ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate bounded workspace resources");
+                }
             }
             setCanonicalRuntime(canonical);
             return;
         }
 
         if (!m_paintTargets.recreate(m_width, m_height)) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate raster paint targets");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate raster paint targets");
+            }
             return;
         }
         if (!m_brushPrograms.recreate()) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate brush program set");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to recreate brush program set");
+            }
             return;
         }
         createBrushUBO();
         bindHelperDependencies();
         if (!reloadBrushRuntimeResources()) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload brush runtime resources");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to reload brush runtime resources");
+            }
             return;
         }
         if (!initializeRasterPaintPassResources()) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to rewire raster paint pass resources");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Failed to rewire raster paint pass resources");
+            }
             return;
         }
 
@@ -1659,7 +1683,9 @@ namespace AnimationAPP {
 
         // Restore PaintLayerRuntime content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
+            }
             
             if (m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()) {
                 m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
@@ -1668,16 +1694,24 @@ namespace AnimationAPP {
             if (render_debug_enabled()) {
                 render_debug_log_gl_errors("PaintLayerRuntime::onResourcesRecreated content restore");
             }
-            ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Content restored successfully");
+            }
         } else {
             if (!m_backupPixels.empty()) {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Backup exists but marked invalid, clearing PaintLayerRuntime");
+                if (render_debug_enabled()) {
+                    ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Backup exists but marked invalid, clearing PaintLayerRuntime");
+                }
             } else {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - No backup available, clearing PaintLayerRuntime");
+                if (render_debug_enabled()) {
+                    ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - No backup available, clearing PaintLayerRuntime");
+                }
             }
             clear();
         }
-        ENGINE_LOG("PaintLayerRuntime restoration complete");
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime restoration complete");
+        }
     }
 
     void PaintLayerRuntime::releaseGpuResourcesForContextLoss()
@@ -1769,10 +1803,12 @@ namespace AnimationAPP {
 
     bool PaintLayerRuntime::setBrushToolState(BrushToolState* brush_tool_state)
     {
-        ENGINE_LOG(
-            "PaintLayerRuntime::setBrushToolState - requested=%p current=%p",
-            static_cast<void*>(brush_tool_state),
-            static_cast<void*>(m_brushToolState));
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "PaintLayerRuntime::setBrushToolState - requested=%p current=%p",
+                static_cast<void*>(brush_tool_state),
+                static_cast<void*>(m_brushToolState));
+        }
         if (!brush_tool_state) {
             if (!m_ownedBrushToolState) {
                 m_ownedBrushToolState = std::make_unique<BrushToolState>();
@@ -1783,10 +1819,12 @@ namespace AnimationAPP {
         m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
         const bool ok = refreshBrushToolState();
-        ENGINE_LOG(
-            "PaintLayerRuntime::setBrushToolState - result=%d bound=%p",
-            ok ? 1 : 0,
-            static_cast<void*>(m_brushToolState));
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "PaintLayerRuntime::setBrushToolState - result=%d bound=%p",
+                ok ? 1 : 0,
+                static_cast<void*>(m_brushToolState));
+        }
         return ok;
     }
 
@@ -1837,23 +1875,31 @@ namespace AnimationAPP {
     void PaintLayerRuntime::backup()
     {
         if (!m_paintTargets.clean_source || !m_paintTargets.clean_source->isValid()) {
-            ENGINE_LOG("PaintLayerRuntime::backup - No valid source to backup from");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::backup - No valid source to backup from");
+            }
             return;
         }
 
         const Texture* texture = m_paintTargets.clean_source->getColorTexture();
         if (!texture || !texture->isValid()) {
-            ENGINE_LOG("PaintLayerRuntime::backup - No valid PaintLayerRuntime texture to read");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::backup - No valid PaintLayerRuntime texture to read");
+            }
             return;
         }
 
         m_backupPixels = readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
         if (m_backupPixels.empty()) {
-            ENGINE_LOG("PaintLayerRuntime::backup - Texture readback failed, backup may be invalid");
+            if (render_debug_enabled()) {
+                ENGINE_LOG("PaintLayerRuntime::backup - Texture readback failed, backup may be invalid");
+            }
             return;
         }
 
         m_backupValid = true;
-        ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
+        if (render_debug_enabled()) {
+            ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
+        }
     }
 } // namespace AnimationAPP

@@ -118,11 +118,13 @@ bool Shader::loadFromSource(const ShaderSourceDesc& source_desc)
     glDeleteShader(vertexShader);
     glDeleteShader(fragmentShader);
 
-    ENGINE_LOG(
-        "Shader '%s' compiled and linked successfully (vertex=%s fragment=%s)",
-        m_name.c_str(),
-        m_sourceDesc.vertex_source_name.empty() ? "<memory>" : m_sourceDesc.vertex_source_name.c_str(),
-        m_sourceDesc.fragment_source_name.empty() ? "<memory>" : m_sourceDesc.fragment_source_name.c_str());
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "Shader '%s' compiled and linked successfully (vertex=%s fragment=%s)",
+            m_name.c_str(),
+            m_sourceDesc.vertex_source_name.empty() ? "<memory>" : m_sourceDesc.vertex_source_name.c_str(),
+            m_sourceDesc.fragment_source_name.empty() ? "<memory>" : m_sourceDesc.fragment_source_name.c_str());
+    }
     return true;
 }
 
@@ -374,11 +376,15 @@ void Shader::bindUniformBlock(const char* name, GLuint binding, const char* cont
 bool Shader::recreate()
 {
     if (!m_sourceDesc.isValid()) {
-        ENGINE_LOG("Shader::recreate '%s' - No stored sources, cannot recreate", m_name.c_str());
+        if (render_debug_enabled()) {
+            ENGINE_LOG("Shader::recreate '%s' - No stored sources, cannot recreate", m_name.c_str());
+        }
         return false;
     }
 
-    ENGINE_LOG("Shader::recreate '%s' - Recompiling from stored sources...", m_name.c_str());
+    if (render_debug_enabled()) {
+        ENGINE_LOG("Shader::recreate '%s' - Recompiling from stored sources...", m_name.c_str());
+    }
     m_program = 0;
     return loadFromSource(m_sourceDesc);
 }

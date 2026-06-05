@@ -22,6 +22,7 @@ extern "C" {
 }
 
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 
 namespace AnimationAPP {
 
@@ -553,12 +554,14 @@ bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
         return false;
     }
     *out_image = std::move(decoded.image);
-    ENGINE_LOG(
-        "MediaDecoder::read_image_rgba8(path) - decoded path=%s size=%dx%d bytes=%zu",
-        path,
-        out_image->width,
-        out_image->height,
-        out_image->pixels.size());
+    if (playback_trace_enabled()) {
+        ENGINE_LOG(
+            "MediaDecoder::read_image_rgba8(path) - decoded path=%s size=%dx%d bytes=%zu",
+            path,
+            out_image->width,
+            out_image->height,
+            out_image->pixels.size());
+    }
     return true;
 }
 
@@ -606,13 +609,15 @@ bool read_image_rgba8(
         return false;
     }
     *out_image = std::move(decoded.image);
-    ENGINE_LOG(
-        "MediaDecoder::read_image_rgba8(memory) - decoded source=%s size=%zu image=%dx%d bytes=%zu",
-        source_name.empty() ? "<memory>" : source_name.c_str(),
-        size,
-        out_image->width,
-        out_image->height,
-        out_image->pixels.size());
+    if (playback_trace_enabled()) {
+        ENGINE_LOG(
+            "MediaDecoder::read_image_rgba8(memory) - decoded source=%s size=%zu image=%dx%d bytes=%zu",
+            source_name.empty() ? "<memory>" : source_name.c_str(),
+            size,
+            out_image->width,
+            out_image->height,
+            out_image->pixels.size());
+    }
     return true;
 }
 

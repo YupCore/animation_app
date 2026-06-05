@@ -104,6 +104,14 @@ bool ViewportDebugEnabled() {
   return EnvEnabled("ANIMATIONAPP_VIEWPORT_DEBUG");
 }
 
+bool BridgeDebugEnabled() {
+  return EnvEnabled("ANIMATIONAPP_BRIDGE_DEBUG");
+}
+
+bool BridgeTransportDebugEnabled() {
+  return BridgeDebugEnabled() || InputDebugEnabled();
+}
+
 void HostEngineLog(int level, const char* fmt, ...) {
   char message[2300];
   va_list args;
@@ -127,6 +135,10 @@ void LogPlaybackTrace(const char* fmt, ...) {
 }
 
 void HostBridgeTransportLog(const char* fmt, ...) {
+  if (!BridgeTransportDebugEnabled()) {
+    return;
+  }
+
   char message[2048];
   va_list args;
   va_start(args, fmt);
@@ -3156,25 +3168,9 @@ void EnginePlugin::UpdateViewportInteractionState(
 void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
   static bool debug_gate_logged = false;
   const bool input_debug_enabled = InputDebugEnabled();
-  if (!debug_gate_logged) {
-    HostBridgeTransportLog(
-        "metrics_gate enabled=%d input_debug=%d undo_debug=%d",
-        input_debug_enabled ? 1 : 0,
-        EnvEnabled("ANIMATIONAPP_INPUT_DEBUG") ? 1 : 0,
-        EnvEnabled("ANIMATIONAPP_UNDO_DEBUG") ? 1 : 0);
-    debug_gate_logged = true;
-  }
-  std::lock_guard<std::mutex> lock(metrics_mutex_);
-  const auto now = std::chrono::steady_clock::now();
-  const auto elapsed_ms =
-      std::chrono::duration_cast<std::chrono::milliseconds>(
-          now - metrics_window_start_)
-          .count();
-  if (elapsed_ms < 1000) {
-    return;
-  }
-
-  if (!input_debug_enabled) {
+  const bool bridge_transport_debug_enabled = BridgeTransportDebugEnabled();
+  if (!bridge_transport_debug_enabled) {
+    std::lock_guard<std::mutex> lock(metrics_mutex_);
     pointer_events_window_.exchange(0);
     pointer_move_coalesced_window_.exchange(0);
     pointer_move_dropped_window_.exchange(0);
@@ -3199,7 +3195,30 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
     preview_frame_drained_window_.exchange(0);
     preview_camera_coalesced_window_.exchange(0);
     render_tick_count_window_.exchange(0);
-    metrics_window_start_ = now;
+    metrics_window_start_ = std::chrono::steady_clock::now();
+    return;
+  }
+
+  if (!debug_gate_logged) {
+    HostBridgeTransportLog(
+        "metrics_gate enabled=%d bridge_debug=%d input_debug=%d undo_debug=%d",
+        bridge_transport_debug_enabled ? 1 : 0,
+        BridgeDebugEnabled() ? 1 : 0,
+        input_debug_enabled ? 1 : 0,
+        EnvEnabled("ANIMATIONAPP_UNDO_DEBUG") ? 1 : 0);
+    debug_gate_logged = true;
+  }
+  std::lock_guard<std::mutex> lock(metrics_mutex_);
+  const auto now = std::chrono::steady_clock::now();
+  const auto elapsed_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          now - metrics_window_start_)
+          .count();
+  if (elapsed_ms < 1000) {
+    return;
+  }
+
+  if (!bridge_transport_debug_enabled) {
     return;
   }
 
@@ -6329,11 +6348,13 @@ void EnginePlugin::HandleLifecycleCall(
       const bool is_undo_command = IsUndoCommandType(type);
       const auto started_at = std::chrono::steady_clock::now();
       EngineResponse resp{};
-      ENGINE_LOG_BRIDGE(
-          "engineCommand begin type=%d payload_bytes=%llu undo=%d",
-          type,
-          static_cast<unsigned long long>(payload.size()),
-          is_undo_command ? 1 : 0);
+      if (BridgeTransportDebugEnabled()) {
+        ENGINE_LOG_BRIDGE(
+            "engineCommand begin type=%d payload_bytes=%llu undo=%d",
+            type,
+            static_cast<unsigned long long>(payload.size()),
+            is_undo_command ? 1 : 0);
+      }
       try {
         RunEngineTaskSync([this, &resp, type, &payload]() {
           if (!engine_) {
@@ -6386,22 +6407,26 @@ void EnginePlugin::HandleLifecycleCall(
           std::chrono::duration_cast<std::chrono::microseconds>(
               std::chrono::steady_clock::now() - started_at)
               .count();
-      ENGINE_LOG_BRIDGE(
-          "engineCommand end type=%d status=%d payload_bytes=%llu response_bytes=%llu elapsed_us=%lld error=%s",
-          type,
-          resp.statusCode,
-          static_cast<unsigned long long>(payload.size()),
-          static_cast<unsigned long long>(payload_bytes.size()),
-          static_cast<long long>(elapsed_us),
-          (command_error && command_error[0] != '\0') ? command_error : "<none>");
+      if (BridgeTransportDebugEnabled()) {
+        ENGINE_LOG_BRIDGE(
+            "engineCommand end type=%d status=%d payload_bytes=%llu response_bytes=%llu elapsed_us=%lld error=%s",
+            type,
+            resp.statusCode,
+            static_cast<unsigned long long>(payload.size()),
+            static_cast<unsigned long long>(payload_bytes.size()),
+            static_cast<long long>(elapsed_us),
+            (command_error && command_error[0] != '\0') ? command_error : "<none>");
+      }
       result->Success(flutter::EncodableValue(resp_map));
 
     } else {
-      ENGINE_LOG_BRIDGE(
-          "engineCommand rejected type=%d engine=%p payload_bytes=%llu",
-          type,
-          static_cast<void*>(engine_),
-          static_cast<unsigned long long>(payload.size()));
+      if (BridgeTransportDebugEnabled()) {
+        ENGINE_LOG_BRIDGE(
+            "engineCommand rejected type=%d engine=%p payload_bytes=%llu",
+            type,
+            static_cast<void*>(engine_),
+            static_cast<unsigned long long>(payload.size()));
+      }
       result->Error("BAD_ARGS", "Invalid command type or missing engine instance");
     }
   } else {

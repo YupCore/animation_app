@@ -8,6 +8,7 @@
 #include "rendering/raster/brush_program_set.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/gl/uniform_buffer.h"
+#include "rendering/render_debug.h"
 #include "utils/utilities.h"
 
 #include <algorithm>
@@ -230,10 +231,12 @@ int BrushToolState::applySettings(const BrushSettings& settings) {
 }
 
 bool BrushToolState::reloadResources() {
-    ENGINE_LOG(
-        "BrushToolState::reloadResources - begin brushTipURI=%s maskURI=%s",
-        m_settings.brushTipURI.c_str(),
-        m_settings.maskURI.c_str());
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "BrushToolState::reloadResources - begin brushTipURI=%s maskURI=%s",
+            m_settings.brushTipURI.c_str(),
+            m_settings.maskURI.c_str());
+    }
     BrushRuntimeResources rebuilt;
     if (!load_main_brush_runtime_resources(m_settings, rebuilt)) {
         ENGINE_LOG_ERROR(
@@ -252,7 +255,9 @@ bool BrushToolState::reloadResources() {
         ENGINE_LOG_ERROR("BrushToolState::reloadResources - failed to rebuild derived resources");
         return false;
     }
-    ENGINE_LOG("BrushToolState::reloadResources - success");
+    if (render_debug_enabled()) {
+        ENGINE_LOG("BrushToolState::reloadResources - success");
+    }
     return true;
 }
 
@@ -284,9 +289,11 @@ bool BrushToolState::loadNoiseMap() {
         ENGINE_LOG_ERROR("BrushToolState::loadNoiseMap - failed to read assets/textures/noise.png");
         return false;
     }
-    ENGINE_LOG(
-        "BrushToolState::loadNoiseMap - read assets/textures/noise.png bytes=%zu",
-        file_data.size());
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "BrushToolState::loadNoiseMap - read assets/textures/noise.png bytes=%zu",
+            file_data.size());
+    }
 
     ImageRgba8 decoded;
     if (!read_image_rgba8(
@@ -332,11 +339,13 @@ bool BrushToolState::loadNoiseMap() {
     }
 
     noise_map->setParameters(GL_NEAREST, GL_NEAREST, GL_REPEAT, GL_REPEAT);
-    ENGINE_LOG(
-        "BrushToolState::loadNoiseMap - created GL texture id=%u size=%dx%d",
-        noise_map->getID(),
-        decoded.width,
-        decoded.height);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "BrushToolState::loadNoiseMap - created GL texture id=%u size=%dx%d",
+            noise_map->getID(),
+            decoded.width,
+            decoded.height);
+    }
     m_resources.noiseMap = std::move(noise_map);
     return true;
 }
