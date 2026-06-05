@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
@@ -39,12 +41,12 @@ class LayerTransformEditorPropertyState {
 
   @override
   int get hashCode => Object.hash(
-        animated,
-        selected,
-        keyAtCurrentFrame,
-        canJumpToPreviousKey,
-        canJumpToNextKey,
-      );
+    animated,
+    selected,
+    keyAtCurrentFrame,
+    canJumpToPreviousKey,
+    canJumpToNextKey,
+  );
 }
 
 class LayerTransformEditorValue {
@@ -141,7 +143,7 @@ class LayerTransformEditor extends StatefulWidget {
   });
 
   final LayerTransformEditorValue value;
-  final ValueChanged<LayerTransformEditorValue> onCommit;
+  final FutureOr<void> Function(LayerTransformEditorValue value) onCommit;
   final ValueChanged<LayerTransformEditorValue>? onPreview;
   final bool readOnly;
   final bool showStopwatch;
@@ -223,6 +225,10 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
             ),
           ),
         _PairRow(
+          rowKey: ValueKey('${widget.keyPrefix}-row-anchorPoint'),
+          keyframeButtonKey: ValueKey(
+            '${widget.keyPrefix}-keyframe-anchorPoint',
+          ),
           layout: widget.layout,
           timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Anchor Point',
@@ -275,6 +281,8 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
         ),
         SizedBox(height: spacing),
         _PairRow(
+          rowKey: ValueKey('${widget.keyPrefix}-row-position'),
+          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-position'),
           layout: widget.layout,
           timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Position',
@@ -325,6 +333,8 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
         ),
         SizedBox(height: spacing),
         _PairRow(
+          rowKey: ValueKey('${widget.keyPrefix}-row-scale'),
+          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-scale'),
           layout: widget.layout,
           timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Scale',
@@ -381,6 +391,8 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
         ),
         SizedBox(height: spacing),
         _SingleRow(
+          rowKey: ValueKey('${widget.keyPrefix}-row-rotation'),
+          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-rotation'),
           layout: widget.layout,
           timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Rotation',
@@ -423,6 +435,8 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
         ),
         SizedBox(height: spacing),
         _SingleRow(
+          rowKey: ValueKey('${widget.keyPrefix}-row-opacity'),
+          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-opacity'),
           layout: widget.layout,
           timelineLeadingWidth: widget.timelineLeadingWidth,
           label: 'Opacity',
@@ -482,6 +496,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
 
   Widget _buildTimelineHeader() {
     return SizedBox(
+      key: ValueKey('${widget.keyPrefix}-timeline-header'),
       height: AppDims.timelineTransformTreeRowHeight,
       child: Row(
         children: [
@@ -566,7 +581,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
   void _apply(LayerTransformEditorValue next, {bool commit = true}) {
     if (next == _draft) {
       if (commit && _hasLocalDraft) {
-        widget.onCommit(next);
+        _dispatchCommit(next);
       }
       return;
     }
@@ -575,10 +590,24 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
       _hasLocalDraft = true;
     });
     if (commit) {
-      widget.onCommit(next);
+      _dispatchCommit(next);
     } else {
       widget.onPreview?.call(next);
     }
+  }
+
+  void _dispatchCommit(LayerTransformEditorValue value) {
+    unawaited(_finishCommit(value));
+  }
+
+  Future<void> _finishCommit(LayerTransformEditorValue value) async {
+    await widget.onCommit(value);
+    if (!mounted || _draft != value || !_hasLocalDraft) {
+      return;
+    }
+    setState(() {
+      _hasLocalDraft = false;
+    });
   }
 }
 
@@ -608,6 +637,8 @@ class _FieldModel {
 
 class _PairRow extends StatelessWidget {
   const _PairRow({
+    this.rowKey,
+    this.keyframeButtonKey,
     required this.layout,
     required this.timelineLeadingWidth,
     required this.label,
@@ -625,6 +656,8 @@ class _PairRow extends StatelessWidget {
     this.leadingControl,
   });
 
+  final Key? rowKey;
+  final Key? keyframeButtonKey;
   final LayerTransformEditorLayout layout;
   final double timelineLeadingWidth;
   final String label;
@@ -644,6 +677,7 @@ class _PairRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PropertyRow(
+      rowKey: rowKey,
       layout: layout,
       timelineLeadingWidth: timelineLeadingWidth,
       label: label,
@@ -652,6 +686,7 @@ class _PairRow extends StatelessWidget {
       onPropertyTap: onPropertyTap,
       onToggleAnimation: onToggleAnimation,
       onToggleKeyframe: onToggleKeyframe,
+      keyframeButtonKey: keyframeButtonKey,
       onPreviousKey: onPreviousKey,
       onNextKey: onNextKey,
       leadingControl: leadingControl,
@@ -676,6 +711,8 @@ class _PairRow extends StatelessWidget {
 
 class _SingleRow extends StatelessWidget {
   const _SingleRow({
+    this.rowKey,
+    this.keyframeButtonKey,
     required this.layout,
     required this.timelineLeadingWidth,
     required this.label,
@@ -691,6 +728,8 @@ class _SingleRow extends StatelessWidget {
     this.unit,
   });
 
+  final Key? rowKey;
+  final Key? keyframeButtonKey;
   final LayerTransformEditorLayout layout;
   final double timelineLeadingWidth;
   final String label;
@@ -708,6 +747,7 @@ class _SingleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PropertyRow(
+      rowKey: rowKey,
       layout: layout,
       timelineLeadingWidth: timelineLeadingWidth,
       label: label,
@@ -716,6 +756,7 @@ class _SingleRow extends StatelessWidget {
       onPropertyTap: onPropertyTap,
       onToggleAnimation: onToggleAnimation,
       onToggleKeyframe: onToggleKeyframe,
+      keyframeButtonKey: keyframeButtonKey,
       onPreviousKey: onPreviousKey,
       onNextKey: onNextKey,
       values: Row(
@@ -734,6 +775,7 @@ class _SingleRow extends StatelessWidget {
 
 class _PropertyRow extends StatelessWidget {
   const _PropertyRow({
+    this.rowKey,
     required this.layout,
     required this.timelineLeadingWidth,
     required this.label,
@@ -743,11 +785,13 @@ class _PropertyRow extends StatelessWidget {
     this.onPropertyTap,
     this.onToggleAnimation,
     this.onToggleKeyframe,
+    this.keyframeButtonKey,
     this.onPreviousKey,
     this.onNextKey,
     this.leadingControl,
   });
 
+  final Key? rowKey;
   final LayerTransformEditorLayout layout;
   final double timelineLeadingWidth;
   final String label;
@@ -757,6 +801,7 @@ class _PropertyRow extends StatelessWidget {
   final VoidCallback? onPropertyTap;
   final VoidCallback? onToggleAnimation;
   final VoidCallback? onToggleKeyframe;
+  final Key? keyframeButtonKey;
   final VoidCallback? onPreviousKey;
   final VoidCallback? onNextKey;
   final Widget? leadingControl;
@@ -768,6 +813,7 @@ class _PropertyRow extends StatelessWidget {
     final colors = ColorScheme.of(context);
     final highlighted = propertyState.selected;
     return Container(
+      key: rowKey,
       decoration: highlighted
           ? BoxDecoration(
               color: colors.primary.withValues(alpha: 0.08),
@@ -827,15 +873,22 @@ class _PropertyRow extends StatelessWidget {
                       child: const Icon(LucideIcons.chevronRight, size: 11),
                     ),
                   if (onToggleKeyframe != null)
-                    _PropertyIconAction(
-                      tooltip: propertyState.keyAtCurrentFrame
-                          ? 'Remove key at current frame'
-                          : 'Add key at current frame',
-                      enabled:
-                          propertyState.animated && onToggleKeyframe != null,
-                      selected: propertyState.keyAtCurrentFrame,
-                      onPressed: onToggleKeyframe,
-                      child: const _KeyDiamondIcon(),
+                    Visibility(
+                      key: keyframeButtonKey,
+                      visible: propertyState.animated,
+                      maintainState: true,
+                      maintainAnimation: true,
+                      maintainSize: true,
+                      child: _PropertyIconAction(
+                        tooltip: propertyState.keyAtCurrentFrame
+                            ? 'Remove key at current frame'
+                            : 'Add key at current frame',
+                        enabled:
+                            propertyState.animated && onToggleKeyframe != null,
+                        selected: propertyState.keyAtCurrentFrame,
+                        onPressed: onToggleKeyframe,
+                        child: const _KeyDiamondIcon(),
+                      ),
                     ),
                 ],
               ),

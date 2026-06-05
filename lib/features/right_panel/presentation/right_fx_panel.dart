@@ -1220,14 +1220,20 @@ class _FxParameterShell extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            _FxPropertyIconButton(
-              tooltip: propertyState.keyAtCurrentFrame
-                  ? 'Remove key at current frame'
-                  : 'Add key at current frame',
-              selected: propertyState.keyAtCurrentFrame,
-              enabled: !readOnly,
-              onPressed: onToggleKeyframe,
-              child: const Icon(LucideIcons.diamond, size: 11),
+            Visibility(
+              visible: propertyState.animated,
+              maintainState: true,
+              maintainAnimation: true,
+              maintainSize: true,
+              child: _FxPropertyIconButton(
+                tooltip: propertyState.keyAtCurrentFrame
+                    ? 'Remove key at current frame'
+                    : 'Add key at current frame',
+                selected: propertyState.keyAtCurrentFrame,
+                enabled: !readOnly,
+                onPressed: onToggleKeyframe,
+                child: const Icon(LucideIcons.diamond, size: 11),
+              ),
             ),
             const SizedBox(width: AppDims.gapMd),
             SizedBox(
@@ -1558,8 +1564,7 @@ class _FxParameterUiState {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(propertyState, currentStoredValue);
+  int get hashCode => Object.hash(propertyState, currentStoredValue);
 }
 
 class _ActiveFxLayerContext {

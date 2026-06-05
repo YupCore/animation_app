@@ -1,7 +1,5 @@
-import 'package:animation_app/features/right_panel/presentation/right_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
-import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,8 +12,6 @@ void main() {
     await pumpAnimationApp(tester);
 
     expect(find.byType(RightSidebar), findsOneWidget);
-    expect(find.byType(RightLayerPropertiesPanel), findsOneWidget);
-    expect(find.text('No layer selected.'), findsOneWidget);
     expect(find.text('No properties mapped for cursor yet'), findsOneWidget);
 
     final toolButtons = find.descendant(
@@ -136,56 +132,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('brush-section-tip-shape')), findsOneWidget);
   });
-
-  testWidgets('media layer selection still shows transform inspector', (
-    WidgetTester tester,
-  ) async {
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      projectSnapshot: defaultHarnessProjectSnapshot(),
-      timelineLayers: [_mediaLayer(id: 12)],
-    );
-
-    expect(find.text('No layer selected.'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('inspector-layer-12-position-x')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('inspector-layer-12-opacity')),
-      findsOneWidget,
-    );
-  });
-}
-
-EngineLayerSnapshot _mediaLayer({required int id}) {
-  return EngineLayerSnapshot(
-    compositionId: 1,
-    id: id,
-    order: 0,
-    kind: EngineLayerKind.media,
-    name: 'Media $id',
-    visible: true,
-    locked: false,
-    fxCount: 0,
-    sourceCompositionId: 0,
-    startFrame: 0,
-    endFrameExclusive: 120,
-    anchorX: 960,
-    anchorY: 540,
-    positionX: 0,
-    positionY: 0,
-    scaleX: 1,
-    scaleY: 1,
-    rotationDegrees: 0,
-    opacity: 1,
-    mediaSourceType: EngineMediaSourceType.video,
-    mediaWidth: 1920,
-    mediaHeight: 1080,
-    mediaDurationFrames: 120,
-    mediaFpsNumerator: 24,
-    mediaFpsDenominator: 1,
-    mediaResolved: true,
-  );
 }

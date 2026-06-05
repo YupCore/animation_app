@@ -26,8 +26,6 @@ class EditorDockController extends _$EditorDockController {
         state = state.copyWith(mediaVisible: visible);
       case EditorDockPanelId.effects:
         state = state.copyWith(effectsVisible: visible);
-      case EditorDockPanelId.layerProperties:
-        state = state.copyWith(layerPropertiesVisible: visible);
     }
   }
 
@@ -39,7 +37,6 @@ class EditorDockController extends _$EditorDockController {
       propertiesVisible: true,
       mediaVisible: true,
       effectsVisible: true,
-      layerPropertiesVisible: true,
       layoutRevision: state.layoutRevision + 1,
     );
   }

@@ -1999,6 +1999,45 @@ void main() {
     );
   });
 
+  testWidgets('expanded track names stay aligned with expanded track rows', (
+    WidgetTester tester,
+  ) async {
+    final layers = [
+      for (var index = 0; index < 18; index += 1)
+        _layer(id: 40 + index, name: 'Paint ${40 + index}', order: index),
+    ];
+    await pumpAnimationApp(tester, initialized: true, timelineLayers: layers);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-56')));
+    await tester.pumpAndSettle();
+
+    final leftTransformHeader = find.byKey(
+      const ValueKey('timeline-layer-56-timeline-header'),
+    );
+    final rightTransformHeader = find.byKey(
+      const ValueKey('timeline-track-group-row-56'),
+    );
+    final leftPositionRow = find.byKey(
+      const ValueKey('timeline-layer-56-row-position'),
+    );
+    final rightPositionRow = find.byKey(
+      const ValueKey('timeline-property-track-row-56-position'),
+    );
+
+    expect(leftTransformHeader, findsOneWidget);
+    expect(rightTransformHeader, findsOneWidget);
+    expect(leftPositionRow, findsOneWidget);
+    expect(rightPositionRow, findsOneWidget);
+    expect(
+      tester.getTopLeft(leftTransformHeader).dy,
+      closeTo(tester.getTopLeft(rightTransformHeader).dy, 0.5),
+    );
+    expect(
+      tester.getTopLeft(leftPositionRow).dy,
+      closeTo(tester.getTopLeft(rightPositionRow).dy, 0.5),
+    );
+  });
+
   testWidgets('timeline only builds the visible row window', (
     WidgetTester tester,
   ) async {

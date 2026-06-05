@@ -2,7 +2,6 @@ import 'package:animation_app/features/editor_shell/application/active_editor_wi
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/presentation/active_editor_window_frame.dart';
 import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
-import 'package:animation_app/features/right_panel/presentation/right_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
@@ -87,14 +86,6 @@ final List<_DockPanelMeta> _dockPanels = [
     iconBuilder: _effectsTabIcon,
     groupWithRightTabs: true,
   ),
-  _DockPanelMeta(
-    id: EditorDockPanelId.layerProperties,
-    title: 'Layer Properties',
-    windowTitleBuilder: _emptyWindowTitle,
-    widgetBuilder: _buildLayerPropertiesPanel,
-    defaultSize: 260,
-    iconBuilder: _layerPropertiesTabIcon,
-  ),
 ];
 
 final Map<EditorDockPanelId, _DockPanelMeta> _dockPanelById = {
@@ -159,14 +150,10 @@ DockingArea _buildViewportDockArea(ViewportPanelState viewportState) {
 }
 
 DockingArea? _buildRightSideArea({required EditorDockState state}) {
-  final layerPanel = state.visible(EditorDockPanelId.layerProperties)
-      ? _dockPanelById[EditorDockPanelId.layerProperties]
-      : null;
   final rightPanels = _dockPanels
       .where((panel) => panel.groupWithRightTabs && state.visible(panel.id))
       .toList(growable: false);
 
-  DockingArea? topTabsArea;
   if (rightPanels.length >= 2) {
     final tabs = DockingTabs(
       [for (final panel in rightPanels) _buildDockingItem(panel)],
@@ -179,35 +166,13 @@ DockingArea? _buildRightSideArea({required EditorDockState state}) {
     if (tabs.selectedIndex < 0) {
       tabs.selectedIndex = 0;
     }
-    topTabsArea = tabs;
-  } else if (rightPanels.isNotEmpty) {
-    topTabsArea = _buildDockingItem(
+    return tabs;
+  }
+  if (rightPanels.isNotEmpty) {
+    return _buildDockingItem(
       rightPanels.first,
-      size: layerPanel == null ? AppDims.rightPanelSidebarWidth : null,
+      size: AppDims.rightPanelSidebarWidth,
     );
-  }
-
-  final layerProperties = layerPanel == null
-      ? null
-      : _buildDockingItem(
-          layerPanel,
-          size: topTabsArea == null
-              ? AppDims.rightPanelSidebarWidth
-              : layerPanel.defaultSize,
-        );
-
-  if (topTabsArea != null && layerProperties != null) {
-    return DockingColumn([
-      topTabsArea,
-      layerProperties,
-    ], size: AppDims.rightPanelSidebarWidth);
-  }
-
-  if (topTabsArea != null) {
-    return topTabsArea;
-  }
-  if (layerProperties != null) {
-    return layerProperties;
   }
   return null;
 }
@@ -236,8 +201,7 @@ DockingItem _buildDockingItem(_DockPanelMeta panel, {double? size}) {
   return item;
 }
 
-bool _isRightSidePanel(_DockPanelMeta panel) =>
-    panel.groupWithRightTabs || panel.id == EditorDockPanelId.layerProperties;
+bool _isRightSidePanel(_DockPanelMeta panel) => panel.groupWithRightTabs;
 
 void _bindDockTabLeading({
   required DockingItem? item,
@@ -376,8 +340,7 @@ Key _dockTabContentKey(EditorDockPanelId panelId) {
 }
 
 bool _isRightDockPanel(EditorDockPanelId panelId) =>
-    _dockPanelById[panelId]?.groupWithRightTabs == true ||
-    panelId == EditorDockPanelId.layerProperties;
+    _dockPanelById[panelId]?.groupWithRightTabs == true;
 
 String _emptyWindowTitle(String viewportWindowTitle) => '';
 
@@ -386,7 +349,6 @@ Widget _buildTimelinePanel() => const TimelinePanel();
 Widget _buildPropertiesPanel() => const RightSidebar();
 Widget _buildMediaPanel() => const RightMediaPanel();
 Widget _buildEffectsPanel() => const RightFxPanel();
-Widget _buildLayerPropertiesPanel() => const RightLayerPropertiesPanel();
 
 Widget _toolsTabIcon(double size) =>
     m.Icon(m.Icons.handyman_rounded, size: size);
@@ -398,5 +360,3 @@ Widget _mediaTabIcon(double size) =>
     SvgPicture.asset(CustomIcon.picture, width: size, height: size);
 Widget _effectsTabIcon(double size) =>
     SvgPicture.asset(CustomIcon.fx, width: size, height: size);
-Widget _layerPropertiesTabIcon(double size) =>
-    m.Icon(m.Icons.tune_rounded, size: size);

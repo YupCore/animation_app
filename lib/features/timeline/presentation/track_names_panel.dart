@@ -1830,14 +1830,12 @@ class _TimelineLayerTableRowState
             );
           },
           onCommit: (next) {
-            unawaited(
-              ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  .setLayerProperties(
-                    widget.layer,
-                    properties: _timelinePropertiesFromValue(next),
-                  ),
-            );
+            return ref
+                .read(timelinePanelControllerProvider.notifier)
+                .setLayerProperties(
+                  widget.layer,
+                  properties: _timelinePropertiesFromValue(next),
+                );
           },
         ),
       ),
@@ -2191,14 +2189,20 @@ class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
                     onPressed: onNextKey,
                     child: const Icon(LucideIcons.chevronRight, size: 11),
                   ),
-                  _TimelineTreeIconAction(
-                    tooltip: state.keyAtCurrentFrame
-                        ? 'Remove key at current frame'
-                        : 'Add key at current frame',
-                    enabled: state.animated,
-                    selected: state.keyAtCurrentFrame,
-                    onPressed: onToggleKeyframe,
-                    child: const _TimelineTreeKeyDiamondIcon(),
+                  Visibility(
+                    visible: state.animated,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: _TimelineTreeIconAction(
+                      tooltip: state.keyAtCurrentFrame
+                          ? 'Remove key at current frame'
+                          : 'Add key at current frame',
+                      enabled: state.animated,
+                      selected: state.keyAtCurrentFrame,
+                      onPressed: onToggleKeyframe,
+                      child: const _TimelineTreeKeyDiamondIcon(),
+                    ),
                   ),
                 ],
               ),
