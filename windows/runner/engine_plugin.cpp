@@ -46,10 +46,26 @@ namespace {
 constexpr uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 constexpr UINT kPresentationEventMessage = WM_APP + 0x3A7;
 constexpr size_t kMaxPresentationEventQueueDepth = 8u;
+constexpr size_t kMaxExportEventQueueDepth = 16u;
 
 struct PresentationSize {
   int width = 1;
   int height = 1;
+};
+
+struct ParsedMediaExportRequest {
+  uint32_t composition_id = 0u;
+  std::string output_path;
+  std::string container_id;
+  std::string codec_id;
+  std::string encoder_mode_id;
+  std::string rate_control_id;
+  double bitrate_mbps = 0.0;
+};
+
+struct ResolvedMediaExportEncoder {
+  std::string id;
+  std::string name;
 };
 
 bool EnvEnabled(const char* name) {
@@ -497,6 +513,228 @@ static bool ReadRequiredStringList(const flutter::EncodableMap& map,
     out->push_back(*text);
   }
   return true;
+}
+
+static flutter::EncodableMap ExportEncoderDescriptorValue(
+    const char* id,
+    const char* name,
+    const char* family) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("id"), flutter::EncodableValue(std::string(id))},
+      {flutter::EncodableValue("name"),
+       flutter::EncodableValue(std::string(name))},
+      {flutter::EncodableValue("family"),
+       flutter::EncodableValue(std::string(family))},
+  };
+}
+
+static flutter::EncodableMap ExportCapabilityValue(
+    const char* container,
+    const char* codec,
+    flutter::EncodableList hardware_encoders,
+    flutter::EncodableList software_encoders) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("container"),
+       flutter::EncodableValue(std::string(container))},
+      {flutter::EncodableValue("codec"),
+       flutter::EncodableValue(std::string(codec))},
+      {flutter::EncodableValue("hardwareEncoders"),
+       flutter::EncodableValue(std::move(hardware_encoders))},
+      {flutter::EncodableValue("softwareEncoders"),
+       flutter::EncodableValue(std::move(software_encoders))},
+  };
+}
+
+static flutter::EncodableList MediaExportCapabilitiesValue() {
+  using flutter::EncodableList;
+  using flutter::EncodableValue;
+
+  EncodableList capabilities;
+  capabilities.reserve(5u);
+  capabilities.push_back(EncodableValue(ExportCapabilityValue(
+      "mp4",
+      "h264",
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("h264_nvenc", "NVIDIA H.264", "hardware")),
+      },
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("libx264", "libx264", "software")),
+      })));
+  capabilities.push_back(EncodableValue(ExportCapabilityValue(
+      "mp4",
+      "av1",
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("av1_nvenc", "NVIDIA AV1", "hardware")),
+      },
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("libsvtav1", "SVT-AV1", "software")),
+      })));
+  capabilities.push_back(EncodableValue(ExportCapabilityValue(
+      "webm",
+      "vp8",
+      EncodableList{},
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("libvpx", "libvpx", "software")),
+      })));
+  capabilities.push_back(EncodableValue(ExportCapabilityValue(
+      "webm",
+      "vp9",
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("vp9_qsv", "Intel VP9", "hardware")),
+      },
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("libvpx-vp9", "libvpx-vp9", "software")),
+      })));
+  capabilities.push_back(EncodableValue(ExportCapabilityValue(
+      "webm",
+      "av1",
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("av1_qsv", "Intel AV1", "hardware")),
+      },
+      EncodableList{
+          EncodableValue(
+              ExportEncoderDescriptorValue("libaom-av1", "libaom-av1", "software")),
+      })));
+  return capabilities;
+}
+
+static bool ParseMediaExportRequest(
+    const flutter::EncodableMap& map,
+    const char* context,
+    ParsedMediaExportRequest* out_request,
+    std::string* error) {
+  if (!out_request) {
+    if (error) {
+      *error = std::string(context) + " output request missing";
+    }
+    return false;
+  }
+
+  ParsedMediaExportRequest request{};
+  if (!ReadRequiredUint32(
+          map, "compositionId", context, &request.composition_id, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "outputPath", context, &request.output_path, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "container", context, &request.container_id, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "codec", context, &request.codec_id, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "encoderMode", context, &request.encoder_mode_id, error) ||
+      !ReadRequiredNonEmptyString(
+          map, "rateControl", context, &request.rate_control_id, error)) {
+    return false;
+  }
+
+  const auto bitrate_it = map.find(flutter::EncodableValue("bitrateMbps"));
+  if (bitrate_it == map.end()) {
+    *error = std::string(context) + " missing field: bitrateMbps";
+    return false;
+  }
+  if (!ReadNumber(bitrate_it->second, &request.bitrate_mbps) ||
+      !std::isfinite(request.bitrate_mbps) ||
+      request.bitrate_mbps <= 0.0) {
+    *error =
+        std::string(context) + " field must be finite positive number: bitrateMbps";
+    return false;
+  }
+
+  const bool valid_pair =
+      (request.container_id == "mp4" &&
+       (request.codec_id == "h264" || request.codec_id == "av1")) ||
+      (request.container_id == "webm" &&
+       (request.codec_id == "vp8" || request.codec_id == "vp9" ||
+        request.codec_id == "av1"));
+  if (!valid_pair) {
+    *error = std::string(context) + " unsupported container/codec pair";
+    return false;
+  }
+
+  if (request.encoder_mode_id != "auto" &&
+      request.encoder_mode_id != "hardware" &&
+      request.encoder_mode_id != "software") {
+    *error = std::string(context) + " unsupported encoderMode";
+    return false;
+  }
+  if (request.rate_control_id != "cbr" && request.rate_control_id != "vbr" &&
+      request.rate_control_id != "cq") {
+    *error = std::string(context) + " unsupported rateControl";
+    return false;
+  }
+
+  *out_request = std::move(request);
+  return true;
+}
+
+static bool ResolveMediaExportEncoder(
+    const ParsedMediaExportRequest& request,
+    ResolvedMediaExportEncoder* out_encoder,
+    std::string* error) {
+  if (!out_encoder) {
+    if (error) {
+      *error = "resolved encoder output missing";
+    }
+    return false;
+  }
+
+  std::optional<ResolvedMediaExportEncoder> hardware;
+  std::optional<ResolvedMediaExportEncoder> software;
+  if (request.container_id == "mp4" && request.codec_id == "h264") {
+    hardware = ResolvedMediaExportEncoder{"h264_nvenc", "NVIDIA H.264"};
+    software = ResolvedMediaExportEncoder{"libx264", "libx264"};
+  } else if (request.container_id == "mp4" && request.codec_id == "av1") {
+    hardware = ResolvedMediaExportEncoder{"av1_nvenc", "NVIDIA AV1"};
+    software = ResolvedMediaExportEncoder{"libsvtav1", "SVT-AV1"};
+  } else if (request.container_id == "webm" && request.codec_id == "vp8") {
+    software = ResolvedMediaExportEncoder{"libvpx", "libvpx"};
+  } else if (request.container_id == "webm" && request.codec_id == "vp9") {
+    hardware = ResolvedMediaExportEncoder{"vp9_qsv", "Intel VP9"};
+    software = ResolvedMediaExportEncoder{"libvpx-vp9", "libvpx-vp9"};
+  } else if (request.container_id == "webm" && request.codec_id == "av1") {
+    hardware = ResolvedMediaExportEncoder{"av1_qsv", "Intel AV1"};
+    software = ResolvedMediaExportEncoder{"libaom-av1", "libaom-av1"};
+  } else {
+    *error = "unsupported container/codec pair";
+    return false;
+  }
+
+  if (request.encoder_mode_id == "hardware") {
+    if (!hardware.has_value()) {
+      *error =
+          "No hardware encoder available for requested container/codec pair";
+      return false;
+    }
+    *out_encoder = *hardware;
+    return true;
+  }
+  if (request.encoder_mode_id == "software") {
+    if (!software.has_value()) {
+      *error =
+          "No software encoder available for requested container/codec pair";
+      return false;
+    }
+    *out_encoder = *software;
+    return true;
+  }
+
+  if (hardware.has_value()) {
+    *out_encoder = *hardware;
+    return true;
+  }
+  if (software.has_value()) {
+    *out_encoder = *software;
+    return true;
+  }
+  *error = "No encoder available for requested container/codec pair";
+  return false;
 }
 
 static bool ParseCompositionSettingsParams(
@@ -1563,6 +1801,41 @@ static EngineStatus ReadProjectSnapshotFromEngine(
   return ENGINE_STATUS_OK;
 }
 
+static EngineStatus ReadCompositionSummaryFromEngine(
+    void* engine,
+    uint32_t composition_id,
+    EngineCompositionSummary* out_summary) {
+  if (!engine || !out_summary) {
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+
+  EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+  EngineStatus status =
+      engine_get_project_snapshot(engine, &snapshot, nullptr, 0u);
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+  std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
+  for (EngineCompositionSummary& composition : compositions) {
+    composition = engine_composition_summary_defaults_v1();
+  }
+  status = engine_get_project_snapshot(
+      engine,
+      &snapshot,
+      compositions.empty() ? nullptr : compositions.data(),
+      static_cast<uint32_t>(compositions.size()));
+  if (status != ENGINE_STATUS_OK) {
+    return status;
+  }
+  for (const EngineCompositionSummary& composition : compositions) {
+    if (composition.composition_id == composition_id) {
+      *out_summary = composition;
+      return ENGINE_STATUS_OK;
+    }
+  }
+  return ENGINE_STATUS_INVALID_ARGUMENT;
+}
+
 static EngineStatus ReadCompositionLayersFromEngine(
     void* engine,
     uint32_t composition_id,
@@ -1770,6 +2043,7 @@ EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
           return std::nullopt;
         }
         DrainPresentationEvents();
+        DrainExportEvents();
         return 0;
       });
 
@@ -1812,6 +2086,26 @@ EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
             std::lock_guard<std::mutex> lock(presentation_event_mutex_);
             presentation_event_sink_.reset();
             pending_presentation_events_.clear();
+            return nullptr;
+          }));
+
+  export_event_channel_ = std::make_unique<EventChannel<EncodableValue>>(
+      registrar->messenger(), "engine/export_events",
+      &StandardMethodCodec::GetInstance());
+  export_event_channel_->SetStreamHandler(
+      std::make_unique<StreamHandlerFunctions<EncodableValue>>(
+          [this](const EncodableValue*,
+                 std::unique_ptr<EventSink<EncodableValue>>&& events)
+              -> std::unique_ptr<StreamHandlerError<EncodableValue>> {
+            std::lock_guard<std::mutex> lock(export_event_mutex_);
+            export_event_sink_ = std::move(events);
+            return nullptr;
+          },
+          [this](const EncodableValue*)
+              -> std::unique_ptr<StreamHandlerError<EncodableValue>> {
+            std::lock_guard<std::mutex> lock(export_event_mutex_);
+            export_event_sink_.reset();
+            pending_export_events_.clear();
             return nullptr;
           }));
 }
@@ -2544,6 +2838,62 @@ void EnginePlugin::DrainPresentationEvents() {
   }
 }
 
+void EnginePlugin::EmitExportEvent(const ExportEventMetadata& metadata) {
+  HWND target = flutter_hwnd_ ? GetAncestor(flutter_hwnd_, GA_ROOT) : nullptr;
+  if (!target) {
+    target = flutter_hwnd_;
+  }
+  if (!target) {
+    return;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(export_event_mutex_);
+    if (!export_event_sink_) {
+      return;
+    }
+    if (pending_export_events_.size() >= kMaxExportEventQueueDepth) {
+      pending_export_events_.pop_front();
+    }
+    pending_export_events_.push_back(metadata);
+  }
+  PostMessage(target, kPresentationEventMessage, 0, 0);
+}
+
+void EnginePlugin::DrainExportEvents() {
+  std::lock_guard<std::mutex> lock(export_event_mutex_);
+  if (!export_event_sink_) {
+    pending_export_events_.clear();
+    return;
+  }
+  while (!pending_export_events_.empty()) {
+    const auto metadata = pending_export_events_.front();
+    pending_export_events_.pop_front();
+    flutter::EncodableMap event_map{
+        {flutter::EncodableValue("type"),
+         flutter::EncodableValue(metadata.type)},
+        {flutter::EncodableValue("compositionId"),
+         flutter::EncodableValue(
+             static_cast<int64_t>(metadata.composition_id))},
+        {flutter::EncodableValue("outputPath"),
+         flutter::EncodableValue(metadata.output_path)},
+        {flutter::EncodableValue("totalFrames"),
+         flutter::EncodableValue(metadata.total_frames)},
+        {flutter::EncodableValue("completedFrames"),
+         flutter::EncodableValue(metadata.completed_frames)},
+        {flutter::EncodableValue("resolvedEncoderId"),
+         flutter::EncodableValue(metadata.resolved_encoder_id)},
+        {flutter::EncodableValue("resolvedEncoderName"),
+         flutter::EncodableValue(metadata.resolved_encoder_name)},
+    };
+    if (!metadata.error_text.empty()) {
+      event_map[flutter::EncodableValue("errorText")] =
+          flutter::EncodableValue(metadata.error_text);
+    }
+    export_event_sink_->Success(flutter::EncodableValue(std::move(event_map)));
+  }
+}
+
 flutter::EncodableValue EnginePlugin::ViewportDebugStateValue() const {
   std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
   return flutter::EncodableValue(flutter::EncodableMap{
@@ -3095,6 +3445,14 @@ void EnginePlugin::Shutdown() {
   if (render_thread_.joinable()) render_thread_.join();
 
   ClearThumbnailTextures();
+  {
+    std::lock_guard<std::mutex> lock(export_job_mutex_);
+    export_job_state_ = ExportJobState{};
+  }
+  {
+    std::lock_guard<std::mutex> lock(export_event_mutex_);
+    pending_export_events_.clear();
+  }
 
   // engine_destroy must be called with the context current.
   wglMakeCurrent(gl_hdc_, gl_ctx_);
@@ -5232,6 +5590,127 @@ void EnginePlugin::HandleLifecycleCall(
     }));
     engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
+
+  } else if (name == "getMediaExportCapabilities") {
+    if (!engine_) {
+      result->Error(
+          "MEDIA_EXPORT_CAPABILITIES_FAILED", "missing engine instance");
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("capabilities"),
+         flutter::EncodableValue(MediaExportCapabilitiesValue())},
+    }));
+
+  } else if (name == "startMediaExport") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "startMediaExport expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("START_MEDIA_EXPORT_FAILED", "missing engine instance");
+      return;
+    }
+
+    ParsedMediaExportRequest request{};
+    std::string parse_error;
+    if (!ParseMediaExportRequest(
+            *args, "startMediaExport", &request, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    {
+      std::lock_guard<std::mutex> lock(export_job_mutex_);
+      if (export_job_state_.active) {
+        result->Error(
+            "MEDIA_EXPORT_BUSY",
+            "Another media export is already active.");
+        return;
+      }
+    }
+
+    ResolvedMediaExportEncoder resolved_encoder{};
+    if (!ResolveMediaExportEncoder(
+            request, &resolved_encoder, &parse_error)) {
+      result->Error("START_MEDIA_EXPORT_FAILED", parse_error);
+      return;
+    }
+
+    EngineCompositionSummary composition = engine_composition_summary_defaults_v1();
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &request, &status, &composition]() {
+        status = ReadCompositionSummaryFromEngine(
+            engine_, request.composition_id, &composition);
+      });
+    } catch (const std::exception& e) {
+      result->Error("START_MEDIA_EXPORT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "START_MEDIA_EXPORT_FAILED",
+          "engine_get_project_snapshot",
+          status);
+      return;
+    }
+
+    const int64_t total_frames =
+        static_cast<int64_t>(composition.duration_frames);
+    {
+      std::lock_guard<std::mutex> lock(export_job_mutex_);
+      if (export_job_state_.active) {
+        result->Error(
+            "MEDIA_EXPORT_BUSY",
+            "Another media export is already active.");
+        return;
+      }
+      export_job_state_.active = true;
+      export_job_state_.composition_id = request.composition_id;
+      export_job_state_.output_path = request.output_path;
+    }
+
+    const uint32_t accepted_composition_id = request.composition_id;
+    const std::string accepted_output_path = request.output_path;
+    const std::string accepted_encoder_id = resolved_encoder.id;
+    const std::string accepted_encoder_name = resolved_encoder.name;
+    PostEngineTaskNoWait([this,
+                          accepted_composition_id,
+                          accepted_output_path,
+                          total_frames,
+                          accepted_encoder_id,
+                          accepted_encoder_name]() {
+      EmitExportEvent(ExportEventMetadata{
+          "started",
+          accepted_composition_id,
+          accepted_output_path,
+          total_frames,
+          0,
+          accepted_encoder_id,
+          accepted_encoder_name,
+          std::string(),
+      });
+      EmitExportEvent(ExportEventMetadata{
+          "failed",
+          accepted_composition_id,
+          accepted_output_path,
+          total_frames,
+          0,
+          accepted_encoder_id,
+          accepted_encoder_name,
+          "Media export native session is not implemented yet. Complete phase 5 and phase 6.",
+      });
+      std::lock_guard<std::mutex> lock(export_job_mutex_);
+      if (export_job_state_.active &&
+          export_job_state_.composition_id == accepted_composition_id &&
+          export_job_state_.output_path == accepted_output_path) {
+        export_job_state_ = ExportJobState{};
+      }
+    });
+    result->Success(StatusOkValue());
 
   } else if (name == "dispose") {
     Shutdown();

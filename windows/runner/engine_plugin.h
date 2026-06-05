@@ -141,6 +141,18 @@ class EnginePlugin : public flutter::Plugin {
   bool DrainPreviewFrameRequest(HostTextureRecord::PresentationMetadata* metadata);
   void EmitPresentationEvent(const HostTextureRecord::PresentationMetadata& metadata);
   void DrainPresentationEvents();
+  struct ExportEventMetadata {
+    std::string type;
+    uint32_t composition_id = 0u;
+    std::string output_path;
+    int64_t total_frames = 0;
+    int64_t completed_frames = 0;
+    std::string resolved_encoder_id;
+    std::string resolved_encoder_name;
+    std::string error_text;
+  };
+  void EmitExportEvent(const ExportEventMetadata& metadata);
+  void DrainExportEvents();
 
   void AllocateBuffers(
       HostTextureRecord& record,
@@ -167,6 +179,20 @@ class EnginePlugin : public flutter::Plugin {
   std::deque<HostTextureRecord::PresentationMetadata>
       pending_presentation_events_;
   std::mutex presentation_event_mutex_;
+  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>>
+      export_event_channel_;
+  std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>
+      export_event_sink_;
+  std::deque<ExportEventMetadata> pending_export_events_;
+  std::mutex export_event_mutex_;
+
+  struct ExportJobState {
+    bool active = false;
+    uint32_t composition_id = 0u;
+    std::string output_path;
+  };
+  std::mutex export_job_mutex_;
+  ExportJobState export_job_state_;
   int window_proc_delegate_id_ = 0;
   HWND flutter_hwnd_ = nullptr;
   bool viewport_debug_enabled_ = false;
