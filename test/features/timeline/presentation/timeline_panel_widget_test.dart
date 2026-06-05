@@ -961,7 +961,7 @@ void main() {
     expect(find.text('901'), findsNothing);
   });
 
-  testWidgets('timeline ruler scrub calls native active-frame command', (
+  testWidgets('timeline ruler scrub requests native preview frame', (
     WidgetTester tester,
   ) async {
     final calls = <EnginePreviewFrameCall>[];
@@ -984,7 +984,7 @@ void main() {
     expect(calls.single.frameIndex, 7);
   });
 
-  testWidgets('timeline playhead scrub follows mouse drag updates', (
+  testWidgets('timeline playhead scrub updates native preview frames', (
     WidgetTester tester,
   ) async {
     final calls = <EnginePreviewFrameCall>[];
