@@ -5,6 +5,7 @@
 #include "rendering/renderer.h"
 
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,15 @@ public:
         std::uint8_t* out_pixels,
         std::size_t out_pixel_bytes,
         EngineRasterPayloadThumbnailResult* out_result);
+    bool getMediaExportCapabilities(
+        EngineMediaExportCapabilities* out_capabilities,
+        EngineMediaExportCapability* out_entries,
+        std::uint32_t entry_capacity) const;
+    bool startMediaExport(
+        const EngineMediaExportRequest& request,
+        std::string* out_error);
+    bool pollMediaExport(EngineMediaExportProgress* out_progress) const;
+    bool isMediaExportActive() const;
     bool handlePointer(const EnginePointerEvent& event);
     PaintLayerRuntime* getActivePaintLayerRuntime();
 
@@ -358,8 +368,23 @@ public:
     bool loadBrushPreset(const std::string& preset_name);
 
 private:
+    struct MediaExportSessionState {
+        bool active = false;
+        std::uint32_t state =
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_IDLE);
+        std::uint32_t composition_id = 0u;
+        std::int64_t total_frames = 0;
+        std::int64_t completed_frames = 0;
+        std::string output_path;
+        std::string resolved_encoder_id;
+        std::string resolved_encoder_name;
+        std::string error_text;
+    };
+
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
+    mutable std::mutex m_media_export_mutex;
+    MediaExportSessionState m_media_export_state;
 };
 
 } // namespace AnimationAPP

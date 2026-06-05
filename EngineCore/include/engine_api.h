@@ -1325,6 +1325,139 @@ engine_raster_payload_thumbnail_result_defaults_v1(void) {
 }
 
 typedef enum {
+    ENGINE_MEDIA_EXPORT_CONTAINER_MP4 = 1,
+    ENGINE_MEDIA_EXPORT_CONTAINER_WEBM = 2,
+} EngineMediaExportContainer;
+
+typedef enum {
+    ENGINE_MEDIA_EXPORT_CODEC_H264 = 1,
+    ENGINE_MEDIA_EXPORT_CODEC_AV1 = 2,
+    ENGINE_MEDIA_EXPORT_CODEC_VP8 = 3,
+    ENGINE_MEDIA_EXPORT_CODEC_VP9 = 4,
+} EngineMediaExportCodec;
+
+typedef enum {
+    ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO = 1,
+    ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE = 2,
+    ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE = 3,
+} EngineMediaExportEncoderMode;
+
+typedef enum {
+    ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR = 1,
+    ENGINE_MEDIA_EXPORT_RATE_CONTROL_VBR = 2,
+    ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ = 3,
+} EngineMediaExportRateControl;
+
+typedef enum {
+    ENGINE_MEDIA_EXPORT_STATE_IDLE = 0,
+    ENGINE_MEDIA_EXPORT_STATE_ACTIVE = 1,
+    ENGINE_MEDIA_EXPORT_STATE_COMPLETED = 2,
+    ENGINE_MEDIA_EXPORT_STATE_FAILED = 3,
+} EngineMediaExportState;
+
+#define ENGINE_MEDIA_EXPORT_CAPABILITIES_VERSION_1 1u
+#define ENGINE_MEDIA_EXPORT_CAPABILITY_VERSION_1 1u
+#define ENGINE_MEDIA_EXPORT_REQUEST_VERSION_1 1u
+#define ENGINE_MEDIA_EXPORT_PROGRESS_VERSION_1 1u
+#define ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX 32u
+#define ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX 64u
+#define ENGINE_MEDIA_EXPORT_PATH_MAX 1024u
+#define ENGINE_MEDIA_EXPORT_ERROR_TEXT_MAX 256u
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t capability_count;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineMediaExportCapabilities;
+
+static inline EngineMediaExportCapabilities
+engine_media_export_capabilities_defaults_v1(void) {
+    EngineMediaExportCapabilities result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineMediaExportCapabilities);
+    result.version = ENGINE_MEDIA_EXPORT_CAPABILITIES_VERSION_1;
+    return result;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t container;
+    uint32_t codec;
+    uint32_t has_hardware_encoder;
+    uint32_t has_software_encoder;
+    uint32_t reserved0;
+    uint32_t reserved1;
+    char hardware_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
+    char hardware_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
+    char software_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
+    char software_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
+} EngineMediaExportCapability;
+
+static inline EngineMediaExportCapability
+engine_media_export_capability_defaults_v1(void) {
+    EngineMediaExportCapability result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineMediaExportCapability);
+    result.version = ENGINE_MEDIA_EXPORT_CAPABILITY_VERSION_1;
+    return result;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t container;
+    uint32_t codec;
+    uint32_t encoder_mode;
+    uint32_t rate_control;
+    float bitrate_mbps;
+    const char* output_path;
+    uint64_t reserved0;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineMediaExportRequest;
+
+static inline EngineMediaExportRequest
+engine_media_export_request_defaults_v1(void) {
+    EngineMediaExportRequest request = {0};
+    request.struct_size = (uint32_t)sizeof(EngineMediaExportRequest);
+    request.version = ENGINE_MEDIA_EXPORT_REQUEST_VERSION_1;
+    request.container = (uint32_t)ENGINE_MEDIA_EXPORT_CONTAINER_MP4;
+    request.codec = (uint32_t)ENGINE_MEDIA_EXPORT_CODEC_H264;
+    request.encoder_mode = (uint32_t)ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO;
+    request.rate_control = (uint32_t)ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR;
+    request.bitrate_mbps = 12.0f;
+    request.output_path = NULL;
+    return request;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t state;
+    uint32_t composition_id;
+    int64_t total_frames;
+    int64_t completed_frames;
+    char output_path[ENGINE_MEDIA_EXPORT_PATH_MAX];
+    char resolved_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
+    char resolved_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
+    char error_text[ENGINE_MEDIA_EXPORT_ERROR_TEXT_MAX];
+    uint64_t reserved0;
+    uint64_t reserved1;
+} EngineMediaExportProgress;
+
+static inline EngineMediaExportProgress
+engine_media_export_progress_defaults_v1(void) {
+    EngineMediaExportProgress progress = {0};
+    progress.struct_size = (uint32_t)sizeof(EngineMediaExportProgress);
+    progress.version = ENGINE_MEDIA_EXPORT_PROGRESS_VERSION_1;
+    progress.state = (uint32_t)ENGINE_MEDIA_EXPORT_STATE_IDLE;
+    return progress;
+}
+
+typedef enum {
     ENGINE_STATUS_OK = 0,
     ENGINE_STATUS_INVALID_ARGUMENT = 1,
     ENGINE_STATUS_INVALID_HANDLE = 2,
@@ -1521,6 +1654,17 @@ EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     void* dst,
     size_t dst_size,
     EngineRasterPayloadThumbnailResult* out_result);
+EngineStatus engine_get_media_export_capabilities(
+    void* handle,
+    EngineMediaExportCapabilities* out_capabilities,
+    EngineMediaExportCapability* out_entries,
+    uint32_t entry_capacity);
+EngineStatus engine_start_media_export(
+    void* handle,
+    const EngineMediaExportRequest* request);
+EngineStatus engine_poll_media_export(
+    void* handle,
+    EngineMediaExportProgress* out_progress);
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);

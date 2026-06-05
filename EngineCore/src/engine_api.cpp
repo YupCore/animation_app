@@ -33,6 +33,17 @@ AnimationAPP::EngineInstance* EngineFromHandle(void* handle)
     return static_cast<AnimationAPP::EngineInstance*>(handle);
 }
 
+EngineStatus RejectIfMediaExportActive(
+    AnimationAPP::EngineInstance* engine,
+    const char* context)
+{
+    if (!engine || !engine->isMediaExportActive()) {
+        return ENGINE_STATUS_OK;
+    }
+    SetLastError(std::string(context) + ": media export is active");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+}
+
 bool AdvancePlaybackFrames(
     AnimationAPP::EngineInstance* engine,
     std::uint32_t frame_count)
@@ -967,6 +978,120 @@ EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_get_media_export_capabilities(
+    void* handle,
+    EngineMediaExportCapabilities* out_capabilities,
+    EngineMediaExportCapability* out_entries,
+    uint32_t entry_capacity)
+{
+    if (!handle) {
+        SetLastError("engine_get_media_export_capabilities: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_export_capabilities_output(
+            out_capabilities,
+            out_entries,
+            entry_capacity,
+            "engine_get_media_export_capabilities",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_get_media_export_capabilities: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    EngineMediaExportCapabilities count_only =
+        engine_media_export_capabilities_defaults_v1();
+    if (!engine->getMediaExportCapabilities(&count_only, nullptr, 0u)) {
+        SetLastError("engine_get_media_export_capabilities: renderer failed to query capabilities");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_entries && entry_capacity < count_only.capability_count) {
+        *out_capabilities = count_only;
+        SetLastError("engine_get_media_export_capabilities: capability buffer too small");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!engine->getMediaExportCapabilities(
+            out_capabilities,
+            out_entries,
+            entry_capacity)) {
+        SetLastError("engine_get_media_export_capabilities: renderer failed to write capabilities");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_start_media_export(
+    void* handle,
+    const EngineMediaExportRequest* request)
+{
+    if (!handle) {
+        SetLastError("engine_start_media_export: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_export_request(
+            request,
+            "engine_start_media_export",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_start_media_export: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    std::string error_text;
+    if (!engine->startMediaExport(*request, &error_text)) {
+        SetLastError(
+            error_text.empty()
+                ? "engine_start_media_export: renderer failed to start export"
+                : "engine_start_media_export: " + error_text);
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_poll_media_export(
+    void* handle,
+    EngineMediaExportProgress* out_progress)
+{
+    if (!handle) {
+        SetLastError("engine_poll_media_export: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_media_export_progress_output(
+            out_progress,
+            "engine_poll_media_export",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_poll_media_export: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->pollMediaExport(out_progress)) {
+        SetLastError("engine_poll_media_export: renderer failed to read export progress");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event) {
     if (!handle) {
         SetLastError("engine_post_movement: null engine handle");
@@ -1030,6 +1155,13 @@ EngineStatus engine_create_project(void* handle, const EngineCompositionSettings
     if (!engine) {
         SetLastError("engine_create_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_project");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
     }
 
     AnimationAPP::CompositionCreateParams settings;
@@ -1140,6 +1272,13 @@ EngineStatus engine_load_project(void* handle, const char* path) {
         SetLastError("engine_load_project: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_load_project");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->loadProjectFromFile(path)) {
         SetLastError(std::string("engine_load_project: failed to load project from '") + path + "'");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1175,6 +1314,13 @@ EngineStatus engine_create_composition(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_composition");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->createComposition(native_params, out_composition_id)) {
         SetLastError("engine_create_composition: renderer failed to create composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1203,6 +1349,13 @@ EngineStatus engine_update_composition_settings(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_update_composition_settings");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->updateCompositionSettings(
             params->composition_id,
             native_params)) {
@@ -1230,6 +1383,13 @@ EngineStatus engine_rename_composition(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_rename_composition");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->renameComposition(composition_id, name)) {
         SetLastError("engine_rename_composition: renderer failed to rename composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1250,6 +1410,13 @@ EngineStatus engine_delete_composition(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_delete_composition");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->deleteComposition(composition_id)) {
         SetLastError("engine_delete_composition: renderer failed to delete composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1270,6 +1437,13 @@ EngineStatus engine_set_default_composition(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_default_composition");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->setDefaultComposition(composition_id)) {
         SetLastError("engine_set_default_composition: renderer failed to set default composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1306,6 +1480,13 @@ EngineStatus engine_create_raster_layer(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_raster_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->createRasterLayer(
             params->composition_id,
             AnimationAPP::to_exposure_creation_mode(params->creation_mode),
@@ -1346,6 +1527,13 @@ EngineStatus engine_create_composition_layer(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_composition_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->createCompositionLayer(
             params->composition_id,
             params->source_composition_id,
@@ -1382,6 +1570,13 @@ EngineStatus engine_import_media_file(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_import_media_file");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     AnimationAPP::ImportedMediaSource imported_source;
     if (!engine->importMediaFile(
             params->composition_id,
@@ -1424,6 +1619,13 @@ EngineStatus engine_import_media_folder(
     }
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_import_media_folder");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     std::vector<AnimationAPP::ImportedMediaSource> sources;
     if (!engine->importMediaFolder(
             params->composition_id,
@@ -1574,6 +1776,13 @@ EngineStatus engine_create_media_layer(
         AnimationAPP::has_non_whitespace_text(params->name)
             ? std::string(params->name)
             : std::string();
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_media_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->createMediaLayer(
             params->composition_id,
             source,
@@ -1621,6 +1830,13 @@ EngineStatus engine_add_layer_effect(
     effect.param3 = params->param3;
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_add_layer_effect");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->addLayerEffect(
             params->composition_id,
             params->layer_id,
@@ -1659,6 +1875,13 @@ EngineStatus engine_update_layer_effect(
     effect.param3 = params->param3;
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_update_layer_effect");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->updateLayerEffect(
             params->composition_id,
             params->layer_id,
@@ -1685,6 +1908,13 @@ EngineStatus engine_remove_layer_effect(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_remove_layer_effect");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->removeLayerEffect(composition_id, layer_id, effect_index)) {
         SetLastError("engine_remove_layer_effect: renderer failed to remove effect");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1708,6 +1938,13 @@ EngineStatus engine_set_layer_effect_enabled(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_layer_effect_enabled");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->setLayerEffectEnabled(
             composition_id,
             layer_id,
@@ -1754,6 +1991,13 @@ EngineStatus engine_precompose_layers(
     *out_layer_id = 0u;
 
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_precompose_layers");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->precomposeLayers(
             composition_id,
             layer_ids,
@@ -1781,6 +2025,13 @@ EngineStatus engine_set_active_composition(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_active_composition");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->setActiveComposition(composition_id)) {
         SetLastError("engine_set_active_composition: renderer failed to set active composition");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1802,6 +2053,13 @@ EngineStatus engine_set_active_layer(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_active_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     if (!engine->setActiveLayer(composition_id, layer_id)) {
         SetLastError("engine_set_active_layer: renderer failed to set active layer");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1823,6 +2081,13 @@ EngineStatus engine_set_active_frame(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_active_frame");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
     const bool ok = engine->setActiveFrame(
         composition_id,
         AnimationAPP::FrameTime{frame_index});

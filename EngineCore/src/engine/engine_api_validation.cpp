@@ -34,12 +34,44 @@ static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame rang
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
 static_assert(sizeof(EngineTransformOverlaySettings) == 52, "Transform overlay settings wire size drifted");
+static_assert(sizeof(EngineMediaExportCapabilities) == 32, "Media export capabilities wire size drifted");
+static_assert(sizeof(EngineMediaExportCapability) == 224, "Media export capability wire size drifted");
+static_assert(sizeof(EngineMediaExportRequest) == 64, "Media export request wire size drifted");
+static_assert(sizeof(EngineMediaExportProgress) == 1424, "Media export progress wire size drifted");
 
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
 
 std::string prefix_or_default(const char* context, const char* fallback)
 {
     return context ? std::string(context) : std::string(fallback);
+}
+
+bool is_valid_media_export_container(std::uint32_t container)
+{
+    return container == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4) ||
+           container == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM);
+}
+
+bool is_valid_media_export_codec(std::uint32_t codec)
+{
+    return codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264) ||
+           codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1) ||
+           codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8) ||
+           codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9);
+}
+
+bool is_valid_media_export_pair(std::uint32_t container, std::uint32_t codec)
+{
+    if (container == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4)) {
+        return codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264) ||
+               codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1);
+    }
+    if (container == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM)) {
+        return codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8) ||
+               codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9) ||
+               codec == static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1);
+    }
+    return false;
 }
 
 } // namespace
@@ -730,6 +762,123 @@ EngineStatus validate_transform_overlay_settings(
             error_sink,
             prefix + ": active_layer_id requires active_composition_id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_export_request(
+    const EngineMediaExportRequest* request,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_start_media_export");
+    if (!request) {
+        set_engine_api_error(error_sink, prefix + ": null request");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->struct_size < sizeof(EngineMediaExportRequest)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported request struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->version != ENGINE_MEDIA_EXPORT_REQUEST_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported request version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (request->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!is_valid_media_export_container(request->container)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported container");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!is_valid_media_export_codec(request->codec) ||
+        !is_valid_media_export_pair(request->container, request->codec)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported container/codec pair");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->encoder_mode !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO) &&
+        request->encoder_mode !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE) &&
+        request->encoder_mode !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported encoder_mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->rate_control !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR) &&
+        request->rate_control !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_VBR) &&
+        request->rate_control !=
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported rate_control");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(request->bitrate_mbps) || request->bitrate_mbps <= 0.0f) {
+        set_engine_api_error(error_sink, prefix + ": bitrate_mbps must be finite and > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!has_non_whitespace_text(request->output_path)) {
+        set_engine_api_error(error_sink, prefix + ": output_path must contain non-whitespace text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->reserved0 != 0u ||
+        request->reserved1 != 0u ||
+        request->reserved2 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_export_capabilities_output(
+    const EngineMediaExportCapabilities* out_capabilities,
+    const EngineMediaExportCapability* out_entries,
+    std::uint32_t entry_capacity,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_get_media_export_capabilities");
+    if (!out_capabilities) {
+        set_engine_api_error(error_sink, prefix + ": null output capabilities");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_capabilities->struct_size < sizeof(EngineMediaExportCapabilities)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported output struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_capabilities->version != ENGINE_MEDIA_EXPORT_CAPABILITIES_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported output version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_entries && entry_capacity != 0u) {
+        set_engine_api_error(error_sink, prefix + ": capability buffer missing");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_media_export_progress_output(
+    const EngineMediaExportProgress* out_progress,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_poll_media_export");
+    if (!out_progress) {
+        set_engine_api_error(error_sink, prefix + ": null output progress");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_progress->struct_size < sizeof(EngineMediaExportProgress)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported output struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_progress->version != ENGINE_MEDIA_EXPORT_PROGRESS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported output version");
+        return ENGINE_STATUS_UNSUPPORTED;
     }
     return ENGINE_STATUS_OK;
 }

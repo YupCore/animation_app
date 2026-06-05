@@ -34,6 +34,67 @@ void SetLastError(const std::string& message)
     set_engine_api_error(g_error_sink, message);
 }
 
+bool IsDocumentMutatingCommand(EngineCommandType type)
+{
+    switch (type) {
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME:
+        case ENGINE_COMMAND_DUPLICATE_DRAWING:
+        case ENGINE_COMMAND_CREATE_FRAME_REFERENCE:
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME:
+        case ENGINE_COMMAND_CLEAR_EXPOSURE:
+        case ENGINE_COMMAND_SET_ONION_SKIN_SETTINGS:
+        case ENGINE_COMMAND_SET_PAINT_LAYER_EXPOSURE_OPTIONS:
+        case ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE:
+        case ENGINE_COMMAND_RENAME_LAYER:
+        case ENGINE_COMMAND_SET_LAYER_LABEL_SLOT:
+        case ENGINE_COMMAND_SET_LAYER_VISIBLE:
+        case ENGINE_COMMAND_SET_LAYER_FRAME_RANGE:
+        case ENGINE_COMMAND_DELETE_LAYER:
+        case ENGINE_COMMAND_MOVE_LAYER:
+        case ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES:
+        case ENGINE_COMMAND_SET_LAYER_PROPERTIES:
+        case ENGINE_COMMAND_DELETE_RASTER_PAYLOAD_REFERENCES:
+        case ENGINE_COMMAND_DELETE_UNUSED_RASTER_PAYLOADS:
+        case ENGINE_COMMAND_DELETE_LAYER_FOR_UNDO:
+        case ENGINE_COMMAND_DELETE_COMPOSITION_FOR_UNDO:
+        case ENGINE_COMMAND_RESTORE_UNDO_SNAPSHOT:
+        case ENGINE_COMMAND_CREATE_BLANK_FRAME_FOR_UNDO:
+        case ENGINE_COMMAND_DUPLICATE_DRAWING_FOR_UNDO:
+        case ENGINE_COMMAND_UNDO_FRAME_CREATION:
+        case ENGINE_COMMAND_REDO_FRAME_CREATION:
+        case ENGINE_COMMAND_UNDO_BRUSH_STROKE:
+        case ENGINE_COMMAND_REDO_BRUSH_STROKE:
+        case ENGINE_COMMAND_INSERT_HOLD_FRAME_FOR_UNDO:
+        case ENGINE_COMMAND_CLEAR_EXPOSURE_FOR_UNDO:
+        case ENGINE_COMMAND_SET_RASTER_EXPOSURE_FRAME_RANGE_FOR_UNDO:
+        case ENGINE_COMMAND_BATCH_EDIT_RASTER_EXPOSURES_FOR_UNDO:
+        case ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION:
+        case ENGINE_COMMAND_SET_PROPERTY_KEYFRAME:
+        case ENGINE_COMMAND_DELETE_PROPERTY_KEYFRAMES:
+        case ENGINE_COMMAND_MOVE_PROPERTY_KEYFRAMES:
+        case ENGINE_COMMAND_SET_KEYFRAME_INTERPOLATION:
+        case ENGINE_COMMAND_SET_KEYFRAME_TANGENTS:
+            return true;
+        case ENGINE_COMMAND_BRUSH_SETTINGS_GET:
+        case ENGINE_COMMAND_BRUSH_SETTINGS_SET:
+        case ENGINE_COMMAND_BRUSH_PRESET_LIST:
+        case ENGINE_COMMAND_BRUSH_PRESET_LOAD:
+        case ENGINE_COMMAND_DEFAULTS_GET:
+        case ENGINE_COMMAND_GET_RASTER_PAYLOAD_LIBRARY:
+        case ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO:
+        case ENGINE_COMMAND_RELEASE_BRUSH_STROKE_UNDO:
+        case ENGINE_COMMAND_BRUSH_PRESET_SAVE:
+        case ENGINE_COMMAND_BRUSH_PRESET_RENAME:
+        case ENGINE_COMMAND_BRUSH_PRESET_DELETE:
+        case ENGINE_COMMAND_BRUSH_ASSET_PREVIEW:
+        case ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN:
+        case ENGINE_COMMAND_RELOAD_SHADERS:
+            return false;
+        default:
+            return true;
+    }
+}
+
 struct EngineDefaultsCommandPayloadV1 {
     friend zpp::serializer::access;
 
@@ -2756,6 +2817,14 @@ EngineResponse EngineCommandHandler::handle(
     std::size_t payload_size)
 {
     g_error_sink = m_error_sink;
+    if (engine.isMediaExportActive() && IsDocumentMutatingCommand(type)) {
+        SetLastError("engine_post_command: media export is active");
+        EngineResponse response{};
+        response.statusCode = 1;
+        response.payload = nullptr;
+        response.payload_size = 0u;
+        return response;
+    }
     return HandleEngineCommand(&engine, type, payload, payload_size);
 }
 

@@ -90,6 +90,23 @@ EngineStatus validate_transform_overlay_settings(
     const char* callsite,
     EngineApiErrorSink error_sink);
 
+EngineStatus validate_media_export_request(
+    const EngineMediaExportRequest* request,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_media_export_capabilities_output(
+    const EngineMediaExportCapabilities* out_capabilities,
+    const EngineMediaExportCapability* out_entries,
+    std::uint32_t entry_capacity,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
+EngineStatus validate_media_export_progress_output(
+    const EngineMediaExportProgress* out_progress,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
 ExposureCreationMode to_exposure_creation_mode(std::uint32_t mode);
 PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
 
