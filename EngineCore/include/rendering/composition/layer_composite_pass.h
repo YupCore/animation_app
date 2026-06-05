@@ -22,7 +22,8 @@ public:
         const Framebuffer& destination,
         Framebuffer& target,
         const glm::vec4& tint = glm::vec4(1.0f),
-        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor);
+        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor,
+        const glm::mat3& target_to_composition = glm::mat3(1.0f));
 
     static LayerCompositeRequest overColor(
         const LayerCompositeState& state,
@@ -30,7 +31,8 @@ public:
         const glm::vec4& destination_color,
         Framebuffer& target,
         const glm::vec4& tint = glm::vec4(1.0f),
-        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor);
+        LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor,
+        const glm::mat3& target_to_composition = glm::mat3(1.0f));
 
     const LayerCompositeState* state() const { return m_state; }
     GLuint sourceTextureId() const { return m_source_texture_id; }
@@ -39,6 +41,7 @@ public:
     const glm::vec4& destinationColor() const { return m_destination_color; }
     const glm::vec4& tint() const { return m_tint; }
     LayerCompositeTintMode tintMode() const { return m_tint_mode; }
+    const glm::mat3& targetToComposition() const { return m_target_to_composition; }
     Framebuffer* target() const { return m_target; }
 
 private:
@@ -50,6 +53,7 @@ private:
         const glm::vec4& destination_color,
         const glm::vec4& tint,
         LayerCompositeTintMode tint_mode,
+        const glm::mat3& target_to_composition,
         Framebuffer& target);
 
     const LayerCompositeState* m_state = nullptr;
@@ -60,6 +64,7 @@ private:
     glm::vec4 m_destination_color = glm::vec4(0.0f);
     glm::vec4 m_tint = glm::vec4(1.0f);
     LayerCompositeTintMode m_tint_mode = LayerCompositeTintMode::LinearColor;
+    glm::mat3 m_target_to_composition = glm::mat3(1.0f);
     Framebuffer* m_target = nullptr;
 };
 
@@ -130,6 +135,7 @@ private:
     GLint m_uLayerTexture = -1;
     GLint m_uDestinationTexture = -1;
     GLint m_uCompositionToLayer = -1;
+    GLint m_uTargetToComposition = -1;
     GLint m_uTargetSize = -1;
     GLint m_uLayerSize = -1;
     GLint m_uSourceOrigin = -1;

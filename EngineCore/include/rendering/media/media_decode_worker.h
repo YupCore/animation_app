@@ -69,6 +69,9 @@ public:
     MediaDecodeWorkerStatus requestFrame(
         const MediaDecodeWorkerRequest& request,
         DecodedVideoFrame* out_frame);
+    MediaDecodeWorkerStatus waitForFrame(
+        const MediaDecodeWorkerRequest& request,
+        DecodedVideoFrame* out_frame);
     bool hasPendingOrReadyWork() const;
     bool hasReadyResultFor(const MediaDecodeWorkerKey& key) const;
     MediaDecodeWorkerStats stats() const;
@@ -109,6 +112,12 @@ private:
     void workerMain();
     bool decode(const WorkItem& item, DecodedVideoFrame* out_frame);
     MediaDecodeSession* acquireVideoSession(const MediaDecodeWorkerKey& key);
+    static bool sameDecodeStream(
+        const MediaDecodeWorkerKey& lhs,
+        const MediaDecodeWorkerKey& rhs);
+    static bool decodeKeyAfter(
+        const MediaDecodeWorkerKey& lhs,
+        const MediaDecodeWorkerKey& rhs);
     bool isQueuedOrInFlightLocked(const MediaDecodeWorkerKey& key) const;
     DecodedEntry* findDecodedLocked(const MediaDecodeWorkerKey& key);
     FailedEntry* findFailedLocked(const MediaDecodeWorkerKey& key);

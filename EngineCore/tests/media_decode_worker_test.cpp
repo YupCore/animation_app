@@ -16,6 +16,46 @@ AnimationAPP::MediaDecodeWorkerKey make_key(int frame_index) {
     return key;
 }
 
+AnimationAPP::MediaDecodeWorkerKey make_seconds_key(
+    int frame_index,
+    double source_seconds) {
+    AnimationAPP::MediaDecodeWorkerKey key = make_key(frame_index);
+    key.sampling_mode = AnimationAPP::MediaFrameSamplingMode::SourceSeconds;
+    key.cache_time_units = frame_index;
+    key.source_seconds = source_seconds;
+    return key;
+}
+
+TEST(MediaDecodeWorkerTest, SourceSecondsKeysReuseResolvedSourceFrame) {
+    EXPECT_EQ(make_seconds_key(4, 0.133), make_seconds_key(4, 0.149));
+    EXPECT_FALSE(make_seconds_key(4, 0.133) == make_seconds_key(5, 0.167));
+}
+
+TEST(MediaDecodeWorkerTest, SourceSecondsDuplicateSampleQueuesOneDecode) {
+    AnimationAPP::MediaDecodeWorker worker(
+        1u,
+        AnimationAPP::MediaDecodeWorkerCacheConfig{},
+        false);
+
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{
+                make_seconds_key(4, 0.133),
+                false},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{
+                make_seconds_key(4, 0.149),
+                false},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+
+    const AnimationAPP::MediaDecodeWorkerStats stats = worker.stats();
+    EXPECT_EQ(stats.queued, 1u);
+}
+
 TEST(MediaDecodeWorkerTest, RequestReturnsPendingWithoutDecodeCompleting) {
     AnimationAPP::MediaDecodeWorker worker(
         1u,
@@ -98,8 +138,8 @@ TEST(MediaDecodeWorkerTest, CurrentDropRequestPromotesPastQueuedPrefetch) {
         AnimationAPP::MediaDecodeWorkerStatus::Pending);
 
     const AnimationAPP::MediaDecodeWorkerStats stats = worker.stats();
-    EXPECT_EQ(stats.queued, 1u);
-    EXPECT_GE(stats.stale_jobs_dropped, 4u);
+    EXPECT_EQ(stats.queued, 2u);
+    EXPECT_GE(stats.stale_jobs_dropped, 3u);
 }
 
 TEST(MediaDecodeWorkerTest, NoDropPolicyQueuesAcceptedDecodes) {
@@ -119,6 +159,34 @@ TEST(MediaDecodeWorkerTest, NoDropPolicyQueuesAcceptedDecodes) {
     const AnimationAPP::MediaDecodeWorkerStats stats = worker.stats();
     EXPECT_EQ(stats.queued, 5u);
     EXPECT_EQ(stats.stale_jobs_dropped, 0u);
+}
+
+TEST(MediaDecodeWorkerTest, NoDropCurrentRequestDropsStaleSpeculativePrefetch) {
+    AnimationAPP::MediaDecodeWorker worker(
+        1u,
+        AnimationAPP::MediaDecodeWorkerCacheConfig{},
+        false);
+
+    for (int frame = 10; frame < 14; ++frame) {
+        EXPECT_EQ(
+            worker.requestFrame(
+                AnimationAPP::MediaDecodeWorkerRequest{
+                    make_key(frame),
+                    false,
+                    true},
+                nullptr),
+            AnimationAPP::MediaDecodeWorkerStatus::Pending);
+    }
+
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{make_key(12), false, false},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+
+    const AnimationAPP::MediaDecodeWorkerStats stats = worker.stats();
+    EXPECT_EQ(stats.queued, 2u);
+    EXPECT_GE(stats.stale_jobs_dropped, 3u);
 }
 
 } // namespace

@@ -31,6 +31,9 @@ struct CompositionRenderRequest {
     // into a private rolling-slot FBO owned by the renderer. Use this for
     // the preview pump, which always overwrites the slot.
     bool preview_pump_bypass = false;
+    bool responsive_preview = false;
+    std::uint32_t preview_target_width = 0u;
+    std::uint32_t preview_target_height = 0u;
 };
 
 class CompositionRenderer : public CompositionChildRenderExecutor {
@@ -82,6 +85,7 @@ private:
         std::size_t layer_end_exclusive,
         bool include_onion_skin,
         bool preserve_output_target,
+        const glm::mat3& target_to_composition,
         const Framebuffer** out_final_output,
         std::vector<std::uint32_t>& recursion_stack);
 

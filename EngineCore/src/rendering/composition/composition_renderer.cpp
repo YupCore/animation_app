@@ -477,6 +477,7 @@ bool CompositionRenderer::renderComposition(
             composition->layers.size(),
             true,
             false,
+            glm::mat3(1.0f),
             nullptr,
             m_recursion_stack)) {
         return false;
@@ -517,8 +518,44 @@ bool CompositionRenderer::renderWithCache(
     // straight into a reusable rolling FBO and remember it as the current
     // output.
     if (request.preview_pump_bypass) {
-        const int slot_w = static_cast<int>(composition->width);
-        const int slot_h = static_cast<int>(composition->height);
+        int slot_w = static_cast<int>(composition->width);
+        int slot_h = static_cast<int>(composition->height);
+        glm::mat3 target_to_composition(1.0f);
+        if (request.responsive_preview &&
+            request.preview_target_width > 0u &&
+            request.preview_target_height > 0u &&
+            request.preview_target_width <= composition->width &&
+            request.preview_target_height <= composition->height) {
+            slot_w = static_cast<int>(request.preview_target_width);
+            slot_h = static_cast<int>(request.preview_target_height);
+            target_to_composition[0][0] =
+                static_cast<float>(composition->width) /
+                static_cast<float>(slot_w);
+            target_to_composition[1][1] =
+                static_cast<float>(composition->height) /
+                static_cast<float>(slot_h);
+            if (playback_trace_enabled()) {
+                ENGINE_LOG(
+                    "[playback.trace] responsive_preview comp=%u frame=%lld target=%dx%d full=%ux%u scale=%.4f",
+                    composition->id,
+                    static_cast<long long>(request.frame.frame_index),
+                    slot_w,
+                    slot_h,
+                    composition->width,
+                    composition->height,
+                    static_cast<double>(slot_w) /
+                        static_cast<double>(composition->width));
+            }
+        } else if (request.responsive_preview && playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] responsive_preview fallback=full_res reason=invalid_request comp=%u frame=%lld requested=%ux%u full=%ux%u",
+                composition->id,
+                static_cast<long long>(request.frame.frame_index),
+                request.preview_target_width,
+                request.preview_target_height,
+                composition->width,
+                composition->height);
+        }
         if (!m_rolling_preview_slot.isValid() ||
             m_rolling_preview_slot.getWidth() != slot_w ||
             m_rolling_preview_slot.getHeight() != slot_h) {
@@ -551,6 +588,7 @@ bool CompositionRenderer::renderWithCache(
                 composition->layers.size(),
                 true,
                 true,
+                target_to_composition,
                 nullptr,
                 m_recursion_stack)) {
             return false;
@@ -645,6 +683,7 @@ bool CompositionRenderer::renderWithCache(
             composition->layers.size(),
             true,
             true,
+            glm::mat3(1.0f),
             nullptr,
             m_recursion_stack)) {
         return false;
@@ -684,6 +723,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
         std::min(layer_end_exclusive, composition->layers.size()),
         false,
         true,
+        glm::mat3(1.0f),
         nullptr,
         m_recursion_stack);
 }
@@ -709,6 +749,7 @@ bool CompositionRenderer::renderChildComposition(
         request.layer_end_exclusive,
         request.include_onion_skin,
         request.preserve_output_target,
+        glm::mat3(1.0f),
         out_final_output,
         *request.recursion_stack);
 }
@@ -724,6 +765,7 @@ bool CompositionRenderer::renderCompositionToTarget(
     std::size_t layer_end_exclusive,
     bool include_onion_skin,
     bool preserve_output_target,
+    const glm::mat3& target_to_composition,
     const Framebuffer** out_final_output,
     std::vector<std::uint32_t>& recursion_stack) {
     if (!m_layer_composite_pass) {
@@ -778,6 +820,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             output_target,
             background,
             render_depth,
+            target_to_composition,
             &execution.composite_session)) {
         return false;
     }

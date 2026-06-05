@@ -3181,23 +3181,12 @@ void EnginePlugin::RenderLoop() {
   auto playback_next_frame_time = next_tick;
   auto playback_interval = CompositionFrameInterval();
   constexpr uint32_t kMaxPlaybackFramesPerPump = 240u;
+  int64_t last_trace_frame_index = std::numeric_limits<int64_t>::min();
+  uint64_t duplicate_same_frame_ticks = 0u;
+  uint64_t camera_only_playback_ticks = 0u;
 
   while (running_.load()) {
     const bool had_input = DrainInputEvents();
-    const bool ran_camera_preview = DrainViewportPreviewCommands();
-    HostTextureRecord::PresentationMetadata preview_frame_metadata{};
-    const bool preview_frame_event =
-        DrainPreviewFrameRequest(&preview_frame_metadata);
-    const bool ran_tasks = DrainEngineTasks();
-
-    int64_t texture_to_mark = -1;
-    bool emit_presentation_event = false;
-    HostTextureRecord::PresentationMetadata event_metadata{};
-    HostTextureRecord* record = nullptr;
-    EngineFrameInfo debug_frame{};
-    EnginePresentationPumpResult pump_result{};
-    pump_result.struct_size =
-        static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
     const bool playback_active =
         preview_playback_active_.load(std::memory_order_relaxed);
     const bool allow_frame_drop =
@@ -3234,6 +3223,35 @@ void EnginePlugin::RenderLoop() {
       playback_clock_active = false;
       playback_interval = interval;
     }
+    const bool defer_camera_preview =
+        playback_active && playback_advance_frames == 0u;
+    const uint64_t deferred_camera_depth = defer_camera_preview
+        ? preview_camera_queue_depth_.load(std::memory_order_relaxed)
+        : 0u;
+    if (PlaybackTraceEnabled() && deferred_camera_depth != 0u) {
+      LogPlaybackTrace(
+          "[playback.trace] camera_preview deferred depth=%llu next_playback_in_ms=%lld",
+          static_cast<unsigned long long>(deferred_camera_depth),
+          static_cast<long long>(
+              std::chrono::duration_cast<std::chrono::milliseconds>(
+                  playback_next_frame_time - tick_started)
+                  .count()));
+    }
+    const bool ran_camera_preview =
+        defer_camera_preview ? false : DrainViewportPreviewCommands();
+    HostTextureRecord::PresentationMetadata preview_frame_metadata{};
+    const bool preview_frame_event =
+        DrainPreviewFrameRequest(&preview_frame_metadata);
+    const bool ran_tasks = DrainEngineTasks();
+
+    int64_t texture_to_mark = -1;
+    bool emit_presentation_event = false;
+    HostTextureRecord::PresentationMetadata event_metadata{};
+    HostTextureRecord* record = nullptr;
+    EngineFrameInfo debug_frame{};
+    EnginePresentationPumpResult pump_result{};
+    pump_result.struct_size =
+        static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
     bool can_render = false;
     {
       std::unique_lock<std::mutex> lock(buffer_mutex_);
@@ -3425,12 +3443,29 @@ void EnginePlugin::RenderLoop() {
          pump_result.readback_published != 0 ||
          pump_result.playback_frame_advanced != 0)) {
       render_tick_count_window_.fetch_add(1, std::memory_order_relaxed);
+      const int64_t trace_frame_index =
+          pump_result.readback_published != 0
+              ? pump_result.published_frame_index
+              : pump_result.queued_frame_index;
+      const bool same_frame_tick =
+          trace_frame_index == last_trace_frame_index;
+      if (same_frame_tick) {
+        ++duplicate_same_frame_ticks;
+      }
+      last_trace_frame_index = trace_frame_index;
+      if (playback_active &&
+          ran_camera_preview &&
+          pump_result.playback_frame_advanced == 0) {
+        ++camera_only_playback_ticks;
+      }
       LogPlaybackTrace(
           "[playback.trace] render_tick can_render=%d ran_tasks=%d "
           "had_input=%d camera_preview=%d rendered=%d readback_queued=%d "
           "readback_published=%d readback_skipped=%d playback_advanced=%d "
           "allow_drop=%d preview_frame=%d composition_id=%u frame_index=%lld "
-          "render_us=%llu readback_us=%llu",
+          "render_us=%llu readback_us=%llu same_frame=%d "
+          "same_frame_ticks=%llu camera_only_playback_ticks=%llu "
+          "camera_deferred=%d",
           can_render ? 1 : 0,
           ran_tasks ? 1 : 0,
           had_input ? 1 : 0,
@@ -3446,12 +3481,13 @@ void EnginePlugin::RenderLoop() {
               pump_result.readback_published != 0
                   ? pump_result.published_composition_id
                   : pump_result.queued_composition_id),
-          static_cast<long long>(
-              pump_result.readback_published != 0
-                  ? pump_result.published_frame_index
-                  : pump_result.queued_frame_index),
+          static_cast<long long>(trace_frame_index),
           static_cast<unsigned long long>(pump_result.render_time_us),
-          static_cast<unsigned long long>(pump_result.readback_time_us));
+          static_cast<unsigned long long>(pump_result.readback_time_us),
+          same_frame_tick ? 1 : 0,
+          static_cast<unsigned long long>(duplicate_same_frame_ticks),
+          static_cast<unsigned long long>(camera_only_playback_ticks),
+          defer_camera_preview ? 1 : 0);
     }
 
     next_tick = playback_active
@@ -3462,10 +3498,11 @@ void EnginePlugin::RenderLoop() {
       next_tick = now + interval;
     }
     std::unique_lock<std::mutex> wait_lock(task_mutex_);
-    task_cv_.wait_until(wait_lock, next_tick, [this] {
+    task_cv_.wait_until(wait_lock, next_tick, [this, playback_active] {
       return !running_.load() ||
              engine_task_queue_depth_.load(std::memory_order_relaxed) != 0u ||
-             preview_camera_queue_depth_.load(std::memory_order_relaxed) != 0u ||
+             (!playback_active &&
+              preview_camera_queue_depth_.load(std::memory_order_relaxed) != 0u) ||
              preview_frame_queue_depth_.load(std::memory_order_relaxed) != 0u ||
              input_queue_depth_.load(std::memory_order_relaxed) != 0u;
     });

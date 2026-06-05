@@ -1484,6 +1484,88 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
     EXPECT_EQ(playback.content_rendered, 1);
 }
 
+TEST_F(EngineCommandFixture, FrameDropPlaybackUsesResponsivePreviewTarget) {
+    AnimationAPP::EngineInstance renderer;
+    m_assets_path = engine_assets_path();
+    m_docs_path = unique_docs_path();
+
+    EngineInitParams params{};
+    params.viewport_width = 64;
+    params.viewport_height = 36;
+    params.assets_path = m_assets_path.c_str();
+    params.docs_path = m_docs_path.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 256u;
+    settings.height = 144u;
+    settings.fps_num = 30u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 36u;
+    camera.composition_width = 256u;
+    camera.composition_height = 144u;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+    renderer.setPreviewPlaybackActive(true);
+    renderer.setPreviewFrameDropPolicy(true);
+
+    ASSERT_EQ(
+        renderer.renderFrame(true),
+        AnimationAPP::RenderFrameResult::kPublished);
+    const AnimationAPP::RenderPlanInfo& info =
+        renderer.renderer().lastRenderPlan().info();
+    EXPECT_EQ(info.output_width, 64u);
+    EXPECT_EQ(info.output_height, 36u);
+}
+
+TEST_F(EngineCommandFixture, NoDropPlaybackKeepsFullResolutionPreviewTarget) {
+    AnimationAPP::EngineInstance renderer;
+    m_assets_path = engine_assets_path();
+    m_docs_path = unique_docs_path();
+
+    EngineInitParams params{};
+    params.viewport_width = 64;
+    params.viewport_height = 36;
+    params.assets_path = m_assets_path.c_str();
+    params.docs_path = m_docs_path.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 256u;
+    settings.height = 144u;
+    settings.fps_num = 30u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 36u;
+    camera.composition_width = 256u;
+    camera.composition_height = 144u;
+    camera.device_pixel_ratio = 1.0f;
+    ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+    renderer.setPreviewPlaybackActive(true);
+    renderer.setPreviewFrameDropPolicy(false);
+
+    ASSERT_EQ(
+        renderer.renderFrame(true),
+        AnimationAPP::RenderFrameResult::kPublished);
+    const AnimationAPP::RenderPlanInfo& info =
+        renderer.renderer().lastRenderPlan().info();
+    EXPECT_EQ(info.output_width, 256u);
+    EXPECT_EQ(info.output_height, 144u);
+}
+
 TEST_F(EngineCommandFixture, StaticRasterHoldFrameAdvanceDoesNotDirtyRenderer) {
     AnimationAPP::EngineInstance renderer;
     const std::string assets_base = engine_assets_path();

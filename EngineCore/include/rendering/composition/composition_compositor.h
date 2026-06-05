@@ -12,6 +12,7 @@ class CompositionCompositor {
 public:
     struct Session {
         glm::vec4 background = glm::vec4(0.0f);
+        glm::mat3 target_to_composition = glm::mat3(1.0f);
         Framebuffer* current_target = nullptr;
         Framebuffer* next_target = nullptr;
         bool has_composited_content = false;
@@ -30,6 +31,7 @@ public:
         Framebuffer& output_target,
         const glm::vec4& background,
         std::size_t render_depth,
+        const glm::mat3& target_to_composition,
         Session* out_session);
     bool compositeTexture(
         const LayerCompositeState& state,

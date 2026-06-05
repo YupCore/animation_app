@@ -22,6 +22,7 @@ LayerCompositeRequest::LayerCompositeRequest(
     const glm::vec4& destination_color,
     const glm::vec4& tint,
     LayerCompositeTintMode tint_mode,
+    const glm::mat3& target_to_composition,
     Framebuffer& target)
     : m_state(&state),
       m_source_texture_id(source_texture_id),
@@ -30,6 +31,7 @@ LayerCompositeRequest::LayerCompositeRequest(
       m_destination_color(destination_color),
       m_tint(tint),
       m_tint_mode(tint_mode),
+      m_target_to_composition(target_to_composition),
       m_target(&target) {}
 
 LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
@@ -38,7 +40,8 @@ LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
     const Framebuffer& destination,
     Framebuffer& target,
     const glm::vec4& tint,
-    LayerCompositeTintMode tint_mode) {
+    LayerCompositeTintMode tint_mode,
+    const glm::mat3& target_to_composition) {
     return LayerCompositeRequest(
         state,
         source_texture_id,
@@ -47,6 +50,7 @@ LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
         glm::vec4(0.0f),
         tint,
         tint_mode,
+        target_to_composition,
         target);
 }
 
@@ -56,7 +60,8 @@ LayerCompositeRequest LayerCompositeRequest::overColor(
     const glm::vec4& destination_color,
     Framebuffer& target,
     const glm::vec4& tint,
-    LayerCompositeTintMode tint_mode) {
+    LayerCompositeTintMode tint_mode,
+    const glm::mat3& target_to_composition) {
     return LayerCompositeRequest(
         state,
         source_texture_id,
@@ -65,6 +70,7 @@ LayerCompositeRequest LayerCompositeRequest::overColor(
         destination_color,
         tint,
         tint_mode,
+        target_to_composition,
         target);
 }
 
@@ -85,9 +91,20 @@ enum class SourceScissorMode {
 SourceScissorMode compute_source_scissor(
     const LayerCompositeState& state,
     const Framebuffer& target,
+    const glm::mat3& target_to_composition,
     ScissorRect* out_rect) {
     if (!out_rect || target.getWidth() <= 0 || target.getHeight() <= 0) {
         return SourceScissorMode::SkipDraw;
+    }
+    constexpr float kTransformEpsilon = 1.0e-5f;
+    const glm::mat3 identity(1.0f);
+    for (int column = 0; column < 3; ++column) {
+        for (int row = 0; row < 3; ++row) {
+            if (std::abs(target_to_composition[column][row] -
+                         identity[column][row]) > kTransformEpsilon) {
+                return SourceScissorMode::None;
+            }
+        }
     }
 
     const std::uint32_t source_texture_width =
@@ -204,6 +221,7 @@ void LayerCompositePass::shutdown() {
     m_uLayerTexture = -1;
     m_uDestinationTexture = -1;
     m_uCompositionToLayer = -1;
+    m_uTargetToComposition = -1;
     m_uTargetSize = -1;
     m_uLayerSize = -1;
     m_uSourceOrigin = -1;
@@ -373,6 +391,9 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     m_shader.setInt(m_uUseDestination, use_destination ? 1 : 0);
     m_shader.setInt(m_uTintMode, static_cast<int>(request.tintMode()));
     m_shader.setMat3(m_uCompositionToLayer, glm::value_ptr(state.composition_to_layer));
+    m_shader.setMat3(
+        m_uTargetToComposition,
+        glm::value_ptr(request.targetToComposition()));
     m_shader.setVec2(
         m_uTargetSize,
         static_cast<float>(target.getWidth()),
@@ -415,7 +436,11 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     const SourceScissorMode scissor_mode =
         use_destination
             ? SourceScissorMode::None
-            : compute_source_scissor(state, target, &scissor_rect);
+            : compute_source_scissor(
+                  state,
+                  target,
+                  request.targetToComposition(),
+                  &scissor_rect);
     if (scissor_mode == SourceScissorMode::SkipDraw) {
         return true;
     }
@@ -489,6 +514,7 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
     m_uLayerTexture = m_shader.requireUniform("uLayerTexture", context);
     m_uDestinationTexture = m_shader.requireUniform("uDestinationTexture", context);
     m_uCompositionToLayer = m_shader.requireUniform("uCompositionToLayer", context);
+    m_uTargetToComposition = m_shader.requireUniform("uTargetToComposition", context);
     m_uTargetSize = m_shader.requireUniform("uTargetSize", context);
     m_uLayerSize = m_shader.requireUniform("uLayerSize", context);
     m_uSourceOrigin = m_shader.requireUniform("uSourceOrigin", context);
@@ -501,6 +527,7 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
     if (m_uLayerTexture < 0 ||
         m_uDestinationTexture < 0 ||
         m_uCompositionToLayer < 0 ||
+        m_uTargetToComposition < 0 ||
         m_uTargetSize < 0 ||
         m_uLayerSize < 0 ||
         m_uSourceOrigin < 0 ||
@@ -511,11 +538,12 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
         m_uTintMode < 0 ||
         m_uTint < 0) {
         ENGINE_LOG_ERROR(
-            "%s - required uniform missing layer=%d dst=%d matrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            "%s - required uniform missing layer=%d dst=%d matrix=%d targetMatrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
             context,
             m_uLayerTexture,
             m_uDestinationTexture,
             m_uCompositionToLayer,
+            m_uTargetToComposition,
             m_uTargetSize,
             m_uLayerSize,
             m_uSourceOrigin,

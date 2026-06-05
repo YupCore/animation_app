@@ -3,19 +3,32 @@
 #include "core/numeric_utils.h"
 #include "io/media_decoder.h"
 #include "platform/log.h"
+#include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <thread>
+#include <vector>
 
 namespace AnimationAPP {
 
 namespace {
 
 constexpr std::uint64_t kSourceValidationIntervalTicks = 60u;
+
+const char* decode_worker_status_name(MediaDecodeWorkerStatus status) {
+    switch (status) {
+    case MediaDecodeWorkerStatus::Ready:
+        return "ready";
+    case MediaDecodeWorkerStatus::Pending:
+        return "pending";
+    case MediaDecodeWorkerStatus::Failed:
+        return "failed";
+    }
+    return "unknown";
+}
 
 std::uint64_t hash_string64(const std::string& value) {
     std::uint64_t hash = kHashSeed64;
@@ -675,28 +688,77 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
             m_decode_worker.requestFrame(decode_request, &decoded_frame);
         if (status == MediaDecodeWorkerStatus::Pending) {
             if (!m_allow_frame_drop) {
-                for (;;) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                    const MediaDecodeWorkerStatus retry_status =
-                        m_decode_worker.requestFrame(decode_request, &decoded_frame);
-                    if (retry_status == MediaDecodeWorkerStatus::Ready) {
-                        upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
-                            static_cast<std::uint8_t>(
-                                decoded_frame.color_transfer));
-                        use_decoded_frame = true;
-                        break;
-                    }
-                    if (retry_status == MediaDecodeWorkerStatus::Failed) {
-                        return false;
-                    }
+                const auto wait_start = std::chrono::steady_clock::now();
+                const MediaDecodeWorkerStatus wait_status =
+                    m_decode_worker.waitForFrame(decode_request, &decoded_frame);
+                const auto wait_end = std::chrono::steady_clock::now();
+                if (playback_trace_enabled()) {
+                    const std::uint64_t wait_us =
+                        static_cast<std::uint64_t>(
+                            std::chrono::duration_cast<std::chrono::microseconds>(
+                                wait_end - wait_start)
+                                .count());
+                    const MediaDecodeWorkerStats stats = m_decode_worker.stats();
+                    ENGINE_LOG(
+                        "[playback.trace] decode_wait policy=no_drop status=%s source=%s source_frame=%lld cache_time=%lld wait_us=%llu queued=%llu in_flight=%llu ready=%llu completed=%llu failed=%llu",
+                        decode_worker_status_name(wait_status),
+                        source.sample_source_id.c_str(),
+                        static_cast<long long>(
+                            source.frame_request.source_frame_index),
+                        static_cast<long long>(
+                            source.frame_request.cache_time_units),
+                        static_cast<unsigned long long>(wait_us),
+                        static_cast<unsigned long long>(stats.queued),
+                        static_cast<unsigned long long>(stats.in_flight),
+                        static_cast<unsigned long long>(stats.ready),
+                        static_cast<unsigned long long>(stats.completed),
+                        static_cast<unsigned long long>(stats.failed));
                 }
-                break;
+                if (wait_status == MediaDecodeWorkerStatus::Ready) {
+                    upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
+                        static_cast<std::uint8_t>(
+                            decoded_frame.color_transfer));
+                    use_decoded_frame = true;
+                    break;
+                }
+                if (wait_status == MediaDecodeWorkerStatus::Failed) {
+                    return false;
+                }
             }
             if (const Framebuffer* cached =
                     findLastUploadedVideoFrameForSource(decode_request.key)) {
+                if (playback_trace_enabled()) {
+                    const MediaDecodeWorkerStats stats = m_decode_worker.stats();
+                    ENGINE_LOG(
+                        "[playback.trace] decode_pending policy=drop fallback=last_uploaded source=%s source_frame=%lld cache_time=%lld queued=%llu in_flight=%llu ready=%llu stale_jobs=%llu stale_results=%llu",
+                        source.sample_source_id.c_str(),
+                        static_cast<long long>(
+                            source.frame_request.source_frame_index),
+                        static_cast<long long>(
+                            source.frame_request.cache_time_units),
+                        static_cast<unsigned long long>(stats.queued),
+                        static_cast<unsigned long long>(stats.in_flight),
+                        static_cast<unsigned long long>(stats.ready),
+                        static_cast<unsigned long long>(stats.stale_jobs_dropped),
+                        static_cast<unsigned long long>(stats.stale_results_dropped));
+                }
                 if (out_source_framebuffer) {
                     *out_source_framebuffer = cached;
                 }
+            } else if (playback_trace_enabled()) {
+                const MediaDecodeWorkerStats stats = m_decode_worker.stats();
+                ENGINE_LOG(
+                    "[playback.trace] decode_pending policy=drop fallback=none source=%s source_frame=%lld cache_time=%lld queued=%llu in_flight=%llu ready=%llu stale_jobs=%llu stale_results=%llu",
+                    source.sample_source_id.c_str(),
+                    static_cast<long long>(
+                        source.frame_request.source_frame_index),
+                    static_cast<long long>(
+                        source.frame_request.cache_time_units),
+                    static_cast<unsigned long long>(stats.queued),
+                    static_cast<unsigned long long>(stats.in_flight),
+                    static_cast<unsigned long long>(stats.ready),
+                    static_cast<unsigned long long>(stats.stale_jobs_dropped),
+                    static_cast<unsigned long long>(stats.stale_results_dropped));
             }
             return true;
         }
@@ -747,7 +809,6 @@ void MediaSourceResolver::prefetchPlaybackFrames(
     const Composition& composition,
     FrameTime frame) {
     if (!m_preview_playback_active ||
-        !m_allow_frame_drop ||
         !source.layer ||
         !source.content ||
         source.content->source_type != MediaSourceType::Video ||
@@ -756,7 +817,20 @@ void MediaSourceResolver::prefetchPlaybackFrames(
     }
 
     constexpr std::int64_t kLookAheadFrames = 4;
-    for (std::int64_t offset = 1; offset <= kLookAheadFrames; ++offset) {
+    constexpr std::int64_t kMaxLookAheadCompositionFrames = 16;
+    std::uint32_t requested = 0u;
+    std::uint32_t ready = 0u;
+    std::uint32_t pending = 0u;
+    std::uint32_t failed = 0u;
+    std::uint32_t skipped_duplicate = 0u;
+    const MediaDecodeWorkerKey current_key =
+        make_video_decode_key(source, source.frame_request);
+    std::vector<MediaDecodeWorkerKey> requested_keys;
+    requested_keys.reserve(static_cast<std::size_t>(kLookAheadFrames));
+    for (std::int64_t offset = 1;
+         offset <= kMaxLookAheadCompositionFrames &&
+         requested < static_cast<std::uint32_t>(kLookAheadFrames);
+         ++offset) {
         FrameTime future_frame = frame;
         future_frame.frame_index += offset;
         MediaFrameRequest future_request;
@@ -770,11 +844,54 @@ void MediaSourceResolver::prefetchPlaybackFrames(
         }
 
         MediaDecodeWorkerRequest decode_request;
-        decode_request.allow_frame_drop = true;
+        decode_request.allow_frame_drop = m_allow_frame_drop;
         decode_request.prefetch = true;
         decode_request.key = make_video_decode_key(source, future_request);
+        if (decode_request.key == current_key ||
+            std::any_of(
+                requested_keys.begin(),
+                requested_keys.end(),
+                [&](const MediaDecodeWorkerKey& key) {
+                    return key == decode_request.key;
+                })) {
+            ++skipped_duplicate;
+            continue;
+        }
+        requested_keys.push_back(decode_request.key);
         DecodedVideoFrame ignored;
-        (void)m_decode_worker.requestFrame(decode_request, &ignored);
+        const MediaDecodeWorkerStatus status =
+            m_decode_worker.requestFrame(decode_request, &ignored);
+        ++requested;
+        switch (status) {
+        case MediaDecodeWorkerStatus::Ready:
+            ++ready;
+            break;
+        case MediaDecodeWorkerStatus::Pending:
+            ++pending;
+            break;
+        case MediaDecodeWorkerStatus::Failed:
+            ++failed;
+            break;
+        }
+    }
+    if (playback_trace_enabled() && requested > 0u) {
+        const MediaDecodeWorkerStats stats = m_decode_worker.stats();
+        ENGINE_LOG(
+            "[playback.trace] decode_prefetch source=%s comp_frame=%lld allow_drop=%d requested=%u ready=%u pending=%u failed=%u skipped_duplicate=%u queued=%llu in_flight=%llu worker_ready=%llu completed=%llu stale_jobs=%llu stale_results=%llu",
+            source.sample_source_id.c_str(),
+            static_cast<long long>(frame.frame_index),
+            m_allow_frame_drop ? 1 : 0,
+            requested,
+            ready,
+            pending,
+            failed,
+            skipped_duplicate,
+            static_cast<unsigned long long>(stats.queued),
+            static_cast<unsigned long long>(stats.in_flight),
+            static_cast<unsigned long long>(stats.ready),
+            static_cast<unsigned long long>(stats.completed),
+            static_cast<unsigned long long>(stats.stale_jobs_dropped),
+            static_cast<unsigned long long>(stats.stale_results_dropped));
     }
 }
 

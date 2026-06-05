@@ -144,6 +144,9 @@ public:
     bool resetViewportCamera();
     bool setViewportActualSize();
     bool setViewportSamplingMode(ViewportSamplingMode mode);
+    const RenderPlan& lastRenderPlan() const {
+        return m_compositionRenderer.lastRenderPlan();
+    }
     void setTransparencyBackground(
         TransparencyBackgroundMode mode,
         float r,
@@ -190,6 +193,7 @@ private:
     RendererBrushInput m_brushInput;
     bool  m_contentDirty        = false;
     bool m_previewPlaybackActive = false;
+    bool m_previewFrameDropAllowed = true;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();
@@ -198,6 +202,10 @@ private:
     bool ensureActivePaintLayerRuntime();
     bool ensureActivePaintLayerRuntimeForEdit();
     bool renderActiveCompositionFrame();
+    bool resolveResponsivePreviewTarget(
+        const Composition& composition,
+        int* out_width,
+        int* out_height) const;
     int presentationOutputWidth() const;
     int presentationOutputHeight() const;
     PresentOutputRect resolvePresentOutputRect() const;

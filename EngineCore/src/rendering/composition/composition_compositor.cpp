@@ -75,6 +75,7 @@ bool CompositionCompositor::begin(
     Framebuffer& output_target,
     const glm::vec4& background,
     std::size_t render_depth,
+    const glm::mat3& target_to_composition,
     Session* out_session) {
     if (!m_layer_composite_pass || !out_session || !output_target.isValid()) {
         return false;
@@ -91,6 +92,7 @@ bool CompositionCompositor::begin(
 
     m_layer_composite_pass->beginCompositionTarget(output_target, background);
     out_session->background = background;
+    out_session->target_to_composition = target_to_composition;
     out_session->current_target = &output_target;
     out_session->next_target = scratch;
     out_session->has_composited_content = false;
@@ -118,14 +120,16 @@ bool CompositionCompositor::compositeTexture(
               *session->current_target,
               *session->next_target,
               tint,
-              tint_mode)
+              tint_mode,
+              session->target_to_composition)
         : LayerCompositeRequest::overColor(
               state,
               texture_id,
               session->background,
               *session->current_target,
               tint,
-              tint_mode);
+              tint_mode,
+              session->target_to_composition);
     if (!m_layer_composite_pass->composite(request)) {
         return false;
     }

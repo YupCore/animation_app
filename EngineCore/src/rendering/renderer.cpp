@@ -6,6 +6,7 @@
 #include "rendering/render_debug.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace AnimationAPP
@@ -288,6 +289,7 @@ bool Renderer::presentOutputToCurrentSurface(
 
 void Renderer::setPreviewFrameDropPolicy(bool allow_frame_drop)
 {
+    m_previewFrameDropAllowed = allow_frame_drop;
     m_compositionRenderer.setPreviewFrameDropPolicy(allow_frame_drop);
 }
 
@@ -374,6 +376,20 @@ bool Renderer::renderActiveCompositionFrame()
         request.runtime_lookup = &lookup;
         request.quality_tier = 0u;
         request.preview_pump_bypass = true;
+        if (m_previewPlaybackActive && m_previewFrameDropAllowed) {
+            int preview_width = 0;
+            int preview_height = 0;
+            if (resolveResponsivePreviewTarget(
+                    *active_composition,
+                    &preview_width,
+                    &preview_height)) {
+                request.responsive_preview = true;
+                request.preview_target_width =
+                    static_cast<std::uint32_t>(preview_width);
+                request.preview_target_height =
+                    static_cast<std::uint32_t>(preview_height);
+            }
+        }
         if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
             return false;
@@ -409,6 +425,88 @@ bool Renderer::renderActiveCompositionFrame()
             output_framebuffer.getHeight());
         render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
     }
+    return true;
+}
+
+bool Renderer::resolveResponsivePreviewTarget(
+    const Composition& composition,
+    int* out_width,
+    int* out_height) const
+{
+    auto trace_reject = [&](const char* reason) {
+        if (playback_trace_enabled()) {
+            ENGINE_LOG(
+                "[playback.trace] responsive_preview reject reason=%s comp=%ux%u output=%dx%d",
+                reason ? reason : "unknown",
+                composition.width,
+                composition.height,
+                presentationOutputWidth(),
+                presentationOutputHeight());
+        }
+        return false;
+    };
+    if (!out_width || !out_height ||
+        composition.width == 0u || composition.height == 0u) {
+        return trace_reject("invalid_args_or_composition");
+    }
+    const int output_width = presentationOutputWidth();
+    const int output_height = presentationOutputHeight();
+    if (output_width <= 0 || output_height <= 0) {
+        return trace_reject("invalid_output");
+    }
+    const PresentOutputRect present_rect = resolvePresentOutputRect();
+    if (!present_rect.isValid()) {
+        return trace_reject("invalid_present_rect");
+    }
+    // The current responsive path renders a scaled full-composition source.
+    // Zoom-in destinations larger than the viewport need a visible-crop source
+    // path to avoid losing too much detail, so leave those on the full-res path.
+    if (present_rect.width > output_width ||
+        present_rect.height > output_height) {
+        return trace_reject("zoomed_in_or_cropped");
+    }
+
+    const double scale_x =
+        static_cast<double>(present_rect.width) /
+        static_cast<double>(composition.width);
+    const double scale_y =
+        static_cast<double>(present_rect.height) /
+        static_cast<double>(composition.height);
+    const double scale = std::min({1.0, scale_x, scale_y});
+    if (!std::isfinite(scale) || scale <= 0.0 || scale >= 0.995) {
+        return trace_reject("scale_not_reduced");
+    }
+
+    const int target_width = std::clamp(
+        static_cast<int>(std::lround(static_cast<double>(composition.width) * scale)),
+        1,
+        static_cast<int>(composition.width));
+    const int target_height = std::clamp(
+        static_cast<int>(std::lround(static_cast<double>(composition.height) * scale)),
+        1,
+        static_cast<int>(composition.height));
+    if (target_width >= static_cast<int>(composition.width) &&
+        target_height >= static_cast<int>(composition.height)) {
+        return trace_reject("rounded_to_full_res");
+    }
+
+    if (playback_trace_enabled()) {
+        ENGINE_LOG(
+            "[playback.trace] responsive_preview candidate target=%dx%d comp=%ux%u output=%dx%d present_rect=(%d,%d %dx%d) scale=%.4f",
+            target_width,
+            target_height,
+            composition.width,
+            composition.height,
+            output_width,
+            output_height,
+            present_rect.left,
+            present_rect.bottom,
+            present_rect.width,
+            present_rect.height,
+            scale);
+    }
+    *out_width = target_width;
+    *out_height = target_height;
     return true;
 }
 
