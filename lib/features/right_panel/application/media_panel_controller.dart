@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/export/application/composition_export_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
@@ -225,6 +226,12 @@ class MediaPanelController {
     await _ref
         .read(editorProjectSessionControllerProvider)
         .deleteComposition(compositionId);
+  }
+
+  void openExportForComposition(int compositionId) {
+    _ref
+        .read(compositionExportControllerProvider.notifier)
+        .openExportWindow(compositionId);
   }
 }
 

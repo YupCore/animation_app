@@ -15,7 +15,8 @@ import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
+
+import '../../../test_helpers/test_temp.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -254,10 +255,9 @@ void main() {
   );
 
   test('loadRestoreCandidate exposes existing last project path', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
-    final projectFile = File(p.join(dir.path, 'restorable.animproj'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final sessionFile = File(localTempPath(dir, 'project_session.ini'));
+    final projectFile = File(localTempPath(dir, 'restorable.animproj'));
     await projectFile.writeAsString('placeholder');
     final store = ProjectSessionStore(fileResolver: () async => sessionFile);
     await store.saveSession(
@@ -282,10 +282,9 @@ void main() {
   });
 
   test('loadRestoreCandidate clears missing last project path', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
-    final missingProject = File(p.join(dir.path, 'missing.animproj'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final sessionFile = File(localTempPath(dir, 'project_session.ini'));
+    final missingProject = File(localTempPath(dir, 'missing.animproj'));
     final store = ProjectSessionStore(fileResolver: () async => sessionFile);
     await store.saveSession(
       ProjectSessionState(lastProjectPath: missingProject.path),
@@ -345,10 +344,9 @@ void main() {
   );
 
   test('restoreLastProject loads saved path and applies project', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
-    final projectFile = File(p.join(dir.path, 'restore.animproj'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final sessionFile = File(localTempPath(dir, 'project_session.ini'));
+    final projectFile = File(localTempPath(dir, 'restore.animproj'));
     await projectFile.writeAsString('placeholder');
     final store = ProjectSessionStore(fileResolver: () async => sessionFile);
     await store.saveSession(
@@ -397,10 +395,9 @@ void main() {
   });
 
   test('restoreLastProject failure clears candidate and shows error', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final sessionFile = File(p.join(dir.path, 'project_session.ini'));
-    final projectFile = File(p.join(dir.path, 'restore-fails.animproj'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final sessionFile = File(localTempPath(dir, 'project_session.ini'));
+    final projectFile = File(localTempPath(dir, 'restore-fails.animproj'));
     await projectFile.writeAsString('placeholder');
     final store = ProjectSessionStore(fileResolver: () async => sessionFile);
     await store.saveSession(

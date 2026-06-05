@@ -4,13 +4,12 @@ import 'package:animation_app/features/editor_shell/application/hotkey_preferenc
 import 'package:animation_app/features/editor_shell/domain/hotkey_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../test_helpers/test_temp.dart';
+
 void main() {
   test('missing keybindings file is created with defaults', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'animation_app_hotkeys_',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final file = File('${directory.path}/nested/keybindings.ini');
+    final directory = await createLocalTempDir('animation_app_hotkeys_');
+    final file = File(localTempPath(directory, 'nested/keybindings.ini'));
     final store = HotkeyPreferencesStore(fileResolver: () async => file);
 
     final overrides = await store.loadOverrides();
@@ -31,11 +30,8 @@ void main() {
   test(
     'partial keybindings file preserves valid overrides and adds defaults',
     () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'animation_app_hotkeys_',
-      );
-      addTearDown(() => directory.delete(recursive: true));
-      final file = File('${directory.path}/keybindings.ini');
+      final directory = await createLocalTempDir('animation_app_hotkeys_');
+      final file = File(localTempPath(directory, 'keybindings.ini'));
       await file.writeAsString('''
 [bindings]
 saveProject=Ctrl+Shift+S
@@ -68,11 +64,8 @@ viewportZoomIn=Ctrl+Equal
   );
 
   test('unusable keybindings file is replaced with defaults', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'animation_app_hotkeys_',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final file = File('${directory.path}/keybindings.ini');
+    final directory = await createLocalTempDir('animation_app_hotkeys_');
+    final file = File(localTempPath(directory, 'keybindings.ini'));
     await file.writeAsString('not ini at all');
     final store = HotkeyPreferencesStore(fileResolver: () async => file);
 

@@ -3,6 +3,7 @@ import 'package:animation_app/features/editor_shell/presentation/docked_editor_s
 import 'package:animation_app/features/editor_shell/presentation/editor_preferences_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
+import 'package:animation_app/features/export/presentation/composition_export_window.dart';
 import 'package:animation_app/features/timeline/presentation/onion_skin_settings_window.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -24,6 +25,7 @@ class MainWindow extends StatelessWidget {
                   const ProjectWindowHost(),
                   const EditorPreferencesWindowHost(),
                   const TimelineOnionSkinSettingsWindowHost(),
+                  const CompositionExportWindowHost(),
                 ],
               ),
             ),

@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
+
+import '../../../test_helpers/test_temp.dart';
 
 void main() {
   test('missing preferences file creates canonical defaults', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_prefs_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'preferences.ini'));
+    final dir = await createLocalTempDir('animation_app_prefs_');
+    final file = File(localTempPath(dir, 'preferences.ini'));
     final store = EditorPreferencesStore(fileResolver: () async => file);
 
     final preferences = await store.loadPreferences();
@@ -38,9 +38,8 @@ void main() {
   });
 
   test('partial and invalid preferences repair to canonical ini', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_prefs_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'preferences.ini'));
+    final dir = await createLocalTempDir('animation_app_prefs_');
+    final file = File(localTempPath(dir, 'preferences.ini'));
     await file.writeAsString('''
 [labelColors]
 1.name=Primary Red
@@ -86,9 +85,8 @@ allowFrameDropping=false
   });
 
   test('palette names colors and defaults round trip', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_prefs_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'preferences.ini'));
+    final dir = await createLocalTempDir('animation_app_prefs_');
+    final file = File(localTempPath(dir, 'preferences.ini'));
     final store = EditorPreferencesStore(fileResolver: () async => file);
     final defaults = EditorPreferences.defaults();
     final custom = defaults.copyWith(

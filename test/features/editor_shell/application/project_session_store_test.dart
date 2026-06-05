@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
 import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
+
+import '../../../test_helpers/test_temp.dart';
 
 void main() {
   test('missing session file returns empty state', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'project_session.ini'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final file = File(localTempPath(dir, 'project_session.ini'));
     final store = ProjectSessionStore(fileResolver: () async => file);
 
     final session = await store.loadSession();
@@ -19,9 +19,8 @@ void main() {
   });
 
   test('last project path round trips', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'project_session.ini'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final file = File(localTempPath(dir, 'project_session.ini'));
     final store = ProjectSessionStore(fileResolver: () async => file);
 
     await store.saveSession(
@@ -36,9 +35,8 @@ void main() {
   });
 
   test('corrupt or partial session file returns empty state', () async {
-    final dir = await Directory.systemTemp.createTemp('animation_app_session_');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File(p.join(dir.path, 'project_session.ini'));
+    final dir = await createLocalTempDir('animation_app_session_');
+    final file = File(localTempPath(dir, 'project_session.ini'));
     await file.writeAsString('''
 [other]
 lastProjectPath=D:/projects/ignored.animproj

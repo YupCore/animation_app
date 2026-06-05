@@ -964,12 +964,12 @@ void main() {
   testWidgets('timeline ruler scrub calls native active-frame command', (
     WidgetTester tester,
   ) async {
-    final calls = <EngineSetActiveFrameCall>[];
+    final calls = <EnginePreviewFrameCall>[];
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
-      activeFrameCalls: calls,
+      previewFrameCalls: calls,
     );
 
     final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
@@ -987,12 +987,12 @@ void main() {
   testWidgets('timeline playhead scrub follows mouse drag updates', (
     WidgetTester tester,
   ) async {
-    final calls = <EngineSetActiveFrameCall>[];
+    final calls = <EnginePreviewFrameCall>[];
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
-      activeFrameCalls: calls,
+      previewFrameCalls: calls,
     );
 
     final surface = find.byKey(const ValueKey('timeline-scrub-surface'));

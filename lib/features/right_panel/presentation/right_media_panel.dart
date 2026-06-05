@@ -1448,6 +1448,14 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
           child: const Text('Composition Settings...'),
         ),
         MenuButton(
+          onPressed: (context) {
+            ref
+                .read(mediaPanelControllerProvider)
+                .openExportForComposition(widget.composition.id);
+          },
+          child: const Text('Export...'),
+        ),
+        MenuButton(
           enabled: !widget.isDefault,
           onPressed: !widget.isDefault
               ? (context) {

@@ -5,13 +5,14 @@ import 'package:animation_app/shared/engine/brush_settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../test_helpers/test_temp.dart';
+
 void main() {
   test(
     'importFromPath copies supported tip assets into managed directory',
     () async {
-      final temp = await Directory.systemTemp.createTemp('brush_asset_import_');
-      addTearDown(() => temp.delete(recursive: true));
-      final source = File(p.join(temp.path, 'Soft Tip.PNG'));
+      final temp = await createLocalTempDir('brush_asset_import_');
+      final source = File(localTempPath(temp, 'Soft Tip.PNG'));
       await source.writeAsBytes([1, 2, 3, 4]);
 
       final controller = BrushAssetLibraryController(
@@ -33,10 +34,10 @@ void main() {
   );
 
   test('importFromPath hashes duplicate basenames by content', () async {
-    final temp = await Directory.systemTemp.createTemp('brush_asset_hash_');
-    addTearDown(() => temp.delete(recursive: true));
-    final a = File(p.join(temp.path, 'tip.png'))..writeAsBytesSync([1, 2, 3]);
-    final b = File(p.join(temp.path, 'nested', 'tip.png'));
+    final temp = await createLocalTempDir('brush_asset_hash_');
+    final a = File(localTempPath(temp, 'tip.png'))
+      ..writeAsBytesSync([1, 2, 3]);
+    final b = File(localTempPath(temp, 'nested/tip.png'));
     await b.parent.create(recursive: true);
     await b.writeAsBytes([4, 5, 6]);
 
@@ -60,9 +61,8 @@ void main() {
   });
 
   test('importFromPath rejects unsupported extensions', () async {
-    final temp = await Directory.systemTemp.createTemp('brush_asset_reject_');
-    addTearDown(() => temp.delete(recursive: true));
-    final source = File(p.join(temp.path, 'tip.txt'));
+    final temp = await createLocalTempDir('brush_asset_reject_');
+    final source = File(localTempPath(temp, 'tip.txt'));
     await source.writeAsBytes([1]);
 
     final controller = BrushAssetLibraryController(
@@ -80,8 +80,7 @@ void main() {
   });
 
   test('listManagedAssets returns managed files only', () async {
-    final temp = await Directory.systemTemp.createTemp('brush_asset_list_');
-    addTearDown(() => temp.delete(recursive: true));
+    final temp = await createLocalTempDir('brush_asset_list_');
     final controller = BrushAssetLibraryController(
       null,
       appDataRoot: () async => temp,
@@ -89,17 +88,13 @@ void main() {
     await controller.importFromPath(
       kind: BrushAssetKind.tip,
       sourcePath: (File(
-        p.join(temp.path, 'one.png'),
+        localTempPath(temp, 'one.png'),
       )..writeAsBytesSync([1])).path,
     );
     await File(
-      p.join(
-        temp.path,
-        'AnimationAPP',
-        'brushes',
-        'assets',
-        'tips',
-        'skip.txt',
+      localTempPath(
+        temp,
+        'AnimationAPP/brushes/assets/tips/skip.txt',
       ),
     ).writeAsBytes([1]);
 
