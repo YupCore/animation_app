@@ -91,6 +91,7 @@ bool GizmoOverlay::initialize() {
     m_gizmoGeometry = TransformOverlayGizmoGeometry{};
     m_gizmoInteraction = TransformOverlayGizmoInteraction{};
     m_gizmoWasUsing = false;
+    m_gizmoPointerNear = false;
     m_hoverTarget = TransformOverlayRectTarget::None;
     m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
@@ -106,6 +107,7 @@ void GizmoOverlay::shutdown() {
     m_gizmoGeometry = TransformOverlayGizmoGeometry{};
     m_gizmoInteraction = TransformOverlayGizmoInteraction{};
     m_gizmoWasUsing = false;
+    m_gizmoPointerNear = false;
     m_hoverTarget = TransformOverlayRectTarget::None;
     m_activeTarget = TransformOverlayRectTarget::None;
     m_primaryButtonDown = false;
@@ -155,6 +157,7 @@ void GizmoOverlay::setTransformGizmoGeometry(
     m_gizmoGeometry = geometry;
     if (!m_gizmoGeometry.visible) {
         m_gizmoWasUsing = false;
+        m_gizmoPointerNear = false;
         m_gizmoInteraction = TransformOverlayGizmoInteraction{};
     }
 }
@@ -183,6 +186,27 @@ bool GizmoOverlay::wantsPointerCapture() const {
     return io.WantCaptureMouse;
 }
 
+bool GizmoOverlay::pointerNearGizmo(float output_x, float output_y) const {
+    if (!m_initialized || !m_enabled || !m_gizmoGeometry.visible) {
+        return false;
+    }
+    if (!std::isfinite(output_x) || !std::isfinite(output_y)) {
+        return false;
+    }
+    const float pivot_x = m_gizmoGeometry.model[12];
+    const float pivot_y = m_gizmoGeometry.model[13];
+    if (!std::isfinite(pivot_x) || !std::isfinite(pivot_y)) {
+        return false;
+    }
+    const float min_viewport_dimension = static_cast<float>(
+        std::max(1, std::min(m_viewportWidth, m_viewportHeight)));
+    const float radius =
+        std::clamp(min_viewport_dimension * 0.18f, 48.0f, 140.0f);
+    const float dx = output_x - pivot_x;
+    const float dy = output_y - pivot_y;
+    return dx * dx + dy * dy <= radius * radius;
+}
+
 TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
     const EnginePointerEvent& event,
     float output_x,
@@ -195,6 +219,7 @@ TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
     ImGui::SetCurrentContext(m_context);
     ImGuiIO& io = ImGui::GetIO();
     const auto phase = static_cast<EnginePointerEventType>(event.phase);
+    const TransformOverlayRectTarget previous_hover_target = m_hoverTarget;
     const TransformOverlayRectTarget previous_active_target = m_activeTarget;
     if (std::isfinite(output_x) && std::isfinite(output_y)) {
         m_lastPointerOutputX = output_x;
@@ -217,6 +242,9 @@ TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
             interaction.valid = true;
             interaction.drag_canceled =
                 previous_active_target != TransformOverlayRectTarget::None;
+            interaction.needs_overlay_render =
+                previous_hover_target != m_hoverTarget ||
+                previous_active_target != m_activeTarget;
             interaction.target = previous_active_target;
             interaction.output_x = output_x;
             interaction.output_y = output_y;
@@ -252,6 +280,9 @@ TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
             previous_active_target != TransformOverlayRectTarget::None &&
             m_activeTarget == TransformOverlayRectTarget::None &&
             phase == ENGINE_POINTER_UP;
+        interaction.needs_overlay_render =
+            previous_hover_target != m_hoverTarget ||
+            previous_active_target != m_activeTarget;
         interaction.target = m_activeTarget != TransformOverlayRectTarget::None
             ? m_activeTarget
             : previous_active_target;
@@ -260,6 +291,13 @@ TransformOverlayRectInteraction GizmoOverlay::submitPointerEvent(
     } else if (m_mode == ENGINE_TRANSFORM_OVERLAY_MODE_RECT) {
         interaction.valid = true;
         interaction.target = previous_active_target;
+        interaction.output_x = output_x;
+        interaction.output_y = output_y;
+    } else {
+        const bool was_near = m_gizmoPointerNear;
+        m_gizmoPointerNear = pointerNearGizmo(output_x, output_y);
+        interaction.valid = true;
+        interaction.needs_overlay_render = m_gizmoPointerNear || was_near;
         interaction.output_x = output_x;
         interaction.output_y = output_y;
     }

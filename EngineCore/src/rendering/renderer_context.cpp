@@ -1,7 +1,6 @@
 #include "rendering/renderer.h"
 
 #include "brush_engine/brush_preset_store.h"
-#include "generated/images.h"
 #include "platform/log.h"
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
@@ -191,7 +190,6 @@ bool Renderer::initEngine(const EngineInitParams* params)
 
     checkGLError("Renderer initialization");
 
-    IconLib::LoadIconFromMem("AAIcon", Resources::appIconPNG, sizeof(Resources::appIconPNG));
     ensure_default_brush_presets_in_preferences();
     if (!initializeProjectDocumentDefaults()) {
         ENGINE_LOG_ERROR("Failed to initialize default project document");

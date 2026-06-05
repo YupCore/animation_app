@@ -1,5 +1,6 @@
 #include "io/media_decoder.h"
 #include "ffmpeg_utils.h"
+#include "ffmpeg_memory_format.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -37,23 +38,6 @@ struct FfmpegFormatContext {
     ~FfmpegFormatContext() {
         if (ctx) {
             avformat_close_input(&ctx);
-        }
-    }
-};
-
-// Owns the AVIO buffer + context for a custom-IO probe. avformat_close_input
-// does NOT free the avio buffer when AVFMT_FLAG_CUSTOM_IO is set (per
-// avformat_close_input's own logic in demux.c, which nulls pb before calling
-// ff_format_io_close). This wrapper mirrors the FFmpeg avio_read_callback.c
-// sample: free the current buffer pointer (in case the demuxer reallocated
-// it), then free the AVIOContext itself.
-struct FfmpegCustomIO {
-    AVIOContext* ctx = nullptr;
-    ~FfmpegCustomIO() {
-        if (ctx) {
-            // avio_context_free does not free ctx->buffer; we must.
-            av_freep(&ctx->buffer);
-            avio_context_free(&ctx);
         }
     }
 };
@@ -142,70 +126,6 @@ bool image_layout_is_valid(const ImageRgba8& image) {
     return image.pixels.size() == row_bytes * height;
 }
 
-// --- memory input IO callbacks ---------------------------------------------
-
-struct MemoryInput {
-    const std::uint8_t* bytes = nullptr;
-    std::size_t size = 0u;
-    std::size_t offset = 0u;
-};
-
-int memory_read_packet(void* opaque, std::uint8_t* buf, int buf_size) {
-    if (!opaque || !buf || buf_size <= 0) {
-        return AVERROR(EINVAL);
-    }
-    auto* in = static_cast<MemoryInput*>(opaque);
-    if (in->offset >= in->size) {
-        return AVERROR_EOF;
-    }
-    const std::size_t remaining = in->size - in->offset;
-    const std::size_t to_read = std::min<std::size_t>(
-        remaining, static_cast<std::size_t>(buf_size));
-    std::memcpy(buf, in->bytes + in->offset, to_read);
-    in->offset += to_read;
-    return static_cast<int>(to_read);
-}
-
-int64_t memory_seek(void* opaque, int64_t offset, int whence) {
-    if (!opaque) {
-        return -1;
-    }
-    auto* in = static_cast<MemoryInput*>(opaque);
-    if (whence == AVSEEK_SIZE) {
-        return static_cast<int64_t>(in->size);
-    }
-    std::size_t new_offset = in->offset;
-    if (whence == SEEK_SET) {
-        if (offset < 0 || static_cast<std::size_t>(offset) > in->size) {
-            return -1;
-        }
-        new_offset = static_cast<std::size_t>(offset);
-    } else if (whence == SEEK_CUR) {
-        const int64_t current = static_cast<int64_t>(in->offset);
-        if (offset < 0 && -offset > current) {
-            return -1;
-        }
-        const int64_t target = current + offset;
-        if (target < 0 || static_cast<std::size_t>(target) > in->size) {
-            return -1;
-        }
-        new_offset = static_cast<std::size_t>(target);
-    } else if (whence == SEEK_END) {
-        if (offset > 0) {
-            return -1;
-        }
-        const std::size_t back = static_cast<std::size_t>(-offset);
-        if (back > in->size) {
-            return -1;
-        }
-        new_offset = in->size - back;
-    } else {
-        return -1;
-    }
-    in->offset = new_offset;
-    return static_cast<int64_t>(new_offset);
-}
-
 // --- decode one frame to RGBA8 ---------------------------------------------
 
 struct DecodedImage {
@@ -214,13 +134,13 @@ struct DecodedImage {
 
 // Returns false on any decode failure or non-image stream.
 bool decode_first_frame_to_rgba8(
-    FfmpegFormatContext& fmt,
+    AVFormatContext* fmt,
     DecodedImage* out_decoded) {
-    if (!out_decoded) {
+    if (!fmt || !out_decoded) {
         ENGINE_LOG_ERROR("MediaDecoder::decode_first_frame_to_rgba8 - null output");
         return false;
     }
-    const int stream_info_ret = avformat_find_stream_info(fmt.ctx, nullptr);
+    const int stream_info_ret = avformat_find_stream_info(fmt, nullptr);
     if (stream_info_ret < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - stream info failed: %s",
@@ -229,14 +149,14 @@ bool decode_first_frame_to_rgba8(
     }
 
     const int stream_index = av_find_best_stream(
-        fmt.ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (stream_index < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - no video/image stream: %s",
             ffmpeg_utils::error_string(stream_index).c_str());
         return false;
     }
-    AVStream* stream = fmt.ctx->streams[stream_index];
+    AVStream* stream = fmt->streams[stream_index];
     if (!stream || !stream->codecpar) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::decode_first_frame_to_rgba8 - invalid stream metadata index=%d",
@@ -292,7 +212,7 @@ bool decode_first_frame_to_rgba8(
     ImageRgba8 result;
     bool decoded = false;
 
-    while (av_read_frame(fmt.ctx, packet.packet) >= 0) {
+    while (av_read_frame(fmt, packet.packet) >= 0) {
         if (packet.packet->stream_index == stream_index) {
             const int send_ret = avcodec_send_packet(codec.ctx, packet.packet);
             av_packet_unref(packet.packet);
@@ -628,7 +548,7 @@ bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
         return false;
     }
     DecodedImage decoded;
-    if (!decode_first_frame_to_rgba8(fmt, &decoded)) {
+    if (!decode_first_frame_to_rgba8(fmt.ctx, &decoded)) {
         ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(path) - decode failed path=%s", path);
         return false;
     }
@@ -665,77 +585,30 @@ bool read_image_rgba8(
     ffmpeg_utils::init_once();
     *out_image = ImageRgba8{};
 
-    MemoryInput input{bytes, size, 0u};
-
-    // ffmpeg's avio_alloc_context buffer must be at least 1 byte; the docs
-    // warn about reads past the end otherwise. 4 KiB is the common minimum.
-    constexpr int kBufferSize = 4096;
-    std::uint8_t* io_buffer = static_cast<std::uint8_t*>(av_malloc(kBufferSize));
-    if (!io_buffer) {
-        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio buffer allocation failed size=%zu", size);
-        return false;
-    }
-    FfmpegCustomIO custom_io;
-    custom_io.ctx = avio_alloc_context(
-        io_buffer, kBufferSize, 0, &input, &memory_read_packet, nullptr,
-        &memory_seek);
-    if (!custom_io.ctx) {
-        // custom_io.ctx is null; the destructor will be a no-op. Free the
-        // orphan buffer directly since avio_alloc_context did not take
-        // ownership.
-        av_free(io_buffer);
-        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - avio context allocation failed size=%zu", size);
-        return false;
-    }
-
-    FfmpegFormatContext fmt;
-    fmt.ctx = avformat_alloc_context();
-    if (!fmt.ctx) {
-        // FfmpegFormatContext destructor is a no-op; FfmpegCustomIO
-        // destructor still owns the avio + buffer.
-        ENGINE_LOG_ERROR("MediaDecoder::read_image_rgba8(memory) - format context allocation failed size=%zu", size);
-        return false;
-    }
-    fmt.ctx->pb = custom_io.ctx;
-    // avformat_open_input sets AVFMT_FLAG_CUSTOM_IO when pb is set; we set
-    // it explicitly so cleanup code does not depend on that side effect.
-    fmt.ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
-
-    const char* probe_name =
-        (source_name_hint && *source_name_hint) ? source_name_hint : "<memory>";
-    const int open_ret = avformat_open_input(
-        &fmt.ctx,
-        probe_name,
-        nullptr,
-        nullptr);
-    if (open_ret < 0) {
-        // avformat_open_input sets *ps to NULL on failure and frees the
-        // format context, but does NOT free the user-supplied avio
-        // because AVFMT_FLAG_CUSTOM_IO is set. FfmpegCustomIO destructor
-        // still owns the avio + buffer.
+    FfmpegMemoryFormat fmt;
+    std::string open_error;
+    if (!fmt.open(bytes, size, source_name_hint, &open_error)) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::read_image_rgba8(memory) - open failed source=%s size=%zu error=%s",
-            probe_name,
+            fmt.sourceName().empty() ? "<memory>" : fmt.sourceName().c_str(),
             size,
-            ffmpeg_utils::error_string(open_ret).c_str());
+            open_error.c_str());
         return false;
     }
-    // On success, avformat_close_input (called by ~FfmpegFormatContext)
-    // frees the format context but NOT the avio buffer because
-    // AVFMT_FLAG_CUSTOM_IO is set. FfmpegCustomIO destructor still owns
-    // the avio + buffer.
+
     DecodedImage decoded;
-    if (!decode_first_frame_to_rgba8(fmt, &decoded)) {
+    const std::string source_name = fmt.sourceName();
+    if (!decode_first_frame_to_rgba8(fmt.context(), &decoded)) {
         ENGINE_LOG_ERROR(
             "MediaDecoder::read_image_rgba8(memory) - decode failed source=%s size=%zu",
-            probe_name,
+            source_name.empty() ? "<memory>" : source_name.c_str(),
             size);
         return false;
     }
     *out_image = std::move(decoded.image);
     ENGINE_LOG(
         "MediaDecoder::read_image_rgba8(memory) - decoded source=%s size=%zu image=%dx%d bytes=%zu",
-        probe_name,
+        source_name.empty() ? "<memory>" : source_name.c_str(),
         size,
         out_image->width,
         out_image->height,

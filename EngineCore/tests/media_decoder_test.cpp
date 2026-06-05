@@ -86,7 +86,7 @@ TEST(MediaDecoderTest, PngRoundTripPreservesPixelsExactly) {
 
     AnimationAPP::ImageRgba8 decoded;
     ASSERT_TRUE(AnimationAPP::read_image_rgba8(
-        png_bytes.data(), png_bytes.size(), &decoded));
+        png_bytes.data(), png_bytes.size(), "memory.png", &decoded));
     EXPECT_TRUE(pixels_equal(decoded, source));
 }
 
@@ -117,7 +117,7 @@ TEST(MediaDecoderTest, BmpRoundTripPreservesPixelsExactly) {
 
     AnimationAPP::ImageRgba8 decoded;
     ASSERT_TRUE(AnimationAPP::read_image_rgba8(
-        bmp_bytes.data(), bmp_bytes.size(), &decoded));
+        bmp_bytes.data(), bmp_bytes.size(), "memory.bmp", &decoded));
     EXPECT_TRUE(pixels_equal(decoded, source));
 }
 
@@ -133,7 +133,7 @@ TEST(MediaDecoderTest, JpegRoundTripDecodesToCorrectDimensions) {
 
     AnimationAPP::ImageRgba8 decoded;
     ASSERT_TRUE(AnimationAPP::read_image_rgba8(
-        jpg_bytes.data(), jpg_bytes.size(), &decoded));
+        jpg_bytes.data(), jpg_bytes.size(), "memory.jpg", &decoded));
     EXPECT_EQ(decoded.width, source.width);
     EXPECT_EQ(decoded.height, source.height);
     EXPECT_FALSE(decoded.pixels.empty());

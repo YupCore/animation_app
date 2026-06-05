@@ -36,20 +36,27 @@ if(WIN32)
         "${FFMPEG_BIN_DIR}/swresample.lib"
     )
 
-    # Runtime DLLs to copy next to AnimationAPP.dll after build.
-    # Versioned file names match the prebuilt tree; update if the vendor is
-    # refreshed to a new ffmpeg release.
-    set(FFMPEG_RUNTIME_DLLS
-        "${FFMPEG_BIN_DIR}/avformat-62.dll"
-        "${FFMPEG_BIN_DIR}/avcodec-62.dll"
-        "${FFMPEG_BIN_DIR}/avutil-60.dll"
-        "${FFMPEG_BIN_DIR}/swscale-9.dll"
-        "${FFMPEG_BIN_DIR}/swresample-6.dll"
+    # Runtime DLLs to copy next to built binaries. Glob the vendor bin folder
+    # so updated FFmpeg drops do not require manual CMake edits.
+    file(GLOB FFMPEG_RUNTIME_DLLS CONFIGURE_DEPENDS
+        "${FFMPEG_BIN_DIR}/*.dll"
     )
 else()
     set(FFMPEG_IMPORT_LIBS "")
     set(FFMPEG_RUNTIME_DLLS "")
 endif()
+
+function(copy_ffmpeg_runtime_dlls target_name)
+    if(WIN32 AND FFMPEG_RUNTIME_DLLS)
+        add_custom_command(TARGET ${target_name} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${FFMPEG_RUNTIME_DLLS}
+                $<TARGET_FILE_DIR:${target_name}>
+            COMMENT "Copying ffmpeg runtime DLLs to ${target_name} output directory"
+            COMMAND_EXPAND_LISTS
+        )
+    endif()
+endfunction()
 
 # zlib setup
 # (Removed in ffmpeg plan Phase F: brush_preset payloads are stored uncompressed.)
@@ -135,17 +142,7 @@ else()
     set_target_properties(${PROJECT_NAME} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
 
-# Copy the ffmpeg runtime DLLs next to the engine shared library so the loader
-# can find them at runtime. FFMPEG_RUNTIME_DLLS is empty on non-Windows, so
-# this is a no-op there.
-if(FFMPEG_RUNTIME_DLLS)
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${FFMPEG_RUNTIME_DLLS}
-            $<TARGET_FILE_DIR:${PROJECT_NAME}>
-        COMMENT "Copying ffmpeg runtime DLLs to engine output directory"
-    )
-endif()
+copy_ffmpeg_runtime_dlls(${PROJECT_NAME})
 
 # --- INCLUDE DIRECTORIES ---
 target_include_directories(${PROJECT_NAME}

@@ -24,6 +24,7 @@ namespace {
 
 constexpr std::uint32_t kTransformBoundsSourceRaster = 1u;
 constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
+constexpr std::uint32_t kPrimaryButtonMask = 1u;
 
 bool transform_target_is_cel(const EngineTransformOverlaySettings& settings) {
     return settings.target_kind ==
@@ -205,6 +206,23 @@ bool TransformOverlayController::routePointerEvent(
     if (!handleTransformOverlayInteraction(context, interaction)) {
         return false;
     }
+    bool request_overlay_render = interaction.needs_overlay_render;
+    const auto phase = static_cast<EnginePointerEventType>(event.phase);
+    const bool rect_mode =
+        m_settings.mode ==
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
+    if (!rect_mode && m_settings.enabled != 0u) {
+        const bool primary_down = (event.buttons & kPrimaryButtonMask) != 0u;
+        if (phase == ENGINE_POINTER_DOWN ||
+            phase == ENGINE_POINTER_UP ||
+            phase == ENGINE_POINTER_CANCEL) {
+            request_overlay_render = true;
+        } else if ((phase == ENGINE_POINTER_MOVE ||
+                    phase == ENGINE_POINTER_HOVER) &&
+                   (m_gizmoTransformDragState.active || primary_down)) {
+            request_overlay_render = true;
+        }
+    }
     if (static_cast<EnginePointerEventType>(event.phase) == ENGINE_POINTER_CANCEL &&
         m_settings.enabled != 0u &&
         m_settings.mode !=
@@ -213,7 +231,7 @@ bool TransformOverlayController::routePointerEvent(
             return false;
         }
     }
-    if (m_settings.enabled != 0u) {
+    if (request_overlay_render) {
         context.requestOverlayRender();
     }
     return true;

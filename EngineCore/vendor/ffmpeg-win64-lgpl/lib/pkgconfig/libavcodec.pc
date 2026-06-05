@@ -10,5 +10,5 @@ Requires:
 Requires.private: libswresample >= 6.3.101, libavutil >= 60.26.101
 Conflicts:
 Libs: -L${libdir}  -lavcodec 
-Libs.private: -lvpx -lm -lvpx -lm -lwebpmux -liconv -lm -latomic -llzma -ldav1d -laom -lmp3lame -lm -lopus -lSvtAv1Enc -lvorbis -lvorbisenc -lwebp -lopenh264 -lmfuuid -lole32 -lstrmiids -lole32 -luser32 -lz -lvpl -lole32 -lgdi32 -luuid
+Libs.private: -lvpx -lm -lvpx -lm -lwebpmux -liconv -lm -latomic -llzma -ldav1d -laom -lmp3lame -lm -lopus -lSvtAv1Enc -lvorbis -lvorbisenc -lwebp -LD:/source/ffmpeg-8.1.1/dist/lib -lopenh264 -lmfuuid -lole32 -lstrmiids -lole32 -luser32 -lz -lvpl -lole32 -lgdi32 -luuid
 Cflags: -I${includedir}

@@ -28,6 +28,7 @@ struct TransformOverlayRectInteraction {
     bool drag_began = false;
     bool drag_ended = false;
     bool drag_canceled = false;
+    bool needs_overlay_render = false;
     TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
     float output_x = 0.0f;
     float output_y = 0.0f;
@@ -102,6 +103,7 @@ public:
     void setTransformGizmoGeometry(const TransformOverlayGizmoGeometry& geometry);
     TransformOverlayGizmoInteraction consumeGizmoInteraction();
     bool wantsPointerCapture() const;
+    bool pointerNearGizmo(float output_x, float output_y) const;
 
     TransformOverlayRectInteraction submitPointerEvent(
         const EnginePointerEvent& event,
@@ -140,6 +142,7 @@ private:
     TransformOverlayGizmoGeometry m_gizmoGeometry = {};
     TransformOverlayGizmoInteraction m_gizmoInteraction = {};
     bool m_gizmoWasUsing = false;
+    bool m_gizmoPointerNear = false;
     float m_lastPointerOutputX = 0.0f;
     float m_lastPointerOutputY = 0.0f;
     bool m_hasPointerPosition = false;

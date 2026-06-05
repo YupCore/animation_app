@@ -1,6 +1,7 @@
 #include "io/media_probe.h"
 
 #include "ffmpeg_utils.h"
+#include "ffmpeg_memory_format.h"
 #include "io/media_decoder.h"
 #include "platform/log.h"
 #include "utils/utilities.h"
@@ -137,95 +138,16 @@ struct FfmpegFormatContext {
   }
 };
 
-// Owns the AVIO buffer + context for a custom-IO probe. avformat_close_input
-// does NOT free the avio buffer when AVFMT_FLAG_CUSTOM_IO is set (per
-// avformat_close_input's own logic in demux.c, which nulls pb before calling
-// ff_format_io_close). This wrapper mirrors the FFmpeg avio_read_callback.c
-// sample: free the current buffer pointer (in case the demuxer reallocated
-// it), then free the AVIOContext itself.
-struct FfmpegCustomIO {
-  AVIOContext* ctx = nullptr;
-  ~FfmpegCustomIO() {
-    if (ctx) {
-      // avio_context_free does not free ctx->buffer; we must.
-      av_freep(&ctx->buffer);
-      avio_context_free(&ctx);
-    }
-  }
-};
-
-struct MemoryInput {
-  const std::uint8_t* bytes = nullptr;
-  std::size_t size = 0u;
-  std::size_t offset = 0u;
-};
-
-int memory_read_packet(void* opaque, std::uint8_t* buf, int buf_size) {
-  if (!opaque || !buf || buf_size <= 0) {
-    return AVERROR(EINVAL);
-  }
-  auto* in = static_cast<MemoryInput*>(opaque);
-  if (in->offset >= in->size) {
-    return AVERROR_EOF;
-  }
-  const std::size_t remaining = in->size - in->offset;
-  const std::size_t to_read = std::min<std::size_t>(
-      remaining, static_cast<std::size_t>(buf_size));
-  std::memcpy(buf, in->bytes + in->offset, to_read);
-  in->offset += to_read;
-  return static_cast<int>(to_read);
-}
-
-int64_t memory_seek(void* opaque, int64_t offset, int whence) {
-  if (!opaque) {
-    return -1;
-  }
-  auto* in = static_cast<MemoryInput*>(opaque);
-  if (whence == AVSEEK_SIZE) {
-    return static_cast<int64_t>(in->size);
-  }
-  std::size_t new_offset = in->offset;
-  if (whence == SEEK_SET) {
-    if (offset < 0 || static_cast<std::size_t>(offset) > in->size) {
-      return -1;
-    }
-    new_offset = static_cast<std::size_t>(offset);
-  } else if (whence == SEEK_CUR) {
-    const int64_t current = static_cast<int64_t>(in->offset);
-    if (offset < 0 && -offset > current) {
-      return -1;
-    }
-    const int64_t target = current + offset;
-    if (target < 0 || static_cast<std::size_t>(target) > in->size) {
-      return -1;
-    }
-    new_offset = static_cast<std::size_t>(target);
-  } else if (whence == SEEK_END) {
-    if (offset > 0) {
-      return -1;
-    }
-    const std::size_t back = static_cast<std::size_t>(-offset);
-    if (back > in->size) {
-      return -1;
-    }
-    new_offset = in->size - back;
-  } else {
-    return -1;
-  }
-  in->offset = new_offset;
-  return static_cast<int64_t>(new_offset);
-}
-
 // Populate a MediaProbeResult from an already-opened format context. Picks
 // the best video stream, copies dimensions, FPS, duration, and codec name.
 // Returns false on any decode failure or when no usable stream is found.
 bool populate_probe(
-    FfmpegFormatContext& fmt,
+    AVFormatContext* fmt,
     MediaProbeResult* out_result) {
-  if (!out_result || !fmt.ctx) {
+  if (!out_result || !fmt) {
     return false;
   }
-  const int stream_info_ret = avformat_find_stream_info(fmt.ctx, nullptr);
+  const int stream_info_ret = avformat_find_stream_info(fmt, nullptr);
   if (stream_info_ret < 0) {
     ENGINE_LOG_WARN(
         "MediaProbe::populate_probe - stream info failed: %s",
@@ -233,14 +155,14 @@ bool populate_probe(
     return false;
   }
   const int stream_index = av_find_best_stream(
-      fmt.ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+      fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
   if (stream_index < 0) {
     ENGINE_LOG_WARN(
         "MediaProbe::populate_probe - no video/image stream: %s",
         ffmpeg_utils::error_string(stream_index).c_str());
     return false;
   }
-  AVStream* stream = fmt.ctx->streams[stream_index];
+  AVStream* stream = fmt->streams[stream_index];
   if (!stream || !stream->codecpar) {
     return false;
   }
@@ -254,11 +176,11 @@ bool populate_probe(
   out_result->height = static_cast<std::uint32_t>(stream->codecpar->height);
   out_result->stream_index = stream_index;
   out_result->nb_frames = stream->nb_frames;
-  if (fmt.ctx->iformat) {
-    out_result->format_name = fmt.ctx->iformat->long_name
-                                  ? fmt.ctx->iformat->long_name
-                                  : (fmt.ctx->iformat->name
-                                         ? fmt.ctx->iformat->name
+  if (fmt->iformat) {
+    out_result->format_name = fmt->iformat->long_name
+                                  ? fmt->iformat->long_name
+                                  : (fmt->iformat->name
+                                         ? fmt->iformat->name
                                          : "");
   }
   const AVCodec* codec =
@@ -289,15 +211,38 @@ bool populate_probe(
     out_result->duration_seconds =
         static_cast<double>(stream->duration) *
         av_q2d(stream->time_base);
-  } else if (fmt.ctx->duration > 0) {
+  } else if (fmt->duration > 0) {
     out_result->duration_seconds =
-        static_cast<double>(fmt.ctx->duration) /
+        static_cast<double>(fmt->duration) /
         static_cast<double>(AV_TIME_BASE);
   }
-  if (fmt.ctx->start_time != AV_NOPTS_VALUE) {
-    out_result->start_time_units = fmt.ctx->start_time;
+  if (fmt->start_time != AV_NOPTS_VALUE) {
+    out_result->start_time_units = fmt->start_time;
   }
   return true;
+}
+
+bool format_has_supported_image_extension(const AVInputFormat* input_format) {
+  if (!input_format || !input_format->extensions) {
+    return false;
+  }
+  std::string extensions = input_format->extensions;
+  std::size_t start = 0u;
+  while (start < extensions.size()) {
+    const std::size_t comma = extensions.find(',', start);
+    const std::size_t end =
+        comma == std::string::npos ? extensions.size() : comma;
+    if (end > start &&
+        ff_guess_image_extension(
+            to_lower_copy(extensions.substr(start, end - start)))) {
+      return true;
+    }
+    if (comma == std::string::npos) {
+      break;
+    }
+    start = comma + 1u;
+  }
+  return false;
 }
 
 }  // namespace
@@ -362,7 +307,7 @@ MediaProbeResult probe_media_file(const std::string& path) {
         ffmpeg_utils::error_string(open_ret).c_str());
     return result;
   }
-  if (!populate_probe(fmt, &result)) {
+  if (!populate_probe(fmt.ctx, &result)) {
     return result;
   }
   // Classify the probe: image2 demuxer + single stream + no FPS + single
@@ -426,67 +371,28 @@ MediaProbeResult probe_media_bytes(
   if (!bytes || size == 0u) {
     return result;
   }
-  MemoryInput input{bytes, size, 0u};
-  constexpr int kBufferSize = 4096;
-  // The buffer is owned by the avio context once avio_alloc_context stores
-  // it; we hand ownership to FfmpegCustomIO and never free it manually.
-  std::uint8_t* io_buffer =
-      static_cast<std::uint8_t*>(av_malloc(kBufferSize));
-  if (!io_buffer) {
-    return result;
-  }
-  FfmpegCustomIO custom_io;
-  custom_io.ctx = avio_alloc_context(
-      io_buffer, kBufferSize, 0, &input, &memory_read_packet, nullptr,
-      &memory_seek);
-  if (!custom_io.ctx) {
-    // custom_io.ctx is null; FfmpegCustomIO destructor will be a no-op.
-    // Free the buffer directly since no one else owns it.
-    av_free(io_buffer);
-    return result;
-  }
-  FfmpegFormatContext fmt;
-  fmt.ctx = avformat_alloc_context();
-  if (!fmt.ctx) {
-    // Fmt is empty; FfmpegFormatContext destructor will be a no-op.
-    // FfmpegCustomIO destructor will free the avio + buffer.
-    return result;
-  }
-  fmt.ctx->pb = custom_io.ctx;
-  // avformat_open_input sets AVFMT_FLAG_CUSTOM_IO when pb is set; we set
-  // it explicitly so cleanup code does not depend on that side effect.
-  fmt.ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
-  const char* probe_name =
-      (source_name_hint && *source_name_hint) ? source_name_hint : "<memory>";
-  const int open_ret = avformat_open_input(
-      &fmt.ctx, probe_name, nullptr, nullptr);
-  if (open_ret < 0) {
+  FfmpegMemoryFormat fmt;
+  std::string open_error;
+  if (!fmt.open(bytes, size, source_name_hint, &open_error)) {
     ENGINE_LOG_WARN(
         "MediaProbe::probe_media_bytes - open failed source=%s size=%zu error=%s",
-        probe_name,
+        fmt.sourceName().empty() ? "<memory>" : fmt.sourceName().c_str(),
         size,
-        ffmpeg_utils::error_string(open_ret).c_str());
-    // fmt.ctx is now NULL (avformat_open_input sets *ps to NULL on failure);
-    // FfmpegFormatContext destructor is a no-op. FfmpegCustomIO destructor
-    // still owns the avio and its buffer.
+        open_error.c_str());
     return result;
   }
-  if (!populate_probe(fmt, &result)) {
-    // FfmpegFormatContext destructor calls avformat_close_input which
-    // does NOT free the avio for custom IO. FfmpegCustomIO destructor
-    // still owns the avio + buffer.
+  if (!populate_probe(fmt.context(), &result)) {
     return result;
   }
-  // Classification for the in-memory path: the image2 demuxer requires a
-  // file extension to identify image payloads from a custom IO context, so
-  // also fall back on the source name hint's extension when present.
-  const bool is_image2 = fmt.ctx->iformat &&
-                         fmt.ctx->iformat->name &&
-                         std::strcmp(fmt.ctx->iformat->name, "image2") == 0;
+  const AVInputFormat* input_format =
+      fmt.context() ? fmt.context()->iformat : nullptr;
+  const bool is_image2 = input_format && input_format->name &&
+                         std::strcmp(input_format->name, "image2") == 0;
   const bool hint_image_ext =
-      probe_name && *probe_name &&
-      path_has_supported_image_extension(probe_name);
-  if (is_image2 || hint_image_ext) {
+      !fmt.sourceName().empty() &&
+      path_has_supported_image_extension(fmt.sourceName());
+  if (is_image2 || hint_image_ext ||
+      format_has_supported_image_extension(input_format)) {
     // The memory path can probe a single frame's metadata; we treat the
     // buffer as a static image (one frame). Sequence detection requires a
     // filesystem path and is the caller's responsibility.
@@ -497,7 +403,7 @@ MediaProbeResult probe_media_bytes(
   ENGINE_LOG(
       "MediaProbe::probe_media_bytes - kind=%s source=%s size=%zu dims=%ux%u fps=%u/%u",
       to_string(result.kind),
-      probe_name,
+      fmt.sourceName().empty() ? "<memory>" : fmt.sourceName().c_str(),
       size,
       result.width,
       result.height,

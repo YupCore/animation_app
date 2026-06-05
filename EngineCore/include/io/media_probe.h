@@ -75,8 +75,9 @@ MediaProbeResult probe_media_file(const std::string& path);
 
 // Probe a media payload from a memory buffer. `source_name_hint` is a
 // path-like name (for example "frame_0001.png") used to guide FFmpeg's
-// demuxer probing. It is safe to pass nullptr; the probe then behaves as if
-// the source were "<memory>".
+// demuxer probing. It is safe to pass nullptr, but standalone image byte
+// streams may need an extension-style hint because FFmpeg's image pipe
+// demuxers rely on that metadata in some builds.
 MediaProbeResult probe_media_bytes(
     const std::uint8_t* bytes,
     std::size_t size,

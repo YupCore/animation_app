@@ -597,6 +597,7 @@ bool load_project(
         if (!read_image_rgba8(
                 bytes.data() + cursor,
                 static_cast<std::size_t>(chunk.png_bytes),
+                "project-raster-payload.png",
                 &image)) {
             return false;
         }

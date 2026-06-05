@@ -2,7 +2,6 @@
 #include <imgui.h>
 #include <string>
 #include <unordered_map>
-#include <memory>
 #include "rendering/gl/texture.h"
 
 namespace AnimationAPP
@@ -15,7 +14,11 @@ namespace AnimationAPP
 
         // Icon loading
         static bool LoadIcon(const std::string& name, const std::string& filepath);
-        static bool LoadIconFromMem(const std::string& name, unsigned char* data, int len);
+        static bool LoadIconFromMem(
+            const std::string& name,
+            unsigned char* data,
+            int len,
+            const char* sourceNameHint = nullptr);
         static void UnloadIcon(const std::string& name);
         static void UnloadAllIcons();
         static void ReloadAllIcons(); // Call this when GL context is restored

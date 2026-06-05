@@ -394,7 +394,7 @@ void main() {
     expect((await store.loadSession()).lastProjectPath, projectFile.path);
   });
 
-  test('restoreLastProject failure clears candidate and shows error', () async {
+  test('restoreLastProject failure keeps candidate and shows error', () async {
     final dir = await createLocalTempDir('animation_app_session_');
     final sessionFile = File(localTempPath(dir, 'project_session.ini'));
     final projectFile = File(localTempPath(dir, 'restore-fails.animproj'));
@@ -424,10 +424,10 @@ void main() {
     expect(engine.loadedPaths, [projectFile.path]);
     final state = container.read(projectStartupControllerProvider);
     expect(state.busy, isFalse);
-    expect(state.lastProjectPath, isNull);
+    expect(state.lastProjectPath, projectFile.path);
     expect(state.errorMessage, contains('native load failed'));
     expect(container.read(engineServiceProvider).projectSnapshot, isNull);
-    expect((await store.loadSession()).lastProjectPath, isNull);
+    expect((await store.loadSession()).lastProjectPath, projectFile.path);
   });
 
   test(

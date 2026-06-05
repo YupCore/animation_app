@@ -72,9 +72,10 @@ class ProjectStartupController extends _$ProjectStartupController {
     } catch (error) {
       state = state.copyWith(
         busy: false,
+        lastProjectPath: () => path,
         errorMessage: () => 'Restore project failed: $error',
       );
-      await clearRestoreCandidate();
+      await _saveSession(path);
     }
   }
 

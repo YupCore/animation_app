@@ -8,6 +8,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/assets/asset_resolver.cpp
     ../src/core/crc32.cpp
     ../src/io/media_decode_session.cpp
+    ../src/io/ffmpeg_memory_format.cpp
     ../src/io/image_sequence_source.cpp
     ../src/io/media_decoder.cpp
     ../src/io/media_probe.cpp
@@ -44,6 +45,7 @@ add_executable(engine_core_tests
     ${CORE_TEST_SOURCES}
     ${CORE_SUPPORT_SOURCES}
 )
+copy_ffmpeg_runtime_dlls(engine_core_tests)
 
 target_include_directories(engine_core_tests
     PRIVATE
@@ -87,6 +89,7 @@ if(WIN32)
         ../vendor/imgui/backends/imgui_impl_opengl3.cpp
         ${IMGUIZMO_DIR}/ImGuizmo.cpp
     )
+    copy_ffmpeg_runtime_dlls(engine_gl_tests)
 
     target_include_directories(engine_gl_tests
         PRIVATE

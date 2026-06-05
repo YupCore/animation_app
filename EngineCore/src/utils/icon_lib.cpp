@@ -1,7 +1,7 @@
 #include "utils/icon_lib.h"
-#include "core/gl_includes.h"
 
 #include "io/media_decoder.h"
+#include "io/media_probe.h"
 #include "utils/utilities.h"
 
 namespace AnimationAPP
@@ -49,7 +49,11 @@ namespace AnimationAPP
 
     }
 
-    bool IconLib::LoadIconFromMem(const std::string& name, unsigned char* fileData, int len)
+    bool IconLib::LoadIconFromMem(
+        const std::string& name,
+        unsigned char* fileData,
+        int len,
+        const char* sourceNameHint)
     {
         // If already loaded and has a valid texture, we're good
         auto it = s_Icons.find(name);
@@ -60,11 +64,18 @@ namespace AnimationAPP
             return false;
         }
 
+        const std::string fallbackSourceName =
+            path_has_supported_image_extension(name) ? name : name + ".png";
+        const char* decodeSourceName =
+            (sourceNameHint && *sourceNameHint)
+                ? sourceNameHint
+                : fallbackSourceName.c_str();
+
         ImageRgba8 decoded;
         if (!read_image_rgba8(
                 fileData,
                 static_cast<std::size_t>(len),
-                name.c_str(),
+                decodeSourceName,
                 &decoded) ||
             decoded.width <= 0 || decoded.height <= 0) {
             return false;
