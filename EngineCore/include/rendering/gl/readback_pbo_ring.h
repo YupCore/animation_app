@@ -53,7 +53,7 @@ public:
     // (Re)allocate the ring PBOs to hold `width * height * 4` bytes
     // each. If the size changed, the existing PBOs are destroyed and
     // the new ones are empty (no in-flight data to consume).
-    bool ensureSize(int width, int height);
+    bool ensureSize(int width, int height, int row_bytes = 0);
 
     // True if the ring has PBOs allocated and they match the current
     // `width * height * 4` size.
@@ -68,6 +68,7 @@ public:
 
     int width() const { return m_width; }
     int height() const { return m_height; }
+    int rowBytes() const { return m_row_bytes; }
     std::uint32_t depth() const { return kDepth; }
 
     // Per-call outcome of readFramebufferRgba8FlippedTopToBottom.
@@ -111,13 +112,14 @@ private:
         ReadbackPboMetadata metadata{};
     };
 
-    bool allocateSlot(Slot& slot, int width, int height);
+    bool allocateSlot(Slot& slot, int width, int height, int row_bytes);
     void destroySlot(Slot& slot);
 
     Slot m_slots[kDepth];
     std::uint32_t m_write_index = 0u;
     int m_width = 0;
     int m_height = 0;
+    int m_row_bytes = 0;
     LastOutcome m_last_outcome = LastOutcome::Ok;
 };
 

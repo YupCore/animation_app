@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
 namespace {
 
 AnimationAPP::MediaDecodeWorkerKey make_key(int frame_index) {
@@ -62,7 +64,7 @@ TEST(MediaDecodeWorkerTest, RequestReturnsPendingWithoutDecodeCompleting) {
         AnimationAPP::MediaDecodeWorkerCacheConfig{},
         false);
 
-    AnimationAPP::DecodedVideoFrame frame;
+    std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame;
     EXPECT_EQ(
         worker.requestFrame(
             AnimationAPP::MediaDecodeWorkerRequest{make_key(4), true},

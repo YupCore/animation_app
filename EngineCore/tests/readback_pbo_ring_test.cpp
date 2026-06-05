@@ -198,6 +198,9 @@ TEST_F(ReadbackPboRingGlFixture, StridedReadbackUsesRowLength) {
     EXPECT_NO_FATAL_FAILURE(
         (void)ring.readFramebufferRgba8FlippedTopToBottom(
             source, flipped, result.data(), padded_row_bytes));
+    if (ring.isReady()) {
+        EXPECT_EQ(ring.rowBytes(), padded_row_bytes);
+    }
 }
 
 TEST_F(ReadbackPboRingGlFixture, FlushOnResizeClearsRingState) {

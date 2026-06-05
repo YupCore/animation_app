@@ -1,10 +1,12 @@
-#version 330
+#version 330 core
 
 in vec2 fragmentUv;
 out vec4 FragColor;
 
 uniform sampler2D uYTexture;
 uniform sampler2D uUvTexture;
+uniform sampler2D uVTexture;
+uniform int uPlanarChroma; // 0 = interleaved UV, 1 = separate U/V textures
 uniform int uColorRange; // 0 = limited (16..235 / 16..240), 1 = full (0..255)
 uniform int uColorMatrix; // 0 = BT.601, 1 = BT.709
 uniform int uUvSwapped; // 0 = UV/NV12, 1 = VU/NV21
@@ -45,9 +47,16 @@ void main() {
     vec2 uv_sample = vec2(fragmentUv.x, y_uv_y);
 
     float y_sample_value = normalizeYuvSample(texture(uYTexture, y_sample).r);
-    vec2 uv_sample_value = vec2(
-        normalizeYuvSample(texture(uUvTexture, uv_sample).r),
-        normalizeYuvSample(texture(uUvTexture, uv_sample).g));
+    vec2 uv_sample_value;
+    if (uPlanarChroma != 0) {
+        uv_sample_value = vec2(
+            normalizeYuvSample(texture(uUvTexture, uv_sample).r),
+            normalizeYuvSample(texture(uVTexture, uv_sample).r));
+    } else {
+        uv_sample_value = vec2(
+            normalizeYuvSample(texture(uUvTexture, uv_sample).r),
+            normalizeYuvSample(texture(uUvTexture, uv_sample).g));
+    }
     if (uUvSwapped != 0) {
         uv_sample_value = uv_sample_value.gr;
     }

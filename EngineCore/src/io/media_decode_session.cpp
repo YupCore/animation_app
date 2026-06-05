@@ -221,13 +221,13 @@ struct FfmpegBufferRef {
 
 struct VideoFrameCache {
   bool valid = false;
-  DecodedVideoFrame frame;
+  std::shared_ptr<const DecodedVideoFrame> frame;
   double seconds = 0.0;
   std::int64_t frame_index = -1;
 
   void clear() {
     valid = false;
-    frame = DecodedVideoFrame{};
+    frame.reset();
     seconds = 0.0;
     frame_index = -1;
   }
@@ -389,22 +389,39 @@ MediaColorTransfer map_color_transfer(AVColorTransferCharacteristic trc) {
   }
 }
 
-void copy_plane(
+bool copy_plane_tight(
     std::vector<std::uint8_t>& out,
     std::size_t out_offset,
     const std::uint8_t* src,
+    int src_stride,
     int row_bytes,
     int rows) {
+  if (row_bytes < 0 || rows < 0 || src_stride < row_bytes) {
+    return false;
+  }
   const std::size_t total = static_cast<std::size_t>(row_bytes) *
                             static_cast<std::size_t>(rows);
   if (out.size() < out_offset + total) {
     out.resize(out_offset + total);
   }
   if (src != nullptr && row_bytes > 0 && rows > 0) {
-    std::memcpy(out.data() + out_offset, src, total);
+    if (src_stride == row_bytes) {
+      std::memcpy(out.data() + out_offset, src, total);
+    } else {
+      auto* dst = out.data() + out_offset;
+      for (int row = 0; row < rows; ++row) {
+        std::memcpy(
+            dst + static_cast<std::size_t>(row) *
+                      static_cast<std::size_t>(row_bytes),
+            src + static_cast<std::size_t>(row) *
+                      static_cast<std::size_t>(src_stride),
+            static_cast<std::size_t>(row_bytes));
+      }
+    }
   } else {
     std::memset(out.data() + out_offset, 0, total);
   }
+  return true;
 }
 
 bool extract_planar_frame(
@@ -430,7 +447,6 @@ bool extract_planar_frame(
   out->yuv_bits_per_sample = yuv_bits_per_sample(format);
   out->yuv_uv_swapped = format == AV_PIX_FMT_NV21;
   out->pixels.clear();
-  out->pixels.shrink_to_fit();
   out->plane_data.clear();
   out->plane_offsets.fill(0u);
   out->plane_strides.fill(0);
@@ -443,60 +459,79 @@ bool extract_planar_frame(
 
   const int chroma_width = (width + horizontal_subsample - 1) / horizontal_subsample;
   const int chroma_height = (height + vertical_subsample - 1) / vertical_subsample;
+  const int sample_bytes = out->yuv_sample_bytes == 2 ? 2 : 1;
+  const int y_row_bytes = width * sample_bytes;
+  const int planar_chroma_row_bytes = chroma_width * sample_bytes;
+  const int interleaved_chroma_row_bytes = chroma_width * 2 * sample_bytes;
 
   out->plane_widths[0] = width;
   out->plane_heights[0] = height;
-  out->plane_strides[0] = source.linesize[0];
+  out->plane_strides[0] = y_row_bytes;
 
   if (chroma_planes == 1) {
     // NV12/P010/NV21: one interleaved chroma plane of (Cb, Cr) pairs.
     out->plane_widths[1] = chroma_width;
     out->plane_heights[1] = chroma_height;
-    out->plane_strides[1] = source.linesize[1];
-    copy_plane(
-        out->plane_data, 0u, source.data[0],
-        source.linesize[0], height);
     out->plane_offsets[0] = 0u;
-    copy_plane(
+    if (!copy_plane_tight(
+            out->plane_data,
+            out->plane_offsets[0],
+            source.data[0],
+            source.linesize[0],
+            y_row_bytes,
+            height)) {
+      return false;
+    }
+    out->plane_strides[1] = interleaved_chroma_row_bytes;
+    out->plane_offsets[1] = out->plane_data.size();
+    if (!copy_plane_tight(
         out->plane_data,
-        out->plane_data.size(),
+        out->plane_offsets[1],
         source.data[1],
         source.linesize[1],
-        chroma_height);
-    out->plane_offsets[1] = out->plane_data.size() -
-        static_cast<std::size_t>(source.linesize[1]) *
-            static_cast<std::size_t>(chroma_height);
+        interleaved_chroma_row_bytes,
+        chroma_height)) {
+      return false;
+    }
   } else {
     // YUV420P/YUVJ420P/YUVA420P: separate U and V planes.
     out->plane_widths[1] = chroma_width;
     out->plane_heights[1] = chroma_height;
-    out->plane_strides[1] = source.linesize[1];
+    out->plane_strides[1] = planar_chroma_row_bytes;
     out->plane_widths[2] = chroma_width;
     out->plane_heights[2] = chroma_height;
-    out->plane_strides[2] = source.linesize[2];
+    out->plane_strides[2] = planar_chroma_row_bytes;
 
-    copy_plane(
-        out->plane_data, 0u, source.data[0],
-        source.linesize[0], height);
     out->plane_offsets[0] = 0u;
-    copy_plane(
+    if (!copy_plane_tight(
+            out->plane_data,
+            out->plane_offsets[0],
+            source.data[0],
+            source.linesize[0],
+            y_row_bytes,
+            height)) {
+      return false;
+    }
+    out->plane_offsets[1] = out->plane_data.size();
+    if (!copy_plane_tight(
         out->plane_data,
-        out->plane_data.size(),
+        out->plane_offsets[1],
         source.data[1],
         source.linesize[1],
-        chroma_height);
-    out->plane_offsets[1] = out->plane_data.size() -
-        static_cast<std::size_t>(source.linesize[1]) *
-            static_cast<std::size_t>(chroma_height);
-    copy_plane(
+        planar_chroma_row_bytes,
+        chroma_height)) {
+      return false;
+    }
+    out->plane_offsets[2] = out->plane_data.size();
+    if (!copy_plane_tight(
         out->plane_data,
-        out->plane_data.size(),
+        out->plane_offsets[2],
         source.data[2],
         source.linesize[2],
-        chroma_height);
-    out->plane_offsets[2] = out->plane_data.size() -
-        static_cast<std::size_t>(source.linesize[2]) *
-            static_cast<std::size_t>(chroma_height);
+        planar_chroma_row_bytes,
+        chroma_height)) {
+      return false;
+    }
   }
   return true;
 }
@@ -521,18 +556,33 @@ bool extract_rgba_frame(
   out->color_matrix = map_color_matrix(source.colorspace, format);
   out->color_transfer = map_color_transfer(source.color_trc);
   out->plane_data.clear();
-  out->plane_data.shrink_to_fit();
   out->plane_offsets.fill(0u);
   out->plane_strides.fill(0);
   out->plane_widths.fill(0);
   out->plane_heights.fill(0);
 
-  const int row_bytes = source.linesize[0];
+  const int row_bytes = width * 4;
+  if (source.linesize[0] < row_bytes) {
+    return false;
+  }
   const std::size_t total = static_cast<std::size_t>(row_bytes) *
                             static_cast<std::size_t>(height);
   out->pixels.resize(total);
   if (source.data[0] != nullptr) {
-    std::memcpy(out->pixels.data(), source.data[0], total);
+    if (source.linesize[0] == row_bytes) {
+      std::memcpy(out->pixels.data(), source.data[0], total);
+    } else {
+      for (int row = 0; row < height; ++row) {
+        std::memcpy(
+            out->pixels.data() +
+                static_cast<std::size_t>(row) *
+                    static_cast<std::size_t>(row_bytes),
+            source.data[0] +
+                static_cast<std::size_t>(row) *
+                    static_cast<std::size_t>(source.linesize[0]),
+            static_cast<std::size_t>(row_bytes));
+      }
+    }
   } else {
     std::memset(out->pixels.data(), 0, total);
   }
@@ -911,7 +961,7 @@ struct MediaDecodeSession::Impl {
 
   bool decodeFrameAtIndex(
       std::int64_t source_frame_index,
-      DecodedVideoFrame* out_frame) {
+      std::shared_ptr<const DecodedVideoFrame>* out_frame) {
     if (source_frame_index < 0 || info.source_fps_num == 0u ||
         info.source_fps_den == 0u) {
       return false;
@@ -922,13 +972,15 @@ struct MediaDecodeSession::Impl {
         out_frame);
   }
 
-  bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame) {
+  bool decodeFrameAtSeconds(
+      double seconds,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame) {
     return decodeFrameAtSecondsInternal(seconds, out_frame, true);
   }
 
   bool decodeFrameAtSecondsInternal(
       double seconds,
-      DecodedVideoFrame* out_frame,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame,
       bool allow_runtime_fallback) {
     if (!isOpen() || !out_frame || !std::isfinite(seconds)) {
       return false;
@@ -1083,7 +1135,8 @@ struct MediaDecodeSession::Impl {
         return false;
       }
       pending_frame.valid = true;
-      pending_frame.frame = std::move(decoded_pending);
+      pending_frame.frame = std::make_shared<DecodedVideoFrame>(
+          std::move(decoded_pending));
       pending_frame.seconds = pending_seconds;
       pending_frame.frame_index = pending_frame_index;
     } else {
@@ -1113,7 +1166,8 @@ struct MediaDecodeSession::Impl {
         return false;
       }
       current_frame.valid = true;
-      current_frame.frame = std::move(decoded_current);
+      current_frame.frame = std::make_shared<DecodedVideoFrame>(
+          std::move(decoded_current));
       current_frame.seconds = candidate_seconds;
       current_frame.frame_index = candidate_frame_index;
       av_frame_unref(candidate_stage.frame);
@@ -1431,12 +1485,41 @@ bool MediaDecodeSession::openVideoFile(
 bool MediaDecodeSession::decodeFrameAtSeconds(
     double seconds,
     DecodedVideoFrame* out_frame) {
-  return m_impl->decodeFrameAtSeconds(seconds, out_frame);
+  if (!out_frame) {
+    return false;
+  }
+  std::shared_ptr<const DecodedVideoFrame> shared_frame;
+  if (!decodeFrameAtSecondsShared(seconds, &shared_frame) || !shared_frame) {
+    return false;
+  }
+  *out_frame = *shared_frame;
+  return true;
 }
 
 bool MediaDecodeSession::decodeFrameAtIndex(
     std::int64_t source_frame_index,
     DecodedVideoFrame* out_frame) {
+  if (!out_frame) {
+    return false;
+  }
+  std::shared_ptr<const DecodedVideoFrame> shared_frame;
+  if (!decodeFrameAtIndexShared(source_frame_index, &shared_frame) ||
+      !shared_frame) {
+    return false;
+  }
+  *out_frame = *shared_frame;
+  return true;
+}
+
+bool MediaDecodeSession::decodeFrameAtSecondsShared(
+    double seconds,
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
+  return m_impl->decodeFrameAtSeconds(seconds, out_frame);
+}
+
+bool MediaDecodeSession::decodeFrameAtIndexShared(
+    std::int64_t source_frame_index,
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
   return m_impl->decodeFrameAtIndex(source_frame_index, out_frame);
 }
 

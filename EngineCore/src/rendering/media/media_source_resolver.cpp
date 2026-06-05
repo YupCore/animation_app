@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <vector>
 
 namespace AnimationAPP {
@@ -617,7 +618,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     }
 
     ImageRgba8 decoded_image;
-    DecodedVideoFrame decoded_frame;
+    std::shared_ptr<const DecodedVideoFrame> decoded_frame;
     bool use_decoded_frame = false;
     const MediaLayerContent& content = *source.content;
     MediaFrameUploadKey upload_key;
@@ -635,7 +636,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     upload_key.color_transfer = Nv12ColorTransfer::Unknown;
 
     switch (content.source_type) {
-    case MediaSourceType::StaticImage:
+    case MediaSourceType::StaticImage: {
         if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
             if (out_source_framebuffer) {
                 *out_source_framebuffer = cached;
@@ -647,13 +648,16 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
                 &decoded_image)) {
             return false;
         }
-        decoded_frame.width = decoded_image.width;
-        decoded_frame.height = decoded_image.height;
-        decoded_frame.has_yuv_planes = false;
-        decoded_frame.pixels = std::move(decoded_image.pixels);
+        auto frame = std::make_shared<DecodedVideoFrame>();
+        frame->width = decoded_image.width;
+        frame->height = decoded_image.height;
+        frame->has_yuv_planes = false;
+        frame->pixels = std::move(decoded_image.pixels);
+        decoded_frame = std::move(frame);
         use_decoded_frame = true;
         break;
-    case MediaSourceType::ImageSequence:
+    }
+    case MediaSourceType::ImageSequence: {
         if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
             if (out_source_framebuffer) {
                 *out_source_framebuffer = cached;
@@ -665,12 +669,15 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
                 &decoded_image)) {
             return false;
         }
-        decoded_frame.width = decoded_image.width;
-        decoded_frame.height = decoded_image.height;
-        decoded_frame.has_yuv_planes = false;
-        decoded_frame.pixels = std::move(decoded_image.pixels);
+        auto frame = std::make_shared<DecodedVideoFrame>();
+        frame->width = decoded_image.width;
+        frame->height = decoded_image.height;
+        frame->has_yuv_planes = false;
+        frame->pixels = std::move(decoded_image.pixels);
+        decoded_frame = std::move(frame);
         use_decoded_frame = true;
         break;
+    }
     case MediaSourceType::Video: {
         MediaDecodeWorkerRequest decode_request;
         decode_request.allow_frame_drop = m_allow_frame_drop;
@@ -717,7 +724,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
                 if (wait_status == MediaDecodeWorkerStatus::Ready) {
                     upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
                         static_cast<std::uint8_t>(
-                            decoded_frame.color_transfer));
+                            decoded_frame->color_transfer));
                     use_decoded_frame = true;
                     break;
                 }
@@ -766,7 +773,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
             return false;
         }
         upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
-            static_cast<std::uint8_t>(decoded_frame.color_transfer));
+            static_cast<std::uint8_t>(decoded_frame->color_transfer));
         use_decoded_frame = true;
         break;
     }
@@ -775,22 +782,42 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     if (!use_decoded_frame) {
         return false;
     }
-    if (decoded_frame.width != static_cast<int>(content.width) ||
-        decoded_frame.height != static_cast<int>(content.height)) {
+    if (!decoded_frame ||
+        decoded_frame->width != static_cast<int>(content.width) ||
+        decoded_frame->height != static_cast<int>(content.height)) {
         ENGINE_LOG_ERROR(
             "MediaSourceResolver::resolveCurrentFramebuffer - decoded dimensions mismatch source=%s expected=%ux%u actual=%dx%d",
             source.source_id.c_str(),
             content.width,
             content.height,
-            decoded_frame.width,
-            decoded_frame.height);
+            decoded_frame ? decoded_frame->width : 0,
+            decoded_frame ? decoded_frame->height : 0);
         return false;
     }
 
+    const auto upload_start = std::chrono::steady_clock::now();
     const bool uploaded =
-        m_upload_cache.upload(upload_key, decoded_frame, out_source_framebuffer);
+        m_upload_cache.upload(upload_key, *decoded_frame, out_source_framebuffer);
+    const auto upload_end = std::chrono::steady_clock::now();
     if (!uploaded) {
         return false;
+    }
+    if (playback_trace_enabled()) {
+        const std::uint64_t upload_us = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                upload_end - upload_start)
+                .count());
+        const std::size_t payload_bytes =
+            decoded_frame->has_yuv_planes
+                ? decoded_frame->plane_data.size()
+                : decoded_frame->pixels.size();
+        ENGINE_LOG(
+            "[playback.trace] media_upload source=%s frame=%lld format=%s bytes=%llu upload_us=%llu",
+            source.sample_source_id.c_str(),
+            static_cast<long long>(source.frame_request.source_frame_index),
+            decoded_frame->has_yuv_planes ? "yuv" : "rgba",
+            static_cast<unsigned long long>(payload_bytes),
+            static_cast<unsigned long long>(upload_us));
     }
     if (content.source_type == MediaSourceType::Video) {
         MediaDecodeWorkerKey decode_key =
@@ -858,7 +885,7 @@ void MediaSourceResolver::prefetchPlaybackFrames(
             continue;
         }
         requested_keys.push_back(decode_request.key);
-        DecodedVideoFrame ignored;
+        std::shared_ptr<const DecodedVideoFrame> ignored;
         const MediaDecodeWorkerStatus status =
             m_decode_worker.requestFrame(decode_request, &ignored);
         ++requested;

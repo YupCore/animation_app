@@ -5,6 +5,7 @@
 #include "rendering/gl/gl_helpers.h"
 #include "rendering/render_debug.h"
 
+#include <chrono>
 #include <cstring>
 
 namespace AnimationAPP {
@@ -22,7 +23,7 @@ ReadbackPboRing::~ReadbackPboRing() {
 }
 
 bool ReadbackPboRing::isReady() const {
-    if (m_width <= 0 || m_height <= 0) {
+    if (m_width <= 0 || m_height <= 0 || m_row_bytes < m_width * 4) {
         return false;
     }
     for (const Slot& slot : m_slots) {
@@ -57,7 +58,11 @@ bool ReadbackPboRing::hasPendingValidReadback() const {
     return false;
 }
 
-bool ReadbackPboRing::allocateSlot(Slot& slot, int width, int height) {
+bool ReadbackPboRing::allocateSlot(
+    Slot& slot,
+    int width,
+    int height,
+    int row_bytes) {
     destroySlot(slot);
     glGenBuffers(1, &slot.pbo);
     if (slot.pbo == 0u) {
@@ -66,7 +71,8 @@ bool ReadbackPboRing::allocateSlot(Slot& slot, int width, int height) {
     glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
     glBufferData(
         GL_PIXEL_PACK_BUFFER,
-        static_cast<GLsizeiptr>(width) * static_cast<GLsizeiptr>(height) * 4,
+        static_cast<GLsizeiptr>(row_bytes) *
+            static_cast<GLsizeiptr>(height),
         nullptr,
         GL_STREAM_READ);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
@@ -93,24 +99,32 @@ void ReadbackPboRing::flush() {
     m_write_index = 0u;
     m_width = 0;
     m_height = 0;
+    m_row_bytes = 0;
 }
 
-bool ReadbackPboRing::ensureSize(int width, int height) {
+bool ReadbackPboRing::ensureSize(int width, int height, int row_bytes) {
     if (width <= 0 || height <= 0) {
         return false;
     }
-    if (m_width == width && m_height == height && isReady()) {
+    const int resolved_row_bytes = row_bytes > 0 ? row_bytes : width * 4;
+    if (resolved_row_bytes < width * 4) {
+        return false;
+    }
+    if (m_width == width && m_height == height &&
+        m_row_bytes == resolved_row_bytes && isReady()) {
         return true;
     }
     flush();
     m_width = width;
     m_height = height;
+    m_row_bytes = resolved_row_bytes;
     for (Slot& slot : m_slots) {
-        if (!allocateSlot(slot, width, height)) {
+        if (!allocateSlot(slot, width, height, resolved_row_bytes)) {
             ENGINE_LOG_ERROR(
-                "ReadbackPboRing::ensureSize - PBO allocation failed at %dx%d",
+                "ReadbackPboRing::ensureSize - PBO allocation failed at %dx%d stride=%d",
                 width,
-                height);
+                height,
+                resolved_row_bytes);
             flush();
             return false;
         }
@@ -148,7 +162,9 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         m_last_outcome = LastOutcome::SkipBadArguments;
         return false;
     }
-    if (!ensureSize(w, h)) {
+    const bool can_pack_direct_to_stride = (row_bytes % 4) == 0;
+    const int pbo_row_bytes = can_pack_direct_to_stride ? row_bytes : w * 4;
+    if (!ensureSize(w, h, pbo_row_bytes)) {
         ENGINE_LOG_ERROR("ReadbackPboRing - ensureSize failed");
         m_last_outcome = LastOutcome::SkipAllocFailed;
         if (playback_trace_enabled()) {
@@ -164,6 +180,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     // here: some drivers reject the blit if GL_PIXEL_PACK_BUFFER
     // carries a non-zero name from a previous call (the readback in
     // step 2 binds the PBO for the async write).
+    const auto blit_start = std::chrono::steady_clock::now();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
@@ -174,18 +191,20 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         w, h,
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
-    const GLenum blit_err = glGetError();
-    if (blit_err != 0) {
-        ENGINE_LOG_ERROR(
-            "ReadbackPboRing - glBlitFramebuffer failed err=0x%x src=%u dst=%u",
-            static_cast<unsigned>(blit_err),
-            static_cast<unsigned>(src.getID()),
-            static_cast<unsigned>(flipped_dst.getID()));
-        m_last_outcome = LastOutcome::SkipBlitFailed;
-        if (playback_trace_enabled()) {
+    const auto blit_end = std::chrono::steady_clock::now();
+    if (render_debug_enabled() || playback_trace_enabled()) {
+        const GLenum blit_err = glGetError();
+        if (blit_err != 0) {
+            ENGINE_LOG_ERROR(
+                "ReadbackPboRing - glBlitFramebuffer failed err=0x%x src=%u dst=%u",
+                static_cast<unsigned>(blit_err),
+                static_cast<unsigned>(src.getID()),
+                static_cast<unsigned>(flipped_dst.getID()));
+            m_last_outcome = LastOutcome::SkipBlitFailed;
             ENGINE_LOG(
                 "[playback.trace] pbo_ring outcome=skip_blit_failed err=0x%x",
                 static_cast<unsigned>(blit_err));
+            return false;
         }
     }
 
@@ -222,12 +241,20 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         write_slot.fence = nullptr;
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
+    const auto read_start = std::chrono::steady_clock::now();
     {
         const ScopedPackAlignment pack_alignment(1);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, write_slot.pbo);
+        if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
+            glPixelStorei(GL_PACK_ROW_LENGTH, pbo_row_bytes / 4);
+        }
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
+            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+        }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     }
+    const auto read_end = std::chrono::steady_clock::now();
     write_slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!write_slot.fence) {
         ENGINE_LOG_ERROR("ReadbackPboRing - glFenceSync returned null");
@@ -284,7 +311,8 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, read_slot.pbo);
     const std::size_t copy_bytes =
-        static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u;
+        static_cast<std::size_t>(pbo_row_bytes) * static_cast<std::size_t>(h);
+    const auto map_start = std::chrono::steady_clock::now();
     void* mapped = glMapBufferRange(
         GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
     if (!mapped) {
@@ -293,7 +321,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         m_last_outcome = LastOutcome::MapFailed;
         return false;
     }
-    if (row_bytes == w * 4) {
+    if (can_pack_direct_to_stride) {
         std::memcpy(dst, mapped, copy_bytes);
     } else {
         const std::uint8_t* src_rows = static_cast<const std::uint8_t*>(mapped);
@@ -306,6 +334,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         }
     }
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    const auto map_end = std::chrono::steady_clock::now();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     if (out_published_metadata) {
         *out_published_metadata = read_slot.metadata;
@@ -313,11 +342,21 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     read_slot.metadata = ReadbackPboMetadata{};
     m_last_outcome = LastOutcome::Ok;
     if (playback_trace_enabled()) {
+        const auto micros = [](auto duration) {
+            return static_cast<unsigned long long>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    duration)
+                    .count());
+        };
         ENGINE_LOG(
-            "[playback.trace] pbo_ring outcome=ok w=%d h=%d size_bytes=%llu",
+            "[playback.trace] pbo_ring outcome=ok w=%d h=%d row_bytes=%d size_bytes=%llu blit_us=%llu read_enqueue_us=%llu map_copy_us=%llu",
             w,
             h,
-            static_cast<unsigned long long>(copy_bytes));
+            pbo_row_bytes,
+            static_cast<unsigned long long>(copy_bytes),
+            micros(blit_end - blit_start),
+            micros(read_end - read_start),
+            micros(map_end - map_start));
     }
     return true;
 }

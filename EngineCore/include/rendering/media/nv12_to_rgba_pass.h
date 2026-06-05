@@ -65,7 +65,29 @@ public:
         int bits_per_sample,
         const Framebuffer& dst);
 
+    [[nodiscard]] bool convertPlanar(
+        GLuint y_texture,
+        GLuint u_texture,
+        GLuint v_texture,
+        Nv12ColorMatrix matrix,
+        Nv12ColorRange range,
+        Nv12ColorTransfer transfer,
+        bool uv_swapped,
+        int bits_per_sample,
+        const Framebuffer& dst);
+
 private:
+    [[nodiscard]] bool convertInternal(
+        GLuint y_texture,
+        GLuint uv_texture,
+        GLuint v_texture,
+        bool planar_chroma,
+        Nv12ColorMatrix matrix,
+        Nv12ColorRange range,
+        Nv12ColorTransfer transfer,
+        bool uv_swapped,
+        int bits_per_sample,
+        const Framebuffer& dst);
     [[nodiscard]] bool loadShaders();
     [[nodiscard]] bool refreshUniformLocations(const char* context);
 
@@ -73,6 +95,8 @@ private:
     FullscreenTriangle m_triangle;
     GLint m_u_y_texture = -1;
     GLint m_u_uv_texture = -1;
+    GLint m_u_v_texture = -1;
+    GLint m_u_planar_chroma = -1;
     GLint m_u_color_matrix = -1;
     GLint m_u_color_range = -1;
     GLint m_u_color_transfer = -1;

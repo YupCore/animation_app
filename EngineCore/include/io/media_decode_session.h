@@ -145,6 +145,12 @@ class MediaDecodeSession {
   bool openVideoFile(const std::string& path, std::int64_t stream_index = -1);
   bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame);
   bool decodeFrameAtIndex(std::int64_t source_frame_index, DecodedVideoFrame* out_frame);
+  bool decodeFrameAtSecondsShared(
+      double seconds,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame);
+  bool decodeFrameAtIndexShared(
+      std::int64_t source_frame_index,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame);
 
   void reset();
   bool isOpen() const;

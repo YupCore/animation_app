@@ -64,9 +64,9 @@ MediaDecodeWorker::~MediaDecodeWorker() {
 
 MediaDecodeWorkerStatus MediaDecodeWorker::requestFrame(
     const MediaDecodeWorkerRequest& request,
-    DecodedVideoFrame* out_frame) {
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
     if (out_frame) {
-        *out_frame = DecodedVideoFrame{};
+        out_frame->reset();
     }
     if (request.key.resolved_path.empty() ||
         request.key.sampling_mode == MediaFrameSamplingMode::StaticImage) {
@@ -210,7 +210,7 @@ MediaDecodeWorkerStatus MediaDecodeWorker::requestFrame(
 
 MediaDecodeWorkerStatus MediaDecodeWorker::waitForFrame(
     const MediaDecodeWorkerRequest& request,
-    DecodedVideoFrame* out_frame) {
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
     MediaDecodeWorkerStatus status = requestFrame(request, out_frame);
     if (status != MediaDecodeWorkerStatus::Pending) {
         if (playback_trace_enabled()) {
@@ -342,7 +342,7 @@ void MediaDecodeWorker::workerMain() {
             m_stats.in_flight = 1u;
         }
 
-        DecodedVideoFrame frame;
+        std::shared_ptr<const DecodedVideoFrame> frame;
         const bool decoded = decode(item, &frame);
 
         {
@@ -370,7 +370,7 @@ void MediaDecodeWorker::workerMain() {
 
 bool MediaDecodeWorker::decode(
     const WorkItem& item,
-    DecodedVideoFrame* out_frame) {
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
     if (!out_frame) {
         return false;
     }
@@ -380,9 +380,11 @@ bool MediaDecodeWorker::decode(
     }
     switch (item.key.sampling_mode) {
     case MediaFrameSamplingMode::SourceSeconds:
-        return session->decodeFrameAtSeconds(item.key.source_seconds, out_frame);
+        return session->decodeFrameAtSecondsShared(
+            item.key.source_seconds, out_frame);
     case MediaFrameSamplingMode::SourceFrameIndex:
-        return session->decodeFrameAtIndex(item.key.source_frame_index, out_frame);
+        return session->decodeFrameAtIndexShared(
+            item.key.source_frame_index, out_frame);
     case MediaFrameSamplingMode::StaticImage:
         return false;
     }
@@ -501,11 +503,14 @@ MediaDecodeWorker::FailedEntry* MediaDecodeWorker::findFailedLocked(
 
 void MediaDecodeWorker::insertDecodedLocked(
     const MediaDecodeWorkerKey& key,
-    DecodedVideoFrame frame) {
+    std::shared_ptr<const DecodedVideoFrame> frame) {
+    if (!frame) {
+        return;
+    }
     if (DecodedEntry* existing = findDecodedLocked(key)) {
         m_live_bytes -= (std::min)(m_live_bytes, existing->byte_size);
         existing->frame = std::move(frame);
-        existing->byte_size = estimateFrameBytes(existing->frame);
+        existing->byte_size = estimateFrameBytes(*existing->frame);
         existing->last_use_tick = m_use_tick++;
         existing->ready_signal_consumed = false;
         m_live_bytes += existing->byte_size;
@@ -516,7 +521,7 @@ void MediaDecodeWorker::insertDecodedLocked(
     DecodedEntry entry;
     entry.key = key;
     entry.frame = std::move(frame);
-    entry.byte_size = estimateFrameBytes(entry.frame);
+    entry.byte_size = estimateFrameBytes(*entry.frame);
     entry.last_use_tick = m_use_tick++;
     m_live_bytes += entry.byte_size;
     m_decoded_cache.push_back(std::move(entry));

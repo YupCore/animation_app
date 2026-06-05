@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -68,10 +69,10 @@ public:
 
     MediaDecodeWorkerStatus requestFrame(
         const MediaDecodeWorkerRequest& request,
-        DecodedVideoFrame* out_frame);
+        std::shared_ptr<const DecodedVideoFrame>* out_frame);
     MediaDecodeWorkerStatus waitForFrame(
         const MediaDecodeWorkerRequest& request,
-        DecodedVideoFrame* out_frame);
+        std::shared_ptr<const DecodedVideoFrame>* out_frame);
     bool hasPendingOrReadyWork() const;
     bool hasReadyResultFor(const MediaDecodeWorkerKey& key) const;
     MediaDecodeWorkerStats stats() const;
@@ -87,7 +88,7 @@ private:
 
     struct DecodedEntry {
         MediaDecodeWorkerKey key;
-        DecodedVideoFrame frame;
+        std::shared_ptr<const DecodedVideoFrame> frame;
         std::size_t byte_size = 0u;
         std::uint64_t last_use_tick = 0u;
         bool ready_signal_consumed = false;
@@ -110,7 +111,9 @@ private:
     };
 
     void workerMain();
-    bool decode(const WorkItem& item, DecodedVideoFrame* out_frame);
+    bool decode(
+        const WorkItem& item,
+        std::shared_ptr<const DecodedVideoFrame>* out_frame);
     MediaDecodeSession* acquireVideoSession(const MediaDecodeWorkerKey& key);
     static bool sameDecodeStream(
         const MediaDecodeWorkerKey& lhs,
@@ -121,7 +124,9 @@ private:
     bool isQueuedOrInFlightLocked(const MediaDecodeWorkerKey& key) const;
     DecodedEntry* findDecodedLocked(const MediaDecodeWorkerKey& key);
     FailedEntry* findFailedLocked(const MediaDecodeWorkerKey& key);
-    void insertDecodedLocked(const MediaDecodeWorkerKey& key, DecodedVideoFrame frame);
+    void insertDecodedLocked(
+        const MediaDecodeWorkerKey& key,
+        std::shared_ptr<const DecodedVideoFrame> frame);
     void insertFailedLocked(const MediaDecodeWorkerKey& key);
     void trimDropPrefetchQueueLocked();
     void trimCacheLocked();

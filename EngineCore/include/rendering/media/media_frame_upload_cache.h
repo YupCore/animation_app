@@ -109,11 +109,19 @@ private:
     bool uploadRgba(
         const DecodedVideoFrame& frame,
         Framebuffer& dst);
-    bool ensureYuvScratch(int width, int height, int sample_bytes);
+    bool ensureYuvScratch(
+        int width,
+        int height,
+        int sample_bytes,
+        bool planar_chroma);
     bool ensureRgbaScratch(int width, int height);
     static TextureDesc make_rgba_upload_desc(int width, int height);
     static TextureDesc make_y_upload_desc(int width, int height, int sample_bytes);
-    static TextureDesc make_uv_upload_desc(int width, int height, int sample_bytes);
+    static TextureDesc make_uv_upload_desc(
+        int width,
+        int height,
+        int sample_bytes,
+        bool planar_chroma);
     void destroyScratch();
 
     MediaFrameUploadCacheConfig m_config;
@@ -126,11 +134,14 @@ private:
     Nv12ToRgbaPass m_nv12_pass;
     Texture m_y_scratch;
     Texture m_uv_scratch;
+    Texture m_v_scratch;
     Framebuffer m_rgba_scratch;
-    int m_scratch_width = 0;
-    int m_scratch_height = 0;
-    int m_scratch_sample_bytes = 0;
-    std::vector<std::uint8_t> m_interleave_scratch;
+    int m_yuv_scratch_width = 0;
+    int m_yuv_scratch_height = 0;
+    int m_yuv_scratch_sample_bytes = 0;
+    bool m_yuv_scratch_planar = false;
+    int m_rgba_scratch_width = 0;
+    int m_rgba_scratch_height = 0;
 };
 
 } // namespace AnimationAPP

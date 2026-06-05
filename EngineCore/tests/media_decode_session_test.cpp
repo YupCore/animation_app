@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <process.h>
 #include <string>
 #include <vector>
@@ -365,6 +366,13 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   ASSERT_TRUE(session.decodeFrameAtIndex(0, &frame0));
   expect_pixel_near(frame0, 20, 40, 60);
   EXPECT_FALSE(session.info().last_seek_performed);
+
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> shared0a;
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> shared0b;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(0, &shared0a));
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(0, &shared0b));
+  ASSERT_NE(shared0a, nullptr);
+  EXPECT_EQ(shared0a.get(), shared0b.get());
 
   AnimationAPP::DecodedVideoFrame frame5;
   ASSERT_TRUE(session.decodeFrameAtIndex(5, &frame5));

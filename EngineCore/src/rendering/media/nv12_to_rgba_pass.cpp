@@ -37,6 +37,8 @@ void Nv12ToRgbaPass::shutdown() {
     m_shader.destroy();
     m_u_y_texture = -1;
     m_u_uv_texture = -1;
+    m_u_v_texture = -1;
+    m_u_planar_chroma = -1;
     m_u_color_matrix = -1;
     m_u_color_range = -1;
     m_u_color_transfer = -1;
@@ -67,6 +69,8 @@ bool Nv12ToRgbaPass::reloadShaders() {
     m_shader.destroy();
     m_u_y_texture = -1;
     m_u_uv_texture = -1;
+    m_u_v_texture = -1;
+    m_u_planar_chroma = -1;
     m_u_color_matrix = -1;
     m_u_color_range = -1;
     m_u_color_transfer = -1;
@@ -84,30 +88,82 @@ bool Nv12ToRgbaPass::convert(
     bool uv_swapped,
     int bits_per_sample,
     const Framebuffer& dst) {
+    return convertInternal(
+        y_texture,
+        uv_texture,
+        0u,
+        false,
+        matrix,
+        range,
+        transfer,
+        uv_swapped,
+        bits_per_sample,
+        dst);
+}
+
+bool Nv12ToRgbaPass::convertPlanar(
+    GLuint y_texture,
+    GLuint u_texture,
+    GLuint v_texture,
+    Nv12ColorMatrix matrix,
+    Nv12ColorRange range,
+    Nv12ColorTransfer transfer,
+    bool uv_swapped,
+    int bits_per_sample,
+    const Framebuffer& dst) {
+    return convertInternal(
+        y_texture,
+        u_texture,
+        v_texture,
+        true,
+        matrix,
+        range,
+        transfer,
+        uv_swapped,
+        bits_per_sample,
+        dst);
+}
+
+bool Nv12ToRgbaPass::convertInternal(
+    GLuint y_texture,
+    GLuint uv_texture,
+    GLuint v_texture,
+    bool planar_chroma,
+    Nv12ColorMatrix matrix,
+    Nv12ColorRange range,
+    Nv12ColorTransfer transfer,
+    bool uv_swapped,
+    int bits_per_sample,
+    const Framebuffer& dst) {
     if (!m_shader.isValid() || !m_triangle.isValid()) {
         return false;
     }
     if (!dst.isValid()) {
         return false;
     }
-    if (y_texture == 0u || uv_texture == 0u) {
+    if (y_texture == 0u || uv_texture == 0u ||
+        (planar_chroma && v_texture == 0u)) {
         return false;
     }
 
     const GlHelpers::FullscreenTextureBinding tex_bindings[] = {
         {GlHelpers::kSourceTextureUnit, y_texture},
         {GlHelpers::kScratchTextureUnit, uv_texture},
+        {GlHelpers::kNoiseTextureUnit, v_texture},
     };
+    const int texture_count = planar_chroma ? 3 : 2;
     return GlHelpers::runFullscreenPass(
         m_triangle,
         dst,
         GlHelpers::BlendMode::Overwrite,
         tex_bindings,
-        2,
+        texture_count,
         [&]() {
             m_shader.use();
             m_shader.setInt(m_u_y_texture, 0);
             m_shader.setInt(m_u_uv_texture, 1);
+            m_shader.setInt(m_u_v_texture, 2);
+            m_shader.setInt(m_u_planar_chroma, planar_chroma ? 1 : 0);
             m_shader.setInt(m_u_color_matrix, to_matrix_uniform(matrix));
             m_shader.setInt(m_u_color_range, to_range_uniform(range));
             m_shader.setInt(m_u_color_transfer, to_transfer_uniform(transfer));
@@ -139,6 +195,8 @@ bool Nv12ToRgbaPass::loadShaders() {
     m_shader.use();
     m_shader.setInt(m_u_y_texture, 0);
     m_shader.setInt(m_u_uv_texture, 1);
+    m_shader.setInt(m_u_v_texture, 2);
+    m_shader.setInt(m_u_planar_chroma, 0);
     m_shader.setInt(m_u_uv_swapped, 0);
     m_shader.setInt(m_u_bits_per_sample, 8);
     return true;
@@ -147,12 +205,15 @@ bool Nv12ToRgbaPass::loadShaders() {
 bool Nv12ToRgbaPass::refreshUniformLocations(const char* context) {
     m_u_y_texture = m_shader.requireUniform("uYTexture", context);
     m_u_uv_texture = m_shader.requireUniform("uUvTexture", context);
+    m_u_v_texture = m_shader.requireUniform("uVTexture", context);
+    m_u_planar_chroma = m_shader.requireUniform("uPlanarChroma", context);
     m_u_color_matrix = m_shader.requireUniform("uColorMatrix", context);
     m_u_color_range = m_shader.requireUniform("uColorRange", context);
     m_u_color_transfer = m_shader.requireUniform("uColorTransfer", context);
     m_u_uv_swapped = m_shader.requireUniform("uUvSwapped", context);
     m_u_bits_per_sample = m_shader.requireUniform("uBitsPerSample", context);
     if (m_u_y_texture < 0 || m_u_uv_texture < 0 ||
+        m_u_v_texture < 0 || m_u_planar_chroma < 0 ||
         m_u_color_matrix < 0 || m_u_color_range < 0 || m_u_color_transfer < 0 ||
         m_u_uv_swapped < 0 || m_u_bits_per_sample < 0) {
         ENGINE_LOG_ERROR("%s - required uniform missing", context);
