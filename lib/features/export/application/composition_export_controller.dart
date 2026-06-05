@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animation_app/features/export/domain/composition_export_models.dart';
 import 'package:animation_app/features/export/domain/composition_export_state.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -182,17 +184,72 @@ abstract class ExportSubmitter {
   });
 }
 
-class NoopExportSubmitter extends ExportSubmitter {
-  const NoopExportSubmitter();
+class NativeExportSubmitter extends ExportSubmitter {
+  const NativeExportSubmitter(this.engineService);
+
+  final EngineService engineService;
 
   @override
   Future<void> run({
     required int compositionId,
     required CompositionExportDraft draft,
     required int totalFrames,
-  }) async {}
+  }) async {
+    final completer = Completer<void>();
+    late final StreamSubscription<EngineMediaExportEvent> subscription;
+    subscription = engineService.exportEvents.listen(
+      (event) {
+        if (event.compositionId != compositionId ||
+            event.outputPath != draft.outputPath) {
+          return;
+        }
+        switch (event.kind) {
+          case EngineMediaExportEventKind.started:
+          case EngineMediaExportEventKind.progress:
+            return;
+          case EngineMediaExportEventKind.completed:
+            if (!completer.isCompleted) {
+              completer.complete();
+            }
+            return;
+          case EngineMediaExportEventKind.failed:
+            if (!completer.isCompleted) {
+              final failure = event as EngineMediaExportFailedEvent;
+              completer.completeError(StateError(failure.failure.errorText));
+            }
+            return;
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!completer.isCompleted) {
+          completer.completeError(error, stackTrace);
+        }
+      },
+    );
+
+    try {
+      await engineService.startMediaExport(
+        EngineMediaExportRequest(
+          compositionId: compositionId,
+          outputPath: draft.outputPath,
+          container: EngineMediaExportContainer.fromId(draft.container.id),
+          codec: EngineMediaExportCodec.fromId(draft.codec.id),
+          encoderMode: EngineMediaExportEncoderMode.fromId(
+            draft.encoderMode.id,
+          ),
+          rateControl: EngineMediaExportRateControl.fromId(
+            draft.rateControl.id,
+          ),
+          bitrateMbps: draft.bitrateMbps,
+        ),
+      );
+      await completer.future;
+    } finally {
+      await subscription.cancel();
+    }
+  }
 }
 
 final exportSubmitterProvider = Provider<ExportSubmitter>((ref) {
-  return const NoopExportSubmitter();
+  return NativeExportSubmitter(ref.read(engineServiceProvider.notifier));
 });

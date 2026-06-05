@@ -441,11 +441,31 @@ bool CompositionRenderer::renderComposition(
     std::uint32_t composition_id,
     FrameTime frame,
     const RasterLayerRuntimeLookup& runtime_lookup) {
-    const Composition* composition = find_composition_by_id(document, composition_id);
+    CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition_id;
+    request.frame = frame;
+    request.runtime_lookup = &runtime_lookup;
+    request.quality_tier = 0u;
+    request.cache_tier = FrameCacheTier::CompositionPreview;
+    request.include_onion_skin = true;
+    return renderDirect(request);
+}
+
+bool CompositionRenderer::renderDirect(
+    const CompositionRenderRequest& request)
+{
+    if (!request.document || !request.runtime_lookup) {
+        return false;
+    }
+
+    const Composition* composition = find_composition_by_id(
+        *request.document,
+        request.composition_id);
     if (!composition) {
         ENGINE_LOG_ERROR(
             "CompositionRenderer::renderComposition - composition %u not found",
-            composition_id);
+            request.composition_id);
         return false;
     }
     if (!ensureOutputSize(
@@ -459,7 +479,8 @@ bool CompositionRenderer::renderComposition(
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - compositor output target unavailable");
         return false;
     }
-    const std::size_t scratch_depth_count = document.compositions.size() + 1u;
+    const std::size_t scratch_depth_count =
+        request.document->compositions.size() + 1u;
     m_compositor.reserveDepth(scratch_depth_count);
     m_composition_source_resolver.reserveDepth(scratch_depth_count);
     m_recursion_stack.clear();
@@ -467,15 +488,15 @@ bool CompositionRenderer::renderComposition(
     m_evaluated_effects_cache.clear();
     m_media_source_resolver.beginFrameResolve();
     if (!renderCompositionToTarget(
-            document,
+            *request.document,
             *composition,
-            runtime_lookup,
+            *request.runtime_lookup,
             nullptr,
-            0u,
-            frame,
+            request.quality_tier,
+            request.frame,
             *output_target,
             composition->layers.size(),
-            true,
+            request.include_onion_skin,
             false,
             glm::mat3(1.0f),
             nullptr,
@@ -492,11 +513,7 @@ bool CompositionRenderer::renderWithCache(
         return false;
     }
     if (!cache) {
-        return renderComposition(
-            *request.document,
-            request.composition_id,
-            request.frame,
-            *request.runtime_lookup);
+        return renderDirect(request);
     }
 
     const Composition* composition =
@@ -598,7 +615,7 @@ bool CompositionRenderer::renderWithCache(
     }
 
     FrameCacheKey key;
-    key.tier = FrameCacheTier::CompositionPreview;
+    key.tier = request.cache_tier;
     key.composition_id = composition->id;
     key.frame_index = request.frame.to_frame_units();
     key.output_width = composition->width;
@@ -657,11 +674,7 @@ bool CompositionRenderer::renderWithCache(
         static_cast<int>(composition->width),
         static_cast<int>(composition->height));
     if (!write_target) {
-        return renderComposition(
-            *request.document,
-            request.composition_id,
-            request.frame,
-            *request.runtime_lookup);
+        return renderDirect(request);
     }
 
     const std::size_t scratch_depth_count = request.document->compositions.size() + 1u;
@@ -681,7 +694,7 @@ bool CompositionRenderer::renderWithCache(
             request.frame,
             *write_target,
             composition->layers.size(),
-            true,
+            request.include_onion_skin,
             true,
             glm::mat3(1.0f),
             nullptr,

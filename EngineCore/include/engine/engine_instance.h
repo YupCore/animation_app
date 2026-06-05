@@ -1,11 +1,11 @@
 #pragma once
 
 #include "engine_api.h"
+#include "io/media_export_session.h"
 #include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
 
 #include <memory>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -86,7 +86,7 @@ public:
     bool startMediaExport(
         const EngineMediaExportRequest& request,
         std::string* out_error);
-    bool pollMediaExport(EngineMediaExportProgress* out_progress) const;
+    bool pollMediaExport(EngineMediaExportProgress* out_progress);
     bool isMediaExportActive() const;
     bool handlePointer(const EnginePointerEvent& event);
     PaintLayerRuntime* getActivePaintLayerRuntime();
@@ -368,23 +368,9 @@ public:
     bool loadBrushPreset(const std::string& preset_name);
 
 private:
-    struct MediaExportSessionState {
-        bool active = false;
-        std::uint32_t state =
-            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_IDLE);
-        std::uint32_t composition_id = 0u;
-        std::int64_t total_frames = 0;
-        std::int64_t completed_frames = 0;
-        std::string output_path;
-        std::string resolved_encoder_id;
-        std::string resolved_encoder_name;
-        std::string error_text;
-    };
-
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
-    mutable std::mutex m_media_export_mutex;
-    MediaExportSessionState m_media_export_state;
+    MediaExportSession m_media_export_session;
 };
 
 } // namespace AnimationAPP

@@ -44,7 +44,7 @@ class EngineExportApiFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
         s_context = std::make_unique<AnimationAPP::WglTestContext>();
-        s_context_ready = s_context && s_context->makeCurrent();
+        s_context_ready = s_context && s_context->initialize();
     }
 
     static void TearDownTestSuite() {
@@ -174,7 +174,7 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
             0u),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(capabilities.capability_count, 5u);
+    ASSERT_GE(capabilities.capability_count, 1u);
 
     std::vector<EngineMediaExportCapability> entries(capabilities.capability_count);
     ASSERT_EQ(
@@ -186,26 +186,62 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
 
-    EXPECT_EQ(entries.front().struct_size, sizeof(EngineMediaExportCapability));
-    EXPECT_EQ(entries.front().version, ENGINE_MEDIA_EXPORT_CAPABILITY_VERSION_1);
-    EXPECT_EQ(
-        entries.front().container,
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4));
-    EXPECT_EQ(
-        entries.front().codec,
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264));
-    EXPECT_EQ(entries.front().has_hardware_encoder, 1u);
-    EXPECT_STREQ(entries.front().hardware_encoder_id, "h264_nvenc");
-    EXPECT_STREQ(entries.front().software_encoder_id, "libx264");
+    bool found_h264 = false;
+    bool found_vp8 = false;
+    bool found_vp9 = false;
+    bool found_webm_av1 = false;
+    for (const EngineMediaExportCapability& entry : entries) {
+        EXPECT_EQ(entry.struct_size, sizeof(EngineMediaExportCapability));
+        EXPECT_EQ(entry.version, ENGINE_MEDIA_EXPORT_CAPABILITY_VERSION_1);
+        EXPECT_TRUE(
+            entry.has_hardware_encoder != 0u ||
+            entry.has_software_encoder != 0u);
 
-    EXPECT_EQ(
-        entries.back().container,
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM));
-    EXPECT_EQ(
-        entries.back().codec,
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1));
-    EXPECT_STREQ(entries.back().hardware_encoder_id, "av1_qsv");
-    EXPECT_STREQ(entries.back().software_encoder_id, "libaom-av1");
+        if (entry.container ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4) &&
+            entry.codec ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264)) {
+            found_h264 = true;
+            EXPECT_EQ(entry.has_software_encoder, 1u);
+            EXPECT_STREQ(entry.software_encoder_id, "libx264");
+            if (entry.has_hardware_encoder != 0u) {
+                EXPECT_STREQ(entry.hardware_encoder_id, "h264_nvenc");
+            }
+        }
+        if (entry.container ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM) &&
+            entry.codec ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8)) {
+            found_vp8 = true;
+            EXPECT_EQ(entry.has_software_encoder, 1u);
+            EXPECT_STREQ(entry.software_encoder_id, "libvpx");
+            EXPECT_EQ(entry.has_hardware_encoder, 0u);
+        }
+        if (entry.container ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM) &&
+            entry.codec ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9)) {
+            found_vp9 = true;
+            EXPECT_EQ(entry.has_software_encoder, 1u);
+            EXPECT_STREQ(entry.software_encoder_id, "libvpx-vp9");
+            EXPECT_EQ(entry.has_hardware_encoder, 0u);
+        }
+        if (entry.container ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM) &&
+            entry.codec ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1)) {
+            found_webm_av1 = true;
+            EXPECT_EQ(entry.has_software_encoder, 1u);
+            EXPECT_STREQ(entry.software_encoder_id, "libaom-av1");
+            if (entry.has_hardware_encoder != 0u) {
+                EXPECT_STREQ(entry.hardware_encoder_id, "av1_nvenc");
+            }
+        }
+    }
+    EXPECT_TRUE(found_h264);
+    EXPECT_TRUE(found_vp8);
+    EXPECT_TRUE(found_vp9);
+    EXPECT_TRUE(found_webm_av1);
 }
 
 TEST_F(EngineExportApiFixture, StartExportValidatesRequestVersionAndProgressOutputVersion) {
@@ -246,10 +282,12 @@ TEST_F(EngineExportApiFixture, StartExportSetsActiveProgressAndRejectsSecondStar
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_ACTIVE));
     EXPECT_EQ(progress.composition_id, 1u);
     EXPECT_EQ(progress.total_frames, 90);
-    EXPECT_EQ(progress.completed_frames, 0);
+    EXPECT_EQ(progress.completed_frames, 1);
     EXPECT_STREQ(progress.output_path, m_output_path.c_str());
-    EXPECT_STREQ(progress.resolved_encoder_id, "h264_nvenc");
-    EXPECT_STREQ(progress.resolved_encoder_name, "NVIDIA H.264");
+    EXPECT_TRUE(
+        std::string(progress.resolved_encoder_id) == "h264_nvenc" ||
+        std::string(progress.resolved_encoder_id) == "libx264");
+    EXPECT_NE(progress.resolved_encoder_name[0], '\0');
 
     EXPECT_EQ(
         engine_start_media_export(m_handle, &request),

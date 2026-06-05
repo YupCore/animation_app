@@ -1,0 +1,385 @@
+#ifdef _WIN32
+
+#include "engine/engine_instance.h"
+#include "io/media_export_session.h"
+#include "io/media_probe.h"
+#include "wgl_test_context.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/avutil.h>
+#include <libavutil/frame.h>
+#include <libswscale/swscale.h>
+}
+
+namespace fs = std::filesystem;
+
+namespace {
+
+struct CodecContextOwner {
+    AVCodecContext* ctx = nullptr;
+    ~CodecContextOwner() { avcodec_free_context(&ctx); }
+};
+
+struct FormatContextOwner {
+    AVFormatContext* ctx = nullptr;
+    ~FormatContextOwner() {
+        if (ctx) {
+            avformat_close_input(&ctx);
+        }
+    }
+};
+
+struct FrameOwner {
+    AVFrame* frame = nullptr;
+    ~FrameOwner() { av_frame_free(&frame); }
+};
+
+struct PacketOwner {
+    AVPacket* packet = nullptr;
+    ~PacketOwner() { av_packet_free(&packet); }
+};
+
+struct SwsContextOwner {
+    SwsContext* ctx = nullptr;
+    ~SwsContextOwner() { sws_freeContext(ctx); }
+};
+
+struct DecodedFrame {
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> pixels;
+};
+
+fs::path engine_core_root() {
+    return fs::path(__FILE__).parent_path().parent_path();
+}
+
+std::string engine_assets_path() {
+    std::string path = (engine_core_root() / "assets").string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (!path.empty() && path.back() != '/') {
+        path.push_back('/');
+    }
+    return path;
+}
+
+std::string unique_docs_path() {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    std::string path = (
+        fs::temp_directory_path() /
+        ("animationapp_media_export_integration_" + std::to_string(stamp)))
+                           .string();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    return path;
+}
+
+fs::path unique_output_path(const char* stem, const char* ext) {
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return fs::temp_directory_path() /
+           (std::string(stem) + "_" + std::to_string(stamp) + ext);
+}
+
+bool supports_mp4_h264(AnimationAPP::MediaExportSession& session) {
+    EngineMediaExportCapabilities capabilities =
+        engine_media_export_capabilities_defaults_v1();
+    if (!session.getCapabilities(&capabilities, nullptr, 0u) ||
+        capabilities.capability_count == 0u) {
+        return false;
+    }
+    std::vector<EngineMediaExportCapability> entries(capabilities.capability_count);
+    for (EngineMediaExportCapability& entry : entries) {
+        entry = engine_media_export_capability_defaults_v1();
+    }
+    if (!session.getCapabilities(
+            &capabilities,
+            entries.data(),
+            static_cast<std::uint32_t>(entries.size()))) {
+        return false;
+    }
+    for (const EngineMediaExportCapability& entry : entries) {
+        if (entry.container ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4) &&
+            entry.codec ==
+                static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264) &&
+            (entry.has_hardware_encoder != 0u ||
+             entry.has_software_encoder != 0u)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool decode_first_frame_rgba8(const fs::path& path, DecodedFrame* out_frame) {
+    if (!out_frame) {
+        return false;
+    }
+
+    FormatContextOwner format_context;
+    if (avformat_open_input(
+            &format_context.ctx,
+            path.string().c_str(),
+            nullptr,
+            nullptr) < 0) {
+        return false;
+    }
+    if (avformat_find_stream_info(format_context.ctx, nullptr) < 0) {
+        return false;
+    }
+
+    const int stream_index = av_find_best_stream(
+        format_context.ctx,
+        AVMEDIA_TYPE_VIDEO,
+        -1,
+        -1,
+        nullptr,
+        0);
+    if (stream_index < 0) {
+        return false;
+    }
+
+    AVStream* stream = format_context.ctx->streams[stream_index];
+    const AVCodec* decoder =
+        avcodec_find_decoder(stream->codecpar->codec_id);
+    if (!decoder) {
+        return false;
+    }
+
+    CodecContextOwner codec_context;
+    codec_context.ctx = avcodec_alloc_context3(decoder);
+    if (!codec_context.ctx) {
+        return false;
+    }
+    if (avcodec_parameters_to_context(codec_context.ctx, stream->codecpar) < 0) {
+        return false;
+    }
+    if (avcodec_open2(codec_context.ctx, decoder, nullptr) < 0) {
+        return false;
+    }
+
+    FrameOwner decoded_frame{av_frame_alloc()};
+    FrameOwner rgba_frame{av_frame_alloc()};
+    PacketOwner packet{av_packet_alloc()};
+    if (!decoded_frame.frame || !rgba_frame.frame || !packet.packet) {
+        return false;
+    }
+
+    SwsContextOwner sws_context;
+    sws_context.ctx = sws_getContext(
+        codec_context.ctx->width,
+        codec_context.ctx->height,
+        codec_context.ctx->pix_fmt,
+        codec_context.ctx->width,
+        codec_context.ctx->height,
+        AV_PIX_FMT_RGBA,
+        SWS_BILINEAR,
+        nullptr,
+        nullptr,
+        nullptr);
+    if (!sws_context.ctx) {
+        return false;
+    }
+
+    rgba_frame.frame->format = AV_PIX_FMT_RGBA;
+    rgba_frame.frame->width = codec_context.ctx->width;
+    rgba_frame.frame->height = codec_context.ctx->height;
+    if (av_frame_get_buffer(rgba_frame.frame, 32) < 0) {
+        return false;
+    }
+
+    while (av_read_frame(format_context.ctx, packet.packet) >= 0) {
+        if (packet.packet->stream_index != stream_index) {
+            av_packet_unref(packet.packet);
+            continue;
+        }
+
+        if (avcodec_send_packet(codec_context.ctx, packet.packet) < 0) {
+            av_packet_unref(packet.packet);
+            return false;
+        }
+        av_packet_unref(packet.packet);
+
+        while (true) {
+            const int receive_result =
+                avcodec_receive_frame(codec_context.ctx, decoded_frame.frame);
+            if (receive_result == AVERROR(EAGAIN) ||
+                receive_result == AVERROR_EOF) {
+                break;
+            }
+            if (receive_result < 0) {
+                return false;
+            }
+
+            const int scaled_rows = sws_scale(
+                sws_context.ctx,
+                decoded_frame.frame->data,
+                decoded_frame.frame->linesize,
+                0,
+                codec_context.ctx->height,
+                rgba_frame.frame->data,
+                rgba_frame.frame->linesize);
+            if (scaled_rows != codec_context.ctx->height) {
+                return false;
+            }
+
+            out_frame->width = codec_context.ctx->width;
+            out_frame->height = codec_context.ctx->height;
+            out_frame->pixels.assign(
+                static_cast<std::size_t>(out_frame->width) *
+                    static_cast<std::size_t>(out_frame->height) * 4u,
+                0u);
+            for (int y = 0; y < out_frame->height; ++y) {
+                std::memcpy(
+                    out_frame->pixels.data() +
+                        static_cast<std::size_t>(y * out_frame->width * 4),
+                    rgba_frame.frame->data[0] +
+                        static_cast<std::size_t>(y * rgba_frame.frame->linesize[0]),
+                    static_cast<std::size_t>(out_frame->width * 4));
+            }
+            return true;
+        }
+    }
+
+    return false;
+}
+
+class MediaExportIntegrationFixture : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context_ready = s_context->initialize();
+    }
+
+    static void TearDownTestSuite() {
+        s_context.reset();
+        s_context_ready = false;
+    }
+
+    void SetUp() override {
+        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
+            GTEST_SKIP() << "WGL test context unavailable";
+        }
+    }
+
+    std::unique_ptr<AnimationAPP::EngineInstance> create_engine() {
+        std::string assets_path = engine_assets_path();
+        docs_path_ = unique_docs_path();
+        EngineInitParams params{};
+        params.viewport_width = 32;
+        params.viewport_height = 32;
+        params.assets_path = assets_path.c_str();
+        params.docs_path = docs_path_.c_str();
+        auto engine = AnimationAPP::EngineInstance::create(&params);
+        EXPECT_NE(engine, nullptr);
+        return engine;
+    }
+
+    void TearDown() override {
+        std::error_code error_code;
+        if (!docs_path_.empty()) {
+            fs::remove_all(fs::path(docs_path_), error_code);
+            docs_path_.clear();
+        }
+    }
+
+    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static bool s_context_ready;
+    std::string docs_path_;
+};
+
+std::unique_ptr<AnimationAPP::WglTestContext> MediaExportIntegrationFixture::s_context;
+bool MediaExportIntegrationFixture::s_context_ready = false;
+
+} // namespace
+
+TEST_F(MediaExportIntegrationFixture, ExportWritesRequestedCompositionWithoutChangingActiveState) {
+    auto engine = create_engine();
+    ASSERT_NE(engine, nullptr);
+
+    AnimationAPP::MediaExportSession session;
+    if (!supports_mp4_h264(session)) {
+        GTEST_SKIP() << "usable MP4/H.264 encoder unavailable";
+    }
+
+    AnimationAPP::CompositionCreateParams project_params;
+    project_params.width = 16u;
+    project_params.height = 12u;
+    project_params.duration_frames = 5u;
+    project_params.bg_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
+    ASSERT_TRUE(engine->createProject(project_params));
+    ASSERT_TRUE(engine->setActiveFrame(1u, AnimationAPP::FrameTime(2)));
+
+    AnimationAPP::CompositionCreateParams export_params;
+    export_params.width = 20u;
+    export_params.height = 14u;
+    export_params.duration_frames = 4u;
+    export_params.bg_rgba = {1.0f, 0.0f, 0.0f, 0.0f};
+    std::uint32_t export_composition_id = 0u;
+    ASSERT_TRUE(engine->createComposition(export_params, &export_composition_id));
+    ASSERT_NE(export_composition_id, 0u);
+
+    const std::uint32_t active_before = engine->activeCompositionId();
+    const std::int64_t frame_before = engine->activeFrameIndex();
+
+    const fs::path output = unique_output_path("animationapp_export_integration", ".mp4");
+    EngineMediaExportRequest request = engine_media_export_request_defaults_v1();
+    request.composition_id = export_composition_id;
+    const std::string output_string = output.string();
+    request.output_path = output_string.c_str();
+
+    std::string error_text;
+    ASSERT_TRUE(session.start(engine->projectSession(), request, &error_text))
+        << error_text;
+
+    EngineMediaExportProgress progress = engine_media_export_progress_defaults_v1();
+    for (int guard = 0; guard < 16 && session.isActive(); ++guard) {
+        ASSERT_TRUE(session.poll(engine->projectSession(), &progress));
+    }
+
+    ASSERT_EQ(
+        progress.state,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED));
+    EXPECT_EQ(progress.completed_frames, 4);
+    EXPECT_EQ(engine->activeCompositionId(), active_before);
+    EXPECT_EQ(engine->activeFrameIndex(), frame_before);
+
+    const AnimationAPP::MediaProbeResult probe =
+        AnimationAPP::probe_media_file(output.string());
+    ASSERT_EQ(probe.kind, AnimationAPP::MediaProbeKind::Video);
+    EXPECT_EQ(probe.width, 20u);
+    EXPECT_EQ(probe.height, 14u);
+    EXPECT_TRUE(probe.codec_name.find("h264") != std::string::npos);
+
+    DecodedFrame decoded;
+    ASSERT_TRUE(decode_first_frame_rgba8(output, &decoded));
+    ASSERT_EQ(decoded.width, 20);
+    ASSERT_EQ(decoded.height, 14);
+
+    const std::size_t center_index =
+        static_cast<std::size_t>(((decoded.height / 2) * decoded.width +
+                                  (decoded.width / 2)) *
+                                 4);
+    ASSERT_LT(center_index + 3u, decoded.pixels.size());
+    EXPECT_GE(decoded.pixels[center_index + 0u], 180u);
+    EXPECT_LE(decoded.pixels[center_index + 1u], 40u);
+    EXPECT_LE(decoded.pixels[center_index + 2u], 40u);
+
+    std::error_code error_code;
+    fs::remove(output, error_code);
+}
+
+#endif

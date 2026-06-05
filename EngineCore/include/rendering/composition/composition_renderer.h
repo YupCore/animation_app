@@ -27,6 +27,8 @@ struct CompositionRenderRequest {
     FrameTime frame;
     const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
     std::uint32_t quality_tier = 0u;
+    FrameCacheTier cache_tier = FrameCacheTier::CompositionPreview;
+    bool include_onion_skin = true;
     // When true, renderWithCache skips the FrameCache key build and writes
     // into a private rolling-slot FBO owned by the renderer. Use this for
     // the preview pump, which always overwrites the slot.
@@ -70,6 +72,7 @@ public:
     bool hasPendingMediaDecodeWork() const;
 
 private:
+    bool renderDirect(const CompositionRenderRequest& request);
     bool renderChildComposition(
         const CompositionChildRenderRequest& request,
         Framebuffer& output_target,

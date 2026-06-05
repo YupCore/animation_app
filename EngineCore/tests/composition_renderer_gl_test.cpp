@@ -48,6 +48,10 @@ TEST_F(CompositionRendererGlFixture, CompositionRenderRequestDefaultsAreConserva
     EXPECT_EQ(request.document, nullptr);
     EXPECT_EQ(request.composition_id, 0u);
     EXPECT_EQ(request.quality_tier, 0u);
+    EXPECT_EQ(
+        request.cache_tier,
+        AnimationAPP::FrameCacheTier::CompositionPreview);
+    EXPECT_TRUE(request.include_onion_skin);
 }
 
 TEST_F(CompositionRendererGlFixture, PreviewPumpBypassIsOptInPerRequest) {
@@ -61,6 +65,17 @@ TEST_F(CompositionRendererGlFixture, PreviewPumpBypassIsOptInPerRequest) {
     b.preview_pump_bypass = true;
     EXPECT_FALSE(a.preview_pump_bypass);
     EXPECT_TRUE(b.preview_pump_bypass);
+}
+
+TEST_F(CompositionRendererGlFixture, ExportPathCanSelectDedicatedCacheTier) {
+    AnimationAPP::CompositionRenderRequest request;
+    request.cache_tier = AnimationAPP::FrameCacheTier::CompositionExport;
+    request.include_onion_skin = false;
+
+    EXPECT_EQ(
+        request.cache_tier,
+        AnimationAPP::FrameCacheTier::CompositionExport);
+    EXPECT_FALSE(request.include_onion_skin);
 }
 
 }  // namespace

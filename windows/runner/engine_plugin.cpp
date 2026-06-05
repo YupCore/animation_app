@@ -63,11 +63,6 @@ struct ParsedMediaExportRequest {
   double bitrate_mbps = 0.0;
 };
 
-struct ResolvedMediaExportEncoder {
-  std::string id;
-  std::string name;
-};
-
 bool EnvEnabled(const char* name) {
 #ifdef _WIN32
   char* env_value = nullptr;
@@ -545,64 +540,127 @@ static flutter::EncodableMap ExportCapabilityValue(
   };
 }
 
-static flutter::EncodableList MediaExportCapabilitiesValue() {
+static const char* MediaExportContainerId(uint32_t container) {
+  switch (static_cast<EngineMediaExportContainer>(container)) {
+    case ENGINE_MEDIA_EXPORT_CONTAINER_MP4:
+      return "mp4";
+    case ENGINE_MEDIA_EXPORT_CONTAINER_WEBM:
+      return "webm";
+  }
+  return nullptr;
+}
+
+static const char* MediaExportCodecId(uint32_t codec) {
+  switch (static_cast<EngineMediaExportCodec>(codec)) {
+    case ENGINE_MEDIA_EXPORT_CODEC_H264:
+      return "h264";
+    case ENGINE_MEDIA_EXPORT_CODEC_AV1:
+      return "av1";
+    case ENGINE_MEDIA_EXPORT_CODEC_VP8:
+      return "vp8";
+    case ENGINE_MEDIA_EXPORT_CODEC_VP9:
+      return "vp9";
+  }
+  return nullptr;
+}
+
+static uint32_t MediaExportContainerValue(const std::string& id) {
+  if (id == "mp4") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4);
+  }
+  if (id == "webm") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM);
+  }
+  return 0u;
+}
+
+static uint32_t MediaExportCodecValue(const std::string& id) {
+  if (id == "h264") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264);
+  }
+  if (id == "av1") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1);
+  }
+  if (id == "vp8") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8);
+  }
+  if (id == "vp9") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9);
+  }
+  return 0u;
+}
+
+static uint32_t MediaExportEncoderModeValue(const std::string& id) {
+  if (id == "auto") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO);
+  }
+  if (id == "hardware") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE);
+  }
+  if (id == "software") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE);
+  }
+  return 0u;
+}
+
+static uint32_t MediaExportRateControlValue(const std::string& id) {
+  if (id == "cbr") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR);
+  }
+  if (id == "vbr") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_VBR);
+  }
+  if (id == "cq") {
+    return static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ);
+  }
+  return 0u;
+}
+
+static flutter::EncodableList ExportEncoderListFromCapability(
+    const EngineMediaExportCapability& capability,
+    bool hardware) {
+  using flutter::EncodableList;
+  using flutter::EncodableValue;
+
+  EncodableList encoders;
+  const uint32_t has_encoder = hardware
+      ? capability.has_hardware_encoder
+      : capability.has_software_encoder;
+  if (has_encoder == 0u) {
+    return encoders;
+  }
+  const char* id = hardware
+      ? capability.hardware_encoder_id
+      : capability.software_encoder_id;
+  const char* name = hardware
+      ? capability.hardware_encoder_name
+      : capability.software_encoder_name;
+  encoders.push_back(EncodableValue(ExportEncoderDescriptorValue(
+      id,
+      name,
+      hardware ? "hardware" : "software")));
+  return encoders;
+}
+
+static flutter::EncodableList MediaExportCapabilitiesValue(
+    const std::vector<EngineMediaExportCapability>& entries) {
   using flutter::EncodableList;
   using flutter::EncodableValue;
 
   EncodableList capabilities;
-  capabilities.reserve(5u);
-  capabilities.push_back(EncodableValue(ExportCapabilityValue(
-      "mp4",
-      "h264",
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("h264_nvenc", "NVIDIA H.264", "hardware")),
-      },
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("libx264", "libx264", "software")),
-      })));
-  capabilities.push_back(EncodableValue(ExportCapabilityValue(
-      "mp4",
-      "av1",
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("av1_nvenc", "NVIDIA AV1", "hardware")),
-      },
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("libsvtav1", "SVT-AV1", "software")),
-      })));
-  capabilities.push_back(EncodableValue(ExportCapabilityValue(
-      "webm",
-      "vp8",
-      EncodableList{},
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("libvpx", "libvpx", "software")),
-      })));
-  capabilities.push_back(EncodableValue(ExportCapabilityValue(
-      "webm",
-      "vp9",
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("vp9_qsv", "Intel VP9", "hardware")),
-      },
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("libvpx-vp9", "libvpx-vp9", "software")),
-      })));
-  capabilities.push_back(EncodableValue(ExportCapabilityValue(
-      "webm",
-      "av1",
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("av1_qsv", "Intel AV1", "hardware")),
-      },
-      EncodableList{
-          EncodableValue(
-              ExportEncoderDescriptorValue("libaom-av1", "libaom-av1", "software")),
-      })));
+  capabilities.reserve(entries.size());
+  for (const EngineMediaExportCapability& entry : entries) {
+    const char* container = MediaExportContainerId(entry.container);
+    const char* codec = MediaExportCodecId(entry.codec);
+    if (!container || !codec) {
+      continue;
+    }
+    capabilities.push_back(EncodableValue(ExportCapabilityValue(
+        container,
+        codec,
+        ExportEncoderListFromCapability(entry, true),
+        ExportEncoderListFromCapability(entry, false))));
+  }
   return capabilities;
 }
 
@@ -672,69 +730,6 @@ static bool ParseMediaExportRequest(
 
   *out_request = std::move(request);
   return true;
-}
-
-static bool ResolveMediaExportEncoder(
-    const ParsedMediaExportRequest& request,
-    ResolvedMediaExportEncoder* out_encoder,
-    std::string* error) {
-  if (!out_encoder) {
-    if (error) {
-      *error = "resolved encoder output missing";
-    }
-    return false;
-  }
-
-  std::optional<ResolvedMediaExportEncoder> hardware;
-  std::optional<ResolvedMediaExportEncoder> software;
-  if (request.container_id == "mp4" && request.codec_id == "h264") {
-    hardware = ResolvedMediaExportEncoder{"h264_nvenc", "NVIDIA H.264"};
-    software = ResolvedMediaExportEncoder{"libx264", "libx264"};
-  } else if (request.container_id == "mp4" && request.codec_id == "av1") {
-    hardware = ResolvedMediaExportEncoder{"av1_nvenc", "NVIDIA AV1"};
-    software = ResolvedMediaExportEncoder{"libsvtav1", "SVT-AV1"};
-  } else if (request.container_id == "webm" && request.codec_id == "vp8") {
-    software = ResolvedMediaExportEncoder{"libvpx", "libvpx"};
-  } else if (request.container_id == "webm" && request.codec_id == "vp9") {
-    hardware = ResolvedMediaExportEncoder{"vp9_qsv", "Intel VP9"};
-    software = ResolvedMediaExportEncoder{"libvpx-vp9", "libvpx-vp9"};
-  } else if (request.container_id == "webm" && request.codec_id == "av1") {
-    hardware = ResolvedMediaExportEncoder{"av1_qsv", "Intel AV1"};
-    software = ResolvedMediaExportEncoder{"libaom-av1", "libaom-av1"};
-  } else {
-    *error = "unsupported container/codec pair";
-    return false;
-  }
-
-  if (request.encoder_mode_id == "hardware") {
-    if (!hardware.has_value()) {
-      *error =
-          "No hardware encoder available for requested container/codec pair";
-      return false;
-    }
-    *out_encoder = *hardware;
-    return true;
-  }
-  if (request.encoder_mode_id == "software") {
-    if (!software.has_value()) {
-      *error =
-          "No software encoder available for requested container/codec pair";
-      return false;
-    }
-    *out_encoder = *software;
-    return true;
-  }
-
-  if (hardware.has_value()) {
-    *out_encoder = *hardware;
-    return true;
-  }
-  if (software.has_value()) {
-    *out_encoder = *software;
-    return true;
-  }
-  *error = "No encoder available for requested container/codec pair";
-  return false;
 }
 
 static bool ParseCompositionSettingsParams(
@@ -1799,41 +1794,6 @@ static EngineStatus ReadProjectSnapshotFromEngine(
   *out_snapshot = snapshot;
   *out_compositions = std::move(compositions);
   return ENGINE_STATUS_OK;
-}
-
-static EngineStatus ReadCompositionSummaryFromEngine(
-    void* engine,
-    uint32_t composition_id,
-    EngineCompositionSummary* out_summary) {
-  if (!engine || !out_summary) {
-    return ENGINE_STATUS_INVALID_ARGUMENT;
-  }
-
-  EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
-  EngineStatus status =
-      engine_get_project_snapshot(engine, &snapshot, nullptr, 0u);
-  if (status != ENGINE_STATUS_OK) {
-    return status;
-  }
-  std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
-  for (EngineCompositionSummary& composition : compositions) {
-    composition = engine_composition_summary_defaults_v1();
-  }
-  status = engine_get_project_snapshot(
-      engine,
-      &snapshot,
-      compositions.empty() ? nullptr : compositions.data(),
-      static_cast<uint32_t>(compositions.size()));
-  if (status != ENGINE_STATUS_OK) {
-    return status;
-  }
-  for (const EngineCompositionSummary& composition : compositions) {
-    if (composition.composition_id == composition_id) {
-      *out_summary = composition;
-      return ENGINE_STATUS_OK;
-    }
-  }
-  return ENGINE_STATUS_INVALID_ARGUMENT;
 }
 
 static EngineStatus ReadCompositionLayersFromEngine(
@@ -5597,9 +5557,48 @@ void EnginePlugin::HandleLifecycleCall(
           "MEDIA_EXPORT_CAPABILITIES_FAILED", "missing engine instance");
       return;
     }
+    EngineMediaExportCapabilities capabilities =
+        engine_media_export_capabilities_defaults_v1();
+    std::vector<EngineMediaExportCapability> entries;
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &capabilities, &entries, &status]() {
+        status = engine_ ? engine_get_media_export_capabilities(
+                               engine_,
+                               &capabilities,
+                               nullptr,
+                               0u)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        entries.resize(capabilities.capability_count);
+        for (EngineMediaExportCapability& entry : entries) {
+          entry = engine_media_export_capability_defaults_v1();
+        }
+        if (!entries.empty()) {
+          status = engine_get_media_export_capabilities(
+              engine_,
+              &capabilities,
+              entries.data(),
+              static_cast<uint32_t>(entries.size()));
+        }
+      });
+    } catch (const std::exception& e) {
+      result->Error("MEDIA_EXPORT_CAPABILITIES_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "MEDIA_EXPORT_CAPABILITIES_FAILED",
+          "engine_get_media_export_capabilities",
+          status);
+      return;
+    }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("capabilities"),
-         flutter::EncodableValue(MediaExportCapabilitiesValue())},
+         flutter::EncodableValue(MediaExportCapabilitiesValue(entries))},
     }));
 
   } else if (name == "startMediaExport") {
@@ -5631,35 +5630,22 @@ void EnginePlugin::HandleLifecycleCall(
       }
     }
 
-    ResolvedMediaExportEncoder resolved_encoder{};
-    if (!ResolveMediaExportEncoder(
-            request, &resolved_encoder, &parse_error)) {
-      result->Error("START_MEDIA_EXPORT_FAILED", parse_error);
+    EngineMediaExportRequest native_request =
+        engine_media_export_request_defaults_v1();
+    native_request.composition_id = request.composition_id;
+    native_request.container = MediaExportContainerValue(request.container_id);
+    native_request.codec = MediaExportCodecValue(request.codec_id);
+    native_request.encoder_mode =
+        MediaExportEncoderModeValue(request.encoder_mode_id);
+    native_request.rate_control =
+        MediaExportRateControlValue(request.rate_control_id);
+    native_request.bitrate_mbps = static_cast<float>(request.bitrate_mbps);
+    if (native_request.container == 0u || native_request.codec == 0u ||
+        native_request.encoder_mode == 0u || native_request.rate_control == 0u) {
+      result->Error("BAD_ARGS", "startMediaExport request contains unknown ids");
       return;
     }
 
-    EngineCompositionSummary composition = engine_composition_summary_defaults_v1();
-    EngineStatus status = ENGINE_STATUS_OK;
-    try {
-      RunEngineTaskSync([this, &request, &status, &composition]() {
-        status = ReadCompositionSummaryFromEngine(
-            engine_, request.composition_id, &composition);
-      });
-    } catch (const std::exception& e) {
-      result->Error("START_MEDIA_EXPORT_FAILED", e.what());
-      return;
-    }
-    if (status != ENGINE_STATUS_OK) {
-      FinishEngineStatusError(
-          result.get(),
-          "START_MEDIA_EXPORT_FAILED",
-          "engine_get_project_snapshot",
-          status);
-      return;
-    }
-
-    const int64_t total_frames =
-        static_cast<int64_t>(composition.duration_frames);
     {
       std::lock_guard<std::mutex> lock(export_job_mutex_);
       if (export_job_state_.active) {
@@ -5675,34 +5661,113 @@ void EnginePlugin::HandleLifecycleCall(
 
     const uint32_t accepted_composition_id = request.composition_id;
     const std::string accepted_output_path = request.output_path;
-    const std::string accepted_encoder_id = resolved_encoder.id;
-    const std::string accepted_encoder_name = resolved_encoder.name;
     PostEngineTaskNoWait([this,
                           accepted_composition_id,
                           accepted_output_path,
-                          total_frames,
-                          accepted_encoder_id,
-                          accepted_encoder_name]() {
-      EmitExportEvent(ExportEventMetadata{
-          "started",
-          accepted_composition_id,
-          accepted_output_path,
-          total_frames,
-          0,
-          accepted_encoder_id,
-          accepted_encoder_name,
-          std::string(),
-      });
-      EmitExportEvent(ExportEventMetadata{
-          "failed",
-          accepted_composition_id,
-          accepted_output_path,
-          total_frames,
-          0,
-          accepted_encoder_id,
-          accepted_encoder_name,
-          "Media export native session is not implemented yet. Complete phase 5 and phase 6.",
-      });
+                          native_request]() mutable {
+      EngineMediaExportRequest queued_request = native_request;
+      queued_request.output_path = accepted_output_path.c_str();
+      EngineStatus status = engine_ ? engine_start_media_export(
+                                          engine_,
+                                          &queued_request)
+                                    : ENGINE_STATUS_INVALID_HANDLE;
+      if (status != ENGINE_STATUS_OK) {
+        const std::string error = ReadEngineLastError();
+        EmitExportEvent(ExportEventMetadata{
+            "failed",
+            accepted_composition_id,
+            accepted_output_path,
+            0,
+            0,
+            std::string(),
+            std::string(),
+            error.empty() ? EngineStatusMessage(status) : error,
+        });
+        std::lock_guard<std::mutex> lock(export_job_mutex_);
+        if (export_job_state_.active &&
+            export_job_state_.composition_id == accepted_composition_id &&
+            export_job_state_.output_path == accepted_output_path) {
+          export_job_state_ = ExportJobState{};
+        }
+        return;
+      }
+
+      bool sent_started = false;
+      while (true) {
+        EngineMediaExportProgress progress =
+            engine_media_export_progress_defaults_v1();
+        status = engine_ ? engine_poll_media_export(engine_, &progress)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+        if (status != ENGINE_STATUS_OK) {
+          const std::string error = ReadEngineLastError();
+          EmitExportEvent(ExportEventMetadata{
+              "failed",
+              accepted_composition_id,
+              accepted_output_path,
+              0,
+              0,
+              std::string(),
+              std::string(),
+              error.empty() ? EngineStatusMessage(status) : error,
+          });
+          break;
+        }
+
+        std::string event_type;
+        if (progress.state ==
+            static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_ACTIVE)) {
+          event_type = sent_started ? "progress" : "started";
+          sent_started = true;
+        } else if (progress.state ==
+                   static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED)) {
+          event_type = sent_started ? "completed" : "started";
+          sent_started = true;
+        } else if (progress.state ==
+                   static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_FAILED)) {
+          event_type = "failed";
+        } else {
+          event_type = "progress";
+        }
+
+        EmitExportEvent(ExportEventMetadata{
+            event_type,
+            progress.composition_id != 0u
+                ? progress.composition_id
+                : accepted_composition_id,
+            progress.output_path[0] != '\0'
+                ? std::string(progress.output_path)
+                : accepted_output_path,
+            progress.total_frames,
+            progress.completed_frames,
+            std::string(progress.resolved_encoder_id),
+            std::string(progress.resolved_encoder_name),
+            std::string(progress.error_text),
+        });
+
+        if (progress.state !=
+            static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_ACTIVE)) {
+          if (progress.state ==
+              static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED) &&
+              event_type == "started") {
+            EmitExportEvent(ExportEventMetadata{
+                "completed",
+                progress.composition_id != 0u
+                    ? progress.composition_id
+                    : accepted_composition_id,
+                progress.output_path[0] != '\0'
+                    ? std::string(progress.output_path)
+                    : accepted_output_path,
+                progress.total_frames,
+                progress.completed_frames,
+                std::string(progress.resolved_encoder_id),
+                std::string(progress.resolved_encoder_name),
+                std::string(),
+            });
+          }
+          break;
+        }
+      }
+
       std::lock_guard<std::mutex> lock(export_job_mutex_);
       if (export_job_state_.active &&
           export_job_state_.composition_id == accepted_composition_id &&

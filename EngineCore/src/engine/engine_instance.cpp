@@ -1,102 +1,9 @@
 #include "engine/engine_instance.h"
 
-#include "engine_api.h"
-#include "platform/log.h"
 #include "rendering/renderer.h"
 #include "utils/utilities.h"
 
-#include <algorithm>
-#include <array>
-#include <cstring>
-
 namespace AnimationAPP {
-
-namespace {
-
-struct MediaExportCapabilityPreset {
-    std::uint32_t container = 0u;
-    std::uint32_t codec = 0u;
-    const char* hardware_encoder_id = nullptr;
-    const char* hardware_encoder_name = nullptr;
-    const char* software_encoder_id = nullptr;
-    const char* software_encoder_name = nullptr;
-};
-
-constexpr std::array<MediaExportCapabilityPreset, 5> kMediaExportCapabilityPresets{{
-    {
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264),
-        "h264_nvenc",
-        "NVIDIA H.264",
-        "libx264",
-        "libx264",
-    },
-    {
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1),
-        "av1_nvenc",
-        "NVIDIA AV1",
-        "libsvtav1",
-        "SVT-AV1",
-    },
-    {
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8),
-        nullptr,
-        nullptr,
-        "libvpx",
-        "libvpx",
-    },
-    {
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9),
-        "vp9_qsv",
-        "Intel VP9",
-        "libvpx-vp9",
-        "libvpx-vp9",
-    },
-    {
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
-        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1),
-        "av1_qsv",
-        "Intel AV1",
-        "libaom-av1",
-        "libaom-av1",
-    },
-}};
-
-template <std::size_t N>
-void CopyExportText(char (&destination)[N], const std::string& source)
-{
-    static_assert(N > 0u, "Export text buffer must be non-empty");
-    std::memset(destination, 0, sizeof(destination));
-    if (source.empty()) {
-        return;
-    }
-    const std::size_t copy_count = (std::min)(source.size(), N - 1u);
-    std::memcpy(destination, source.data(), copy_count);
-    destination[copy_count] = '\0';
-}
-
-template <std::size_t N>
-void CopyExportText(char (&destination)[N], const char* source)
-{
-    CopyExportText(destination, source ? std::string(source) : std::string());
-}
-
-const MediaExportCapabilityPreset* FindMediaExportCapabilityPreset(
-    std::uint32_t container,
-    std::uint32_t codec)
-{
-    for (const MediaExportCapabilityPreset& preset : kMediaExportCapabilityPresets) {
-        if (preset.container == container && preset.codec == codec) {
-            return &preset;
-        }
-    }
-    return nullptr;
-}
-
-} // namespace
 
 std::unique_ptr<EngineInstance> EngineInstance::create(const EngineInitParams* params)
 {
@@ -147,15 +54,12 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
 
 void EngineInstance::shutdown()
 {
+    m_media_export_session.cancelActiveExport();
     if (m_renderer) {
         m_renderer->shutdown();
         m_renderer.reset();
     }
     m_projectSession = RendererProjectSession{};
-    {
-        std::lock_guard<std::mutex> lock(m_media_export_mutex);
-        m_media_export_state = MediaExportSessionState{};
-    }
 }
 
 Renderer& EngineInstance::renderer()
@@ -343,203 +247,27 @@ bool EngineInstance::getMediaExportCapabilities(
     EngineMediaExportCapability* out_entries,
     std::uint32_t entry_capacity) const
 {
-    if (!out_capabilities) {
-        return false;
-    }
-
-    *out_capabilities = engine_media_export_capabilities_defaults_v1();
-    out_capabilities->capability_count =
-        static_cast<std::uint32_t>(kMediaExportCapabilityPresets.size());
-    if (!out_entries) {
-        return entry_capacity == 0u;
-    }
-    if (entry_capacity < out_capabilities->capability_count) {
-        return false;
-    }
-
-    for (std::uint32_t index = 0u; index < out_capabilities->capability_count; ++index) {
-        const MediaExportCapabilityPreset& preset = kMediaExportCapabilityPresets[index];
-        EngineMediaExportCapability capability =
-            engine_media_export_capability_defaults_v1();
-        capability.container = preset.container;
-        capability.codec = preset.codec;
-        capability.has_hardware_encoder =
-            preset.hardware_encoder_id != nullptr ? 1u : 0u;
-        capability.has_software_encoder =
-            preset.software_encoder_id != nullptr ? 1u : 0u;
-        if (preset.hardware_encoder_id) {
-            CopyExportText(
-                capability.hardware_encoder_id,
-                preset.hardware_encoder_id);
-            CopyExportText(
-                capability.hardware_encoder_name,
-                preset.hardware_encoder_name);
-        }
-        if (preset.software_encoder_id) {
-            CopyExportText(
-                capability.software_encoder_id,
-                preset.software_encoder_id);
-            CopyExportText(
-                capability.software_encoder_name,
-                preset.software_encoder_name);
-        }
-        out_entries[index] = capability;
-    }
-    return true;
+    return m_media_export_session.getCapabilities(
+        out_capabilities,
+        out_entries,
+        entry_capacity);
 }
 
 bool EngineInstance::startMediaExport(
     const EngineMediaExportRequest& request,
     std::string* out_error)
 {
-    {
-        std::lock_guard<std::mutex> lock(m_media_export_mutex);
-        if (m_media_export_state.active) {
-            if (out_error) {
-                *out_error = "media export already active";
-            }
-            return false;
-        }
-    }
-
-    const MediaExportCapabilityPreset* preset =
-        FindMediaExportCapabilityPreset(request.container, request.codec);
-    if (!preset) {
-        if (out_error) {
-            *out_error = "unsupported media export container/codec pair";
-        }
-        return false;
-    }
-
-    std::string resolved_encoder_id;
-    std::string resolved_encoder_name;
-    switch (static_cast<EngineMediaExportEncoderMode>(request.encoder_mode)) {
-        case ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO:
-            if (preset->hardware_encoder_id) {
-                resolved_encoder_id = preset->hardware_encoder_id;
-                resolved_encoder_name = preset->hardware_encoder_name;
-            } else if (preset->software_encoder_id) {
-                resolved_encoder_id = preset->software_encoder_id;
-                resolved_encoder_name = preset->software_encoder_name;
-            }
-            break;
-        case ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE:
-            if (preset->hardware_encoder_id) {
-                resolved_encoder_id = preset->hardware_encoder_id;
-                resolved_encoder_name = preset->hardware_encoder_name;
-            }
-            break;
-        case ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE:
-            if (preset->software_encoder_id) {
-                resolved_encoder_id = preset->software_encoder_id;
-                resolved_encoder_name = preset->software_encoder_name;
-            }
-            break;
-        default:
-            break;
-    }
-
-    if (resolved_encoder_id.empty()) {
-        if (out_error) {
-            *out_error = "requested encoder mode is unavailable for export";
-        }
-        return false;
-    }
-
-    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
-    if (!getProjectSnapshot(&snapshot, nullptr, 0u)) {
-        if (out_error) {
-            *out_error = "failed to query project snapshot for media export";
-        }
-        return false;
-    }
-    if (snapshot.composition_count == 0u) {
-        if (out_error) {
-            *out_error = "media export requires an active project composition";
-        }
-        return false;
-    }
-
-    std::vector<EngineCompositionSummary> compositions(snapshot.composition_count);
-    if (!getProjectSnapshot(
-            &snapshot,
-            compositions.data(),
-            static_cast<std::uint32_t>(compositions.size()))) {
-        if (out_error) {
-            *out_error = "failed to read compositions for media export";
-        }
-        return false;
-    }
-
-    const EngineCompositionSummary* selected_composition = nullptr;
-    for (const EngineCompositionSummary& composition : compositions) {
-        if (composition.composition_id == request.composition_id) {
-            selected_composition = &composition;
-            break;
-        }
-    }
-    if (!selected_composition) {
-        if (out_error) {
-            *out_error = "media export composition was not found";
-        }
-        return false;
-    }
-
-    MediaExportSessionState next_state;
-    next_state.active = true;
-    next_state.state = static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_ACTIVE);
-    next_state.composition_id = request.composition_id;
-    next_state.total_frames =
-        static_cast<std::int64_t>(selected_composition->duration_frames);
-    next_state.completed_frames = 0;
-    next_state.output_path = request.output_path ? request.output_path : "";
-    next_state.resolved_encoder_id = resolved_encoder_id;
-    next_state.resolved_encoder_name = resolved_encoder_name;
-    next_state.error_text.clear();
-
-    {
-        std::lock_guard<std::mutex> lock(m_media_export_mutex);
-        if (m_media_export_state.active) {
-            if (out_error) {
-                *out_error = "media export already active";
-            }
-            return false;
-        }
-        m_media_export_state = std::move(next_state);
-    }
-    return true;
+    return m_media_export_session.start(m_projectSession, request, out_error);
 }
 
-bool EngineInstance::pollMediaExport(EngineMediaExportProgress* out_progress) const
+bool EngineInstance::pollMediaExport(EngineMediaExportProgress* out_progress)
 {
-    if (!out_progress) {
-        return false;
-    }
-
-    EngineMediaExportProgress progress = engine_media_export_progress_defaults_v1();
-    {
-        std::lock_guard<std::mutex> lock(m_media_export_mutex);
-        progress.state = m_media_export_state.state;
-        progress.composition_id = m_media_export_state.composition_id;
-        progress.total_frames = m_media_export_state.total_frames;
-        progress.completed_frames = m_media_export_state.completed_frames;
-        CopyExportText(progress.output_path, m_media_export_state.output_path);
-        CopyExportText(
-            progress.resolved_encoder_id,
-            m_media_export_state.resolved_encoder_id);
-        CopyExportText(
-            progress.resolved_encoder_name,
-            m_media_export_state.resolved_encoder_name);
-        CopyExportText(progress.error_text, m_media_export_state.error_text);
-    }
-    *out_progress = progress;
-    return true;
+    return m_media_export_session.poll(m_projectSession, out_progress);
 }
 
 bool EngineInstance::isMediaExportActive() const
 {
-    std::lock_guard<std::mutex> lock(m_media_export_mutex);
-    return m_media_export_state.active;
+    return m_media_export_session.isActive();
 }
 
 bool EngineInstance::handlePointer(const EnginePointerEvent& event)

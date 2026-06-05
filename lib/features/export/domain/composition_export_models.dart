@@ -222,13 +222,13 @@ class CompositionExportCapability {
     CompositionExportCapability(
       container: CompositionExportContainer.webm,
       codec: CompositionExportCodec.vp9,
-      hardwareEncoders: ['vp9_qsv'],
+      hardwareEncoders: [],
       softwareEncoders: ['libvpx-vp9'],
     ),
     CompositionExportCapability(
       container: CompositionExportContainer.webm,
       codec: CompositionExportCodec.av1,
-      hardwareEncoders: ['av1_qsv'],
+      hardwareEncoders: ['av1_nvenc'],
       softwareEncoders: ['libaom-av1'],
     ),
   ];
