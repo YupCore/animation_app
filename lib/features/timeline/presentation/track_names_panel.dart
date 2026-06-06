@@ -7,7 +7,6 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
-import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -1586,30 +1585,16 @@ class _TimelineLayerTableRowState
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         final entries = timelineEffectStackEntries(groups: groups);
         final propertyStates =
-            <TimelineAnimatedPropertyId, LayerTransformEditorPropertyState>{
+            <TimelineAnimatedPropertyId, TimelineDerivedPropertyState>{
               for (final entry in entries)
                 for (final propertyId in entry.properties)
-                  propertyId: LayerTransformEditorPropertyState(
-                    animated: timelinePropertyIsAnimated(
-                      groups: groups,
-                      propertyId: propertyId,
-                    ),
+                  propertyId: timelineDerivedPropertyState(
+                    groups: groups,
+                    propertyId: propertyId,
+                    activeFrame: state.activeFrame,
                     selected:
                         state.selectedProperty?.layerId == widget.layer.id &&
                         state.selectedProperty?.propertyId == propertyId,
-                    keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
-                      groups: groups,
-                      propertyId: propertyId,
-                      frameIndex: state.activeFrame,
-                    ),
-                    canJumpToPreviousKey: timelineKeyframesByFrame(
-                      groups: groups,
-                      propertyId: propertyId,
-                    ).keys.any((frame) => frame < state.activeFrame),
-                    canJumpToNextKey: timelineKeyframesByFrame(
-                      groups: groups,
-                      propertyId: propertyId,
-                    ).keys.any((frame) => frame > state.activeFrame),
                   ),
             };
         return (entries, propertyStates);
@@ -1649,9 +1634,10 @@ class _TimelineLayerTableRowState
                   ),
                   leadingWidth: leadingWidth,
                   label: propertyId.label,
-                  state:
-                      propertyStates[propertyId] ??
-                      LayerTransformEditorPropertyState.empty,
+                  state: _layerTransformPropertyStateFromDerived(
+                    propertyStates[propertyId] ??
+                        TimelineDerivedPropertyState.empty,
+                  ),
                   onSelect: () => ref
                       .read(timelinePanelControllerProvider.notifier)
                       .selectProperty(
@@ -1715,30 +1701,31 @@ class _TimelineLayerTableRowState
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         return {
           for (final propertyId in TimelineTransformPropertyId.values)
-            propertyId: LayerTransformEditorPropertyState(
-              animated: timelinePropertyIsAnimated(
+            propertyId: _layerTransformPropertyStateFromDerived(
+              timelineDerivedPropertyState(
                 groups: groups,
                 propertyId: propertyId.animatedProperty,
+                activeFrame: state.activeFrame,
+                selected:
+                    state.selectedProperty?.layerId == widget.layer.id &&
+                    state.selectedProperty?.propertyId ==
+                        propertyId.animatedProperty,
               ),
-              selected:
-                  state.selectedProperty?.layerId == widget.layer.id &&
-                  state.selectedProperty?.propertyId ==
-                      propertyId.animatedProperty,
-              keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
-                groups: groups,
-                propertyId: propertyId.animatedProperty,
-                frameIndex: state.activeFrame,
-              ),
-              canJumpToPreviousKey: timelineKeyframesByFrame(
-                groups: groups,
-                propertyId: propertyId.animatedProperty,
-              ).keys.any((frame) => frame < state.activeFrame),
-              canJumpToNextKey: timelineKeyframesByFrame(
-                groups: groups,
-                propertyId: propertyId.animatedProperty,
-              ).keys.any((frame) => frame > state.activeFrame),
             ),
         };
+      }),
+    );
+    final transformValue = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        return LayerTransformEditorValue.fromTimelineProperties(
+          timelineSampleLayerProperties(
+            layer: widget.layer,
+            groups: groups,
+            frameIndex: state.activeFrame,
+          ),
+        );
       }),
     );
     return SizedBox(
@@ -1755,7 +1742,7 @@ class _TimelineLayerTableRowState
           readOnly: widget.layer.locked,
           showStopwatch: true,
           propertyStates: propertyUiState,
-          value: _layerTransformValueFromLayer(widget.layer),
+          value: transformValue,
           onCollapse: () {
             ref
                 .read(timelinePanelControllerProvider.notifier)
@@ -1815,7 +1802,7 @@ class _TimelineLayerTableRowState
                   .read(timelinePanelControllerProvider.notifier)
                   .resetLayerProperties(
                     widget.layer,
-                    beforeProperties: _timelinePropertiesFromValue(before),
+                    beforeProperties: before.toTimelineProperties(),
                   ),
             );
           },
@@ -1825,7 +1812,7 @@ class _TimelineLayerTableRowState
                   .read(timelinePanelControllerProvider.notifier)
                   .previewLayerProperties(
                     widget.layer,
-                    properties: _timelinePropertiesFromValue(next),
+                    properties: next.toTimelineProperties(),
                   ),
             );
           },
@@ -1834,7 +1821,7 @@ class _TimelineLayerTableRowState
                 .read(timelinePanelControllerProvider.notifier)
                 .setLayerProperties(
                   widget.layer,
-                  properties: _timelinePropertiesFromValue(next),
+                  properties: next.toTimelineProperties(),
                 );
           },
         ),
@@ -2033,33 +2020,15 @@ class _TimelineLayerTableRowState
 double _timelineTransformTreeLeadingWidth(_TimelineLayerColumnWidths widths) =>
     widths.visibility + widths.sound + widths.lock + 4;
 
-LayerTransformEditorValue _layerTransformValueFromLayer(
-  EngineLayerSnapshot layer,
+LayerTransformEditorPropertyState _layerTransformPropertyStateFromDerived(
+  TimelineDerivedPropertyState value,
 ) {
-  return LayerTransformEditorValue(
-    anchorX: layer.anchorX,
-    anchorY: layer.anchorY,
-    positionX: layer.positionX,
-    positionY: layer.positionY,
-    scaleX: layer.scaleX,
-    scaleY: layer.scaleY,
-    rotationDegrees: layer.rotationDegrees,
-    opacity: layer.opacity,
-  );
-}
-
-TimelineLayerProperties _timelinePropertiesFromValue(
-  LayerTransformEditorValue value,
-) {
-  return TimelineLayerProperties(
-    anchorX: value.anchorX,
-    anchorY: value.anchorY,
-    positionX: value.positionX,
-    positionY: value.positionY,
-    scaleX: value.scaleX,
-    scaleY: value.scaleY,
-    rotationDegrees: value.rotationDegrees,
-    opacity: value.opacity,
+  return LayerTransformEditorPropertyState(
+    animated: value.animated,
+    selected: value.selected,
+    keyAtCurrentFrame: value.keyAtCurrentFrame,
+    canJumpToPreviousKey: value.canJumpToPreviousKey,
+    canJumpToNextKey: value.canJumpToNextKey,
   );
 }
 

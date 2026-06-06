@@ -100,7 +100,9 @@ class TimelineAnimatedPropertyId {
   }
 
   String shortLabelForComponent(int componentIndex) {
-    return componentCount <= 1 ? label : '$label ${componentLabel(componentIndex)}';
+    return componentCount <= 1
+        ? label
+        : '$label ${componentLabel(componentIndex)}';
   }
 
   String get keyName {
@@ -158,6 +160,146 @@ class TimelineGraphChannelAddress {
 
   @override
   int get hashCode => Object.hash(layerId, propertyId, componentIndex);
+}
+
+class TimelineAnimatedPropertySelection {
+  const TimelineAnimatedPropertySelection({
+    required this.layerId,
+    required this.propertyId,
+  });
+
+  final int layerId;
+  final TimelineAnimatedPropertyId propertyId;
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineAnimatedPropertySelection &&
+        other.layerId == layerId &&
+        other.propertyId == propertyId;
+  }
+
+  @override
+  int get hashCode => Object.hash(layerId, propertyId);
+}
+
+class TimelineKeyframeSelection {
+  TimelineKeyframeSelection({
+    required this.layerId,
+    required this.propertyId,
+    int? frameIndex,
+    int? timeUnits,
+  }) : assert(frameIndex != null || timeUnits != null),
+       timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
+
+  final int layerId;
+  final TimelineAnimatedPropertyId propertyId;
+  final int timeUnits;
+
+  int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
+
+  double get frameTime => timeUnits / engineAnimationTimeUnitsPerFrame;
+
+  bool get isFrameAligned => timeUnits % engineAnimationTimeUnitsPerFrame == 0;
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineKeyframeSelection &&
+        other.layerId == layerId &&
+        other.propertyId == propertyId &&
+        other.timeUnits == timeUnits;
+  }
+
+  @override
+  int get hashCode => Object.hash(layerId, propertyId, timeUnits);
+}
+
+class TimelineLayerProperties {
+  const TimelineLayerProperties({
+    required this.anchorX,
+    required this.anchorY,
+    required this.positionX,
+    required this.positionY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.rotationDegrees,
+    required this.opacity,
+  });
+
+  final double anchorX;
+  final double anchorY;
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationDegrees;
+  final double opacity;
+
+  double componentValue(TimelineTransformPropertyId propertyId, int component) {
+    return switch (propertyId) {
+      TimelineTransformPropertyId.anchorPoint =>
+        component == 0 ? anchorX : anchorY,
+      TimelineTransformPropertyId.position =>
+        component == 0 ? positionX : positionY,
+      TimelineTransformPropertyId.scale => component == 0 ? scaleX : scaleY,
+      TimelineTransformPropertyId.rotation => rotationDegrees,
+      TimelineTransformPropertyId.opacity => opacity,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineLayerProperties &&
+        other.anchorX == anchorX &&
+        other.anchorY == anchorY &&
+        other.positionX == positionX &&
+        other.positionY == positionY &&
+        other.scaleX == scaleX &&
+        other.scaleY == scaleY &&
+        other.rotationDegrees == rotationDegrees &&
+        other.opacity == opacity;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    anchorX,
+    anchorY,
+    positionX,
+    positionY,
+    scaleX,
+    scaleY,
+    rotationDegrees,
+    opacity,
+  );
+}
+
+class TimelineDerivedPropertyState {
+  const TimelineDerivedPropertyState({
+    this.animated = false,
+    this.selected = false,
+    this.keyAtCurrentFrame = false,
+    this.canJumpToPreviousKey = false,
+    this.canJumpToNextKey = false,
+  });
+
+  static const empty = TimelineDerivedPropertyState();
+
+  final bool animated;
+  final bool selected;
+  final bool keyAtCurrentFrame;
+  final bool canJumpToPreviousKey;
+  final bool canJumpToNextKey;
+}
+
+class TimelineGraphSeriesEntry {
+  const TimelineGraphSeriesEntry({
+    required this.address,
+    required this.label,
+    required this.keyframes,
+  });
+
+  final TimelineGraphChannelAddress address;
+  final String label;
+  final List<EngineAnimationKeyframeSnapshot> keyframes;
 }
 
 enum TimelineTransformPropertyId {
@@ -259,11 +401,64 @@ class TimelineVisibleFrameWindow {
   final int endFrameExclusive;
 }
 
+double timelineEvaluateChannelValueAtFrame(
+  List<EngineAnimationKeyframeSnapshot> keyframes,
+  int frameIndex,
+) {
+  if (keyframes.isEmpty) {
+    return 0;
+  }
+  final sampleTimeUnits = frameIndex * engineAnimationTimeUnitsPerFrame;
+  var previous = keyframes.first;
+  if (sampleTimeUnits <= previous.timeUnits) {
+    return previous.value;
+  }
+  for (var index = 1; index < keyframes.length; index += 1) {
+    final next = keyframes[index];
+    if (sampleTimeUnits > next.timeUnits) {
+      previous = next;
+      continue;
+    }
+    if (sampleTimeUnits == next.timeUnits) {
+      return next.value;
+    }
+    final frameDeltaUnits = next.timeUnits - previous.timeUnits;
+    if (frameDeltaUnits <= 0) {
+      return next.value;
+    }
+    if (previous.interpolation == EngineAnimationInterpolationMode.hold) {
+      return previous.value;
+    }
+    final t = ((sampleTimeUnits - previous.timeUnits) / frameDeltaUnits).clamp(
+      0.0,
+      1.0,
+    );
+    if (previous.interpolation == EngineAnimationInterpolationMode.linear) {
+      return previous.value + (next.value - previous.value) * t;
+    }
+    final dt = frameDeltaUnits / engineAnimationTimeUnitsPerFrame;
+    final m0 = previous.outTangentSlope * dt;
+    final m1 = next.inTangentSlope * dt;
+    final t2 = t * t;
+    final t3 = t2 * t;
+    final h00 = 2 * t3 - 3 * t2 + 1;
+    final h10 = t3 - 2 * t2 + t;
+    final h01 = -2 * t3 + 3 * t2;
+    final h11 = t3 - t2;
+    return (h00 * previous.value) +
+        (h10 * m0) +
+        (h01 * next.value) +
+        (h11 * m1);
+  }
+  return keyframes.last.value;
+}
+
 List<TimelineVisibleRow> timelineVisibleRows({
   required List<EngineLayerSnapshot> layers,
   required Set<int> expandedLayerIds,
   required String searchQuery,
-  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId = const {},
+  Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
+      const {},
 }) {
   final normalizedQuery = searchQuery.trim().toLowerCase();
   final visualLayers = layers.reversed.toList(growable: false);
@@ -457,7 +652,8 @@ Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
     }
     for (final channel in group.channels) {
       final componentFilter = propertyId.componentIndexFilter;
-      if (componentFilter != null && channel.componentIndex != componentFilter) {
+      if (componentFilter != null &&
+          channel.componentIndex != componentFilter) {
         continue;
       }
       if (componentFilter != null ||
@@ -511,6 +707,212 @@ bool timelinePropertyHasKeyAtFrame({
     groups: groups,
     propertyId: propertyId,
   ).containsKey(frameIndex);
+}
+
+bool timelinePropertyHasKeyAtTime({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+  required int timeUnits,
+}) {
+  for (final channel in timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    for (final keyframe in channel.keyframes) {
+      if (keyframe.timeUnits == timeUnits) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+Set<TimelineKeyframeSelection> timelineKeyframeSelectionsAtFrame({
+  required int layerId,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+  required int frameIndex,
+}) {
+  final selections = <TimelineKeyframeSelection>{};
+  for (final channel in timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    for (final keyframe in channel.keyframes) {
+      if (keyframe.frameIndex != frameIndex) {
+        continue;
+      }
+      selections.add(
+        TimelineKeyframeSelection(
+          layerId: layerId,
+          propertyId: propertyId,
+          timeUnits: keyframe.timeUnits,
+        ),
+      );
+    }
+  }
+  return selections;
+}
+
+Map<int, List<EngineAnimationKeyframeSnapshot>> timelineKeyframesByTimeUnits({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+}) {
+  final frames = <int, List<EngineAnimationKeyframeSnapshot>>{};
+  for (final channel in timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    for (final keyframe in channel.keyframes) {
+      frames
+          .putIfAbsent(
+            keyframe.timeUnits,
+            () => <EngineAnimationKeyframeSnapshot>[],
+          )
+          .add(keyframe);
+    }
+  }
+  return Map<int, List<EngineAnimationKeyframeSnapshot>>.fromEntries(
+    frames.entries.toList()
+      ..sort((left, right) => left.key.compareTo(right.key)),
+  );
+}
+
+TimelineDerivedPropertyState timelineDerivedPropertyState({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+  required int activeFrame,
+  required bool selected,
+}) {
+  final keyedFrames = timelineKeyframesByFrame(
+    groups: groups,
+    propertyId: propertyId,
+  ).keys;
+  return TimelineDerivedPropertyState(
+    animated: timelinePropertyIsAnimated(
+      groups: groups,
+      propertyId: propertyId,
+    ),
+    selected: selected,
+    keyAtCurrentFrame: keyedFrames.contains(activeFrame),
+    canJumpToPreviousKey: keyedFrames.any((frame) => frame < activeFrame),
+    canJumpToNextKey: keyedFrames.any((frame) => frame > activeFrame),
+  );
+}
+
+TimelineLayerProperties timelineLayerPropertiesFromLayer(
+  EngineLayerSnapshot layer,
+) {
+  return TimelineLayerProperties(
+    anchorX: layer.anchorX,
+    anchorY: layer.anchorY,
+    positionX: layer.positionX,
+    positionY: layer.positionY,
+    scaleX: layer.scaleX,
+    scaleY: layer.scaleY,
+    rotationDegrees: layer.rotationDegrees,
+    opacity: layer.opacity,
+  );
+}
+
+double timelineSamplePropertyComponentValue({
+  required EngineLayerSnapshot layer,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+  required int componentIndex,
+  required int frameIndex,
+}) {
+  final transformProperty = propertyId.transformProperty;
+  if (transformProperty != null) {
+    final base = timelineLayerPropertiesFromLayer(layer);
+    final channels = timelineChannelsForProperty(
+      groups: groups,
+      propertyId: propertyId,
+    );
+    for (final channel in channels) {
+      if (channel.componentIndex != componentIndex ||
+          channel.keyframes.isEmpty) {
+        continue;
+      }
+      return timelineEvaluateChannelValueAtFrame(channel.keyframes, frameIndex);
+    }
+    return base.componentValue(transformProperty, componentIndex);
+  }
+  for (final channel in timelineChannelsForProperty(
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    if (channel.componentIndex != componentIndex || channel.keyframes.isEmpty) {
+      continue;
+    }
+    return timelineEvaluateChannelValueAtFrame(channel.keyframes, frameIndex);
+  }
+  return 0;
+}
+
+TimelineLayerProperties timelineSampleLayerProperties({
+  required EngineLayerSnapshot layer,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required int frameIndex,
+}) {
+  return TimelineLayerProperties(
+    anchorX: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.anchorPoint.animatedProperty,
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    anchorY: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.anchorPoint.animatedProperty,
+      componentIndex: 1,
+      frameIndex: frameIndex,
+    ),
+    positionX: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    positionY: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
+      componentIndex: 1,
+      frameIndex: frameIndex,
+    ),
+    scaleX: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.scale.animatedProperty,
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    scaleY: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.scale.animatedProperty,
+      componentIndex: 1,
+      frameIndex: frameIndex,
+    ),
+    rotationDegrees: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    opacity: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineTransformPropertyId.opacity.animatedProperty,
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+  );
 }
 
 Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
@@ -583,7 +985,6 @@ String timelineEffectParameterLabel(int componentIndex) {
   };
 }
 
-
 Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
   required int layerId,
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
@@ -604,4 +1005,51 @@ Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
       );
     }
   }
+}
+
+List<TimelineGraphSeriesEntry> timelineGraphSeries({
+  required int layerId,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  TimelineAnimatedPropertySelection? selectedProperty,
+  Set<TimelineKeyframeSelection> selectedKeyframes = const {},
+  bool selectedOnly = false,
+  Set<TimelineGraphChannelAddress> hiddenChannels = const {},
+}) {
+  final selectedProperties = {
+    if (selectedProperty != null && selectedProperty.layerId == layerId)
+      selectedProperty.propertyId,
+    for (final selection in selectedKeyframes)
+      if (selection.layerId == layerId) selection.propertyId,
+  };
+  final propertyFilter = selectedOnly && selectedProperties.isNotEmpty
+      ? selectedProperties
+      : null;
+  final built = <TimelineGraphSeriesEntry>[];
+  for (final address in timelineGraphChannelAddresses(
+    layerId: layerId,
+    groups: groups,
+  )) {
+    if (propertyFilter != null &&
+        !propertyFilter.contains(address.propertyId)) {
+      continue;
+    }
+    if (hiddenChannels.contains(address)) {
+      continue;
+    }
+    final channel = timelineChannelsForProperty(
+      groups: groups,
+      propertyId: address.propertyId,
+    ).where((candidate) => candidate.componentIndex == address.componentIndex);
+    if (channel.isEmpty || channel.first.keyframes.isEmpty) {
+      continue;
+    }
+    built.add(
+      TimelineGraphSeriesEntry(
+        address: address,
+        label: address.shortLabel,
+        keyframes: channel.first.keyframes,
+      ),
+    );
+  }
+  return built;
 }

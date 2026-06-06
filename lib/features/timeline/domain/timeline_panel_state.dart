@@ -2,6 +2,14 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 
+export 'timeline_virtualization.dart'
+    show
+        TimelineAnimatedPropertySelection,
+        TimelineDerivedPropertyState,
+        TimelineGraphSeriesEntry,
+        TimelineKeyframeSelection,
+        TimelineLayerProperties;
+
 enum PreviewBackPressureReason { idle, renderBusy }
 
 enum TimelineViewMode { dopeSheet, graphEditor }
@@ -35,6 +43,7 @@ class TimelinePanelState {
   final int celClipboardAnchorLayerId;
   final TimelineAnimatedPropertySelection? selectedProperty;
   final Set<TimelineKeyframeSelection> selectedKeyframes;
+  final TimelineKeyframeSelection? keyframeSelectionAnchor;
   final List<TimelineClipboardKeyframe> keyframeClipboard;
   final TimelineTransformTarget transformTarget;
   final int activeCelDrawingId;
@@ -85,6 +94,7 @@ class TimelinePanelState {
     required this.celClipboardAnchorLayerId,
     required this.selectedProperty,
     required this.selectedKeyframes,
+    required this.keyframeSelectionAnchor,
     required this.keyframeClipboard,
     required this.transformTarget,
     required this.activeCelDrawingId,
@@ -131,6 +141,7 @@ class TimelinePanelState {
     celClipboardAnchorLayerId: 0,
     selectedProperty: null,
     selectedKeyframes: {},
+    keyframeSelectionAnchor: null,
     keyframeClipboard: [],
     transformTarget: TimelineTransformTarget.layer,
     activeCelDrawingId: 0,
@@ -177,6 +188,7 @@ class TimelinePanelState {
     int? celClipboardAnchorLayerId,
     TimelineAnimatedPropertySelection? Function()? selectedProperty,
     Set<TimelineKeyframeSelection>? selectedKeyframes,
+    TimelineKeyframeSelection? Function()? keyframeSelectionAnchor,
     List<TimelineClipboardKeyframe>? keyframeClipboard,
     TimelineTransformTarget? transformTarget,
     int? activeCelDrawingId,
@@ -228,6 +240,9 @@ class TimelinePanelState {
           ? selectedProperty()
           : this.selectedProperty,
       selectedKeyframes: selectedKeyframes ?? this.selectedKeyframes,
+      keyframeSelectionAnchor: keyframeSelectionAnchor != null
+          ? keyframeSelectionAnchor()
+          : this.keyframeSelectionAnchor,
       keyframeClipboard: keyframeClipboard ?? this.keyframeClipboard,
       transformTarget: transformTarget ?? this.transformTarget,
       activeCelDrawingId: activeCelDrawingId ?? this.activeCelDrawingId,
@@ -277,54 +292,6 @@ class TimelinePanelState {
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );
   }
-}
-
-class TimelineAnimatedPropertySelection {
-  const TimelineAnimatedPropertySelection({
-    required this.layerId,
-    required this.propertyId,
-  });
-
-  final int layerId;
-  final TimelineAnimatedPropertyId propertyId;
-
-  @override
-  bool operator ==(Object other) {
-    return other is TimelineAnimatedPropertySelection &&
-        other.layerId == layerId &&
-        other.propertyId == propertyId;
-  }
-
-  @override
-  int get hashCode => Object.hash(layerId, propertyId);
-}
-
-class TimelineKeyframeSelection {
-  TimelineKeyframeSelection({
-    required this.layerId,
-    required this.propertyId,
-    int? frameIndex,
-    int? timeUnits,
-  }) : assert(frameIndex != null || timeUnits != null),
-       timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
-
-  final int layerId;
-  final TimelineAnimatedPropertyId propertyId;
-  final int timeUnits;
-  int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
-  double get frameTime => timeUnits / engineAnimationTimeUnitsPerFrame;
-  bool get isFrameAligned => timeUnits % engineAnimationTimeUnitsPerFrame == 0;
-
-  @override
-  bool operator ==(Object other) {
-    return other is TimelineKeyframeSelection &&
-        other.layerId == layerId &&
-        other.propertyId == propertyId &&
-        other.timeUnits == timeUnits;
-  }
-
-  @override
-  int get hashCode => Object.hash(layerId, propertyId, timeUnits);
 }
 
 class TimelineClipboardKeyframe {
@@ -409,51 +376,4 @@ class TimelineCelSelection {
   @override
   int get hashCode =>
       Object.hash(compositionId, layerId, start, length, payloadId, isBlank);
-}
-
-class TimelineLayerProperties {
-  const TimelineLayerProperties({
-    required this.anchorX,
-    required this.anchorY,
-    required this.positionX,
-    required this.positionY,
-    required this.scaleX,
-    required this.scaleY,
-    required this.rotationDegrees,
-    required this.opacity,
-  });
-
-  final double anchorX;
-  final double anchorY;
-  final double positionX;
-  final double positionY;
-  final double scaleX;
-  final double scaleY;
-  final double rotationDegrees;
-  final double opacity;
-
-  @override
-  bool operator ==(Object other) {
-    return other is TimelineLayerProperties &&
-        other.anchorX == anchorX &&
-        other.anchorY == anchorY &&
-        other.positionX == positionX &&
-        other.positionY == positionY &&
-        other.scaleX == scaleX &&
-        other.scaleY == scaleY &&
-        other.rotationDegrees == rotationDegrees &&
-        other.opacity == opacity;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    anchorX,
-    anchorY,
-    positionX,
-    positionY,
-    scaleX,
-    scaleY,
-    rotationDegrees,
-    opacity,
-  );
 }

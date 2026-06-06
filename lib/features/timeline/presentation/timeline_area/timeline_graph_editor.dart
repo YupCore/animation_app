@@ -34,10 +34,12 @@ class TimelineGraphViewport extends ConsumerStatefulWidget {
 }
 
 class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
+  int? _activePointer;
   double? _manualMin;
   double? _manualMax;
   _GraphDragState? _dragState;
   _GraphTangentDragState? _tangentDragState;
+  _GraphSelectionBoxState? _selectionBoxState;
 
   @override
   Widget build(BuildContext context) {
@@ -63,14 +65,24 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         ? const <EngineAnimatedPropertyGroupSnapshot>[]
         : graphState.$9[activeLayer.id] ??
               const <EngineAnimatedPropertyGroupSnapshot>[];
-    final series = _buildSeries(
-      layer: activeLayer,
-      groups: groups,
-      selectedProperty: graphState.$3,
-      selectedKeyframes: graphState.$4,
-      selectedOnly: graphState.$6,
-      hiddenChannels: graphState.$8,
-    );
+    final series = activeLayer == null
+        ? const <_GraphSeries>[]
+        : [
+            for (final entry in timelineGraphSeries(
+              layerId: activeLayer.id,
+              groups: groups,
+              selectedProperty: graphState.$3,
+              selectedKeyframes: graphState.$4,
+              selectedOnly: graphState.$6,
+              hiddenChannels: graphState.$8,
+            ))
+              _GraphSeries(
+                address: entry.address,
+                color: _seriesColor(entry.address),
+                label: entry.label,
+                keyframes: entry.keyframes,
+              ),
+          ];
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -85,6 +97,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             graphView: graphState.$5,
             selectedOnly: graphState.$6,
             snapToFrames: graphState.$7,
+            hiddenChannels: graphState.$8,
             selectedKeyframes: graphState.$4,
             onFitAll: () => _fitRange(_autoGraphRange(series, graphState.$5)),
             onFitSelection: () =>
@@ -105,6 +118,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
                     ),
                 };
                 return Listener(
+                  behavior: HitTestBehavior.opaque,
                   onPointerSignal: (event) {
                     if (event is PointerScrollEvent) {
                       _zoomRange(
@@ -113,56 +127,70 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
                       );
                     }
                   },
-                  child: GestureDetector(
+                  onPointerDown: (event) {
+                    if ((event.buttons & kPrimaryMouseButton) == 0) {
+                      return;
+                    }
+                    _activePointer = event.pointer;
+                    _handlePointerDown(
+                      event.localPosition,
+                      constraints.biggest,
+                      series,
+                      range,
+                      selectedFrames,
+                      graphState.$5,
+                    );
+                  },
+                  onPointerMove: (event) {
+                    if (event.pointer != _activePointer) {
+                      return;
+                    }
+                    _handlePanUpdate(
+                      event.localPosition,
+                      event.delta,
+                      constraints.biggest,
+                      range,
+                      graphState.$5,
+                    );
+                  },
+                  onPointerUp: (event) {
+                    if (event.pointer != _activePointer) {
+                      return;
+                    }
+                    _activePointer = null;
+                    _handlePanEnd(series, constraints.biggest, range);
+                  },
+                  onPointerCancel: (event) {
+                    if (event.pointer != _activePointer) {
+                      return;
+                    }
+                    _activePointer = null;
+                    _clearLocalDragState();
+                  },
+                  child: SizedBox(
                     key: const ValueKey('timeline-graph-canvas'),
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) => _handleTapDown(
-                      details.localPosition,
-                      constraints.biggest,
-                      series,
-                      range,
-                      selectedFrames,
-                    ),
-                    onPanStart: (details) => _handlePanStart(
-                      details.localPosition,
-                      constraints.biggest,
-                      series,
-                      range,
-                      selectedFrames,
-                      graphState.$5,
-                    ),
-                    onPanUpdate: (details) => _handlePanUpdate(
-                      details.localPosition,
-                      details.delta,
-                      constraints.biggest,
-                      range,
-                      graphState.$5,
-                    ),
-                    onPanEnd: (_) => _handlePanEnd(),
-                    onPanCancel: _clearLocalDragState,
-                    child: SizedBox(
-                      width: widget.contentWidth,
-                      child: CustomPaint(
-                        painter: _TimelineGraphPainter(
-                          colors: ColorScheme.of(context),
-                          graphView: graphState.$5,
-                          series: series,
-                          range: range,
-                          pixelsPerFrame: graphState.$10,
-                          selectedFrames: selectedFrames,
-                          dragState: _dragState,
-                          tangentDragState: _tangentDragState,
-                        ),
-                        child: series.isEmpty
-                            ? Center(
-                                child: Text(
-                                  activeLayer == null
-                                      ? 'Select a layer to edit curves.'
-                                      : 'No animated channels visible in graph editor.',
-                                ).small.muted,
-                              )
-                            : const SizedBox.expand(),
+                    width: widget.contentWidth,
+                    child: CustomPaint(
+                      painter: _TimelineGraphPainter(
+                        colors: ColorScheme.of(context),
+                        graphView: graphState.$5,
+                        series: series,
+                        range: range,
+                        pixelsPerFrame: graphState.$10,
+                        selectedFrames: selectedFrames,
+                        dragState: _dragState,
+                        tangentDragState: _tangentDragState,
+                        selectionBoxState: _selectionBoxState,
                       ),
+                      child: series.isEmpty
+                          ? Center(
+                              child: Text(
+                                activeLayer == null
+                                    ? 'Select a layer to edit curves.'
+                                    : 'No animated channels visible in graph editor.',
+                              ).small.muted,
+                            )
+                          : const SizedBox.expand(),
                     ),
                   ),
                 );
@@ -172,72 +200,6 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         ],
       ),
     );
-  }
-
-  List<_GraphSeries> _buildSeries({
-    required EngineLayerSnapshot? layer,
-    required List<EngineAnimatedPropertyGroupSnapshot> groups,
-    required TimelineAnimatedPropertySelection? selectedProperty,
-    required Set<TimelineKeyframeSelection> selectedKeyframes,
-    required bool selectedOnly,
-    required Set<TimelineGraphChannelAddress> hiddenChannels,
-  }) {
-    if (layer == null) {
-      return const [];
-    }
-    final selectedProperties = {
-      if (selectedProperty != null && selectedProperty.layerId == layer.id)
-        selectedProperty.propertyId,
-      for (final selection in selectedKeyframes)
-        if (selection.layerId == layer.id) selection.propertyId,
-    };
-    final propertyFilter = selectedOnly && selectedProperties.isNotEmpty
-        ? selectedProperties
-        : null;
-    final built = <_GraphSeries>[];
-    for (final address in timelineGraphChannelAddresses(
-      layerId: layer.id,
-      groups: groups,
-    )) {
-      if (propertyFilter != null &&
-          !propertyFilter.contains(address.propertyId)) {
-        continue;
-      }
-      if (hiddenChannels.contains(address)) {
-        continue;
-      }
-      final channel = _channelForAddress(groups, address);
-      if (channel == null || channel.keyframes.isEmpty) {
-        continue;
-      }
-      built.add(
-        _GraphSeries(
-          address: address,
-          color: _seriesColor(address),
-          label: address.shortLabel,
-          keyframes: channel.keyframes,
-        ),
-      );
-    }
-    return built;
-  }
-
-  EngineAnimatedPropertyChannelSnapshot? _channelForAddress(
-    List<EngineAnimatedPropertyGroupSnapshot> groups,
-    TimelineGraphChannelAddress address,
-  ) {
-    for (final group in groups) {
-      if (group.domain != address.propertyId.domain ||
-          group.slotIndex != address.propertyId.slotIndex) {
-        continue;
-      }
-      for (final channel in group.channels) {
-        if (channel.componentIndex == address.componentIndex) {
-          return channel;
-        }
-      }
-    }
-    return null;
   }
 
   _GraphValueRange _autoGraphRange(
@@ -353,37 +315,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     });
   }
 
-  void _handleTapDown(
-    Offset localPosition,
-    Size size,
-    List<_GraphSeries> series,
-    _GraphValueRange range,
-    Set<_GraphSelectionKey> selectedFrames,
-  ) {
-    final hit = _pointHitTest(
-      localPosition,
-      size,
-      series,
-      range,
-      selectedFrames,
-    );
-    if (hit == null) {
-      return;
-    }
-    unawaited(
-      ref
-          .read(timelinePanelControllerProvider.notifier)
-          .selectKeyframe(
-            layer: _layerForGraphSeries(hit.series),
-            propertyId: hit.series.address.propertyId,
-            timeUnits: hit.keyframe.timeUnits,
-            toggle: _isControlPressed(),
-            additive: _isShiftPressed(),
-          ),
-    );
-  }
-
-  void _handlePanStart(
+  void _handlePointerDown(
     Offset localPosition,
     Size size,
     List<_GraphSeries> series,
@@ -421,16 +353,18 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         propertyId: pointHit.series.address.propertyId,
         timeUnits: pointHit.keyframe.timeUnits,
       );
+      unawaited(
+        ref
+            .read(timelinePanelControllerProvider.notifier)
+            .selectKeyframe(
+              layer: _layerForGraphSeries(pointHit.series),
+              propertyId: pointHit.series.address.propertyId,
+              timeUnits: pointHit.keyframe.timeUnits,
+              toggle: _isControlPressed(),
+              range: _isShiftPressed(),
+            ),
+      );
       if (!selectedFrames.contains(selectionKey)) {
-        unawaited(
-          ref
-              .read(timelinePanelControllerProvider.notifier)
-              .selectKeyframe(
-                layer: _layerForGraphSeries(pointHit.series),
-                propertyId: pointHit.series.address.propertyId,
-                timeUnits: pointHit.keyframe.timeUnits,
-              ),
-        );
         return;
       }
       final draggedChannels = {
@@ -460,7 +394,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     }
 
     setState(() {
-      _dragState = _GraphDragState.pan(origin: localPosition);
+      if (_isAltPressed()) {
+        _dragState = _GraphDragState.pan(origin: localPosition);
+      } else {
+        _selectionBoxState = _GraphSelectionBoxState(
+          origin: localPosition,
+          current: localPosition,
+        );
+      }
     });
   }
 
@@ -500,6 +441,13 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
 
     final dragState = _dragState;
     if (dragState == null) {
+      final selectionBoxState = _selectionBoxState;
+      if (selectionBoxState == null) {
+        return;
+      }
+      setState(() {
+        _selectionBoxState = selectionBoxState.copyWith(current: localPosition);
+      });
       return;
     }
     if (dragState.isPan) {
@@ -531,7 +479,11 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     });
   }
 
-  void _handlePanEnd() {
+  void _handlePanEnd(
+    List<_GraphSeries> series,
+    Size size,
+    _GraphValueRange range,
+  ) {
     final tangentDrag = _tangentDragState;
     if (tangentDrag != null) {
       final current = tangentDrag.keyframe;
@@ -561,6 +513,12 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     }
 
     final dragState = _dragState;
+    if (_selectionBoxState != null) {
+      final selection = _selectionFromRect(series, size, range);
+      _applyGraphSelection(selection);
+      _clearLocalDragState();
+      return;
+    }
     if (dragState == null || dragState.isPan) {
       _clearLocalDragState();
       return;
@@ -584,13 +542,68 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   }
 
   void _clearLocalDragState() {
-    if (_dragState == null && _tangentDragState == null) {
+    if (_dragState == null &&
+        _tangentDragState == null &&
+        _selectionBoxState == null) {
       return;
     }
     setState(() {
       _dragState = null;
       _tangentDragState = null;
+      _selectionBoxState = null;
     });
+  }
+
+  Set<TimelineKeyframeSelection> _selectionFromRect(
+    List<_GraphSeries> series,
+    Size size,
+    _GraphValueRange range,
+  ) {
+    final selectionBoxState = _selectionBoxState;
+    if (selectionBoxState == null) {
+      return const <TimelineKeyframeSelection>{};
+    }
+    final rect = selectionBoxState.rect;
+    final plot = _graphPlotRect(size);
+    final selected = <TimelineKeyframeSelection>{};
+    final graphView = ref.read(timelinePanelControllerProvider).graphView;
+    final pixelsPerFrame = ref
+        .read(timelinePanelControllerProvider)
+        .pixelsPerFrame;
+    for (final entry in series) {
+      for (final keyframe in entry.keyframes) {
+        final point = _pointOffset(
+          keyframe.frameTime,
+          graphView == TimelineGraphView.speed
+              ? keyframe.outTangentSlope.abs()
+              : keyframe.value,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        if (!rect.inflate(_graphPointRadius).contains(point)) {
+          continue;
+        }
+        selected.add(
+          TimelineKeyframeSelection(
+            layerId: entry.address.layerId,
+            propertyId: entry.address.propertyId,
+            timeUnits: keyframe.timeUnits,
+          ),
+        );
+      }
+    }
+    return selected;
+  }
+
+  void _applyGraphSelection(Set<TimelineKeyframeSelection> selection) {
+    final current = ref.read(timelinePanelControllerProvider).selectedKeyframes;
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .replaceSelectedKeyframes(
+          _isControlPressed() ? {...current, ...selection} : selection,
+          anchor: selection.isEmpty ? null : selection.first,
+        );
   }
 
   _GraphPointHit? _pointHitTest(
@@ -732,6 +745,7 @@ class _TimelineGraphToolbar extends ConsumerWidget {
     required this.graphView,
     required this.selectedOnly,
     required this.snapToFrames,
+    required this.hiddenChannels,
     required this.selectedKeyframes,
     required this.onFitAll,
     required this.onFitSelection,
@@ -742,6 +756,7 @@ class _TimelineGraphToolbar extends ConsumerWidget {
   final TimelineGraphView graphView;
   final bool selectedOnly;
   final bool snapToFrames;
+  final Set<TimelineGraphChannelAddress> hiddenChannels;
   final Set<TimelineKeyframeSelection> selectedKeyframes;
   final VoidCallback onFitAll;
   final VoidCallback onFitSelection;
@@ -841,7 +856,7 @@ class _TimelineGraphToolbar extends ConsumerWidget {
                         padding: const EdgeInsets.only(right: 2),
                         child: TimelineModeButton(
                           label: entry.address.componentLabel,
-                          selected: true,
+                          selected: !hiddenChannels.contains(entry.address),
                           enabled: true,
                           onTap: () async => controller
                               .toggleGraphChannelVisibility(entry.address),
@@ -894,6 +909,7 @@ class _TimelineGraphPainter extends CustomPainter {
     required this.selectedFrames,
     required this.dragState,
     required this.tangentDragState,
+    required this.selectionBoxState,
   });
 
   final ColorScheme colors;
@@ -904,6 +920,7 @@ class _TimelineGraphPainter extends CustomPainter {
   final Set<_GraphSelectionKey> selectedFrames;
   final _GraphDragState? dragState;
   final _GraphTangentDragState? tangentDragState;
+  final _GraphSelectionBoxState? selectionBoxState;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -932,6 +949,18 @@ class _TimelineGraphPainter extends CustomPainter {
 
     for (final entry in series) {
       _paintSeries(canvas, plot, entry);
+    }
+    final selectionBox = selectionBoxState;
+    if (selectionBox != null) {
+      final fill = Paint()
+        ..color = colors.primary.withValues(alpha: 0.12)
+        ..style = PaintingStyle.fill;
+      final stroke = Paint()
+        ..color = colors.primary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      canvas.drawRect(selectionBox.rect, fill);
+      canvas.drawRect(selectionBox.rect, stroke);
     }
   }
 
@@ -1105,7 +1134,8 @@ class _TimelineGraphPainter extends CustomPainter {
         oldDelegate.pixelsPerFrame != pixelsPerFrame ||
         oldDelegate.selectedFrames != selectedFrames ||
         oldDelegate.dragState != dragState ||
-        oldDelegate.tangentDragState != tangentDragState;
+        oldDelegate.tangentDragState != tangentDragState ||
+        oldDelegate.selectionBoxState != selectionBoxState;
   }
 }
 
@@ -1221,6 +1251,32 @@ class _GraphDragState {
   @override
   int get hashCode =>
       Object.hash(channels, origin, timeDeltaUnits, valueDelta, isPan);
+}
+
+class _GraphSelectionBoxState {
+  const _GraphSelectionBoxState({required this.origin, required this.current});
+
+  final Offset origin;
+  final Offset current;
+
+  Rect get rect => Rect.fromPoints(origin, current);
+
+  _GraphSelectionBoxState copyWith({Offset? current}) {
+    return _GraphSelectionBoxState(
+      origin: origin,
+      current: current ?? this.current,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is _GraphSelectionBoxState &&
+        other.origin == origin &&
+        other.current == current;
+  }
+
+  @override
+  int get hashCode => Object.hash(origin, current);
 }
 
 class _GraphTangentDragState {
@@ -1404,4 +1460,10 @@ bool _isControlPressed() {
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
   return keys.contains(LogicalKeyboardKey.controlLeft) ||
       keys.contains(LogicalKeyboardKey.controlRight);
+}
+
+bool _isAltPressed() {
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.altLeft) ||
+      keys.contains(LogicalKeyboardKey.altRight);
 }

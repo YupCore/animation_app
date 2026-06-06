@@ -1,4 +1,5 @@
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +42,28 @@ void main() {
       slotIndex: slotIndex,
       componentIndex: componentIndex,
       keyframes: keyframes,
+    );
+  }
+
+  EngineLayerSnapshot layer({
+    int id = 5,
+    double positionX = 0,
+    double positionY = 0,
+    double opacity = 1,
+  }) {
+    return EngineLayerSnapshot(
+      compositionId: 1,
+      id: id,
+      order: 0,
+      kind: EngineLayerKind.raster,
+      name: 'Paint $id',
+      visible: true,
+      locked: false,
+      fxCount: 0,
+      sourceCompositionId: 0,
+      positionX: positionX,
+      positionY: positionY,
+      opacity: opacity,
     );
   }
 
@@ -174,6 +197,85 @@ void main() {
           ),
         ],
       );
+    });
+
+    test('sampled layer properties prefer animated active-frame values', () {
+      final groups = [
+        EngineAnimatedPropertyGroupSnapshot(
+          compositionId: 1,
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          channels: [
+            channel(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: TimelineTransformPropertyId.position.slotIndex,
+              componentIndex: 0,
+              keyframes: [
+                keyframe(
+                  layerId: 5,
+                  domain: EngineAnimatedPropertyDomain.layerTransform,
+                  slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                  componentIndex: 0,
+                  frameIndex: 2,
+                  value: 10,
+                ),
+                keyframe(
+                  layerId: 5,
+                  domain: EngineAnimatedPropertyDomain.layerTransform,
+                  slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                  componentIndex: 0,
+                  frameIndex: 6,
+                  value: 30,
+                ),
+              ],
+            ),
+          ],
+        ),
+        EngineAnimatedPropertyGroupSnapshot(
+          compositionId: 1,
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerOpacity,
+          slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+          channels: [
+            channel(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerOpacity,
+              slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+              componentIndex: 0,
+              keyframes: [
+                keyframe(
+                  layerId: 5,
+                  domain: EngineAnimatedPropertyDomain.layerOpacity,
+                  slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+                  componentIndex: 0,
+                  frameIndex: 0,
+                  value: 1,
+                ),
+                keyframe(
+                  layerId: 5,
+                  domain: EngineAnimatedPropertyDomain.layerOpacity,
+                  slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+                  componentIndex: 0,
+                  frameIndex: 6,
+                  value: 0.5,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ];
+
+      final sampled = timelineSampleLayerProperties(
+        layer: layer(positionX: 99, positionY: 12, opacity: 1),
+        groups: groups,
+        frameIndex: 6,
+      );
+
+      expect(sampled.positionX, 30);
+      expect(sampled.positionY, 12);
+      expect(sampled.opacity, 0.5);
     });
   });
 }

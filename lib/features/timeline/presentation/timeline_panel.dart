@@ -63,6 +63,18 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _syncVerticalScroll(
+        source: _trackNamesVerticalController,
+        target: _tracksVerticalController,
+      );
+    });
     return LayoutBuilder(
       builder: (context, constraints) {
         return Listener(
@@ -275,7 +287,8 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
   }
 
   void _clearLayerSearch() {
-    if (_layerSearchController.text.isEmpty && _layerSearchQuery.value.isEmpty) {
+    if (_layerSearchController.text.isEmpty &&
+        _layerSearchQuery.value.isEmpty) {
       return;
     }
     _layerSearchController.clear();

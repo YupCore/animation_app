@@ -145,12 +145,6 @@ void main() {
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
-
-      controller.selectProperty(
-        layerId: 12,
-        propertyId: TimelineTransformPropertyId.position.animatedProperty,
-      );
-      state = container.read(timelinePanelControllerProvider);
       expect(state.selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
@@ -158,6 +152,13 @@ void main() {
           frameIndex: 3,
         ),
       });
+
+      controller.selectProperty(
+        layerId: 12,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+      );
+      state = container.read(timelinePanelControllerProvider);
+      expect(state.selectedKeyframes, isEmpty);
 
       await controller.togglePropertyKeyAtCurrentFrame(
         layer: layer,
@@ -195,6 +196,76 @@ void main() {
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
+    },
+  );
+
+  test(
+    'shift-range key selection spans the property from anchor to target',
+    () async {
+      final layer = _layer(id: 12);
+      final animatedGroups = [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position,
+          valuesByFrame: const {
+            2: [10, 20],
+            4: [15, 25],
+            6: [30, 40],
+          },
+        ),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 2;
+      fakeEngine.animatedPropertyGroupOverrides[12] = animatedGroups;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups,
+        ),
+      );
+
+      await controller.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        frameIndex: 2,
+      );
+      await controller.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        frameIndex: 6,
+        range: true,
+      );
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 2,
+        ),
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 4,
+        ),
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 6,
+        ),
+      });
     },
   );
 

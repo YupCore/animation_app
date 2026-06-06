@@ -70,6 +70,34 @@ class LayerTransformEditorValue {
   final double rotationDegrees;
   final double opacity;
 
+  factory LayerTransformEditorValue.fromTimelineProperties(
+    TimelineLayerProperties properties,
+  ) {
+    return LayerTransformEditorValue(
+      anchorX: properties.anchorX,
+      anchorY: properties.anchorY,
+      positionX: properties.positionX,
+      positionY: properties.positionY,
+      scaleX: properties.scaleX,
+      scaleY: properties.scaleY,
+      rotationDegrees: properties.rotationDegrees,
+      opacity: properties.opacity,
+    );
+  }
+
+  TimelineLayerProperties toTimelineProperties() {
+    return TimelineLayerProperties(
+      anchorX: anchorX,
+      anchorY: anchorY,
+      positionX: positionX,
+      positionY: positionY,
+      scaleX: scaleX,
+      scaleY: scaleY,
+      rotationDegrees: rotationDegrees,
+      opacity: opacity,
+    );
+  }
+
   LayerTransformEditorValue copyWith({
     double? anchorX,
     double? anchorY,

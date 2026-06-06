@@ -512,6 +512,635 @@ void main() {
     );
   });
 
+  testWidgets(
+    'expanded transform tree shows sampled keyed active-frame values',
+    (WidgetTester tester) async {
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+            animatedPropertyGroups: {
+              21: [
+                _animatedGroup(
+                  layerId: 21,
+                  domain: EngineAnimatedPropertyDomain.layerOpacity,
+                  slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+                  channels: [
+                    _animatedChannel(
+                      layerId: 21,
+                      domain: EngineAnimatedPropertyDomain.layerOpacity,
+                      slotIndex: TimelineTransformPropertyId.opacity.slotIndex,
+                      componentIndex: 0,
+                      keyframes: [
+                        _animatedKeyframe(
+                          layerId: 21,
+                          domain: EngineAnimatedPropertyDomain.layerOpacity,
+                          slotIndex:
+                              TimelineTransformPropertyId.opacity.slotIndex,
+                          componentIndex: 0,
+                          frameIndex: 0,
+                          value: 1,
+                        ),
+                        _animatedKeyframe(
+                          layerId: 21,
+                          domain: EngineAnimatedPropertyDomain.layerOpacity,
+                          slotIndex:
+                              TimelineTransformPropertyId.opacity.slotIndex,
+                          componentIndex: 0,
+                          frameIndex: 12,
+                          value: 0.5,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            },
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await pumpAnimationApp(tester, container: container);
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .setActiveFrame(12);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+      await tester.pumpAndSettle();
+
+      final field = find.byKey(const ValueKey('timeline-layer-21-opacity'));
+      expect(
+        find.descendant(of: field, matching: find.text('50')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('timeline ruler scrub requests native preview frame', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EnginePreviewFrameCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      previewFrameCalls: calls,
+    );
+
+    final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
+    final origin = tester.getTopLeft(surface);
+    final surfaceHeight = tester.getSize(surface).height;
+    await tester.tapAt(
+      origin +
+          Offset(AppDims.timelineFrameStartGutter + 86, surfaceHeight * 0.5),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.compositionId, 1);
+    expect(calls.single.frameIndex, 7);
+  });
+
+  testWidgets('track area drag no longer scrubs the playhead', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+    );
+
+    final row = find.byKey(const ValueKey('timeline-track-row-21'));
+    final before = tester
+        .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+        .dx;
+    final drag = await tester.startGesture(
+      tester.getCenter(row),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await drag.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
+          .dx,
+      before,
+    );
+  });
+
+  testWidgets('dope-sheet marquee selects visible keys without moving playhead', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(
+      const ValueKey('timeline-property-track-row-21-rotation'),
+    );
+    final firstKey = find.byKey(
+      ValueKey(
+        'timeline-keyframe-21-rotation-${12 * engineAnimationTimeUnitsPerFrame}',
+      ),
+    );
+    final secondKey = find.byKey(
+      ValueKey(
+        'timeline-keyframe-21-rotation-${24 * engineAnimationTimeUnitsPerFrame}',
+      ),
+    );
+    final firstCenter = tester.getCenter(firstKey);
+    final secondCenter = tester.getCenter(secondKey);
+    final rowCenter = tester.getCenter(row).dy;
+    final marquee = await tester.startGesture(
+      Offset(firstCenter.dx - 24, rowCenter - 14),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await marquee.moveTo(Offset(secondCenter.dx + 24, rowCenter + 14));
+    await tester.pump();
+    await marquee.up();
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).activeFrame, 0);
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 12,
+      ),
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 24,
+      ),
+    });
+  });
+
+  testWidgets('empty dope-sheet click clears selected keyframe', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.rotation.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    final key = find.byKey(
+      ValueKey(
+        'timeline-keyframe-21-rotation-${12 * engineAnimationTimeUnitsPerFrame}',
+      ),
+    );
+    await tester.tap(key);
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 12,
+      ),
+    });
+
+    final row = find.byKey(
+      const ValueKey('timeline-property-track-row-21-rotation'),
+    );
+    final rowLeft = tester.getTopLeft(row);
+    await tester.tapAt(
+      Offset(
+        rowLeft.dx + AppDims.timelineFrameStartGutter + 24,
+        tester.getCenter(row).dy,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(timelinePanelControllerProvider).selectedKeyframes,
+      isEmpty,
+    );
+  });
+
+  testWidgets('dope-sheet marquee selects keys across property rows', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.rotation.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.rotation.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.position.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 1,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.position.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 0.5,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
+    await tester.pumpAndSettle();
+
+    final rotationRow = find.byKey(
+      const ValueKey('timeline-property-track-row-21-rotation'),
+    );
+    final positionRow = find.byKey(
+      const ValueKey('timeline-property-track-row-21-position'),
+    );
+    final positionKeyTwo = find.byKey(
+      ValueKey(
+        'timeline-keyframe-21-position-${24 * engineAnimationTimeUnitsPerFrame}',
+      ),
+    );
+    final rotationKey = find.byKey(
+      ValueKey(
+        'timeline-keyframe-21-rotation-${12 * engineAnimationTimeUnitsPerFrame}',
+      ),
+    );
+    final rotationCenter = tester.getCenter(rotationKey);
+    final positionCenterTwo = tester.getCenter(positionKeyTwo);
+    final rotationRowCenter = tester.getCenter(rotationRow).dy;
+    final positionRowCenter = tester.getCenter(positionRow).dy;
+    final top = math.min(rotationRowCenter, positionRowCenter) - 14;
+    final bottom = math.max(rotationRowCenter, positionRowCenter) + 14;
+    final marquee = await tester.startGesture(
+      Offset(rotationCenter.dx - 24, top),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await marquee.moveTo(Offset(positionCenterTwo.dx + 24, bottom));
+    await tester.pump();
+    await marquee.up();
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 12,
+      ),
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 24,
+      ),
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        frameIndex: 12,
+      ),
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        frameIndex: 24,
+      ),
+    });
+  });
+
+  testWidgets('graph marquee selection selects multiple keys', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+    final first = _graphKeyPoint(
+      tester,
+      canvas,
+      frameIndex: 12,
+      value: 15,
+      values: const [15, 45],
+      pixelsPerFrame: TimelinePanelState.defaultPixelsPerFrame,
+    );
+    final second = _graphKeyPoint(
+      tester,
+      canvas,
+      frameIndex: 24,
+      value: 45,
+      values: const [15, 45],
+      pixelsPerFrame: TimelinePanelState.defaultPixelsPerFrame,
+    );
+    final canvasRect = tester.getRect(canvas);
+    final marquee = await tester.startGesture(
+      Offset(math.max(canvasRect.left + 8, first.dx - 40), canvasRect.top + 8),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await marquee.moveTo(
+      Offset(
+        math.min(canvasRect.right - 8, second.dx + 40),
+        canvasRect.bottom - 8,
+      ),
+    );
+    await tester.pump();
+    await marquee.up();
+    await tester.pumpAndSettle();
+
+    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 12,
+      ),
+      TimelineKeyframeSelection(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 24,
+      ),
+    });
+  });
+
+  testWidgets('alt-drag in graph view pans instead of marquee-selecting keys', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 3,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 3,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex: 3,
+                        componentIndex: 0,
+                        frameIndex: 24,
+                        value: 45,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+
+    final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+    final first = _graphKeyPoint(
+      tester,
+      canvas,
+      frameIndex: 12,
+      value: 15,
+      values: const [15, 45],
+      pixelsPerFrame: TimelinePanelState.defaultPixelsPerFrame,
+    );
+    final second = _graphKeyPoint(
+      tester,
+      canvas,
+      frameIndex: 24,
+      value: 45,
+      values: const [15, 45],
+      pixelsPerFrame: TimelinePanelState.defaultPixelsPerFrame,
+    );
+    final canvasRect = tester.getRect(canvas);
+    final pan = await tester.startGesture(
+      Offset(math.max(canvasRect.left + 8, first.dx - 40), canvasRect.top + 8),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await pan.moveTo(
+      Offset(
+        math.min(canvasRect.right - 8, second.dx + 40),
+        canvasRect.bottom - 8,
+      ),
+    );
+    await tester.pump();
+    await pan.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+    expect(
+      container.read(timelinePanelControllerProvider).selectedKeyframes,
+      isEmpty,
+    );
+  });
+
   testWidgets('key selection updates playhead position', (
     WidgetTester tester,
   ) async {
@@ -974,8 +1603,10 @@ void main() {
 
     final surface = find.byKey(const ValueKey('timeline-scrub-surface'));
     final origin = tester.getTopLeft(surface);
+    final surfaceHeight = tester.getSize(surface).height;
     await tester.tapAt(
-      origin + const Offset(AppDims.timelineFrameStartGutter + 86, 72),
+      origin +
+          Offset(AppDims.timelineFrameStartGutter + 86, surfaceHeight * 0.5),
     );
     await tester.pumpAndSettle();
 

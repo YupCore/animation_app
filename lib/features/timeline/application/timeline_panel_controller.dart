@@ -135,6 +135,9 @@ class TimelinePanelController extends _$TimelinePanelController {
           ? () => state.selectedProperty
           : () => null,
       selectedKeyframes: keepCurrentRows ? state.selectedKeyframes : const {},
+      keyframeSelectionAnchor: keepCurrentRows
+          ? () => state.keyframeSelectionAnchor
+          : () => null,
       keyframeClipboard: keepCurrentRows ? state.keyframeClipboard : const [],
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
@@ -219,6 +222,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       selectedKeyframes: sameComposition
           ? _retainedSelectedKeyframes(availableLayerIds)
           : const {},
+      keyframeSelectionAnchor: sameComposition
+          ? () => _retainedKeyframeSelectionAnchor(availableLayerIds)
+          : () => null,
       durationFrames: durationFrames,
       activeFrame: _clampFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
@@ -653,6 +659,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           selectedCels: const {},
           selectedProperty: () => null,
           selectedKeyframes: const {},
+          keyframeSelectionAnchor: () => null,
           errorMessage: () => null,
         );
       }
@@ -791,6 +798,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           selectedCels: const {},
           selectedProperty: () => null,
           selectedKeyframes: const {},
+          keyframeSelectionAnchor: () => null,
           errorMessage: () => null,
         );
       }
@@ -820,6 +828,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         selectedCels: const {},
         selectedProperty: () => null,
         selectedKeyframes: const {},
+        keyframeSelectionAnchor: () => null,
         errorMessage: () => null,
       );
     }
@@ -838,6 +847,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           selectedCels: const {},
           selectedProperty: () => null,
           selectedKeyframes: const {},
+          keyframeSelectionAnchor: () => null,
           errorMessage: () => null,
         );
       }
@@ -880,6 +890,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         selectedCels: const {},
         selectedProperty: () => null,
         selectedKeyframes: const {},
+        keyframeSelectionAnchor: () => null,
         errorMessage: () => null,
       );
     }
@@ -895,6 +906,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           selectedCels: const {},
           selectedProperty: () => null,
           selectedKeyframes: const {},
+          keyframeSelectionAnchor: () => null,
           errorMessage: () => null,
         );
       }
@@ -1504,6 +1516,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         selectedCels: selected,
         selectedProperty: () => null,
         selectedKeyframes: const {},
+        keyframeSelectionAnchor: () => null,
         errorMessage: () => null,
       );
     }
@@ -1934,6 +1947,11 @@ class TimelinePanelController extends _$TimelinePanelController {
         propertyId: firstAnimatedProperty,
         frameIndex: state.activeFrame,
       ),
+      keyframeSelectionAnchor: () => TimelineKeyframeSelection(
+        layerId: layerId,
+        propertyId: firstAnimatedProperty,
+        frameIndex: state.activeFrame,
+      ),
       errorMessage: () => null,
     );
   }
@@ -2002,24 +2020,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (!state.layers.any((layer) => layer.id == layerId)) {
       return;
     }
-    final selectedProperty = TimelineAnimatedPropertySelection(
-      layerId: layerId,
-      propertyId: propertyId,
-    );
-    final existingSelection = {
-      for (final keyframe in state.selectedKeyframes)
-        if (keyframe.layerId == layerId && keyframe.propertyId == propertyId)
-          keyframe,
-    };
     state = state.copyWith(
-      selectedProperty: () => selectedProperty,
-      selectedKeyframes: existingSelection.isNotEmpty
-          ? existingSelection
-          : _keyframeSelectionsAtFrame(
-              layerId: layerId,
-              propertyId: propertyId,
-              frameIndex: state.activeFrame,
-            ),
+      selectedProperty: () => TimelineAnimatedPropertySelection(
+        layerId: layerId,
+        propertyId: propertyId,
+      ),
+      selectedKeyframes: const {},
+      keyframeSelectionAnchor: () => null,
       errorMessage: () => null,
     );
   }
@@ -2133,6 +2140,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       selectedKeyframes: after.isEmpty
           ? const {}
           : _keyframeSelectionsAtFrame(
+              layerId: layer.id,
+              propertyId: propertyId,
+              frameIndex: state.activeFrame,
+            ),
+      keyframeSelectionAnchor: after.isEmpty
+          ? () => null
+          : () => TimelineKeyframeSelection(
               layerId: layer.id,
               propertyId: propertyId,
               frameIndex: state.activeFrame,
@@ -2276,6 +2290,11 @@ class TimelinePanelController extends _$TimelinePanelController {
         propertyId: propertyId,
         frameIndex: state.activeFrame,
       ),
+      keyframeSelectionAnchor: () => TimelineKeyframeSelection(
+        layerId: layer.id,
+        propertyId: propertyId,
+        frameIndex: state.activeFrame,
+      ),
       errorMessage: () => null,
     );
   }
@@ -2309,6 +2328,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     int? timeUnits,
     bool toggle = false,
     bool additive = false,
+    bool range = false,
   }) async {
     final resolvedTimeUnits = timeUnits ?? _frameIndexToTimeUnits(frameIndex!);
     if (state.activeLayerId != layer.id) {
@@ -2319,13 +2339,17 @@ class TimelinePanelController extends _$TimelinePanelController {
       propertyId: propertyId,
       timeUnits: resolvedTimeUnits,
     );
-    final nextSelection = additive || toggle
+    final nextSelection = range
+        ? _keyframeRangeSelection(selectedKey)
+        : additive || toggle
         ? Set<TimelineKeyframeSelection>.from(state.selectedKeyframes)
         : <TimelineKeyframeSelection>{};
-    if (toggle && nextSelection.contains(selectedKey)) {
-      nextSelection.remove(selectedKey);
-    } else {
-      nextSelection.add(selectedKey);
+    if (!range) {
+      if (toggle && nextSelection.contains(selectedKey)) {
+        nextSelection.remove(selectedKey);
+      } else {
+        nextSelection.add(selectedKey);
+      }
     }
     state = state.copyWith(
       selectedProperty: () => TimelineAnimatedPropertySelection(
@@ -2333,12 +2357,32 @@ class TimelinePanelController extends _$TimelinePanelController {
         propertyId: propertyId,
       ),
       selectedKeyframes: nextSelection,
+      keyframeSelectionAnchor: () =>
+          toggle && nextSelection.isEmpty ? null : selectedKey,
       selectedCels: const {},
       errorMessage: () => null,
     );
     if (state.activeFrame != selectedKey.frameIndex) {
       await setActiveFrame(selectedKey.frameIndex);
     }
+  }
+
+  void replaceSelectedKeyframes(
+    Set<TimelineKeyframeSelection> selection, {
+    TimelineKeyframeSelection? anchor,
+    TimelineAnimatedPropertySelection? selectedProperty,
+  }) {
+    state = state.copyWith(
+      selectedProperty: selectedProperty == null
+          ? () => selection.isEmpty
+                ? null
+                : _propertySelectionFrom(selection.first)
+          : () => selectedProperty,
+      selectedKeyframes: selection,
+      keyframeSelectionAnchor: () => anchor ?? _selectionAnchorFrom(selection),
+      selectedCels: const {},
+      errorMessage: () => null,
+    );
   }
 
   Future<void> moveSelectedKeyframesBy(int frameDelta) async {
@@ -2423,7 +2467,11 @@ class TimelinePanelController extends _$TimelinePanelController {
                 ),
           ),
         );
-    state = state.copyWith(selectedKeyframes: movedSelection);
+    state = state.copyWith(
+      selectedKeyframes: movedSelection,
+      keyframeSelectionAnchor: () =>
+          _shiftRetainedSelectionAnchor(timeDeltaUnits: timeDeltaUnits),
+    );
   }
 
   Future<void> deleteSelectedKeyframes() async {
@@ -2488,6 +2536,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
     state = state.copyWith(
       selectedKeyframes: const {},
+      keyframeSelectionAnchor: () => null,
       errorMessage: () => null,
     );
   }
@@ -2771,13 +2820,14 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (layer.locked) {
       return;
     }
-    final before = _propertiesFromLayer(layer);
+    final before = timelineLayerPropertiesFromLayer(layer);
     final after = _normalizeLayerProperties(properties);
     await _recordLayerPropertiesChange(layer, before: before, after: after);
   }
 
   Future<void> setTransformTarget(TimelineTransformTarget target) async {
-    if (target == TimelineTransformTarget.cel && !_canTargetActiveCelFromState()) {
+    if (target == TimelineTransformTarget.cel &&
+        !_canTargetActiveCelFromState()) {
       return;
     }
     if (state.transformTarget == target) {
@@ -2940,7 +2990,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     await _recordLayerPropertiesChange(
       layer,
       before: _normalizeLayerProperties(beforeProperties),
-      after: _propertiesFromLayer(layer),
+      after: timelineLayerPropertiesFromLayer(layer),
     );
   }
 
@@ -3232,8 +3282,10 @@ class TimelinePanelController extends _$TimelinePanelController {
       if (!availableLayerIds.contains(selection.layerId)) {
         continue;
       }
-      if (!_propertyHasKeyAtTime(
-        layerId: selection.layerId,
+      final groups =
+          state.animatedPropertyGroupsByLayerId[selection.layerId] ?? const [];
+      if (!timelinePropertyHasKeyAtTime(
+        groups: groups,
         propertyId: selection.propertyId,
         timeUnits: selection.timeUnits,
       )) {
@@ -3242,6 +3294,29 @@ class TimelinePanelController extends _$TimelinePanelController {
       retained.add(selection);
     }
     return retained;
+  }
+
+  TimelineKeyframeSelection? _retainedKeyframeSelectionAnchor(
+    Set<int> availableLayerIds,
+  ) {
+    final anchor = state.keyframeSelectionAnchor;
+    if (anchor == null || !availableLayerIds.contains(anchor.layerId)) {
+      return _selectionAnchorFrom(
+        _retainedSelectedKeyframes(availableLayerIds),
+      );
+    }
+    final groups =
+        state.animatedPropertyGroupsByLayerId[anchor.layerId] ?? const [];
+    if (!timelinePropertyHasKeyAtTime(
+      groups: groups,
+      propertyId: anchor.propertyId,
+      timeUnits: anchor.timeUnits,
+    )) {
+      return _selectionAnchorFrom(
+        _retainedSelectedKeyframes(availableLayerIds),
+      );
+    }
+    return anchor;
   }
 
   EngineLayerSnapshot? _layerById(int layerId) {
@@ -3253,50 +3328,96 @@ class TimelinePanelController extends _$TimelinePanelController {
     return null;
   }
 
-  bool _propertyHasKeyAtTime({
-    required int layerId,
-    required TimelineAnimatedPropertyId propertyId,
-    required int timeUnits,
-  }) {
-    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    for (final channel in timelineChannelsForProperty(
-      groups: groups,
-      propertyId: propertyId,
-    )) {
-      for (final keyframe in channel.keyframes) {
-        if (keyframe.timeUnits == timeUnits) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   Set<TimelineKeyframeSelection> _keyframeSelectionsAtFrame({
     required int layerId,
     required TimelineAnimatedPropertyId propertyId,
     required int frameIndex,
   }) {
     final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    final selections = <TimelineKeyframeSelection>{};
-    for (final channel in timelineChannelsForProperty(
+    return timelineKeyframeSelectionsAtFrame(
+      layerId: layerId,
       groups: groups,
       propertyId: propertyId,
-    )) {
-      for (final keyframe in channel.keyframes) {
-        if (keyframe.frameIndex != frameIndex) {
-          continue;
-        }
-        selections.add(
-          TimelineKeyframeSelection(
-            layerId: layerId,
-            propertyId: propertyId,
-            timeUnits: keyframe.timeUnits,
-          ),
-        );
-      }
+      frameIndex: frameIndex,
+    );
+  }
+
+  TimelineAnimatedPropertySelection _propertySelectionFrom(
+    TimelineKeyframeSelection selection,
+  ) {
+    return TimelineAnimatedPropertySelection(
+      layerId: selection.layerId,
+      propertyId: selection.propertyId,
+    );
+  }
+
+  TimelineKeyframeSelection? _selectionAnchorFrom(
+    Set<TimelineKeyframeSelection> selection,
+  ) {
+    if (selection.isEmpty) {
+      return null;
     }
-    return selections;
+    final list = selection.toList()
+      ..sort((left, right) {
+        final layerCompare = left.layerId.compareTo(right.layerId);
+        if (layerCompare != 0) {
+          return layerCompare;
+        }
+        final propertyCompare = left.propertyId.keyName.compareTo(
+          right.propertyId.keyName,
+        );
+        if (propertyCompare != 0) {
+          return propertyCompare;
+        }
+        return left.timeUnits.compareTo(right.timeUnits);
+      });
+    return list.first;
+  }
+
+  TimelineKeyframeSelection? _shiftRetainedSelectionAnchor({
+    required int timeDeltaUnits,
+  }) {
+    final anchor = state.keyframeSelectionAnchor;
+    if (anchor == null) {
+      return _selectionAnchorFrom(state.selectedKeyframes);
+    }
+    return TimelineKeyframeSelection(
+      layerId: anchor.layerId,
+      propertyId: anchor.propertyId,
+      timeUnits: anchor.timeUnits + timeDeltaUnits,
+    );
+  }
+
+  Set<TimelineKeyframeSelection> _keyframeRangeSelection(
+    TimelineKeyframeSelection target,
+  ) {
+    final anchor = state.keyframeSelectionAnchor;
+    if (anchor == null ||
+        anchor.layerId != target.layerId ||
+        anchor.propertyId != target.propertyId) {
+      return {target};
+    }
+    final groups =
+        state.animatedPropertyGroupsByLayerId[target.layerId] ?? const [];
+    final byTime = timelineKeyframesByTimeUnits(
+      groups: groups,
+      propertyId: target.propertyId,
+    );
+    final start = anchor.timeUnits < target.timeUnits
+        ? anchor.timeUnits
+        : target.timeUnits;
+    final end = anchor.timeUnits > target.timeUnits
+        ? anchor.timeUnits
+        : target.timeUnits;
+    return {
+      for (final timeUnits in byTime.keys)
+        if (timeUnits >= start && timeUnits <= end)
+          TimelineKeyframeSelection(
+            layerId: target.layerId,
+            propertyId: target.propertyId,
+            timeUnits: timeUnits,
+          ),
+    };
   }
 
   Map<TimelineAnimatedPropertySelection, Set<int>>
@@ -3389,56 +3510,6 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  double _evaluateChannelValueAtTimeUnits(
-    List<EngineAnimationKeyframeSnapshot> keyframes,
-    int frameIndex,
-  ) {
-    if (keyframes.isEmpty) {
-      return 0;
-    }
-    final sampleTimeUnits = frameIndex * engineAnimationTimeUnitsPerFrame;
-    var previous = keyframes.first;
-    if (sampleTimeUnits <= previous.timeUnits) {
-      return previous.value;
-    }
-    for (var index = 1; index < keyframes.length; index += 1) {
-      final next = keyframes[index];
-      if (sampleTimeUnits > next.timeUnits) {
-        previous = next;
-        continue;
-      }
-      if (sampleTimeUnits == next.timeUnits) {
-        return next.value;
-      }
-      final frameDeltaUnits = next.timeUnits - previous.timeUnits;
-      if (frameDeltaUnits <= 0) {
-        return next.value;
-      }
-      if (previous.interpolation == EngineAnimationInterpolationMode.hold) {
-        return previous.value;
-      }
-      final t = ((sampleTimeUnits - previous.timeUnits) / frameDeltaUnits)
-          .clamp(0.0, 1.0);
-      if (previous.interpolation == EngineAnimationInterpolationMode.linear) {
-        return previous.value + (next.value - previous.value) * t;
-      }
-      final dt = frameDeltaUnits / engineAnimationTimeUnitsPerFrame;
-      final m0 = previous.outTangentSlope * dt;
-      final m1 = next.inTangentSlope * dt;
-      final t2 = t * t;
-      final t3 = t2 * t;
-      final h00 = 2 * t3 - 3 * t2 + 1;
-      final h10 = t3 - 2 * t2 + t;
-      final h01 = -2 * t3 + 3 * t2;
-      final h11 = t3 - t2;
-      return (h00 * previous.value) +
-          (h10 * m0) +
-          (h01 * next.value) +
-          (h11 * m1);
-    }
-    return keyframes.last.value;
-  }
-
   bool _channelKeyframesValid({
     required List<EngineAnimationKeyframeSnapshot> keyframes,
     required int durationFrames,
@@ -3505,6 +3576,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (nextSelection != null) {
       state = state.copyWith(
         selectedKeyframes: nextSelection,
+        keyframeSelectionAnchor: () => _selectionAnchorFrom(nextSelection),
         errorMessage: () => null,
       );
     } else {
@@ -3870,6 +3942,7 @@ class TimelinePanelController extends _$TimelinePanelController {
               propertyId: firstSelection.propertyId,
             ),
       selectedKeyframes: nextSelection,
+      keyframeSelectionAnchor: () => _selectionAnchorFrom(nextSelection),
       keyframeClipboard: clipboard,
       errorMessage: () => null,
     );
@@ -4012,6 +4085,11 @@ class TimelinePanelController extends _$TimelinePanelController {
             propertyId: targetProperty.propertyId,
             frameIndex: targetFrame,
           ),
+          keyframeSelectionAnchor: () => TimelineKeyframeSelection(
+            layerId: targetProperty.layerId,
+            propertyId: targetProperty.propertyId,
+            frameIndex: targetFrame,
+          ),
         );
         await setActiveFrame(targetFrame);
       }
@@ -4042,34 +4120,14 @@ class TimelinePanelController extends _$TimelinePanelController {
     TimelineAnimatedPropertyId propertyId,
     int componentIndex,
   ) {
-    final transformProperty = propertyId.transformProperty;
-    if (transformProperty != null) {
-      return switch (transformProperty) {
-        TimelineTransformPropertyId.anchorPoint =>
-          componentIndex == 0 ? layer.anchorX : layer.anchorY,
-        TimelineTransformPropertyId.position =>
-          componentIndex == 0 ? layer.positionX : layer.positionY,
-        TimelineTransformPropertyId.scale =>
-          componentIndex == 0 ? layer.scaleX : layer.scaleY,
-        TimelineTransformPropertyId.rotation => layer.rotationDegrees,
-        TimelineTransformPropertyId.opacity => layer.opacity,
-      };
-    }
     final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
-    for (final channel in timelineChannelsForProperty(
+    return timelineSamplePropertyComponentValue(
+      layer: layer,
       groups: groups,
       propertyId: propertyId,
-    )) {
-      if (channel.componentIndex != componentIndex ||
-          channel.keyframes.isEmpty) {
-        continue;
-      }
-      return _evaluateChannelValueAtTimeUnits(
-        channel.keyframes,
-        state.activeFrame,
-      );
-    }
-    return 0;
+      componentIndex: componentIndex,
+      frameIndex: state.activeFrame,
+    );
   }
 
   void clearLayers() {
@@ -4080,6 +4138,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.expandedLayerIds.isEmpty &&
         state.selectedProperty == null &&
         state.selectedKeyframes.isEmpty &&
+        state.keyframeSelectionAnchor == null &&
         state.keyframeClipboard.isEmpty &&
         state.layers.isEmpty &&
         state.inlineRenameLayerId == 0 &&
@@ -4094,19 +4153,6 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     state = TimelinePanelState.initial();
-  }
-
-  TimelineLayerProperties _propertiesFromLayer(EngineLayerSnapshot layer) {
-    return TimelineLayerProperties(
-      anchorX: layer.anchorX,
-      anchorY: layer.anchorY,
-      positionX: layer.positionX,
-      positionY: layer.positionY,
-      scaleX: layer.scaleX,
-      scaleY: layer.scaleY,
-      rotationDegrees: layer.rotationDegrees,
-      opacity: layer.opacity,
-    );
   }
 
   TimelineLayerProperties _timelinePropertiesFromCelTransform(
@@ -4184,11 +4230,16 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   bool _canTargetActiveCelFromState() {
     final compositionId = state.activeCompositionId;
-    if (compositionId == null || compositionId <= 0 || state.activeLayerId <= 0) {
+    if (compositionId == null ||
+        compositionId <= 0 ||
+        state.activeLayerId <= 0) {
       return false;
     }
-    final activeLayer = state.layers.where((layer) => layer.id == state.activeLayerId);
-    if (activeLayer.isEmpty || activeLayer.first.kind != EngineLayerKind.raster) {
+    final activeLayer = state.layers.where(
+      (layer) => layer.id == state.activeLayerId,
+    );
+    if (activeLayer.isEmpty ||
+        activeLayer.first.kind != EngineLayerKind.raster) {
       return false;
     }
     return _resolveActiveDrawingIdFromState() > 0;
@@ -4213,21 +4264,23 @@ class TimelinePanelController extends _$TimelinePanelController {
   }) async {
     final normalized = _normalizeCelProperties(properties);
     try {
-      await ref.read(engineServiceProvider.notifier).setRasterCelTransform(
-        EngineRasterCelTransform(
-          compositionId: compositionId,
-          layerId: layerId,
-          drawingId: drawingId,
-          anchorX: normalized.anchorX,
-          anchorY: normalized.anchorY,
-          positionX: normalized.positionX,
-          positionY: normalized.positionY,
-          scaleX: normalized.scaleX,
-          scaleY: normalized.scaleY,
-          rotationRadians:
-              normalized.rotationDegrees * (3.141592653589793 / 180.0),
-        ),
-      );
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setRasterCelTransform(
+            EngineRasterCelTransform(
+              compositionId: compositionId,
+              layerId: layerId,
+              drawingId: drawingId,
+              anchorX: normalized.anchorX,
+              anchorY: normalized.anchorY,
+              positionX: normalized.positionX,
+              positionY: normalized.positionY,
+              scaleX: normalized.scaleX,
+              scaleY: normalized.scaleY,
+              rotationRadians:
+                  normalized.rotationDegrees * (3.141592653589793 / 180.0),
+            ),
+          );
     } catch (error) {
       state = state.copyWith(
         errorMessage: () => '${_capitalizeOperation(operation)} failed: $error',
@@ -4735,8 +4788,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     final drawingId = _resolveActiveDrawingIdFromState();
     state = state.copyWith(
       activeCelDrawingId: drawingId,
-      activeCelProperties: () =>
-          state.activeCelDrawingId == drawingId ? state.activeCelProperties : null,
+      activeCelProperties: () => state.activeCelDrawingId == drawingId
+          ? state.activeCelProperties
+          : null,
     );
     try {
       final transform = await ref
@@ -4754,7 +4808,8 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
       state = state.copyWith(
         activeCelDrawingId: drawingId,
-        activeCelProperties: () => _timelinePropertiesFromCelTransform(transform),
+        activeCelProperties: () =>
+            _timelinePropertiesFromCelTransform(transform),
       );
     } catch (_) {
       state = state.copyWith(
@@ -4784,6 +4839,9 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.layers.map((layer) => layer.id).toSet(),
       ),
       selectedKeyframes: _retainedSelectedKeyframes(
+        state.layers.map((layer) => layer.id).toSet(),
+      ),
+      keyframeSelectionAnchor: () => _retainedKeyframeSelectionAnchor(
         state.layers.map((layer) => layer.id).toSet(),
       ),
       durationFrames: timeline.durationFrames,
