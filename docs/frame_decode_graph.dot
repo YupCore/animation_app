@@ -1,0 +1,298 @@
+// Frame decode -> compositor call graph
+// Bottom: EngineCore/src/io/media_decode_session.cpp (FFmpeg decode)
+// Top:    CompositionCompositor / LayerCompositePass (final composite)
+//
+// Excludes: Renderer top-level, PresentPass, engine_pump_presentation /
+// engine_render_frame ABI, ReadbackBuffer, Windows host, Flutter Texture.
+//
+// Generated from clangd get_call_hierarchy output.
+// Layout forced bottom-to-top via newrank=true and rank=min / rank=max
+// on the bottom and top clusters, with rank=same constraints inside
+// each cluster subgraph.
+
+digraph frame_decode_graph {
+    rankdir=BT;
+    newrank=true;
+    splines=ortho;
+    nodesep=0.30;
+    ranksep=0.50;
+    fontname="Helvetica";
+    bgcolor="white";
+    compound=true;
+
+    node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10];
+    edge  [fontname="Helvetica", fontsize=8, color="#444444"];
+
+    // =========================================================================
+    // Cluster: FFmpeg C API (bottom)
+    // =========================================================================
+    subgraph cluster_ffmpeg {
+        label="FFmpeg C API (libavformat / libavcodec / libavutil)";
+        labeljust=l;
+        style="rounded,dashed";
+        color="#cc6666";
+        fontcolor="#882222";
+        fontname="Helvetica-Bold";
+        rank=min;
+
+        ff_avformat_open_input    [label="avformat_open_input",     fillcolor="#ffd6cc"];
+        ff_avformat_find_stream   [label="avformat_find_stream_info", fillcolor="#ffd6cc"];
+        ff_av_find_best_stream    [label="av_find_best_stream",     fillcolor="#ffd6cc"];
+        ff_avcodec_find_decoder   [label="avcodec_find_decoder",    fillcolor="#ffd6cc"];
+        ff_av_hwdevice_ctx_create [label="av_hwdevice_ctx_create\n(D3D11VA / D3D12VA / DXVA2 / QSV / CUDA)", fillcolor="#ffd6cc"];
+        ff_avcodec_alloc_context  [label="avcodec_alloc_context3",  fillcolor="#ffd6cc"];
+        ff_avcodec_parameters     [label="avcodec_parameters_to_context", fillcolor="#ffd6cc"];
+        ff_avcodec_open           [label="avcodec_open2",           fillcolor="#ffd6cc"];
+        ff_av_read_frame          [label="av_read_frame",           fillcolor="#ffd6cc"];
+        ff_avcodec_send_packet    [label="avcodec_send_packet",     fillcolor="#ffd6cc"];
+        ff_avcodec_receive_frame  [label="avcodec_receive_frame",   fillcolor="#ffd6cc"];
+        ff_av_seek_frame          [label="av_seek_frame",           fillcolor="#ffd6cc"];
+        ff_avcodec_flush          [label="avcodec_flush_buffers",   fillcolor="#ffd6cc"];
+        ff_hwframe_transfer       [label="av_hwframe_transfer_data", fillcolor="#ffd6cc"];
+
+        { rank=same;
+          ff_avformat_open_input; ff_avformat_find_stream;
+          ff_av_find_best_stream; ff_avcodec_find_decoder;
+          ff_av_hwdevice_ctx_create; ff_avcodec_alloc_context;
+          ff_avcodec_parameters; ff_avcodec_open;
+          ff_av_read_frame; ff_avcodec_send_packet;
+          ff_avcodec_receive_frame; ff_av_seek_frame;
+          ff_avcodec_flush; ff_hwframe_transfer;
+        }
+    }
+
+    // =========================================================================
+    // Cluster: MediaDecodeSession (the decode state machine)
+    // =========================================================================
+    subgraph cluster_decode {
+        label="MediaDecodeSession (io/media_decode_session.cpp)";
+        labeljust=l;
+        style="rounded,filled";
+        color="#f4a896";
+        fillcolor="#fff3ee";
+        fontcolor="#882222";
+        fontname="Helvetica-Bold";
+
+        open_video_file
+            [label="Impl::openVideoFile\n(io/media_decode_session.cpp:719)\n• avformat_open_input\n• find best video stream\n• try HW backends (D3D11VA ...)\n• avcodec_open2", fillcolor="#ffb8a3"];
+
+        mds_decode_at_seconds   [label="MediaDecodeSession\n::decodeFrameAtSeconds\n(io/media_decode_session.cpp:1484)", fillcolor="#ffb8a3"];
+        mds_decode_at_index     [label="MediaDecodeSession\n::decodeFrameAtIndex\n(io/media_decode_session.cpp:1499)", fillcolor="#ffb8a3"];
+        mds_shared_at_seconds   [label="MediaDecodeSession\n::decodeFrameAtSecondsShared\n(io/media_decode_session.cpp:1513)", fillcolor="#ffb8a3"];
+        mds_shared_at_index     [label="MediaDecodeSession\n::decodeFrameAtIndexShared\n(io/media_decode_session.cpp:1520)", fillcolor="#ffb8a3"];
+
+        impl_decode_at_seconds   [label="Impl::decodeFrameAtSeconds\n(io/media_decode_session.cpp:974)", fillcolor="#ffb8a3"];
+        impl_decode_at_seconds_internal
+            [label="Impl::decodeFrameAtSecondsInternal\n(io/media_decode_session.cpp:980)\n• target/cache check\n• shouldSeek → seekToSeconds\n• while loop: readNextDecodedFrame\n• stage current/pending AVFrames\n• extractDecodedFrame", fillcolor="#ffb8a3"];
+
+        impl_seek_to_seconds
+            [label="Impl::seekToSeconds\n(io/media_decode_session.cpp:1246)\nflush codec + clear caches", fillcolor="#ffb8a3"];
+
+        impl_read_next
+            [label="Impl::readNextDecodedFrame\n(io/media_decode_session.cpp:1279)\n• avcodec_receive_frame\n• av_read_frame → avcodec_send_packet\n• EOF / EAGAIN / retry path", fillcolor="#ffb8a3"];
+
+        impl_extract
+            [label="Impl::extractDecodedFrame\n(io/media_decode_session.cpp:1416)\n• is_hw ? av_hwframe_transfer_data\n• is_planar_yuv_format ?\n  extract_planar_frame\n  : extract_rgba_frame", fillcolor="#ffb8a3"];
+
+        extract_planar
+            [label="extract_planar_frame\n(io/media_decode_session.cpp:427)\nNV12 / YUV420P / P010 / P016\n→ tightly packed plane bytes", fillcolor="#ffb8a3"];
+
+        extract_rgba
+            [label="extract_rgba_frame\n(io/media_decode_session.cpp:539)\nRGBA / BGRA / BGR0\n→ tightly packed RGBA8", fillcolor="#ffb8a3"];
+
+        { rank=same; open_video_file; impl_read_next; }
+        { rank=same; impl_decode_at_seconds_internal; impl_seek_to_seconds; impl_extract; }
+        { rank=same; extract_planar; extract_rgba; }
+        { rank=same; impl_decode_at_seconds; mds_shared_at_seconds; mds_shared_at_index; mds_decode_at_seconds; mds_decode_at_index; }
+    }
+
+    // =========================================================================
+    // Cluster: MediaDecodeWorker (off-thread decoder)
+    // =========================================================================
+    subgraph cluster_worker {
+        label="MediaDecodeWorker (rendering/media/media_decode_worker.cpp)";
+        labeljust=l;
+        style="rounded,filled";
+        color="#d8a064";
+        fillcolor="#fff5e6";
+        fontcolor="#664400";
+        fontname="Helvetica-Bold";
+
+        worker_main    [label="MediaDecodeWorker\n::workerMain (line 326)\nthread loop, pops queue", fillcolor="#ffd089"];
+        worker_decode  [label="MediaDecodeWorker\n::decode (line 370)\nswitch on sampling mode", fillcolor="#ffd089"];
+        worker_request [label="MediaDecodeWorker\n::requestFrame (line 64)\nkey dedupe, enqueue", fillcolor="#ffd089"];
+        worker_wait    [label="MediaDecodeWorker\n::waitForFrame (line 210)\nblock until ready / drop policy", fillcolor="#ffd089"];
+
+        { rank=same; worker_main; worker_decode; worker_request; worker_wait; }
+    }
+
+    // =========================================================================
+    // Cluster: MediaSourceResolver
+    // =========================================================================
+    subgraph cluster_resolver {
+        label="MediaSourceResolver (rendering/media/media_source_resolver.cpp)";
+        labeljust=l;
+        style="rounded,filled";
+        color="#c9a747";
+        fillcolor="#fffbe6";
+        fontcolor="#554400";
+        fontname="Helvetica-Bold";
+
+        msr_resolve_layer       [label="MediaSourceResolver\n::resolveLayer (line 527)\nlayer metadata → source", fillcolor="#ffe9a8"];
+        msr_resolve_framebuffer [label="MediaSourceResolver\n::resolveCurrentFramebuffer\n(line 605)\n• cache lookup\n• requestFrame / waitForFrame\n• MediaFrameUploadCache::upload", fillcolor="#ffe9a8"];
+        msr_prefetch            [label="MediaSourceResolver\n::prefetchPlaybackFrames (line 833)", fillcolor="#ffe9a8"];
+        msr_begin_resolve       [label="MediaSourceResolver\n::beginFrameResolve (line 829)", fillcolor="#ffe9a8"];
+
+        { rank=same; msr_resolve_layer; msr_resolve_framebuffer; msr_prefetch; msr_begin_resolve; }
+    }
+
+    // =========================================================================
+    // Cluster: MediaFrameUploadCache + NV12 shader conversion (SHADER step)
+    // =========================================================================
+    subgraph cluster_upload {
+        label="Frame upload + YUV→RGBA shader conversion (the SHADER step)";
+        labeljust=l;
+        style="rounded,filled";
+        color="#5a3a99";
+        fillcolor="#f0e8ff";
+        fontcolor="#33196b";
+        fontname="Helvetica-Bold";
+
+        upload_cache_find
+            [label="MediaFrameUploadCache\n::find (line 38)\nLRU lookup by MediaFrameUploadKey", fillcolor="#cbb8ff"];
+
+        upload_cache_upload
+            [label="MediaFrameUploadCache\n::upload (line 47)\ndispatch YUV vs RGBA", fillcolor="#cbb8ff"];
+
+        upload_cache_yuv
+            [label="MediaFrameUploadCache\n::uploadYuv (line 115)\n• glTexSubImage2D Y (R8/R16)\n• glTexSubImage2D UV (RG8) or\n  U + V as separate R textures\n• Nv12ToRgbaPass::convert{Planar}", fillcolor="#cbb8ff"];
+
+        upload_cache_rgba
+            [label="MediaFrameUploadCache\n::uploadRgba (line 265)\n• glTexSubImage2D RGBA8 scratch\n• glBlitFramebuffer flip Y", fillcolor="#cbb8ff"];
+
+        nv12_pass
+            [label="Nv12ToRgbaPass\n::convert / convertPlanar\n(rendering/media/nv12_to_rgba_pass.cpp:82 / 104)\nFullscreen pass\nbinds Y + UV (+V) textures", fillcolor="#8e6dff", fontcolor="#ffffff", style="rounded,filled,bold"];
+
+        nv12_internal
+            [label="Nv12ToRgbaPass\n::convertInternal (line 127)\nGlHelpers::runFullscreenPass\nshader: composite.vert + nv12_to_rgba.frag\nuniforms:\n  uYTexture, uUvTexture, uVTexture\n  uPlanarChroma, uColorMatrix\n  uColorRange, uColorTransfer\n  uUvSwapped, uBitsPerSample\noutput: RGBA16F (half-float linear)", fillcolor="#8e6dff", fontcolor="#ffffff", style="rounded,filled,bold"];
+
+        shader_assets
+            [label="Shader assets\nassets/shaders/composite.vert\nassets/shaders/nv12_to_rgba.frag", fillcolor="#b59cff", style="rounded,filled,dashed"];
+
+        { rank=same; upload_cache_find; upload_cache_upload; upload_cache_yuv; upload_cache_rgba; }
+        { rank=same; nv12_pass; nv12_internal; shader_assets; }
+    }
+
+    // =========================================================================
+    // Cluster: MediaLayerRenderer (one media layer in a composition)
+    // =========================================================================
+    subgraph cluster_layer {
+        label="MediaLayerRenderer (rendering/media/media_layer_renderer.cpp)";
+        labeljust=l;
+        style="rounded,filled";
+        color="#2e8b8b";
+        fillcolor="#e3f6f5";
+        fontcolor="#0d3a3a";
+        fontname="Helvetica-Bold";
+
+        mlr_render    [label="MediaLayerRenderer\n::renderLayer (line 51)\n• resolveLayer\n• resolveCurrentFramebuffer\n• prefetchPlaybackFrames\n• buildLayerOutput", fillcolor="#a4e0dc"];
+        mlr_build     [label="MediaLayerRenderer\n::buildLayerOutput (line 128)\n→ LayerPostProcessor::process", fillcolor="#a4e0dc"];
+        lpp_process   [label="LayerPostProcessor\n::process (effect chain)", fillcolor="#a4e0dc"];
+
+        { rank=same; mlr_render; mlr_build; lpp_process; }
+    }
+
+    // =========================================================================
+    // Cluster: CompositionRenderer + CompositionCompositor (the TOP)
+    // =========================================================================
+    subgraph cluster_composition {
+        label="CompositionRenderer + CompositionCompositor";
+        labeljust=l;
+        style="rounded,filled";
+        color="#6a86b3";
+        fillcolor="#e6ecf6";
+        fontcolor="#1d2c4d";
+        fontname="Helvetica-Bold";
+        rank=max;
+
+        cr_render     [label="CompositionRenderer\n::renderComposition (line 456)", fillcolor="#bccceb"];
+        cr_direct     [label="CompositionRenderer\n::renderDirect (line 472)", fillcolor="#bccceb"];
+        cr_with_cache [label="CompositionRenderer\n::renderWithCache (line 526)\nFrameCache lookup", fillcolor="#bccceb"];
+        cr_to_target  [label="CompositionRenderer\n::renderCompositionToTarget\n(line 787)\nper-layer dispatch", fillcolor="#bccceb"];
+        cr_raster     [label="RasterLayerRenderer\n::renderLayer", fillcolor="#bccceb"];
+        cr_complay    [label="CompositionLayerRenderer\n::renderLayer (nested compositions)", fillcolor="#bccceb"];
+
+        cc_compose    [label="CompositionCompositor\n::compositeTexture (line 101)\nordered layer accumulation\n→ LayerCompositePass", fillcolor="#aac1e3", style="rounded,filled,bold"];
+        lcp_compose   [label="LayerCompositePass\n::composite → compositeRasterLayerInternal\n(rendering/composition/layer_composite_pass.cpp:348 / 352)\nstraight alpha-over shader pass\nuniforms: uLayerTexture, uDestinationTexture,\n  uCompositionToLayer, uTargetToComposition,\n  uOpacity, uTint, uTintMode", fillcolor="#aac1e3", style="rounded,filled,bold"];
+
+        { rank=same; cr_render; cr_direct; cr_with_cache; cr_to_target; cr_raster; cr_complay; }
+        { rank=same; cc_compose; lcp_compose; }
+    }
+
+    // =========================================================================
+    // Edges
+    // =========================================================================
+
+    // FFmpeg primitives used by MediaDecodeSession::Impl
+    open_video_file
+        -> { ff_avformat_open_input, ff_avformat_find_stream,
+             ff_av_find_best_stream, ff_avcodec_find_decoder,
+             ff_av_hwdevice_ctx_create, ff_avcodec_alloc_context,
+             ff_avcodec_parameters, ff_avcodec_open };
+
+    impl_read_next
+        -> { ff_av_read_frame, ff_avcodec_send_packet, ff_avcodec_receive_frame };
+
+    impl_seek_to_seconds
+        -> { ff_av_seek_frame, ff_avcodec_flush };
+
+    impl_extract -> ff_hwframe_transfer [style=dashed, xlabel="  hw path"];
+    impl_extract -> extract_planar [xlabel="  YUV"];
+    impl_extract -> extract_rgba  [xlabel="  RGBA"];
+
+    // Decode session internal edges
+    mds_decode_at_seconds   -> mds_shared_at_seconds   [xlabel="  out → shared"];
+    mds_decode_at_index     -> mds_shared_at_index     [xlabel="  out → shared"];
+    mds_shared_at_seconds   -> impl_decode_at_seconds;
+    mds_shared_at_index     -> impl_decode_at_index;
+    impl_decode_at_seconds  -> impl_decode_at_seconds_internal;
+    impl_decode_at_seconds_internal -> impl_seek_to_seconds;
+    impl_decode_at_seconds_internal -> impl_read_next;
+    impl_decode_at_seconds_internal -> impl_extract [xlabel="  final stage"];
+
+    // Worker
+    worker_main   -> worker_decode;
+    worker_decode -> mds_shared_at_seconds [xlabel="  SourceSeconds"];
+    worker_decode -> mds_shared_at_index   [xlabel="  SourceFrameIndex"];
+
+    // Source resolver
+    msr_resolve_framebuffer -> upload_cache_find   [xlabel="  cache hit?"];
+    msr_resolve_framebuffer -> worker_request       [xlabel="  submit job"];
+    msr_resolve_framebuffer -> worker_wait          [xlabel="  no-drop wait"];
+    msr_resolve_framebuffer -> upload_cache_upload  [xlabel="  upload"];
+    msr_prefetch          -> worker_request;
+    mlr_render            -> msr_resolve_framebuffer;
+
+    // Upload cache + shader conversion
+    upload_cache_upload  -> upload_cache_yuv   [xlabel="  has_yuv_planes"];
+    upload_cache_upload  -> upload_cache_rgba  [xlabel="  RGBA path"];
+    upload_cache_yuv     -> nv12_pass          [xlabel="  convert(Planar)"];
+    nv12_pass            -> nv12_internal      [xlabel="  convert(Planar)"];
+    nv12_internal        -> shader_assets      [style=dashed, xlabel="  load source"];
+
+    // Media layer renderer
+    mlr_render -> msr_resolve_layer;
+    mlr_render -> mlr_build;
+    mlr_build  -> lpp_process;
+
+    // Composition
+    cr_render     -> cr_direct;
+    cr_direct     -> cr_to_target;
+    cr_with_cache -> cr_to_target;
+    cr_with_cache -> cr_direct;
+    cr_to_target  -> mlr_render;
+    cr_to_target  -> cr_raster;
+    cr_to_target  -> cr_complay;
+    cr_to_target  -> cc_compose;
+    cc_compose    -> lcp_compose;
+}
