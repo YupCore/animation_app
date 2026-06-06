@@ -302,13 +302,6 @@ void main() {
     modeSelect.onChanged?.call(ViewportTransformMode.scale);
     await tester.pump();
 
-    final boundsSelect = tester
-        .widget<shadcn.Select<ViewportTransformBoundsPolicy>>(
-          find.byKey(const ValueKey('viewport-transform-bounds-select')),
-        );
-    boundsSelect.onChanged?.call(ViewportTransformBoundsPolicy.contentBounds);
-    await tester.pump();
-
     final spaceSelect = tester.widget<shadcn.Select<ViewportTransformSpace>>(
       find.byKey(const ValueKey('viewport-transform-space-select')),
     );
@@ -333,10 +326,6 @@ void main() {
         .read(viewportPanelControllerProvider)
         .transformTool;
     expect(transformState.mode, ViewportTransformMode.scale);
-    expect(
-      transformState.boundsPolicy,
-      ViewportTransformBoundsPolicy.contentBounds,
-    );
     expect(transformState.space, ViewportTransformSpace.world);
     expect(transformState.snapEnabled, isTrue);
     expect(transformState.pivotCompensationEnabled, isFalse);

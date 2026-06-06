@@ -257,15 +257,15 @@ struct ExposureSpan {
   }
 };
 
-struct RasterCelTransformEntry {
+struct LayerSourceTransformOverride {
   friend zpp::serializer::access;
 
-  DrawingId drawing_id = kInvalidDrawingId;
+  std::uint64_t source_instance_id = 0u;
   LayerTransform transform;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    archive(self.drawing_id, self.transform);
+    archive(self.source_instance_id, self.transform);
   }
 };
 
@@ -308,7 +308,6 @@ struct RasterLayerContent {
   PrePostBehavior post_behavior =
       static_cast<PrePostBehavior>(EngineDefaults::kPostBehavior);
   std::uint64_t drawing_token = 1u;
-  std::vector<RasterCelTransformEntry> cel_transforms;
   std::vector<ExposureSpan> exposures;
 
   template <typename Archive, typename Self>
@@ -327,7 +326,6 @@ struct RasterLayerContent {
         pre_behavior_value,
         post_behavior_value,
         self.drawing_token,
-        self.cel_transforms,
         self.exposures);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.creation_mode =
@@ -450,6 +448,7 @@ struct Layer {
   bool locked = false;
   float opacity = 1.0f;
   LayerTransform transform;
+  std::vector<LayerSourceTransformOverride> source_transform_overrides;
   LayerAnimation animation;
   FrameRange frame_range;
   LayerContent content;
@@ -474,6 +473,7 @@ struct Layer {
         self.locked,
         self.opacity,
         self.transform,
+        self.source_transform_overrides,
         self.animation,
         self.frame_range,
         self.content,

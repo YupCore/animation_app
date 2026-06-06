@@ -4,6 +4,7 @@
 #include "rendering/gl/fullscreen_triangle.h"
 #include "rendering/gl/shader.h"
 #include "rendering/layer_composite_types.h"
+#include "rendering/visual_transform.h"
 
 #include <cstdint>
 
@@ -17,7 +18,7 @@ enum class LayerCompositeDestinationMode : std::uint8_t {
 class LayerCompositeRequest {
 public:
     static LayerCompositeRequest overFramebuffer(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const Framebuffer& destination,
         Framebuffer& target,
@@ -26,7 +27,7 @@ public:
         const glm::mat3& target_to_composition = glm::mat3(1.0f));
 
     static LayerCompositeRequest overColor(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& destination_color,
         Framebuffer& target,
@@ -34,7 +35,7 @@ public:
         LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor,
         const glm::mat3& target_to_composition = glm::mat3(1.0f));
 
-    const LayerCompositeState* state() const { return m_state; }
+    const LayerRenderTransform* state() const { return m_state; }
     GLuint sourceTextureId() const { return m_source_texture_id; }
     LayerCompositeDestinationMode destinationMode() const { return m_destination_mode; }
     const Framebuffer* destinationFramebuffer() const { return m_destination_framebuffer; }
@@ -46,7 +47,7 @@ public:
 
 private:
     LayerCompositeRequest(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         LayerCompositeDestinationMode destination_mode,
         const Framebuffer* destination_framebuffer,
@@ -56,7 +57,7 @@ private:
         const glm::mat3& target_to_composition,
         Framebuffer& target);
 
-    const LayerCompositeState* m_state = nullptr;
+    const LayerRenderTransform* m_state = nullptr;
     GLuint m_source_texture_id = 0u;
     LayerCompositeDestinationMode m_destination_mode =
         LayerCompositeDestinationMode::SolidColor;
@@ -89,36 +90,36 @@ public:
     // Contract: reads destination, computes straight-alpha over in shader, and
     // overwrites target. destination and target must be different framebuffers.
     bool compositeRasterLayerStraight(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const Framebuffer& destination,
         Framebuffer& target);
     bool compositeRasterLayerOverColor(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& destination_color,
         Framebuffer& target);
     bool compositeTintedRasterLayerStraight(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
         const Framebuffer& destination,
         Framebuffer& target);
     bool compositeTintedRasterLayerOverColor(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
         const glm::vec4& destination_color,
         Framebuffer& target);
     bool compositeOnionRasterLayerStraight(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
         int tint_mode,
         const Framebuffer& destination,
         Framebuffer& target);
     bool compositeOnionRasterLayerOverColor(
-        const LayerCompositeState& state,
+        const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
         int tint_mode,

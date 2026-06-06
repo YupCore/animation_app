@@ -141,20 +141,23 @@ public:
         std::vector<ImportedMediaSource>* out_sources) const;
     bool getMissingMediaLayers(
         std::vector<MissingMediaLayerSummary>* out_layers) const;
-    bool getRasterCelTransform(
+    bool getTransformOverride(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         LayerTransform* out_transform) const;
-    bool setRasterCelTransform(
+    bool setTransformOverride(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         const LayerTransform& transform);
-    bool resetRasterCelTransform(
+    bool resetTransformOverride(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id);
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id);
     bool createMediaLayer(
         std::uint32_t composition_id,
         const ImportedMediaSource& source,

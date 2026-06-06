@@ -123,10 +123,10 @@ std::uint64_t compute_layer_stack_structural_signature(
             signature = hash_combine(signature, raster->drawing_token);
             signature = hash_combine(signature, raster->width);
             signature = hash_combine(signature, raster->height);
-            signature = hash_combine(
-                signature,
-                static_cast<std::uint64_t>(raster->cel_transforms.size()));
         }
+        signature = hash_combine(
+            signature,
+            static_cast<std::uint64_t>(layer.source_transform_overrides.size()));
     }
     return signature;
 }
@@ -200,11 +200,19 @@ std::uint64_t compute_layer_stack_structural_hash(
             hash = hash_combine(hash, raster->width);
             hash = hash_combine(hash, raster->height);
             hash = hash_combine(hash, raster->drawing_token);
-            hash = hash_combine(
-                hash,
-                static_cast<std::uint64_t>(raster->cel_transforms.size()));
-            for (const RasterCelTransformEntry& entry : raster->cel_transforms) {
-                hash = hash_combine(hash, entry.drawing_id);
+            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->exposures.size()));
+            for (const ExposureSpan& exposure : raster->exposures) {
+                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.start));
+                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.length));
+                hash = hash_combine(hash, exposure.drawing_id);
+            }
+        }
+        hash = hash_combine(
+            hash,
+            static_cast<std::uint64_t>(layer.source_transform_overrides.size()));
+        for (const LayerSourceTransformOverride& entry :
+             layer.source_transform_overrides) {
+                hash = hash_combine(hash, entry.source_instance_id);
                 hash = hash_combine(hash, float_bits(entry.transform.position[0]));
                 hash = hash_combine(hash, float_bits(entry.transform.position[1]));
                 hash = hash_combine(hash, float_bits(entry.transform.scale[0]));
@@ -214,13 +222,6 @@ std::uint64_t compute_layer_stack_structural_hash(
                     float_bits(entry.transform.rotation_radians));
                 hash = hash_combine(hash, float_bits(entry.transform.anchor[0]));
                 hash = hash_combine(hash, float_bits(entry.transform.anchor[1]));
-            }
-            hash = hash_combine(hash, static_cast<std::uint64_t>(raster->exposures.size()));
-            for (const ExposureSpan& exposure : raster->exposures) {
-                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.start));
-                hash = hash_combine(hash, static_cast<std::uint64_t>(exposure.length));
-                hash = hash_combine(hash, exposure.drawing_id);
-            }
         }
         if (const CompositionLayerContent* content = composition_content(layer)) {
             hash = hash_combine(hash, content->source_composition_id);

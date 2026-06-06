@@ -164,12 +164,13 @@ bool smoke_layer_composite_pass(AnimationAPP::LayerCompositePass* pass) {
         return false;
     }
 
-    AnimationAPP::LayerCompositeState state;
+    AnimationAPP::LayerRenderTransform state;
     state.opacity = 1.0f;
-    state.source_width = 1u;
-    state.source_height = 1u;
-    state.source_texture_width = 1u;
-    state.source_texture_height = 1u;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 1, 1};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 1u;
+    state.source_geometry.texture_height = 1u;
     if (!pass->compositeRasterLayerOverColor(
             state,
             source.getID(),

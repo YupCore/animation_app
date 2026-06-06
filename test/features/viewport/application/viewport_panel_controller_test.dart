@@ -236,16 +236,12 @@ void main() {
     );
 
     notifier.setTransformMode(ViewportTransformMode.rotate);
-    notifier.setTransformBoundsPolicy(
-      ViewportTransformBoundsPolicy.contentBounds,
-    );
     notifier.toggleTransformPivotCompensation();
 
     final transform = container
         .read(viewportPanelControllerProvider)
         .transformTool;
     expect(transform.mode, ViewportTransformMode.rotate);
-    expect(transform.boundsPolicy, ViewportTransformBoundsPolicy.contentBounds);
     expect(transform.pivotCompensationEnabled, isFalse);
   });
 
@@ -284,7 +280,6 @@ void main() {
         activeLayerId: 12,
         transformTool: ViewportTransformToolState.defaults.copyWith(
           mode: ViewportTransformMode.scale,
-          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
           pivotCompensationEnabled: false,
           snapEnabled: true,
@@ -295,7 +290,6 @@ void main() {
         activeLayerId: 12,
         transformTool: ViewportTransformToolState.defaults.copyWith(
           mode: ViewportTransformMode.scale,
-          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
           pivotCompensationEnabled: false,
           snapEnabled: true,
@@ -306,7 +300,6 @@ void main() {
         activeLayerId: 12,
         transformTool: ViewportTransformToolState.defaults.copyWith(
           mode: ViewportTransformMode.scale,
-          boundsPolicy: ViewportTransformBoundsPolicy.contentBounds,
           space: ViewportTransformSpace.world,
           pivotCompensationEnabled: false,
           snapEnabled: true,
@@ -319,10 +312,6 @@ void main() {
       final second = overlayCalls.last.settings;
       expect(first.enabled, isTrue);
       expect(first.mode, EngineTransformOverlayMode.scale);
-      expect(
-        first.boundsPolicy,
-        EngineTransformOverlayBoundsPolicy.contentBounds,
-      );
       expect(first.space, EngineTransformOverlaySpace.world);
       expect(first.pivotCompensationEnabled, isFalse);
       expect(first.snapEnabled, isTrue);

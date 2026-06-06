@@ -1157,28 +1157,41 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::getRasterCelTransform(
+    bool RendererProjectSession::getTransformOverride(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         LayerTransform* out_transform) const
     {
         if (!m_hasActiveProject) {
             return false;
         }
-        return AnimationAPP::get_raster_cel_transform(
+        if (target_kind == TransformTargetKind::Layer) {
+            const Composition* composition =
+                find_composition_by_id(m_projectDocument, composition_id);
+            const Layer* layer =
+                composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+            if (!layer || !out_transform) {
+                return false;
+            }
+            *out_transform = layer->transform;
+            return true;
+        }
+        return AnimationAPP::get_layer_source_transform_override(
             m_projectDocument,
             composition_id,
             layer_id,
-            drawing_id,
+            source_instance_id,
             out_transform);
     }
 
-    bool RendererProjectSession::setRasterCelTransform(
+    bool RendererProjectSession::setTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         const LayerTransform& transform)
     {
         if (!m_hasActiveProject) {
@@ -1187,12 +1200,24 @@ namespace AnimationAPP
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (!AnimationAPP::set_raster_cel_transform(
-                m_projectDocument,
-                composition_id,
-                layer_id,
-                drawing_id,
-                transform)) {
+        if (target_kind == TransformTargetKind::Layer) {
+            const Layer* current_layer =
+                before ? find_layer_by_id(*before, layer_id) : nullptr;
+            if (!current_layer ||
+                !set_layer_properties(
+                    m_projectDocument,
+                    composition_id,
+                    layer_id,
+                    transform,
+                    current_layer->opacity)) {
+                return false;
+            }
+        } else if (!AnimationAPP::set_layer_source_transform_override(
+                       m_projectDocument,
+                       composition_id,
+                       layer_id,
+                       source_instance_id,
+                       transform)) {
             return false;
         }
         const Composition* after =
@@ -1203,11 +1228,12 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::resetRasterCelTransform(
+    bool RendererProjectSession::resetTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id)
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id)
     {
         if (!m_hasActiveProject) {
             return false;
@@ -1215,11 +1241,23 @@ namespace AnimationAPP
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (!AnimationAPP::reset_raster_cel_transform(
-                m_projectDocument,
-                composition_id,
-                layer_id,
-                drawing_id)) {
+        if (target_kind == TransformTargetKind::Layer) {
+            const Layer* current_layer =
+                before ? find_layer_by_id(*before, layer_id) : nullptr;
+            if (!current_layer ||
+                !set_layer_properties(
+                    m_projectDocument,
+                    composition_id,
+                    layer_id,
+                    LayerTransform{},
+                    current_layer->opacity)) {
+                return false;
+            }
+        } else if (!AnimationAPP::reset_layer_source_transform_override(
+                       m_projectDocument,
+                       composition_id,
+                       layer_id,
+                       source_instance_id)) {
             return false;
         }
         const Composition* after =

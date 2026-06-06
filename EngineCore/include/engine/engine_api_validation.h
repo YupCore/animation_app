@@ -100,8 +100,8 @@ EngineStatus validate_transform_overlay_settings(
     const char* callsite,
     EngineApiErrorSink error_sink);
 
-EngineStatus validate_raster_cel_transform(
-    const EngineRasterCelTransform* transform,
+EngineStatus validate_transform_override(
+    const EngineTransformOverride* transform,
     const char* callsite,
     EngineApiErrorSink error_sink);
 

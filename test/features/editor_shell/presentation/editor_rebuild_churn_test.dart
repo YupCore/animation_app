@@ -247,9 +247,6 @@ void main() {
         final controller = container.read(
           viewportPanelControllerProvider.notifier,
         );
-        controller.setTransformBoundsPolicy(
-          ViewportTransformBoundsPolicy.contentBounds,
-        );
         controller.setTransformSpace(ViewportTransformSpace.world);
         controller.toggleTransformSnapEnabled();
         controller.toggleTransformPivotCompensation();

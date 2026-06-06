@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace AnimationAPP {
 namespace {
@@ -490,6 +491,76 @@ bool ViewportCameraController::computeCompositionOutputMetrics(
         composition_scale_x * m_devicePixelRatio * output_scale_x;
     *out_output_px_per_composition_y =
         composition_scale_y * m_devicePixelRatio * output_scale_y;
+    return true;
+}
+
+bool ViewportCameraController::buildCompositionOutputTransform(
+    std::uint32_t composition_width,
+    std::uint32_t composition_height,
+    int output_width,
+    int output_height,
+    glm::mat3* out_composition_to_output,
+    glm::mat3* out_output_to_composition) const
+{
+    if (!out_composition_to_output ||
+        !out_output_to_composition ||
+        composition_width == 0u ||
+        composition_height == 0u ||
+        output_width <= 0 ||
+        output_height <= 0) {
+        return false;
+    }
+
+    float origin_x = 0.0f;
+    float origin_y = 0.0f;
+    float x1_x = 0.0f;
+    float x1_y = 0.0f;
+    float y1_x = 0.0f;
+    float y1_y = 0.0f;
+    if (!mapCompositionToOutput(
+            0.0,
+            0.0,
+            composition_width,
+            composition_height,
+            output_width,
+            output_height,
+            &origin_x,
+            &origin_y) ||
+        !mapCompositionToOutput(
+            1.0,
+            0.0,
+            composition_width,
+            composition_height,
+            output_width,
+            output_height,
+            &x1_x,
+            &x1_y) ||
+        !mapCompositionToOutput(
+            0.0,
+            1.0,
+            composition_width,
+            composition_height,
+            output_width,
+            output_height,
+            &y1_x,
+            &y1_y)) {
+        return false;
+    }
+
+    glm::mat3 composition_to_output(1.0f);
+    composition_to_output[0][0] = x1_x - origin_x;
+    composition_to_output[0][1] = x1_y - origin_y;
+    composition_to_output[1][0] = y1_x - origin_x;
+    composition_to_output[1][1] = y1_y - origin_y;
+    composition_to_output[2][0] = origin_x;
+    composition_to_output[2][1] = origin_y;
+    if (std::abs(glm::determinant(composition_to_output)) <=
+        std::numeric_limits<float>::epsilon()) {
+        return false;
+    }
+
+    *out_composition_to_output = composition_to_output;
+    *out_output_to_composition = glm::inverse(composition_to_output);
     return true;
 }
 

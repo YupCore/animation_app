@@ -2,6 +2,7 @@
 
 #include "rendering/gl/framebuffer.h"
 #include "rendering/layer_composite_types.h"
+#include "rendering/visual_transform.h"
 
 #include <cstdint>
 
@@ -37,7 +38,7 @@ struct LayerStepResult {
 
 struct LayerRenderOutput {
     const Framebuffer* source_framebuffer = nullptr;
-    LayerCompositeState composite_state;
+    LayerRenderTransform composite_state;
     LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
     glm::vec4 tint = glm::vec4(1.0f);
     LayerRenderOutputKind kind = LayerRenderOutputKind::LayerContent;

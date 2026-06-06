@@ -5,6 +5,7 @@
 #include "rendering/layer_composite_types.h"
 #include "rendering/media/media_decode_worker.h"
 #include "rendering/media/media_frame_upload_cache.h"
+#include "rendering/visual_transform.h"
 
 #include <cstdint>
 #include <string>
@@ -26,7 +27,7 @@ struct MediaLayerSourceResult {
     const Layer* layer = nullptr;
     const MediaLayerContent* content = nullptr;
     std::uint32_t composition_id = 0u;
-    LayerCompositeState composite_state;
+    LayerRenderTransform composite_state;
     MediaFrameRequest frame_request;
     std::string resolved_path;
     std::string source_id;
@@ -73,8 +74,8 @@ public:
     void setPreviewPlaybackActive(bool active);
     bool hasPendingDecodeWork() const;
 
-    static LayerCompositeState compositeStateForFramebuffer(
-        LayerCompositeState state,
+    static LayerRenderTransform compositeStateForFramebuffer(
+        LayerRenderTransform state,
         const Framebuffer& source_framebuffer);
 
 private:

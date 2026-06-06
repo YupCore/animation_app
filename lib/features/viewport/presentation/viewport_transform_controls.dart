@@ -143,37 +143,6 @@ class _ViewportTransformControls extends ConsumerWidget {
                 ),
               ),
               _TransformControlRow(
-                label: 'Bounds',
-                child: SizedBox(
-                  height: 28,
-                  child: Select<ViewportTransformBoundsPolicy>(
-                    key: const ValueKey('viewport-transform-bounds-select'),
-                    value: state.boundsPolicy,
-                    itemBuilder: (context, item) =>
-                        Text(viewportTransformBoundsPolicyLabel(item)),
-                    onChanged: (next) {
-                      if (next != null) {
-                        controller.setTransformBoundsPolicy(next);
-                      }
-                    },
-                    popup: SelectPopup(
-                      items: SelectItemList(
-                        children: [
-                          for (final item
-                              in ViewportTransformBoundsPolicy.values)
-                            SelectItemButton(
-                              value: item,
-                              child: Text(
-                                viewportTransformBoundsPolicyLabel(item),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ).call,
-                  ),
-                ),
-              ),
-              _TransformControlRow(
                 label: 'Space',
                 child: SizedBox(
                   height: 28,

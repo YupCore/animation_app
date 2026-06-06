@@ -1227,12 +1227,6 @@ static bool ParseTransformOverlaySettings(
           error) ||
       !ReadRequiredUint32AllowZero(
           map,
-          "boundsPolicy",
-          context,
-          &settings.bounds_policy,
-          error) ||
-      !ReadRequiredUint32AllowZero(
-          map,
           "activeCompositionId",
           context,
           &settings.active_composition_id,
@@ -1304,16 +1298,16 @@ static bool ParseTransformOverlaySettings(
   return true;
 }
 
-static bool ParseRasterCelTransform(
+static bool ParseTransformOverride(
     const flutter::EncodableMap& map,
     const char* context,
-    EngineRasterCelTransform* out_transform,
+    EngineTransformOverride* out_transform,
     std::string* error) {
   if (!out_transform) {
     *error = std::string(context) + " output transform missing";
     return false;
   }
-  EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+  EngineTransformOverride transform = engine_transform_override_defaults_v1();
   double anchor_x = 0.0;
   double anchor_y = 0.0;
   double position_x = 0.0;
@@ -1321,7 +1315,8 @@ static bool ParseRasterCelTransform(
   double scale_x = 1.0;
   double scale_y = 1.0;
   double rotation_radians = 0.0;
-  int64_t drawing_id = 0;
+  uint32_t target_kind = static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_LAYER);
+  int64_t source_instance_id = 0;
   const auto read_finite_double = [&](const char* key, double* out_value) {
     const auto it = map.find(flutter::EncodableValue(key));
     if (it == map.end()) {
@@ -1336,7 +1331,8 @@ static bool ParseRasterCelTransform(
   };
   if (!ReadRequiredUint32(map, "compositionId", context, &transform.composition_id, error) ||
       !ReadRequiredUint32(map, "layerId", context, &transform.layer_id, error) ||
-      !ReadRequiredInt64AllowZero(map, "drawingId", context, &drawing_id, error) ||
+      !ReadRequiredUint32AllowZero(map, "targetKind", context, &target_kind, error) ||
+      !ReadRequiredInt64AllowZero(map, "sourceInstanceId", context, &source_instance_id, error) ||
       !read_finite_double("anchorX", &anchor_x) ||
       !read_finite_double("anchorY", &anchor_y) ||
       !read_finite_double("positionX", &position_x) ||
@@ -1346,7 +1342,8 @@ static bool ParseRasterCelTransform(
       !read_finite_double("rotationRadians", &rotation_radians)) {
     return false;
   }
-  transform.drawing_id = static_cast<uint64_t>(drawing_id);
+  transform.target_kind = target_kind;
+  transform.source_instance_id = static_cast<uint64_t>(source_instance_id);
   transform.anchor[0] = static_cast<float>(anchor_x);
   transform.anchor[1] = static_cast<float>(anchor_y);
   transform.position[0] = static_cast<float>(position_x);
@@ -1633,15 +1630,17 @@ static flutter::EncodableList ImportedMediaBatchList(
   return items;
 }
 
-static flutter::EncodableMap RasterCelTransformMap(
-    const EngineRasterCelTransform& transform) {
+static flutter::EncodableMap TransformOverrideMap(
+    const EngineTransformOverride& transform) {
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),
        flutter::EncodableValue(static_cast<int64_t>(transform.composition_id))},
       {flutter::EncodableValue("layerId"),
        flutter::EncodableValue(static_cast<int64_t>(transform.layer_id))},
-      {flutter::EncodableValue("drawingId"),
-       flutter::EncodableValue(static_cast<int64_t>(transform.drawing_id))},
+      {flutter::EncodableValue("targetKind"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.target_kind))},
+      {flutter::EncodableValue("sourceInstanceId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.source_instance_id))},
       {flutter::EncodableValue("anchorX"),
        flutter::EncodableValue(static_cast<double>(transform.anchor[0]))},
       {flutter::EncodableValue("anchorY"),
@@ -5140,44 +5139,47 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
     }));
 
-  } else if (name == "getRasterCelTransform") {
+  } else if (name == "getTransformOverride") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "getRasterCelTransform expects a map"); return; }
-    if (!engine_) { result->Error("GET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+    if (!args) { result->Error("BAD_ARGS", "getTransformOverride expects a map"); return; }
+    if (!engine_) { result->Error("GET_TRANSFORM_OVERRIDE_FAILED", "missing engine instance"); return; }
 
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    int64_t drawing_id = 0;
+    uint32_t target_kind = static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_LAYER);
+    int64_t source_instance_id = 0;
     std::string parse_error;
-    if (!ReadRequiredUint32(*args, "compositionId", "getRasterCelTransform", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "layerId", "getRasterCelTransform", &layer_id, &parse_error) ||
-        !ReadRequiredInt64AllowZero(*args, "drawingId", "getRasterCelTransform", &drawing_id, &parse_error)) {
+    if (!ReadRequiredUint32(*args, "compositionId", "getTransformOverride", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getTransformOverride", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "targetKind", "getTransformOverride", &target_kind, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "sourceInstanceId", "getTransformOverride", &source_instance_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
-    EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+    EngineTransformOverride transform = engine_transform_override_defaults_v1();
     try {
-      RunEngineTaskSync([this, &status, &transform, composition_id, layer_id, drawing_id]() {
+      RunEngineTaskSync([this, &status, &transform, composition_id, layer_id, target_kind, source_instance_id]() {
         status = engine_
-            ? engine_get_raster_cel_transform(
+            ? engine_get_transform_override(
                 engine_,
                 composition_id,
                 layer_id,
-                static_cast<uint64_t>(drawing_id),
+                target_kind,
+                static_cast<uint64_t>(source_instance_id),
                 &transform)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
-      result->Error("GET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      result->Error("GET_TRANSFORM_OVERRIDE_FAILED", e.what());
       return;
     }
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(
           result.get(),
-          "GET_RASTER_CEL_TRANSFORM_FAILED",
-          "engine_get_raster_cel_transform",
+          "GET_TRANSFORM_OVERRIDE_FAILED",
+          "engine_get_transform_override",
           status);
       return;
     }
@@ -5185,17 +5187,17 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("transform"),
-         flutter::EncodableValue(RasterCelTransformMap(transform))},
+         flutter::EncodableValue(TransformOverrideMap(transform))},
     }));
 
-  } else if (name == "setRasterCelTransform") {
+  } else if (name == "setTransformOverride") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "setRasterCelTransform expects a map"); return; }
-    if (!engine_) { result->Error("SET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+    if (!args) { result->Error("BAD_ARGS", "setTransformOverride expects a map"); return; }
+    if (!engine_) { result->Error("SET_TRANSFORM_OVERRIDE_FAILED", "missing engine instance"); return; }
 
-    EngineRasterCelTransform transform = engine_raster_cel_transform_defaults_v1();
+    EngineTransformOverride transform = engine_transform_override_defaults_v1();
     std::string parse_error;
-    if (!ParseRasterCelTransform(*args, "setRasterCelTransform", &transform, &parse_error)) {
+    if (!ParseTransformOverride(*args, "setTransformOverride", &transform, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
@@ -5204,59 +5206,62 @@ void EnginePlugin::HandleLifecycleCall(
     try {
       RunEngineTaskSync([this, &status, &transform]() {
         status = engine_
-            ? engine_set_raster_cel_transform(engine_, &transform)
+            ? engine_set_transform_override(engine_, &transform)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
-      result->Error("SET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      result->Error("SET_TRANSFORM_OVERRIDE_FAILED", e.what());
       return;
     }
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(
           result.get(),
-          "SET_RASTER_CEL_TRANSFORM_FAILED",
-          "engine_set_raster_cel_transform",
+          "SET_TRANSFORM_OVERRIDE_FAILED",
+          "engine_set_transform_override",
           status);
       return;
     }
     result->Success(StatusOkValue());
 
-  } else if (name == "resetRasterCelTransform") {
+  } else if (name == "resetTransformOverride") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "resetRasterCelTransform expects a map"); return; }
-    if (!engine_) { result->Error("RESET_RASTER_CEL_TRANSFORM_FAILED", "missing engine instance"); return; }
+    if (!args) { result->Error("BAD_ARGS", "resetTransformOverride expects a map"); return; }
+    if (!engine_) { result->Error("RESET_TRANSFORM_OVERRIDE_FAILED", "missing engine instance"); return; }
 
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    int64_t drawing_id = 0;
+    uint32_t target_kind = static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_LAYER);
+    int64_t source_instance_id = 0;
     std::string parse_error;
-    if (!ReadRequiredUint32(*args, "compositionId", "resetRasterCelTransform", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "layerId", "resetRasterCelTransform", &layer_id, &parse_error) ||
-        !ReadRequiredInt64AllowZero(*args, "drawingId", "resetRasterCelTransform", &drawing_id, &parse_error)) {
+    if (!ReadRequiredUint32(*args, "compositionId", "resetTransformOverride", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "resetTransformOverride", &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "targetKind", "resetTransformOverride", &target_kind, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "sourceInstanceId", "resetTransformOverride", &source_instance_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, &status, composition_id, layer_id, drawing_id]() {
+      RunEngineTaskSync([this, &status, composition_id, layer_id, target_kind, source_instance_id]() {
         status = engine_
-            ? engine_reset_raster_cel_transform(
+            ? engine_reset_transform_override(
                 engine_,
                 composition_id,
                 layer_id,
-                static_cast<uint64_t>(drawing_id))
+                target_kind,
+                static_cast<uint64_t>(source_instance_id))
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
-      result->Error("RESET_RASTER_CEL_TRANSFORM_FAILED", e.what());
+      result->Error("RESET_TRANSFORM_OVERRIDE_FAILED", e.what());
       return;
     }
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(
           result.get(),
-          "RESET_RASTER_CEL_TRANSFORM_FAILED",
-          "engine_reset_raster_cel_transform",
+          "RESET_TRANSFORM_OVERRIDE_FAILED",
+          "engine_reset_transform_override",
           status);
       return;
     }

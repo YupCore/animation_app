@@ -3007,10 +3007,11 @@ class TimelinePanelController extends _$TimelinePanelController {
     try {
       final transform = await ref
           .read(engineServiceProvider.notifier)
-          .getRasterCelTransform(
+          .getTransformOverride(
             compositionId: compositionId,
             layerId: layerId,
-            drawingId: drawingId,
+            targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+            sourceInstanceId: drawingId,
           );
       afterProperties = _timelinePropertiesFromCelTransform(transform);
     } catch (error) {
@@ -4156,7 +4157,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   TimelineLayerProperties _timelinePropertiesFromCelTransform(
-    EngineRasterCelTransform transform,
+    EngineTransformOverride transform,
   ) {
     return TimelineLayerProperties(
       anchorX: transform.anchorX,
@@ -4266,11 +4267,12 @@ class TimelinePanelController extends _$TimelinePanelController {
     try {
       await ref
           .read(engineServiceProvider.notifier)
-          .setRasterCelTransform(
-            EngineRasterCelTransform(
+          .setTransformOverride(
+            EngineTransformOverride(
               compositionId: compositionId,
               layerId: layerId,
-              drawingId: drawingId,
+              targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+              sourceInstanceId: drawingId,
               anchorX: normalized.anchorX,
               anchorY: normalized.anchorY,
               positionX: normalized.positionX,
@@ -4795,10 +4797,11 @@ class TimelinePanelController extends _$TimelinePanelController {
     try {
       final transform = await ref
           .read(engineServiceProvider.notifier)
-          .getRasterCelTransform(
+          .getTransformOverride(
             compositionId: compositionId,
             layerId: state.activeLayerId,
-            drawingId: drawingId,
+            targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+            sourceInstanceId: drawingId,
           );
       if (state.activeCompositionId != compositionId ||
           state.transformTarget != TimelineTransformTarget.cel ||

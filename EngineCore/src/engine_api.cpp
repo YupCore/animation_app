@@ -81,8 +81,8 @@ bool AdvancePlaybackFrames(
         AnimationAPP::FrameTime(next_frame));
 }
 
-AnimationAPP::LayerTransform LayerTransformFromEngineRasterCelTransform(
-    const EngineRasterCelTransform& transform)
+AnimationAPP::LayerTransform LayerTransformFromEngineTransformOverride(
+    const EngineTransformOverride& transform)
 {
     AnimationAPP::LayerTransform native_transform;
     native_transform.anchor = {
@@ -101,20 +101,22 @@ AnimationAPP::LayerTransform LayerTransformFromEngineRasterCelTransform(
     return native_transform;
 }
 
-void WriteEngineRasterCelTransform(
+void WriteEngineTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    std::uint64_t drawing_id,
+    std::uint32_t target_kind,
+    std::uint64_t source_instance_id,
     const AnimationAPP::LayerTransform& native_transform,
-    EngineRasterCelTransform* out_transform)
+    EngineTransformOverride* out_transform)
 {
     if (!out_transform) {
         return;
     }
-    *out_transform = engine_raster_cel_transform_defaults_v1();
+    *out_transform = engine_transform_override_defaults_v1();
     out_transform->composition_id = composition_id;
     out_transform->layer_id = layer_id;
-    out_transform->drawing_id = drawing_id;
+    out_transform->target_kind = target_kind;
+    out_transform->source_instance_id = source_instance_id;
     out_transform->anchor[0] = native_transform.anchor[0];
     out_transform->anchor[1] = native_transform.anchor[1];
     out_transform->position[0] = native_transform.position[0];
@@ -1932,57 +1934,63 @@ EngineStatus engine_create_media_layer(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_get_raster_cel_transform(
+EngineStatus engine_get_transform_override(
     void* handle,
     uint32_t composition_id,
     uint32_t layer_id,
-    uint64_t drawing_id,
-    EngineRasterCelTransform* out_transform) {
+    uint32_t target_kind,
+    uint64_t source_instance_id,
+    EngineTransformOverride* out_transform) {
     if (!handle) {
-        SetLastError("engine_get_raster_cel_transform: null engine handle");
+        SetLastError("engine_get_transform_override: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (!out_transform) {
-        SetLastError("engine_get_raster_cel_transform: null output transform");
+        SetLastError("engine_get_transform_override: null output transform");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    *out_transform = engine_raster_cel_transform_defaults_v1();
-    if (composition_id == 0u || layer_id == 0u || drawing_id == 0u) {
-        SetLastError("engine_get_raster_cel_transform: ids must be set");
+    *out_transform = engine_transform_override_defaults_v1();
+    if (composition_id == 0u || layer_id == 0u ||
+        target_kind > static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE) ||
+        (target_kind == static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE) &&
+         source_instance_id == 0u)) {
+        SetLastError("engine_get_transform_override: ids must be set");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* engine = EngineFromHandle(handle);
     AnimationAPP::LayerTransform native_transform;
-    if (!engine->getRasterCelTransform(
+    if (!engine->getTransformOverride(
             composition_id,
             layer_id,
-            drawing_id,
+            static_cast<AnimationAPP::TransformTargetKind>(target_kind),
+            source_instance_id,
             &native_transform)) {
-        SetLastError("engine_get_raster_cel_transform: renderer failed to read transform");
+        SetLastError("engine_get_transform_override: renderer failed to read transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    WriteEngineRasterCelTransform(
+    WriteEngineTransformOverride(
         composition_id,
         layer_id,
-        drawing_id,
+        target_kind,
+        source_instance_id,
         native_transform,
         out_transform);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_set_raster_cel_transform(
+EngineStatus engine_set_transform_override(
     void* handle,
-    const EngineRasterCelTransform* transform) {
+    const EngineTransformOverride* transform) {
     if (!handle) {
-        SetLastError("engine_set_raster_cel_transform: null engine handle");
+        SetLastError("engine_set_transform_override: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     const EngineStatus validation_status =
-        AnimationAPP::validate_raster_cel_transform(
+        AnimationAPP::validate_transform_override(
             transform,
-            "engine_set_raster_cel_transform",
+            "engine_set_transform_override",
             LastErrorSink());
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
@@ -1991,50 +1999,56 @@ EngineStatus engine_set_raster_cel_transform(
     auto* engine = EngineFromHandle(handle);
     {
         const EngineStatus export_status =
-            RejectIfMediaExportActive(engine, "engine_set_raster_cel_transform");
+            RejectIfMediaExportActive(engine, "engine_set_transform_override");
         if (export_status != ENGINE_STATUS_OK) {
             return export_status;
         }
     }
-    if (!engine->setRasterCelTransform(
+    if (!engine->setTransformOverride(
             transform->composition_id,
             transform->layer_id,
-            transform->drawing_id,
-            LayerTransformFromEngineRasterCelTransform(*transform))) {
-        SetLastError("engine_set_raster_cel_transform: renderer failed to update transform");
+            static_cast<AnimationAPP::TransformTargetKind>(transform->target_kind),
+            transform->source_instance_id,
+            LayerTransformFromEngineTransformOverride(*transform))) {
+        SetLastError("engine_set_transform_override: renderer failed to update transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_reset_raster_cel_transform(
+EngineStatus engine_reset_transform_override(
     void* handle,
     uint32_t composition_id,
     uint32_t layer_id,
-    uint64_t drawing_id) {
+    uint32_t target_kind,
+    uint64_t source_instance_id) {
     if (!handle) {
-        SetLastError("engine_reset_raster_cel_transform: null engine handle");
+        SetLastError("engine_reset_transform_override: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (composition_id == 0u || layer_id == 0u || drawing_id == 0u) {
-        SetLastError("engine_reset_raster_cel_transform: ids must be set");
+    if (composition_id == 0u || layer_id == 0u ||
+        target_kind > static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE) ||
+        (target_kind == static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE) &&
+         source_instance_id == 0u)) {
+        SetLastError("engine_reset_transform_override: ids must be set");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
 
     auto* engine = EngineFromHandle(handle);
     {
         const EngineStatus export_status =
-            RejectIfMediaExportActive(engine, "engine_reset_raster_cel_transform");
+            RejectIfMediaExportActive(engine, "engine_reset_transform_override");
         if (export_status != ENGINE_STATUS_OK) {
             return export_status;
         }
     }
-    if (!engine->resetRasterCelTransform(
+    if (!engine->resetTransformOverride(
             composition_id,
             layer_id,
-            drawing_id)) {
-        SetLastError("engine_reset_raster_cel_transform: renderer failed to reset transform");
+            static_cast<AnimationAPP::TransformTargetKind>(target_kind),
+            source_instance_id)) {
+        SetLastError("engine_reset_transform_override: renderer failed to reset transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

@@ -35,8 +35,8 @@ static_assert(sizeof(EngineLayerFrameRangeParams) == 40, "Layer frame range para
 static_assert(sizeof(EngineExposureFrameRangeParams) == 48, "Exposure frame range params wire size drifted");
 static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera context wire size drifted");
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
-static_assert(sizeof(EngineTransformOverlaySettings) == 60, "Transform overlay settings wire size drifted");
-static_assert(sizeof(EngineRasterCelTransform) == 64, "Raster cel transform wire size drifted");
+static_assert(sizeof(EngineTransformOverlaySettings) == 56, "Transform overlay settings wire size drifted");
+static_assert(sizeof(EngineTransformOverride) == 72, "Transform override wire size drifted");
 static_assert(sizeof(EngineMediaExportCapabilities) == 32, "Media export capabilities wire size drifted");
 static_assert(sizeof(EngineMediaExportCapability) == 224, "Media export capability wire size drifted");
 static_assert(sizeof(EngineMediaExportRequest) == 64, "Media export request wire size drifted");
@@ -800,13 +800,8 @@ EngineStatus validate_transform_overlay_settings(
         set_engine_api_error(error_sink, prefix + ": unsupported transform overlay mode");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (settings->bounds_policy >
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT)) {
-        set_engine_api_error(error_sink, prefix + ": unsupported bounds policy");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
     if (settings->target_kind >
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_TARGET_CEL)) {
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
         set_engine_api_error(error_sink, prefix + ": unsupported target kind");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -861,28 +856,38 @@ EngineStatus validate_transform_overlay_settings(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus validate_raster_cel_transform(
-    const EngineRasterCelTransform* transform,
+EngineStatus validate_transform_override(
+    const EngineTransformOverride* transform,
     const char* callsite,
     EngineApiErrorSink error_sink)
 {
     const std::string prefix =
-        prefix_or_default(callsite, "engine_set_raster_cel_transform");
+        prefix_or_default(callsite, "engine_set_transform_override");
     if (!transform) {
         set_engine_api_error(error_sink, prefix + ": null transform");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (transform->struct_size < sizeof(EngineRasterCelTransform)) {
+    if (transform->struct_size < sizeof(EngineTransformOverride)) {
         set_engine_api_error(error_sink, prefix + ": unsupported transform struct_size");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (transform->version != ENGINE_RASTER_CEL_TRANSFORM_VERSION_1) {
+    if (transform->version != ENGINE_TRANSFORM_OVERRIDE_VERSION_1) {
         set_engine_api_error(error_sink, prefix + ": unsupported transform version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
-    if (transform->composition_id == 0u || transform->layer_id == 0u ||
-        transform->drawing_id == 0u) {
-        set_engine_api_error(error_sink, prefix + ": composition/layer/drawing ids must be set");
+    if (transform->composition_id == 0u || transform->layer_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition/layer ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->target_kind >
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported target kind");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->target_kind ==
+            static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE) &&
+        transform->source_instance_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": source_instance_id must be set");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     for (int index = 0; index < 2; ++index) {

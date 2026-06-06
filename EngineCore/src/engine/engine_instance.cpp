@@ -437,43 +437,49 @@ bool EngineInstance::getMissingMediaLayers(
     return m_projectSession.getMissingMediaLayers(out_layers);
 }
 
-bool EngineInstance::getRasterCelTransform(
+bool EngineInstance::getTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    TransformTargetKind target_kind,
+    std::uint64_t source_instance_id,
     LayerTransform* out_transform) const
 {
-    return m_projectSession.getRasterCelTransform(
+    return m_projectSession.getTransformOverride(
         composition_id,
         layer_id,
-        drawing_id,
+        target_kind,
+        source_instance_id,
         out_transform);
 }
 
-bool EngineInstance::setRasterCelTransform(
+bool EngineInstance::setTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    TransformTargetKind target_kind,
+    std::uint64_t source_instance_id,
     const LayerTransform& transform)
 {
-    return m_projectSession.setRasterCelTransform(
+    return m_projectSession.setTransformOverride(
         *m_renderer,
         composition_id,
         layer_id,
-        drawing_id,
+        target_kind,
+        source_instance_id,
         transform);
 }
 
-bool EngineInstance::resetRasterCelTransform(
+bool EngineInstance::resetTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id)
+    TransformTargetKind target_kind,
+    std::uint64_t source_instance_id)
 {
-    return m_projectSession.resetRasterCelTransform(
+    return m_projectSession.resetTransformOverride(
         *m_renderer,
         composition_id,
         layer_id,
-        drawing_id);
+        target_kind,
+        source_instance_id);
 }
 
 bool EngineInstance::createMediaLayer(

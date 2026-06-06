@@ -101,9 +101,15 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
         layer_composite_pass->beginCompositionTarget(
             m_sourceFBO,
             glm::vec4(0.0f));
-        LayerCompositeState tile_state;
-        tile_state.source_width = source_state.width;
-        tile_state.source_height = source_state.height;
+        LayerRenderTransform tile_state;
+        tile_state.source_geometry.full_local_rect = RasterIntRect{
+            0,
+            0,
+            source_width,
+            source_height,
+        };
+        tile_state.source_geometry.visible_local_rect =
+            tile_state.source_geometry.full_local_rect;
         tile_state.opacity = 1.0f;
         for (const RasterTileRuntime& tile : source_state.tiled_runtime->tiles()) {
             if (!tile.framebuffer.isValid()) {
@@ -117,11 +123,10 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
             }
             const RasterIntRect bounds =
                 raster_tile_bounds(tile.coord, source_width, source_height);
-            tile_state.source_origin =
-                glm::vec2(static_cast<float>(bounds.x), static_cast<float>(bounds.y));
-            tile_state.source_texture_width =
+            tile_state.source_geometry.sample_local_rect = bounds;
+            tile_state.source_geometry.texture_width =
                 static_cast<std::uint32_t>(bounds.width);
-            tile_state.source_texture_height =
+            tile_state.source_geometry.texture_height =
                 static_cast<std::uint32_t>(bounds.height);
             if (!layer_composite_pass->compositeRasterLayerOverColor(
                     tile_state,
@@ -280,5 +285,4 @@ bool ThumbnailRenderer::readFramebufferPixels(
 }
 
 }  // namespace AnimationAPP
-
 

@@ -8,7 +8,7 @@ namespace AnimationAPP {
 
 namespace {
 
-LayerCompositeState state_for_source_tile(
+LayerRenderTransform state_for_source_tile(
     std::uint32_t layer_id,
     std::uint32_t layer_width,
     std::uint32_t layer_height,
@@ -17,17 +17,22 @@ LayerCompositeState state_for_source_tile(
         coord,
         static_cast<int>(layer_width),
         static_cast<int>(layer_height));
-    LayerCompositeState state;
+    LayerRenderTransform state;
     state.layer_id = layer_id;
     state.opacity = 1.0f;
-    state.source_width = layer_width;
-    state.source_height = layer_height;
-    state.composition_to_layer = glm::mat3(1.0f);
-    state.source_origin = glm::vec2(
-        static_cast<float>(bounds.x),
-        static_cast<float>(bounds.y));
-    state.source_texture_width = static_cast<std::uint32_t>(bounds.width);
-    state.source_texture_height = static_cast<std::uint32_t>(bounds.height);
+    state.composition_to_local = glm::mat3(1.0f);
+    state.local_to_composition = glm::mat3(1.0f);
+    state.source_geometry.full_local_rect = RasterIntRect{
+        0,
+        0,
+        static_cast<int>(layer_width),
+        static_cast<int>(layer_height),
+    };
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = bounds;
+    state.source_geometry.texture_width = static_cast<std::uint32_t>(bounds.width);
+    state.source_geometry.texture_height = static_cast<std::uint32_t>(bounds.height);
+    state.source_geometry.has_visible_content = true;
     return state;
 }
 
@@ -132,13 +137,13 @@ bool TiledLayerAssembler::assembleSource(
             continue;
         }
 
-        LayerCompositeState draw_state = state_for_source_tile(
+        LayerRenderTransform draw_state = state_for_source_tile(
             layer_id,
             runtime.width,
             runtime.height,
             tile.coord);
         if (!full_rebuild) {
-            draw_state.source_clip_rect = dirty_rect;
+            draw_state.source_geometry.clip_local_rect = dirty_rect;
         }
         if (!m_layer_composite_pass->compositeRasterLayerOverColor(
                 draw_state,

@@ -4,11 +4,11 @@
 #include "platform/time.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/renderer.h"
-#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/overlays/viewport_overlay.h"
 #include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/renderer_brush_input.h"
+#include "rendering/visual_transform.h"
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/render_debug.h"
 
@@ -22,17 +22,40 @@ namespace AnimationAPP {
 
 namespace {
 
-constexpr std::uint32_t kTransformBoundsSourceRaster = 1u;
-constexpr std::uint32_t kTransformBoundsSourceComposition = 2u;
 constexpr std::uint32_t kPrimaryButtonMask = 1u;
 
 bool transform_target_is_cel(const EngineTransformOverlaySettings& settings) {
     return settings.target_kind ==
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_TARGET_CEL);
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE);
 }
 
 bool maintain_aspect_ratio_enabled(const EngineTransformOverlaySettings& settings) {
     return settings.maintain_aspect_ratio_enabled != 0u;
+}
+
+bool build_overlay_local_to_composition(
+    const Layer& layer,
+    const Composition& composition,
+    std::uint32_t source_width,
+    std::uint32_t source_height,
+    const LayerTransform* local_transform,
+    glm::mat3* out_local_to_composition) {
+    if (!out_local_to_composition || source_width == 0u || source_height == 0u) {
+        return false;
+    }
+    const EvaluatedLayerProperties properties =
+        evaluate_layer_properties(layer, composition.active_frame);
+    glm::mat3 composition_to_local(1.0f);
+    return build_nested_visual_transform_matrices(
+        composition,
+        properties.transform,
+        raster_content(layer) ? raster_content(layer)->width : source_width,
+        raster_content(layer) ? raster_content(layer)->height : source_height,
+        local_transform,
+        source_width,
+        source_height,
+        out_local_to_composition,
+        &composition_to_local);
 }
 
 float choose_uniform_scale_factor(
@@ -89,7 +112,6 @@ void TransformOverlayContext::requestOverlayRender() const
 void TransformOverlayController::releaseContextResources()
 {
     m_transformBoundsReducer.shutdown();
-    m_transformContentBoundsCache = TransformContentBoundsCacheEntry{};
 }
 
 void TransformOverlayController::shutdown()
@@ -302,13 +324,13 @@ bool TransformOverlayController::beginRectTransformDrag(
     }
 
     glm::mat3 layer_to_composition(1.0f);
-    if (!buildLayerToCompositionMatrixForSource(
+    if (!build_overlay_local_to_composition(
             *layer,
             *composition,
             source_width,
             source_height,
             m_settings.target_kind ==
-                    static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_TARGET_CEL)
+                    static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)
                 ? &active_transform
                 : nullptr,
             &layer_to_composition)) {
@@ -328,8 +350,17 @@ bool TransformOverlayController::beginRectTransformDrag(
     m_rectTransformDragState.layer_id = layer->id;
     m_rectTransformDragState.drawing_id = drawing_id;
     m_rectTransformDragState.cel_target = transform_target_is_cel(m_settings);
-    m_rectTransformDragState.source_width = source_width;
-    m_rectTransformDragState.source_height = source_height;
+    m_rectTransformDragState.render_transform.source_geometry.full_local_rect =
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(source_width),
+            static_cast<int>(source_height),
+        };
+    m_rectTransformDragState.render_transform.source_geometry.visible_local_rect =
+        m_rectTransformDragState.render_transform.source_geometry.full_local_rect;
+    m_rectTransformDragState.render_transform.source_geometry.sample_local_rect =
+        m_rectTransformDragState.render_transform.source_geometry.full_local_rect;
     m_rectTransformDragState.source_bounds = source_bounds;
     m_rectTransformDragState.target = interaction.target;
     m_rectTransformDragState.start_transform = active_transform;
@@ -429,10 +460,10 @@ bool TransformOverlayController::updateRectTransformDrag(
 
     LayerTransform next = m_rectTransformDragState.start_transform;
     const LayerTransform& start = m_rectTransformDragState.start_transform;
-    const float source_width =
-        static_cast<float>(m_rectTransformDragState.source_width);
-    const float source_height =
-        static_cast<float>(m_rectTransformDragState.source_height);
+    const float source_width = static_cast<float>(resolved_geometry_full_width(
+        m_rectTransformDragState.render_transform.source_geometry));
+    const float source_height = static_cast<float>(resolved_geometry_full_height(
+        m_rectTransformDragState.render_transform.source_geometry));
     const bool snap_enabled = m_settings.snap_enabled != 0u;
 
     switch (m_rectTransformDragState.target) {
@@ -447,8 +478,10 @@ bool TransformOverlayController::updateRectTransformDrag(
                 snapRectMoveToCompositionBounds(context,
                     *composition,
                     next,
-                    m_rectTransformDragState.source_width,
-                    m_rectTransformDragState.source_height,
+                    resolved_geometry_full_width(
+                        m_rectTransformDragState.render_transform.source_geometry),
+                    resolved_geometry_full_height(
+                        m_rectTransformDragState.render_transform.source_geometry),
                     m_rectTransformDragState.source_bounds,
                     &next);
             }
@@ -456,11 +489,13 @@ bool TransformOverlayController::updateRectTransformDrag(
         }
         case TransformOverlayRectTarget::Pivot: {
             glm::mat3 layer_to_composition(1.0f);
-            if (!buildLayerToCompositionMatrixForSource(
+            if (!build_overlay_local_to_composition(
                     *layer,
                     *composition,
-                    m_rectTransformDragState.source_width,
-                    m_rectTransformDragState.source_height,
+                    resolved_geometry_full_width(
+                        m_rectTransformDragState.render_transform.source_geometry),
+                    resolved_geometry_full_height(
+                        m_rectTransformDragState.render_transform.source_geometry),
                     m_rectTransformDragState.cel_target
                         ? &m_rectTransformDragState.start_transform
                         : nullptr,
@@ -703,8 +738,17 @@ bool TransformOverlayController::beginGizmoTransformDrag(TransformOverlayContext
     m_gizmoTransformDragState.layer_id = layer->id;
     m_gizmoTransformDragState.drawing_id = drawing_id;
     m_gizmoTransformDragState.cel_target = transform_target_is_cel(m_settings);
-    m_gizmoTransformDragState.source_width = source_width;
-    m_gizmoTransformDragState.source_height = source_height;
+    m_gizmoTransformDragState.render_transform.source_geometry.full_local_rect =
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(source_width),
+            static_cast<int>(source_height),
+        };
+    m_gizmoTransformDragState.render_transform.source_geometry.visible_local_rect =
+        m_gizmoTransformDragState.render_transform.source_geometry.full_local_rect;
+    m_gizmoTransformDragState.render_transform.source_geometry.sample_local_rect =
+        m_gizmoTransformDragState.render_transform.source_geometry.full_local_rect;
     m_gizmoTransformDragState.start_transform = active_transform;
     return true;
 }
@@ -733,8 +777,11 @@ bool TransformOverlayController::updateGizmoTransformDrag(
 
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(context,
-            *composition,
+    if (!context.cameraController().buildCompositionOutputTransform(
+            composition->width,
+            composition->height,
+            context.outputWidth(),
+            context.outputHeight(),
             &composition_to_output,
             &output_to_composition)) {
         return true;
@@ -758,12 +805,14 @@ bool TransformOverlayController::updateGizmoTransformDrag(
     const glm::mat3 layer_to_composition =
         output_to_composition * layer_to_output;
     LayerTransform next = layer->transform;
-    if (!decomposeLayerToCompositionMatrix(
+    if (!decompose_visual_transform_matrix(
             layer_to_composition,
             reference,
             *composition,
-            m_gizmoTransformDragState.source_width,
-            m_gizmoTransformDragState.source_height,
+            resolved_geometry_full_width(
+                m_gizmoTransformDragState.render_transform.source_geometry),
+            resolved_geometry_full_height(
+                m_gizmoTransformDragState.render_transform.source_geometry),
             &next)) {
         return true;
     }
@@ -821,77 +870,6 @@ bool TransformOverlayController::cancelGizmoTransformDrag(TransformOverlayContex
     return true;
 }
 
-bool TransformOverlayController::buildCompositionOutputMatrix(
-    const TransformOverlayContext& context,
-
-    const Composition& composition,
-    glm::mat3* out_composition_to_output,
-    glm::mat3* out_output_to_composition) const
-{
-    if (!out_composition_to_output || !out_output_to_composition ||
-        composition.width == 0u || composition.height == 0u) {
-        return false;
-    }
-
-    const int output_width = context.outputWidth();
-    const int output_height = context.outputHeight();
-    if (output_width <= 0 || output_height <= 0) {
-        return false;
-    }
-
-    float origin_x = 0.0f;
-    float origin_y = 0.0f;
-    float x1_x = 0.0f;
-    float x1_y = 0.0f;
-    float y1_x = 0.0f;
-    float y1_y = 0.0f;
-    if (!context.cameraController().mapCompositionToOutput(
-            0.0,
-            0.0,
-            composition.width,
-            composition.height,
-            output_width,
-            output_height,
-            &origin_x,
-            &origin_y) ||
-        !context.cameraController().mapCompositionToOutput(
-            1.0,
-            0.0,
-            composition.width,
-            composition.height,
-            output_width,
-            output_height,
-            &x1_x,
-            &x1_y) ||
-        !context.cameraController().mapCompositionToOutput(
-            0.0,
-            1.0,
-            composition.width,
-            composition.height,
-            output_width,
-            output_height,
-            &y1_x,
-            &y1_y)) {
-        return false;
-    }
-
-    glm::mat3 composition_to_output(1.0f);
-    composition_to_output[0][0] = x1_x - origin_x;
-    composition_to_output[0][1] = x1_y - origin_y;
-    composition_to_output[1][0] = y1_x - origin_x;
-    composition_to_output[1][1] = y1_y - origin_y;
-    composition_to_output[2][0] = origin_x;
-    composition_to_output[2][1] = origin_y;
-    const float determinant = glm::determinant(composition_to_output);
-    if (std::abs(determinant) <= std::numeric_limits<float>::epsilon()) {
-        return false;
-    }
-
-    *out_composition_to_output = composition_to_output;
-    *out_output_to_composition = glm::inverse(composition_to_output);
-    return true;
-}
-
 bool TransformOverlayController::mapOutputPointToComposition(
     const TransformOverlayContext& context,
 
@@ -946,8 +924,11 @@ bool TransformOverlayController::snapTransformPointToCompositionBounds(
     }
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(context,
-            composition,
+    if (!context.cameraController().buildCompositionOutputTransform(
+            composition.width,
+            composition.height,
+            context.outputWidth(),
+            context.outputHeight(),
             &composition_to_output,
             &output_to_composition)) {
         return false;
@@ -1019,7 +1000,7 @@ bool TransformOverlayController::snapRectMoveToCompositionBounds(
     Layer probe;
     probe.transform = transform;
     glm::mat3 layer_to_composition(1.0f);
-    if (!buildLayerToCompositionMatrixForSource(
+    if (!build_overlay_local_to_composition(
             probe,
             composition,
             source_width,
@@ -1053,8 +1034,11 @@ bool TransformOverlayController::snapRectMoveToCompositionBounds(
 
     glm::mat3 composition_to_output(1.0f);
     glm::mat3 output_to_composition(1.0f);
-    if (!buildCompositionOutputMatrix(context,
-            composition,
+    if (!context.cameraController().buildCompositionOutputTransform(
+            composition.width,
+            composition.height,
+            context.outputWidth(),
+            context.outputHeight(),
             &composition_to_output,
             &output_to_composition)) {
         return false;
@@ -1214,7 +1198,7 @@ bool TransformOverlayController::resolveActiveTransformLayer(
                     composition->active_frame,
                     &drawing_id) ||
                 drawing_id == kInvalidDrawingId ||
-                !AnimationAPP::get_raster_cel_transform(
+                !AnimationAPP::get_layer_source_transform_override(
                     context.projectDocument(),
                     composition->id,
                     layer->id,
@@ -1278,125 +1262,6 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     return true;
 }
 
-bool TransformOverlayController::buildLayerToCompositionMatrixForSource(
-    const Layer& layer,
-    const Composition& composition,
-    std::uint32_t source_width,
-    std::uint32_t source_height,
-    const LayerTransform* source_transform,
-    glm::mat3* out_matrix)
-{
-    return build_source_to_composition_matrix(
-        layer,
-        composition,
-        composition.active_frame,
-        source_width,
-        source_height,
-        source_transform,
-        out_matrix);
-}
-
-bool TransformOverlayController::decomposeLayerToCompositionMatrix(
-    const glm::mat3& layer_to_composition,
-    const LayerTransform& reference_transform,
-    const Composition& composition,
-    std::uint32_t source_width,
-    std::uint32_t source_height,
-    LayerTransform* out_transform)
-{
-    if (!out_transform || source_width == 0u || source_height == 0u) {
-        return false;
-    }
-
-    const glm::vec2 x_axis(
-        layer_to_composition[0][0],
-        layer_to_composition[0][1]);
-    const glm::vec2 y_axis(
-        layer_to_composition[1][0],
-        layer_to_composition[1][1]);
-    const glm::vec2 translation(
-        layer_to_composition[2][0],
-        layer_to_composition[2][1]);
-
-    constexpr float kScaleEpsilon = 1e-6f;
-    const float scale_x_abs = glm::length(x_axis);
-    if (!std::isfinite(scale_x_abs) || scale_x_abs <= kScaleEpsilon) {
-        return false;
-    }
-    const glm::vec2 unit_x = x_axis / scale_x_abs;
-    const glm::vec2 unit_x_perp(-unit_x.y, unit_x.x);
-    const float scale_y_signed = glm::dot(unit_x_perp, y_axis);
-    if (!std::isfinite(scale_y_signed)) {
-        return false;
-    }
-
-    constexpr float kPi = 3.14159265358979323846f;
-    const float rotation_a = std::atan2(unit_x.y, unit_x.x);
-    const float rotation_b = rotation_a + kPi;
-    const float scale_x_a = scale_x_abs;
-    const float scale_y_a = scale_y_signed;
-    const float scale_x_b = -scale_x_abs;
-    const float scale_y_b = -scale_y_signed;
-
-    const auto angle_delta = [kPi](float lhs, float rhs) {
-        float delta = lhs - rhs;
-        while (delta > kPi) {
-            delta -= 2.0f * kPi;
-        }
-        while (delta < -kPi) {
-            delta += 2.0f * kPi;
-        }
-        return std::abs(delta);
-    };
-    const auto score_candidate = [&](float rotation, float sx, float sy) {
-        return angle_delta(rotation, reference_transform.rotation_radians) +
-               0.25f *
-                   (std::abs(sx - reference_transform.scale[0]) +
-                    std::abs(sy - reference_transform.scale[1]));
-    };
-    const bool choose_a =
-        score_candidate(rotation_a, scale_x_a, scale_y_a) <=
-        score_candidate(rotation_b, scale_x_b, scale_y_b);
-
-    const float rotation = choose_a ? rotation_a : rotation_b;
-    const float scale_x = choose_a ? scale_x_a : scale_x_b;
-    const float scale_y = choose_a ? scale_y_a : scale_y_b;
-
-    const float center_x =
-        (static_cast<float>(composition.width) - static_cast<float>(source_width)) * 0.5f;
-    const float center_y =
-        (static_cast<float>(composition.height) - static_cast<float>(source_height)) * 0.5f;
-    const float anchor_x = reference_transform.anchor[0];
-    const float anchor_y = reference_transform.anchor[1];
-    const float cos_theta = std::cos(rotation);
-    const float sin_theta = std::sin(rotation);
-    const float scaled_anchor_x = anchor_x * scale_x;
-    const float scaled_anchor_y = anchor_y * scale_y;
-    const float rotated_anchor_x =
-        cos_theta * scaled_anchor_x - sin_theta * scaled_anchor_y;
-    const float rotated_anchor_y =
-        sin_theta * scaled_anchor_x + cos_theta * scaled_anchor_y;
-
-    LayerTransform next = reference_transform;
-    next.rotation_radians = rotation;
-    next.scale[0] = scale_x;
-    next.scale[1] = scale_y;
-    next.position[0] =
-        translation.x - (center_x + anchor_x - rotated_anchor_x);
-    next.position[1] =
-        translation.y - (center_y + anchor_y - rotated_anchor_y);
-    if (!std::isfinite(next.position[0]) ||
-        !std::isfinite(next.position[1]) ||
-        !std::isfinite(next.scale[0]) ||
-        !std::isfinite(next.scale[1]) ||
-        !std::isfinite(next.rotation_radians)) {
-        return false;
-    }
-
-    *out_transform = next;
-    return true;
-}
-
 bool TransformOverlayController::applyResolvedTransform(
     TransformOverlayContext& context,
     Composition& composition,
@@ -1407,7 +1272,7 @@ bool TransformOverlayController::applyResolvedTransform(
 {
     const std::uint64_t before_revision = composition.render_revision;
     const bool applied = cel_target
-        ? AnimationAPP::set_raster_cel_transform(
+        ? AnimationAPP::set_layer_source_transform_override(
             context.projectDocument(),
             composition.id,
             layer.id,
@@ -1473,7 +1338,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                 &source_height,
                 &source_bounds)) {
             glm::mat3 layer_to_composition(1.0f);
-            if (buildLayerToCompositionMatrixForSource(
+            if (build_overlay_local_to_composition(
                     *active_layer,
                     *active_composition,
                     source_width,
@@ -1482,8 +1347,11 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                     &layer_to_composition)) {
                 glm::mat3 composition_to_output(1.0f);
                 glm::mat3 output_to_composition(1.0f);
-                if (buildCompositionOutputMatrix(context,
-                        *active_composition,
+                if (context.cameraController().buildCompositionOutputTransform(
+                        active_composition->width,
+                        active_composition->height,
+                        context.outputWidth(),
+                        context.outputHeight(),
                         &composition_to_output,
                         &output_to_composition)) {
                     const auto map_point = [&](const glm::vec3& composition_point,
@@ -1633,28 +1501,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
         static_cast<int>(source_height),
     };
     *out_source_bounds = source_bounds;
-    if (m_settings.bounds_policy !=
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT)) {
-        return true;
-    }
-
-    TransformContentBoundsCacheKey key = {};
-    key.layer_identity = reinterpret_cast<std::uintptr_t>(&layer);
-    key.composition_id = composition.id;
-    key.layer_id = layer.id;
-    key.source_width = source_width;
-    key.source_height = source_height;
-    key.source_frame_units = composition.active_frame.to_frame_units();
-    key.layer_content_revision = layer.content_revision;
-    key.layer_effect_revision = layer.effect_stack.revision;
-    key.layer_mask_revision = layer.mask_stack_revision;
-    const auto cache_resolved_bounds = [&](const RasterIntRect& bounds,
-                                           bool has_content_pixels) {
-        m_transformContentBoundsCache.valid = true;
-        m_transformContentBoundsCache.key = key;
-        m_transformContentBoundsCache.bounds = bounds;
-        m_transformContentBoundsCache.has_content_pixels = has_content_pixels;
-    };
 
     const Framebuffer* source_framebuffer = nullptr;
     if (const RasterLayer* raster = raster_content(layer)) {
@@ -1669,40 +1515,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
         const RasterLayerRuntimeState* source_state =
             context.renderer->m_projectSession.rasterLayerRuntimes().findByDrawingId(drawing_id);
         if (!source_state) {
-            return true;
-        }
-        key.source_kind = kTransformBoundsSourceRaster;
-        key.source_id = drawing_id;
-        key.source_revision =
-            source_state->tiled_runtime
-                ? source_state->tiled_runtime->revision()
-                : 0u;
-        if (m_transformContentBoundsCache.valid &&
-            m_transformContentBoundsCache.key.layer_identity ==
-                key.layer_identity &&
-            m_transformContentBoundsCache.key.composition_id ==
-                key.composition_id &&
-            m_transformContentBoundsCache.key.layer_id ==
-                key.layer_id &&
-            m_transformContentBoundsCache.key.source_width ==
-                key.source_width &&
-            m_transformContentBoundsCache.key.source_height ==
-                key.source_height &&
-            m_transformContentBoundsCache.key.source_kind ==
-                key.source_kind &&
-            m_transformContentBoundsCache.key.source_id ==
-                key.source_id &&
-            m_transformContentBoundsCache.key.source_frame_units ==
-                key.source_frame_units &&
-            m_transformContentBoundsCache.key.source_revision ==
-                key.source_revision &&
-            m_transformContentBoundsCache.key.layer_content_revision ==
-                key.layer_content_revision &&
-            m_transformContentBoundsCache.key.layer_effect_revision ==
-                key.layer_effect_revision &&
-            m_transformContentBoundsCache.key.layer_mask_revision ==
-                key.layer_mask_revision) {
-            *out_source_bounds = m_transformContentBoundsCache.bounds;
             return true;
         }
         source_framebuffer = context.renderer->m_thumbnailRenderer.renderRasterPayloadSource(
@@ -1727,39 +1539,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
                         1));
         const FrameTime source_frame =
             FrameTime::from_frame_units(source_frame_units);
-
-        key.source_kind = kTransformBoundsSourceComposition;
-        key.source_id = source->id;
-        key.source_frame_units = source_frame.to_frame_units();
-        key.source_revision = source->render_revision;
-        if (m_transformContentBoundsCache.valid &&
-            m_transformContentBoundsCache.key.layer_identity ==
-                key.layer_identity &&
-            m_transformContentBoundsCache.key.composition_id ==
-                key.composition_id &&
-            m_transformContentBoundsCache.key.layer_id ==
-                key.layer_id &&
-            m_transformContentBoundsCache.key.source_width ==
-                key.source_width &&
-            m_transformContentBoundsCache.key.source_height ==
-                key.source_height &&
-            m_transformContentBoundsCache.key.source_kind ==
-                key.source_kind &&
-            m_transformContentBoundsCache.key.source_id ==
-                key.source_id &&
-            m_transformContentBoundsCache.key.source_frame_units ==
-                key.source_frame_units &&
-            m_transformContentBoundsCache.key.source_revision ==
-                key.source_revision &&
-            m_transformContentBoundsCache.key.layer_content_revision ==
-                key.layer_content_revision &&
-            m_transformContentBoundsCache.key.layer_effect_revision ==
-                key.layer_effect_revision &&
-            m_transformContentBoundsCache.key.layer_mask_revision ==
-                key.layer_mask_revision) {
-            *out_source_bounds = m_transformContentBoundsCache.bounds;
-            return true;
-        }
         const RasterLayerRuntimeLookup lookup =
             context.renderer->m_projectSession.rasterLayerRuntimes().lookup();
         if (!context.compositionRenderer().renderComposition(
@@ -1767,7 +1546,6 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
                 source->id,
                 source_frame,
                 lookup)) {
-            cache_resolved_bounds(source_bounds, false);
             return true;
         }
         source_framebuffer = context.compositionRenderer().currentOutput();
@@ -1777,19 +1555,11 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
 
     if (!source_framebuffer ||
         !source_framebuffer->isValid()) {
-        ENGINE_LOG(
-            "TransformOverlayController::resolveTransformOverlaySourceBounds - source framebuffer unavailable for layer %u; using source bounds fallback",
-            layer.id);
-        cache_resolved_bounds(source_bounds, false);
         return true;
     }
 
     AlphaBoundsRect content_bounds;
     if (!m_transformBoundsReducer.findAlphaBounds(*source_framebuffer, &content_bounds)) {
-        ENGINE_LOG(
-            "TransformOverlayController::resolveTransformOverlaySourceBounds - alpha bounds reduction failed for layer %u; using source bounds fallback",
-            layer.id);
-        cache_resolved_bounds(source_bounds, false);
         return true;
     }
 
@@ -1806,13 +1576,7 @@ bool TransformOverlayController::resolveTransformOverlaySourceBounds(
         resolved_bounds.y = min_y;
         resolved_bounds.width = std::max(1, max_x - min_x);
         resolved_bounds.height = std::max(1, max_y - min_y);
-    } else {
-        ENGINE_LOG(
-            "TransformOverlayController::resolveTransformOverlaySourceBounds - empty alpha content for layer %u; using source bounds fallback",
-            layer.id);
     }
-
-    cache_resolved_bounds(resolved_bounds, content_bounds.has_pixels);
     *out_source_bounds = resolved_bounds;
     return true;
 }

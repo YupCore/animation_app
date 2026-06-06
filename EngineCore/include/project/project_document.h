@@ -280,26 +280,26 @@ bool resolve_raster_drawing_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
     DrawingId* out_drawing_id);
-const LayerTransform* find_raster_cel_transform(
-    const RasterLayer& raster_layer,
-    DrawingId drawing_id);
-bool get_raster_cel_transform(
+const LayerSourceTransformOverride* find_layer_source_transform_override(
+    const Layer& layer,
+    std::uint64_t source_instance_id);
+bool get_layer_source_transform_override(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    std::uint64_t source_instance_id,
     LayerTransform* out_transform);
-bool set_raster_cel_transform(
+bool set_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    std::uint64_t source_instance_id,
     const LayerTransform& transform);
-bool reset_raster_cel_transform(
+bool reset_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id);
+    std::uint64_t source_instance_id);
 bool resolve_raster_drawing_for_onion_skin(
     const RasterLayer& raster_layer,
     FrameTime frame,

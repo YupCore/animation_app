@@ -230,24 +230,6 @@ class EditorHotkeyDispatcher {
         _ref
             .read(viewportPanelControllerProvider.notifier)
             .setTransformMode(ViewportTransformMode.scale);
-      case HotkeyCommandId.transformBoundsSource:
-        if (!_transformToolActive) {
-          return KeyEventResult.ignored;
-        }
-        _ref
-            .read(viewportPanelControllerProvider.notifier)
-            .setTransformBoundsPolicy(
-              ViewportTransformBoundsPolicy.sourceBounds,
-            );
-      case HotkeyCommandId.transformBoundsContent:
-        if (!_transformToolActive) {
-          return KeyEventResult.ignored;
-        }
-        _ref
-            .read(viewportPanelControllerProvider.notifier)
-            .setTransformBoundsPolicy(
-              ViewportTransformBoundsPolicy.contentBounds,
-            );
       case HotkeyCommandId.transformModeCycle:
         if (!_transformToolActive) {
           return KeyEventResult.ignored;

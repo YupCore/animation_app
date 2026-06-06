@@ -134,8 +134,6 @@ private:
     bool m_initialized = false;
     bool m_enabled = false;
     EngineTransformOverlayMode m_mode = ENGINE_TRANSFORM_OVERLAY_MODE_RECT;
-    EngineTransformOverlayBoundsPolicy m_boundsPolicy =
-        ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE;
     std::uint32_t m_activeCompositionId = 0u;
     std::uint32_t m_activeLayerId = 0u;
     TransformOverlayRectGeometry m_rectGeometry = {};

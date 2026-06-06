@@ -4,11 +4,11 @@
 #include "platform/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
-#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/render_debug.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
+#include "rendering/visual_transform.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -16,6 +16,52 @@
 namespace AnimationAPP {
 
 namespace {
+
+bool build_raster_overlay_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    DrawingId drawing_id,
+    LayerRenderTransform* out_transform) {
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        frame,
+        drawing_id == kInvalidDrawingId
+            ? TransformTargetKind::Layer
+            : TransformTargetKind::SourceInstance,
+        visual_transform_source_instance_id_from_drawing(drawing_id),
+        ResolvedSourceGeometry{
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{0, 0, 0, 0},
+            raster->width,
+            raster->height,
+            layer.content_revision,
+            true,
+        },
+        out_transform);
+}
 
 std::uint64_t raster_source_desc_revision(const RasterLayerSourceResult& source) {
     if (!source.runtime_state || !source.runtime_state->tiled_runtime) {
@@ -281,10 +327,10 @@ bool RasterLayerRenderer::buildOverlayOutput(
     if (!source.layer) {
         return false;
     }
-    LayerCompositeState state;
-    if (!buildLayerCompositeState(
-            *source.layer,
+    LayerRenderTransform state;
+    if (!build_raster_overlay_transform(
             composition,
+            *source.layer,
             FrameTime{source.identity.frame_index},
             overlay.drawing_id,
             &state)) {

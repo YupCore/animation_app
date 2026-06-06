@@ -129,8 +129,6 @@ void GizmoOverlay::setEnabled(bool enabled) {
 void GizmoOverlay::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings) {
     m_mode = static_cast<EngineTransformOverlayMode>(settings.mode);
-    m_boundsPolicy = static_cast<EngineTransformOverlayBoundsPolicy>(
-        settings.bounds_policy);
     m_activeCompositionId = settings.active_composition_id;
     m_activeLayerId = settings.active_layer_id;
     setEnabled(settings.enabled != 0u);

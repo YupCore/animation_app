@@ -3565,10 +3565,13 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = 4u;
-    state.source_height = 4u;
-    state.composition_to_layer = glm::mat3(1.0f);
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 4, 4};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 4u;
+    state.source_geometry.texture_height = 4u;
+    state.composition_to_local = glm::mat3(1.0f);
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     state.opacity = 1.0f;
@@ -3647,11 +3650,14 @@ TEST_F(WglOpenGLFixture, LayerCompositeStraightKeepsTransparentBackgroundRgbOutO
     ASSERT_TRUE(source.create("layer_straight_red_half", 4, 4, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::clearFramebuffer(source, 1.0f, 0.0f, 0.0f, 0.5f);
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = 4u;
-    state.source_height = 4u;
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 4, 4};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 4u;
+    state.source_geometry.texture_height = 4u;
     state.opacity = 1.0f;
-    state.composition_to_layer = glm::mat3(1.0f);
+    state.composition_to_local = glm::mat3(1.0f);
 
     ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
         state,
@@ -3685,12 +3691,15 @@ TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
     glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = 4u;
-    state.source_height = 4u;
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 4, 4};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 4u;
+    state.source_geometry.texture_height = 4u;
     state.opacity = 1.0f;
-    state.composition_to_layer = glm::mat3(1.0f);
-    state.composition_to_layer[2][0] = -1.0f;
+    state.composition_to_local = glm::mat3(1.0f);
+    state.composition_to_local[2][0] = -1.0f;
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
@@ -3724,12 +3733,15 @@ TEST_F(WglOpenGLFixture, TintedLayerCompositePassAppliesTranslationTransform) {
     ASSERT_TRUE(source.create("tinted_layer_transform_source", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::clearFramebuffer(source, 0.0f, 0.0f, 0.0f, 1.0f);
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = 4u;
-    state.source_height = 4u;
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 4, 4};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 4u;
+    state.source_geometry.texture_height = 4u;
     state.opacity = 1.0f;
-    state.composition_to_layer = glm::mat3(1.0f);
-    state.composition_to_layer[2][0] = -1.0f;
+    state.composition_to_local = glm::mat3(1.0f);
+    state.composition_to_local[2][0] = -1.0f;
 
     ASSERT_TRUE(composite_pass.compositeTintedRasterLayerOverColor(
         state,
@@ -3783,11 +3795,14 @@ TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
         GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::clearFramebuffer(source, 0.0f, 1.0f, 0.0f, 1.0f);
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = 4u;
-    state.source_height = 4u;
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect = AnimationAPP::RasterIntRect{0, 0, 4, 4};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 4u;
+    state.source_geometry.texture_height = 4u;
     state.opacity = 1.0f;
-    state.composition_to_layer = glm::mat3(1.0f);
+    state.composition_to_local = glm::mat3(1.0f);
 
     auto render_mode = [&](AnimationAPP::OnionSkinColorMode mode) {
         AnimationAPP::GlHelpers::clearFramebuffer(target, 0.0f, 0.0f, 0.0f, 0.0f);

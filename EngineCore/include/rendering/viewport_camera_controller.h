@@ -6,6 +6,8 @@
 
 #include <cstdint>
 
+#include <glm.hpp>
+
 namespace AnimationAPP {
 
 class ViewportCameraController {
@@ -58,6 +60,13 @@ public:
         ViewportDisplayMetrics* out_metrics,
         double* out_output_px_per_composition_x,
         double* out_output_px_per_composition_y) const;
+    bool buildCompositionOutputTransform(
+        std::uint32_t composition_width,
+        std::uint32_t composition_height,
+        int output_width,
+        int output_height,
+        glm::mat3* out_composition_to_output,
+        glm::mat3* out_output_to_composition) const;
 
 private:
     bool m_hasState = false;

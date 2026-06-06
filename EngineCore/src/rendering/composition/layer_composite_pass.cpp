@@ -15,7 +15,7 @@
 namespace AnimationAPP {
 
 LayerCompositeRequest::LayerCompositeRequest(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     LayerCompositeDestinationMode destination_mode,
     const Framebuffer* destination_framebuffer,
@@ -35,7 +35,7 @@ LayerCompositeRequest::LayerCompositeRequest(
       m_target(&target) {}
 
 LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const Framebuffer& destination,
     Framebuffer& target,
@@ -55,7 +55,7 @@ LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
 }
 
 LayerCompositeRequest LayerCompositeRequest::overColor(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& destination_color,
     Framebuffer& target,
@@ -89,7 +89,7 @@ enum class SourceScissorMode {
 };
 
 SourceScissorMode compute_source_scissor(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     const Framebuffer& target,
     const glm::mat3& target_to_composition,
     ScissorRect* out_rect) {
@@ -107,36 +107,45 @@ SourceScissorMode compute_source_scissor(
         }
     }
 
+    const RasterIntRect sample_rect =
+        resolved_geometry_sample_rect(state.source_geometry);
+    const std::uint32_t source_width =
+        resolved_geometry_full_width(state.source_geometry);
+    const std::uint32_t source_height =
+        resolved_geometry_full_height(state.source_geometry);
     const std::uint32_t source_texture_width =
-        state.source_texture_width == 0u ? state.source_width : state.source_texture_width;
+        resolved_geometry_texture_width(state.source_geometry);
     const std::uint32_t source_texture_height =
-        state.source_texture_height == 0u ? state.source_height : state.source_texture_height;
+        resolved_geometry_texture_height(state.source_geometry);
     if (source_texture_width == 0u || source_texture_height == 0u) {
         return SourceScissorMode::SkipDraw;
     }
-    const bool has_source_clip = !raster_rect_empty(state.source_clip_rect);
+    const bool has_source_clip =
+        !raster_rect_empty(state.source_geometry.clip_local_rect);
     if (!has_source_clip &&
-        state.source_origin.x == 0.0f &&
-        state.source_origin.y == 0.0f &&
-        source_texture_width == state.source_width &&
-        source_texture_height == state.source_height) {
+        sample_rect.x == 0 &&
+        sample_rect.y == 0 &&
+        source_texture_width == source_width &&
+        source_texture_height == source_height) {
         return SourceScissorMode::None;
     }
 
     RasterIntRect source_rect{
-        static_cast<int>(std::floor(state.source_origin.x)),
-        static_cast<int>(std::floor(state.source_origin.y)),
+        sample_rect.x,
+        sample_rect.y,
         static_cast<int>(source_texture_width),
         static_cast<int>(source_texture_height),
     };
     if (has_source_clip) {
-        source_rect = raster_rect_intersection(source_rect, state.source_clip_rect);
+        source_rect = raster_rect_intersection(
+            source_rect,
+            state.source_geometry.clip_local_rect);
         if (raster_rect_empty(source_rect)) {
             return SourceScissorMode::SkipDraw;
         }
     }
 
-    const glm::mat3 layer_to_composition = glm::inverse(state.composition_to_layer);
+    const glm::mat3 layer_to_composition = state.local_to_composition;
     const float left = static_cast<float>(source_rect.x);
     const float top = static_cast<float>(source_rect.y);
     const float right = static_cast<float>(source_rect.x + source_rect.width);
@@ -261,7 +270,7 @@ void LayerCompositePass::beginCompositionTarget(
 }
 
 bool LayerCompositePass::compositeRasterLayerStraight(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const Framebuffer& destination,
     Framebuffer& target) {
@@ -273,7 +282,7 @@ bool LayerCompositePass::compositeRasterLayerStraight(
 }
 
 bool LayerCompositePass::compositeRasterLayerOverColor(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& destination_color,
     Framebuffer& target) {
@@ -285,7 +294,7 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
 }
 
 bool LayerCompositePass::compositeTintedRasterLayerStraight(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,
     const Framebuffer& destination,
@@ -300,7 +309,7 @@ bool LayerCompositePass::compositeTintedRasterLayerStraight(
 }
 
 bool LayerCompositePass::compositeTintedRasterLayerOverColor(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,
     const glm::vec4& destination_color,
@@ -315,7 +324,7 @@ bool LayerCompositePass::compositeTintedRasterLayerOverColor(
 }
 
 bool LayerCompositePass::compositeOnionRasterLayerStraight(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,
     int tint_mode,
@@ -331,7 +340,7 @@ bool LayerCompositePass::compositeOnionRasterLayerStraight(
 }
 
 bool LayerCompositePass::compositeOnionRasterLayerOverColor(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,
     int tint_mode,
@@ -356,7 +365,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         return false;
     }
 
-    const LayerCompositeState& state = *request.state();
+    const LayerRenderTransform& state = *request.state();
     Framebuffer& target = *request.target();
     const bool use_destination =
         request.destinationMode() == LayerCompositeDestinationMode::Framebuffer;
@@ -365,8 +374,12 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         !target.isValid()) {
         return false;
     }
-    if (state.source_width == 0u ||
-        state.source_height == 0u ||
+    const std::uint32_t source_width =
+        resolved_geometry_full_width(state.source_geometry);
+    const std::uint32_t source_height =
+        resolved_geometry_full_height(state.source_geometry);
+    if (source_width == 0u ||
+        source_height == 0u ||
         request.sourceTextureId() == 0u) {
         return false;
     }
@@ -390,7 +403,9 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     m_shader.setInt(m_uDestinationTexture, 1);
     m_shader.setInt(m_uUseDestination, use_destination ? 1 : 0);
     m_shader.setInt(m_uTintMode, static_cast<int>(request.tintMode()));
-    m_shader.setMat3(m_uCompositionToLayer, glm::value_ptr(state.composition_to_layer));
+    m_shader.setMat3(
+        m_uCompositionToLayer,
+        glm::value_ptr(state.composition_to_local));
     m_shader.setMat3(
         m_uTargetToComposition,
         glm::value_ptr(request.targetToComposition()));
@@ -400,13 +415,18 @@ bool LayerCompositePass::compositeRasterLayerInternal(
         static_cast<float>(target.getHeight()));
     m_shader.setVec2(
         m_uLayerSize,
-        static_cast<float>(state.source_width),
-        static_cast<float>(state.source_height));
+        static_cast<float>(source_width),
+        static_cast<float>(source_height));
+    const RasterIntRect sample_rect =
+        resolved_geometry_sample_rect(state.source_geometry);
     const std::uint32_t source_texture_width =
-        state.source_texture_width == 0u ? state.source_width : state.source_texture_width;
+        resolved_geometry_texture_width(state.source_geometry);
     const std::uint32_t source_texture_height =
-        state.source_texture_height == 0u ? state.source_height : state.source_texture_height;
-    m_shader.setVec2(m_uSourceOrigin, state.source_origin.x, state.source_origin.y);
+        resolved_geometry_texture_height(state.source_geometry);
+    m_shader.setVec2(
+        m_uSourceOrigin,
+        static_cast<float>(sample_rect.x),
+        static_cast<float>(sample_rect.y));
     m_shader.setVec2(
         m_uSourceTextureSize,
         static_cast<float>(source_texture_width),

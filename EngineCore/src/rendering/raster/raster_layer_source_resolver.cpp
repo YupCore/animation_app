@@ -1,13 +1,62 @@
-#include "rendering/composition/layer_composite_state_builder.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/visual_transform.h"
 
 #include <utility>
 
 namespace AnimationAPP {
 
 namespace {
+
+bool build_raster_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    DrawingId drawing_id,
+    LayerRenderTransform* out_transform) {
+    if (!out_transform) {
+        return false;
+    }
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        frame,
+        drawing_id == kInvalidDrawingId
+            ? TransformTargetKind::Layer
+            : TransformTargetKind::SourceInstance,
+        visual_transform_source_instance_id_from_drawing(drawing_id),
+        ResolvedSourceGeometry{
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{0, 0, 0, 0},
+            raster->width,
+            raster->height,
+            layer.content_revision,
+            true,
+        },
+        out_transform);
+}
 
 bool has_tiled_runtime_source(const RasterLayerRuntimeState& runtime) {
     return runtime.tiled_runtime &&
@@ -87,10 +136,10 @@ bool RasterLayerSourceResolver::resolveLayer(
     DrawingId current_drawing_id = kInvalidDrawingId;
     if (!resolve_raster_drawing_for_frame(*canonical, frame, &current_drawing_id) ||
         current_drawing_id == kInvalidDrawingId) {
-        LayerCompositeState state;
-        if (!buildLayerCompositeState(
-                layer,
+        LayerRenderTransform state;
+        if (!build_raster_render_transform(
                 composition,
+                layer,
                 frame,
                 kInvalidDrawingId,
                 &state)) {
@@ -101,10 +150,10 @@ bool RasterLayerSourceResolver::resolveLayer(
         return true;
     }
 
-    LayerCompositeState state;
-    if (!buildLayerCompositeState(
-            layer,
+    LayerRenderTransform state;
+    if (!build_raster_render_transform(
             composition,
+            layer,
             frame,
             current_drawing_id,
             &state)) {
@@ -124,7 +173,8 @@ bool RasterLayerSourceResolver::resolveLayer(
         *out_source = std::move(result);
         return true;
     }
-    if (runtime->width != state.source_width || runtime->height != state.source_height) {
+    if (runtime->width != resolved_geometry_full_width(state.source_geometry) ||
+        runtime->height != resolved_geometry_full_height(state.source_geometry)) {
         return false;
     }
 
@@ -228,12 +278,20 @@ void RasterLayerSourceResolver::shutdown() {
     m_tiled_layer_assembler.shutdown();
 }
 
-LayerCompositeState RasterLayerSourceResolver::compositeStateForFramebuffer(
-    LayerCompositeState state,
+LayerRenderTransform RasterLayerSourceResolver::compositeStateForFramebuffer(
+    LayerRenderTransform state,
     const Framebuffer& source_framebuffer) {
-    state.source_origin = glm::vec2(0.0f);
-    state.source_texture_width = static_cast<std::uint32_t>(source_framebuffer.getWidth());
-    state.source_texture_height = static_cast<std::uint32_t>(source_framebuffer.getHeight());
+    state.source_geometry.sample_local_rect = RasterIntRect{
+        0,
+        0,
+        source_framebuffer.getWidth(),
+        source_framebuffer.getHeight(),
+    };
+    state.source_geometry.texture_width =
+        static_cast<std::uint32_t>(source_framebuffer.getWidth());
+    state.source_geometry.texture_height =
+        static_cast<std::uint32_t>(source_framebuffer.getHeight());
+    state.source_geometry.clip_local_rect = RasterIntRect{0, 0, 0, 0};
     return state;
 }
 

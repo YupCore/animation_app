@@ -1,10 +1,6 @@
-#include "rendering/composition/layer_composite_state_builder.h"
-#include "rendering/composition/composition_renderer.h"
+#include "rendering/visual_transform.h"
 
 #include <gtest/gtest.h>
-
-#include <cmath>
-#include <cstdint>
 
 namespace {
 
@@ -27,38 +23,76 @@ AnimationAPP::Composition makeCompositionWithOneRasterLayer() {
   return composition;
 }
 
-TEST(CompositionRendererTest, BuildLayerCompositeStateClampsOpacity) {
+bool buildRasterRenderTransform(
+    const AnimationAPP::Layer& layer,
+    const AnimationAPP::Composition& composition,
+    AnimationAPP::LayerRenderTransform* out_transform) {
+  const AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(layer);
+  if (!raster) {
+    return false;
+  }
+  return AnimationAPP::build_layer_render_transform(
+      composition,
+      layer,
+      AnimationAPP::FrameTime{0},
+      AnimationAPP::TransformTargetKind::Layer,
+      0u,
+      AnimationAPP::ResolvedSourceGeometry{
+          AnimationAPP::RasterIntRect{
+              0,
+              0,
+              static_cast<int>(raster->width),
+              static_cast<int>(raster->height),
+          },
+          AnimationAPP::RasterIntRect{
+              0,
+              0,
+              static_cast<int>(raster->width),
+              static_cast<int>(raster->height),
+          },
+          AnimationAPP::RasterIntRect{
+              0,
+              0,
+              static_cast<int>(raster->width),
+              static_cast<int>(raster->height),
+          },
+          AnimationAPP::RasterIntRect{0, 0, 0, 0},
+          raster->width,
+          raster->height,
+          layer.content_revision,
+          true,
+      },
+      out_transform);
+}
+
+TEST(CompositionRendererTest, BuildLayerRenderTransformClampsOpacity) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
   layer.opacity = 2.5f;
 
-  AnimationAPP::LayerCompositeState state;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  AnimationAPP::LayerRenderTransform state;
+  ASSERT_TRUE(buildRasterRenderTransform(layer, composition, &state));
   EXPECT_FLOAT_EQ(state.opacity, 1.0f);
 
   layer.opacity = -0.3f;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  ASSERT_TRUE(buildRasterRenderTransform(layer, composition, &state));
   EXPECT_FLOAT_EQ(state.opacity, 0.0f);
 }
 
-TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsInvalidPayload) {
+TEST(CompositionRendererTest, BuildLayerRenderTransformRejectsInvalidPayload) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
 
   layer.kind = AnimationAPP::LayerKind::Composition;
-  AnimationAPP::LayerCompositeState state;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  AnimationAPP::LayerRenderTransform state;
+  EXPECT_FALSE(buildRasterRenderTransform(layer, composition, &state));
 
   layer.kind = AnimationAPP::LayerKind::Raster;
   layer.content.raster.width = 0u;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  EXPECT_FALSE(buildRasterRenderTransform(layer, composition, &state));
 }
 
-TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
+TEST(CompositionRendererTest, BuildLayerRenderTransformAppliesTransformInverse) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
   layer.transform.position = {64.0f, 32.0f};
@@ -66,16 +100,14 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateAppliesTransformInverse) {
   layer.transform.rotation_radians = 0.0f;
   layer.transform.anchor = {0.0f, 0.0f};
 
-  AnimationAPP::LayerCompositeState state;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  AnimationAPP::LayerRenderTransform state;
+  ASSERT_TRUE(buildRasterRenderTransform(layer, composition, &state));
 
-  // Inverse translation appears in the homogeneous row.
-  EXPECT_NEAR(state.composition_to_layer[2][0], -32.0f, 1e-4f);
-  EXPECT_NEAR(state.composition_to_layer[2][1], -64.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_local[2][0], -32.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_local[2][1], -64.0f, 1e-4f);
 }
 
-TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayload) {
+TEST(CompositionRendererTest, BuildLayerRenderTransformCentersSmallerRasterPayload) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   composition.width = 64u;
   composition.height = 32u;
@@ -83,18 +115,14 @@ TEST(CompositionRendererTest, BuildLayerCompositeStateCentersSmallerRasterPayloa
   raster.width = 32u;
   raster.height = 16u;
 
-  AnimationAPP::LayerCompositeState state;
-  ASSERT_TRUE(AnimationAPP::buildLayerCompositeState(
-      composition.layers[0],
-      composition,
-      AnimationAPP::FrameTime{0},
-      &state));
+  AnimationAPP::LayerRenderTransform state;
+  ASSERT_TRUE(buildRasterRenderTransform(composition.layers[0], composition, &state));
 
-  EXPECT_NEAR(state.composition_to_layer[2][0], -16.0f, 1e-4f);
-  EXPECT_NEAR(state.composition_to_layer[2][1], -8.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_local[2][0], -16.0f, 1e-4f);
+  EXPECT_NEAR(state.composition_to_local[2][1], -8.0f, 1e-4f);
 }
 
-TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
+TEST(CompositionRendererTest, BuildVisualRectUsesRasterPayloadSize) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   composition.width = 64u;
   composition.height = 32u;
@@ -102,11 +130,13 @@ TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
   raster.width = 32u;
   raster.height = 16u;
 
-  AnimationAPP::LayerRect rect;
-  ASSERT_TRUE(AnimationAPP::build_layer_rect(
-      composition.layers[0],
-      composition,
-      AnimationAPP::FrameTime{0},
+  AnimationAPP::LayerRenderTransform state;
+  ASSERT_TRUE(buildRasterRenderTransform(composition.layers[0], composition, &state));
+
+  AnimationAPP::VisualRect rect;
+  ASSERT_TRUE(AnimationAPP::build_visual_rect(
+      state.local_to_composition,
+      state.source_geometry.full_local_rect,
       &rect));
 
   EXPECT_NEAR(rect.top_left.x, 16.0f, 1e-4f);
@@ -121,14 +151,13 @@ TEST(CompositionRendererTest, BuildLayerRectUsesRasterPayloadSize) {
   EXPECT_NEAR(rect.center.y, 16.0f, 1e-4f);
 }
 
-TEST(CompositionRendererTest, BuildLayerCompositeStateRejectsSingularTransform) {
+TEST(CompositionRendererTest, BuildLayerRenderTransformRejectsSingularTransform) {
   AnimationAPP::Composition composition = makeCompositionWithOneRasterLayer();
   AnimationAPP::Layer& layer = composition.layers[0];
   layer.transform.scale = {0.0f, 1.0f};
 
-  AnimationAPP::LayerCompositeState state;
-  EXPECT_FALSE(AnimationAPP::buildLayerCompositeState(
-      layer, composition, AnimationAPP::FrameTime{0}, &state));
+  AnimationAPP::LayerRenderTransform state;
+  EXPECT_FALSE(buildRasterRenderTransform(layer, composition, &state));
 }
 
 }  // namespace

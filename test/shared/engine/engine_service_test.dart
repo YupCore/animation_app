@@ -775,7 +775,6 @@ void main() {
       const EngineTransformOverlaySettings(
         enabled: true,
         mode: EngineTransformOverlayMode.rotate,
-        boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
         activeCompositionId: 7,
         activeLayerId: 12,
         pivotCompensationEnabled: false,
@@ -788,7 +787,6 @@ void main() {
       const EngineTransformOverlaySettings(
         enabled: true,
         mode: EngineTransformOverlayMode.rotate,
-        boundsPolicy: EngineTransformOverlayBoundsPolicy.contentBounds,
         activeCompositionId: 7,
         activeLayerId: 12,
         pivotCompensationEnabled: false,
@@ -797,10 +795,6 @@ void main() {
 
     expect(overlayPayload?['enabled'], isTrue);
     expect(overlayPayload?['mode'], EngineTransformOverlayMode.rotate.value);
-    expect(
-      overlayPayload?['boundsPolicy'],
-      EngineTransformOverlayBoundsPolicy.contentBounds.value,
-    );
     expect(overlayPayload?['activeCompositionId'], 7);
     expect(overlayPayload?['activeLayerId'], 12);
     expect(overlayPayload?['space'], EngineTransformOverlaySpace.local.value);

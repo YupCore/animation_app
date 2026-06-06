@@ -1,7 +1,5 @@
 enum ViewportTransformMode { rect, translate, rotate, scale }
 
-enum ViewportTransformBoundsPolicy { sourceBounds, contentBounds }
-
 enum ViewportTransformSpace { local, world }
 
 enum ViewportTransformTarget { layer, cel }
@@ -9,7 +7,6 @@ enum ViewportTransformTarget { layer, cel }
 class ViewportTransformToolState {
   const ViewportTransformToolState({
     required this.mode,
-    required this.boundsPolicy,
     required this.target,
     required this.space,
     required this.pivotCompensationEnabled,
@@ -21,7 +18,6 @@ class ViewportTransformToolState {
   });
 
   final ViewportTransformMode mode;
-  final ViewportTransformBoundsPolicy boundsPolicy;
   final ViewportTransformTarget target;
   final ViewportTransformSpace space;
   final bool pivotCompensationEnabled;
@@ -33,7 +29,6 @@ class ViewportTransformToolState {
 
   static const defaults = ViewportTransformToolState(
     mode: ViewportTransformMode.rect,
-    boundsPolicy: ViewportTransformBoundsPolicy.sourceBounds,
     target: ViewportTransformTarget.layer,
     space: ViewportTransformSpace.local,
     pivotCompensationEnabled: true,
@@ -46,7 +41,6 @@ class ViewportTransformToolState {
 
   ViewportTransformToolState copyWith({
     ViewportTransformMode? mode,
-    ViewportTransformBoundsPolicy? boundsPolicy,
     ViewportTransformTarget? target,
     ViewportTransformSpace? space,
     bool? pivotCompensationEnabled,
@@ -58,7 +52,6 @@ class ViewportTransformToolState {
   }) {
     return ViewportTransformToolState(
       mode: mode ?? this.mode,
-      boundsPolicy: boundsPolicy ?? this.boundsPolicy,
       target: target ?? this.target,
       space: space ?? this.space,
       pivotCompensationEnabled:
@@ -76,7 +69,6 @@ class ViewportTransformToolState {
   bool operator ==(Object other) {
     return other is ViewportTransformToolState &&
         other.mode == mode &&
-        other.boundsPolicy == boundsPolicy &&
         other.target == target &&
         other.space == space &&
         other.pivotCompensationEnabled == pivotCompensationEnabled &&
@@ -90,7 +82,6 @@ class ViewportTransformToolState {
   @override
   int get hashCode => Object.hash(
     mode,
-    boundsPolicy,
     target,
     space,
     pivotCompensationEnabled,
@@ -122,14 +113,5 @@ String viewportTransformTargetLabel(ViewportTransformTarget target) {
   return switch (target) {
     ViewportTransformTarget.layer => 'Layer',
     ViewportTransformTarget.cel => 'Cel',
-  };
-}
-
-String viewportTransformBoundsPolicyLabel(
-  ViewportTransformBoundsPolicy policy,
-) {
-  return switch (policy) {
-    ViewportTransformBoundsPolicy.sourceBounds => 'Source bounds',
-    ViewportTransformBoundsPolicy.contentBounds => 'Content bounds',
   };
 }

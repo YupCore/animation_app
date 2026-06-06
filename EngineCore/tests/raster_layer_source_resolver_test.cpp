@@ -120,8 +120,14 @@ TEST_F(RasterLayerSourceResolverFixture,
   EXPECT_EQ(source.identity.composition_id, composition.id);
   EXPECT_EQ(source.identity.layer_id, composition.layers[0].id);
   EXPECT_EQ(source.identity.drawing_id, kDrawingId);
-  EXPECT_EQ(source.composite_state.source_width, 128u);
-  EXPECT_EQ(source.composite_state.source_height, 64u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_full_width(
+          source.composite_state.source_geometry),
+      128u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_full_height(
+          source.composite_state.source_geometry),
+      64u);
 }
 
 TEST_F(RasterLayerSourceResolverFixture,

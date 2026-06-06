@@ -3,6 +3,7 @@
 #include "project/project_document.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/gl/framebuffer.h"
+#include "rendering/visual_transform.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +15,7 @@ struct CompositionLayerSourceResult {
     const Layer* layer = nullptr;
     std::uint32_t parent_composition_id = 0u;
     const Composition* source_composition = nullptr;
-    LayerCompositeState composite_state;
+    LayerRenderTransform composite_state;
 };
 
 class CompositionLayerSourceResolver {

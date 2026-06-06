@@ -50,10 +50,22 @@ TEST(CompositionLayerSourceResolverTest, ResolveLayerBuildsChildCompositionSourc
   ASSERT_NE(result.source_composition, nullptr);
   EXPECT_EQ(result.layer->id, 10u);
   EXPECT_EQ(result.source_composition->id, 2u);
-  EXPECT_EQ(result.composite_state.source_width, 640u);
-  EXPECT_EQ(result.composite_state.source_height, 360u);
-  EXPECT_EQ(result.composite_state.source_texture_width, 640u);
-  EXPECT_EQ(result.composite_state.source_texture_height, 360u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_full_width(
+          result.composite_state.source_geometry),
+      640u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_full_height(
+          result.composite_state.source_geometry),
+      360u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_texture_width(
+          result.composite_state.source_geometry),
+      640u);
+  EXPECT_EQ(
+      AnimationAPP::resolved_geometry_texture_height(
+          result.composite_state.source_geometry),
+      360u);
 }
 
 TEST(CompositionLayerSourceResolverTest, ResolveLayerReturnsEmptyWhenFrameIsOutsideRange) {

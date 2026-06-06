@@ -1,16 +1,15 @@
 #include "rendering/renderer_brush_input.h"
 
 #include "brush_engine/brush_preset_store.h"
-#include "rendering/renderer.h"
 #include "platform/log.h"
 #include "platform/time.h"
-#include "rendering/composition/layer_composite_state_builder.h"
-#include "rendering/layer_transform_math.h"
+#include "rendering/renderer.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
+#include "rendering/visual_transform.h"
 #include "rendering/overlays/viewport_overlay.h"
 
 #include <algorithm>
@@ -21,6 +20,55 @@
 
 namespace AnimationAPP
 {
+
+namespace {
+
+bool build_active_raster_transform(
+    const Composition& composition,
+    const Layer& layer,
+    DrawingId drawing_id,
+    LayerRenderTransform* out_transform) {
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        composition.active_frame,
+        drawing_id == kInvalidDrawingId
+            ? TransformTargetKind::Layer
+            : TransformTargetKind::SourceInstance,
+        visual_transform_source_instance_id_from_drawing(drawing_id),
+        ResolvedSourceGeometry{
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{
+                0,
+                0,
+                static_cast<int>(raster->width),
+                static_cast<int>(raster->height),
+            },
+            RasterIntRect{0, 0, 0, 0},
+            raster->width,
+            raster->height,
+            layer.content_revision,
+            true,
+        },
+        out_transform);
+}
+
+} // namespace
 
 void RendererBrushInput::shutdown()
 {
@@ -88,17 +136,16 @@ bool RendererBrushInput::buildActiveBrushTipPreview(
         return false;
     }
 
-    LayerCompositeState composite_state;
-    if (!buildLayerCompositeState(
-            *layer,
+    LayerRenderTransform composite_state;
+    if (!build_active_raster_transform(
             *composition,
-            composition->active_frame,
+            *layer,
             active_drawing_id,
             &composite_state)) {
         return false;
     }
     const glm::mat3 source_to_composition =
-        glm::inverse(composite_state.composition_to_layer);
+        composite_state.local_to_composition;
 
     PaintEditSessionContext context;
     context.viewport_width = deps.viewport_width;
@@ -287,18 +334,17 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
             return false;
         }
 
-        LayerCompositeState composite_state;
-        if (!buildLayerCompositeState(
-                *layer,
+        LayerRenderTransform composite_state;
+        if (!build_active_raster_transform(
                 *composition,
-                composition->active_frame,
+                *layer,
                 active_drawing_id,
                 &composite_state)) {
             return false;
         }
 
         const glm::vec3 layer_point =
-            composite_state.composition_to_layer *
+            composite_state.composition_to_local *
             glm::vec3(mapped_event.x, mapped_event.y, 1.0f);
         if (!std::isfinite(layer_point.x) || !std::isfinite(layer_point.y)) {
             return false;
@@ -330,15 +376,15 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
                 layer_point.x,
                 layer_point.y,
                 inside_active_layer ? 1 : 0,
-                composite_state.composition_to_layer[0][0],
-                composite_state.composition_to_layer[1][0],
-                composite_state.composition_to_layer[2][0],
-                composite_state.composition_to_layer[0][1],
-                composite_state.composition_to_layer[1][1],
-                composite_state.composition_to_layer[2][1],
-                composite_state.composition_to_layer[0][2],
-                composite_state.composition_to_layer[1][2],
-                composite_state.composition_to_layer[2][2]);
+                composite_state.composition_to_local[0][0],
+                composite_state.composition_to_local[1][0],
+                composite_state.composition_to_local[2][0],
+                composite_state.composition_to_local[0][1],
+                composite_state.composition_to_local[1][1],
+                composite_state.composition_to_local[2][1],
+                composite_state.composition_to_local[0][2],
+                composite_state.composition_to_local[1][2],
+                composite_state.composition_to_local[2][2]);
         }
         if (!inside_active_layer) {
             if (event_phase == ENGINE_POINTER_DOWN ||

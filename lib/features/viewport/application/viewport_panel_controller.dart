@@ -197,9 +197,6 @@ class ViewportPanelController extends _$ViewportPanelController {
     final settings = EngineTransformOverlaySettings(
       enabled: enabled,
       mode: _toEngineTransformOverlayMode(transformTool.mode),
-      boundsPolicy: _toEngineTransformOverlayBoundsPolicy(
-        transformTool.boundsPolicy,
-      ),
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
       targetKind: _toEngineTransformOverlayTargetKind(transformTool.target),
@@ -244,15 +241,6 @@ class ViewportPanelController extends _$ViewportPanelController {
     final currentIndex = modes.indexOf(state.transformTool.mode);
     final nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % modes.length;
     setTransformMode(modes[nextIndex]);
-  }
-
-  void setTransformBoundsPolicy(ViewportTransformBoundsPolicy boundsPolicy) {
-    if (state.transformTool.boundsPolicy == boundsPolicy) {
-      return;
-    }
-    _setTransformToolState(
-      state.transformTool.copyWith(boundsPolicy: boundsPolicy),
-    );
   }
 
   void setTransformSpace(ViewportTransformSpace space) {
@@ -422,17 +410,6 @@ EngineTransformOverlayMode _toEngineTransformOverlayMode(
   };
 }
 
-EngineTransformOverlayBoundsPolicy _toEngineTransformOverlayBoundsPolicy(
-  ViewportTransformBoundsPolicy policy,
-) {
-  return switch (policy) {
-    ViewportTransformBoundsPolicy.sourceBounds =>
-      EngineTransformOverlayBoundsPolicy.sourceBounds,
-    ViewportTransformBoundsPolicy.contentBounds =>
-      EngineTransformOverlayBoundsPolicy.contentBounds,
-  };
-}
-
 EngineTransformOverlaySpace _toEngineTransformOverlaySpace(
   ViewportTransformSpace space,
 ) {
@@ -447,6 +424,7 @@ EngineTransformOverlayTargetKind _toEngineTransformOverlayTargetKind(
 ) {
   return switch (target) {
     ViewportTransformTarget.layer => EngineTransformOverlayTargetKind.layer,
-    ViewportTransformTarget.cel => EngineTransformOverlayTargetKind.cel,
+    ViewportTransformTarget.cel =>
+      EngineTransformOverlayTargetKind.sourceInstance,
   };
 }

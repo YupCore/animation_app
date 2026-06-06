@@ -5593,8 +5593,6 @@ TEST_F(EngineCommandFixture, TransformOverlayFirstFramePublishesFreshComposition
         engine_transform_overlay_settings_defaults_v1();
     settings.enabled = 1u;
     settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
-    settings.bounds_policy =
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE);
     settings.active_composition_id = 1u;
     settings.active_layer_id = layer_id;
     ASSERT_EQ(
@@ -5713,8 +5711,6 @@ TEST_F(EngineCommandFixture, TransformOverlaySettingsAcceptTypedPayload) {
     settings.enabled = 1u;
     settings.mode = static_cast<std::uint32_t>(
         ENGINE_TRANSFORM_OVERLAY_MODE_ROTATE);
-    settings.bounds_policy = static_cast<std::uint32_t>(
-        ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT);
     settings.active_composition_id = 1u;
     settings.active_layer_id = 1u;
     settings.pivot_compensation_enabled = 0u;
@@ -5818,8 +5814,6 @@ TEST_F(EngineCommandFixture, TransformOverlayRectRendersWhenEnabled) {
         engine_transform_overlay_settings_defaults_v1();
     settings.enabled = 1u;
     settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
-    settings.bounds_policy =
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_SOURCE);
     settings.active_composition_id = 1u;
     settings.active_layer_id = layer_id;
     ASSERT_EQ(
@@ -6175,8 +6169,6 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFallbackUsesSourceBoun
         engine_transform_overlay_settings_defaults_v1();
     settings.enabled = 1u;
     settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
-    settings.bounds_policy =
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT);
     settings.active_composition_id = 1u;
     settings.active_layer_id = layer_id;
     ASSERT_EQ(
@@ -6235,7 +6227,7 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFallbackUsesSourceBoun
     EXPECT_NEAR(after.position_y, before.position_y, 0.25f);
 }
 
-TEST_F(EngineCommandFixture, DISABLED_TransformOverlayContentBoundsUseTopOrigin) {
+TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
     create_engine();
     ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -6311,8 +6303,6 @@ TEST_F(EngineCommandFixture, DISABLED_TransformOverlayContentBoundsUseTopOrigin)
         engine_transform_overlay_settings_defaults_v1();
     settings.enabled = 1u;
     settings.mode = static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_MODE_RECT);
-    settings.bounds_policy =
-        static_cast<std::uint32_t>(ENGINE_TRANSFORM_OVERLAY_BOUNDS_CONTENT);
     settings.active_composition_id = 1u;
     settings.active_layer_id = layer_id;
     ASSERT_EQ(

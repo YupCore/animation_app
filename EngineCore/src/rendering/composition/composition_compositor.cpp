@@ -100,7 +100,7 @@ bool CompositionCompositor::begin(
 }
 
 bool CompositionCompositor::compositeTexture(
-    const LayerCompositeState& state,
+    const LayerRenderTransform& state,
     GLuint texture_id,
     LayerCompositeTintMode tint_mode,
     const glm::vec4& tint,

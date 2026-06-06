@@ -169,14 +169,6 @@ enum EngineTransformOverlayMode {
   final int value;
 }
 
-enum EngineTransformOverlayBoundsPolicy {
-  sourceBounds(0),
-  contentBounds(1);
-
-  const EngineTransformOverlayBoundsPolicy(this.value);
-  final int value;
-}
-
 enum EngineTransformOverlaySpace {
   local(0),
   world(1);
@@ -187,7 +179,7 @@ enum EngineTransformOverlaySpace {
 
 enum EngineTransformOverlayTargetKind {
   layer(0),
-  cel(1);
+  sourceInstance(1);
 
   const EngineTransformOverlayTargetKind(this.value);
   final int value;
@@ -197,7 +189,6 @@ class EngineTransformOverlaySettings {
   const EngineTransformOverlaySettings({
     required this.enabled,
     required this.mode,
-    required this.boundsPolicy,
     required this.activeCompositionId,
     required this.activeLayerId,
     this.targetKind = EngineTransformOverlayTargetKind.layer,
@@ -212,7 +203,6 @@ class EngineTransformOverlaySettings {
 
   final bool enabled;
   final EngineTransformOverlayMode mode;
-  final EngineTransformOverlayBoundsPolicy boundsPolicy;
   final int activeCompositionId;
   final int activeLayerId;
   final EngineTransformOverlayTargetKind targetKind;
@@ -227,7 +217,6 @@ class EngineTransformOverlaySettings {
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
     'enabled': enabled,
     'mode': mode.value,
-    'boundsPolicy': boundsPolicy.value,
     'activeCompositionId': activeCompositionId,
     'activeLayerId': activeLayerId,
     'targetKind': targetKind.value,
@@ -245,7 +234,6 @@ class EngineTransformOverlaySettings {
     return other is EngineTransformOverlaySettings &&
         other.enabled == enabled &&
         other.mode == mode &&
-        other.boundsPolicy == boundsPolicy &&
         other.activeCompositionId == activeCompositionId &&
         other.activeLayerId == activeLayerId &&
         other.targetKind == targetKind &&
@@ -262,7 +250,6 @@ class EngineTransformOverlaySettings {
   int get hashCode => Object.hash(
     enabled,
     mode,
-    boundsPolicy,
     activeCompositionId,
     activeLayerId,
     targetKind,
@@ -276,11 +263,12 @@ class EngineTransformOverlaySettings {
   );
 }
 
-class EngineRasterCelTransform {
-  const EngineRasterCelTransform({
+class EngineTransformOverride {
+  const EngineTransformOverride({
     required this.compositionId,
     required this.layerId,
-    required this.drawingId,
+    required this.targetKind,
+    required this.sourceInstanceId,
     required this.anchorX,
     required this.anchorY,
     required this.positionX,
@@ -292,7 +280,8 @@ class EngineRasterCelTransform {
 
   final int compositionId;
   final int layerId;
-  final int drawingId;
+  final EngineTransformOverlayTargetKind targetKind;
+  final int sourceInstanceId;
   final double anchorX;
   final double anchorY;
   final double positionX;
@@ -304,7 +293,8 @@ class EngineRasterCelTransform {
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
     'compositionId': compositionId,
     'layerId': layerId,
-    'drawingId': drawingId,
+    'targetKind': targetKind.value,
+    'sourceInstanceId': sourceInstanceId,
     'anchorX': anchorX,
     'anchorY': anchorY,
     'positionX': positionX,
@@ -576,7 +566,7 @@ class EngineService extends _$EngineService {
     return value.cast<Object?>();
   }
 
-  EngineRasterCelTransform _engineRasterCelTransformFromMap(
+  EngineTransformOverride _engineTransformOverrideFromMap(
     Map<Object?, Object?> map,
   ) {
     int readInt(String key) {
@@ -586,7 +576,7 @@ class EngineService extends _$EngineService {
       }
       throw PlatformException(
         code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine raster cel transform missing $key.',
+        message: 'Engine transform override missing $key.',
         details: map,
       );
     }
@@ -598,15 +588,19 @@ class EngineService extends _$EngineService {
       }
       throw PlatformException(
         code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine raster cel transform missing $key.',
+        message: 'Engine transform override missing $key.',
         details: map,
       );
     }
 
-    return EngineRasterCelTransform(
+    return EngineTransformOverride(
       compositionId: readInt('compositionId'),
       layerId: readInt('layerId'),
-      drawingId: readInt('drawingId'),
+      targetKind: EngineTransformOverlayTargetKind.values.firstWhere(
+        (kind) => kind.value == readInt('targetKind'),
+        orElse: () => EngineTransformOverlayTargetKind.layer,
+      ),
+      sourceInstanceId: readInt('sourceInstanceId'),
       anchorX: readDouble('anchorX'),
       anchorY: readDouble('anchorY'),
       positionX: readDouble('positionX'),
@@ -1061,40 +1055,44 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<EngineRasterCelTransform> getRasterCelTransform({
+  Future<EngineTransformOverride> getTransformOverride({
     required int compositionId,
     required int layerId,
-    required int drawingId,
+    required EngineTransformOverlayTargetKind targetKind,
+    required int sourceInstanceId,
   }) async {
     _requireProjectReady();
-    final result = await _invokeLifecycleResult('getRasterCelTransform', {
+    final result = await _invokeLifecycleResult('getTransformOverride', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'drawingId': drawingId,
+      'targetKind': targetKind.value,
+      'sourceInstanceId': sourceInstanceId,
     });
-    return _engineRasterCelTransformFromMap(
-      _readRequiredResponseMap(result, 'getRasterCelTransform', 'transform'),
+    return _engineTransformOverrideFromMap(
+      _readRequiredResponseMap(result, 'getTransformOverride', 'transform'),
     );
   }
 
-  Future<void> setRasterCelTransform(EngineRasterCelTransform transform) async {
+  Future<void> setTransformOverride(EngineTransformOverride transform) async {
     _requireProjectReady();
     await _invokeLifecycleStatus(
-      'setRasterCelTransform',
+      'setTransformOverride',
       transform.toMethodChannelPayload(),
     );
   }
 
-  Future<void> resetRasterCelTransform({
+  Future<void> resetTransformOverride({
     required int compositionId,
     required int layerId,
-    required int drawingId,
+    required EngineTransformOverlayTargetKind targetKind,
+    required int sourceInstanceId,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('resetRasterCelTransform', {
+    await _invokeLifecycleStatus('resetTransformOverride', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'drawingId': drawingId,
+      'targetKind': targetKind.value,
+      'sourceInstanceId': sourceInstanceId,
     });
   }
 

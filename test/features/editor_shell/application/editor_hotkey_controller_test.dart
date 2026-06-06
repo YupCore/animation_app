@@ -234,7 +234,6 @@ void main() {
         .selectTool(ToolId.transform);
 
     await _sendShortcut(tester, LogicalKeyboardKey.digit2);
-    await _sendShortcut(tester, LogicalKeyboardKey.digit2, shift: true);
     await _sendShortcut(tester, LogicalKeyboardKey.backquote);
     await _sendShortcut(tester, LogicalKeyboardKey.keyP);
 
@@ -242,7 +241,6 @@ void main() {
         .read(viewportPanelControllerProvider)
         .transformTool;
     expect(transform.mode, ViewportTransformMode.rotate);
-    expect(transform.boundsPolicy, ViewportTransformBoundsPolicy.contentBounds);
     expect(transform.pivotCompensationEnabled, isFalse);
 
     container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);

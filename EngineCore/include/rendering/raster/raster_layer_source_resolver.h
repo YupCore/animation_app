@@ -5,6 +5,7 @@
 #include "rendering/gl/framebuffer.h"
 #include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/raster/tiled_layer_assembler.h"
+#include "rendering/visual_transform.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,7 +23,7 @@ struct RasterLayerSourceResult {
     const Layer* layer = nullptr;
     const RasterLayerRuntimeState* runtime_state = nullptr;
     RasterLayerSourceIdentity identity;
-    LayerCompositeState composite_state;
+    LayerRenderTransform composite_state;
 };
 
 class RasterLayerSourceResolver {
@@ -51,8 +52,8 @@ public:
 
     void shutdown();
 
-    static LayerCompositeState compositeStateForFramebuffer(
-        LayerCompositeState state,
+    static LayerRenderTransform compositeStateForFramebuffer(
+        LayerRenderTransform state,
         const Framebuffer& source_framebuffer);
 
 private:

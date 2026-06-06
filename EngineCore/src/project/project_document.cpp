@@ -2193,63 +2193,61 @@ bool resolve_raster_drawing_for_frame(
   return true;
 }
 
-const LayerTransform* find_raster_cel_transform(
-    const RasterLayer& raster_layer,
-    DrawingId drawing_id) {
-  if (drawing_id == kInvalidDrawingId) {
+const LayerSourceTransformOverride* find_layer_source_transform_override(
+    const Layer& layer,
+    std::uint64_t source_instance_id) {
+  if (source_instance_id == 0u) {
     return nullptr;
   }
-  for (const RasterCelTransformEntry& entry : raster_layer.cel_transforms) {
-    if (entry.drawing_id == drawing_id) {
-      return &entry.transform;
+  for (const LayerSourceTransformOverride& entry :
+       layer.source_transform_overrides) {
+    if (entry.source_instance_id == source_instance_id) {
+      return &entry;
     }
   }
   return nullptr;
 }
 
-bool get_raster_cel_transform(
+bool get_layer_source_transform_override(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    std::uint64_t source_instance_id,
     LayerTransform* out_transform) {
-  if (!out_transform || drawing_id == kInvalidDrawingId) {
+  if (!out_transform || source_instance_id == 0u) {
     return false;
   }
   const Composition* composition = find_composition_by_id(document, composition_id);
   const Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
-  const RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-  if (!raster || !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+  if (!layer) {
     return false;
   }
-  if (const LayerTransform* transform =
-          find_raster_cel_transform(*raster, drawing_id)) {
-    *out_transform = *transform;
+  if (const LayerSourceTransformOverride* transform_override =
+          find_layer_source_transform_override(*layer, source_instance_id)) {
+    *out_transform = transform_override->transform;
   } else {
     *out_transform = LayerTransform{};
   }
   return true;
 }
 
-bool set_raster_cel_transform(
+bool set_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id,
+    std::uint64_t source_instance_id,
     const LayerTransform& transform) {
-  if (drawing_id == kInvalidDrawingId || !layer_transform_is_finite(transform)) {
+  if (source_instance_id == 0u || !layer_transform_is_finite(transform)) {
     return false;
   }
   Composition* composition = find_composition_by_id(document, composition_id);
   Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
-  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-  if (!composition || !layer || !raster ||
-      !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+  if (!composition || !layer) {
     return false;
   }
 
-  for (RasterCelTransformEntry& entry : raster->cel_transforms) {
-    if (entry.drawing_id != drawing_id) {
+  for (LayerSourceTransformOverride& entry : layer->source_transform_overrides) {
+    if (entry.source_instance_id != source_instance_id) {
       continue;
     }
     if (entry.transform.position == transform.position &&
@@ -2265,39 +2263,37 @@ bool set_raster_cel_transform(
     return true;
   }
 
-  raster->cel_transforms.push_back({drawing_id, transform});
+  layer->source_transform_overrides.push_back({source_instance_id, transform});
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;
   return true;
 }
 
-bool reset_raster_cel_transform(
+bool reset_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    DrawingId drawing_id) {
-  if (drawing_id == kInvalidDrawingId) {
+    std::uint64_t source_instance_id) {
+  if (source_instance_id == 0u) {
     return false;
   }
   Composition* composition = find_composition_by_id(document, composition_id);
   Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
-  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-  if (!composition || !layer || !raster ||
-      !raster_layer_contains_drawing_id(*raster, drawing_id)) {
+  if (!composition || !layer) {
     return false;
   }
 
   const auto it = std::find_if(
-      raster->cel_transforms.begin(),
-      raster->cel_transforms.end(),
-      [drawing_id](const RasterCelTransformEntry& entry) {
-        return entry.drawing_id == drawing_id;
+      layer->source_transform_overrides.begin(),
+      layer->source_transform_overrides.end(),
+      [source_instance_id](const LayerSourceTransformOverride& entry) {
+        return entry.source_instance_id == source_instance_id;
       });
-  if (it == raster->cel_transforms.end()) {
+  if (it == layer->source_transform_overrides.end()) {
     return true;
   }
-  raster->cel_transforms.erase(it);
+  layer->source_transform_overrides.erase(it);
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;
@@ -2807,9 +2803,10 @@ bool duplicate_drawing_at_frame(
           raster->height)) {
     return false;
   }
-  if (const LayerTransform* source_transform =
-          find_raster_cel_transform(*raster, resolved.drawing_id)) {
-    raster->cel_transforms.push_back({drawing_id, *source_transform});
+  if (const LayerSourceTransformOverride* source_transform_override =
+          find_layer_source_transform_override(*layer, resolved.drawing_id)) {
+    layer->source_transform_overrides.push_back(
+        {drawing_id, source_transform_override->transform});
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
   *out_source_drawing_id = resolved.drawing_id;
@@ -3364,8 +3361,9 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       if (raster->width == 0u || raster->height == 0u) {
         return false;
       }
-      for (const RasterCelTransformEntry& entry : raster->cel_transforms) {
-        if (entry.drawing_id == kInvalidDrawingId ||
+      for (const LayerSourceTransformOverride& entry :
+           layer.source_transform_overrides) {
+        if (entry.source_instance_id == 0u ||
             !layer_transform_is_finite(entry.transform)) {
           return false;
         }

@@ -2,6 +2,7 @@
 
 #include "engine_api.h"
 #include "project/project_document.h"
+#include "rendering/visual_transform.h"
 #include "rendering/raster/brush_tool_state.h"
 #include "rendering/raster/paint_edit_session.h"
 #include "rendering/raster/raster_layer_runtime.h"
@@ -181,22 +182,25 @@ private:
         std::vector<ImportedMediaSource>* out_sources) const;
     bool getMissingMediaLayers(
         std::vector<MissingMediaLayerSummary>* out_layers) const;
-    bool getRasterCelTransform(
+    bool getTransformOverride(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         LayerTransform* out_transform) const;
-    bool setRasterCelTransform(
+    bool setTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id,
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id,
         const LayerTransform& transform);
-    bool resetRasterCelTransform(
+    bool resetTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        DrawingId drawing_id);
+        TransformTargetKind target_kind,
+        std::uint64_t source_instance_id);
     bool createMediaLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

@@ -6,6 +6,7 @@
 #include "rendering/overlays/gizmo_overlay.h"
 #include "rendering/passes/alpha_bounds_gpu_reducer.h"
 #include "rendering/raster/raster_tile.h"
+#include "rendering/visual_transform.h"
 
 #include <glm.hpp>
 
@@ -65,8 +66,7 @@ private:
         std::uint32_t layer_id = 0u;
         DrawingId drawing_id = kInvalidDrawingId;
         bool cel_target = false;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
+        LayerRenderTransform render_transform = {};
         RasterIntRect source_bounds = {0, 0, 0, 0};
         TransformOverlayRectTarget target = TransformOverlayRectTarget::None;
         LayerTransform start_transform = {};
@@ -88,31 +88,8 @@ private:
         std::uint32_t layer_id = 0u;
         DrawingId drawing_id = kInvalidDrawingId;
         bool cel_target = false;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
+        LayerRenderTransform render_transform = {};
         LayerTransform start_transform = {};
-    };
-
-    struct TransformContentBoundsCacheKey {
-        std::uintptr_t layer_identity = 0u;
-        std::uint32_t composition_id = 0u;
-        std::uint32_t layer_id = 0u;
-        std::uint32_t source_width = 0u;
-        std::uint32_t source_height = 0u;
-        std::uint32_t source_kind = 0u;
-        std::uint64_t source_id = 0u;
-        std::int64_t source_frame_units = 0;
-        std::uint64_t source_revision = 0u;
-        std::uint64_t layer_content_revision = 0u;
-        std::uint64_t layer_effect_revision = 0u;
-        std::uint64_t layer_mask_revision = 0u;
-    };
-
-    struct TransformContentBoundsCacheEntry {
-        bool valid = false;
-        TransformContentBoundsCacheKey key = {};
-        RasterIntRect bounds = {0, 0, 0, 0};
-        bool has_content_pixels = false;
     };
 
     bool handleTransformOverlayInteraction(
@@ -135,11 +112,6 @@ private:
         const TransformOverlayGizmoInteraction& interaction);
     bool endGizmoTransformDrag();
     bool cancelGizmoTransformDrag(TransformOverlayContext& context);
-    bool buildCompositionOutputMatrix(
-        const TransformOverlayContext& context,
-        const Composition& composition,
-        glm::mat3* out_composition_to_output,
-        glm::mat3* out_output_to_composition) const;
     bool mapOutputPointToComposition(
         const TransformOverlayContext& context,
         float output_x,
@@ -190,27 +162,12 @@ private:
         const RasterIntRect& source_bounds,
         float* out_local_x,
         float* out_local_y);
-    static bool buildLayerToCompositionMatrixForSource(
-        const Layer& layer,
-        const Composition& composition,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        const LayerTransform* source_transform,
-        glm::mat3* out_matrix);
-    static bool decomposeLayerToCompositionMatrix(
-        const glm::mat3& layer_to_composition,
-        const LayerTransform& reference_transform,
-        const Composition& composition,
-        std::uint32_t source_width,
-        std::uint32_t source_height,
-        LayerTransform* out_transform);
 
     EngineTransformOverlaySettings m_settings =
         engine_transform_overlay_settings_defaults_v1();
     RectTransformDragState m_rectTransformDragState;
     GizmoTransformDragState m_gizmoTransformDragState;
     AlphaBoundsGpuReducer m_transformBoundsReducer;
-    TransformContentBoundsCacheEntry m_transformContentBoundsCache;
 };
 
 } // namespace AnimationAPP

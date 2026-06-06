@@ -359,13 +359,14 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesTileSourceOrigin) {
 
     const AnimationAPP::RasterIntRect bounds =
         AnimationAPP::raster_tile_bounds({1, 1}, runtime.width(), runtime.height());
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = static_cast<std::uint32_t>(runtime.width());
-    state.source_height = static_cast<std::uint32_t>(runtime.height());
-    state.source_origin = glm::vec2(static_cast<float>(bounds.x), static_cast<float>(bounds.y));
-    state.source_texture_width = static_cast<std::uint32_t>(bounds.width);
-    state.source_texture_height = static_cast<std::uint32_t>(bounds.height);
-    state.composition_to_layer = glm::mat3(1.0f);
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect =
+        AnimationAPP::RasterIntRect{0, 0, runtime.width(), runtime.height()};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = bounds;
+    state.source_geometry.texture_width = static_cast<std::uint32_t>(bounds.width);
+    state.source_geometry.texture_height = static_cast<std::uint32_t>(bounds.height);
+    state.composition_to_local = glm::mat3(1.0f);
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
@@ -413,13 +414,15 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
         GL_NEAREST,
         GL_CLAMP_TO_EDGE));
 
-    AnimationAPP::LayerCompositeState state;
-    state.source_width = static_cast<std::uint32_t>(runtime.width());
-    state.source_height = static_cast<std::uint32_t>(runtime.height());
-    state.source_texture_width = 64u;
-    state.source_texture_height = 64u;
-    state.source_clip_rect = AnimationAPP::RasterIntRect{10, 20, 8, 6};
-    state.composition_to_layer = glm::mat3(1.0f);
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect =
+        AnimationAPP::RasterIntRect{0, 0, runtime.width(), runtime.height()};
+    state.source_geometry.visible_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect = state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = 64u;
+    state.source_geometry.texture_height = 64u;
+    state.source_geometry.clip_local_rect = AnimationAPP::RasterIntRect{10, 20, 8, 6};
+    state.composition_to_local = glm::mat3(1.0f);
 
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
@@ -443,7 +446,7 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
     ASSERT_EQ(right_of_clip.size(), 4u);
     EXPECT_LT(right_of_clip[3], 8u);
 
-    state.source_clip_rect = AnimationAPP::RasterIntRect{70, 70, 4, 4};
+    state.source_geometry.clip_local_rect = AnimationAPP::RasterIntRect{70, 70, 4, 4};
     composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
     ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
         state,
@@ -456,4 +459,3 @@ TEST_F(TiledRasterRuntimeGlTest, LayerCompositeUsesSourceClipRect) {
 }
 
 } // namespace
-
