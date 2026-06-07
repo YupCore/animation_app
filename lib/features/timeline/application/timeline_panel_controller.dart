@@ -2841,8 +2841,8 @@ class TimelinePanelController extends _$TimelinePanelController {
       activeCelDrawingId: target == TimelineTransformTarget.cel
           ? state.activeCelDrawingId
           : 0,
-      activeCelProperties: target == TimelineTransformTarget.cel
-          ? () => state.activeCelProperties
+      activeCelTransform: target == TimelineTransformTarget.cel
+          ? () => state.activeCelTransform
           : () => null,
       errorMessage: () => null,
     );
@@ -2854,18 +2854,18 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
   }
 
-  Future<void> setActiveCelProperties({
+  Future<void> setActiveCelTransform({
     required int compositionId,
     required int layerId,
-    required TimelineLayerProperties properties,
+    required TimelineCelTransform transform,
   }) async {
     final drawingId = state.activeCelDrawingId;
     if (drawingId <= 0) {
       return;
     }
-    final before = state.activeCelProperties ?? _defaultCelProperties();
-    final after = _normalizeCelProperties(properties);
-    await _recordActiveCelPropertiesChange(
+    final before = state.activeCelTransform ?? _defaultCelTransform();
+    final after = _normalizeCelTransform(transform);
+    await _recordActiveCelTransformChange(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
@@ -2874,48 +2874,48 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  Future<void> previewActiveCelProperties({
+  Future<void> previewActiveCelTransform({
     required int compositionId,
     required int layerId,
-    required TimelineLayerProperties properties,
+    required TimelineCelTransform transform,
   }) async {
     final drawingId = state.activeCelDrawingId;
     if (drawingId <= 0) {
       return;
     }
-    await _applyCelProperties(
+    await _applyCelTransform(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      properties: properties,
+      transform: transform,
       operation: 'cel transform preview',
       refreshTimeline: false,
     );
   }
 
-  Future<void> resetActiveCelProperties({
+  Future<void> resetActiveCelTransform({
     required int compositionId,
     required int layerId,
-    TimelineLayerProperties? beforeProperties,
+    TimelineCelTransform? beforeTransform,
   }) async {
     final drawingId = state.activeCelDrawingId;
     if (drawingId <= 0) {
       return;
     }
-    final defaults = _defaultCelProperties();
-    if (beforeProperties == null) {
-      await setActiveCelProperties(
+    final defaults = _defaultCelTransform();
+    if (beforeTransform == null) {
+      await setActiveCelTransform(
         compositionId: compositionId,
         layerId: layerId,
-        properties: defaults,
+        transform: defaults,
       );
       return;
     }
-    await _recordActiveCelPropertiesChange(
+    await _recordActiveCelTransformChange(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      before: _normalizeCelProperties(beforeProperties),
+      before: _normalizeCelTransform(beforeTransform),
       after: defaults,
     );
   }
@@ -2942,12 +2942,12 @@ class TimelinePanelController extends _$TimelinePanelController {
         );
   }
 
-  Future<void> _recordActiveCelPropertiesChange({
+  Future<void> _recordActiveCelTransformChange({
     required int compositionId,
     required int layerId,
     required int drawingId,
-    required TimelineLayerProperties before,
-    required TimelineLayerProperties after,
+    required TimelineCelTransform before,
+    required TimelineCelTransform after,
   }) async {
     if (before == after) {
       return;
@@ -2955,17 +2955,17 @@ class TimelinePanelController extends _$TimelinePanelController {
     await ref
         .read(editorHistoryControllerProvider.notifier)
         .perform(
-          ValueChangeHistoryCommand<TimelineLayerProperties>(
+          ValueChangeHistoryCommand<TimelineCelTransform>(
             label: 'Cel Transform',
             before: before,
             after: after,
             apply: (ref, value) => ref
                 .read(timelinePanelControllerProvider.notifier)
-                .applyCelProperties(
+                .applyCelTransform(
                   compositionId: compositionId,
                   layerId: layerId,
                   drawingId: drawingId,
-                  properties: value,
+                  transform: value,
                 ),
           ),
         );
@@ -2998,48 +2998,49 @@ class TimelinePanelController extends _$TimelinePanelController {
     required int compositionId,
     required int layerId,
     required int drawingId,
-    required TimelineLayerProperties beforeProperties,
+    required TimelineCelTransform beforeTransform,
   }) async {
     if (compositionId <= 0 || layerId <= 0 || drawingId <= 0) {
       return;
     }
-    TimelineLayerProperties afterProperties;
+    TimelineCelTransform afterTransform;
     try {
       final transform = await ref
           .read(engineServiceProvider.notifier)
-          .getTransformOverride(
+          .getSourceTransform(
             compositionId: compositionId,
             layerId: layerId,
-            targetKind: EngineTransformTargetKind.sourceInstance,
             sourceInstanceId: drawingId,
           );
-      afterProperties = _timelinePropertiesFromCelTransform(transform);
+      afterTransform = _timelineCelTransformFromEngineSourceTransform(
+        transform,
+      );
     } catch (error) {
       state = state.copyWith(
         errorMessage: () => 'Cel transform history sync failed: $error',
       );
       return;
     }
-    await _recordActiveCelPropertiesChange(
+    await _recordActiveCelTransformChange(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      before: _normalizeCelProperties(beforeProperties),
-      after: _normalizeCelProperties(afterProperties),
+      before: _normalizeCelTransform(beforeTransform),
+      after: _normalizeCelTransform(afterTransform),
     );
   }
 
-  Future<void> applyCelProperties({
+  Future<void> applyCelTransform({
     required int compositionId,
     required int layerId,
     required int drawingId,
-    required TimelineLayerProperties properties,
+    required TimelineCelTransform transform,
   }) async {
-    await _applyCelProperties(
+    await _applyCelTransform(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      properties: properties,
+      transform: transform,
       operation: 'cel transform command',
       refreshTimeline: true,
     );
@@ -4156,18 +4157,15 @@ class TimelinePanelController extends _$TimelinePanelController {
     state = TimelinePanelState.initial();
   }
 
-  TimelineLayerProperties _timelinePropertiesFromCelTransform(
-    EngineTransformOverride transform,
+  TimelineCelTransform _timelineCelTransformFromEngineSourceTransform(
+    EngineSourceTransform transform,
   ) {
-    return TimelineLayerProperties(
-      anchorX: transform.anchorX,
-      anchorY: transform.anchorY,
+    return TimelineCelTransform(
       positionX: transform.positionX,
       positionY: transform.positionY,
       scaleX: transform.scaleX,
       scaleY: transform.scaleY,
       rotationDegrees: transform.rotationRadians * (180.0 / 3.141592653589793),
-      opacity: 1,
     );
   }
 
@@ -4186,19 +4184,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  TimelineLayerProperties _normalizeCelProperties(
-    TimelineLayerProperties properties,
-  ) {
-    final normalized = _normalizeLayerProperties(properties);
-    return TimelineLayerProperties(
-      anchorX: normalized.anchorX,
-      anchorY: normalized.anchorY,
-      positionX: normalized.positionX,
-      positionY: normalized.positionY,
-      scaleX: normalized.scaleX,
-      scaleY: normalized.scaleY,
-      rotationDegrees: normalized.rotationDegrees,
-      opacity: 1,
+  TimelineCelTransform _normalizeCelTransform(TimelineCelTransform transform) {
+    return TimelineCelTransform(
+      positionX: transform.positionX,
+      positionY: transform.positionY,
+      scaleX: transform.scaleX,
+      scaleY: transform.scaleY,
+      rotationDegrees: transform.rotationDegrees,
     );
   }
 
@@ -4216,16 +4208,13 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
   }
 
-  TimelineLayerProperties _defaultCelProperties() {
-    return const TimelineLayerProperties(
-      anchorX: 0,
-      anchorY: 0,
+  TimelineCelTransform _defaultCelTransform() {
+    return const TimelineCelTransform(
       positionX: 0,
       positionY: 0,
       scaleX: 1,
       scaleY: 1,
       rotationDegrees: 0,
-      opacity: 1,
     );
   }
 
@@ -4255,26 +4244,23 @@ class TimelinePanelController extends _$TimelinePanelController {
     };
   }
 
-  Future<void> _applyCelProperties({
+  Future<void> _applyCelTransform({
     required int compositionId,
     required int layerId,
     required int drawingId,
-    required TimelineLayerProperties properties,
+    required TimelineCelTransform transform,
     required String operation,
     required bool refreshTimeline,
   }) async {
-    final normalized = _normalizeCelProperties(properties);
+    final normalized = _normalizeCelTransform(transform);
     try {
       await ref
           .read(engineServiceProvider.notifier)
-          .setTransformOverride(
-            EngineTransformOverride(
+          .setSourceTransform(
+            EngineSourceTransform(
               compositionId: compositionId,
               layerId: layerId,
-              targetKind: EngineTransformTargetKind.sourceInstance,
               sourceInstanceId: drawingId,
-              anchorX: normalized.anchorX,
-              anchorY: normalized.anchorY,
               positionX: normalized.positionX,
               positionY: normalized.positionY,
               scaleX: normalized.scaleX,
@@ -4293,7 +4279,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.activeLayerId == layerId &&
         state.activeCelDrawingId == drawingId) {
       state = state.copyWith(
-        activeCelProperties: () => normalized,
+        activeCelTransform: () => normalized,
         errorMessage: () => null,
       );
     } else {
@@ -4771,7 +4757,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (state.transformTarget != TimelineTransformTarget.cel) {
       state = state.copyWith(
         activeCelDrawingId: 0,
-        activeCelProperties: () => null,
+        activeCelTransform: () => null,
       );
       return;
     }
@@ -4779,7 +4765,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       state = state.copyWith(
         transformTarget: TimelineTransformTarget.layer,
         activeCelDrawingId: 0,
-        activeCelProperties: () => null,
+        activeCelTransform: () => null,
       );
       ref
           .read(viewportPanelControllerProvider.notifier)
@@ -4790,17 +4776,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     final drawingId = _resolveActiveDrawingIdFromState();
     state = state.copyWith(
       activeCelDrawingId: drawingId,
-      activeCelProperties: () => state.activeCelDrawingId == drawingId
-          ? state.activeCelProperties
+      activeCelTransform: () => state.activeCelDrawingId == drawingId
+          ? state.activeCelTransform
           : null,
     );
     try {
       final transform = await ref
           .read(engineServiceProvider.notifier)
-          .getTransformOverride(
+          .getSourceTransform(
             compositionId: compositionId,
             layerId: state.activeLayerId,
-            targetKind: EngineTransformTargetKind.sourceInstance,
             sourceInstanceId: drawingId,
           );
       if (state.activeCompositionId != compositionId ||
@@ -4811,13 +4796,13 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
       state = state.copyWith(
         activeCelDrawingId: drawingId,
-        activeCelProperties: () =>
-            _timelinePropertiesFromCelTransform(transform),
+        activeCelTransform: () =>
+            _timelineCelTransformFromEngineSourceTransform(transform),
       );
     } catch (_) {
       state = state.copyWith(
         activeCelDrawingId: 0,
-        activeCelProperties: () => null,
+        activeCelTransform: () => null,
       );
     }
   }

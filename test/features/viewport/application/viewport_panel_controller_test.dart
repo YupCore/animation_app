@@ -320,4 +320,42 @@ void main() {
       expect(second, first);
     },
   );
+
+  test(
+    'syncTransformOverlaySettings forces local space and disables pivot compensation for cel target',
+    () async {
+      final overlayCalls = <EngineTransformOverlaySettingsCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            transformOverlaySettingsCalls: overlayCalls,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(viewportPanelControllerProvider.notifier);
+      notifier.applyProjectSnapshot(defaultHarnessProjectSnapshot());
+
+      await notifier.syncTransformOverlaySettings(
+        enabled: true,
+        activeLayerId: 12,
+        transformTool: ViewportTransformToolState.defaults.copyWith(
+          target: ViewportTransformTarget.cel,
+          mode: ViewportTransformMode.scale,
+          space: ViewportTransformSpace.world,
+          pivotCompensationEnabled: true,
+          snapEnabled: true,
+        ),
+      );
+
+      expect(overlayCalls, hasLength(1));
+      final settings = overlayCalls.single.settings;
+      expect(settings.enabled, isTrue);
+      expect(settings.targetKind, EngineTransformTargetKind.sourceInstance);
+      expect(settings.space, EngineTransformOverlaySpace.local);
+      expect(settings.pivotCompensationEnabled, isFalse);
+      expect(settings.snapEnabled, isTrue);
+    },
+  );
 }

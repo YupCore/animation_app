@@ -53,6 +53,42 @@ const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
     return nullptr;
 }
 
+SourceTransform resolve_source_transform_override(
+    const Layer& layer,
+    std::uint64_t source_instance_id) {
+    if (const LayerSourceTransformOverride* override_entry =
+            find_layer_source_transform_override_entry(layer, source_instance_id)) {
+        return override_entry->transform;
+    }
+    return SourceTransform{};
+}
+
+glm::vec2 resolved_source_transform_pivot(
+    const ResolvedSourceGeometry& source_geometry) {
+    const RasterIntRect pivot_rect =
+        source_geometry.visible_local_rect.width > 0 &&
+            source_geometry.visible_local_rect.height > 0
+        ? source_geometry.visible_local_rect
+        : source_geometry.full_local_rect;
+    const float min_x = static_cast<float>(pivot_rect.x);
+    const float min_y = static_cast<float>(pivot_rect.y);
+    const float max_x = static_cast<float>(pivot_rect.x + pivot_rect.width);
+    const float max_y = static_cast<float>(pivot_rect.y + pivot_rect.height);
+    return glm::vec2((min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f);
+}
+
+LayerTransform layer_transform_from_source_transform(
+    const SourceTransform& transform,
+    const ResolvedSourceGeometry& source_geometry) {
+    LayerTransform resolved;
+    resolved.position = transform.position;
+    resolved.scale = transform.scale;
+    resolved.rotation_radians = transform.rotation_radians;
+    const glm::vec2 pivot = resolved_source_transform_pivot(source_geometry);
+    resolved.anchor = {pivot.x, pivot.y};
+    return resolved;
+}
+
 bool resolve_authored_transform_for_target(
     const Layer& layer,
     TransformTargetKind target_kind,
@@ -65,12 +101,7 @@ bool resolve_authored_transform_for_target(
     if (!visual_transform_target_is_source_instance(target_kind)) {
         return true;
     }
-    if (const LayerSourceTransformOverride* override_entry =
-            find_layer_source_transform_override_entry(layer, source_instance_id)) {
-        *out_transform = override_entry->transform;
-    } else {
-        *out_transform = LayerTransform{};
-    }
+    *out_transform = LayerTransform{};
     return true;
 }
 
@@ -268,13 +299,6 @@ bool build_layer_render_transform(
     const EvaluatedLayerProperties properties =
         evaluate_layer_properties(layer, frame);
     LayerTransform authored_transform = properties.transform;
-    if (!resolve_authored_transform_for_target(
-            layer,
-            target_kind,
-            source_instance_id,
-            &authored_transform)) {
-        return false;
-    }
 
     glm::mat3 local_to_composition(1.0f);
     glm::mat3 composition_to_local(1.0f);
@@ -283,6 +307,11 @@ bool build_layer_render_transform(
     const std::uint32_t source_height =
         resolved_geometry_full_height(source_geometry);
     if (visual_transform_target_is_source_instance(target_kind)) {
+        const SourceTransform source_transform =
+            resolve_source_transform_override(layer, source_instance_id);
+        authored_transform = layer_transform_from_source_transform(
+            source_transform,
+            source_geometry);
         const RasterLayer* raster = raster_content(layer);
         const std::uint32_t parent_width = raster ? raster->width : source_width;
         const std::uint32_t parent_height = raster ? raster->height : source_height;
@@ -302,13 +331,19 @@ bool build_layer_render_transform(
                 authored_transform,
                 parent_width,
                 parent_height,
-                source_width,
-                source_height,
+                parent_width,
+                parent_height,
                 &local_to_layer)) {
             return false;
         }
         local_to_composition = layer_to_composition * local_to_layer;
         composition_to_local = glm::inverse(local_to_composition);
+    } else if (!resolve_authored_transform_for_target(
+                   layer,
+                   target_kind,
+                   source_instance_id,
+                   &authored_transform)) {
+        return false;
     } else if (!build_visual_transform_matrices(
                    composition,
                    authored_transform,

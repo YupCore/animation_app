@@ -41,6 +41,23 @@ TransformTargetKind overlay_target_kind(
         : TransformTargetKind::Layer;
 }
 
+SourceTransform source_transform_from_layer_transform(
+    const LayerTransform& transform) {
+    SourceTransform source_transform;
+    source_transform.position = transform.position;
+    source_transform.scale = transform.scale;
+    source_transform.rotation_radians = transform.rotation_radians;
+    return source_transform;
+}
+
+RasterIntRect interaction_local_rect(
+    const LayerRenderTransform& render_transform,
+    bool source_instance_target) {
+    return source_instance_target
+        ? resolved_geometry_visible_rect(render_transform.source_geometry)
+        : render_transform.source_geometry.full_local_rect;
+}
+
 void apply_probe_target_transform(
     Layer* probe_layer,
     bool source_instance_target,
@@ -61,11 +78,13 @@ void apply_probe_target_transform(
         if (entry.source_instance_id != source_instance_id) {
             continue;
         }
-        entry.transform = transform;
+        entry.transform = source_transform_from_layer_transform(transform);
         return;
     }
     probe_layer->source_transform_overrides.push_back(
-        LayerSourceTransformOverride{source_instance_id, transform});
+        LayerSourceTransformOverride{
+            source_instance_id,
+            source_transform_from_layer_transform(transform)});
 }
 
 bool build_probe_render_transform(
@@ -466,17 +485,23 @@ bool TransformOverlayController::beginRectTransformDrag(
         return true;
     }
 
+    const bool source_instance_target =
+        transform_target_is_source_instance(m_settings);
+    if (source_instance_target &&
+        interaction.target == TransformOverlayRectTarget::Pivot) {
+        return true;
+    }
+
     const LayerTransform& active_transform = render_transform.authored_transform;
     const RasterIntRect local_rect =
-        resolved_geometry_visible_rect(render_transform.source_geometry);
+        interaction_local_rect(render_transform, source_instance_target);
 
     m_rectTransformDragState = RectTransformDragState{};
     m_rectTransformDragState.active = true;
     m_rectTransformDragState.composition_id = composition->id;
     m_rectTransformDragState.layer_id = layer->id;
     m_rectTransformDragState.drawing_id = drawing_id;
-    m_rectTransformDragState.source_instance_target =
-        transform_target_is_source_instance(m_settings);
+    m_rectTransformDragState.source_instance_target = source_instance_target;
     m_rectTransformDragState.render_transform = render_transform;
     m_rectTransformDragState.target = interaction.target;
     m_rectTransformDragState.start_transform = active_transform;
@@ -1062,8 +1087,9 @@ bool TransformOverlayController::snapRectMoveToCompositionBounds(
     const LayerTransform& transform,
     LayerTransform* in_out_transform) const
 {
-    const RasterIntRect local_rect = resolved_geometry_visible_rect(
-        m_rectTransformDragState.render_transform.source_geometry);
+    const RasterIntRect local_rect = interaction_local_rect(
+        m_rectTransformDragState.render_transform,
+        m_rectTransformDragState.source_instance_target);
     if (!in_out_transform ||
         local_rect.width <= 0 ||
         local_rect.height <= 0) {
@@ -1254,14 +1280,14 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     const bool source_instance_target =
         transform_target_is_source_instance(m_settings);
     if (const RasterLayer* raster = raster_content(*layer)) {
-        if (source_instance_target) {
-            if (!resolve_raster_drawing_for_frame(
-                    *raster,
-                    composition->active_frame,
-                    &drawing_id) ||
-                drawing_id == kInvalidDrawingId) {
-                return false;
-            }
+        if (!resolve_raster_drawing_for_frame(
+                *raster,
+                composition->active_frame,
+                &drawing_id)) {
+            drawing_id = kInvalidDrawingId;
+        }
+        if (source_instance_target && drawing_id == kInvalidDrawingId) {
+            return false;
         }
         if (!build_raster_layer_render_transform(
                 *composition,
@@ -1314,7 +1340,7 @@ bool TransformOverlayController::resolveActiveTransformLayer(
 
     *out_composition = composition;
     *out_layer = layer;
-    *out_drawing_id = source_instance_target ? drawing_id : kInvalidDrawingId;
+    *out_drawing_id = drawing_id;
     *out_render_transform = render_transform;
     return true;
 }
@@ -1334,7 +1360,7 @@ bool TransformOverlayController::applyResolvedTransform(
             composition.id,
             layer.id,
             drawing_id,
-            transform)
+            source_transform_from_layer_transform(transform))
         : AnimationAPP::set_layer_properties(
             context.projectDocument(),
             composition.id,
@@ -1411,9 +1437,48 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                     *out_y = output_point.y;
                     return true;
                 };
+                const auto write_rect_geometry =
+                    [&](const VisualRect& visual_rect,
+                        std::array<float, 8>* out_corners_xy,
+                        float* out_center_x,
+                        float* out_center_y) -> bool {
+                    if (!out_corners_xy || !out_center_x || !out_center_y) {
+                        return false;
+                    }
+                    float output_x = 0.0f;
+                    float output_y = 0.0f;
+                    if (!map_point(visual_rect.top_left, &output_x, &output_y)) {
+                        return false;
+                    }
+                    (*out_corners_xy)[0] = output_x;
+                    (*out_corners_xy)[1] = output_y;
+                    if (!map_point(visual_rect.top_right, &output_x, &output_y)) {
+                        return false;
+                    }
+                    (*out_corners_xy)[2] = output_x;
+                    (*out_corners_xy)[3] = output_y;
+                    if (!map_point(visual_rect.bottom_right, &output_x, &output_y)) {
+                        return false;
+                    }
+                    (*out_corners_xy)[4] = output_x;
+                    (*out_corners_xy)[5] = output_y;
+                    if (!map_point(visual_rect.bottom_left, &output_x, &output_y)) {
+                        return false;
+                    }
+                    (*out_corners_xy)[6] = output_x;
+                    (*out_corners_xy)[7] = output_y;
+                    if (!map_point(visual_rect.center, &output_x, &output_y)) {
+                        return false;
+                    }
+                    *out_center_x = output_x;
+                    *out_center_y = output_y;
+                    return true;
+                };
 
+                const bool source_instance_target =
+                    transform_target_is_source_instance(m_settings);
                 const RasterIntRect local_rect =
-                    resolved_geometry_visible_rect(render_transform.source_geometry);
+                    interaction_local_rect(render_transform, source_instance_target);
                 VisualRect visual_rect;
                 if (build_visual_rect(
                         render_transform.local_to_composition,
@@ -1425,42 +1490,54 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                             render_transform.authored_transform.anchor[0],
                             render_transform.authored_transform.anchor[1],
                             1.0f);
-                    float output_x = 0.0f;
-                    float output_y = 0.0f;
-                    if (map_point(visual_rect.top_left, &output_x, &output_y)) {
-                        rect_geometry.corners_xy[0] = output_x;
-                        rect_geometry.corners_xy[1] = output_y;
-                        if (map_point(visual_rect.top_right, &output_x, &output_y)) {
-                            rect_geometry.corners_xy[2] = output_x;
-                            rect_geometry.corners_xy[3] = output_y;
-                            if (map_point(
-                                    visual_rect.bottom_right,
-                                    &output_x,
-                                    &output_y)) {
-                                rect_geometry.corners_xy[4] = output_x;
-                                rect_geometry.corners_xy[5] = output_y;
-                                if (map_point(
-                                        visual_rect.bottom_left,
-                                        &output_x,
-                                        &output_y)) {
-                                    rect_geometry.corners_xy[6] = output_x;
-                                    rect_geometry.corners_xy[7] = output_y;
-                                    if (map_point(
-                                            glm::vec2(
-                                                pivot_composition.x,
-                                                pivot_composition.y),
-                                            &output_x,
-                                            &output_y)) {
-                                        rect_geometry.pivot_x = output_x;
-                                        rect_geometry.pivot_y = output_y;
-                                        if (map_point(
-                                                visual_rect.center,
-                                                &output_x,
-                                                &output_y)) {
-                                            rect_geometry.center_x = output_x;
-                                            rect_geometry.center_y = output_y;
-                                            rect_geometry.visible = true;
-                                        }
+                    float pivot_output_x = 0.0f;
+                    float pivot_output_y = 0.0f;
+                    if (write_rect_geometry(
+                            visual_rect,
+                            &rect_geometry.corners_xy,
+                            &rect_geometry.center_x,
+                            &rect_geometry.center_y) &&
+                        map_point(
+                            glm::vec2(
+                                pivot_composition.x,
+                                pivot_composition.y),
+                            &pivot_output_x,
+                            &pivot_output_y)) {
+                        rect_geometry.pivot_x = pivot_output_x;
+                        rect_geometry.pivot_y = pivot_output_y;
+                        rect_geometry.visible = true;
+                        rect_geometry.pivot_visible = !source_instance_target;
+
+                        if (!source_instance_target &&
+                            raster_content(*active_layer) != nullptr &&
+                            active_drawing_id != kInvalidDrawingId) {
+                            LayerRenderTransform content_render_transform;
+                            if (build_raster_layer_render_transform(
+                                    *active_composition,
+                                    *active_layer,
+                                    active_composition->active_frame,
+                                    active_drawing_id,
+                                    &content_render_transform) &&
+                                update_visible_source_geometry_for_target(
+                                    context,
+                                    *active_composition,
+                                    *active_layer,
+                                    active_drawing_id,
+                                    &content_render_transform)) {
+                                VisualRect content_visual_rect;
+                                if (build_visual_rect(
+                                        content_render_transform.local_to_composition,
+                                        resolved_geometry_visible_rect(
+                                            content_render_transform.source_geometry),
+                                        &content_visual_rect)) {
+                                    float secondary_center_x = 0.0f;
+                                    float secondary_center_y = 0.0f;
+                                    if (write_rect_geometry(
+                                            content_visual_rect,
+                                            &rect_geometry.secondary_corners_xy,
+                                            &secondary_center_x,
+                                            &secondary_center_y)) {
+                                        rect_geometry.secondary_visible = true;
                                     }
                                 }
                             }
@@ -1478,6 +1555,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                             render_transform.authored_transform.anchor[1],
                             1.0f);
                     gizmo_geometry.visible = true;
+                    gizmo_geometry.pivot_visible = !source_instance_target;
                     gizmo_geometry.model = {
                         local_to_output[0][0], local_to_output[0][1], 0.0f, 0.0f,
                         local_to_output[1][0], local_to_output[1][1], 0.0f, 0.0f,
@@ -1497,6 +1575,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                         };
                     }
                     gizmo_geometry.local_space =
+                        source_instance_target ||
                         m_settings.space ==
                             static_cast<std::uint32_t>(
                                 ENGINE_TRANSFORM_OVERLAY_SPACE_LOCAL);

@@ -220,8 +220,6 @@ std::uint64_t compute_layer_stack_structural_hash(
                 hash = hash_combine(
                     hash,
                     float_bits(entry.transform.rotation_radians));
-                hash = hash_combine(hash, float_bits(entry.transform.anchor[0]));
-                hash = hash_combine(hash, float_bits(entry.transform.anchor[1]));
         }
         if (const CompositionLayerContent* content = composition_content(layer)) {
             hash = hash_combine(hash, content->source_composition_id);

@@ -508,7 +508,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   bool _engineReadyForInput = false;
   bool _activeLayerAcceptsInput = false;
   int _activeCompositionId = 0;
-  TimelineLayerProperties? _transformDragBeforeProperties;
+  TimelineLayerProperties? _transformDragBeforeLayerProperties;
+  TimelineCelTransform? _transformDragBeforeCelTransform;
   TimelineTransformTarget _transformDragTarget = TimelineTransformTarget.layer;
   int _transformDragCompositionId = 0;
   int _transformDragLayerId = 0;
@@ -629,7 +630,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     if (selectedTool != ToolId.transform) {
       return;
     }
-    if (_transformDragBeforeProperties != null) {
+    if (_transformDragBeforeLayerProperties != null ||
+        _transformDragBeforeCelTransform != null) {
       return;
     }
     final timelineState = ref.read(timelinePanelControllerProvider);
@@ -651,15 +653,15 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     final layer = activeLayers.first;
     _transformDragTarget = timelineState.transformTarget;
     if (_transformDragTarget == TimelineTransformTarget.cel) {
-      final before = timelineState.activeCelProperties;
+      final before = timelineState.activeCelTransform;
       final drawingId = timelineState.activeCelDrawingId;
       if (before == null || drawingId <= 0) {
         return;
       }
-      _transformDragBeforeProperties = before;
+      _transformDragBeforeCelTransform = before;
       _transformDragDrawingId = drawingId;
     } else {
-      _transformDragBeforeProperties = TimelineLayerProperties(
+      _transformDragBeforeLayerProperties = TimelineLayerProperties(
         anchorX: layer.anchorX,
         anchorY: layer.anchorY,
         positionX: layer.positionX,
@@ -676,7 +678,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   }
 
   void _clearTransformDragBaseline() {
-    _transformDragBeforeProperties = null;
+    _transformDragBeforeLayerProperties = null;
+    _transformDragBeforeCelTransform = null;
     _transformDragTarget = TimelineTransformTarget.layer;
     _transformDragCompositionId = 0;
     _transformDragLayerId = 0;
@@ -684,12 +687,17 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   }
 
   Future<void> _recordCommittedTransformDragIfAny() async {
-    final before = _transformDragBeforeProperties;
     final target = _transformDragTarget;
     final compositionId = _transformDragCompositionId;
     final layerId = _transformDragLayerId;
     final drawingId = _transformDragDrawingId;
-    if (before == null || compositionId <= 0 || layerId <= 0 || _disposed) {
+    final beforeLayer = _transformDragBeforeLayerProperties;
+    final beforeCel = _transformDragBeforeCelTransform;
+    if ((target == TimelineTransformTarget.layer && beforeLayer == null) ||
+        (target == TimelineTransformTarget.cel && beforeCel == null) ||
+        compositionId <= 0 ||
+        layerId <= 0 ||
+        _disposed) {
       return;
     }
     await ref
@@ -708,7 +716,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             compositionId: compositionId,
             layerId: layerId,
             drawingId: drawingId,
-            beforeProperties: before,
+            beforeTransform: beforeCel!,
           );
       return;
     }
@@ -717,7 +725,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         .commitExternalLayerTransform(
           compositionId: compositionId,
           layerId: layerId,
-          beforeProperties: before,
+          beforeProperties: beforeLayer!,
         );
   }
 

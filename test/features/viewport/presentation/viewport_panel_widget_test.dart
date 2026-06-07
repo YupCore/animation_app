@@ -6,6 +6,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/editor_shell/domain/project_session_state.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -15,6 +16,7 @@ import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/engine/viewport_debug_config.dart';
@@ -329,6 +331,65 @@ void main() {
     expect(transformState.space, ViewportTransformSpace.world);
     expect(transformState.snapEnabled, isTrue);
     expect(transformState.pivotCompensationEnabled, isFalse);
+  });
+
+  testWidgets('cel target hides space and pivot compensation controls', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .applyProjectSnapshot(_twoCompositionSnapshot());
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+        );
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pump();
+
+    await container
+        .read(timelinePanelControllerProvider.notifier)
+        .setTransformTarget(TimelineTransformTarget.cel);
+      await tester.pump();
+
+      expect(find.text('Target'), findsOneWidget);
+      expect(find.text('Cel'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('viewport-transform-space-select')),
+        findsNothing,
+      );
+    expect(
+      find.byKey(
+        const ValueKey('viewport-transform-pivot-compensation-switch'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('viewport-transform-maintain-aspect-ratio-switch'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -1041,6 +1102,40 @@ EngineLayerSnapshot _layer({
     sourceCompositionId: 0,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
+  );
+}
+
+EngineCompositionTimelineSnapshot _rasterTimelineWithDrawing(
+  EngineLayerSnapshot layer, {
+  required int drawingId,
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: layer.compositionId,
+    activeLayerId: layer.id,
+    activeFrame: 0,
+    durationFrames: 600,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: [
+      EngineRasterLayerTimelineSnapshot(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        creationMode: EngineExposureCreationMode.holdUntilNext,
+        fixedExposureLength: 1,
+        preBehavior: EnginePrePostBehavior.none,
+        postBehavior: EnginePrePostBehavior.none,
+        exposures: [
+          EngineExposureSpanSnapshot(
+            compositionId: layer.compositionId,
+            layerId: layer.id,
+            start: 0,
+            length: 600,
+            drawingId: drawingId,
+            isBlank: false,
+          ),
+        ],
+      ),
+    ],
   );
 }
 

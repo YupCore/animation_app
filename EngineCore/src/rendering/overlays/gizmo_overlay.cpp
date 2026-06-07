@@ -470,7 +470,8 @@ TransformOverlayRectTarget GizmoOverlay::hitTestRect(
         }
     }
 
-    if (pointNear(
+    if (m_rectGeometry.pivot_visible &&
+        pointNear(
             output_x,
             output_y,
             m_rectGeometry.pivot_x,
@@ -502,9 +503,22 @@ void GizmoOverlay::drawRectOverlay() {
     const ImVec2 br(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
     const ImVec2 bl(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
     const ImVec2 pivot(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y);
+    const ImVec2 secondary_tl(
+        m_rectGeometry.secondary_corners_xy[0],
+        m_rectGeometry.secondary_corners_xy[1]);
+    const ImVec2 secondary_tr(
+        m_rectGeometry.secondary_corners_xy[2],
+        m_rectGeometry.secondary_corners_xy[3]);
+    const ImVec2 secondary_br(
+        m_rectGeometry.secondary_corners_xy[4],
+        m_rectGeometry.secondary_corners_xy[5]);
+    const ImVec2 secondary_bl(
+        m_rectGeometry.secondary_corners_xy[6],
+        m_rectGeometry.secondary_corners_xy[7]);
 
     const ImU32 outline_color = IM_COL32(84, 171, 255, 255);
     const ImU32 hover_color = IM_COL32(255, 191, 88, 255);
+    const ImU32 secondary_outline_color = IM_COL32(84, 171, 255, 210);
     const ImU32 move_fill_color = IM_COL32(
         84,
         171,
@@ -524,6 +538,15 @@ void GizmoOverlay::drawRectOverlay() {
             ? hover_color
             : outline_color;
     draw->AddQuad(tl, tr, br, bl, active_outline_color, kRectOutlineThicknessPx);
+    if (m_rectGeometry.secondary_visible) {
+        draw->AddQuad(
+            secondary_tl,
+            secondary_tr,
+            secondary_br,
+            secondary_bl,
+            secondary_outline_color,
+            1.5f);
+    }
 
     std::array<ImVec2, 8> handles = {};
     handles[0] = tl;
@@ -547,32 +570,34 @@ void GizmoOverlay::drawRectOverlay() {
         draw->AddRect(p0, p1, IM_COL32(20, 20, 20, 230), 0.0f, 0, 1.0f);
     }
 
-    const bool pivot_hovered =
-        m_hoverTarget == TransformOverlayRectTarget::Pivot ||
-            m_activeTarget == TransformOverlayRectTarget::Pivot;
-    const ImU32 pivot_draw_color = pivot_hovered ? hover_color : pivot_color;
-    draw->AddLine(
-        ImVec2(pivot.x - kPivotCrossHalfSizePx - 1.0f, pivot.y),
-        ImVec2(pivot.x + kPivotCrossHalfSizePx + 1.0f, pivot.y),
-        pivot_halo_color,
-        3.0f);
-    draw->AddLine(
-        ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx - 1.0f),
-        ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx + 1.0f),
-        pivot_halo_color,
-        3.0f);
-    draw->AddLine(
-        ImVec2(pivot.x - kPivotCrossHalfSizePx, pivot.y),
-        ImVec2(pivot.x + kPivotCrossHalfSizePx, pivot.y),
-        pivot_draw_color,
-        1.5f);
-    draw->AddLine(
-        ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx),
-        ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx),
-        pivot_draw_color,
-        1.5f);
-    draw->AddCircleFilled(pivot, 3.5f, pivot_halo_color, 12);
-    draw->AddCircleFilled(pivot, 2.2f, pivot_draw_color, 12);
+    if (m_rectGeometry.pivot_visible) {
+        const bool pivot_hovered =
+            m_hoverTarget == TransformOverlayRectTarget::Pivot ||
+                m_activeTarget == TransformOverlayRectTarget::Pivot;
+        const ImU32 pivot_draw_color = pivot_hovered ? hover_color : pivot_color;
+        draw->AddLine(
+            ImVec2(pivot.x - kPivotCrossHalfSizePx - 1.0f, pivot.y),
+            ImVec2(pivot.x + kPivotCrossHalfSizePx + 1.0f, pivot.y),
+            pivot_halo_color,
+            3.0f);
+        draw->AddLine(
+            ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx - 1.0f),
+            ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx + 1.0f),
+            pivot_halo_color,
+            3.0f);
+        draw->AddLine(
+            ImVec2(pivot.x - kPivotCrossHalfSizePx, pivot.y),
+            ImVec2(pivot.x + kPivotCrossHalfSizePx, pivot.y),
+            pivot_draw_color,
+            1.5f);
+        draw->AddLine(
+            ImVec2(pivot.x, pivot.y - kPivotCrossHalfSizePx),
+            ImVec2(pivot.x, pivot.y + kPivotCrossHalfSizePx),
+            pivot_draw_color,
+            1.5f);
+        draw->AddCircleFilled(pivot, 3.5f, pivot_halo_color, 12);
+        draw->AddCircleFilled(pivot, 2.2f, pivot_draw_color, 12);
+    }
 }
 
 void GizmoOverlay::drawBoundsGuideOverlay() {
@@ -594,16 +619,35 @@ void GizmoOverlay::drawBoundsGuideOverlay() {
         bl,
         IM_COL32(28, 31, 36, 125),
         1.0f);
-    draw->AddCircleFilled(
-        ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
-        4.0f,
-        IM_COL32(238, 242, 247, 220),
-        12);
-    draw->AddCircleFilled(
-        ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
-        2.6f,
-        IM_COL32(28, 31, 36, 255),
-        12);
+    if (m_rectGeometry.secondary_visible) {
+        draw->AddQuad(
+            ImVec2(
+                m_rectGeometry.secondary_corners_xy[0],
+                m_rectGeometry.secondary_corners_xy[1]),
+            ImVec2(
+                m_rectGeometry.secondary_corners_xy[2],
+                m_rectGeometry.secondary_corners_xy[3]),
+            ImVec2(
+                m_rectGeometry.secondary_corners_xy[4],
+                m_rectGeometry.secondary_corners_xy[5]),
+            ImVec2(
+                m_rectGeometry.secondary_corners_xy[6],
+                m_rectGeometry.secondary_corners_xy[7]),
+            IM_COL32(84, 171, 255, 165),
+            1.0f);
+    }
+    if (m_rectGeometry.pivot_visible) {
+        draw->AddCircleFilled(
+            ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
+            4.0f,
+            IM_COL32(238, 242, 247, 220),
+            12);
+        draw->AddCircleFilled(
+            ImVec2(m_rectGeometry.pivot_x, m_rectGeometry.pivot_y),
+            2.6f,
+            IM_COL32(28, 31, 36, 255),
+            12);
+    }
 }
 
 void GizmoOverlay::drawGizmoOverlay() {
@@ -633,9 +677,11 @@ void GizmoOverlay::drawGizmoOverlay() {
         m_gizmoGeometry.local_space ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
 
     std::array<float, 16> working_model = m_gizmoGeometry.model;
-    const ImVec2 pivot(working_model[12], working_model[13]);
-    draw->AddCircleFilled(pivot, 5.0f, IM_COL32(238, 242, 247, 225), 16);
-    draw->AddCircleFilled(pivot, 3.2f, IM_COL32(28, 31, 36, 255), 16);
+    if (m_gizmoGeometry.pivot_visible) {
+        const ImVec2 pivot(working_model[12], working_model[13]);
+        draw->AddCircleFilled(pivot, 5.0f, IM_COL32(238, 242, 247, 225), 16);
+        draw->AddCircleFilled(pivot, 3.2f, IM_COL32(28, 31, 36, 255), 16);
+    }
     float snap_values[3] = {0.0f, 0.0f, 0.0f};
     const float* snap_ptr = nullptr;
     if (m_gizmoGeometry.snap_enabled) {

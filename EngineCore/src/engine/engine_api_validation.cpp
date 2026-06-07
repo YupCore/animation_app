@@ -1065,6 +1065,16 @@ LayerTransform layer_transform_from_engine_override(
     return native_transform;
 }
 
+SourceTransform source_transform_from_engine_override(
+    const EngineTransformOverride& transform)
+{
+    SourceTransform native_transform;
+    native_transform.position = {transform.position[0], transform.position[1]};
+    native_transform.scale = {transform.scale[0], transform.scale[1]};
+    native_transform.rotation_radians = transform.rotation_radians;
+    return native_transform;
+}
+
 void write_engine_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -1083,6 +1093,31 @@ void write_engine_transform_override(
     out_transform->source_instance_id = source_instance_id;
     out_transform->anchor[0] = native_transform.anchor[0];
     out_transform->anchor[1] = native_transform.anchor[1];
+    out_transform->position[0] = native_transform.position[0];
+    out_transform->position[1] = native_transform.position[1];
+    out_transform->scale[0] = native_transform.scale[0];
+    out_transform->scale[1] = native_transform.scale[1];
+    out_transform->rotation_radians = native_transform.rotation_radians;
+}
+
+void write_engine_source_transform_override(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t target_kind,
+    std::uint64_t source_instance_id,
+    const SourceTransform& native_transform,
+    EngineTransformOverride* out_transform)
+{
+    if (!out_transform) {
+        return;
+    }
+    *out_transform = engine_transform_override_defaults_v1();
+    out_transform->composition_id = composition_id;
+    out_transform->layer_id = layer_id;
+    out_transform->target_kind = target_kind;
+    out_transform->source_instance_id = source_instance_id;
+    out_transform->anchor[0] = 0.0f;
+    out_transform->anchor[1] = 0.0f;
     out_transform->position[0] = native_transform.position[0];
     out_transform->position[1] = native_transform.position[1];
     out_transform->scale[0] = native_transform.scale[0];

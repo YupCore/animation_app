@@ -181,7 +181,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `animated_brush_tip_loader.h`
       - `image_sequence_source.h`
       - `media_decode_session.h`
-      - `media_decoder.h`
+      - `media_importer.h`
       - `media_export_session.h`
       - `media_probe.h`
       - `project_io.h`
@@ -279,7 +279,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `ffmpeg_utils.h`
       - `image_sequence_source.cpp`
       - `media_decode_session.cpp`
-      - `media_decoder.cpp`
+      - `media_importer.cpp`
       - `media_export_session.cpp`
       - `media_probe.cpp`
       - `project_io.cpp`

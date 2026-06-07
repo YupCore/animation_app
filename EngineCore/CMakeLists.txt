@@ -65,7 +65,7 @@ endfunction()
 # (Removed: animated brush tips use GIMP GIH/GBR assets instead of a zip wrapper.)
 
 # libpng setup
-# (Removed in ffmpeg plan Phase D: media_decoder is the single image path.)
+# (Removed in ffmpeg plan Phase D: media_importer is the single image path.)
 
 if(ENGINECORE_BUILD_TESTS)
     set(BUILD_GMOCK OFF CACHE BOOL "Build GoogleMock" FORCE)

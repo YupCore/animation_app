@@ -18,14 +18,6 @@ struct ImageRgba8 {
 // multiple frames) are rejected.
 bool read_image_rgba8(const char* path, ImageRgba8* out_image);
 
-// Same as the path-based variant but reads from an in-memory byte buffer. The
-// buffer must remain valid for the duration of the call. Prefer the overload
-// with a source name hint for standalone image bytes.
-bool read_image_rgba8(
-    const std::uint8_t* bytes,
-    std::size_t size,
-    ImageRgba8* out_image);
-
 // Memory-backed decode with a source name/extension hint, for callers that read
 // bytes from archives or app asset helpers before handing them to ffmpeg. The
 // hint is used only for demuxer probing and may be a path-like name such as

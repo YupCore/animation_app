@@ -5,7 +5,7 @@
 #include "common/numeric_utils.h"
 #include "gpu/framebuffer.h"
 #include "io/media/image_sequence_source.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
 #include "rendering/renderer.h"
 #include "rendering/media/rgba_to_linear_pass.h"
@@ -50,6 +50,27 @@ namespace AnimationAPP
             find_composition_by_id(document, composition_id);
         return composition &&
                composition->render_revision != before_revision;
+    }
+
+    LayerTransform layer_transform_from_source_transform(
+        const SourceTransform& transform)
+    {
+        LayerTransform layer_transform;
+        layer_transform.position = transform.position;
+        layer_transform.scale = transform.scale;
+        layer_transform.rotation_radians = transform.rotation_radians;
+        layer_transform.anchor = {0.0f, 0.0f};
+        return layer_transform;
+    }
+
+    SourceTransform source_transform_from_layer_transform(
+        const LayerTransform& transform)
+    {
+        SourceTransform source_transform;
+        source_transform.position = transform.position;
+        source_transform.scale = transform.scale;
+        source_transform.rotation_radians = transform.rotation_radians;
+        return source_transform;
     }
 
     void mark_layer_effect_stack_changed(Composition& composition, Layer& layer)
@@ -1295,12 +1316,17 @@ namespace AnimationAPP
             *out_transform = layer->transform;
             return true;
         }
-        return AnimationAPP::get_layer_source_transform_override(
+        SourceTransform source_transform;
+        if (!AnimationAPP::get_layer_source_transform_override(
             m_projectDocument,
             composition_id,
             layer_id,
             source_instance_id,
-            out_transform);
+            &source_transform)) {
+            return false;
+        }
+        *out_transform = layer_transform_from_source_transform(source_transform);
+        return true;
     }
 
     bool RendererProjectSession::setTransformOverride(
@@ -1334,7 +1360,7 @@ namespace AnimationAPP
                        composition_id,
                        layer_id,
                        source_instance_id,
-                       transform)) {
+                       source_transform_from_layer_transform(transform))) {
             return false;
         }
         const Composition* after =

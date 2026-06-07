@@ -83,12 +83,10 @@ class _ViewportTransformControls extends ConsumerWidget {
             activeLayer.isNotEmpty &&
             activeLayer.first.kind == EngineLayerKind.raster &&
             _activeDrawingIdForTimelineState(timelineState) > 0;
-        return (
-          target: timelineState.transformTarget,
-          celEnabled: celEnabled,
-        );
+        return (target: timelineState.transformTarget, celEnabled: celEnabled);
       }),
     );
+    final celTarget = targetUiState.target == TimelineTransformTarget.cel;
     return Column(
       key: const ValueKey('viewport-transform-controls'),
       mainAxisSize: MainAxisSize.min,
@@ -142,34 +140,35 @@ class _ViewportTransformControls extends ConsumerWidget {
                   ),
                 ),
               ),
-              _TransformControlRow(
-                label: 'Space',
-                child: SizedBox(
-                  height: 28,
-                  child: Select<ViewportTransformSpace>(
-                    key: const ValueKey('viewport-transform-space-select'),
-                    value: state.space,
-                    itemBuilder: (context, item) =>
-                        Text(viewportTransformSpaceLabel(item)),
-                    onChanged: (next) {
-                      if (next != null) {
-                        controller.setTransformSpace(next);
-                      }
-                    },
-                    popup: SelectPopup(
-                      items: SelectItemList(
-                        children: [
-                          for (final item in ViewportTransformSpace.values)
-                            SelectItemButton(
-                              value: item,
-                              child: Text(viewportTransformSpaceLabel(item)),
-                            ),
-                        ],
-                      ),
-                    ).call,
+              if (!celTarget)
+                _TransformControlRow(
+                  label: 'Space',
+                  child: SizedBox(
+                    height: 28,
+                    child: Select<ViewportTransformSpace>(
+                      key: const ValueKey('viewport-transform-space-select'),
+                      value: state.space,
+                      itemBuilder: (context, item) =>
+                          Text(viewportTransformSpaceLabel(item)),
+                      onChanged: (next) {
+                        if (next != null) {
+                          controller.setTransformSpace(next);
+                        }
+                      },
+                      popup: SelectPopup(
+                        items: SelectItemList(
+                          children: [
+                            for (final item in ViewportTransformSpace.values)
+                              SelectItemButton(
+                                value: item,
+                                child: Text(viewportTransformSpaceLabel(item)),
+                              ),
+                          ],
+                        ),
+                      ).call,
+                    ),
                   ),
                 ),
-              ),
               _TransformControlRow(
                 label: 'Snap',
                 child: Align(
@@ -197,20 +196,21 @@ class _ViewportTransformControls extends ConsumerWidget {
                     ),
                   ),
                 ),
-              _TransformControlRow(
-                label: 'Pivot Compensate',
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: EditorSwitch(
-                    key: const ValueKey(
-                      'viewport-transform-pivot-compensation-switch',
+              if (!celTarget)
+                _TransformControlRow(
+                  label: 'Pivot Compensate',
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: EditorSwitch(
+                      key: const ValueKey(
+                        'viewport-transform-pivot-compensation-switch',
+                      ),
+                      value: state.pivotCompensationEnabled,
+                      onChanged: (_) =>
+                          controller.toggleTransformPivotCompensation(),
                     ),
-                    value: state.pivotCompensationEnabled,
-                    onChanged: (_) =>
-                        controller.toggleTransformPivotCompensation(),
                   ),
                 ),
-              ),
             ],
           ),
         ),

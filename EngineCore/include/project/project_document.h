@@ -288,13 +288,13 @@ bool get_layer_source_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    LayerTransform* out_transform);
+    SourceTransform* out_transform);
 bool set_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    const LayerTransform& transform);
+    const SourceTransform& transform);
 bool reset_layer_source_transform_override(
     ProjectDocument& document,
     std::uint32_t composition_id,

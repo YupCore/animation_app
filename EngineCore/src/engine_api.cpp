@@ -1599,13 +1599,28 @@ EngineStatus engine_get_transform_override(
         SetLastError("engine_get_transform_override: renderer failed to read transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    AnimationAPP::write_engine_transform_override(
-        composition_id,
-        layer_id,
-        target_kind,
-        source_instance_id,
-        native_transform,
-        out_transform);
+    if (target_kind ==
+        static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
+        AnimationAPP::SourceTransform source_transform;
+        source_transform.position = native_transform.position;
+        source_transform.scale = native_transform.scale;
+        source_transform.rotation_radians = native_transform.rotation_radians;
+        AnimationAPP::write_engine_source_transform_override(
+            composition_id,
+            layer_id,
+            target_kind,
+            source_instance_id,
+            source_transform,
+            out_transform);
+    } else {
+        AnimationAPP::write_engine_transform_override(
+            composition_id,
+            layer_id,
+            target_kind,
+            source_instance_id,
+            native_transform,
+            out_transform);
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1634,12 +1649,25 @@ EngineStatus engine_set_transform_override(
             return export_status;
         }
     }
+    AnimationAPP::LayerTransform native_transform;
+    if (transform->target_kind ==
+        static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
+        const AnimationAPP::SourceTransform source_transform =
+            AnimationAPP::source_transform_from_engine_override(*transform);
+        native_transform.position = source_transform.position;
+        native_transform.scale = source_transform.scale;
+        native_transform.rotation_radians = source_transform.rotation_radians;
+        native_transform.anchor = {0.0f, 0.0f};
+    } else {
+        native_transform =
+            AnimationAPP::layer_transform_from_engine_override(*transform);
+    }
     if (!engine->setTransformOverride(
             transform->composition_id,
             transform->layer_id,
             static_cast<AnimationAPP::TransformTargetKind>(transform->target_kind),
             transform->source_instance_id,
-            AnimationAPP::layer_transform_from_engine_override(*transform))) {
+            native_transform)) {
         SetLastError("engine_set_transform_override: renderer failed to update transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

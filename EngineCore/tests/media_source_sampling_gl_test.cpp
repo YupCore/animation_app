@@ -6,7 +6,7 @@
 #include "gpu/gl_includes.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "project/project_document.h"
 #include "common/utilities.h"
 

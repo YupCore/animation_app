@@ -194,14 +194,19 @@ class ViewportPanelController extends _$ViewportPanelController {
     if (!ref.read(engineServiceProvider).initialized) {
       return;
     }
+    final celTarget = transformTool.target == ViewportTransformTarget.cel;
     final settings = EngineTransformOverlaySettings(
       enabled: enabled,
       mode: _toEngineTransformOverlayMode(transformTool.mode),
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
       targetKind: _toEngineTransformTargetKind(transformTool.target),
-      space: _toEngineTransformOverlaySpace(transformTool.space),
-      pivotCompensationEnabled: transformTool.pivotCompensationEnabled,
+      space: celTarget
+          ? EngineTransformOverlaySpace.local
+          : _toEngineTransformOverlaySpace(transformTool.space),
+      pivotCompensationEnabled: celTarget
+          ? false
+          : transformTool.pivotCompensationEnabled,
       snapEnabled: transformTool.snapEnabled,
       maintainAspectRatioEnabled: transformTool.maintainAspectRatioEnabled,
       translateSnap: transformTool.translateSnap,

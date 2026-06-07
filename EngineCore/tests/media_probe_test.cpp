@@ -1,5 +1,5 @@
 #include "io/media/media_probe.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
 

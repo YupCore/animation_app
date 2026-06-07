@@ -1,4 +1,4 @@
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "io/media/ffmpeg_memory_format.h"
 #include "io/media/ffmpeg_utils.h"
 
@@ -339,13 +339,6 @@ bool read_image_rgba8(const char* path, ImageRgba8* out_image) {
             out_image->pixels.size());
     }
     return true;
-}
-
-bool read_image_rgba8(
-    const std::uint8_t* bytes,
-    std::size_t size,
-    ImageRgba8* out_image) {
-    return read_image_rgba8(bytes, size, nullptr, out_image);
 }
 
 bool read_image_rgba8(

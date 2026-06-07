@@ -272,6 +272,52 @@ class TimelineLayerProperties {
   );
 }
 
+class TimelineCelTransform {
+  const TimelineCelTransform({
+    required this.positionX,
+    required this.positionY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.rotationDegrees,
+  });
+
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationDegrees;
+
+  TimelineCelTransform copyWith({
+    double? positionX,
+    double? positionY,
+    double? scaleX,
+    double? scaleY,
+    double? rotationDegrees,
+  }) {
+    return TimelineCelTransform(
+      positionX: positionX ?? this.positionX,
+      positionY: positionY ?? this.positionY,
+      scaleX: scaleX ?? this.scaleX,
+      scaleY: scaleY ?? this.scaleY,
+      rotationDegrees: rotationDegrees ?? this.rotationDegrees,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineCelTransform &&
+        other.positionX == positionX &&
+        other.positionY == positionY &&
+        other.scaleX == scaleX &&
+        other.scaleY == scaleY &&
+        other.rotationDegrees == rotationDegrees;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(positionX, positionY, scaleX, scaleY, rotationDegrees);
+}
+
 class TimelineDerivedPropertyState {
   const TimelineDerivedPropertyState({
     this.animated = false,

@@ -107,6 +107,14 @@ bool layer_transform_is_finite(const LayerTransform& transform) {
          std::isfinite(transform.anchor[1]);
 }
 
+bool source_transform_is_finite(const SourceTransform& transform) {
+  return std::isfinite(transform.position[0]) &&
+         std::isfinite(transform.position[1]) &&
+         std::isfinite(transform.scale[0]) &&
+         std::isfinite(transform.scale[1]) &&
+         std::isfinite(transform.rotation_radians);
+}
+
 bool has_composition_id(
     const ProjectDocument& document,
     std::uint32_t composition_id) {
@@ -2213,7 +2221,7 @@ bool get_layer_source_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    LayerTransform* out_transform) {
+    SourceTransform* out_transform) {
   if (!out_transform || source_instance_id == 0u) {
     return false;
   }
@@ -2226,7 +2234,7 @@ bool get_layer_source_transform_override(
           find_layer_source_transform_override(*layer, source_instance_id)) {
     *out_transform = transform_override->transform;
   } else {
-    *out_transform = LayerTransform{};
+    *out_transform = SourceTransform{};
   }
   return true;
 }
@@ -2236,8 +2244,8 @@ bool set_layer_source_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    const LayerTransform& transform) {
-  if (source_instance_id == 0u || !layer_transform_is_finite(transform)) {
+    const SourceTransform& transform) {
+  if (source_instance_id == 0u || !source_transform_is_finite(transform)) {
     return false;
   }
   Composition* composition = find_composition_by_id(document, composition_id);
@@ -2252,8 +2260,7 @@ bool set_layer_source_transform_override(
     }
     if (entry.transform.position == transform.position &&
         entry.transform.scale == transform.scale &&
-        entry.transform.rotation_radians == transform.rotation_radians &&
-        entry.transform.anchor == transform.anchor) {
+        entry.transform.rotation_radians == transform.rotation_radians) {
       return true;
     }
     entry.transform = transform;
@@ -3364,7 +3371,7 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       for (const LayerSourceTransformOverride& entry :
            layer.source_transform_overrides) {
         if (entry.source_instance_id == 0u ||
-            !layer_transform_is_finite(entry.transform)) {
+            !source_transform_is_finite(entry.transform)) {
           return false;
         }
       }

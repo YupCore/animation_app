@@ -5,6 +5,7 @@ import 'package:animation_app/features/timeline/domain/timeline_virtualization.d
 export 'timeline_virtualization.dart'
     show
         TimelineAnimatedPropertySelection,
+        TimelineCelTransform,
         TimelineDerivedPropertyState,
         TimelineGraphSeriesEntry,
         TimelineKeyframeSelection,
@@ -47,7 +48,7 @@ class TimelinePanelState {
   final List<TimelineClipboardKeyframe> keyframeClipboard;
   final TimelineTransformTarget transformTarget;
   final int activeCelDrawingId;
-  final TimelineLayerProperties? activeCelProperties;
+  final TimelineCelTransform? activeCelTransform;
   final TimelineViewMode viewMode;
   final TimelineGraphView graphView;
   final bool graphSelectedOnly;
@@ -98,7 +99,7 @@ class TimelinePanelState {
     required this.keyframeClipboard,
     required this.transformTarget,
     required this.activeCelDrawingId,
-    required this.activeCelProperties,
+    required this.activeCelTransform,
     required this.viewMode,
     required this.graphView,
     required this.graphSelectedOnly,
@@ -145,7 +146,7 @@ class TimelinePanelState {
     keyframeClipboard: [],
     transformTarget: TimelineTransformTarget.layer,
     activeCelDrawingId: 0,
-    activeCelProperties: null,
+    activeCelTransform: null,
     viewMode: TimelineViewMode.dopeSheet,
     graphView: TimelineGraphView.value,
     graphSelectedOnly: true,
@@ -192,7 +193,7 @@ class TimelinePanelState {
     List<TimelineClipboardKeyframe>? keyframeClipboard,
     TimelineTransformTarget? transformTarget,
     int? activeCelDrawingId,
-    TimelineLayerProperties? Function()? activeCelProperties,
+    TimelineCelTransform? Function()? activeCelTransform,
     TimelineViewMode? viewMode,
     TimelineGraphView? graphView,
     bool? graphSelectedOnly,
@@ -246,9 +247,9 @@ class TimelinePanelState {
       keyframeClipboard: keyframeClipboard ?? this.keyframeClipboard,
       transformTarget: transformTarget ?? this.transformTarget,
       activeCelDrawingId: activeCelDrawingId ?? this.activeCelDrawingId,
-      activeCelProperties: activeCelProperties != null
-          ? activeCelProperties()
-          : this.activeCelProperties,
+      activeCelTransform: activeCelTransform != null
+          ? activeCelTransform()
+          : this.activeCelTransform,
       viewMode: viewMode ?? this.viewMode,
       graphView: graphView ?? this.graphView,
       graphSelectedOnly: graphSelectedOnly ?? this.graphSelectedOnly,

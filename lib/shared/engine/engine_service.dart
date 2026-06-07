@@ -305,6 +305,42 @@ class EngineTransformOverride {
   };
 }
 
+class EngineSourceTransform {
+  const EngineSourceTransform({
+    required this.compositionId,
+    required this.layerId,
+    required this.sourceInstanceId,
+    required this.positionX,
+    required this.positionY,
+    required this.scaleX,
+    required this.scaleY,
+    required this.rotationRadians,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int sourceInstanceId;
+  final double positionX;
+  final double positionY;
+  final double scaleX;
+  final double scaleY;
+  final double rotationRadians;
+
+  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'compositionId': compositionId,
+    'layerId': layerId,
+    'targetKind': EngineTransformTargetKind.sourceInstance.value,
+    'sourceInstanceId': sourceInstanceId,
+    'anchorX': 0.0,
+    'anchorY': 0.0,
+    'positionX': positionX,
+    'positionY': positionY,
+    'scaleX': scaleX,
+    'scaleY': scaleY,
+    'rotationRadians': rotationRadians,
+  };
+}
+
 enum EngineEffectType {
   colorMultiply(0),
   fastBlur(1);
@@ -1071,7 +1107,38 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<EngineSourceTransform> getSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    final transform = await getTransformOverride(
+      compositionId: compositionId,
+      layerId: layerId,
+      targetKind: EngineTransformTargetKind.sourceInstance,
+      sourceInstanceId: sourceInstanceId,
+    );
+    return EngineSourceTransform(
+      compositionId: transform.compositionId,
+      layerId: transform.layerId,
+      sourceInstanceId: transform.sourceInstanceId,
+      positionX: transform.positionX,
+      positionY: transform.positionY,
+      scaleX: transform.scaleX,
+      scaleY: transform.scaleY,
+      rotationRadians: transform.rotationRadians,
+    );
+  }
+
   Future<void> setTransformOverride(EngineTransformOverride transform) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus(
+      'setTransformOverride',
+      transform.toMethodChannelPayload(),
+    );
+  }
+
+  Future<void> setSourceTransform(EngineSourceTransform transform) async {
     _requireProjectReady();
     await _invokeLifecycleStatus(
       'setTransformOverride',
@@ -1092,6 +1159,19 @@ class EngineService extends _$EngineService {
       'targetKind': targetKind.value,
       'sourceInstanceId': sourceInstanceId,
     });
+  }
+
+  Future<void> resetSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    await resetTransformOverride(
+      compositionId: compositionId,
+      layerId: layerId,
+      targetKind: EngineTransformTargetKind.sourceInstance,
+      sourceInstanceId: sourceInstanceId,
+    );
   }
 
   Future<int> createMediaLayer({

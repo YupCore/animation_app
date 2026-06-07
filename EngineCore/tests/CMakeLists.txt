@@ -10,7 +10,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/io/media/media_decode_session.cpp
     ../src/io/media/ffmpeg_memory_format.cpp
     ../src/io/media/image_sequence_source.cpp
-    ../src/io/media/media_decoder.cpp
+    ../src/io/media/media_importer.cpp
     ../src/io/media/media_probe.cpp
     ../src/io/project/project_io.cpp
     ../src/brush_engine/parameter_curve.cpp

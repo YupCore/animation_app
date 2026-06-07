@@ -1,7 +1,7 @@
 #include "io/media/image_sequence_source.h"
 
 #include "assets/asset_resolver.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
 #include "common/log.h"
 #include "common/utilities.h"

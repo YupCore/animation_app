@@ -132,6 +132,19 @@ struct LayerTransform {
   }
 };
 
+struct SourceTransform {
+  friend zpp::serializer::access;
+
+  std::array<float, 2> position = {0.0f, 0.0f};
+  std::array<float, 2> scale = {1.0f, 1.0f};
+  float rotation_radians = 0.0f;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.position, self.scale, self.rotation_radians);
+  }
+};
+
 enum class AnimationInterpolationMode : std::uint8_t {
   Hold = 0u,
   Linear = 1u,
@@ -261,7 +274,7 @@ struct LayerSourceTransformOverride {
   friend zpp::serializer::access;
 
   std::uint64_t source_instance_id = 0u;
-  LayerTransform transform;
+  SourceTransform transform;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {

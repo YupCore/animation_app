@@ -643,7 +643,17 @@ class _HarnessEngineService extends EngineService {
            : timelineLayers
                      .map((layer) => layer.id)
                      .reduce((left, right) => left > right ? left : right) +
-                 1;
+                 1 {
+    for (final layer in this.timelineLayers) {
+      final key = _TransformOverrideKey(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        targetKind: EngineTransformTargetKind.layer,
+        sourceInstanceId: 0,
+      );
+      transformOverrides[key] = _layerTransformOverrideFromLayer(layer);
+    }
+  }
 
   final bool projectReady;
   final bool initialized;
@@ -697,6 +707,8 @@ class _HarnessEngineService extends EngineService {
   int activeLayerId;
   int activeFrame = 0;
   int nextLayerId;
+  final Map<_TransformOverrideKey, EngineTransformOverride> transformOverrides =
+      <_TransformOverrideKey, EngineTransformOverride>{};
 
   @override
   EngineState build() => EngineState(
@@ -807,6 +819,178 @@ class _HarnessEngineService extends EngineService {
   ) async {
     transformOverlaySettingsCalls?.add(
       EngineTransformOverlaySettingsCall(settings: settings),
+    );
+  }
+
+  @override
+  Future<EngineTransformOverride> getTransformOverride({
+    required int compositionId,
+    required int layerId,
+    required EngineTransformTargetKind targetKind,
+    required int sourceInstanceId,
+  }) async {
+    if (targetKind == EngineTransformTargetKind.sourceInstance) {
+      final transform = await getSourceTransform(
+        compositionId: compositionId,
+        layerId: layerId,
+        sourceInstanceId: sourceInstanceId,
+      );
+      return EngineTransformOverride(
+        compositionId: transform.compositionId,
+        layerId: transform.layerId,
+        targetKind: EngineTransformTargetKind.sourceInstance,
+        sourceInstanceId: transform.sourceInstanceId,
+        positionX: transform.positionX,
+        positionY: transform.positionY,
+        scaleX: transform.scaleX,
+        scaleY: transform.scaleY,
+        rotationRadians: transform.rotationRadians,
+        anchorX: 0,
+        anchorY: 0,
+      );
+    }
+    final layer = timelineLayers.firstWhere((entry) => entry.id == layerId);
+    return transformOverrides[_TransformOverrideKey(
+          compositionId: compositionId,
+          layerId: layerId,
+          targetKind: EngineTransformTargetKind.layer,
+          sourceInstanceId: 0,
+        )] ??
+        _layerTransformOverrideFromLayer(layer);
+  }
+
+  @override
+  Future<EngineSourceTransform> getSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    final key = _TransformOverrideKey(
+      compositionId: compositionId,
+      layerId: layerId,
+      targetKind: EngineTransformTargetKind.sourceInstance,
+      sourceInstanceId: sourceInstanceId,
+    );
+    final override = transformOverrides[key];
+    if (override != null) {
+      return EngineSourceTransform(
+        compositionId: override.compositionId,
+        layerId: override.layerId,
+        sourceInstanceId: override.sourceInstanceId,
+        positionX: override.positionX,
+        positionY: override.positionY,
+        scaleX: override.scaleX,
+        scaleY: override.scaleY,
+        rotationRadians: override.rotationRadians,
+      );
+    }
+    return EngineSourceTransform(
+      compositionId: compositionId,
+      layerId: layerId,
+      sourceInstanceId: sourceInstanceId,
+      positionX: 0,
+      positionY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotationRadians: 0,
+    );
+  }
+
+  @override
+  Future<void> setTransformOverride(EngineTransformOverride transform) async {
+    final key = _TransformOverrideKey(
+      compositionId: transform.compositionId,
+      layerId: transform.layerId,
+      targetKind: transform.targetKind,
+      sourceInstanceId: transform.sourceInstanceId,
+    );
+    transformOverrides[key] = transform;
+    if (transform.targetKind != EngineTransformTargetKind.layer) {
+      return;
+    }
+    await setLayerProperties(
+      compositionId: transform.compositionId,
+      layerId: transform.layerId,
+      positionX: transform.positionX,
+      positionY: transform.positionY,
+      scaleX: transform.scaleX,
+      scaleY: transform.scaleY,
+      rotationDegrees: transform.rotationRadians * 180 / 3.141592653589793,
+      anchorX: transform.anchorX,
+      anchorY: transform.anchorY,
+      opacity: timelineLayers
+          .firstWhere((entry) => entry.id == transform.layerId)
+          .opacity,
+    );
+  }
+
+  @override
+  Future<void> setSourceTransform(EngineSourceTransform transform) async {
+    transformOverrides[_TransformOverrideKey(
+      compositionId: transform.compositionId,
+      layerId: transform.layerId,
+      targetKind: EngineTransformTargetKind.sourceInstance,
+      sourceInstanceId: transform.sourceInstanceId,
+    )] = EngineTransformOverride(
+      compositionId: transform.compositionId,
+      layerId: transform.layerId,
+      targetKind: EngineTransformTargetKind.sourceInstance,
+      sourceInstanceId: transform.sourceInstanceId,
+      positionX: transform.positionX,
+      positionY: transform.positionY,
+      scaleX: transform.scaleX,
+      scaleY: transform.scaleY,
+      rotationRadians: transform.rotationRadians,
+      anchorX: 0,
+      anchorY: 0,
+    );
+  }
+
+  @override
+  Future<void> resetTransformOverride({
+    required int compositionId,
+    required int layerId,
+    required EngineTransformTargetKind targetKind,
+    required int sourceInstanceId,
+  }) async {
+    final key = _TransformOverrideKey(
+      compositionId: compositionId,
+      layerId: layerId,
+      targetKind: targetKind,
+      sourceInstanceId: sourceInstanceId,
+    );
+    transformOverrides.remove(key);
+    if (targetKind != EngineTransformTargetKind.layer) {
+      return;
+    }
+    final layer = timelineLayers.firstWhere((entry) => entry.id == layerId);
+    await setLayerProperties(
+      compositionId: compositionId,
+      layerId: layerId,
+      positionX: 0,
+      positionY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotationDegrees: 0,
+      anchorX: layer.anchorX,
+      anchorY: layer.anchorY,
+      opacity: layer.opacity,
+    );
+  }
+
+  @override
+  Future<void> resetSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    transformOverrides.remove(
+      _TransformOverrideKey(
+        compositionId: compositionId,
+        layerId: layerId,
+        targetKind: EngineTransformTargetKind.sourceInstance,
+        sourceInstanceId: sourceInstanceId,
+      ),
     );
   }
 
@@ -1840,6 +2024,17 @@ class _HarnessEngineService extends EngineService {
         else
           layer,
     ];
+    final updatedLayer = timelineLayers.firstWhere(
+      (layer) => layer.id == layerId,
+    );
+    transformOverrides[_TransformOverrideKey(
+      compositionId: compositionId,
+      layerId: layerId,
+      targetKind: EngineTransformTargetKind.layer,
+      sourceInstanceId: 0,
+    )] = _layerTransformOverrideFromLayer(
+      updatedLayer,
+    );
   }
 
   @override
@@ -2572,4 +2767,49 @@ EngineCompositionSnapshot _copyComposition(
     backgroundB: settings?.backgroundB ?? composition.backgroundB,
     backgroundA: settings?.backgroundA ?? composition.backgroundA,
   );
+}
+
+EngineTransformOverride _layerTransformOverrideFromLayer(
+  EngineLayerSnapshot layer,
+) {
+  return EngineTransformOverride(
+    compositionId: layer.compositionId,
+    layerId: layer.id,
+    targetKind: EngineTransformTargetKind.layer,
+    sourceInstanceId: 0,
+    positionX: layer.positionX,
+    positionY: layer.positionY,
+    scaleX: layer.scaleX,
+    scaleY: layer.scaleY,
+    rotationRadians: layer.rotationDegrees * 3.141592653589793 / 180.0,
+    anchorX: layer.anchorX,
+    anchorY: layer.anchorY,
+  );
+}
+
+class _TransformOverrideKey {
+  const _TransformOverrideKey({
+    required this.compositionId,
+    required this.layerId,
+    required this.targetKind,
+    required this.sourceInstanceId,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineTransformTargetKind targetKind;
+  final int sourceInstanceId;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _TransformOverrideKey &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.targetKind == targetKind &&
+        other.sourceInstanceId == sourceInstanceId;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, layerId, targetKind, sourceInstanceId);
 }

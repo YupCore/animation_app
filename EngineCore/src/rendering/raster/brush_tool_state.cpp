@@ -2,7 +2,7 @@
 
 #include "brush_engine/brush_preset_store.h"
 #include "brush_engine/stamp_packing.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "common/log.h"
 #include "gpu/framebuffer.h"
 #include "rendering/raster/brush_program_set.h"

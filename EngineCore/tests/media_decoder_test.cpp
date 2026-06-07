@@ -1,4 +1,4 @@
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
 
@@ -171,7 +171,7 @@ TEST(MediaDecoderTest, TargaRoundTripPreservesPixelsExactly) {
     ASSERT_TRUE(AnimationAPP::write_image_rgba8(&tga_bytes, source, "tga"));
     ASSERT_FALSE(tga_bytes.empty());
 
-    const std::filesystem::path file = unique_path("media_decoder_tga", ".tga");
+    const std::filesystem::path file = unique_path("media_importer_tga", ".tga");
     FILE* fp = std::fopen(file.string().c_str(), "wb");
     ASSERT_NE(fp, nullptr);
     ASSERT_EQ(std::fwrite(tga_bytes.data(), 1u, tga_bytes.size(), fp), tga_bytes.size());
@@ -187,7 +187,7 @@ TEST(MediaDecoderTest, TargaRoundTripPreservesPixelsExactly) {
 
 TEST(MediaDecoderTest, PathBasedReadAndWriteRoundTrip) {
     const AnimationAPP::ImageRgba8 source = make_checkerboard(10, 6);
-    const std::filesystem::path file = unique_path("media_decoder_png", ".png");
+    const std::filesystem::path file = unique_path("media_importer_png", ".png");
     std::vector<std::uint8_t> written;
     ASSERT_TRUE(AnimationAPP::write_image_rgba8(&written, source, "png"));
     ASSERT_FALSE(written.empty());

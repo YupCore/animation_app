@@ -36,7 +36,15 @@ struct TransformOverlayRectInteraction {
 
 struct TransformOverlayRectGeometry {
     bool visible = false;
+    bool pivot_visible = true;
+    bool secondary_visible = false;
     std::array<float, 8> corners_xy = {
+        0.0f, 0.0f,
+        0.0f, 0.0f,
+        0.0f, 0.0f,
+        0.0f, 0.0f,
+    }; // TL, TR, BR, BL
+    std::array<float, 8> secondary_corners_xy = {
         0.0f, 0.0f,
         0.0f, 0.0f,
         0.0f, 0.0f,
@@ -51,6 +59,7 @@ struct TransformOverlayRectGeometry {
 
 struct TransformOverlayGizmoGeometry {
     bool visible = false;
+    bool pivot_visible = true;
     std::array<float, 16> view = {
         1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f,

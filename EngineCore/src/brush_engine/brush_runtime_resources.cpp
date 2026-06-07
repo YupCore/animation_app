@@ -6,7 +6,7 @@
 
 #include "assets/asset_resolver.h"
 #include "io/media/animated_brush_tip_loader.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "common/log.h"
 #include "common/utilities.h"
 

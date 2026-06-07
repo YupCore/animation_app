@@ -128,12 +128,21 @@ PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
 
 LayerTransform layer_transform_from_engine_override(
     const EngineTransformOverride& transform);
+SourceTransform source_transform_from_engine_override(
+    const EngineTransformOverride& transform);
 void write_engine_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint32_t target_kind,
     std::uint64_t source_instance_id,
     const LayerTransform& native_transform,
+    EngineTransformOverride* out_transform);
+void write_engine_source_transform_override(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t target_kind,
+    std::uint64_t source_instance_id,
+    const SourceTransform& native_transform,
     EngineTransformOverride* out_transform);
 
 } // namespace AnimationAPP

@@ -1,5 +1,5 @@
 #include "assets/asset_uri.h"
-#include "io/media/media_decoder.h"
+#include "io/media/media_importer.h"
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
