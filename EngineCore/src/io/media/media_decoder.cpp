@@ -1,6 +1,6 @@
 #include "io/media/media_decoder.h"
-#include "ffmpeg_utils.h"
-#include "ffmpeg_memory_format.h"
+#include "io/media/ffmpeg_memory_format.h"
+#include "io/media/ffmpeg_utils.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -28,86 +28,12 @@ namespace AnimationAPP {
 
 namespace {
 
-// --- ffmpeg RAII wrappers ---------------------------------------------------
-
-struct FfmpegFormatContext {
-    AVFormatContext* ctx = nullptr;
-    FfmpegFormatContext() = default;
-    explicit FfmpegFormatContext(AVFormatContext* c) : ctx(c) {}
-    FfmpegFormatContext(const FfmpegFormatContext&) = delete;
-    FfmpegFormatContext& operator=(const FfmpegFormatContext&) = delete;
-    ~FfmpegFormatContext() {
-        if (ctx) {
-            avformat_close_input(&ctx);
-        }
-    }
-};
-
-struct FfmpegCodecContext {
-    AVCodecContext* ctx = nullptr;
-    FfmpegCodecContext() = default;
-    explicit FfmpegCodecContext(AVCodecContext* c) : ctx(c) {}
-    FfmpegCodecContext(const FfmpegCodecContext&) = delete;
-    FfmpegCodecContext& operator=(const FfmpegCodecContext&) = delete;
-    ~FfmpegCodecContext() {
-        if (ctx) {
-            avcodec_free_context(&ctx);
-        }
-    }
-};
-
-struct FfmpegFrame {
-    AVFrame* frame = nullptr;
-    FfmpegFrame() = default;
-    explicit FfmpegFrame(AVFrame* f) : frame(f) {}
-    FfmpegFrame(const FfmpegFrame&) = delete;
-    FfmpegFrame& operator=(const FfmpegFrame&) = delete;
-    ~FfmpegFrame() {
-        if (frame) {
-            av_frame_free(&frame);
-        }
-    }
-};
-
-struct FfmpegPacket {
-    AVPacket* packet = nullptr;
-    FfmpegPacket() = default;
-    explicit FfmpegPacket(AVPacket* p) : packet(p) {}
-    FfmpegPacket(const FfmpegPacket&) = delete;
-    FfmpegPacket& operator=(const FfmpegPacket&) = delete;
-    ~FfmpegPacket() {
-        if (packet) {
-            av_packet_free(&packet);
-        }
-    }
-};
-
-struct FfmpegSwsContext {
-    SwsContext* ctx = nullptr;
-    FfmpegSwsContext() = default;
-    explicit FfmpegSwsContext(SwsContext* c) : ctx(c) {}
-    FfmpegSwsContext(const FfmpegSwsContext&) = delete;
-    FfmpegSwsContext& operator=(const FfmpegSwsContext&) = delete;
-    ~FfmpegSwsContext() {
-        if (ctx) {
-            sws_freeContext(ctx);
-        }
-    }
-};
-
-struct AvOwnedBuffer {
-    std::uint8_t* data = nullptr;
-    AvOwnedBuffer() = default;
-    AvOwnedBuffer(const AvOwnedBuffer&) = delete;
-    AvOwnedBuffer& operator=(const AvOwnedBuffer&) = delete;
-    ~AvOwnedBuffer() {
-        if (data) {
-            av_freep(&data);
-        }
-    }
-};
-
-// --- one-time ffmpeg init ---------------------------------------------------
+using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
+using FfmpegCodecContext = ffmpeg_utils::FfmpegCodecContext;
+using FfmpegFrame = ffmpeg_utils::FfmpegFrame;
+using FfmpegPacket = ffmpeg_utils::FfmpegPacket;
+using FfmpegSwsContext = ffmpeg_utils::FfmpegSwsContext;
+using AvOwnedBuffer = ffmpeg_utils::FfmpegAvOwnedBuffer;
 
 // --- shared image layout check ---------------------------------------------
 
@@ -131,6 +57,13 @@ bool image_layout_is_valid(const ImageRgba8& image) {
 
 struct DecodedImage {
     ImageRgba8 image;
+};
+
+enum class DecodeStepResult {
+    NeedMoreInput,
+    DecodedFrame,
+    EndOfStream,
+    Error,
 };
 
 // Returns false on any decode failure or non-image stream.
@@ -213,28 +146,20 @@ bool decode_first_frame_to_rgba8(
     ImageRgba8 result;
     bool decoded = false;
 
-    while (av_read_frame(fmt, packet.packet) >= 0) {
-        if (packet.packet->stream_index == stream_index) {
-            const int send_ret = avcodec_send_packet(codec.ctx, packet.packet);
-            av_packet_unref(packet.packet);
-            if (send_ret < 0) {
-                ENGINE_LOG_ERROR(
-                    "MediaDecoder::decode_first_frame_to_rgba8 - send packet failed: %s",
-                    ffmpeg_utils::error_string(send_ret).c_str());
-                return false;
-            }
+    const auto receive_decoded_frame = [&]() -> DecodeStepResult {
+        while (true) {
             const int recv_ret = avcodec_receive_frame(codec.ctx, frame.frame);
             if (recv_ret == AVERROR(EAGAIN)) {
-                continue;
+                return DecodeStepResult::NeedMoreInput;
             }
             if (recv_ret == AVERROR_EOF) {
-                break;
+                return DecodeStepResult::EndOfStream;
             }
             if (recv_ret < 0) {
                 ENGINE_LOG_ERROR(
                     "MediaDecoder::decode_first_frame_to_rgba8 - receive frame failed: %s",
                     ffmpeg_utils::error_string(recv_ret).c_str());
-                return false;
+                return DecodeStepResult::Error;
             }
             const int src_w = frame.frame->width;
             const int src_h = frame.frame->height;
@@ -244,11 +169,12 @@ bool decode_first_frame_to_rgba8(
                     "MediaDecoder::decode_first_frame_to_rgba8 - invalid frame size %dx%d",
                     src_w,
                     src_h);
-                return false;
+                return DecodeStepResult::Error;
             }
             const AVPixelFormat src_pix_fmt =
                 static_cast<AVPixelFormat>(frame.frame->format);
-            sws.ctx = sws_getContext(
+            sws.ctx = sws_getCachedContext(
+                sws.ctx,
                 src_w, src_h, src_pix_fmt,
                 src_w, src_h, AV_PIX_FMT_RGBA,
                 SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -259,18 +185,18 @@ bool decode_first_frame_to_rgba8(
                     src_w,
                     src_h,
                     static_cast<int>(src_pix_fmt));
-                return false;
+                return DecodeStepResult::Error;
             }
             const std::size_t width_size = static_cast<std::size_t>(src_w);
             const std::size_t height_size = static_cast<std::size_t>(src_h);
             if (width_size > (std::numeric_limits<std::size_t>::max() / 4u)) {
                 av_frame_unref(frame.frame);
-                return false;
+                return DecodeStepResult::Error;
             }
             const std::size_t row_bytes = width_size * 4u;
             if (height_size > (std::numeric_limits<std::size_t>::max() / row_bytes)) {
                 av_frame_unref(frame.frame);
-                return false;
+                return DecodeStepResult::Error;
             }
             result.width = src_w;
             result.height = src_h;
@@ -294,7 +220,7 @@ bool decode_first_frame_to_rgba8(
                 ENGINE_LOG_ERROR(
                     "MediaDecoder::decode_first_frame_to_rgba8 - rgba output allocation failed: %s",
                     ffmpeg_utils::error_string(alloc_ret).c_str());
-                return false;
+                return DecodeStepResult::Error;
             }
             const std::uint8_t* src_slices[4] = {
                 frame.frame->data[0],
@@ -316,7 +242,7 @@ bool decode_first_frame_to_rgba8(
                     "MediaDecoder::decode_first_frame_to_rgba8 - sws scale height mismatch got=%d expected=%d",
                     scale_h,
                     src_h);
-                return false;
+                return DecodeStepResult::Error;
             }
             for (int y = 0; y < src_h; ++y) {
                 std::memcpy(
@@ -327,14 +253,48 @@ bool decode_first_frame_to_rgba8(
             }
             out_decoded->image = std::move(result);
             decoded = true;
-            // Drain remaining packets/frames so the decoder is left in a
-            // clean state for avcodec_free_context.
-            while (avcodec_receive_frame(codec.ctx, frame.frame) == 0) {
-                av_frame_unref(frame.frame);
+            return DecodeStepResult::DecodedFrame;
+        }
+    };
+
+    while (av_read_frame(fmt, packet.packet) >= 0) {
+        if (packet.packet->stream_index == stream_index) {
+            const int send_ret = avcodec_send_packet(codec.ctx, packet.packet);
+            av_packet_unref(packet.packet);
+            if (send_ret < 0) {
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - send packet failed: %s",
+                    ffmpeg_utils::error_string(send_ret).c_str());
+                return false;
             }
-            break;
+            const DecodeStepResult receive_result = receive_decoded_frame();
+            if (receive_result == DecodeStepResult::DecodedFrame) {
+                break;
+            }
+            if (receive_result == DecodeStepResult::EndOfStream) {
+                break;
+            }
+            if (receive_result == DecodeStepResult::Error) {
+                return false;
+            }
         } else {
             av_packet_unref(packet.packet);
+        }
+    }
+
+    if (!decoded) {
+        const int drain_ret = avcodec_send_packet(codec.ctx, nullptr);
+        if (drain_ret < 0 && drain_ret != AVERROR_EOF) {
+            ENGINE_LOG_ERROR(
+                "MediaDecoder::decode_first_frame_to_rgba8 - drain send failed: %s",
+                ffmpeg_utils::error_string(drain_ret).c_str());
+            return false;
+        }
+        const DecodeStepResult receive_result = receive_decoded_frame();
+        if (receive_result == DecodeStepResult::DecodedFrame) {
+            decoded = true;
+        } else if (receive_result == DecodeStepResult::Error) {
+            return false;
         }
     }
 

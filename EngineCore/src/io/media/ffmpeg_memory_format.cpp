@@ -1,6 +1,6 @@
-#include "ffmpeg_memory_format.h"
+#include "io/media/ffmpeg_memory_format.h"
 
-#include "ffmpeg_utils.h"
+#include "io/media/ffmpeg_utils.h"
 
 #include <algorithm>
 #include <cstring>
@@ -70,15 +70,13 @@ FfmpegMemoryFormat& FfmpegMemoryFormat::operator=(
   }
   reset();
   m_input = other.m_input;
-  m_avio = other.m_avio;
-  m_format = other.m_format;
+  m_avio = std::move(other.m_avio);
+  m_format = std::move(other.m_format);
   m_sourceName = std::move(other.m_sourceName);
-  if (m_avio) {
-    m_avio->opaque = &m_input;
+  if (m_avio.ctx) {
+    m_avio.ctx->opaque = &m_input;
   }
   other.m_input = {};
-  other.m_avio = nullptr;
-  other.m_format = nullptr;
   other.m_sourceName.clear();
   return *this;
 }
@@ -114,7 +112,7 @@ bool FfmpegMemoryFormat::open(
     reset();
     return false;
   }
-  m_avio = avio_alloc_context(
+  m_avio.ctx = avio_alloc_context(
       io_buffer,
       kAvioBufferSize,
       0,
@@ -122,7 +120,7 @@ bool FfmpegMemoryFormat::open(
       &memory_read_packet,
       nullptr,
       &memory_seek);
-  if (!m_avio) {
+  if (!m_avio.ctx) {
     av_free(io_buffer);
     if (out_error) {
       *out_error = "avio_alloc_context failed";
@@ -131,20 +129,20 @@ bool FfmpegMemoryFormat::open(
     return false;
   }
 
-  m_format = avformat_alloc_context();
-  if (!m_format) {
+  m_format.ctx = avformat_alloc_context();
+  if (!m_format.ctx) {
     if (out_error) {
       *out_error = "avformat_alloc_context failed";
     }
     reset();
     return false;
   }
-  m_format->pb = m_avio;
-  m_format->flags |= AVFMT_FLAG_CUSTOM_IO;
+  m_format.ctx->pb = m_avio.ctx;
+  m_format.ctx->flags |= AVFMT_FLAG_CUSTOM_IO;
 
   const char* url_hint = m_sourceName.empty() ? "memory" : m_sourceName.c_str();
   const int open_ret = avformat_open_input(
-      &m_format,
+      &m_format.ctx,
       url_hint,
       nullptr,
       nullptr);
@@ -153,7 +151,7 @@ bool FfmpegMemoryFormat::open(
       *out_error = ffmpeg_utils::error_string(open_ret);
     }
     // FFmpeg may free a caller-supplied AVFormatContext on open failure.
-    m_format = nullptr;
+    m_format.ctx = nullptr;
     reset();
     return false;
   }
@@ -161,13 +159,8 @@ bool FfmpegMemoryFormat::open(
 }
 
 void FfmpegMemoryFormat::reset() {
-  if (m_format) {
-    avformat_close_input(&m_format);
-  }
-  if (m_avio) {
-    av_freep(&m_avio->buffer);
-    avio_context_free(&m_avio);
-  }
+  m_format = ffmpeg_utils::FfmpegInputFormatContext{};
+  m_avio = ffmpeg_utils::FfmpegAvioContext{};
   m_input = {};
   m_sourceName.clear();
 }

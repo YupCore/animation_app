@@ -1,12 +1,10 @@
 #pragma once
 
+#include "io/media/ffmpeg_utils.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
-
-extern "C" {
-#include <libavformat/avformat.h>
-}
 
 namespace AnimationAPP {
 
@@ -31,15 +29,15 @@ public:
       const char* source_name_hint,
       std::string* out_error);
 
-  AVFormatContext* context() const { return m_format; }
+  AVFormatContext* context() const { return m_format.ctx; }
   const std::string& sourceName() const { return m_sourceName; }
 
 private:
   void reset();
 
   MemoryInput m_input;
-  AVIOContext* m_avio = nullptr;
-  AVFormatContext* m_format = nullptr;
+  ffmpeg_utils::FfmpegAvioContext m_avio;
+  ffmpeg_utils::FfmpegInputFormatContext m_format;
   std::string m_sourceName;
 };
 

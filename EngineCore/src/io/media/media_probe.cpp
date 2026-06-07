@@ -1,8 +1,7 @@
 #include "io/media/media_probe.h"
 
-#include "ffmpeg_utils.h"
-#include "ffmpeg_memory_format.h"
-#include "io/media/media_decoder.h"
+#include "io/media/ffmpeg_memory_format.h"
+#include "io/media/ffmpeg_utils.h"
 #include "common/log.h"
 #include "common/utilities.h"
 
@@ -125,18 +124,7 @@ bool rational_to_fps(const AVRational& r, std::uint32_t* out_num,
   return reduce_rational(r.num, r.den, out_num, out_den);
 }
 
-struct FfmpegFormatContext {
-  AVFormatContext* ctx = nullptr;
-  FfmpegFormatContext() = default;
-  explicit FfmpegFormatContext(AVFormatContext* c) : ctx(c) {}
-  FfmpegFormatContext(const FfmpegFormatContext&) = delete;
-  FfmpegFormatContext& operator=(const FfmpegFormatContext&) = delete;
-  ~FfmpegFormatContext() {
-    if (ctx) {
-      avformat_close_input(&ctx);
-    }
-  }
-};
+using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
 
 // Populate a MediaProbeResult from an already-opened format context. Picks
 // the best video stream, copies dimensions, FPS, duration, and codec name.
@@ -328,15 +316,9 @@ MediaProbeResult probe_media_file(const std::string& path) {
           path.c_str(),
           static_cast<int>(expand_result));
       return MediaProbeResult{};
-    } else {
-      ImageRgba8 sample;
-      if (read_image_rgba8(path.c_str(), &sample) && sample.width > 0 &&
-          sample.height > 0) {
-        result.width = static_cast<std::uint32_t>(sample.width);
-        result.height = static_cast<std::uint32_t>(sample.height);
-        result.kind = MediaProbeKind::StaticImage;
-        result.stream_index = 0;
-      }
+    } else if (result.width > 0u && result.height > 0u) {
+      result.kind = MediaProbeKind::StaticImage;
+      result.stream_index = 0;
     }
   } else {
     // Video path: keep the probed metadata as-is. Phase 4's exit criteria

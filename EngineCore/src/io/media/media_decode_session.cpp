@@ -1,6 +1,6 @@
 #include "io/media/media_decode_session.h"
 
-#include "ffmpeg_utils.h"
+#include "io/media/ffmpeg_utils.h"
 #include "common/log.h"
 
 #include <algorithm>
@@ -79,145 +79,11 @@ double frame_index_to_seconds(
          rational_to_double(fps_num, fps_den);
 }
 
-struct FfmpegFormatContext {
-  AVFormatContext* ctx = nullptr;
-
-  FfmpegFormatContext() = default;
-  FfmpegFormatContext(const FfmpegFormatContext&) = delete;
-  FfmpegFormatContext& operator=(const FfmpegFormatContext&) = delete;
-  FfmpegFormatContext(FfmpegFormatContext&& other) noexcept : ctx(other.ctx) {
-    other.ctx = nullptr;
-  }
-  FfmpegFormatContext& operator=(FfmpegFormatContext&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (ctx) {
-      avformat_close_input(&ctx);
-    }
-    ctx = other.ctx;
-    other.ctx = nullptr;
-    return *this;
-  }
-
-  ~FfmpegFormatContext() {
-    if (ctx) {
-      avformat_close_input(&ctx);
-    }
-  }
-};
-
-struct FfmpegCodecContext {
-  AVCodecContext* ctx = nullptr;
-
-  FfmpegCodecContext() = default;
-  FfmpegCodecContext(const FfmpegCodecContext&) = delete;
-  FfmpegCodecContext& operator=(const FfmpegCodecContext&) = delete;
-  FfmpegCodecContext(FfmpegCodecContext&& other) noexcept : ctx(other.ctx) {
-    other.ctx = nullptr;
-  }
-  FfmpegCodecContext& operator=(FfmpegCodecContext&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (ctx) {
-      avcodec_free_context(&ctx);
-    }
-    ctx = other.ctx;
-    other.ctx = nullptr;
-    return *this;
-  }
-
-  ~FfmpegCodecContext() {
-    if (ctx) {
-      avcodec_free_context(&ctx);
-    }
-  }
-};
-
-struct FfmpegPacket {
-  AVPacket* packet = nullptr;
-
-  FfmpegPacket() = default;
-  FfmpegPacket(const FfmpegPacket&) = delete;
-  FfmpegPacket& operator=(const FfmpegPacket&) = delete;
-  FfmpegPacket(FfmpegPacket&& other) noexcept : packet(other.packet) {
-    other.packet = nullptr;
-  }
-  FfmpegPacket& operator=(FfmpegPacket&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (packet) {
-      av_packet_free(&packet);
-    }
-    packet = other.packet;
-    other.packet = nullptr;
-    return *this;
-  }
-
-  ~FfmpegPacket() {
-    if (packet) {
-      av_packet_free(&packet);
-    }
-  }
-};
-
-struct FfmpegFrame {
-  AVFrame* frame = nullptr;
-
-  FfmpegFrame() = default;
-  FfmpegFrame(const FfmpegFrame&) = delete;
-  FfmpegFrame& operator=(const FfmpegFrame&) = delete;
-  FfmpegFrame(FfmpegFrame&& other) noexcept : frame(other.frame) {
-    other.frame = nullptr;
-  }
-  FfmpegFrame& operator=(FfmpegFrame&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (frame) {
-      av_frame_free(&frame);
-    }
-    frame = other.frame;
-    other.frame = nullptr;
-    return *this;
-  }
-
-  ~FfmpegFrame() {
-    if (frame) {
-      av_frame_free(&frame);
-    }
-  }
-};
-
-struct FfmpegBufferRef {
-  AVBufferRef* ref = nullptr;
-
-  FfmpegBufferRef() = default;
-  FfmpegBufferRef(const FfmpegBufferRef&) = delete;
-  FfmpegBufferRef& operator=(const FfmpegBufferRef&) = delete;
-  FfmpegBufferRef(FfmpegBufferRef&& other) noexcept : ref(other.ref) {
-    other.ref = nullptr;
-  }
-  FfmpegBufferRef& operator=(FfmpegBufferRef&& other) noexcept {
-    if (this == &other) {
-      return *this;
-    }
-    if (ref) {
-      av_buffer_unref(&ref);
-    }
-    ref = other.ref;
-    other.ref = nullptr;
-    return *this;
-  }
-
-  ~FfmpegBufferRef() {
-    if (ref) {
-      av_buffer_unref(&ref);
-    }
-  }
-};
+using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
+using FfmpegCodecContext = ffmpeg_utils::FfmpegCodecContext;
+using FfmpegPacket = ffmpeg_utils::FfmpegPacket;
+using FfmpegFrame = ffmpeg_utils::FfmpegFrame;
+using FfmpegBufferRef = ffmpeg_utils::FfmpegBufferRef;
 
 struct VideoFrameCache {
   bool valid = false;
