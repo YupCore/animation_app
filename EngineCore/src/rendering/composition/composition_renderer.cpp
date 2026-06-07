@@ -531,7 +531,7 @@ bool CompositionRenderer::renderWithCache(
     if (!request.document || !request.runtime_lookup) {
         return false;
     }
-    if (!cache) {
+    if (!cache || debug_force_render_enabled()) {
         return renderDirect(request);
     }
 

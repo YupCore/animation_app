@@ -5,6 +5,7 @@
 namespace AnimationAPP {
 
 bool render_debug_enabled();
+bool debug_force_render_enabled();
 bool input_debug_enabled();
 bool onion_skin_debug_enabled();
 bool render_debug_texture_summary_enabled();

@@ -41,6 +41,7 @@
 #include "project/layer.h"
 #include "gpu/framebuffer.h"
 #include "rendering/media/nv12_to_rgba_pass.h"
+#include "rendering/media/rgba_to_linear_pass.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -116,11 +117,9 @@ public:
 
     const Framebuffer* find(const MediaFrameUploadKey& key);
 
-    // Upload a decoded video frame. YUV plane data is converted to RGBA on
-    // the GPU via the shader pass; pre-decoded RGBA pixels are uploaded
-    // directly to a scratch texture and blit-flipped into the cache
-    // entry. Either path is done with a single GPU operation: no CPU row
-    // reversal, no CPU swscale, no separate alpha-fill loop.
+    // Upload a decoded video frame. YUV plane data is converted to linear
+    // RGBA on the GPU via the shader pass; encoded RGBA8 pixels go through a
+    // dedicated GPU inverse-transfer pass into the cached float target.
     bool upload(
         const MediaFrameUploadKey& key,
         const DecodedVideoFrame& frame,
@@ -166,7 +165,8 @@ private:
         int sample_bytes,
         bool planar_chroma);
     bool ensureRgbaScratch(int width, int height);
-    static TextureDesc make_rgba_upload_desc(int width, int height);
+    static TextureDesc make_media_cache_desc(int width, int height);
+    static TextureDesc make_rgba_scratch_desc(int width, int height);
     static TextureDesc make_y_upload_desc(int width, int height, int sample_bytes);
     static TextureDesc make_uv_upload_desc(
         int width,
@@ -183,6 +183,7 @@ private:
     std::uint64_t m_use_tick = 1u;
 
     Nv12ToRgbaPass m_nv12_pass;
+    RgbaToLinearPass m_rgba_to_linear_pass;
     Texture m_y_scratch;
     Texture m_uv_scratch;
     Texture m_v_scratch;

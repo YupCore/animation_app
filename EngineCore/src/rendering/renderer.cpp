@@ -139,15 +139,18 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
     }
 
     DirtyState dirty_state;
+    const bool force_full_render = debug_force_render_enabled();
     dirty_state.content_dirty =
+        force_full_render ||
         force_present ||
         m_contentDirty ||
         paint_update.painted ||
         m_compositionRenderer.hasPendingMediaDecodeWork();
-    dirty_state.camera_dirty = m_cameraController.dirty();
+    dirty_state.camera_dirty = force_full_render || m_cameraController.dirty();
     dirty_state.stroke_input_dirty = m_brushInput.inputStrokeDirty();
     dirty_state.overlay_dirty = m_brushInput.overlayDirty();
     dirty_state.runtime_continuous =
+        force_full_render ||
         (active_canvas && active_canvas->needsContinuousRendering()) ||
         m_compositionRenderer.hasPendingMediaDecodeWork();
 
@@ -267,6 +270,9 @@ bool Renderer::needsContinuousRendering() const
     if (!m_projectSession.m_hasActiveProject) {
         return false;
     }
+    if (debug_force_render_enabled()) {
+        return true;
+    }
     const PaintLayerRuntime* active_canvas =
         m_projectSession.m_rasterLayerRuntimes.active(
             m_projectSession.m_projectDocument);
@@ -349,6 +355,7 @@ bool Renderer::renderActiveCompositionFrame()
     m_frameCache.beginFrameTick();
     const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
     const FrameTime render_frame = active_composition->active_frame;
+    const bool force_full_render = debug_force_render_enabled();
     const PaintLayerRuntime* active_canvas =
         m_projectSession.m_rasterLayerRuntimes.active(
             m_projectSession.m_projectDocument);
@@ -356,7 +363,7 @@ bool Renderer::renderActiveCompositionFrame()
         active_canvas &&
         (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
 
-    if (bypass_cache_for_live_edit) {
+    if (force_full_render || bypass_cache_for_live_edit) {
         m_frameCache.noteLiveEditBypass();
         if (!m_compositionRenderer.renderComposition(
                 m_projectSession.m_projectDocument,

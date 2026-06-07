@@ -571,6 +571,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
 
     switch (content.source_type) {
     case MediaSourceType::StaticImage: {
+        upload_key.color_transfer = Nv12ColorTransfer::Srgb;
         if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
             if (out_source_framebuffer) {
                 *out_source_framebuffer = cached;
@@ -586,12 +587,14 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         frame->width = decoded_image.width;
         frame->height = decoded_image.height;
         frame->has_yuv_planes = false;
+        frame->color_transfer = MediaColorTransfer::Srgb;
         frame->pixels = std::move(decoded_image.pixels);
         decoded_frame = std::move(frame);
         use_decoded_frame = true;
         break;
     }
     case MediaSourceType::ImageSequence: {
+        upload_key.color_transfer = Nv12ColorTransfer::Srgb;
         if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
             if (out_source_framebuffer) {
                 *out_source_framebuffer = cached;
@@ -607,6 +610,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         frame->width = decoded_image.width;
         frame->height = decoded_image.height;
         frame->has_yuv_planes = false;
+        frame->color_transfer = MediaColorTransfer::Srgb;
         frame->pixels = std::move(decoded_image.pixels);
         decoded_frame = std::move(frame);
         use_decoded_frame = true;

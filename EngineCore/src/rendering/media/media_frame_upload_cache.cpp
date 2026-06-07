@@ -65,7 +65,7 @@ bool MediaFrameUploadCache::upload(
     if (!ensure_framebuffer_target(
             entry->framebuffer,
             "MediaFrameUpload",
-            make_framebuffer_desc(make_rgba_upload_desc(frame.width, frame.height)))) {
+            make_framebuffer_desc(make_media_cache_desc(frame.width, frame.height)))) {
         destroyEntry(entry);
         return false;
     }
@@ -108,6 +108,7 @@ bool MediaFrameUploadCache::upload(
     frame.width = image.width;
     frame.height = image.height;
     frame.has_yuv_planes = false;
+    frame.color_transfer = MediaColorTransfer::Srgb;
     frame.pixels = image.pixels;
     return upload(key, frame, out_framebuffer);
 }
@@ -265,6 +266,12 @@ bool MediaFrameUploadCache::uploadYuv(
 bool MediaFrameUploadCache::uploadRgba(
     const DecodedVideoFrame& frame,
     Framebuffer& dst) {
+    if (!m_rgba_to_linear_pass.isInitialized() &&
+        !m_rgba_to_linear_pass.initialize()) {
+        ENGINE_LOG_ERROR(
+            "MediaFrameUploadCache::uploadRgba - failed to init RGBA-to-linear pass");
+        return false;
+    }
     if (!ensureRgbaScratch(frame.width, frame.height)) {
         return false;
     }
@@ -279,9 +286,9 @@ bool MediaFrameUploadCache::uploadRgba(
         return false;
     }
 
-    // Upload the source pixels verbatim (top-down image order) into the
-    // scratch texture, then blit-flip into the destination. The blit is a
-    // single GPU operation, replacing the previous CPU row-by-row copy.
+    // Upload encoded top-down RGBA bytes as-is, then run a GPU pass that flips
+    // into the renderer's bottom-up convention and applies the inverse
+    // transfer into the cached float target.
     {
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, scratch_tex->getID());
@@ -299,18 +306,10 @@ bool MediaFrameUploadCache::uploadRgba(
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
 
-    if (!GlHelpers::bindScratchFramebuffer(scratch_tex->getID())) {
-        return false;
-    }
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
-    glBlitFramebuffer(
-        0, frame.height, frame.width, 0,
-        0, 0, frame.width, frame.height,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
-    GlHelpers::unbindScratchFramebuffer();
-
-    return true;
+    return m_rgba_to_linear_pass.convert(
+        scratch_tex->getID(),
+        frame.color_transfer,
+        dst);
 }
 
 bool MediaFrameUploadCache::ensureYuvScratch(
@@ -379,7 +378,7 @@ bool MediaFrameUploadCache::ensureRgbaScratch(int width, int height) {
     m_rgba_scratch.destroy();
     if (!m_rgba_scratch.create(
             "MediaFrameUpload_RgbaScratch",
-            make_framebuffer_desc(make_rgba_upload_desc(width, height)))) {
+            make_framebuffer_desc(make_rgba_scratch_desc(width, height)))) {
         ENGINE_LOG_ERROR(
             "MediaFrameUploadCache::ensureRgbaScratch - create failed %dx%d",
             width,
@@ -391,7 +390,7 @@ bool MediaFrameUploadCache::ensureRgbaScratch(int width, int height) {
     return true;
 }
 
-TextureDesc MediaFrameUploadCache::make_rgba_upload_desc(int width, int height) {
+TextureDesc MediaFrameUploadCache::make_media_cache_desc(int width, int height) {
     // Half-float so the YUV->RGB matrix and inverse OETF computed in the
     // shader (srgbToLinear / bt709ToLinear) keep their full precision in
     // dark frames. An 8-bit UNORM intermediate here reintroduces visible
@@ -405,6 +404,18 @@ TextureDesc MediaFrameUploadCache::make_rgba_upload_desc(int width, int height) 
         GL_LINEAR,
         GL_CLAMP_TO_EDGE,
         ResourceUsageIntent::SourceTexture);
+}
+
+TextureDesc MediaFrameUploadCache::make_rgba_scratch_desc(int width, int height) {
+    return make_texture_desc(
+        width,
+        height,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE,
+        ResourceUsageIntent::WorkspaceScratch);
 }
 
 TextureDesc MediaFrameUploadCache::make_y_upload_desc(
@@ -454,12 +465,15 @@ void MediaFrameUploadCache::shutdown() {
 }
 
 void MediaFrameUploadCache::reloadShaders() {
-    ENGINE_LOG("MediaFrameUploadCache::reloadShaders - reloading NV12 pass shader");
+    ENGINE_LOG(
+        "MediaFrameUploadCache::reloadShaders - reloading media upload shaders");
     (void)m_nv12_pass.reloadShaders();
+    (void)m_rgba_to_linear_pass.reloadShaders();
 }
 
 void MediaFrameUploadCache::destroyScratch() {
     m_nv12_pass.shutdown();
+    m_rgba_to_linear_pass.shutdown();
     m_y_scratch.destroy();
     m_uv_scratch.destroy();
     m_v_scratch.destroy();

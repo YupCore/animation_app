@@ -1,5 +1,6 @@
 #include "rendering/composition/layer_post_processor.h"
 
+#include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
@@ -204,8 +205,9 @@ bool LayerPostProcessor::executeEffectStage(
     out_stage->input_framebuffer = input_framebuffer;
     out_stage->executed = true;
 
+    const bool force_full_render = debug_force_render_enabled();
     Framebuffer* cache_write_target = nullptr;
-    if (request.cache && request.cache_key) {
+    if (!force_full_render && request.cache && request.cache_key) {
         if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
             out_stage->output_framebuffer = cached;
             out_stage->from_cache = true;
@@ -216,7 +218,8 @@ bool LayerPostProcessor::executeEffectStage(
             input_framebuffer->getWidth(),
             input_framebuffer->getHeight());
     }
-    if (tryLoadEffectResultFromDiskCacheOrLocal(
+    if (!force_full_render &&
+        tryLoadEffectResultFromDiskCacheOrLocal(
             request,
             input_framebuffer,
             cache_write_target,
@@ -239,7 +242,7 @@ bool LayerPostProcessor::executeEffectStage(
     }
 
     const Framebuffer* stage_output = effect_result;
-    if (request.cache_key && cache_write_target) {
+    if (!force_full_render && request.cache_key && cache_write_target) {
         if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
             request.cache->markFilled(*request.cache_key);
             stage_output = cache_write_target;
@@ -251,7 +254,8 @@ bool LayerPostProcessor::executeEffectStage(
     // C2: skip the disk store while the user is mid-stroke. The in-RAM
     // cache key changes every paint frame, so persisting it just
     // guarantees the next render will throw the disk entry away.
-    if (applied_effect &&
+    if (!force_full_render &&
+        applied_effect &&
         request.cache &&
         request.cache_key &&
         !raster_source_is_being_drawn(request)) {
