@@ -249,7 +249,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
     ref.invalidate(projectFrameLibraryProvider);
     _syncNativePlaybackWithState();
-    unawaited(_syncActiveCelTransform());
+    unawaited(_syncActiveSourceInstanceTransform());
   }
 
   Future<void> createRasterLayerAndEditName() async {
@@ -2832,7 +2832,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     if (state.transformTarget == target) {
       if (target == TimelineTransformTarget.cel) {
-        await _syncActiveCelTransform();
+        await _syncActiveSourceInstanceTransform();
       }
       return;
     }
@@ -2850,7 +2850,7 @@ class TimelinePanelController extends _$TimelinePanelController {
         .read(viewportPanelControllerProvider.notifier)
         .setTransformTarget(_viewportTransformTarget(target));
     if (target == TimelineTransformTarget.cel) {
-      await _syncActiveCelTransform();
+      await _syncActiveSourceInstanceTransform();
     }
   }
 
@@ -3010,7 +3010,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           .getTransformOverride(
             compositionId: compositionId,
             layerId: layerId,
-            targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+            targetKind: EngineTransformTargetKind.sourceInstance,
             sourceInstanceId: drawingId,
           );
       afterProperties = _timelinePropertiesFromCelTransform(transform);
@@ -4271,7 +4271,7 @@ class TimelinePanelController extends _$TimelinePanelController {
             EngineTransformOverride(
               compositionId: compositionId,
               layerId: layerId,
-              targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+              targetKind: EngineTransformTargetKind.sourceInstance,
               sourceInstanceId: drawingId,
               anchorX: normalized.anchorX,
               anchorY: normalized.anchorY,
@@ -4767,7 +4767,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     return 0;
   }
 
-  Future<void> _syncActiveCelTransform() async {
+  Future<void> _syncActiveSourceInstanceTransform() async {
     if (state.transformTarget != TimelineTransformTarget.cel) {
       state = state.copyWith(
         activeCelDrawingId: 0,
@@ -4800,7 +4800,7 @@ class TimelinePanelController extends _$TimelinePanelController {
           .getTransformOverride(
             compositionId: compositionId,
             layerId: state.activeLayerId,
-            targetKind: EngineTransformOverlayTargetKind.sourceInstance,
+            targetKind: EngineTransformTargetKind.sourceInstance,
             sourceInstanceId: drawingId,
           );
       if (state.activeCompositionId != compositionId ||
@@ -4859,7 +4859,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       errorMessage: () => null,
     );
     ref.invalidate(projectFrameLibraryProvider);
-    unawaited(_syncActiveCelTransform());
+    unawaited(_syncActiveSourceInstanceTransform());
   }
 
   void _clearSelectedCels() {

@@ -52,19 +52,19 @@ TEST(CompositionLayerSourceResolverTest, ResolveLayerBuildsChildCompositionSourc
   EXPECT_EQ(result.source_composition->id, 2u);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_full_width(
-          result.composite_state.source_geometry),
+          result.render_transform.source_geometry),
       640u);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_full_height(
-          result.composite_state.source_geometry),
+          result.render_transform.source_geometry),
       360u);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_texture_width(
-          result.composite_state.source_geometry),
+          result.render_transform.source_geometry),
       640u);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_texture_height(
-          result.composite_state.source_geometry),
+          result.render_transform.source_geometry),
       360u);
 }
 

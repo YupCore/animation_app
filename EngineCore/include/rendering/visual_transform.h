@@ -9,6 +9,8 @@
 
 namespace AnimationAPP {
 
+class Framebuffer;
+
 enum class TransformTargetKind : std::uint8_t {
     Layer = 0u,
     SourceInstance = 1u,
@@ -59,6 +61,10 @@ struct LayerRenderTransform {
 
 bool visual_transform_target_is_source_instance(TransformTargetKind target_kind);
 std::uint64_t visual_transform_source_instance_id_from_drawing(DrawingId drawing_id);
+ResolvedSourceGeometry make_full_source_geometry(
+    std::uint32_t source_width,
+    std::uint32_t source_height,
+    std::uint64_t source_revision);
 
 const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
     const Layer& layer,
@@ -110,11 +116,34 @@ bool build_layer_render_transform(
     std::uint64_t source_instance_id,
     const ResolvedSourceGeometry& source_geometry,
     LayerRenderTransform* out_transform);
+bool build_raster_layer_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    DrawingId drawing_id,
+    LayerRenderTransform* out_transform);
+bool build_media_layer_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    const MediaLayerContent& content,
+    LayerRenderTransform* out_transform);
+bool build_composition_layer_render_transform(
+    const Composition& parent_composition,
+    const Layer& layer,
+    const Composition& source_composition,
+    FrameTime frame,
+    LayerRenderTransform* out_transform);
 LayerRenderTransform make_layer_render_transform(
     const ResolvedVisualTransform& resolved_transform);
+LayerRenderTransform render_transform_for_source_framebuffer(
+    LayerRenderTransform render_transform,
+    const Framebuffer& source_framebuffer);
 std::uint32_t resolved_geometry_full_width(
     const ResolvedSourceGeometry& source_geometry);
 std::uint32_t resolved_geometry_full_height(
+    const ResolvedSourceGeometry& source_geometry);
+RasterIntRect resolved_geometry_visible_rect(
     const ResolvedSourceGeometry& source_geometry);
 RasterIntRect resolved_geometry_sample_rect(
     const ResolvedSourceGeometry& source_geometry);

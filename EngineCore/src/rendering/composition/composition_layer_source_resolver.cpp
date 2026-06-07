@@ -13,52 +13,6 @@ namespace AnimationAPP {
 
 namespace {
 
-bool build_composition_layer_composite_state(
-    const Layer& layer,
-    const Composition& parent,
-    const Composition& source,
-    FrameTime frame,
-    LayerRenderTransform* out_state) {
-    if (!out_state || layer.kind != LayerKind::Composition) {
-        return false;
-    }
-    if (source.width == 0u || source.height == 0u) {
-        return false;
-    }
-    return build_layer_render_transform(
-        parent,
-        layer,
-        frame,
-        TransformTargetKind::Layer,
-        0u,
-        ResolvedSourceGeometry{
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(source.width),
-                static_cast<int>(source.height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(source.width),
-                static_cast<int>(source.height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(source.width),
-                static_cast<int>(source.height),
-            },
-            RasterIntRect{0, 0, 0, 0},
-            source.width,
-            source.height,
-            source.render_revision,
-            true,
-        },
-        out_state);
-}
-
 Framebuffer* ensure_depth_framebuffer(
     std::vector<Framebuffer>& targets,
     std::size_t depth,
@@ -108,12 +62,12 @@ bool CompositionLayerSourceResolver::resolveLayer(
     result.layer = &layer;
     result.parent_composition_id = parent.id;
     result.source_composition = source_composition;
-    if (!build_composition_layer_composite_state(
-            layer,
+    if (!build_composition_layer_render_transform(
             parent,
+            layer,
             *source_composition,
             frame,
-            &result.composite_state)) {
+            &result.render_transform)) {
         return false;
     }
 

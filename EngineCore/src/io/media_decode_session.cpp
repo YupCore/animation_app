@@ -1231,6 +1231,11 @@ struct MediaDecodeSession::Impl {
   }
 
   bool fallbackToSoftware(const std::string& reason) {
+    // Trade-off: a transient hardware glitch blows away the current decoder
+    // state (the current decoded frame, pending_frame, and any in-flight
+    // GPU upload slot). We re-open the file as software and lose the
+    // in-progress scrub. Acceptable because hw failures are rare and
+    // graceful, and a parallel software context would be wasteful.
     if (!is_hardware_media_decode_backend(info.selected_backend)) {
       return false;
     }

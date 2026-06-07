@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -15,6 +16,10 @@
 #include <vector>
 
 namespace {
+
+bool h264_software_encoder_id_is_expected(const char* encoder_id) {
+    return std::strcmp(encoder_id, "libopenh264") == 0;
+}
 
 std::filesystem::path engine_core_root() {
     return std::filesystem::path(__FILE__).parent_path().parent_path();
@@ -203,7 +208,8 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
                 static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264)) {
             found_h264 = true;
             EXPECT_EQ(entry.has_software_encoder, 1u);
-            EXPECT_STREQ(entry.software_encoder_id, "libx264");
+            EXPECT_TRUE(h264_software_encoder_id_is_expected(
+                entry.software_encoder_id));
             if (entry.has_hardware_encoder != 0u) {
                 EXPECT_STREQ(entry.hardware_encoder_id, "h264_nvenc");
             }
@@ -286,7 +292,7 @@ TEST_F(EngineExportApiFixture, StartExportSetsActiveProgressAndRejectsSecondStar
     EXPECT_STREQ(progress.output_path, m_output_path.c_str());
     EXPECT_TRUE(
         std::string(progress.resolved_encoder_id) == "h264_nvenc" ||
-        std::string(progress.resolved_encoder_id) == "libx264");
+        h264_software_encoder_id_is_expected(progress.resolved_encoder_id));
     EXPECT_NE(progress.resolved_encoder_name[0], '\0');
 
     EXPECT_EQ(

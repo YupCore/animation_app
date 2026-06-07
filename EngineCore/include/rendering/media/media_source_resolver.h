@@ -27,7 +27,7 @@ struct MediaLayerSourceResult {
     const Layer* layer = nullptr;
     const MediaLayerContent* content = nullptr;
     std::uint32_t composition_id = 0u;
-    LayerRenderTransform composite_state;
+    LayerRenderTransform render_transform;
     MediaFrameRequest frame_request;
     std::string resolved_path;
     std::string source_id;
@@ -74,10 +74,6 @@ public:
     void setPreviewPlaybackActive(bool active);
     bool hasPendingDecodeWork() const;
 
-    static LayerRenderTransform compositeStateForFramebuffer(
-        LayerRenderTransform state,
-        const Framebuffer& source_framebuffer);
-
 private:
     struct ResolvedSourceEntry {
         std::string uri_text;
@@ -120,6 +116,11 @@ private:
     std::vector<MediaDecodeWorkerKey> m_current_video_decode_keys;
     MediaDecodeWorker m_decode_worker;
     MediaFrameUploadCache m_upload_cache;
+    // Monotonic LRU tick. uint64_t at 60 fps overflows in ~9.7 billion
+    // years, which is a non-issue for an editor session. We intentionally
+    // do not roll over; if a long-running service ever needs to, add
+    // rollover handling here AND in FrameCache::m_current_tick so the two
+    // caches stay consistent.
     std::uint64_t m_use_tick = 1u;
     std::size_t m_resolved_source_budget = 256u;
     bool m_allow_frame_drop = true;

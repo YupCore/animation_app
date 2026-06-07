@@ -167,10 +167,9 @@ bool MediaLayerRenderer::buildLayerOutput(
     }
 
     out_output->source_framebuffer = processed_source;
-    out_output->composite_state =
-        MediaSourceResolver::compositeStateForFramebuffer(
-            source.composite_state,
-            *processed_source);
+    out_output->render_transform = render_transform_for_source_framebuffer(
+        source.render_transform,
+        *processed_source);
     out_output->kind = LayerRenderOutputKind::LayerContent;
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     if (out_steps) {

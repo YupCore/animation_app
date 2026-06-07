@@ -806,6 +806,98 @@ void main() {
   });
 
   test(
+    'transform override lifecycle methods parse target kind and keep targetKind payload key',
+    () async {
+      final overridePayloads = <Map<dynamic, dynamic>>[];
+      Map<dynamic, dynamic>? resetPayload;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object?>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'getTransformOverride':
+            final payload = call.arguments as Map<dynamic, dynamic>;
+            overridePayloads.add(payload);
+            return <String, Object?>{
+              'statusCode': 0,
+              'transform': <String, Object?>{
+                'compositionId': payload['compositionId'] as int,
+                'layerId': payload['layerId'] as int,
+                'targetKind': payload['targetKind'] as int,
+                'sourceInstanceId': payload['sourceInstanceId'] as int,
+                'anchorX': 12.0,
+                'anchorY': 18.0,
+                'positionX': 4.0,
+                'positionY': -6.0,
+                'scaleX': 1.25,
+                'scaleY': 0.75,
+                'rotationRadians': 0.5,
+              },
+            };
+          case 'resetTransformOverride':
+            resetPayload = call.arguments as Map<dynamic, dynamic>;
+            return 0;
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+      final layerTransform = await service.getTransformOverride(
+        compositionId: 7,
+        layerId: 11,
+        targetKind: EngineTransformTargetKind.layer,
+        sourceInstanceId: 0,
+      );
+      final sourceInstanceTransform = await service.getTransformOverride(
+        compositionId: 7,
+        layerId: 11,
+        targetKind: EngineTransformTargetKind.sourceInstance,
+        sourceInstanceId: 42,
+      );
+      await service.resetTransformOverride(
+        compositionId: 7,
+        layerId: 11,
+        targetKind: EngineTransformTargetKind.sourceInstance,
+        sourceInstanceId: 42,
+      );
+
+      expect(overridePayloads, hasLength(2));
+      expect(
+        overridePayloads[0]['targetKind'],
+        EngineTransformTargetKind.layer.value,
+      );
+      expect(overridePayloads[0]['sourceInstanceId'], 0);
+      expect(
+        overridePayloads[1]['targetKind'],
+        EngineTransformTargetKind.sourceInstance.value,
+      );
+      expect(overridePayloads[1]['sourceInstanceId'], 42);
+      expect(layerTransform.targetKind, EngineTransformTargetKind.layer);
+      expect(layerTransform.sourceInstanceId, 0);
+      expect(
+        sourceInstanceTransform.targetKind,
+        EngineTransformTargetKind.sourceInstance,
+      );
+      expect(sourceInstanceTransform.sourceInstanceId, 42);
+      expect(
+        resetPayload?['targetKind'],
+        EngineTransformTargetKind.sourceInstance.value,
+      );
+      expect(resetPayload?['sourceInstanceId'], 42);
+    },
+  );
+
+  test(
     'createProject sends typed payload and stores returned settings',
     () async {
       Map<dynamic, dynamic>? createPayload;

@@ -974,7 +974,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             writeTargetMetadata(execution.composite_session.current_target, &node.fb_metadata);
 
             if (!m_compositor.compositeTexture(
-                    output->composite_state,
+                    output->render_transform,
                     layer_texture,
                     output->tint_mode,
                     output->tint,

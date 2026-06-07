@@ -96,7 +96,7 @@ Current spaces:
 - `flutterViewportLocal`: Flutter logical pixels inside the viewport widget. Origin is top-left, Y goes down. Flutter pointer events start here.
 - `engineOutputPixels`: Native presentation FBO pixels. Origin is top-left at the Flutter/native boundary, Y goes down. Flutter converts `flutterViewportLocal` into this space using the current native output size before sending pointer batches.
 - `canvasDocumentPixels`: Active composition pixels. Origin is top-left, Y goes down. `ViewportCameraController` maps `engineOutputPixels` to this space using viewport size, output size, DPR, zoom, and pan.
-- `layerLocalPixels`: Raster/composition layer pixels before layer transform. Origin is top-left, Y goes down. `RendererBrushInput` maps composition points through `LayerCompositeState::composition_to_layer` before painting.
+- `layerLocalPixels`: Raster/composition layer pixels before layer transform. Origin is top-left, Y goes down. `RendererBrushInput` maps composition points through `LayerRenderTransform::composition_to_local` before painting.
 - `workspaceLocalPixels`: Bounded paint-workspace pixels. Origin is top-left, Y goes down, relative to `PaintLayerRuntime::m_workspaceRect`. Brush stamps are stored in layer coordinates, then translated by `uInstanceTranslation` before draw.
 - `glFramebufferPixels`: OpenGL framebuffer/window pixels. Origin is bottom-left, Y goes up. `gl_FragCoord`, `glReadPixels`, `glBlitFramebuffer`, and `glScissor` use this space.
 - `textureUv`: Normalized texture coordinates. In current GL passes, `v=0` samples the bottom row unless the shader explicitly flips from top-left pixel math.
@@ -107,7 +107,7 @@ Stable conversion owners:
 - Flutter viewport input: `ViewportInputSession.logicalViewportToOutputPixel` converts widget-local logical pixels to `engineOutputPixels`.
 - Viewport camera: `ViewportCameraController` and `viewport_camera_math` are the only native owners of `engineOutputPixels <-> canvasDocumentPixels`.
 - Active-layer paint routing: `RendererBrushInput::routePointerToActiveRasterLayer` converts `canvasDocumentPixels` to `layerLocalPixels`.
-- Layer composition: `layer_transform_math.h`, `CompositionRenderer`, and `LayerCompositePass` own layer/composition transform math.
+- Layer composition: `visual_transform.h`, `CompositionRenderer`, and `LayerCompositePass` own layer/composition transform math.
 - GL top-left helpers: `GlHelpers::enableTopLeftScissor`, `ReadbackBuffer::copy_to`, `layer_composite.frag`, and brush shader helpers are the places that intentionally cross into or out of `glFramebufferPixels`.
 
 Rules for new native coordinate work:
@@ -134,7 +134,7 @@ Flutter PointerEvent.localPosition
     -> ViewportCameraController::mapOutputPointerToComposition
   canvasDocumentPixels, top-left, active composition px
     -> RendererBrushInput::routePointerToActiveRasterLayer
-    -> LayerCompositeState::composition_to_layer
+    -> LayerRenderTransform::composition_to_local
   layerLocalPixels, top-left, active raster layer px
     -> PaintEditSession::handlePointer
     -> PaintLayerRuntime / BrushEngine stamps

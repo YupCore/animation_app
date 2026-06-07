@@ -1,5 +1,7 @@
 #include "rendering/visual_transform.h"
 
+#include "rendering/gl/framebuffer.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -14,6 +16,26 @@ std::uint64_t visual_transform_source_instance_id_from_drawing(DrawingId drawing
     return drawing_id == kInvalidDrawingId
         ? 0u
         : static_cast<std::uint64_t>(drawing_id);
+}
+
+ResolvedSourceGeometry make_full_source_geometry(
+    std::uint32_t source_width,
+    std::uint32_t source_height,
+    std::uint64_t source_revision) {
+    ResolvedSourceGeometry source_geometry;
+    source_geometry.full_local_rect = RasterIntRect{
+        0,
+        0,
+        static_cast<int>(source_width),
+        static_cast<int>(source_height),
+    };
+    source_geometry.visible_local_rect = source_geometry.full_local_rect;
+    source_geometry.sample_local_rect = source_geometry.full_local_rect;
+    source_geometry.texture_width = source_width;
+    source_geometry.texture_height = source_height;
+    source_geometry.source_revision = source_revision;
+    source_geometry.has_visible_content = true;
+    return source_geometry;
 }
 
 const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
@@ -42,9 +64,6 @@ bool resolve_authored_transform_for_target(
     *out_transform = layer.transform;
     if (!visual_transform_target_is_source_instance(target_kind)) {
         return true;
-    }
-    if (source_instance_id == 0u) {
-        return false;
     }
     if (const LayerSourceTransformOverride* override_entry =
             find_layer_source_transform_override_entry(layer, source_instance_id)) {
@@ -319,6 +338,81 @@ bool build_layer_render_transform(
     return true;
 }
 
+bool build_raster_layer_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    DrawingId drawing_id,
+    LayerRenderTransform* out_transform) {
+    if (!out_transform) {
+        return false;
+    }
+    const RasterLayer* raster = raster_content(layer);
+    if (!raster || raster->width == 0u || raster->height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        frame,
+        drawing_id == kInvalidDrawingId
+            ? TransformTargetKind::Layer
+            : TransformTargetKind::SourceInstance,
+        visual_transform_source_instance_id_from_drawing(drawing_id),
+        make_full_source_geometry(
+            raster->width,
+            raster->height,
+            layer.content_revision),
+        out_transform);
+}
+
+bool build_media_layer_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    const MediaLayerContent& content,
+    LayerRenderTransform* out_transform) {
+    if (!out_transform || content.width == 0u || content.height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        frame,
+        TransformTargetKind::Layer,
+        0u,
+        make_full_source_geometry(
+            content.width,
+            content.height,
+            content.source_revision),
+        out_transform);
+}
+
+bool build_composition_layer_render_transform(
+    const Composition& parent_composition,
+    const Layer& layer,
+    const Composition& source_composition,
+    FrameTime frame,
+    LayerRenderTransform* out_transform) {
+    if (!out_transform ||
+        layer.kind != LayerKind::Composition ||
+        source_composition.width == 0u ||
+        source_composition.height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        parent_composition,
+        layer,
+        frame,
+        TransformTargetKind::Layer,
+        0u,
+        make_full_source_geometry(
+            source_composition.width,
+            source_composition.height,
+            source_composition.render_revision),
+        out_transform);
+}
+
 LayerRenderTransform make_layer_render_transform(
     const ResolvedVisualTransform& resolved_transform) {
     LayerRenderTransform render_transform;
@@ -334,6 +428,19 @@ LayerRenderTransform make_layer_render_transform(
     return render_transform;
 }
 
+LayerRenderTransform render_transform_for_source_framebuffer(
+    LayerRenderTransform render_transform,
+    const Framebuffer& source_framebuffer) {
+    render_transform.source_geometry.sample_local_rect =
+        render_transform.source_geometry.full_local_rect;
+    render_transform.source_geometry.texture_width =
+        static_cast<std::uint32_t>(source_framebuffer.getWidth());
+    render_transform.source_geometry.texture_height =
+        static_cast<std::uint32_t>(source_framebuffer.getHeight());
+    render_transform.source_geometry.clip_local_rect = RasterIntRect{0, 0, 0, 0};
+    return render_transform;
+}
+
 std::uint32_t resolved_geometry_full_width(
     const ResolvedSourceGeometry& source_geometry) {
     return static_cast<std::uint32_t>(
@@ -344,6 +451,15 @@ std::uint32_t resolved_geometry_full_height(
     const ResolvedSourceGeometry& source_geometry) {
     return static_cast<std::uint32_t>(
         std::max(0, source_geometry.full_local_rect.height));
+}
+
+RasterIntRect resolved_geometry_visible_rect(
+    const ResolvedSourceGeometry& source_geometry) {
+    if (source_geometry.visible_local_rect.width > 0 &&
+        source_geometry.visible_local_rect.height > 0) {
+        return source_geometry.visible_local_rect;
+    }
+    return source_geometry.full_local_rect;
 }
 
 RasterIntRect resolved_geometry_sample_rect(

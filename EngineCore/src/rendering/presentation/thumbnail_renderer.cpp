@@ -45,10 +45,36 @@ AlphaBoundsRect padded_alpha_bounds(
     return AlphaBoundsRect{min_x, min_y, max_x, max_y, true};
 }
 
+RasterIntRect alpha_bounds_to_top_left_local_rect(
+    const AlphaBoundsRect& bounds,
+    const RasterIntRect& full_local_rect) {
+    RasterIntRect visible_local_rect = full_local_rect;
+    if (!bounds.has_pixels) {
+        return visible_local_rect;
+    }
+
+    const int min_x = std::clamp(bounds.min_x, 0, full_local_rect.width);
+    const int max_x = std::clamp(
+        bounds.max_x_exclusive,
+        0,
+        full_local_rect.width);
+    const int gl_min_y = std::clamp(bounds.min_y, 0, full_local_rect.height);
+    const int gl_max_y = std::clamp(
+        bounds.max_y_exclusive,
+        0,
+        full_local_rect.height);
+    visible_local_rect.x = full_local_rect.x + min_x;
+    visible_local_rect.y = full_local_rect.y + (full_local_rect.height - gl_max_y);
+    visible_local_rect.width = std::max(1, max_x - min_x);
+    visible_local_rect.height = std::max(1, gl_max_y - gl_min_y);
+    return visible_local_rect;
+}
+
 }  // namespace
 
 void ThumbnailRenderer::shutdown()
 {
+    m_visible_geometry_cache = VisibleGeometryCacheEntry{};
     m_alphaBoundsReducer.shutdown();
     m_shader.destroy();
     m_triangle.shutdown();
@@ -64,6 +90,7 @@ void ThumbnailRenderer::shutdown()
 bool ThumbnailRenderer::reloadShaders()
 {
     ENGINE_LOG("ThumbnailRenderer::reloadShaders - destroying shader for lazy reload");
+    m_visible_geometry_cache = VisibleGeometryCacheEntry{};
     m_alphaBoundsReducer.reloadShaders();
     m_shader.destroy();
     m_canvasUniform = -1;
@@ -146,6 +173,61 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
     }
 
     return nullptr;
+}
+
+bool ThumbnailRenderer::updateVisibleSourceGeometry(
+    std::uint64_t source_revision,
+    const Framebuffer& source_framebuffer,
+    ResolvedSourceGeometry* source_geometry) {
+    if (!source_geometry ||
+        !source_framebuffer.isValid() ||
+        source_geometry->full_local_rect.width <= 0 ||
+        source_geometry->full_local_rect.height <= 0) {
+        return false;
+    }
+    source_geometry->source_revision = source_revision;
+    source_geometry->texture_width =
+        static_cast<std::uint32_t>(source_framebuffer.getWidth());
+    source_geometry->texture_height =
+        static_cast<std::uint32_t>(source_framebuffer.getHeight());
+    source_geometry->sample_local_rect = source_geometry->full_local_rect;
+    source_geometry->clip_local_rect = RasterIntRect{0, 0, 0, 0};
+
+    if (m_visible_geometry_cache.valid &&
+        m_visible_geometry_cache.source_revision == source_revision &&
+        m_visible_geometry_cache.framebuffer_width == source_framebuffer.getWidth() &&
+        m_visible_geometry_cache.framebuffer_height == source_framebuffer.getHeight() &&
+        m_visible_geometry_cache.full_local_rect.x == source_geometry->full_local_rect.x &&
+        m_visible_geometry_cache.full_local_rect.y == source_geometry->full_local_rect.y &&
+        m_visible_geometry_cache.full_local_rect.width ==
+            source_geometry->full_local_rect.width &&
+        m_visible_geometry_cache.full_local_rect.height ==
+            source_geometry->full_local_rect.height) {
+        source_geometry->visible_local_rect =
+            m_visible_geometry_cache.visible_local_rect;
+        source_geometry->has_visible_content =
+            m_visible_geometry_cache.has_visible_content;
+        return true;
+    }
+
+    AlphaBoundsRect alpha_bounds;
+    if (!m_alphaBoundsReducer.findAlphaBounds(source_framebuffer, &alpha_bounds)) {
+        return false;
+    }
+
+    source_geometry->visible_local_rect = alpha_bounds_to_top_left_local_rect(
+        alpha_bounds,
+        source_geometry->full_local_rect);
+    source_geometry->has_visible_content = alpha_bounds.has_pixels;
+
+    m_visible_geometry_cache.source_revision = source_revision;
+    m_visible_geometry_cache.framebuffer_width = source_framebuffer.getWidth();
+    m_visible_geometry_cache.framebuffer_height = source_framebuffer.getHeight();
+    m_visible_geometry_cache.full_local_rect = source_geometry->full_local_rect;
+    m_visible_geometry_cache.visible_local_rect = source_geometry->visible_local_rect;
+    m_visible_geometry_cache.has_visible_content = source_geometry->has_visible_content;
+    m_visible_geometry_cache.valid = true;
+    return true;
 }
 
 bool ThumbnailRenderer::ensureResources(int output_size)
@@ -285,4 +367,3 @@ bool ThumbnailRenderer::readFramebufferPixels(
 }
 
 }  // namespace AnimationAPP
-

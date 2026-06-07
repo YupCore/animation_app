@@ -23,7 +23,7 @@ struct RasterLayerSourceResult {
     const Layer* layer = nullptr;
     const RasterLayerRuntimeState* runtime_state = nullptr;
     RasterLayerSourceIdentity identity;
-    LayerRenderTransform composite_state;
+    LayerRenderTransform render_transform;
 };
 
 class RasterLayerSourceResolver {
@@ -51,10 +51,6 @@ public:
         const Framebuffer** out_source_framebuffer);
 
     void shutdown();
-
-    static LayerRenderTransform compositeStateForFramebuffer(
-        LayerRenderTransform state,
-        const Framebuffer& source_framebuffer);
 
 private:
     bool resolveRuntimeFramebuffer(

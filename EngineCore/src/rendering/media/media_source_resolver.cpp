@@ -62,49 +62,6 @@ std::uint64_t make_runtime_source_revision(
     return hash;
 }
 
-bool build_media_layer_composite_state(
-    const Layer& layer,
-    const Composition& composition,
-    const MediaLayerContent& content,
-    FrameTime frame,
-    LayerRenderTransform* out_state) {
-    if (!out_state || content.width == 0u || content.height == 0u) {
-        return false;
-    }
-    return build_layer_render_transform(
-        composition,
-        layer,
-        frame,
-        TransformTargetKind::Layer,
-        0u,
-        ResolvedSourceGeometry{
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(content.width),
-                static_cast<int>(content.height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(content.width),
-                static_cast<int>(content.height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(content.width),
-                static_cast<int>(content.height),
-            },
-            RasterIntRect{0, 0, 0, 0},
-            content.width,
-            content.height,
-            content.source_revision,
-            true,
-        },
-        out_state);
-}
-
 double composition_frame_offset(
     const Layer& layer,
     FrameTime frame) {
@@ -526,12 +483,12 @@ bool MediaSourceResolver::resolveLayer(
         out_source->status_detail = "invalid media layer schema";
         return true;
     }
-    if (!build_media_layer_composite_state(
-            layer,
+    if (!build_media_layer_render_transform(
             composition,
-            *content,
+            layer,
             frame,
-            &out_source->composite_state)) {
+            *content,
+            &out_source->render_transform)) {
         return false;
     }
 
@@ -1028,23 +985,6 @@ void MediaSourceResolver::rememberVideoUploadKey(
     target->upload_key = upload_key;
     target->last_use_tick = m_use_tick++;
     target->valid = true;
-}
-
-LayerRenderTransform MediaSourceResolver::compositeStateForFramebuffer(
-    LayerRenderTransform state,
-    const Framebuffer& source_framebuffer) {
-    state.source_geometry.sample_local_rect = RasterIntRect{
-        0,
-        0,
-        source_framebuffer.getWidth(),
-        source_framebuffer.getHeight(),
-    };
-    state.source_geometry.texture_width =
-        static_cast<std::uint32_t>(source_framebuffer.getWidth());
-    state.source_geometry.texture_height =
-        static_cast<std::uint32_t>(source_framebuffer.getHeight());
-    state.source_geometry.clip_local_rect = RasterIntRect{0, 0, 0, 0};
-    return state;
 }
 
 } // namespace AnimationAPP

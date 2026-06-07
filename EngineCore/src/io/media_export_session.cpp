@@ -273,9 +273,9 @@ const EncoderCandidateSpec kH264NvencSpec{
     kNvencPixelFormats,
 };
 
-const EncoderCandidateSpec kLibx264Spec{
-    "libx264",
-    "libx264",
+const EncoderCandidateSpec kLibOpenH264Spec{
+    "libopenh264",
+    "OpenH264",
     kYuv420PixelFormats,
 };
 
@@ -316,7 +316,7 @@ constexpr std::array<ExportPairSpec, 5> kExportPairs{{
         "mp4",
         AV_CODEC_ID_H264,
         &kH264NvencSpec,
-        &kLibx264Spec,
+        &kLibOpenH264Spec,
     },
     {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
@@ -437,8 +437,7 @@ bool is_nvenc_encoder(const EncoderCandidateSpec& candidate)
 
 bool is_crf_encoder(const EncoderCandidateSpec& candidate)
 {
-    return encoder_id_is(candidate, "libx264") ||
-           encoder_id_is(candidate, "libsvtav1") ||
+    return encoder_id_is(candidate, "libsvtav1") ||
            encoder_id_is(candidate, "libaom-av1") ||
            encoder_id_is(candidate, "libvpx") ||
            encoder_id_is(candidate, "libvpx-vp9");
@@ -459,7 +458,7 @@ bool supports_rate_control(
 std::uint32_t probe_rate_control_for_candidate(
     const EncoderCandidateSpec& candidate)
 {
-    if (is_crf_encoder(candidate) && !encoder_id_is(candidate, "libx264")) {
+    if (is_crf_encoder(candidate)) {
         return static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ);
     }
     return static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR);
@@ -473,9 +472,7 @@ void apply_encoder_defaults(
         return;
     }
 
-    if (encoder_id_is(candidate, "libx264")) {
-        av_opt_set(codec_context->priv_data, "preset", "veryfast", 0);
-    } else if (encoder_id_is(candidate, "libsvtav1")) {
+    if (encoder_id_is(candidate, "libsvtav1")) {
         av_opt_set_int(codec_context->priv_data, "preset", 12, 0);
     } else if (encoder_id_is(candidate, "libaom-av1")) {
         av_opt_set_int(codec_context->priv_data, "cpu-used", 8, 0);

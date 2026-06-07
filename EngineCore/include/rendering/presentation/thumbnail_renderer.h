@@ -22,6 +22,10 @@ public:
     const Framebuffer* renderRasterPayloadSource(
         const RasterLayerRuntimeState& source_state,
         LayerCompositePass* layer_composite_pass);
+    bool updateVisibleSourceGeometry(
+        std::uint64_t source_revision,
+        const Framebuffer& source_framebuffer,
+        ResolvedSourceGeometry* source_geometry);
     bool renderFromFramebuffer(
         const Framebuffer& source_framebuffer,
         bool crop_to_alpha,
@@ -40,6 +44,15 @@ private:
     GLint m_cropMinUniform = -1;
     GLint m_cropMaxUniform = -1;
     GLint m_sourceSizeUniform = -1;
+    struct VisibleGeometryCacheEntry {
+        std::uint64_t source_revision = 0u;
+        int framebuffer_width = 0;
+        int framebuffer_height = 0;
+        RasterIntRect full_local_rect = {0, 0, 0, 0};
+        RasterIntRect visible_local_rect = {0, 0, 0, 0};
+        bool has_visible_content = false;
+        bool valid = false;
+    } m_visible_geometry_cache;
 
     bool ensureResources(int output_size);
     bool readFramebufferPixels(

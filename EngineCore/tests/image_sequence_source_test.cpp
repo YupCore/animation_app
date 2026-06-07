@@ -49,7 +49,14 @@ std::filesystem::path write_png(
     const std::filesystem::path& file,
     const AnimationAPP::ImageRgba8& image) {
   std::vector<std::uint8_t> bytes;
-  if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+  std::string format_hint = file.extension().string();
+  if (!format_hint.empty() && format_hint.front() == '.') {
+    format_hint.erase(format_hint.begin());
+  }
+  if (format_hint.empty()) {
+    format_hint = "png";
+  }
+  if (!AnimationAPP::write_image_rgba8(&bytes, image, format_hint.c_str())) {
     return std::filesystem::path();
   }
   std::ofstream out(file, std::ios::binary | std::ios::trunc);

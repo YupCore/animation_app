@@ -38,7 +38,7 @@ struct LayerStepResult {
 
 struct LayerRenderOutput {
     const Framebuffer* source_framebuffer = nullptr;
-    LayerRenderTransform composite_state;
+    LayerRenderTransform render_transform;
     LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
     glm::vec4 tint = glm::vec4(1.0f);
     LayerRenderOutputKind kind = LayerRenderOutputKind::LayerContent;

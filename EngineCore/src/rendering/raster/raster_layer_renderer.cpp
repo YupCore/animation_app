@@ -17,52 +17,6 @@ namespace AnimationAPP {
 
 namespace {
 
-bool build_raster_overlay_transform(
-    const Composition& composition,
-    const Layer& layer,
-    FrameTime frame,
-    DrawingId drawing_id,
-    LayerRenderTransform* out_transform) {
-    const RasterLayer* raster = raster_content(layer);
-    if (!raster || raster->width == 0u || raster->height == 0u) {
-        return false;
-    }
-    return build_layer_render_transform(
-        composition,
-        layer,
-        frame,
-        drawing_id == kInvalidDrawingId
-            ? TransformTargetKind::Layer
-            : TransformTargetKind::SourceInstance,
-        visual_transform_source_instance_id_from_drawing(drawing_id),
-        ResolvedSourceGeometry{
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{0, 0, 0, 0},
-            raster->width,
-            raster->height,
-            layer.content_revision,
-            true,
-        },
-        out_transform);
-}
-
 std::uint64_t raster_source_desc_revision(const RasterLayerSourceResult& source) {
     if (!source.runtime_state || !source.runtime_state->tiled_runtime) {
         return source.layer ? source.layer->content_revision : 0u;
@@ -296,10 +250,9 @@ bool RasterLayerRenderer::buildLayerOutput(
     }
 
     out_output->source_framebuffer = processed_source;
-    out_output->composite_state =
-        RasterLayerSourceResolver::compositeStateForFramebuffer(
-            source.composite_state,
-            *processed_source);
+    out_output->render_transform = render_transform_for_source_framebuffer(
+        source.render_transform,
+        *processed_source);
     out_output->kind = LayerRenderOutputKind::LayerContent;
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     return true;
@@ -328,7 +281,7 @@ bool RasterLayerRenderer::buildOverlayOutput(
         return false;
     }
     LayerRenderTransform state;
-    if (!build_raster_overlay_transform(
+    if (!build_raster_layer_render_transform(
             composition,
             *source.layer,
             FrameTime{source.identity.frame_index},
@@ -349,7 +302,7 @@ bool RasterLayerRenderer::buildOverlayOutput(
             static_cast<unsigned long long>(source.identity.drawing_id),
             static_cast<unsigned long long>(overlay.drawing_id),
             static_cast<unsigned>(overlay.placement),
-            source.composite_state.opacity,
+            source.render_transform.opacity,
             overlay.opacity,
             state.opacity);
     }
@@ -385,10 +338,9 @@ bool RasterLayerRenderer::buildOverlayOutput(
     }
 
     out_output->source_framebuffer = overlay_source;
-    out_output->composite_state =
-        RasterLayerSourceResolver::compositeStateForFramebuffer(
-            state,
-            *overlay_source);
+    out_output->render_transform = render_transform_for_source_framebuffer(
+        state,
+        *overlay_source);
     out_output->tint_mode = overlay.tint_mode;
     out_output->tint = overlay.tint;
     out_output->kind = LayerRenderOutputKind::OverlayInsert;

@@ -1,5 +1,41 @@
 #pragma once
 
+// Three-tier frame cache structure in the engine:
+//
+//   1. FrameCache (in-RAM)            -> composition + layer source FBO
+//                                         storage. Sized via EngineInitParams
+//                                         cache fields. See composition/
+//                                         frame_cache.h. This is the "hot"
+//                                         cache that all renderers consult.
+//
+//   2. DiskFrameCache (on disk)       -> persistent .rgba files under
+//                                         %APPDATA%/AnimationAPP/frame_cache/.
+//                                         Backed by LayerPostProcessor for
+//                                         post-effect layer tier results.
+//                                         See rendering/composition/
+//                                         disk_frame_cache.h. Survives
+//                                         process restarts.
+//
+//   3. MediaFrameUploadCache (this)   -> decoded media frames after they have
+//                                         been decoded by MediaDecodeSession
+//                                         and uploaded to a GL texture (FBO).
+//                                         Keyed by source id / revision /
+//                                         width / height / sampling mode /
+//                                         frame index. Survives within a
+//                                         process only.
+//
+// Why three caches? The LRU + byte budget policies differ for each tier:
+// - FrameCache cares about GL resources (FBOs, restore on context loss).
+// - DiskFrameCache cares about .rgba file IO, sharding, and budget eviction
+//   on disk.
+// - MediaFrameUploadCache cares about per-source decode amortization and
+//   the small per-key size of decoded uploads.
+//
+// A future track may consolidate MediaFrameUploadCache into FrameCache
+// (both speak "find by key, return a Framebuffer*"), but that is out of
+// scope here. The three tiers stay separated for now so the upload path
+// can evolve independently of the composition / layer cache.
+
 #include "io/media_decode_session.h"
 #include "io/media_decoder.h"
 #include "project/layer.h"
@@ -27,8 +63,23 @@ struct MediaFrameRequest {
 };
 
 struct MediaFrameUploadKey {
+    // Minimum fields proven necessary: source_id + source_revision identify
+    // the source asset; width / height / sampling_mode / source_frame_index
+    // identify the requested frame.
     std::string source_id;
     std::uint64_t source_revision = 0u;
+    // The fields below MAY be redundant with the minimum set above and
+    // should be benchmarked before being trimmed:
+    //   * stream_index: a change of stream within a source would normally
+    //     bump source_revision (it is a different file or a different
+    //     container). If we ever support in-place stream remapping without
+    //     bumping the source revision, this field is required.
+    //   * alpha_mode: a source whose alpha interpretation changes without
+    //     a content revision bump would need this. Today every alpha-mode
+    //     change is a content change.
+    //   * color_transfer: the YUV->RGB inverse the renderer applies. Two
+    //     identical frames tagged with different transfers need to render
+    //     differently, so this is functionally distinct and should stay.
     std::uint32_t stream_index = 0u;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;

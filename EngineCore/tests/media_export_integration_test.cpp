@@ -316,16 +316,16 @@ TEST_F(MediaExportIntegrationFixture, ExportWritesRequestedCompositionWithoutCha
     }
 
     AnimationAPP::CompositionCreateParams project_params;
-    project_params.width = 16u;
-    project_params.height = 12u;
+    project_params.width = 32u;
+    project_params.height = 24u;
     project_params.duration_frames = 5u;
     project_params.bg_rgba = {0.0f, 0.0f, 1.0f, 1.0f};
     ASSERT_TRUE(engine->createProject(project_params));
     ASSERT_TRUE(engine->setActiveFrame(1u, AnimationAPP::FrameTime(2)));
 
     AnimationAPP::CompositionCreateParams export_params;
-    export_params.width = 20u;
-    export_params.height = 14u;
+    export_params.width = 32u;
+    export_params.height = 24u;
     export_params.duration_frames = 4u;
     export_params.bg_rgba = {1.0f, 0.0f, 0.0f, 0.0f};
     std::uint32_t export_composition_id = 0u;
@@ -360,14 +360,14 @@ TEST_F(MediaExportIntegrationFixture, ExportWritesRequestedCompositionWithoutCha
     const AnimationAPP::MediaProbeResult probe =
         AnimationAPP::probe_media_file(output.string());
     ASSERT_EQ(probe.kind, AnimationAPP::MediaProbeKind::Video);
-    EXPECT_EQ(probe.width, 20u);
-    EXPECT_EQ(probe.height, 14u);
+    EXPECT_EQ(probe.width, 32u);
+    EXPECT_EQ(probe.height, 24u);
     EXPECT_TRUE(probe.codec_name.find("h264") != std::string::npos);
 
     DecodedFrame decoded;
     ASSERT_TRUE(decode_first_frame_rgba8(output, &decoded));
-    ASSERT_EQ(decoded.width, 20);
-    ASSERT_EQ(decoded.height, 14);
+    ASSERT_EQ(decoded.width, 32);
+    ASSERT_EQ(decoded.height, 24);
 
     const std::size_t center_index =
         static_cast<std::size_t>(((decoded.height / 2) * decoded.width +

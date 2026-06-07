@@ -66,6 +66,7 @@ public:
 
     const Framebuffer* currentOutput() const;
     const RenderPlan& lastRenderPlan() const;
+    MediaSourceResolver& mediaSourceResolver() { return m_media_source_resolver; }
     void reloadMediaShaders();
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);

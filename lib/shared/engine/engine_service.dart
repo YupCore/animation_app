@@ -177,11 +177,11 @@ enum EngineTransformOverlaySpace {
   final int value;
 }
 
-enum EngineTransformOverlayTargetKind {
+enum EngineTransformTargetKind {
   layer(0),
   sourceInstance(1);
 
-  const EngineTransformOverlayTargetKind(this.value);
+  const EngineTransformTargetKind(this.value);
   final int value;
 }
 
@@ -191,7 +191,7 @@ class EngineTransformOverlaySettings {
     required this.mode,
     required this.activeCompositionId,
     required this.activeLayerId,
-    this.targetKind = EngineTransformOverlayTargetKind.layer,
+    this.targetKind = EngineTransformTargetKind.layer,
     this.space = EngineTransformOverlaySpace.local,
     this.pivotCompensationEnabled = true,
     this.snapEnabled = false,
@@ -205,7 +205,7 @@ class EngineTransformOverlaySettings {
   final EngineTransformOverlayMode mode;
   final int activeCompositionId;
   final int activeLayerId;
-  final EngineTransformOverlayTargetKind targetKind;
+  final EngineTransformTargetKind targetKind;
   final EngineTransformOverlaySpace space;
   final bool pivotCompensationEnabled;
   final bool snapEnabled;
@@ -280,7 +280,7 @@ class EngineTransformOverride {
 
   final int compositionId;
   final int layerId;
-  final EngineTransformOverlayTargetKind targetKind;
+  final EngineTransformTargetKind targetKind;
   final int sourceInstanceId;
   final double anchorX;
   final double anchorY;
@@ -596,9 +596,9 @@ class EngineService extends _$EngineService {
     return EngineTransformOverride(
       compositionId: readInt('compositionId'),
       layerId: readInt('layerId'),
-      targetKind: EngineTransformOverlayTargetKind.values.firstWhere(
+      targetKind: EngineTransformTargetKind.values.firstWhere(
         (kind) => kind.value == readInt('targetKind'),
-        orElse: () => EngineTransformOverlayTargetKind.layer,
+        orElse: () => EngineTransformTargetKind.layer,
       ),
       sourceInstanceId: readInt('sourceInstanceId'),
       anchorX: readDouble('anchorX'),
@@ -998,7 +998,7 @@ class EngineService extends _$EngineService {
             message:
                 'Engine importMediaFolder response contains a non-map item.',
             details: item,
-      ),
+          ),
     ]);
   }
 
@@ -1038,15 +1038,13 @@ class EngineService extends _$EngineService {
     if (trimmedPath.isEmpty) {
       throw ArgumentError.value(folderPath, 'folderPath', 'must contain text');
     }
-    final result = await _invokeLifecycleResult(
-      'importSequenceFolderAsPaintLayer',
-      {
-        'folderPath': trimmedPath,
-        'compositionId': compositionId,
-        'startFrame': startFrame,
-        'labelSlot': labelSlot,
-      },
-    );
+    final result =
+        await _invokeLifecycleResult('importSequenceFolderAsPaintLayer', {
+          'folderPath': trimmedPath,
+          'compositionId': compositionId,
+          'startFrame': startFrame,
+          'labelSlot': labelSlot,
+        });
     _applyProjectSnapshotFromResult(result);
     return _readRequiredResponseId(
       result,
@@ -1058,7 +1056,7 @@ class EngineService extends _$EngineService {
   Future<EngineTransformOverride> getTransformOverride({
     required int compositionId,
     required int layerId,
-    required EngineTransformOverlayTargetKind targetKind,
+    required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
     _requireProjectReady();
@@ -1084,7 +1082,7 @@ class EngineService extends _$EngineService {
   Future<void> resetTransformOverride({
     required int compositionId,
     required int layerId,
-    required EngineTransformOverlayTargetKind targetKind,
+    required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
     _requireProjectReady();

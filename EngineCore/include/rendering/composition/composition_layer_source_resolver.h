@@ -15,7 +15,7 @@ struct CompositionLayerSourceResult {
     const Layer* layer = nullptr;
     std::uint32_t parent_composition_id = 0u;
     const Composition* source_composition = nullptr;
-    LayerRenderTransform composite_state;
+    LayerRenderTransform render_transform;
 };
 
 class CompositionLayerSourceResolver {

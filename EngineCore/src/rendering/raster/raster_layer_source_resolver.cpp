@@ -9,55 +9,6 @@ namespace AnimationAPP {
 
 namespace {
 
-bool build_raster_render_transform(
-    const Composition& composition,
-    const Layer& layer,
-    FrameTime frame,
-    DrawingId drawing_id,
-    LayerRenderTransform* out_transform) {
-    if (!out_transform) {
-        return false;
-    }
-    const RasterLayer* raster = raster_content(layer);
-    if (!raster || raster->width == 0u || raster->height == 0u) {
-        return false;
-    }
-    return build_layer_render_transform(
-        composition,
-        layer,
-        frame,
-        drawing_id == kInvalidDrawingId
-            ? TransformTargetKind::Layer
-            : TransformTargetKind::SourceInstance,
-        visual_transform_source_instance_id_from_drawing(drawing_id),
-        ResolvedSourceGeometry{
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{
-                0,
-                0,
-                static_cast<int>(raster->width),
-                static_cast<int>(raster->height),
-            },
-            RasterIntRect{0, 0, 0, 0},
-            raster->width,
-            raster->height,
-            layer.content_revision,
-            true,
-        },
-        out_transform);
-}
-
 bool has_tiled_runtime_source(const RasterLayerRuntimeState& runtime) {
     return runtime.tiled_runtime &&
            runtime.tiled_runtime->isInitialized() &&
@@ -137,7 +88,7 @@ bool RasterLayerSourceResolver::resolveLayer(
     if (!resolve_raster_drawing_for_frame(*canonical, frame, &current_drawing_id) ||
         current_drawing_id == kInvalidDrawingId) {
         LayerRenderTransform state;
-        if (!build_raster_render_transform(
+        if (!build_raster_layer_render_transform(
                 composition,
                 layer,
                 frame,
@@ -145,13 +96,13 @@ bool RasterLayerSourceResolver::resolveLayer(
                 &state)) {
             return false;
         }
-        result.composite_state = state;
+        result.render_transform = state;
         *out_source = std::move(result);
         return true;
     }
 
     LayerRenderTransform state;
-    if (!build_raster_render_transform(
+    if (!build_raster_layer_render_transform(
             composition,
             layer,
             frame,
@@ -159,7 +110,7 @@ bool RasterLayerSourceResolver::resolveLayer(
             &state)) {
         return false;
     }
-    result.composite_state = state;
+    result.render_transform = state;
 
     const RasterLayerRuntimeState* runtime =
         runtime_lookup.find(composition.id, layer.id, current_drawing_id);
@@ -276,23 +227,6 @@ bool RasterLayerSourceResolver::resolveRuntimeFramebuffer(
 
 void RasterLayerSourceResolver::shutdown() {
     m_tiled_layer_assembler.shutdown();
-}
-
-LayerRenderTransform RasterLayerSourceResolver::compositeStateForFramebuffer(
-    LayerRenderTransform state,
-    const Framebuffer& source_framebuffer) {
-    state.source_geometry.sample_local_rect = RasterIntRect{
-        0,
-        0,
-        source_framebuffer.getWidth(),
-        source_framebuffer.getHeight(),
-    };
-    state.source_geometry.texture_width =
-        static_cast<std::uint32_t>(source_framebuffer.getWidth());
-    state.source_geometry.texture_height =
-        static_cast<std::uint32_t>(source_framebuffer.getHeight());
-    state.source_geometry.clip_local_rect = RasterIntRect{0, 0, 0, 0};
-    return state;
 }
 
 } // namespace AnimationAPP

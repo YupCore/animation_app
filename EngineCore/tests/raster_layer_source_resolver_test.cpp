@@ -122,11 +122,11 @@ TEST_F(RasterLayerSourceResolverFixture,
   EXPECT_EQ(source.identity.drawing_id, kDrawingId);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_full_width(
-          source.composite_state.source_geometry),
+          source.render_transform.source_geometry),
       128u);
   EXPECT_EQ(
       AnimationAPP::resolved_geometry_full_height(
-          source.composite_state.source_geometry),
+          source.render_transform.source_geometry),
       64u);
 }
 

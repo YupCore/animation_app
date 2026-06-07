@@ -166,15 +166,9 @@ bool CompositionLayerRenderer::renderLayer(
     }
 
     out_output->source_framebuffer = processed_source;
-    out_output->composite_state = source.composite_state;
-    out_output->composite_state.source_geometry.texture_width =
-        static_cast<std::uint32_t>(processed_source->getWidth());
-    out_output->composite_state.source_geometry.texture_height =
-        static_cast<std::uint32_t>(processed_source->getHeight());
-    out_output->composite_state.source_geometry.sample_local_rect =
-        out_output->composite_state.source_geometry.full_local_rect;
-    out_output->composite_state.source_geometry.clip_local_rect =
-        RasterIntRect{0, 0, 0, 0};
+    out_output->render_transform = render_transform_for_source_framebuffer(
+        source.render_transform,
+        *processed_source);
     out_output->kind = LayerRenderOutputKind::LayerContent;
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     if (out_steps) {

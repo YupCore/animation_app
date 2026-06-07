@@ -182,7 +182,7 @@ TEST_F(MediaExportSessionFixture, CapabilityQueryOnlyReturnsUsablePairs) {
         entries,
         ENGINE_MEDIA_EXPORT_CONTAINER_MP4,
         ENGINE_MEDIA_EXPORT_CODEC_H264,
-        "libx264"));
+        "libopenh264"));
     EXPECT_TRUE(has_capability(
         entries,
         ENGINE_MEDIA_EXPORT_CONTAINER_WEBM,
@@ -205,8 +205,8 @@ TEST_F(MediaExportSessionFixture, StartRejectsSecondExportAndPollAdvancesProgres
     ASSERT_NE(engine, nullptr);
 
     AnimationAPP::CompositionCreateParams project_params;
-    project_params.width = 16u;
-    project_params.height = 12u;
+    project_params.width = 32u;
+    project_params.height = 24u;
     project_params.duration_frames = 3u;
     project_params.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
     ASSERT_TRUE(engine->createProject(project_params));

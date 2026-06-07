@@ -199,7 +199,7 @@ class ViewportPanelController extends _$ViewportPanelController {
       mode: _toEngineTransformOverlayMode(transformTool.mode),
       activeCompositionId: state.activeCompositionId,
       activeLayerId: state.activeCompositionId > 0 ? activeLayerId : 0,
-      targetKind: _toEngineTransformOverlayTargetKind(transformTool.target),
+      targetKind: _toEngineTransformTargetKind(transformTool.target),
       space: _toEngineTransformOverlaySpace(transformTool.space),
       pivotCompensationEnabled: transformTool.pivotCompensationEnabled,
       snapEnabled: transformTool.snapEnabled,
@@ -419,12 +419,11 @@ EngineTransformOverlaySpace _toEngineTransformOverlaySpace(
   };
 }
 
-EngineTransformOverlayTargetKind _toEngineTransformOverlayTargetKind(
+EngineTransformTargetKind _toEngineTransformTargetKind(
   ViewportTransformTarget target,
 ) {
   return switch (target) {
-    ViewportTransformTarget.layer => EngineTransformOverlayTargetKind.layer,
-    ViewportTransformTarget.cel =>
-      EngineTransformOverlayTargetKind.sourceInstance,
+    ViewportTransformTarget.layer => EngineTransformTargetKind.layer,
+    ViewportTransformTarget.cel => EngineTransformTargetKind.sourceInstance,
   };
 }

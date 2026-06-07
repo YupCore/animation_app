@@ -63,8 +63,9 @@ app.*.map.json
 /EngineCore/**/build.ninja
 /EngineCore/**/rules.ninja
 
-# LLMs
-plans/
-
 # Exclude debug captures
 debug_captures/
+
+# opencode temp
+.opencode/tmp/
+.mavis/

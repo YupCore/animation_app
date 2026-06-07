@@ -251,7 +251,10 @@ TransformOverlayContext Renderer::makeTransformOverlayContext()
     TransformOverlayContext context;
     context.renderer = this;
     context.project_document = &m_projectSession.m_projectDocument;
+    context.raster_layer_runtimes = &m_projectSession.m_rasterLayerRuntimes;
+    context.layer_composite_pass = &m_layerCompositePass;
     context.composition_renderer = &m_compositionRenderer;
+    context.thumbnail_renderer = &m_thumbnailRenderer;
     context.camera_controller = &m_cameraController;
     context.output_width = presentationOutputWidth();
     context.output_height = presentationOutputHeight();
