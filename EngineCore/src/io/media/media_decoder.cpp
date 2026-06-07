@@ -275,13 +275,36 @@ bool decode_first_frame_to_rgba8(
             result.width = src_w;
             result.height = src_h;
             result.pixels.assign(row_bytes * height_size, 0u);
-            std::uint8_t* dst_slices[4] = {
-                result.pixels.data(), nullptr, nullptr, nullptr};
-            int dst_strides[4] = {
-                static_cast<int>(row_bytes), 0, 0, 0};
+            std::uint8_t* dst_slices[4] = {};
+            int dst_strides[4] = {};
+            const int alloc_ret = av_image_alloc(
+                dst_slices,
+                dst_strides,
+                src_w,
+                src_h,
+                AV_PIX_FMT_RGBA,
+                32);
+            AvOwnedBuffer dst_buffer;
+            if (alloc_ret >= 0) {
+                dst_buffer.data = dst_slices[0];
+            }
+            if (alloc_ret < 0 || !dst_slices[0] ||
+                dst_strides[0] < static_cast<int>(row_bytes)) {
+                av_frame_unref(frame.frame);
+                ENGINE_LOG_ERROR(
+                    "MediaDecoder::decode_first_frame_to_rgba8 - rgba output allocation failed: %s",
+                    ffmpeg_utils::error_string(alloc_ret).c_str());
+                return false;
+            }
+            const std::uint8_t* src_slices[4] = {
+                frame.frame->data[0],
+                frame.frame->data[1],
+                frame.frame->data[2],
+                frame.frame->data[3],
+            };
             const int scale_h = sws_scale(
                 sws.ctx,
-                const_cast<const std::uint8_t**>(frame.frame->data),
+                src_slices,
                 frame.frame->linesize,
                 0,
                 src_h,
@@ -294,6 +317,13 @@ bool decode_first_frame_to_rgba8(
                     scale_h,
                     src_h);
                 return false;
+            }
+            for (int y = 0; y < src_h; ++y) {
+                std::memcpy(
+                    result.pixels.data() + (static_cast<std::size_t>(y) * row_bytes),
+                    dst_slices[0] + (static_cast<std::size_t>(y) *
+                                     static_cast<std::size_t>(dst_strides[0])),
+                    row_bytes);
             }
             out_decoded->image = std::move(result);
             decoded = true;

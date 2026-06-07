@@ -148,6 +148,20 @@ TEST(MediaDecoderTest, JpegRoundTripDecodesToCorrectDimensions) {
     EXPECT_TRUE(any_nonzero);
 }
 
+TEST(MediaDecoderTest, ProgressiveJpegsDecodeFromUserPaths) {
+    const char* files[] = {
+        "C:/Users/yup_c/Downloads/HKLwVUcaoAAEuSq.jpg",
+        "C:/Users/yup_c/Downloads/HKJ1Tr8bgAAyigH.jpg",
+    };
+    for (const char* file : files) {
+        AnimationAPP::ImageRgba8 decoded;
+        ASSERT_TRUE(AnimationAPP::read_image_rgba8(file, &decoded)) << file;
+        EXPECT_GT(decoded.width, 0);
+        EXPECT_GT(decoded.height, 0);
+        EXPECT_FALSE(decoded.pixels.empty());
+    }
+}
+
 TEST(MediaDecoderTest, TargaRoundTripPreservesPixelsExactly) {
     // TGA lacks a fixed file signature, so the demuxer relies on the file
     // extension for auto-detection. Round-trip through a real file with a

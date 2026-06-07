@@ -3351,6 +3351,51 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
     EXPECT_STREQ(summary.name, "Shot 010");
 }
 
+TEST_F(EngineCommandFixture, ImportUserProgressiveJpegsDoesNotHang) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 640u;
+    create_params.height = 360u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 120u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    struct Case {
+        const char* path;
+        std::uint32_t width;
+        std::uint32_t height;
+    };
+    const Case cases[] = {
+        {"C:/Users/yup_c/Downloads/HKLwVUcaoAAEuSq.jpg", 600u, 800u},
+        {"C:/Users/yup_c/Downloads/HKJ1Tr8bgAAyigH.jpg", 1080u, 992u},
+    };
+
+    for (const Case& c : cases) {
+        EngineMediaImportFileParams import_params =
+            engine_media_import_file_params_defaults_v1();
+        import_params.composition_id = 1u;
+        import_params.path = c.path;
+
+        EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+        ASSERT_EQ(
+            engine_import_media_file(m_handle, &import_params, &batch),
+            ENGINE_STATUS_OK)
+            << c.path << ": " << (engine_last_error() ? engine_last_error() : "");
+        ASSERT_EQ(batch.item_count, 1u) << c.path;
+
+        const EngineImportedMediaSummary& imported = batch.items[0];
+        EXPECT_EQ(
+            imported.source_type,
+            static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE));
+        EXPECT_EQ(imported.width, c.width);
+        EXPECT_EQ(imported.height, c.height);
+    }
+}
+
 TEST_F(EngineCommandFixture, ImportMediaFileAndCreateMediaLayerRoundTrip) {
     create_engine();
 
