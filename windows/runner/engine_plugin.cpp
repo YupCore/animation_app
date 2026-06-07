@@ -1355,6 +1355,54 @@ static bool ParseTransformOverride(
   return true;
 }
 
+static bool ParseSourceTransform(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineSourceTransform* out_transform,
+    std::string* error) {
+  if (!out_transform) {
+    *error = std::string(context) + " output transform missing";
+    return false;
+  }
+  EngineSourceTransform transform = engine_source_transform_defaults_v1();
+  double position_x = 0.0;
+  double position_y = 0.0;
+  double scale_x = 1.0;
+  double scale_y = 1.0;
+  double rotation_radians = 0.0;
+  int64_t source_instance_id = 0;
+  const auto read_finite_double = [&](const char* key, double* out_value) {
+    const auto it = map.find(flutter::EncodableValue(key));
+    if (it == map.end()) {
+      *error = std::string(context) + " missing field: " + key;
+      return false;
+    }
+    if (!ReadNumber(it->second, out_value) || !std::isfinite(*out_value)) {
+      *error = std::string(context) + " field must be finite number: " + key;
+      return false;
+    }
+    return true;
+  };
+  if (!ReadRequiredUint32(map, "compositionId", context, &transform.composition_id, error) ||
+      !ReadRequiredUint32(map, "layerId", context, &transform.layer_id, error) ||
+      !ReadRequiredInt64AllowZero(map, "sourceInstanceId", context, &source_instance_id, error) ||
+      !read_finite_double("positionX", &position_x) ||
+      !read_finite_double("positionY", &position_y) ||
+      !read_finite_double("scaleX", &scale_x) ||
+      !read_finite_double("scaleY", &scale_y) ||
+      !read_finite_double("rotationRadians", &rotation_radians)) {
+    return false;
+  }
+  transform.source_instance_id = static_cast<uint64_t>(source_instance_id);
+  transform.position[0] = static_cast<float>(position_x);
+  transform.position[1] = static_cast<float>(position_y);
+  transform.scale[0] = static_cast<float>(scale_x);
+  transform.scale[1] = static_cast<float>(scale_y);
+  transform.rotation_radians = static_cast<float>(rotation_radians);
+  *out_transform = transform;
+  return true;
+}
+
 static std::string BoundedCString(const char* text, std::size_t capacity) {
   if (!text || capacity == 0u) {
     return std::string();
@@ -1645,6 +1693,28 @@ static flutter::EncodableMap TransformOverrideMap(
        flutter::EncodableValue(static_cast<double>(transform.anchor[0]))},
       {flutter::EncodableValue("anchorY"),
        flutter::EncodableValue(static_cast<double>(transform.anchor[1]))},
+      {flutter::EncodableValue("positionX"),
+       flutter::EncodableValue(static_cast<double>(transform.position[0]))},
+      {flutter::EncodableValue("positionY"),
+       flutter::EncodableValue(static_cast<double>(transform.position[1]))},
+      {flutter::EncodableValue("scaleX"),
+       flutter::EncodableValue(static_cast<double>(transform.scale[0]))},
+      {flutter::EncodableValue("scaleY"),
+       flutter::EncodableValue(static_cast<double>(transform.scale[1]))},
+      {flutter::EncodableValue("rotationRadians"),
+       flutter::EncodableValue(static_cast<double>(transform.rotation_radians))},
+  };
+}
+
+static flutter::EncodableMap SourceTransformMap(
+    const EngineSourceTransform& transform) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.layer_id))},
+      {flutter::EncodableValue("sourceInstanceId"),
+       flutter::EncodableValue(static_cast<int64_t>(transform.source_instance_id))},
       {flutter::EncodableValue("positionX"),
        flutter::EncodableValue(static_cast<double>(transform.position[0]))},
       {flutter::EncodableValue("positionY"),
@@ -5290,6 +5360,128 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_TRANSFORM_OVERRIDE_FAILED",
           "engine_set_transform_override",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "getSourceTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getSourceTransform expects a map"); return; }
+    if (!engine_) { result->Error("GET_SOURCE_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    int64_t source_instance_id = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getSourceTransform", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getSourceTransform", &layer_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "sourceInstanceId", "getSourceTransform", &source_instance_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineSourceTransform transform = engine_source_transform_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &status, &transform, composition_id, layer_id, source_instance_id]() {
+        status = engine_
+            ? engine_get_source_transform(
+                engine_,
+                composition_id,
+                layer_id,
+                static_cast<uint64_t>(source_instance_id),
+                &transform)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("GET_SOURCE_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "GET_SOURCE_TRANSFORM_FAILED",
+          "engine_get_source_transform",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("transform"),
+         flutter::EncodableValue(SourceTransformMap(transform))},
+    }));
+
+  } else if (name == "setSourceTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setSourceTransform expects a map"); return; }
+    if (!engine_) { result->Error("SET_SOURCE_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    EngineSourceTransform transform = engine_source_transform_defaults_v1();
+    std::string parse_error;
+    if (!ParseSourceTransform(*args, "setSourceTransform", &transform, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, &transform]() {
+        status = engine_
+            ? engine_set_source_transform(engine_, &transform)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_SOURCE_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_SOURCE_TRANSFORM_FAILED",
+          "engine_set_source_transform",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "resetSourceTransform") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "resetSourceTransform expects a map"); return; }
+    if (!engine_) { result->Error("RESET_SOURCE_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    int64_t source_instance_id = 0;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "resetSourceTransform", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "resetSourceTransform", &layer_id, &parse_error) ||
+        !ReadRequiredInt64AllowZero(*args, "sourceInstanceId", "resetSourceTransform", &source_instance_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, composition_id, layer_id, source_instance_id]() {
+        status = engine_
+            ? engine_reset_source_transform(
+                engine_,
+                composition_id,
+                layer_id,
+                static_cast<uint64_t>(source_instance_id))
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("RESET_SOURCE_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "RESET_SOURCE_TRANSFORM_FAILED",
+          "engine_reset_source_transform",
           status);
       return;
     }

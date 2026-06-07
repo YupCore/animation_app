@@ -171,6 +171,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   void applyActiveCompositionLayers(
     EngineCompositionLayerList layerList, {
     EngineCompositionTimelineSnapshot? timeline,
+    bool scheduleActiveCelSync = true,
   }) {
     final sameComposition =
         state.activeCompositionId == layerList.compositionId;
@@ -249,7 +250,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     );
     ref.invalidate(projectFrameLibraryProvider);
     _syncNativePlaybackWithState();
-    unawaited(_syncActiveSourceInstanceTransform());
+    if (scheduleActiveCelSync) {
+      unawaited(_syncActiveSourceInstanceTransform());
+    }
   }
 
   Future<void> createRasterLayerAndEditName() async {
@@ -2924,22 +2927,24 @@ class TimelinePanelController extends _$TimelinePanelController {
     EngineLayerSnapshot layer, {
     required TimelineLayerProperties before,
     required TimelineLayerProperties after,
+    bool alreadyApplied = false,
   }) async {
     if (before == after) {
       return;
     }
-    await ref
-        .read(editorHistoryControllerProvider.notifier)
-        .perform(
-          ValueChangeHistoryCommand<TimelineLayerProperties>(
-            label: 'Layer Transform',
-            before: before,
-            after: after,
-            apply: (ref, value) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyLayerProperties(layerId: layer.id, properties: value),
-          ),
-        );
+    final command = ValueChangeHistoryCommand<TimelineLayerProperties>(
+      label: 'Layer Transform',
+      before: before,
+      after: after,
+      apply: (ref, value) => ref
+          .read(timelinePanelControllerProvider.notifier)
+          .applyLayerProperties(layerId: layer.id, properties: value),
+    );
+    if (alreadyApplied) {
+      ref.read(editorHistoryControllerProvider.notifier).recordApplied(command);
+      return;
+    }
+    await ref.read(editorHistoryControllerProvider.notifier).perform(command);
   }
 
   Future<void> _recordActiveCelTransformChange({
@@ -2948,27 +2953,29 @@ class TimelinePanelController extends _$TimelinePanelController {
     required int drawingId,
     required TimelineCelTransform before,
     required TimelineCelTransform after,
+    bool alreadyApplied = false,
   }) async {
     if (before == after) {
       return;
     }
-    await ref
-        .read(editorHistoryControllerProvider.notifier)
-        .perform(
-          ValueChangeHistoryCommand<TimelineCelTransform>(
-            label: 'Cel Transform',
-            before: before,
-            after: after,
-            apply: (ref, value) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                .applyCelTransform(
-                  compositionId: compositionId,
-                  layerId: layerId,
-                  drawingId: drawingId,
-                  transform: value,
-                ),
+    final command = ValueChangeHistoryCommand<TimelineCelTransform>(
+      label: 'Cel Transform',
+      before: before,
+      after: after,
+      apply: (ref, value) => ref
+          .read(timelinePanelControllerProvider.notifier)
+          .applyCelTransform(
+            compositionId: compositionId,
+            layerId: layerId,
+            drawingId: drawingId,
+            transform: value,
           ),
-        );
+    );
+    if (alreadyApplied) {
+      ref.read(editorHistoryControllerProvider.notifier).recordApplied(command);
+      return;
+    }
+    await ref.read(editorHistoryControllerProvider.notifier).perform(command);
   }
 
   Future<void> commitExternalLayerTransform({
@@ -2991,6 +2998,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       layer,
       before: _normalizeLayerProperties(beforeProperties),
       after: timelineLayerPropertiesFromLayer(layer),
+      alreadyApplied: true,
     );
   }
 
@@ -3003,21 +3011,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId <= 0 || layerId <= 0 || drawingId <= 0) {
       return;
     }
-    TimelineCelTransform afterTransform;
-    try {
-      final transform = await ref
-          .read(engineServiceProvider.notifier)
-          .getSourceTransform(
-            compositionId: compositionId,
-            layerId: layerId,
-            sourceInstanceId: drawingId,
-          );
-      afterTransform = _timelineCelTransformFromEngineSourceTransform(
-        transform,
-      );
-    } catch (error) {
+    final afterTransform =
+        state.activeCompositionId == compositionId &&
+            state.activeLayerId == layerId &&
+            state.activeCelDrawingId == drawingId
+        ? state.activeCelTransform
+        : null;
+    if (afterTransform == null) {
       state = state.copyWith(
-        errorMessage: () => 'Cel transform history sync failed: $error',
+        errorMessage: () =>
+            'Cel transform history sync failed: active cel state unavailable.',
       );
       return;
     }
@@ -3027,6 +3030,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       drawingId: drawingId,
       before: _normalizeCelTransform(beforeTransform),
       after: _normalizeCelTransform(afterTransform),
+      alreadyApplied: true,
     );
   }
 
@@ -4844,7 +4848,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       errorMessage: () => null,
     );
     ref.invalidate(projectFrameLibraryProvider);
-    unawaited(_syncActiveSourceInstanceTransform());
+    await _syncActiveSourceInstanceTransform();
   }
 
   void _clearSelectedCels() {
@@ -4902,7 +4906,12 @@ class TimelinePanelController extends _$TimelinePanelController {
         state.activeCompositionId != compositionId) {
       return;
     }
-    applyActiveCompositionLayers(layerList, timeline: timeline);
+    applyActiveCompositionLayers(
+      layerList,
+      timeline: timeline,
+      scheduleActiveCelSync: false,
+    );
+    await _syncActiveSourceInstanceTransform();
   }
 
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> _animatedGroupsByLayerId(

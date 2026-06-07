@@ -503,6 +503,19 @@ bool EngineInstance::getTransformOverride(
         out_transform);
 }
 
+bool EngineInstance::getSourceTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint64_t source_instance_id,
+    SourceTransform* out_transform) const
+{
+    return m_projectSession.getSourceTransform(
+        composition_id,
+        layer_id,
+        source_instance_id,
+        out_transform);
+}
+
 bool EngineInstance::setTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -519,6 +532,20 @@ bool EngineInstance::setTransformOverride(
         transform);
 }
 
+bool EngineInstance::setSourceTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint64_t source_instance_id,
+    const SourceTransform& transform)
+{
+    return m_projectSession.setSourceTransform(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        source_instance_id,
+        transform);
+}
+
 bool EngineInstance::resetTransformOverride(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -530,6 +557,18 @@ bool EngineInstance::resetTransformOverride(
         composition_id,
         layer_id,
         target_kind,
+        source_instance_id);
+}
+
+bool EngineInstance::resetSourceTransform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint64_t source_instance_id)
+{
+    return m_projectSession.resetSourceTransform(
+        *m_renderer,
+        composition_id,
+        layer_id,
         source_instance_id);
 }
 

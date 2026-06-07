@@ -898,6 +898,95 @@ void main() {
   );
 
   test(
+    'source transform lifecycle methods use dedicated channel calls',
+    () async {
+      Map<dynamic, dynamic>? getPayload;
+      Map<dynamic, dynamic>? setPayload;
+      Map<dynamic, dynamic>? resetPayload;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object?>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'getSourceTransform':
+            getPayload = call.arguments as Map<dynamic, dynamic>;
+            return <String, Object?>{
+              'statusCode': 0,
+              'transform': <String, Object?>{
+                'compositionId': getPayload!['compositionId'] as int,
+                'layerId': getPayload!['layerId'] as int,
+                'sourceInstanceId': getPayload!['sourceInstanceId'] as int,
+                'positionX': 9.0,
+                'positionY': -3.0,
+                'scaleX': 1.5,
+                'scaleY': 0.5,
+                'rotationRadians': 0.25,
+              },
+            };
+          case 'setSourceTransform':
+            setPayload = call.arguments as Map<dynamic, dynamic>;
+            return 0;
+          case 'resetSourceTransform':
+            resetPayload = call.arguments as Map<dynamic, dynamic>;
+            return 0;
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+      final transform = await service.getSourceTransform(
+        compositionId: 7,
+        layerId: 11,
+        sourceInstanceId: 42,
+      );
+      await service.setSourceTransform(
+        const EngineSourceTransform(
+          compositionId: 7,
+          layerId: 11,
+          sourceInstanceId: 42,
+          positionX: 12.0,
+          positionY: -8.0,
+          scaleX: 1.1,
+          scaleY: 0.9,
+          rotationRadians: 0.75,
+        ),
+      );
+      await service.resetSourceTransform(
+        compositionId: 7,
+        layerId: 11,
+        sourceInstanceId: 42,
+      );
+
+      expect(getPayload?['compositionId'], 7);
+      expect(getPayload?['layerId'], 11);
+      expect(getPayload?['sourceInstanceId'], 42);
+      expect(transform.compositionId, 7);
+      expect(transform.layerId, 11);
+      expect(transform.sourceInstanceId, 42);
+      expect(transform.positionX, 9.0);
+      expect(transform.positionY, -3.0);
+      expect(setPayload, isNotNull);
+      expect(setPayload?['targetKind'], isNull);
+      expect(setPayload?['anchorX'], isNull);
+      expect(setPayload?['anchorY'], isNull);
+      expect(setPayload?['sourceInstanceId'], 42);
+      expect(resetPayload?['compositionId'], 7);
+      expect(resetPayload?['layerId'], 11);
+      expect(resetPayload?['sourceInstanceId'], 42);
+    },
+  );
+
+  test(
     'createProject sends typed payload and stores returned settings',
     () async {
       Map<dynamic, dynamic>? createPayload;

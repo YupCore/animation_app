@@ -189,6 +189,11 @@ private:
         TransformTargetKind target_kind,
         std::uint64_t source_instance_id,
         LayerTransform* out_transform) const;
+    bool getSourceTransform(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint64_t source_instance_id,
+        SourceTransform* out_transform) const;
     bool setTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
@@ -196,11 +201,22 @@ private:
         TransformTargetKind target_kind,
         std::uint64_t source_instance_id,
         const LayerTransform& transform);
+    bool setSourceTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint64_t source_instance_id,
+        const SourceTransform& transform);
     bool resetTransformOverride(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         TransformTargetKind target_kind,
+        std::uint64_t source_instance_id);
+    bool resetSourceTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
         std::uint64_t source_instance_id);
     bool createMediaLayer(
         Renderer& renderer,

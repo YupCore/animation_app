@@ -9,6 +9,7 @@
 #include "io/media/media_probe.h"
 #include "rendering/renderer.h"
 #include "rendering/media/rgba_to_linear_pass.h"
+#include "rendering/visual_transform.h"
 #include "rendering/render_target_desc.h"
 
 #include <algorithm>
@@ -50,27 +51,6 @@ namespace AnimationAPP
             find_composition_by_id(document, composition_id);
         return composition &&
                composition->render_revision != before_revision;
-    }
-
-    LayerTransform layer_transform_from_source_transform(
-        const SourceTransform& transform)
-    {
-        LayerTransform layer_transform;
-        layer_transform.position = transform.position;
-        layer_transform.scale = transform.scale;
-        layer_transform.rotation_radians = transform.rotation_radians;
-        layer_transform.anchor = {0.0f, 0.0f};
-        return layer_transform;
-    }
-
-    SourceTransform source_transform_from_layer_transform(
-        const LayerTransform& transform)
-    {
-        SourceTransform source_transform;
-        source_transform.position = transform.position;
-        source_transform.scale = transform.scale;
-        source_transform.rotation_radians = transform.rotation_radians;
-        return source_transform;
     }
 
     void mark_layer_effect_stack_changed(Composition& composition, Layer& layer)
@@ -1317,15 +1297,35 @@ namespace AnimationAPP
             return true;
         }
         SourceTransform source_transform;
+        if (!getSourceTransform(
+                composition_id,
+                layer_id,
+                source_instance_id,
+                &source_transform)) {
+            return false;
+        }
+        *out_transform =
+            layer_transform_from_source_transform_without_anchor(source_transform);
+        return true;
+    }
+
+    bool RendererProjectSession::getSourceTransform(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint64_t source_instance_id,
+        SourceTransform* out_transform) const
+    {
+        if (!m_hasActiveProject || !out_transform) {
+            return false;
+        }
         if (!AnimationAPP::get_layer_source_transform_override(
             m_projectDocument,
             composition_id,
             layer_id,
             source_instance_id,
-            &source_transform)) {
+            out_transform)) {
             return false;
         }
-        *out_transform = layer_transform_from_source_transform(source_transform);
         return true;
     }
 
@@ -1340,27 +1340,55 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return false;
         }
+        if (target_kind != TransformTargetKind::Layer) {
+            return setSourceTransform(
+                renderer,
+                composition_id,
+                layer_id,
+                source_instance_id,
+                source_transform_from_layer_transform(transform));
+        }
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (target_kind == TransformTargetKind::Layer) {
-            const Layer* current_layer =
-                before ? find_layer_by_id(*before, layer_id) : nullptr;
-            if (!current_layer ||
-                !set_layer_properties(
-                    m_projectDocument,
-                    composition_id,
-                    layer_id,
-                    transform,
-                    current_layer->opacity)) {
-                return false;
-            }
-        } else if (!AnimationAPP::set_layer_source_transform_override(
-                       m_projectDocument,
-                       composition_id,
-                       layer_id,
-                       source_instance_id,
-                       source_transform_from_layer_transform(transform))) {
+        const Layer* current_layer =
+            before ? find_layer_by_id(*before, layer_id) : nullptr;
+        if (!current_layer ||
+            !set_layer_properties(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                transform,
+                current_layer->opacity)) {
+            return false;
+        }
+        const Composition* after =
+            find_composition_by_id(m_projectDocument, composition_id);
+        if (after && after->render_revision != before_revision) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::setSourceTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint64_t source_instance_id,
+        const SourceTransform& transform)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const Composition* before =
+            find_composition_by_id(m_projectDocument, composition_id);
+        const std::uint64_t before_revision = before ? before->render_revision : 0u;
+        if (!AnimationAPP::set_layer_source_transform_override(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                source_instance_id,
+                transform)) {
             return false;
         }
         const Composition* after =
@@ -1381,26 +1409,52 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return false;
         }
+        if (target_kind != TransformTargetKind::Layer) {
+            return resetSourceTransform(
+                renderer,
+                composition_id,
+                layer_id,
+                source_instance_id);
+        }
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (target_kind == TransformTargetKind::Layer) {
-            const Layer* current_layer =
-                before ? find_layer_by_id(*before, layer_id) : nullptr;
-            if (!current_layer ||
-                !set_layer_properties(
-                    m_projectDocument,
-                    composition_id,
-                    layer_id,
-                    LayerTransform{},
-                    current_layer->opacity)) {
-                return false;
-            }
-        } else if (!AnimationAPP::reset_layer_source_transform_override(
-                       m_projectDocument,
-                       composition_id,
-                       layer_id,
-                       source_instance_id)) {
+        const Layer* current_layer =
+            before ? find_layer_by_id(*before, layer_id) : nullptr;
+        if (!current_layer ||
+            !set_layer_properties(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                LayerTransform{},
+                current_layer->opacity)) {
+            return false;
+        }
+        const Composition* after =
+            find_composition_by_id(m_projectDocument, composition_id);
+        if (after && after->render_revision != before_revision) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::resetSourceTransform(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        std::uint64_t source_instance_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const Composition* before =
+            find_composition_by_id(m_projectDocument, composition_id);
+        const std::uint64_t before_revision = before ? before->render_revision : 0u;
+        if (!AnimationAPP::reset_layer_source_transform_override(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                source_instance_id)) {
             return false;
         }
         const Composition* after =

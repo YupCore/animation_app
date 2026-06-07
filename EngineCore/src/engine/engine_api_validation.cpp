@@ -907,6 +907,49 @@ EngineStatus validate_transform_override(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus validate_source_transform(
+    const EngineSourceTransform* transform,
+    const char* callsite,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(callsite, "engine_set_source_transform");
+    if (!transform) {
+        set_engine_api_error(error_sink, prefix + ": null transform");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->struct_size < sizeof(EngineSourceTransform)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (transform->version != ENGINE_SOURCE_TRANSFORM_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported transform version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (transform->composition_id == 0u ||
+        transform->layer_id == 0u ||
+        transform->source_instance_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (int index = 0; index < 2; ++index) {
+        if (!std::isfinite(transform->position[index]) ||
+            !std::isfinite(transform->scale[index])) {
+            set_engine_api_error(error_sink, prefix + ": transform components must be finite");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (!std::isfinite(transform->rotation_radians) ||
+        transform->reserved0 != 0u ||
+        transform->reserved1 != 0u ||
+        transform->reserved2 != 0u ||
+        transform->reserved3 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": invalid rotation or reserved fields");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus validate_media_export_request(
     const EngineMediaExportRequest* request,
     const char* context,
@@ -1075,6 +1118,16 @@ SourceTransform source_transform_from_engine_override(
     return native_transform;
 }
 
+SourceTransform source_transform_from_engine_source_transform(
+    const EngineSourceTransform& transform)
+{
+    SourceTransform native_transform;
+    native_transform.position = {transform.position[0], transform.position[1]};
+    native_transform.scale = {transform.scale[0], transform.scale[1]};
+    native_transform.rotation_radians = transform.rotation_radians;
+    return native_transform;
+}
+
 void write_engine_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -1118,6 +1171,27 @@ void write_engine_source_transform_override(
     out_transform->source_instance_id = source_instance_id;
     out_transform->anchor[0] = 0.0f;
     out_transform->anchor[1] = 0.0f;
+    out_transform->position[0] = native_transform.position[0];
+    out_transform->position[1] = native_transform.position[1];
+    out_transform->scale[0] = native_transform.scale[0];
+    out_transform->scale[1] = native_transform.scale[1];
+    out_transform->rotation_radians = native_transform.rotation_radians;
+}
+
+void write_engine_source_transform(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint64_t source_instance_id,
+    const SourceTransform& native_transform,
+    EngineSourceTransform* out_transform)
+{
+    if (!out_transform) {
+        return;
+    }
+    *out_transform = engine_source_transform_defaults_v1();
+    out_transform->composition_id = composition_id;
+    out_transform->layer_id = layer_id;
+    out_transform->source_instance_id = source_instance_id;
     out_transform->position[0] = native_transform.position[0];
     out_transform->position[1] = native_transform.position[1];
     out_transform->scale[0] = native_transform.scale[0];

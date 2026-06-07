@@ -41,15 +41,6 @@ TransformTargetKind overlay_target_kind(
         : TransformTargetKind::Layer;
 }
 
-SourceTransform source_transform_from_layer_transform(
-    const LayerTransform& transform) {
-    SourceTransform source_transform;
-    source_transform.position = transform.position;
-    source_transform.scale = transform.scale;
-    source_transform.rotation_radians = transform.rotation_radians;
-    return source_transform;
-}
-
 RasterIntRect interaction_local_rect(
     const LayerRenderTransform& render_transform,
     bool source_instance_target) {

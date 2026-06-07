@@ -65,15 +65,14 @@ ResolvedSourceGeometry make_full_source_geometry(
     std::uint32_t source_width,
     std::uint32_t source_height,
     std::uint64_t source_revision);
+SourceTransform source_transform_from_layer_transform(
+    const LayerTransform& transform);
+LayerTransform layer_transform_from_source_transform_without_anchor(
+    const SourceTransform& transform);
 
 const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
     const Layer& layer,
     std::uint64_t source_instance_id);
-bool resolve_authored_transform_for_target(
-    const Layer& layer,
-    TransformTargetKind target_kind,
-    std::uint64_t source_instance_id,
-    LayerTransform* out_transform);
 
 bool build_visual_local_matrix(
     const LayerTransform& transform,
@@ -89,25 +88,6 @@ bool build_visual_transform_matrices(
     std::uint32_t source_height,
     glm::mat3* out_local_to_composition,
     glm::mat3* out_composition_to_local);
-bool build_nested_visual_transform_matrices(
-    const Composition& composition,
-    const LayerTransform& parent_transform,
-    std::uint32_t parent_width,
-    std::uint32_t parent_height,
-    const LayerTransform* local_transform,
-    std::uint32_t source_width,
-    std::uint32_t source_height,
-    glm::mat3* out_local_to_composition,
-    glm::mat3* out_composition_to_local);
-bool build_resolved_visual_transform(
-    const Composition& composition,
-    const Layer& layer,
-    TransformTargetKind target_kind,
-    std::uint64_t source_instance_id,
-    const LayerTransform& authored_transform,
-    float opacity,
-    const ResolvedSourceGeometry& source_geometry,
-    ResolvedVisualTransform* out_transform);
 bool build_layer_render_transform(
     const Composition& composition,
     const Layer& layer,

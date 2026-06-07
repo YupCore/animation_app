@@ -2,6 +2,35 @@
 
 AnimationAPP is a cross-platform motion graphics, drawing, and video compositing editor. It should evolve like a serious creative tool: dense Flutter editor UI, fast native rendering, strong drawing workflows, clean timeline/layer fundamentals, and code that future agents can extend without chaos.
 
+## Cleanup Refactor Bias
+
+When the task is explicitly a cleanup, contract simplification, legacy removal, format unification, color-space unification, transform refactor, or "remove redundant X" refactor, do not preserve the old shape by default.
+
+Default cleanup behavior in this repo:
+
+- Delete obsolete code instead of moving it under a new wrapper.
+- Remove compatibility shims unless the user explicitly asks to preserve them.
+- Collapse duplicated paths to one canonical path, even if that breaks old internal call sites that can be updated in the same change.
+- Prefer changing tests to the new intended contract over preserving accidental legacy behavior just because tests currently assert it.
+- Treat "make it compile and keep old behavior" as the wrong goal for cleanup refactors.
+- If an old helper, bridge method, payload field, CPU conversion step, row-flip path, color conversion, or transform abstraction only exists to preserve a superseded contract, cut it out.
+
+During cleanup refactors, do not add:
+
+- New wrappers around legacy behavior.
+- Temporary-looking "compat" helpers that have no explicit removal step in the same change.
+- Parallel old/new code paths unless the user explicitly asked for staged migration.
+- "Backwards compatible for external callers" preservation when the callers are all inside this repo and can be updated now.
+
+Required mindset for cleanup work:
+
+- First identify the intended final contract.
+- Then identify every place still shaped around the old contract.
+- Then remove the old contract from root ownership boundaries: native model, bridge payloads, Flutter state, tests, and helper APIs.
+- If a helper becomes trivial, duplicated, or policy-confused after the cleanup, inline or delete it.
+
+AnimationAPP is early-stage. For cleanup refactors, bias strongly toward a clean slate over compatibility unless the user says otherwise.
+
 ## Skill Use Requirement
 
 Before planning large refactors or architecture work, inspect the skills available in the current agent environment and use the relevant ones. For this repo, Flutter/Riverpod work should use Flutter and Riverpod guidance; native rendering work should use C++/OpenGL guidance; design-heavy UI work should use frontend/design guidance when available.

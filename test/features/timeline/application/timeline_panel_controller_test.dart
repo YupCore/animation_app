@@ -1824,8 +1824,90 @@ void main() {
         container.read(editorHistoryControllerProvider).undoStack,
         hasLength(1),
       );
-      expect(fakeEngine.layerPropertiesCalls, hasLength(1));
-      expect(fakeEngine.layerPropertiesCalls.single.$3, closeTo(24, 0.0001));
+      expect(fakeEngine.layerPropertiesCalls, isEmpty);
+    },
+  );
+
+  test(
+    'commitExternalCelTransform records history from refreshed controller state without extra source query',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final exposures = [
+        _exposure(layerId: 12, start: 0, length: 24, drawingId: 77),
+      ];
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: exposures,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      fakeEngine.sourceTransformOverrides[(
+        1,
+        12,
+        77,
+      )] = const EngineSourceTransform(
+        compositionId: 1,
+        layerId: 12,
+        sourceInstanceId: 77,
+        positionX: 8,
+        positionY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotationRadians: 0,
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.setTransformTarget(TimelineTransformTarget.cel);
+      final before = container
+          .read(timelinePanelControllerProvider)
+          .activeCelTransform!;
+      expect(fakeEngine.sourceTransformQueries, hasLength(1));
+
+      fakeEngine.sourceTransformOverrides[(
+        1,
+        12,
+        77,
+      )] = const EngineSourceTransform(
+        compositionId: 1,
+        layerId: 12,
+        sourceInstanceId: 77,
+        positionX: 26,
+        positionY: -4,
+        scaleX: 1.5,
+        scaleY: 0.75,
+        rotationRadians: 0.5,
+      );
+
+      await controller.refreshActiveCompositionLayers();
+      final queryCountBeforeCommit = fakeEngine.sourceTransformQueries.length;
+      expect(queryCountBeforeCommit, greaterThanOrEqualTo(2));
+
+      await controller.commitExternalCelTransform(
+        compositionId: 1,
+        layerId: 12,
+        drawingId: 77,
+        beforeTransform: before,
+      );
+
+      expect(fakeEngine.sourceTransformQueries.length, queryCountBeforeCommit);
+      expect(
+        container.read(editorHistoryControllerProvider).undoStack,
+        hasLength(1),
+      );
     },
   );
 
@@ -3275,6 +3357,9 @@ class _TimelineEngineService extends EngineService {
   final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
+  final List<(int compositionId, int layerId, int sourceInstanceId)>
+  sourceTransformQueries = [];
+  final List<EngineSourceTransform> sourceTransformSetCalls = [];
   final List<({int compositionId, int frameIndex, int generation})>
   previewFrameCalls = [];
   final List<(int compositionId, bool playing)> previewPlaybackCalls = [];
@@ -3348,6 +3433,11 @@ class _TimelineEngineService extends EngineService {
     )
   >
   exposureOptionsCalls = [];
+  final Map<
+    (int compositionId, int layerId, int sourceInstanceId),
+    EngineSourceTransform
+  >
+  sourceTransformOverrides = {};
 
   @override
   EngineState build() => EngineState(
@@ -3701,6 +3791,50 @@ class _TimelineEngineService extends EngineService {
         else
           layer,
     ];
+  }
+
+  @override
+  Future<EngineSourceTransform> getSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    sourceTransformQueries.add((compositionId, layerId, sourceInstanceId));
+    return sourceTransformOverrides[(
+          compositionId,
+          layerId,
+          sourceInstanceId,
+        )] ??
+        EngineSourceTransform(
+          compositionId: compositionId,
+          layerId: layerId,
+          sourceInstanceId: sourceInstanceId,
+          positionX: 0,
+          positionY: 0,
+          scaleX: 1,
+          scaleY: 1,
+          rotationRadians: 0,
+        );
+  }
+
+  @override
+  Future<void> setSourceTransform(EngineSourceTransform transform) async {
+    sourceTransformSetCalls.add(transform);
+    sourceTransformOverrides[(
+          transform.compositionId,
+          transform.layerId,
+          transform.sourceInstanceId,
+        )] =
+        transform;
+  }
+
+  @override
+  Future<void> resetSourceTransform({
+    required int compositionId,
+    required int layerId,
+    required int sourceInstanceId,
+  }) async {
+    sourceTransformOverrides.remove((compositionId, layerId, sourceInstanceId));
   }
 
   @override

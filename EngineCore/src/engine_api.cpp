@@ -1589,6 +1589,30 @@ EngineStatus engine_get_transform_override(
     }
 
     auto* engine = EngineFromHandle(handle);
+    if (target_kind ==
+        static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
+        EngineSourceTransform source_transform =
+            engine_source_transform_defaults_v1();
+        const EngineStatus source_status = engine_get_source_transform(
+            handle,
+            composition_id,
+            layer_id,
+            source_instance_id,
+            &source_transform);
+        if (source_status != ENGINE_STATUS_OK) {
+            return source_status;
+        }
+        AnimationAPP::write_engine_source_transform_override(
+            composition_id,
+            layer_id,
+            target_kind,
+            source_instance_id,
+            AnimationAPP::source_transform_from_engine_source_transform(
+                source_transform),
+            out_transform);
+        ClearLastError();
+        return ENGINE_STATUS_OK;
+    }
     AnimationAPP::LayerTransform native_transform;
     if (!engine->getTransformOverride(
             composition_id,
@@ -1599,28 +1623,13 @@ EngineStatus engine_get_transform_override(
         SetLastError("engine_get_transform_override: renderer failed to read transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    if (target_kind ==
-        static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
-        AnimationAPP::SourceTransform source_transform;
-        source_transform.position = native_transform.position;
-        source_transform.scale = native_transform.scale;
-        source_transform.rotation_radians = native_transform.rotation_radians;
-        AnimationAPP::write_engine_source_transform_override(
-            composition_id,
-            layer_id,
-            target_kind,
-            source_instance_id,
-            source_transform,
-            out_transform);
-    } else {
-        AnimationAPP::write_engine_transform_override(
-            composition_id,
-            layer_id,
-            target_kind,
-            source_instance_id,
-            native_transform,
-            out_transform);
-    }
+    AnimationAPP::write_engine_transform_override(
+        composition_id,
+        layer_id,
+        target_kind,
+        source_instance_id,
+        native_transform,
+        out_transform);
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1649,19 +1658,22 @@ EngineStatus engine_set_transform_override(
             return export_status;
         }
     }
-    AnimationAPP::LayerTransform native_transform;
     if (transform->target_kind ==
         static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
-        const AnimationAPP::SourceTransform source_transform =
-            AnimationAPP::source_transform_from_engine_override(*transform);
-        native_transform.position = source_transform.position;
-        native_transform.scale = source_transform.scale;
-        native_transform.rotation_radians = source_transform.rotation_radians;
-        native_transform.anchor = {0.0f, 0.0f};
-    } else {
-        native_transform =
-            AnimationAPP::layer_transform_from_engine_override(*transform);
+        EngineSourceTransform source_transform =
+            engine_source_transform_defaults_v1();
+        source_transform.composition_id = transform->composition_id;
+        source_transform.layer_id = transform->layer_id;
+        source_transform.source_instance_id = transform->source_instance_id;
+        source_transform.position[0] = transform->position[0];
+        source_transform.position[1] = transform->position[1];
+        source_transform.scale[0] = transform->scale[0];
+        source_transform.scale[1] = transform->scale[1];
+        source_transform.rotation_radians = transform->rotation_radians;
+        return engine_set_source_transform(handle, &source_transform);
     }
+    const AnimationAPP::LayerTransform native_transform =
+        AnimationAPP::layer_transform_from_engine_override(*transform);
     if (!engine->setTransformOverride(
             transform->composition_id,
             transform->layer_id,
@@ -1701,12 +1713,130 @@ EngineStatus engine_reset_transform_override(
             return export_status;
         }
     }
+    if (target_kind ==
+        static_cast<uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)) {
+        return engine_reset_source_transform(
+            handle,
+            composition_id,
+            layer_id,
+            source_instance_id);
+    }
     if (!engine->resetTransformOverride(
             composition_id,
             layer_id,
             static_cast<AnimationAPP::TransformTargetKind>(target_kind),
             source_instance_id)) {
         SetLastError("engine_reset_transform_override: renderer failed to reset transform");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_source_transform(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint64_t source_instance_id,
+    EngineSourceTransform* out_transform) {
+    if (!handle) {
+        SetLastError("engine_get_source_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_transform) {
+        SetLastError("engine_get_source_transform: null output transform");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_transform = engine_source_transform_defaults_v1();
+    if (composition_id == 0u || layer_id == 0u || source_instance_id == 0u) {
+        SetLastError("engine_get_source_transform: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    AnimationAPP::SourceTransform native_transform;
+    if (!engine->getSourceTransform(
+            composition_id,
+            layer_id,
+            source_instance_id,
+            &native_transform)) {
+        SetLastError("engine_get_source_transform: renderer failed to read transform");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    AnimationAPP::write_engine_source_transform(
+        composition_id,
+        layer_id,
+        source_instance_id,
+        native_transform,
+        out_transform);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_source_transform(
+    void* handle,
+    const EngineSourceTransform* transform) {
+    if (!handle) {
+        SetLastError("engine_set_source_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const EngineStatus validation_status =
+        AnimationAPP::validate_source_transform(
+            transform,
+            "engine_set_source_transform",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_source_transform");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setSourceTransform(
+            transform->composition_id,
+            transform->layer_id,
+            transform->source_instance_id,
+            AnimationAPP::source_transform_from_engine_source_transform(
+                *transform))) {
+        SetLastError("engine_set_source_transform: renderer failed to update transform");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_reset_source_transform(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    uint64_t source_instance_id) {
+    if (!handle) {
+        SetLastError("engine_reset_source_transform: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u || source_instance_id == 0u) {
+        SetLastError("engine_reset_source_transform: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_reset_source_transform");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->resetSourceTransform(
+            composition_id,
+            layer_id,
+            source_instance_id)) {
+        SetLastError("engine_reset_source_transform: renderer failed to reset transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

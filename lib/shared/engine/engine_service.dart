@@ -329,10 +329,7 @@ class EngineSourceTransform {
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
     'compositionId': compositionId,
     'layerId': layerId,
-    'targetKind': EngineTransformTargetKind.sourceInstance.value,
     'sourceInstanceId': sourceInstanceId,
-    'anchorX': 0.0,
-    'anchorY': 0.0,
     'positionX': positionX,
     'positionY': positionY,
     'scaleX': scaleX,
@@ -639,6 +636,45 @@ class EngineService extends _$EngineService {
       sourceInstanceId: readInt('sourceInstanceId'),
       anchorX: readDouble('anchorX'),
       anchorY: readDouble('anchorY'),
+      positionX: readDouble('positionX'),
+      positionY: readDouble('positionY'),
+      scaleX: readDouble('scaleX'),
+      scaleY: readDouble('scaleY'),
+      rotationRadians: readDouble('rotationRadians'),
+    );
+  }
+
+  EngineSourceTransform _engineSourceTransformFromMap(
+    Map<Object?, Object?> map,
+  ) {
+    int readInt(String key) {
+      final value = map[key];
+      if (value is int) {
+        return value;
+      }
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine source transform missing $key.',
+        details: map,
+      );
+    }
+
+    double readDouble(String key) {
+      final value = map[key];
+      if (value is num) {
+        return value.toDouble();
+      }
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine source transform missing $key.',
+        details: map,
+      );
+    }
+
+    return EngineSourceTransform(
+      compositionId: readInt('compositionId'),
+      layerId: readInt('layerId'),
+      sourceInstanceId: readInt('sourceInstanceId'),
       positionX: readDouble('positionX'),
       positionY: readDouble('positionY'),
       scaleX: readDouble('scaleX'),
@@ -1112,21 +1148,14 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int sourceInstanceId,
   }) async {
-    final transform = await getTransformOverride(
-      compositionId: compositionId,
-      layerId: layerId,
-      targetKind: EngineTransformTargetKind.sourceInstance,
-      sourceInstanceId: sourceInstanceId,
-    );
-    return EngineSourceTransform(
-      compositionId: transform.compositionId,
-      layerId: transform.layerId,
-      sourceInstanceId: transform.sourceInstanceId,
-      positionX: transform.positionX,
-      positionY: transform.positionY,
-      scaleX: transform.scaleX,
-      scaleY: transform.scaleY,
-      rotationRadians: transform.rotationRadians,
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getSourceTransform', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'sourceInstanceId': sourceInstanceId,
+    });
+    return _engineSourceTransformFromMap(
+      _readRequiredResponseMap(result, 'getSourceTransform', 'transform'),
     );
   }
 
@@ -1141,7 +1170,7 @@ class EngineService extends _$EngineService {
   Future<void> setSourceTransform(EngineSourceTransform transform) async {
     _requireProjectReady();
     await _invokeLifecycleStatus(
-      'setTransformOverride',
+      'setSourceTransform',
       transform.toMethodChannelPayload(),
     );
   }
@@ -1166,12 +1195,12 @@ class EngineService extends _$EngineService {
     required int layerId,
     required int sourceInstanceId,
   }) async {
-    await resetTransformOverride(
-      compositionId: compositionId,
-      layerId: layerId,
-      targetKind: EngineTransformTargetKind.sourceInstance,
-      sourceInstanceId: sourceInstanceId,
-    );
+    _requireProjectReady();
+    await _invokeLifecycleStatus('resetSourceTransform', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'sourceInstanceId': sourceInstanceId,
+    });
   }
 
   Future<int> createMediaLayer({
