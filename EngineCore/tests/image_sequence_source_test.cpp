@@ -1,4 +1,5 @@
 #include "io/media/image_sequence_source.h"
+#include "test_compat.h"
 #include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
@@ -56,7 +57,7 @@ std::filesystem::path write_png(
   if (format_hint.empty()) {
     format_hint = "png";
   }
-  if (!AnimationAPP::write_image_rgba8(&bytes, image, format_hint.c_str())) {
+  if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, format_hint.c_str())) {
     return std::filesystem::path();
   }
   std::ofstream out(file, std::ios::binary | std::ios::trunc);

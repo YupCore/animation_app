@@ -1,5 +1,6 @@
 #ifdef _WIN32
 
+#include "test_compat.h"
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
@@ -84,7 +85,7 @@ bool write_png_file(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
     std::vector<std::uint8_t> bytes;
-    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+    if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
         return false;
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -315,7 +316,7 @@ TEST_F(MediaSourceSamplingGlFixture, SmudgeUnderlaySamplesMediaLayerBelowActiveP
         m_renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
     std::vector<std::uint8_t> pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &pixels));
     ASSERT_FALSE(pixels.empty());
     bool any_red_smear = false;
     bool any_alpha = false;

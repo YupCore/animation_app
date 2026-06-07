@@ -54,6 +54,17 @@ void main() {
       effectStacksByLayerId: {
         12: [_fastBlurEffect(effectIndex: 0, radiusX: 6.0, radiusY: 3.0)],
       },
+      animatedGroupsByLayerId: {
+        12: [
+          _emptyAnimatedGroup(
+            compositionId: 1,
+            layerId: 12,
+            domain: EngineAnimatedPropertyDomain.layerEffectParameter,
+            slotIndex: 0,
+            componentIndex: 0,
+          ),
+        ],
+      },
       activeFrame: 6,
     );
     await _pumpFxPanel(tester, engine: engine);
@@ -167,10 +178,18 @@ Future<ProviderContainer> _pumpFxPanel(
 class _FakeFxEngineService extends EngineService {
   _FakeFxEngineService({
     Map<int, List<EngineLayerEffectSnapshot>>? effectStacksByLayerId,
+    Map<int, List<EngineAnimatedPropertyGroupSnapshot>>?
+    animatedGroupsByLayerId,
     this.activeFrame = 0,
   }) : effectStacksByLayerId = {
          for (final entry in (effectStacksByLayerId ?? const {}).entries)
            entry.key: List<EngineLayerEffectSnapshot>.from(entry.value),
+       },
+       animatedGroupsByLayerId = {
+         for (final entry in (animatedGroupsByLayerId ?? const {}).entries)
+           entry.key: List<EngineAnimatedPropertyGroupSnapshot>.from(
+             entry.value,
+           ),
        };
 
   final EngineProjectSnapshot snapshot = const EngineProjectSnapshot(
@@ -227,7 +246,7 @@ class _FakeFxEngineService extends EngineService {
 
   final Map<int, List<EngineLayerEffectSnapshot>> effectStacksByLayerId;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
-  animatedGroupsByLayerId = {};
+  animatedGroupsByLayerId;
   int activeLayerId = 12;
   int activeFrame;
 
@@ -570,5 +589,47 @@ EngineLayerSnapshot _baseLayer({required int fxCount}) {
     mediaFpsDenominator: 1,
     mediaResolved: true,
     mediaMissing: false,
+  );
+}
+
+EngineAnimatedPropertyGroupSnapshot _emptyAnimatedGroup({
+  required int compositionId,
+  required int layerId,
+  required EngineAnimatedPropertyDomain domain,
+  required int slotIndex,
+  required int componentIndex,
+  double seedValue = 6.0,
+  int seedFrame = 0,
+}) {
+  return EngineAnimatedPropertyGroupSnapshot(
+    compositionId: compositionId,
+    layerId: layerId,
+    domain: domain,
+    slotIndex: slotIndex,
+    channels: [
+      EngineAnimatedPropertyChannelSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+        keyframes: [
+          EngineAnimationKeyframeSnapshot(
+            compositionId: compositionId,
+            layerId: layerId,
+            domain: domain,
+            slotIndex: slotIndex,
+            componentIndex: componentIndex,
+            timeUnits: seedFrame * engineAnimationTimeUnitsPerFrame,
+            value: seedValue,
+            interpolation: EngineAnimationInterpolationMode.linear,
+            inTangentMode: EngineAnimationTangentMode.auto,
+            outTangentMode: EngineAnimationTangentMode.auto,
+            inTangentSlope: 0,
+            outTangentSlope: 0,
+          ),
+        ],
+      ),
+    ],
   );
 }

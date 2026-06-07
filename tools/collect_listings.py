@@ -19,17 +19,32 @@ LISTING_FILES: list[tuple[str, str]] = [
     ("EngineCore/assets/shaders/brush.frag", "brush.frag"),
 
     # Media import / export
-    ("EngineCore/src/io/media_decode_session.cpp", "media_decode_session.cpp"),
-    ("EngineCore/src/io/media_export_session.cpp", "media_export_session.cpp"),
+    ("EngineCore/src/io/media/media_decode_session.cpp", "media_decode_session.cpp"),
+    ("EngineCore/src/io/media/media_export_session.cpp", "media_export_session.cpp"),
     ("EngineCore/assets/shaders/nv12_to_rgba.frag", "nv12_to_rgba.frag"),
 
     # Preview / interaction
-    ("EngineCore/src/rendering/gl/readback_pbo_ring.cpp", "readback_pbo_ring.cpp"),
+    ("EngineCore/src/gpu/readback_pbo_ring.cpp", "readback_pbo_ring.cpp"),
     ("EngineCore/src/rendering/overlays/transform_overlay_controller.cpp", "transform_overlay_controller.cpp"),
 
     # Flutter UI / timeline
     ("lib/app.dart", "app.dart"),
     ("lib/features/timeline/application/timeline_panel_controller.dart", "timeline_panel_controller.dart"),
+
+    # Engine core / lifecycle
+    ("EngineCore/src/engine/engine_instance.cpp", "engine_instance.cpp"),
+
+    # Renderer orchestrator
+    ("EngineCore/src/rendering/renderer.cpp", "renderer.cpp"),
+
+    # Project persistence
+    ("EngineCore/src/io/project/project_io.cpp", "project_io.cpp"),
+
+    # Flutter viewport UI
+    ("lib/features/viewport/presentation/viewport_panel.dart", "viewport_panel.dart"),
+
+    # Gizmo overlay / interaction
+    ("EngineCore/src/rendering/overlays/gizmo_overlay.cpp", "gizmo_overlay.cpp"),
 ]
 
 
@@ -81,7 +96,11 @@ def normalize_code_text(text: str) -> str:
 
 
 def make_listing_title(index: int, display_name: str, relative_path: str) -> str:
-    return f"Лістинг А.{index} – {display_name}"
+    # Format close to the diploma example.
+    # Keeps basename readable, but also includes path so the file is identifiable.
+    if "/" in relative_path:
+        return f"Лістинг А.{index}  –\t{display_name} ({relative_path})"
+    return f"Лістинг А.{index}  –\t{display_name}"
 
 
 def generate_appendix_text(repo_root: Path) -> tuple[str, list[str]]:

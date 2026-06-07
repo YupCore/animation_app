@@ -280,22 +280,22 @@ bool resolve_raster_drawing_for_frame(
     const RasterLayer& raster_layer,
     FrameTime frame,
     DrawingId* out_drawing_id);
-const LayerSourceTransformOverride* find_layer_source_transform_override(
+const LayerTransform* find_layer_source_instance_transform(
     const Layer& layer,
     std::uint64_t source_instance_id);
-bool get_layer_source_transform_override(
+bool get_layer_source_instance_transform(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    SourceTransform* out_transform);
-bool set_layer_source_transform_override(
+    LayerTransform* out_transform);
+bool set_layer_source_instance_transform(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    const SourceTransform& transform);
-bool reset_layer_source_transform_override(
+    const LayerTransform& transform);
+bool reset_layer_source_instance_transform(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,

@@ -105,10 +105,6 @@ EngineStatus validate_transform_override(
     const EngineTransformOverride* transform,
     const char* callsite,
     EngineApiErrorSink error_sink);
-EngineStatus validate_source_transform(
-    const EngineSourceTransform* transform,
-    const char* callsite,
-    EngineApiErrorSink error_sink);
 
 EngineStatus validate_media_export_request(
     const EngineMediaExportRequest* request,
@@ -132,10 +128,6 @@ PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
 
 LayerTransform layer_transform_from_engine_override(
     const EngineTransformOverride& transform);
-SourceTransform source_transform_from_engine_override(
-    const EngineTransformOverride& transform);
-SourceTransform source_transform_from_engine_source_transform(
-    const EngineSourceTransform& transform);
 void write_engine_transform_override(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -143,18 +135,5 @@ void write_engine_transform_override(
     std::uint64_t source_instance_id,
     const LayerTransform& native_transform,
     EngineTransformOverride* out_transform);
-void write_engine_source_transform_override(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint32_t target_kind,
-    std::uint64_t source_instance_id,
-    const SourceTransform& native_transform,
-    EngineTransformOverride* out_transform);
-void write_engine_source_transform(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id,
-    const SourceTransform& native_transform,
-    EngineSourceTransform* out_transform);
 
 } // namespace AnimationAPP

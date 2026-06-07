@@ -29,6 +29,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/rendering/media/media_decode_worker.cpp
     ../src/rendering/media/media_source_resolver.cpp
     ../src/rendering/media/nv12_to_rgba_pass.cpp
+    ../src/rendering/media/rgba_to_linear_pass.cpp
     ../src/rendering/visual_transform.cpp
     ../src/rendering/render_debug.cpp
     ../src/rendering/overlays/overlay_planner.cpp
@@ -41,6 +42,7 @@ set(CORE_TEST_SOURCES ${ALL_TEST_SOURCES})
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(animated_brush_tip_loader_test|composition_renderer_gl_test|engine_command_test|engine_export_api_test|effect_pass_test|frame_cache_test|gl_integration_test|gl_resource_lifecycle_test|gl_state_test|image_import_test|media_export_integration_test|media_export_session_test|raster_layer_runtime_test|readback_pbo_ring_test|tiled_raster_runtime_test|wgl_test_context)\\.cpp$")
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(raster_layer_source_resolver_test|composition_layer_source_resolver_test|tiled_layer_assembler_test)\\.cpp$")
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "(media_source_resolver_gl_test|media_layer_renderer_gl_test|media_source_sampling_gl_test)\\.cpp$")
+list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "test_compat_gl\\.cpp$")
 
 add_executable(engine_core_tests
     ${CORE_TEST_SOURCES}

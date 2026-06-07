@@ -1,4 +1,5 @@
 #include "io/media/media_probe.h"
+#include "test_compat.h"
 #include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
@@ -48,7 +49,7 @@ std::filesystem::path write_png(
     const std::filesystem::path& file,
     const AnimationAPP::ImageRgba8& image) {
   std::vector<std::uint8_t> bytes;
-  if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+  if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
     return std::filesystem::path();
   }
   std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -151,7 +152,7 @@ TEST(MediaProbeTest, ProbeJpegFileClassifiesAsStaticImage) {
   const fs::path file = folder / "still.jpg";
   const AnimationAPP::ImageRgba8 image = make_solid(4, 4, 50, 200, 100);
   std::vector<std::uint8_t> bytes;
-  ASSERT_TRUE(AnimationAPP::write_image_rgba8(&bytes, image, "jpg"));
+  ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&bytes, image, "jpg"));
   std::ofstream out(file, std::ios::binary | std::ios::trunc);
   out.write(reinterpret_cast<const char*>(bytes.data()),
             static_cast<std::streamsize>(bytes.size()));
@@ -271,7 +272,7 @@ TEST(MediaProbeTest, ProbeEmptyBufferReturnsUnknown) {
 TEST(MediaProbeTest, ProbeMemoryPngClassifiesAsStaticImage) {
   const AnimationAPP::ImageRgba8 image = make_solid(5, 5, 0, 0, 200);
   std::vector<std::uint8_t> bytes;
-  ASSERT_TRUE(AnimationAPP::write_image_rgba8(&bytes, image, "png"));
+  ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png"));
   const AnimationAPP::MediaProbeResult result =
       AnimationAPP::probe_media_bytes(bytes.data(), bytes.size(),
                                       "memory.png");

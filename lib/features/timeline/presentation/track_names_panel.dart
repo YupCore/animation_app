@@ -1810,9 +1810,11 @@ class _TimelineLayerTableRowState
             unawaited(
               ref
                   .read(timelinePanelControllerProvider.notifier)
-                  .previewLayerProperties(
-                    widget.layer,
+                  .applyLayerTransform(
+                    layer: widget.layer,
                     properties: next.toTimelineProperties(),
+                    recordHistory: false,
+                    refreshTimeline: false,
                   ),
             );
           },

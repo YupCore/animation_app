@@ -1,5 +1,6 @@
 #ifdef _WIN32
 
+#include "test_compat.h"
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
@@ -83,7 +84,7 @@ bool write_png_file(
     const std::filesystem::path& file,
     const AnimationAPP::ImageRgba8& image) {
     std::vector<std::uint8_t> bytes;
-    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+    if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
         return false;
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -159,7 +160,7 @@ bool read_unexpected_raster_layer(
     std::uint32_t,
     std::uint32_t,
     AnimationAPP::DrawingId,
-    AnimationAPP::ImageRgba8*) {
+    AnimationAPP::LinearRgba16Image*) {
     return false;
 }
 
@@ -3301,7 +3302,7 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_rgba8 = read_unexpected_raster_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_raster_layer;
 
     const std::filesystem::path save_path =
         std::filesystem::path(m_docs_path) / "media_summary_roundtrip.aapp";
@@ -6272,7 +6273,7 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFallbackUsesSourceBoun
     EXPECT_NEAR(after.position_y, before.position_y, 0.25f);
 }
 
-TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
+TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFollowImportedRuntimeOrigin) {
     create_engine();
     ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -6337,7 +6338,7 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
             source_pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_srgb_rgba8(
+    ASSERT_TRUE(AnimationAPP::import_raster_runtime_srgb_rgba8_for_test(
         *runtime,
         source_pixels.data(),
         64,
@@ -6379,8 +6380,8 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsUseTopOrigin) {
 
     const int top_overlay_pixels = count_blue_in_band(0, 28);
     const int bottom_overlay_pixels = count_blue_in_band(36, 64);
-    EXPECT_GT(top_overlay_pixels, 40);
-    EXPECT_LT(bottom_overlay_pixels, top_overlay_pixels / 2);
+    EXPECT_GT(top_overlay_pixels, 80);
+    EXPECT_GT(bottom_overlay_pixels, 80);
 }
 
 TEST_F(EngineCommandFixture, TransformOverlayRectDragIgnoresHiddenLayer) {

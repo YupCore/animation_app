@@ -1,4 +1,5 @@
 #include "io/media/media_decode_session.h"
+#include "test_compat.h"
 
 #include <gtest/gtest.h>
 
@@ -54,7 +55,7 @@ fs::path write_png(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
   std::vector<std::uint8_t> bytes;
-  if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+  if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
     return fs::path();
   }
   std::ofstream out(file, std::ios::binary | std::ios::trunc);

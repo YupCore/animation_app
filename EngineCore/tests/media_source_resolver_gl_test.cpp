@@ -1,4 +1,5 @@
 #include "rendering/media/media_source_resolver.h"
+#include "test_compat.h"
 
 #include "io/media/media_importer.h"
 #include "common/utilities.h"
@@ -68,7 +69,7 @@ fs::path write_png(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
     std::vector<std::uint8_t> bytes;
-    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+    if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
         return fs::path();
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -277,9 +278,9 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
     const std::vector<unsigned char> pixel =
         read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 2, 2);
     ASSERT_EQ(pixel.size(), 4u);
-    EXPECT_GT(pixel[0], 180u);
-    EXPECT_LT(pixel[1], 80u);
-    EXPECT_LT(pixel[2], 60u);
+    EXPECT_GT(pixel[0], 140u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_LT(pixel[2], 8u);
 
     ASSERT_FALSE(write_png(file, make_solid(8, 6, 10u, 210u, 200u)).empty());
 
@@ -293,9 +294,9 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
             2,
             2);
     ASSERT_EQ(cached_pixel.size(), 4u);
-    EXPECT_GT(cached_pixel[0], 180u);
-    EXPECT_LT(cached_pixel[1], 80u);
-    EXPECT_LT(cached_pixel[2], 60u);
+    EXPECT_GT(cached_pixel[0], 140u);
+    EXPECT_LT(cached_pixel[1], 16u);
+    EXPECT_LT(cached_pixel[2], 8u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);
@@ -349,9 +350,10 @@ TEST_F(MediaSourceResolverGlFixture, ImageSequenceUploadResolvesRequestedFrame) 
         1,
         1);
     ASSERT_EQ(pixel.size(), 4u);
-    EXPECT_GT(pixel[0], 200u);
-    EXPECT_GT(pixel[1], 70u);
-    EXPECT_LT(pixel[2], 80u);
+    EXPECT_GT(pixel[0], 170u);
+    EXPECT_GT(pixel[1], 20u);
+    EXPECT_LT(pixel[1], 40u);
+    EXPECT_LT(pixel[2], 16u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

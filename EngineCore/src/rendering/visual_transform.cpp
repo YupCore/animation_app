@@ -38,48 +38,14 @@ ResolvedSourceGeometry make_full_source_geometry(
     return source_geometry;
 }
 
-SourceTransform source_transform_from_layer_transform(
-    const LayerTransform& transform) {
-    SourceTransform source_transform;
-    source_transform.position = transform.position;
-    source_transform.scale = transform.scale;
-    source_transform.rotation_radians = transform.rotation_radians;
-    return source_transform;
-}
-
-LayerTransform layer_transform_from_source_transform_without_anchor(
-    const SourceTransform& transform) {
-    LayerTransform layer_transform;
-    layer_transform.position = transform.position;
-    layer_transform.scale = transform.scale;
-    layer_transform.rotation_radians = transform.rotation_radians;
-    layer_transform.anchor = {0.0f, 0.0f};
-    return layer_transform;
-}
-
-const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
+LayerTransform resolve_source_instance_transform(
     const Layer& layer,
     std::uint64_t source_instance_id) {
-    if (source_instance_id == 0u) {
-        return nullptr;
+    const auto it = layer.source_instance_transforms.find(source_instance_id);
+    if (it != layer.source_instance_transforms.end()) {
+        return it->second;
     }
-    for (const LayerSourceTransformOverride& entry :
-         layer.source_transform_overrides) {
-        if (entry.source_instance_id == source_instance_id) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
-SourceTransform resolve_source_transform_override(
-    const Layer& layer,
-    std::uint64_t source_instance_id) {
-    if (const LayerSourceTransformOverride* override_entry =
-            find_layer_source_transform_override_entry(layer, source_instance_id)) {
-        return override_entry->transform;
-    }
-    return SourceTransform{};
+    return LayerTransform{};
 }
 
 glm::vec2 resolved_source_transform_pivot(
@@ -94,18 +60,6 @@ glm::vec2 resolved_source_transform_pivot(
     const float max_x = static_cast<float>(pivot_rect.x + pivot_rect.width);
     const float max_y = static_cast<float>(pivot_rect.y + pivot_rect.height);
     return glm::vec2((min_x + max_x) * 0.5f, (min_y + max_y) * 0.5f);
-}
-
-LayerTransform layer_transform_from_source_transform_for_render(
-    const SourceTransform& transform,
-    const ResolvedSourceGeometry& source_geometry) {
-    LayerTransform resolved;
-    resolved.position = transform.position;
-    resolved.scale = transform.scale;
-    resolved.rotation_radians = transform.rotation_radians;
-    const glm::vec2 pivot = resolved_source_transform_pivot(source_geometry);
-    resolved.anchor = {pivot.x, pivot.y};
-    return resolved;
 }
 
 bool build_visual_local_matrix(
@@ -217,11 +171,8 @@ bool build_layer_render_transform(
     const std::uint32_t source_height =
         resolved_geometry_full_height(source_geometry);
     if (visual_transform_target_is_source_instance(target_kind)) {
-        const SourceTransform source_transform =
-            resolve_source_transform_override(layer, source_instance_id);
-        authored_transform = layer_transform_from_source_transform_for_render(
-            source_transform,
-            source_geometry);
+        authored_transform =
+            resolve_source_instance_transform(layer, source_instance_id);
         const RasterLayer* raster = raster_content(layer);
         const std::uint32_t parent_width = raster ? raster->width : source_width;
         const std::uint32_t parent_height = raster ? raster->height : source_height;

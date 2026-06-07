@@ -1,4 +1,5 @@
 #include "rendering/raster/tiled_layer_assembler.h"
+#include "test_compat.h"
 
 #include "gpu/gl_helpers.h"
 #include "rendering/raster/tiled_raster_runtime.h"
@@ -94,7 +95,7 @@ bool restoreSolidTile(
         green,
         blue,
         alpha);
-    return runtime.restoreTileSrgbRgba8(
+    return AnimationAPP::restore_tile_srgb_rgba8_for_test(runtime, 
         coord,
         pixels.data(),
         bounds.width,

@@ -64,18 +64,7 @@ void apply_probe_target_transform(
 
     const std::uint64_t source_instance_id =
         visual_transform_source_instance_id_from_drawing(drawing_id);
-    for (LayerSourceTransformOverride& entry :
-         probe_layer->source_transform_overrides) {
-        if (entry.source_instance_id != source_instance_id) {
-            continue;
-        }
-        entry.transform = source_transform_from_layer_transform(transform);
-        return;
-    }
-    probe_layer->source_transform_overrides.push_back(
-        LayerSourceTransformOverride{
-            source_instance_id,
-            source_transform_from_layer_transform(transform)});
+    probe_layer->source_instance_transforms[source_instance_id] = transform;
 }
 
 bool build_probe_render_transform(
@@ -1346,12 +1335,12 @@ bool TransformOverlayController::applyResolvedTransform(
 {
     const std::uint64_t before_revision = composition.render_revision;
     const bool applied = source_instance_target
-        ? AnimationAPP::set_layer_source_transform_override(
+        ? AnimationAPP::set_layer_source_instance_transform(
             context.projectDocument(),
             composition.id,
             layer.id,
             drawing_id,
-            source_transform_from_layer_transform(transform))
+            transform)
         : AnimationAPP::set_layer_properties(
             context.projectDocument(),
             composition.id,

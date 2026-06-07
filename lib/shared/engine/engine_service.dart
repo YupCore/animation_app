@@ -305,39 +305,6 @@ class EngineTransformOverride {
   };
 }
 
-class EngineSourceTransform {
-  const EngineSourceTransform({
-    required this.compositionId,
-    required this.layerId,
-    required this.sourceInstanceId,
-    required this.positionX,
-    required this.positionY,
-    required this.scaleX,
-    required this.scaleY,
-    required this.rotationRadians,
-  });
-
-  final int compositionId;
-  final int layerId;
-  final int sourceInstanceId;
-  final double positionX;
-  final double positionY;
-  final double scaleX;
-  final double scaleY;
-  final double rotationRadians;
-
-  Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
-    'compositionId': compositionId,
-    'layerId': layerId,
-    'sourceInstanceId': sourceInstanceId,
-    'positionX': positionX,
-    'positionY': positionY,
-    'scaleX': scaleX,
-    'scaleY': scaleY,
-    'rotationRadians': rotationRadians,
-  };
-}
-
 enum EngineEffectType {
   colorMultiply(0),
   fastBlur(1);
@@ -636,45 +603,6 @@ class EngineService extends _$EngineService {
       sourceInstanceId: readInt('sourceInstanceId'),
       anchorX: readDouble('anchorX'),
       anchorY: readDouble('anchorY'),
-      positionX: readDouble('positionX'),
-      positionY: readDouble('positionY'),
-      scaleX: readDouble('scaleX'),
-      scaleY: readDouble('scaleY'),
-      rotationRadians: readDouble('rotationRadians'),
-    );
-  }
-
-  EngineSourceTransform _engineSourceTransformFromMap(
-    Map<Object?, Object?> map,
-  ) {
-    int readInt(String key) {
-      final value = map[key];
-      if (value is int) {
-        return value;
-      }
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine source transform missing $key.',
-        details: map,
-      );
-    }
-
-    double readDouble(String key) {
-      final value = map[key];
-      if (value is num) {
-        return value.toDouble();
-      }
-      throw PlatformException(
-        code: 'ENGINE_INVALID_RESPONSE',
-        message: 'Engine source transform missing $key.',
-        details: map,
-      );
-    }
-
-    return EngineSourceTransform(
-      compositionId: readInt('compositionId'),
-      layerId: readInt('layerId'),
-      sourceInstanceId: readInt('sourceInstanceId'),
       positionX: readDouble('positionX'),
       positionY: readDouble('positionY'),
       scaleX: readDouble('scaleX'),
@@ -1125,80 +1053,43 @@ class EngineService extends _$EngineService {
     );
   }
 
-  Future<EngineTransformOverride> getTransformOverride({
+  Future<EngineTransformOverride> getTransform({
     required int compositionId,
     required int layerId,
     required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
     _requireProjectReady();
-    final result = await _invokeLifecycleResult('getTransformOverride', {
+    final result = await _invokeLifecycleResult('getTransform', {
       'compositionId': compositionId,
       'layerId': layerId,
       'targetKind': targetKind.value,
       'sourceInstanceId': sourceInstanceId,
     });
     return _engineTransformOverrideFromMap(
-      _readRequiredResponseMap(result, 'getTransformOverride', 'transform'),
+      _readRequiredResponseMap(result, 'getTransform', 'transform'),
     );
   }
 
-  Future<EngineSourceTransform> getSourceTransform({
-    required int compositionId,
-    required int layerId,
-    required int sourceInstanceId,
-  }) async {
-    _requireProjectReady();
-    final result = await _invokeLifecycleResult('getSourceTransform', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'sourceInstanceId': sourceInstanceId,
-    });
-    return _engineSourceTransformFromMap(
-      _readRequiredResponseMap(result, 'getSourceTransform', 'transform'),
-    );
-  }
-
-  Future<void> setTransformOverride(EngineTransformOverride transform) async {
+  Future<void> setTransform(EngineTransformOverride transform) async {
     _requireProjectReady();
     await _invokeLifecycleStatus(
-      'setTransformOverride',
+      'setTransform',
       transform.toMethodChannelPayload(),
     );
   }
 
-  Future<void> setSourceTransform(EngineSourceTransform transform) async {
-    _requireProjectReady();
-    await _invokeLifecycleStatus(
-      'setSourceTransform',
-      transform.toMethodChannelPayload(),
-    );
-  }
-
-  Future<void> resetTransformOverride({
+  Future<void> resetTransform({
     required int compositionId,
     required int layerId,
     required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
     _requireProjectReady();
-    await _invokeLifecycleStatus('resetTransformOverride', {
+    await _invokeLifecycleStatus('resetTransform', {
       'compositionId': compositionId,
       'layerId': layerId,
       'targetKind': targetKind.value,
-      'sourceInstanceId': sourceInstanceId,
-    });
-  }
-
-  Future<void> resetSourceTransform({
-    required int compositionId,
-    required int layerId,
-    required int sourceInstanceId,
-  }) async {
-    _requireProjectReady();
-    await _invokeLifecycleStatus('resetSourceTransform', {
-      'compositionId': compositionId,
-      'layerId': layerId,
       'sourceInstanceId': sourceInstanceId,
     });
   }

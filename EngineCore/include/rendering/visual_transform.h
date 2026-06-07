@@ -65,12 +65,7 @@ ResolvedSourceGeometry make_full_source_geometry(
     std::uint32_t source_width,
     std::uint32_t source_height,
     std::uint64_t source_revision);
-SourceTransform source_transform_from_layer_transform(
-    const LayerTransform& transform);
-LayerTransform layer_transform_from_source_transform_without_anchor(
-    const SourceTransform& transform);
-
-const LayerSourceTransformOverride* find_layer_source_transform_override_entry(
+LayerTransform resolve_source_instance_transform(
     const Layer& layer,
     std::uint64_t source_instance_id);
 

@@ -124,7 +124,6 @@ typedef struct {
 #define ENGINE_MISSING_MEDIA_BATCH_VERSION_1 1u
 #define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_TRANSFORM_OVERRIDE_VERSION_1 1u
-#define ENGINE_SOURCE_TRANSFORM_VERSION_1 1u
 #define ENGINE_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
@@ -1311,40 +1310,6 @@ static inline EngineTransformOverride engine_transform_override_defaults_v1(void
 }
 
 typedef struct {
-    uint32_t struct_size;
-    uint32_t version;
-    uint32_t composition_id;
-    uint32_t layer_id;
-    uint32_t reserved0;
-    uint32_t reserved1;
-    uint64_t source_instance_id;
-    float position[2];
-    float scale[2];
-    float rotation_radians;
-    uint32_t reserved2;
-    uint64_t reserved3;
-} EngineSourceTransform;
-
-static inline EngineSourceTransform engine_source_transform_defaults_v1(void) {
-    EngineSourceTransform transform = {0};
-    transform.struct_size = (uint32_t)sizeof(EngineSourceTransform);
-    transform.version = ENGINE_SOURCE_TRANSFORM_VERSION_1;
-    transform.composition_id = 0u;
-    transform.layer_id = 0u;
-    transform.reserved0 = 0u;
-    transform.reserved1 = 0u;
-    transform.source_instance_id = 0u;
-    transform.position[0] = 0.0f;
-    transform.position[1] = 0.0f;
-    transform.scale[0] = 1.0f;
-    transform.scale[1] = 1.0f;
-    transform.rotation_radians = 0.0f;
-    transform.reserved2 = 0u;
-    transform.reserved3 = 0u;
-    return transform;
-}
-
-typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -1812,9 +1777,6 @@ EngineStatus engine_create_media_layer(void* handle, const EngineMediaLayerCreat
 EngineStatus engine_get_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id, EngineTransformOverride* out_transform);
 EngineStatus engine_set_transform_override(void* handle, const EngineTransformOverride* transform);
 EngineStatus engine_reset_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id);
-EngineStatus engine_get_source_transform(void* handle, uint32_t composition_id, uint32_t layer_id, uint64_t source_instance_id, EngineSourceTransform* out_transform);
-EngineStatus engine_set_source_transform(void* handle, const EngineSourceTransform* transform);
-EngineStatus engine_reset_source_transform(void* handle, uint32_t composition_id, uint32_t layer_id, uint64_t source_instance_id);
 EngineStatus engine_add_layer_effect(void* handle, const EngineLayerEffectParams* params, uint32_t* out_effect_index);
 EngineStatus engine_update_layer_effect(void* handle, const EngineLayerEffectParams* params);
 EngineStatus engine_remove_layer_effect(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t effect_index);

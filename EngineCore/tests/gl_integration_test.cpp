@@ -1,5 +1,6 @@
 #ifdef _WIN32
 
+#include "test_compat.h"
 #include "wgl_test_context.h"
 
 #include "engine_api.h"
@@ -291,7 +292,7 @@ std::unique_ptr<AnimationAPP::PaintLayerRuntime> makeSolidCanvas(
         pixels[index + 2] = b;
         pixels[index + 3] = a;
     }
-    EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), width, height, true));
+    EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), width, height, true));
     return canvas;
 }
 
@@ -2951,7 +2952,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewImageBrushWithEllipseShapeUsesCachedOutl
 
     const std::filesystem::path tip_png =
         uniquePath("brush_preview_ellipse_image_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(tip_png.string().c_str(), image));
 
     AnimationAPP::PaintLayerRuntime runtime;
     ASSERT_TRUE(runtime.initialize(80, 80));
@@ -3025,7 +3026,7 @@ TEST_F(WglOpenGLFixture, BrushTipPreviewRgbaAlphaMaskUsesAlphaChannelForCachedOu
 
     const std::filesystem::path tip_png =
         uniquePath("brush_preview_rgba_alpha_mask_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), image));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(tip_png.string().c_str(), image));
 
     AnimationAPP::PaintLayerRuntime runtime;
     ASSERT_TRUE(runtime.initialize(80, 80));
@@ -4176,7 +4177,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheHitReusesUnchangedFrame) {
             pixels[index + 2] = b;
             pixels[index + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -4287,7 +4288,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererUsesExplicitFrameWithoutMutatingActi
             pixels[index + 2] = b;
             pixels[index + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -4390,7 +4391,7 @@ TEST_F(WglOpenGLFixture, SameCompositionCanPresentExplicitFramesToSeparateOutput
             pixels[index + 2] = b;
             pixels[index + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -4497,7 +4498,7 @@ TEST_F(WglOpenGLFixture, DetachedCompositionRendersAtExplicitFrame) {
             pixels[index + 2] = b;
             pixels[index + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -4944,7 +4945,7 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidationRerendersChangedLay
             pixels[index + 2] = b;
             pixels[index + 3] = 255u;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5036,7 +5037,7 @@ TEST_F(WglOpenGLFixture, CachedCompositionOutputStillPresentsAndReadsBack) {
             pixels[index + 2] = b;
             pixels[index + 3] = 255u;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5146,7 +5147,7 @@ TEST_F(WglOpenGLFixture, DefaultInteractiveCacheConfigSkipsCompositionPreviewSto
             pixels[index + 2] = b;
             pixels[index + 3] = 255u;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5259,7 +5260,7 @@ TEST_F(WglOpenGLFixture, OnionSkinDisabledRendersCurrentFrameOnly) {
             pixels[index + 2] = b;
             pixels[index + 3] = 255u;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5362,7 +5363,7 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
             pixels[index + 2] = b;
             pixels[index + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5480,7 +5481,7 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
         pixels[index + 2] = 255u;
         pixels[index + 3] = 255u;
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
 
     std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
     runtime_states[0].width = kSize;
@@ -5563,7 +5564,7 @@ TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
             pixels[idx + 2] = b;
             pixels[idx + 3] = 255u;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kWidth, kHeight, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kWidth, kHeight, true));
         return canvas;
     };
 
@@ -5663,7 +5664,7 @@ TEST_F(WglOpenGLFixture, OnionSkinTintUsesAlphaMaskForBlackSourceStrokes) {
             pixels[idx + 2] = b;
             pixels[idx + 3] = a;
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(pixels.data(), kSize, kSize, true));
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, pixels.data(), kSize, kSize, true));
         return canvas;
     };
 
@@ -5908,7 +5909,7 @@ TEST_F(WglOpenGLFixture, EraserStrokeClearsActiveLayerAlpha) {
         red[index + 0u] = 255u;
         red[index + 3u] = 255u;
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         red.data(),
         kSize,
         kSize,
@@ -5978,7 +5979,7 @@ TEST_F(WglOpenGLFixture, EraserStrokeUsesBrushTipTextureCoverage) {
 
     const std::filesystem::path tip_png =
         uniquePath("eraser_texture_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), tip));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(tip_png.string().c_str(), tip));
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
@@ -5989,7 +5990,7 @@ TEST_F(WglOpenGLFixture, EraserStrokeUsesBrushTipTextureCoverage) {
         red[index + 0u] = 255u;
         red[index + 3u] = 255u;
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         red.data(),
         kSize,
         kSize,
@@ -6054,7 +6055,7 @@ TEST_F(WglOpenGLFixture, TextureBrushSourceImageColorIgnoresSelectedBrushColor) 
 
     const std::filesystem::path tip_png =
         uniquePath("source_image_texture_tip", ".png");
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(tip_png.string().c_str(), tip));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(tip_png.string().c_str(), tip));
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(kSize, kSize));
@@ -6114,7 +6115,7 @@ TEST_F(WglOpenGLFixture, BlurStrokePreservesUntouchedLivePixelsAcrossPingPongSwa
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6189,7 +6190,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeWritesSourceDrivenScratchBackToActiveLayer) {
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6251,7 +6252,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeRefreshesCanvasSampleBetweenSequentialStamps)
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6385,7 +6386,7 @@ TEST_F(WglOpenGLFixture, StandardStrokeKeepsBridgeSegmentAcrossIncrementalUpdate
     canvas->endStroke();
 
     std::vector<std::uint8_t> output;
-    ASSERT_TRUE(canvas->exportSrgbRgba8(&output));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*canvas, &output));
     const auto alpha_at = [&](int x, int y) {
         return output[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
     };
@@ -6414,7 +6415,7 @@ TEST_F(WglOpenGLFixture, LiquifyStrokeSamplesUpdatedWorkDestBetweenSequentialSta
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6582,7 +6583,7 @@ TEST_F(WglOpenGLFixture, LiquifyShaderModesVisiblyDifferAndPreserveAlpha) {
                 pixels[index + 3u] = 255u;
             }
         }
-        EXPECT_TRUE(canvas->importSrgbRgba8(
+        EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
             pixels.data(),
             kSize,
             kSize,
@@ -6694,7 +6695,7 @@ TEST_F(WglOpenGLFixture, LiquifyRadialModesUseTopLeftLayerCoordinatesOffCenter) 
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6763,7 +6764,7 @@ TEST_F(WglOpenGLFixture, BlurStrokeDoesNotPullRgbFromTransparentWhiteUnderlay) {
             pixels[index + 3u] = 128u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6836,7 +6837,7 @@ TEST_F(WglOpenGLFixture, SmudgeStrokeDoesNotPullRgbFromTransparentWhiteUnderlay)
             pixels[index + 3u] = 128u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kSize,
         kSize,
@@ -6931,7 +6932,7 @@ TEST_F(WglOpenGLFixture, FastSmudgeStrokeKeepsInflatedSourceSamplesValid) {
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         pixels.data(),
         kWidth,
         kHeight,
@@ -7175,7 +7176,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
                                AnimationAPP::DrawingId payload_id,
-                               AnimationAPP::ImageRgba8* out_image) -> bool {
+                               AnimationAPP::LinearRgba16Image* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
         }
@@ -7196,7 +7197,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
                 (*context->runtime_states)[binding.runtime_index];
             out_image->width = static_cast<int>(runtime.width);
             out_image->height = static_cast<int>(runtime.height);
-            return AnimationAPP::export_raster_runtime_srgb_rgba8(
+            return AnimationAPP::export_raster_runtime_linear_rgba16f(
                 runtime,
                 &out_image->pixels);
         }
@@ -7205,7 +7206,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
 
     AnimationAPP::ProjectRuntimeRasterSource source_io;
     source_io.user_context = &source_io_context;
-    source_io.read_layer_rgba8 = read_layer;
+    source_io.read_layer_linear_rgba16f = read_layer;
 
     const std::filesystem::path project_path =
         std::filesystem::temp_directory_path() / "phase07_project_io_gl_smoke.aapp";
@@ -7224,18 +7225,22 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
                                 AnimationAPP::DrawingId payload_id,
-                                const AnimationAPP::ImageRgba8& image) -> bool {
+                                const AnimationAPP::LinearRgba16Image& image) -> bool {
         if (!user_context) {
             return false;
         }
+        AnimationAPP::ImageRgba8 decoded;
+        if (!AnimationAPP::linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
+            return false;
+        }
         auto* payloads = static_cast<std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>>*>(user_context);
-        payloads->push_back({composition_id, layer_id, payload_id, image});
+        payloads->push_back({composition_id, layer_id, payload_id, std::move(decoded)});
         return true;
     };
 
     AnimationAPP::ProjectRuntimeRasterSink sink_io;
     sink_io.user_context = &loaded_payloads;
-    sink_io.write_layer_rgba8 = write_layer;
+    sink_io.write_layer_linear_rgba16f = write_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink_io,
@@ -7252,7 +7257,7 @@ TEST_F(WglOpenGLFixture, ProjectIoRoundTripPreservesNonDefaultCompositionSizeAnd
 
     auto restored_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     const AnimationAPP::ImageRgba8& restored_image = std::get<3>(loaded_payloads[0]);
-    ASSERT_TRUE(restored_canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*restored_canvas,
         restored_image.pixels.data(),
         restored_image.width,
         restored_image.height,
@@ -7842,7 +7847,7 @@ TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveSta
     auto export_pixels = [&](std::vector<std::uint8_t>* out_pixels) {
         AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
         ASSERT_NE(runtime, nullptr);
-        ASSERT_TRUE(runtime->exportSrgbRgba8(out_pixels));
+        ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, out_pixels));
     };
     const auto alpha_at = [&](const std::vector<std::uint8_t>& pixels, int x, int y) {
         return pixels[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
@@ -8330,7 +8335,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
     std::vector<std::uint8_t> pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &pixels));
     const std::size_t index =
         static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
     EXPECT_GT(pixels[index + 0u], 180u);
@@ -8522,7 +8527,7 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canonical.importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_tiled_raster_runtime_srgb_rgba8_for_test(canonical, 
         pixels.data(),
         kWidth,
         kHeight,
@@ -8575,7 +8580,7 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {
     EXPECT_LE(canvas.getWorkspaceWidth(), AnimationAPP::kRasterTileSize * 2);
 
     std::vector<std::uint8_t> output;
-    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    ASSERT_TRUE(AnimationAPP::export_tiled_raster_runtime_srgb_rgba8_for_test(canonical, &output));
     const auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
         return output.data() + static_cast<std::size_t>((y * kWidth + x) * 4);
     };
@@ -8604,7 +8609,7 @@ TEST_F(WglOpenGLFixture, BoundedLiquifySamplesAcrossTileBoundary) {
             pixels[index + 3u] = 255u;
         }
     }
-    ASSERT_TRUE(canonical.importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_tiled_raster_runtime_srgb_rgba8_for_test(canonical, 
         pixels.data(),
         kWidth,
         kHeight,
@@ -8655,7 +8660,7 @@ TEST_F(WglOpenGLFixture, BoundedLiquifySamplesAcrossTileBoundary) {
     EXPECT_LE(canvas.getWorkspaceWidth(), AnimationAPP::kRasterTileSize * 2);
 
     std::vector<std::uint8_t> output;
-    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    ASSERT_TRUE(AnimationAPP::export_tiled_raster_runtime_srgb_rgba8_for_test(canonical, &output));
     const auto pixel_at = [&](int x, int y) -> const std::uint8_t* {
         return output.data() + static_cast<std::size_t>((y * kWidth + x) * 4);
     };
@@ -8697,7 +8702,7 @@ TEST_F(WglOpenGLFixture, SmudgeHqAndDullCarryColorAcrossEdgeInTiledRuntime) {
         AnimationAPP::PaintLayerRuntime canvas;
         if (tiled) {
             EXPECT_TRUE(canonical.initialize(kWidth, kHeight));
-            EXPECT_TRUE(canonical.importSrgbRgba8(
+            EXPECT_TRUE(AnimationAPP::import_tiled_raster_runtime_srgb_rgba8_for_test(canonical, 
                 pixels.data(),
                 kWidth,
                 kHeight,
@@ -8706,7 +8711,7 @@ TEST_F(WglOpenGLFixture, SmudgeHqAndDullCarryColorAcrossEdgeInTiledRuntime) {
             canvas.setCanonicalRuntime(&canonical);
         } else {
             EXPECT_TRUE(canvas.initialize(kWidth, kHeight));
-            EXPECT_TRUE(canvas.importSrgbRgba8(
+            EXPECT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(canvas, 
                 pixels.data(),
                 kWidth,
                 kHeight,
@@ -8759,9 +8764,9 @@ TEST_F(WglOpenGLFixture, SmudgeHqAndDullCarryColorAcrossEdgeInTiledRuntime) {
 
         std::vector<std::uint8_t> output;
         if (tiled) {
-            EXPECT_TRUE(canonical.exportSrgbRgba8(&output));
+            EXPECT_TRUE(AnimationAPP::export_tiled_raster_runtime_srgb_rgba8_for_test(canonical, &output));
         } else {
-            EXPECT_TRUE(canvas.exportSrgbRgba8(&output));
+            EXPECT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(canvas, &output));
         }
         const auto pixel_at = [&](int x, int y) -> std::array<std::uint8_t, 4> {
             const std::size_t index =
@@ -8867,7 +8872,7 @@ TEST_F(WglOpenGLFixture, BoundedSmudgeDoesNotBakeUniformUnderlayIntoActiveTiles)
     canvas.endStroke();
 
     std::vector<std::uint8_t> output;
-    ASSERT_TRUE(canonical.exportSrgbRgba8(&output));
+    ASSERT_TRUE(AnimationAPP::export_tiled_raster_runtime_srgb_rgba8_for_test(canonical, &output));
     for (std::size_t i = 3u; i < output.size(); i += 4u) {
         ASSERT_LT(output[i], 8u)
             << "uniform underlay source should not be baked into active raster tiles";
@@ -8951,7 +8956,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     AnimationAPP::PaintLayerRuntime* runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
     std::vector<std::uint8_t> painted_pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&painted_pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &painted_pixels));
     auto alpha_at = [=](const std::vector<std::uint8_t>& pixels, int x, int y) {
         return pixels[static_cast<std::size_t>((y * kSize + x) * 4 + 3)];
     };
@@ -8962,7 +8967,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
     std::vector<std::uint8_t> undone_pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&undone_pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &undone_pixels));
     EXPECT_LT(alpha_at(undone_pixels, 252, 128), 8u);
     EXPECT_LT(alpha_at(undone_pixels, 260, 128), 8u);
 
@@ -8970,7 +8975,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
     runtime = renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
     std::vector<std::uint8_t> redone_pixels;
-    ASSERT_TRUE(runtime->exportSrgbRgba8(&redone_pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &redone_pixels));
     EXPECT_EQ(redone_pixels, painted_pixels);
 
     ASSERT_TRUE(renderer.releaseBrushStrokeUndoSnapshot(snapshot));
@@ -9161,7 +9166,7 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
 
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(4, 4));
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         red_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
 
     AnimationAPP::RasterLayerRuntimeState runtime;
@@ -9374,7 +9379,7 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
     std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(4, 4));
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         white_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
 
     AnimationAPP::RasterLayerRuntimeState runtime;
@@ -9463,7 +9468,7 @@ TEST_F(WglOpenGLFixture, TwoEffectChainSecondEffectChangeMissesCacheAndStableRer
     std::vector<std::uint8_t> white_pixels(4u * 4u * 4u, 255u);
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(4, 4));
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         white_pixels.data(), 4, 4, /*pixels_top_to_bottom=*/true));
 
     AnimationAPP::RasterLayerRuntimeState runtime;
@@ -9591,7 +9596,7 @@ TEST_F(WglOpenGLFixture, BlurEffectCacheMissesOnParamChangeAndHitsOnStableRerend
     impulse_pixels[center_index + 3u] = 255u;
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(7, 7));
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         impulse_pixels.data(),
         7,
         7,
@@ -9718,7 +9723,7 @@ TEST_F(WglOpenGLFixture, AnimatedBlurEffectCacheMissesOnFrameChangeAndHitsOnFram
     impulse_pixels[center_index + 3u] = 255u;
     auto canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
     ASSERT_TRUE(canvas->initialize(7, 7));
-    ASSERT_TRUE(canvas->importSrgbRgba8(
+    ASSERT_TRUE(AnimationAPP::import_paint_layer_srgb_rgba8_for_test(*canvas, 
         impulse_pixels.data(),
         7,
         7,

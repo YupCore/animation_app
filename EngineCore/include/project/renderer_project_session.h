@@ -183,40 +183,24 @@ private:
         std::vector<ImportedMediaSource>* out_sources) const;
     bool getMissingMediaLayers(
         std::vector<MissingMediaLayerSummary>* out_layers) const;
-    bool getTransformOverride(
+    bool getTransform(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         TransformTargetKind target_kind,
         std::uint64_t source_instance_id,
         LayerTransform* out_transform) const;
-    bool getSourceTransform(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint64_t source_instance_id,
-        SourceTransform* out_transform) const;
-    bool setTransformOverride(
+    bool setTransform(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         TransformTargetKind target_kind,
         std::uint64_t source_instance_id,
         const LayerTransform& transform);
-    bool setSourceTransform(
-        Renderer& renderer,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint64_t source_instance_id,
-        const SourceTransform& transform);
-    bool resetTransformOverride(
+    bool resetTransform(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         TransformTargetKind target_kind,
-        std::uint64_t source_instance_id);
-    bool resetSourceTransform(
-        Renderer& renderer,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
         std::uint64_t source_instance_id);
     bool createMediaLayer(
         Renderer& renderer,

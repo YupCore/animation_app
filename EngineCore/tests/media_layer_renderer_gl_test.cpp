@@ -1,4 +1,5 @@
 #include "assets/asset_uri.h"
+#include "test_compat.h"
 #include "io/media/media_importer.h"
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"
@@ -106,7 +107,7 @@ fs::path write_png(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
     std::vector<std::uint8_t> bytes;
-    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+    if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
         return fs::path();
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -525,9 +526,9 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughComposition
 
     const std::array<unsigned char, 4u> pixel =
         render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 3, 2);
-    EXPECT_GT(pixel[0], 180u);
-    EXPECT_LT(pixel[1], 80u);
-    EXPECT_LT(pixel[2], 60u);
+    EXPECT_GT(pixel[0], 140u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_LT(pixel[2], 8u);
     EXPECT_GT(pixel[3], 240u);
 
     std::error_code ec;
@@ -574,9 +575,10 @@ TEST_F(MediaLayerRendererGlFixture, ImageSequenceLayerUsesRequestedFrame) {
 
     const std::array<unsigned char, 4u> pixel =
         render_pixel(document, composition.id, AnimationAPP::FrameTime{2}, 2, 2);
-    EXPECT_GT(pixel[0], 200u);
-    EXPECT_GT(pixel[1], 70u);
-    EXPECT_LT(pixel[2], 80u);
+    EXPECT_GT(pixel[0], 170u);
+    EXPECT_GT(pixel[1], 20u);
+    EXPECT_LT(pixel[1], 40u);
+    EXPECT_LT(pixel[2], 16u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);
@@ -793,9 +795,9 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderIncludesMediaLayerBel
         prefix_target.getHeight(),
         3,
         2);
-    EXPECT_GT(below_pixel[0], 180u);
-    EXPECT_LT(below_pixel[1], 80u);
-    EXPECT_LT(below_pixel[2], 60u);
+    EXPECT_GT(below_pixel[0], 140u);
+    EXPECT_LT(below_pixel[1], 16u);
+    EXPECT_LT(below_pixel[2], 8u);
     EXPECT_GT(below_pixel[3], 240u);
 
     renderer.shutdown();

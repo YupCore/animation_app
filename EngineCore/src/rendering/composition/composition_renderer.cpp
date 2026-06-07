@@ -126,7 +126,7 @@ std::uint64_t compute_layer_stack_structural_signature(
         }
         signature = hash_combine(
             signature,
-            static_cast<std::uint64_t>(layer.source_transform_overrides.size()));
+            static_cast<std::uint64_t>(layer.source_instance_transforms.size()));
     }
     return signature;
 }
@@ -209,17 +209,18 @@ std::uint64_t compute_layer_stack_structural_hash(
         }
         hash = hash_combine(
             hash,
-            static_cast<std::uint64_t>(layer.source_transform_overrides.size()));
-        for (const LayerSourceTransformOverride& entry :
-             layer.source_transform_overrides) {
-                hash = hash_combine(hash, entry.source_instance_id);
-                hash = hash_combine(hash, float_bits(entry.transform.position[0]));
-                hash = hash_combine(hash, float_bits(entry.transform.position[1]));
-                hash = hash_combine(hash, float_bits(entry.transform.scale[0]));
-                hash = hash_combine(hash, float_bits(entry.transform.scale[1]));
-                hash = hash_combine(
-                    hash,
-                    float_bits(entry.transform.rotation_radians));
+            static_cast<std::uint64_t>(layer.source_instance_transforms.size()));
+        for (const auto& entry : layer.source_instance_transforms) {
+            hash = hash_combine(hash, entry.first);
+            hash = hash_combine(hash, float_bits(entry.second.position[0]));
+            hash = hash_combine(hash, float_bits(entry.second.position[1]));
+            hash = hash_combine(hash, float_bits(entry.second.scale[0]));
+            hash = hash_combine(hash, float_bits(entry.second.scale[1]));
+            hash = hash_combine(
+                hash,
+                float_bits(entry.second.rotation_radians));
+            hash = hash_combine(hash, float_bits(entry.second.anchor[0]));
+            hash = hash_combine(hash, float_bits(entry.second.anchor[1]));
         }
         if (const CompositionLayerContent* content = composition_content(layer)) {
             hash = hash_combine(hash, content->source_composition_id);

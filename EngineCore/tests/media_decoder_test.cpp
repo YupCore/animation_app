@@ -1,4 +1,5 @@
 #include "io/media/media_importer.h"
+#include "test_compat.h"
 
 #include <gtest/gtest.h>
 
@@ -75,7 +76,7 @@ std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path) {
 TEST(MediaDecoderTest, PngRoundTripPreservesPixelsExactly) {
     const AnimationAPP::ImageRgba8 source = make_checkerboard(7, 5);
     std::vector<std::uint8_t> png_bytes;
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(&png_bytes, source, "png"));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&png_bytes, source, "png"));
     ASSERT_FALSE(png_bytes.empty());
     // PNG signature: 89 50 4E 47 0D 0A 1A 0A
     ASSERT_GE(png_bytes.size(), 8u);
@@ -110,7 +111,7 @@ TEST(MediaDecoderTest, BundledNoisePngDecodesFromMemory) {
 TEST(MediaDecoderTest, BmpRoundTripPreservesPixelsExactly) {
     const AnimationAPP::ImageRgba8 source = make_checkerboard(6, 4);
     std::vector<std::uint8_t> bmp_bytes;
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(&bmp_bytes, source, "bmp"));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&bmp_bytes, source, "bmp"));
     ASSERT_FALSE(bmp_bytes.empty());
     EXPECT_EQ(bmp_bytes[0], 'B');
     EXPECT_EQ(bmp_bytes[1], 'M');
@@ -125,7 +126,7 @@ TEST(MediaDecoderTest, JpegRoundTripDecodesToCorrectDimensions) {
     // JPEG is lossy; we only assert dimensions and a non-degenerate decode.
     const AnimationAPP::ImageRgba8 source = make_checkerboard(8, 8);
     std::vector<std::uint8_t> jpg_bytes;
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(&jpg_bytes, source, "jpg"));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&jpg_bytes, source, "jpg"));
     ASSERT_FALSE(jpg_bytes.empty());
     // JPEG SOI marker: FF D8
     EXPECT_EQ(jpg_bytes[0], 0xFFu);
@@ -168,7 +169,7 @@ TEST(MediaDecoderTest, TargaRoundTripPreservesPixelsExactly) {
     // .tga extension instead of the in-memory path.
     const AnimationAPP::ImageRgba8 source = make_checkerboard(5, 5);
     std::vector<std::uint8_t> tga_bytes;
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(&tga_bytes, source, "tga"));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&tga_bytes, source, "tga"));
     ASSERT_FALSE(tga_bytes.empty());
 
     const std::filesystem::path file = unique_path("media_importer_tga", ".tga");
@@ -189,7 +190,7 @@ TEST(MediaDecoderTest, PathBasedReadAndWriteRoundTrip) {
     const AnimationAPP::ImageRgba8 source = make_checkerboard(10, 6);
     const std::filesystem::path file = unique_path("media_importer_png", ".png");
     std::vector<std::uint8_t> written;
-    ASSERT_TRUE(AnimationAPP::write_image_rgba8(&written, source, "png"));
+    ASSERT_TRUE(AnimationAPP::write_image_rgba8_for_test(&written, source, "png"));
     ASSERT_FALSE(written.empty());
     FILE* fp = std::fopen(file.string().c_str(), "wb");
     ASSERT_NE(fp, nullptr);
@@ -209,12 +210,12 @@ TEST(MediaDecoderTest, RejectsNullArguments) {
     std::vector<std::uint8_t> out;
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
         static_cast<const char*>(nullptr), nullptr));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(
         static_cast<std::vector<std::uint8_t>*>(nullptr), source, "png"));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(
         static_cast<const char*>(nullptr), source, "png"));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, nullptr));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, ""));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, source, nullptr));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, source, ""));
 }
 
 TEST(MediaDecoderTest, RejectsCorruptBytes) {
@@ -224,20 +225,20 @@ TEST(MediaDecoderTest, RejectsCorruptBytes) {
     };
     AnimationAPP::ImageRgba8 decoded;
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
-        garbage.data(), garbage.size(), &decoded));
+        garbage.data(), garbage.size(), "garbage.bin", &decoded));
 
     // A 4-byte buffer cannot even satisfy the file-signature sniff for PNG.
     const std::vector<std::uint8_t> too_small = {0x89, 0x50, 0x4E, 0x47};
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
-        too_small.data(), too_small.size(), &decoded));
+        too_small.data(), too_small.size(), "tiny.png", &decoded));
 }
 
 TEST(MediaDecoderTest, RejectsEmptyBuffer) {
     AnimationAPP::ImageRgba8 decoded;
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
-        static_cast<const std::uint8_t*>(nullptr), 16u, &decoded));
+        static_cast<const std::uint8_t*>(nullptr), 16u, "memory.png", &decoded));
     const std::uint8_t dummy = 0;
-    EXPECT_FALSE(AnimationAPP::read_image_rgba8(&dummy, 0u, &decoded));
+    EXPECT_FALSE(AnimationAPP::read_image_rgba8(&dummy, 0u, "memory.png", &decoded));
 }
 
 TEST(MediaDecoderTest, RejectsMissingFile) {
@@ -250,19 +251,19 @@ TEST(MediaDecoderTest, RejectsMissingFile) {
 TEST(MediaDecoderTest, RejectsUnsupportedFormatHint) {
     const AnimationAPP::ImageRgba8 source = make_checkerboard(2, 2);
     std::vector<std::uint8_t> out;
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, "gif"));
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, source, "abc"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, source, "gif"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, source, "abc"));
 }
 
 TEST(MediaDecoderTest, RejectsMismatchedPixelBufferSize) {
     AnimationAPP::ImageRgba8 bad = make_checkerboard(4, 4);
     bad.pixels.resize(bad.pixels.size() / 2u);  // too small
     std::vector<std::uint8_t> out;
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, bad, "png"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, bad, "png"));
 
     AnimationAPP::ImageRgba8 bad2 = make_checkerboard(4, 4);
     bad2.pixels.resize(bad2.pixels.size() * 2u);  // too large
-    EXPECT_FALSE(AnimationAPP::write_image_rgba8(&out, bad2, "png"));
+    EXPECT_FALSE(AnimationAPP::write_image_rgba8_for_test(&out, bad2, "png"));
 }
 
 TEST(MediaDecoderTest, RejectsNonImageStream) {
@@ -273,5 +274,6 @@ TEST(MediaDecoderTest, RejectsNonImageStream) {
     };
     AnimationAPP::ImageRgba8 decoded;
     EXPECT_FALSE(AnimationAPP::read_image_rgba8(
-        text.data(), text.size(), &decoded));
+        text.data(), text.size(), "text.txt", &decoded));
 }
+

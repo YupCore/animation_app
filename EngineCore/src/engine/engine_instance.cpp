@@ -488,14 +488,14 @@ bool EngineInstance::getMissingMediaLayers(
     return m_projectSession.getMissingMediaLayers(out_layers);
 }
 
-bool EngineInstance::getTransformOverride(
+bool EngineInstance::getTransform(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     TransformTargetKind target_kind,
     std::uint64_t source_instance_id,
     LayerTransform* out_transform) const
 {
-    return m_projectSession.getTransformOverride(
+    return m_projectSession.getTransform(
         composition_id,
         layer_id,
         target_kind,
@@ -503,27 +503,14 @@ bool EngineInstance::getTransformOverride(
         out_transform);
 }
 
-bool EngineInstance::getSourceTransform(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id,
-    SourceTransform* out_transform) const
-{
-    return m_projectSession.getSourceTransform(
-        composition_id,
-        layer_id,
-        source_instance_id,
-        out_transform);
-}
-
-bool EngineInstance::setTransformOverride(
+bool EngineInstance::setTransform(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     TransformTargetKind target_kind,
     std::uint64_t source_instance_id,
     const LayerTransform& transform)
 {
-    return m_projectSession.setTransformOverride(
+    return m_projectSession.setTransform(
         *m_renderer,
         composition_id,
         layer_id,
@@ -532,43 +519,17 @@ bool EngineInstance::setTransformOverride(
         transform);
 }
 
-bool EngineInstance::setSourceTransform(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id,
-    const SourceTransform& transform)
-{
-    return m_projectSession.setSourceTransform(
-        *m_renderer,
-        composition_id,
-        layer_id,
-        source_instance_id,
-        transform);
-}
-
-bool EngineInstance::resetTransformOverride(
+bool EngineInstance::resetTransform(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     TransformTargetKind target_kind,
     std::uint64_t source_instance_id)
 {
-    return m_projectSession.resetTransformOverride(
+    return m_projectSession.resetTransform(
         *m_renderer,
         composition_id,
         layer_id,
         target_kind,
-        source_instance_id);
-}
-
-bool EngineInstance::resetSourceTransform(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id)
-{
-    return m_projectSession.resetSourceTransform(
-        *m_renderer,
-        composition_id,
-        layer_id,
         source_instance_id);
 }
 

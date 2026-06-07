@@ -316,6 +316,12 @@ bool TiledRasterRuntime::importLinearRgba16Subrect(
     if (raster_rect_empty(clipped_dest)) {
         return true;
     }
+    RasterIntRect source_rect{
+        clipped_dest.x - requested_dest.x,
+        clipped_dest.y - requested_dest.y,
+        clipped_dest.width,
+        clipped_dest.height,
+    };
     Framebuffer source;
     if (!source.create(
             "TiledRasterRuntime_ImportLinearSubrect",
@@ -336,7 +342,7 @@ bool TiledRasterRuntime::importLinearRgba16Subrect(
     }
     const bool ok = copyFramebufferRectToTiles(
         source,
-        RasterIntRect{0, 0, clipped_dest.width, clipped_dest.height},
+        source_rect,
         clipped_dest);
     source.destroy();
     return ok;

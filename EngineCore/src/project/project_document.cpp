@@ -107,14 +107,6 @@ bool layer_transform_is_finite(const LayerTransform& transform) {
          std::isfinite(transform.anchor[1]);
 }
 
-bool source_transform_is_finite(const SourceTransform& transform) {
-  return std::isfinite(transform.position[0]) &&
-         std::isfinite(transform.position[1]) &&
-         std::isfinite(transform.scale[0]) &&
-         std::isfinite(transform.scale[1]) &&
-         std::isfinite(transform.rotation_radians);
-}
-
 bool has_composition_id(
     const ProjectDocument& document,
     std::uint32_t composition_id) {
@@ -2201,27 +2193,25 @@ bool resolve_raster_drawing_for_frame(
   return true;
 }
 
-const LayerSourceTransformOverride* find_layer_source_transform_override(
+const LayerTransform* find_layer_source_instance_transform(
     const Layer& layer,
     std::uint64_t source_instance_id) {
   if (source_instance_id == 0u) {
     return nullptr;
   }
-  for (const LayerSourceTransformOverride& entry :
-       layer.source_transform_overrides) {
-    if (entry.source_instance_id == source_instance_id) {
-      return &entry;
-    }
+  const auto it = layer.source_instance_transforms.find(source_instance_id);
+  if (it == layer.source_instance_transforms.end()) {
+    return nullptr;
   }
-  return nullptr;
+  return &it->second;
 }
 
-bool get_layer_source_transform_override(
+bool get_layer_source_instance_transform(
     const ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    SourceTransform* out_transform) {
+    LayerTransform* out_transform) {
   if (!out_transform || source_instance_id == 0u) {
     return false;
   }
@@ -2230,22 +2220,22 @@ bool get_layer_source_transform_override(
   if (!layer) {
     return false;
   }
-  if (const LayerSourceTransformOverride* transform_override =
-          find_layer_source_transform_override(*layer, source_instance_id)) {
-    *out_transform = transform_override->transform;
+  if (const LayerTransform* transform_override =
+          find_layer_source_instance_transform(*layer, source_instance_id)) {
+    *out_transform = *transform_override;
   } else {
-    *out_transform = SourceTransform{};
+    *out_transform = LayerTransform{};
   }
   return true;
 }
 
-bool set_layer_source_transform_override(
+bool set_layer_source_instance_transform(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     std::uint64_t source_instance_id,
-    const SourceTransform& transform) {
-  if (source_instance_id == 0u || !source_transform_is_finite(transform)) {
+    const LayerTransform& transform) {
+  if (source_instance_id == 0u || !layer_transform_is_finite(transform)) {
     return false;
   }
   Composition* composition = find_composition_by_id(document, composition_id);
@@ -2254,30 +2244,24 @@ bool set_layer_source_transform_override(
     return false;
   }
 
-  for (LayerSourceTransformOverride& entry : layer->source_transform_overrides) {
-    if (entry.source_instance_id != source_instance_id) {
-      continue;
-    }
-    if (entry.transform.position == transform.position &&
-        entry.transform.scale == transform.scale &&
-        entry.transform.rotation_radians == transform.rotation_radians) {
+  const auto [it, inserted] =
+      layer->source_instance_transforms.try_emplace(source_instance_id, transform);
+  if (!inserted) {
+    if (it->second.position == transform.position &&
+        it->second.scale == transform.scale &&
+        it->second.rotation_radians == transform.rotation_radians &&
+        it->second.anchor == transform.anchor) {
       return true;
     }
-    entry.transform = transform;
-    ++layer->transform_revision;
-    ++layer->render_revision;
-    ++composition->render_revision;
-    return true;
+    it->second = transform;
   }
-
-  layer->source_transform_overrides.push_back({source_instance_id, transform});
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;
   return true;
 }
 
-bool reset_layer_source_transform_override(
+bool reset_layer_source_instance_transform(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
@@ -2291,16 +2275,11 @@ bool reset_layer_source_transform_override(
     return false;
   }
 
-  const auto it = std::find_if(
-      layer->source_transform_overrides.begin(),
-      layer->source_transform_overrides.end(),
-      [source_instance_id](const LayerSourceTransformOverride& entry) {
-        return entry.source_instance_id == source_instance_id;
-      });
-  if (it == layer->source_transform_overrides.end()) {
+  const auto it = layer->source_instance_transforms.find(source_instance_id);
+  if (it == layer->source_instance_transforms.end()) {
     return true;
   }
-  layer->source_transform_overrides.erase(it);
+  layer->source_instance_transforms.erase(it);
   ++layer->transform_revision;
   ++layer->render_revision;
   ++composition->render_revision;
@@ -2810,10 +2789,9 @@ bool duplicate_drawing_at_frame(
           raster->height)) {
     return false;
   }
-  if (const LayerSourceTransformOverride* source_transform_override =
-          find_layer_source_transform_override(*layer, resolved.drawing_id)) {
-    layer->source_transform_overrides.push_back(
-        {drawing_id, source_transform_override->transform});
+  if (const LayerTransform* source_transform_override =
+          find_layer_source_instance_transform(*layer, resolved.drawing_id)) {
+    layer->source_instance_transforms.emplace(drawing_id, *source_transform_override);
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
   *out_source_drawing_id = resolved.drawing_id;
@@ -3368,10 +3346,9 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
       if (raster->width == 0u || raster->height == 0u) {
         return false;
       }
-      for (const LayerSourceTransformOverride& entry :
-           layer.source_transform_overrides) {
-        if (entry.source_instance_id == 0u ||
-            !source_transform_is_finite(entry.transform)) {
+      for (const auto& entry : layer.source_instance_transforms) {
+        if (entry.first == 0u ||
+            !layer_transform_is_finite(entry.second)) {
           return false;
         }
       }

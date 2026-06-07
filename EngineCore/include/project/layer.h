@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -129,19 +130,6 @@ struct LayerTransform {
   static void serialize(Archive& archive, Self& self) {
     archive(
         self.position, self.scale, self.rotation_radians, self.anchor);
-  }
-};
-
-struct SourceTransform {
-  friend zpp::serializer::access;
-
-  std::array<float, 2> position = {0.0f, 0.0f};
-  std::array<float, 2> scale = {1.0f, 1.0f};
-  float rotation_radians = 0.0f;
-
-  template <typename Archive, typename Self>
-  static void serialize(Archive& archive, Self& self) {
-    archive(self.position, self.scale, self.rotation_radians);
   }
 };
 
@@ -270,17 +258,6 @@ struct ExposureSpan {
   }
 };
 
-struct LayerSourceTransformOverride {
-  friend zpp::serializer::access;
-
-  std::uint64_t source_instance_id = 0u;
-  SourceTransform transform;
-
-  template <typename Archive, typename Self>
-  static void serialize(Archive& archive, Self& self) {
-    archive(self.source_instance_id, self.transform);
-  }
-};
 
 enum class PrePostBehavior : std::uint8_t {
   None = 0u,
@@ -461,7 +438,7 @@ struct Layer {
   bool locked = false;
   float opacity = 1.0f;
   LayerTransform transform;
-  std::vector<LayerSourceTransformOverride> source_transform_overrides;
+  std::map<std::uint64_t, LayerTransform> source_instance_transforms;
   LayerAnimation animation;
   FrameRange frame_range;
   LayerContent content;
@@ -486,7 +463,7 @@ struct Layer {
         self.locked,
         self.opacity,
         self.transform,
-        self.source_transform_overrides,
+        self.source_instance_transforms,
         self.animation,
         self.frame_range,
         self.content,

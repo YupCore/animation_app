@@ -823,30 +823,35 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineTransformOverride> getTransformOverride({
+  Future<EngineTransformOverride> getTransform({
     required int compositionId,
     required int layerId,
     required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
     if (targetKind == EngineTransformTargetKind.sourceInstance) {
-      final transform = await getSourceTransform(
+      final key = _TransformOverrideKey(
         compositionId: compositionId,
         layerId: layerId,
+        targetKind: EngineTransformTargetKind.sourceInstance,
         sourceInstanceId: sourceInstanceId,
       );
+      final override = transformOverrides[key];
+      if (override != null) {
+        return override;
+      }
       return EngineTransformOverride(
-        compositionId: transform.compositionId,
-        layerId: transform.layerId,
+        compositionId: compositionId,
+        layerId: layerId,
         targetKind: EngineTransformTargetKind.sourceInstance,
-        sourceInstanceId: transform.sourceInstanceId,
-        positionX: transform.positionX,
-        positionY: transform.positionY,
-        scaleX: transform.scaleX,
-        scaleY: transform.scaleY,
-        rotationRadians: transform.rotationRadians,
+        sourceInstanceId: sourceInstanceId,
         anchorX: 0,
         anchorY: 0,
+        positionX: 0,
+        positionY: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotationRadians: 0,
       );
     }
     final layer = timelineLayers.firstWhere((entry) => entry.id == layerId);
@@ -860,44 +865,7 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineSourceTransform> getSourceTransform({
-    required int compositionId,
-    required int layerId,
-    required int sourceInstanceId,
-  }) async {
-    final key = _TransformOverrideKey(
-      compositionId: compositionId,
-      layerId: layerId,
-      targetKind: EngineTransformTargetKind.sourceInstance,
-      sourceInstanceId: sourceInstanceId,
-    );
-    final override = transformOverrides[key];
-    if (override != null) {
-      return EngineSourceTransform(
-        compositionId: override.compositionId,
-        layerId: override.layerId,
-        sourceInstanceId: override.sourceInstanceId,
-        positionX: override.positionX,
-        positionY: override.positionY,
-        scaleX: override.scaleX,
-        scaleY: override.scaleY,
-        rotationRadians: override.rotationRadians,
-      );
-    }
-    return EngineSourceTransform(
-      compositionId: compositionId,
-      layerId: layerId,
-      sourceInstanceId: sourceInstanceId,
-      positionX: 0,
-      positionY: 0,
-      scaleX: 1,
-      scaleY: 1,
-      rotationRadians: 0,
-    );
-  }
-
-  @override
-  Future<void> setTransformOverride(EngineTransformOverride transform) async {
+  Future<void> setTransform(EngineTransformOverride transform) async {
     final key = _TransformOverrideKey(
       compositionId: transform.compositionId,
       layerId: transform.layerId,
@@ -925,29 +893,7 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<void> setSourceTransform(EngineSourceTransform transform) async {
-    transformOverrides[_TransformOverrideKey(
-      compositionId: transform.compositionId,
-      layerId: transform.layerId,
-      targetKind: EngineTransformTargetKind.sourceInstance,
-      sourceInstanceId: transform.sourceInstanceId,
-    )] = EngineTransformOverride(
-      compositionId: transform.compositionId,
-      layerId: transform.layerId,
-      targetKind: EngineTransformTargetKind.sourceInstance,
-      sourceInstanceId: transform.sourceInstanceId,
-      positionX: transform.positionX,
-      positionY: transform.positionY,
-      scaleX: transform.scaleX,
-      scaleY: transform.scaleY,
-      rotationRadians: transform.rotationRadians,
-      anchorX: 0,
-      anchorY: 0,
-    );
-  }
-
-  @override
-  Future<void> resetTransformOverride({
+  Future<void> resetTransform({
     required int compositionId,
     required int layerId,
     required EngineTransformTargetKind targetKind,
@@ -975,22 +921,6 @@ class _HarnessEngineService extends EngineService {
       anchorX: layer.anchorX,
       anchorY: layer.anchorY,
       opacity: layer.opacity,
-    );
-  }
-
-  @override
-  Future<void> resetSourceTransform({
-    required int compositionId,
-    required int layerId,
-    required int sourceInstanceId,
-  }) async {
-    transformOverrides.remove(
-      _TransformOverrideKey(
-        compositionId: compositionId,
-        layerId: layerId,
-        targetKind: EngineTransformTargetKind.sourceInstance,
-        sourceInstanceId: sourceInstanceId,
-      ),
     );
   }
 

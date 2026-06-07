@@ -1,5 +1,6 @@
 #ifdef _WIN32
 
+#include "test_compat.h"
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
@@ -962,7 +963,7 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
     canvas.endStroke();
 
     std::vector<std::uint8_t> pixels;
-    ASSERT_TRUE(canvas.exportSrgbRgba8(&pixels));
+    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(canvas, &pixels));
     ASSERT_EQ(pixels.size(), 64u * 64u * 4u);
 
     int dark_pixels = 0;

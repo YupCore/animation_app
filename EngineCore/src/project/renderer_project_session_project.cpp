@@ -1275,14 +1275,14 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::getTransformOverride(
+    bool RendererProjectSession::getTransform(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         TransformTargetKind target_kind,
         std::uint64_t source_instance_id,
         LayerTransform* out_transform) const
     {
-        if (!m_hasActiveProject) {
+        if (!m_hasActiveProject || !out_transform) {
             return false;
         }
         if (target_kind == TransformTargetKind::Layer) {
@@ -1290,46 +1290,21 @@ namespace AnimationAPP
                 find_composition_by_id(m_projectDocument, composition_id);
             const Layer* layer =
                 composition ? find_layer_by_id(*composition, layer_id) : nullptr;
-            if (!layer || !out_transform) {
+            if (!layer) {
                 return false;
             }
             *out_transform = layer->transform;
             return true;
         }
-        SourceTransform source_transform;
-        if (!getSourceTransform(
-                composition_id,
-                layer_id,
-                source_instance_id,
-                &source_transform)) {
-            return false;
-        }
-        *out_transform =
-            layer_transform_from_source_transform_without_anchor(source_transform);
-        return true;
-    }
-
-    bool RendererProjectSession::getSourceTransform(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint64_t source_instance_id,
-        SourceTransform* out_transform) const
-    {
-        if (!m_hasActiveProject || !out_transform) {
-            return false;
-        }
-        if (!AnimationAPP::get_layer_source_transform_override(
+        return AnimationAPP::get_layer_source_instance_transform(
             m_projectDocument,
             composition_id,
             layer_id,
             source_instance_id,
-            out_transform)) {
-            return false;
-        }
-        return true;
+            out_transform);
     }
 
-    bool RendererProjectSession::setTransformOverride(
+    bool RendererProjectSession::setTransform(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1340,55 +1315,28 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return false;
         }
-        if (target_kind != TransformTargetKind::Layer) {
-            return setSourceTransform(
-                renderer,
-                composition_id,
-                layer_id,
-                source_instance_id,
-                source_transform_from_layer_transform(transform));
-        }
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        const Layer* current_layer =
-            before ? find_layer_by_id(*before, layer_id) : nullptr;
-        if (!current_layer ||
-            !set_layer_properties(
+        const float current_opacity = before
+            ? (find_layer_by_id(*before, layer_id)
+                ? find_layer_by_id(*before, layer_id)->opacity
+                : 1.0f)
+            : 1.0f;
+        const bool applied = target_kind == TransformTargetKind::Layer
+            ? set_layer_properties(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 transform,
-                current_layer->opacity)) {
-            return false;
-        }
-        const Composition* after =
-            find_composition_by_id(m_projectDocument, composition_id);
-        if (after && after->render_revision != before_revision) {
-            renderer.requestCompositionRender();
-        }
-        return true;
-    }
-
-    bool RendererProjectSession::setSourceTransform(
-        Renderer& renderer,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint64_t source_instance_id,
-        const SourceTransform& transform)
-    {
-        if (!m_hasActiveProject) {
-            return false;
-        }
-        const Composition* before =
-            find_composition_by_id(m_projectDocument, composition_id);
-        const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (!AnimationAPP::set_layer_source_transform_override(
+                current_opacity)
+            : AnimationAPP::set_layer_source_instance_transform(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 source_instance_id,
-                transform)) {
+                transform);
+        if (!applied) {
             return false;
         }
         const Composition* after =
@@ -1399,7 +1347,7 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::resetTransformOverride(
+    bool RendererProjectSession::resetTransform(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -1409,52 +1357,27 @@ namespace AnimationAPP
         if (!m_hasActiveProject) {
             return false;
         }
-        if (target_kind != TransformTargetKind::Layer) {
-            return resetSourceTransform(
-                renderer,
-                composition_id,
-                layer_id,
-                source_instance_id);
-        }
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        const Layer* current_layer =
-            before ? find_layer_by_id(*before, layer_id) : nullptr;
-        if (!current_layer ||
-            !set_layer_properties(
+        const float current_opacity = before
+            ? (find_layer_by_id(*before, layer_id)
+                ? find_layer_by_id(*before, layer_id)->opacity
+                : 1.0f)
+            : 1.0f;
+        const bool applied = target_kind == TransformTargetKind::Layer
+            ? set_layer_properties(
                 m_projectDocument,
                 composition_id,
                 layer_id,
                 LayerTransform{},
-                current_layer->opacity)) {
-            return false;
-        }
-        const Composition* after =
-            find_composition_by_id(m_projectDocument, composition_id);
-        if (after && after->render_revision != before_revision) {
-            renderer.requestCompositionRender();
-        }
-        return true;
-    }
-
-    bool RendererProjectSession::resetSourceTransform(
-        Renderer& renderer,
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        std::uint64_t source_instance_id)
-    {
-        if (!m_hasActiveProject) {
-            return false;
-        }
-        const Composition* before =
-            find_composition_by_id(m_projectDocument, composition_id);
-        const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        if (!AnimationAPP::reset_layer_source_transform_override(
+                current_opacity)
+            : AnimationAPP::reset_layer_source_instance_transform(
                 m_projectDocument,
                 composition_id,
                 layer_id,
-                source_instance_id)) {
+                source_instance_id);
+        if (!applied) {
             return false;
         }
         const Composition* after =

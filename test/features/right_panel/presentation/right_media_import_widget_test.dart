@@ -97,6 +97,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
+    await _chooseMediaLayerPlacement(tester);
 
     expect(picker.calls, hasLength(1));
     expect(picker.calls.single.kind, MediaFilePickerCallKind.file);
@@ -125,6 +126,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('media-import-button-Folder')));
     await tester.pumpAndSettle();
+    await _chooseMediaLayerPlacement(tester);
 
     expect(picker.calls, hasLength(1));
     expect(picker.calls.single.kind, MediaFilePickerCallKind.folder);
@@ -152,6 +154,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
+    await _chooseMediaLayerPlacement(tester);
 
     await _doubleTap(
       tester,
@@ -182,6 +185,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
+      await _chooseMediaLayerPlacement(tester);
 
       expect(
         find.byKey(const ValueKey('media-import-error-dismiss')),
@@ -223,6 +227,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
+      await _chooseMediaLayerPlacement(tester);
 
       await _doubleTap(
         tester,
@@ -271,6 +276,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
+      await _chooseMediaLayerPlacement(tester);
 
       await _doubleTap(
         tester,
@@ -328,6 +334,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
       await tester.pumpAndSettle();
+      await _chooseMediaLayerPlacement(tester);
 
       await _doubleTap(
         tester,
@@ -431,6 +438,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
     await tester.pumpAndSettle();
+    await _chooseMediaLayerPlacement(tester);
     await _doubleTap(
       tester,
       find.byKey(const ValueKey('media-folder-imported')),
@@ -455,6 +463,11 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pump(const Duration(milliseconds: 60));
   await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _chooseMediaLayerPlacement(WidgetTester tester) async {
+  await tester.tap(find.text('Media Layer'));
   await tester.pumpAndSettle();
 }
 

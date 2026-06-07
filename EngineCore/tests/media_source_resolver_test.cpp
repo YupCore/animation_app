@@ -1,4 +1,5 @@
 #include "rendering/media/media_source_resolver.h"
+#include "test_compat.h"
 
 #include "io/media/media_importer.h"
 
@@ -82,7 +83,7 @@ fs::path write_png(
     const fs::path& file,
     const AnimationAPP::ImageRgba8& image) {
     std::vector<std::uint8_t> bytes;
-    if (!AnimationAPP::write_image_rgba8(&bytes, image, "png")) {
+    if (!AnimationAPP::write_image_rgba8_for_test(&bytes, image, "png")) {
         return fs::path();
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
