@@ -100,12 +100,6 @@ typedef struct {
     const uint8_t* events_bytes;
 } EngineInputBatchViewV2;
 
-typedef struct {
-    int   key_code;
-    int   modifiers;
-    int   is_down;
-} EngineKeyEvent;
-
 // ============================================================================
 // Init params
 // ============================================================================
@@ -1760,7 +1754,6 @@ EngineStatus engine_poll_media_export(
 
 EngineStatus engine_post_movement(void* handle, const EnginePointerEvent* event);
 EngineStatus engine_decode_input_batch_v2(const uint8_t* payload, size_t payload_size, EngineInputBatchViewV2* out_view);
-void         engine_post_key(void* handle, const EngineKeyEvent* event);
 
 EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params);
 EngineStatus engine_get_project_snapshot(void* handle, EngineProjectSnapshot* out_snapshot, EngineCompositionSummary* out_compositions, uint32_t composition_capacity);

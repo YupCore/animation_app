@@ -2,6 +2,7 @@
 #include "engine/engine_api_validation.h"
 #include "engine/engine_command_handler.h"
 #include "engine/engine_instance.h"
+#include "engine/media_batch_abi.h"
 #include "common/log.h"
 #include "rendering/render_debug.h"
 
@@ -81,51 +82,6 @@ bool AdvancePlaybackFrames(
         AnimationAPP::FrameTime(next_frame));
 }
 
-AnimationAPP::LayerTransform LayerTransformFromEngineTransformOverride(
-    const EngineTransformOverride& transform)
-{
-    AnimationAPP::LayerTransform native_transform;
-    native_transform.anchor = {
-        transform.anchor[0],
-        transform.anchor[1],
-    };
-    native_transform.position = {
-        transform.position[0],
-        transform.position[1],
-    };
-    native_transform.scale = {
-        transform.scale[0],
-        transform.scale[1],
-    };
-    native_transform.rotation_radians = transform.rotation_radians;
-    return native_transform;
-}
-
-void WriteEngineTransformOverride(
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint32_t target_kind,
-    std::uint64_t source_instance_id,
-    const AnimationAPP::LayerTransform& native_transform,
-    EngineTransformOverride* out_transform)
-{
-    if (!out_transform) {
-        return;
-    }
-    *out_transform = engine_transform_override_defaults_v1();
-    out_transform->composition_id = composition_id;
-    out_transform->layer_id = layer_id;
-    out_transform->target_kind = target_kind;
-    out_transform->source_instance_id = source_instance_id;
-    out_transform->anchor[0] = native_transform.anchor[0];
-    out_transform->anchor[1] = native_transform.anchor[1];
-    out_transform->position[0] = native_transform.position[0];
-    out_transform->position[1] = native_transform.position[1];
-    out_transform->scale[0] = native_transform.scale[0];
-    out_transform->scale[1] = native_transform.scale[1];
-    out_transform->rotation_radians = native_transform.rotation_radians;
-}
-
 void SetLastError(const std::string& message)
 {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
@@ -136,234 +92,6 @@ void ClearLastError()
 {
     std::lock_guard<std::mutex> lock(g_last_error_mutex);
     g_last_error.clear();
-}
-
-char* DuplicateCString(const std::string& value)
-{
-    char* copy = new (std::nothrow) char[value.size() + 1u];
-    if (!copy) {
-        return nullptr;
-    }
-    std::memcpy(copy, value.c_str(), value.size() + 1u);
-    return copy;
-}
-
-void FreeImportedMediaSummaryContents(EngineImportedMediaSummary* summary)
-{
-    if (!summary) {
-        return;
-    }
-    delete[] const_cast<char*>(summary->primary_uri);
-    delete[] const_cast<char*>(summary->display_name);
-    delete[] const_cast<char*>(summary->sequence_pattern);
-    if (summary->sequence_entries) {
-        for (std::uint32_t index = 0u; index < summary->sequence_entry_count; ++index) {
-            delete[] const_cast<char*>(summary->sequence_entries[index]);
-        }
-        delete[] const_cast<const char**>(summary->sequence_entries);
-    }
-    *summary = engine_imported_media_summary_defaults_v1();
-}
-
-bool CopyImportedMediaSummary(
-    const AnimationAPP::ImportedMediaSource& source,
-    EngineImportedMediaSummary* out_summary)
-{
-    if (!out_summary) {
-        return false;
-    }
-
-    EngineImportedMediaSummary summary =
-        engine_imported_media_summary_defaults_v1();
-    const AnimationAPP::MediaLayerContent& content = source.content;
-    summary.source_type = static_cast<std::uint32_t>(content.source_type);
-    summary.timing_mode = static_cast<std::uint32_t>(content.timing_mode);
-    summary.alpha_mode = static_cast<std::uint32_t>(content.alpha_mode);
-    summary.stream_index = content.stream_index;
-    summary.width = content.width;
-    summary.height = content.height;
-    summary.source_fps_numerator = content.source_fps_num;
-    summary.source_fps_denominator = content.source_fps_den;
-    summary.interpret_fps_numerator = content.interpret_fps_num;
-    summary.interpret_fps_denominator = content.interpret_fps_den;
-    summary.duration_frames = content.duration_frames;
-    summary.default_layer_duration_frames = source.default_layer_duration_frames;
-    summary.sequence_entry_count =
-        static_cast<std::uint32_t>(content.sequence_entries.size());
-    summary.source_in_frame = content.source_in_frame;
-    summary.source_out_frame_exclusive = content.source_out_frame_exclusive;
-    summary.source_in_seconds = content.source_in_seconds;
-    summary.source_out_seconds = content.source_out_seconds;
-    summary.playback_rate = content.playback_rate;
-    summary.source_revision = content.source_revision;
-    summary.primary_uri = DuplicateCString(content.primary_uri);
-    summary.display_name = DuplicateCString(source.display_name);
-    summary.sequence_pattern = DuplicateCString(content.sequence_pattern);
-    if (!summary.primary_uri || !summary.display_name || !summary.sequence_pattern) {
-        FreeImportedMediaSummaryContents(&summary);
-        return false;
-    }
-    if (!content.sequence_entries.empty()) {
-        const char** entries = new (std::nothrow) const char*[content.sequence_entries.size()];
-        if (!entries) {
-            FreeImportedMediaSummaryContents(&summary);
-            return false;
-        }
-        std::fill(
-            entries,
-            entries + content.sequence_entries.size(),
-            nullptr);
-        summary.sequence_entries = entries;
-        for (std::size_t index = 0u; index < content.sequence_entries.size(); ++index) {
-            entries[index] = DuplicateCString(content.sequence_entries[index]);
-            if (!entries[index]) {
-                FreeImportedMediaSummaryContents(&summary);
-                return false;
-            }
-        }
-    }
-    *out_summary = summary;
-    return true;
-}
-
-void ReleaseImportedMediaBatchContents(EngineImportedMediaBatch* batch)
-{
-    if (!batch) {
-        return;
-    }
-    if (batch->items) {
-        for (std::uint32_t index = 0u; index < batch->item_count; ++index) {
-            FreeImportedMediaSummaryContents(&batch->items[index]);
-        }
-        delete[] batch->items;
-    }
-    *batch = engine_imported_media_batch_defaults_v1();
-}
-
-bool CopyImportedMediaBatch(
-    const std::vector<AnimationAPP::ImportedMediaSource>& sources,
-    EngineImportedMediaBatch* out_batch)
-{
-    if (!out_batch) {
-        return false;
-    }
-    *out_batch = engine_imported_media_batch_defaults_v1();
-    if (sources.empty()) {
-        return true;
-    }
-
-    EngineImportedMediaSummary* items =
-        new (std::nothrow) EngineImportedMediaSummary[sources.size()];
-    if (!items) {
-        return false;
-    }
-    for (std::size_t index = 0u; index < sources.size(); ++index) {
-        items[index] = engine_imported_media_summary_defaults_v1();
-    }
-    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
-    batch.items = items;
-    batch.item_count = static_cast<std::uint32_t>(sources.size());
-    for (std::size_t index = 0u; index < sources.size(); ++index) {
-        if (!CopyImportedMediaSummary(sources[index], &items[index])) {
-            ReleaseImportedMediaBatchContents(&batch);
-            return false;
-        }
-    }
-    *out_batch = batch;
-    return true;
-}
-
-void FreeMissingMediaSummaryContents(EngineMissingMediaSummary* summary)
-{
-    if (!summary) {
-        return;
-    }
-    delete[] const_cast<char*>(summary->layer_name);
-    delete[] const_cast<char*>(summary->source_uri);
-    *summary = engine_missing_media_summary_defaults_v1();
-}
-
-void ReleaseMissingMediaBatchContents(EngineMissingMediaBatch* batch)
-{
-    if (!batch) {
-        return;
-    }
-    if (batch->items) {
-        for (std::uint32_t index = 0u; index < batch->item_count; ++index) {
-            FreeMissingMediaSummaryContents(&batch->items[index]);
-        }
-        delete[] batch->items;
-    }
-    *batch = engine_missing_media_batch_defaults_v1();
-}
-
-bool CopyMissingMediaSummary(
-    const AnimationAPP::MissingMediaLayerSummary& source,
-    EngineMissingMediaSummary* out_summary)
-{
-    if (!out_summary) {
-        return false;
-    }
-    EngineMissingMediaSummary summary =
-        engine_missing_media_summary_defaults_v1();
-    summary.composition_id = source.composition_id;
-    summary.layer_id = source.layer_id;
-    summary.layer_name = DuplicateCString(source.layer_name);
-    summary.source_uri = DuplicateCString(source.source_uri);
-    if (!summary.layer_name || !summary.source_uri) {
-        FreeMissingMediaSummaryContents(&summary);
-        return false;
-    }
-    *out_summary = summary;
-    return true;
-}
-
-bool CopyMissingMediaBatch(
-    const std::vector<AnimationAPP::MissingMediaLayerSummary>& layers,
-    EngineMissingMediaBatch* out_batch)
-{
-    if (!out_batch) {
-        return false;
-    }
-    *out_batch = engine_missing_media_batch_defaults_v1();
-    if (layers.empty()) {
-        return true;
-    }
-
-    EngineMissingMediaSummary* items =
-        new (std::nothrow) EngineMissingMediaSummary[layers.size()];
-    if (!items) {
-        return false;
-    }
-    for (std::size_t index = 0u; index < layers.size(); ++index) {
-        items[index] = engine_missing_media_summary_defaults_v1();
-    }
-    EngineMissingMediaBatch batch = engine_missing_media_batch_defaults_v1();
-    batch.items = items;
-    batch.item_count = static_cast<std::uint32_t>(layers.size());
-    for (std::size_t index = 0u; index < layers.size(); ++index) {
-        if (!CopyMissingMediaSummary(layers[index], &items[index])) {
-            ReleaseMissingMediaBatchContents(&batch);
-            return false;
-        }
-    }
-    *out_batch = batch;
-    return true;
-}
-
-EngineResponse HandleEngineCommand(
-    AnimationAPP::EngineInstance* engine,
-    EngineCommandType type,
-    const std::uint8_t* payload,
-    std::size_t payload_size)
-{
-    if (!engine) {
-        EngineResponse response{};
-        response.statusCode = 1;
-        return response;
-    }
-    AnimationAPP::EngineCommandHandler handler(LastErrorSink());
-    return handler.handle(*engine, type, payload, payload_size);
 }
 
 } // namespace
@@ -1181,15 +909,6 @@ EngineStatus engine_decode_input_batch_v2(
     return status;
 }
 
-void engine_post_key(void* handle, const EngineKeyEvent* event) {
-    if (!handle || !event) return;
-
-    auto* engine = EngineFromHandle(handle);
-    if (!engine) return;
-
-    //engine->handleKey(*event); //TODO
-}
-
 EngineStatus engine_create_project(void* handle, const EngineCompositionSettingsParams* params) {
     if (!handle) {
         SetLastError("engine_create_project: null engine handle");
@@ -1603,7 +1322,7 @@ EngineStatus engine_import_media_file(
         SetLastError("engine_import_media_file: null output batch");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    ReleaseImportedMediaBatchContents(out_batch);
+    AnimationAPP::release_imported_media_batch(out_batch);
 
     const EngineStatus validation_status =
         AnimationAPP::validate_media_import_file_params(
@@ -1632,7 +1351,7 @@ EngineStatus engine_import_media_file(
     }
     std::vector<AnimationAPP::ImportedMediaSource> sources;
     sources.push_back(std::move(imported_source));
-    if (!CopyImportedMediaBatch(sources, out_batch)) {
+    if (!AnimationAPP::copy_imported_media_sources(sources, out_batch)) {
         SetLastError("engine_import_media_file: failed to allocate output batch");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1652,7 +1371,7 @@ EngineStatus engine_import_media_folder(
         SetLastError("engine_import_media_folder: null output batch");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    ReleaseImportedMediaBatchContents(out_batch);
+    AnimationAPP::release_imported_media_batch(out_batch);
 
     const EngineStatus validation_status =
         AnimationAPP::validate_media_import_folder_params(
@@ -1679,7 +1398,7 @@ EngineStatus engine_import_media_folder(
         SetLastError("engine_import_media_folder: no importable sequences found");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    if (!CopyImportedMediaBatch(sources, out_batch)) {
+    if (!AnimationAPP::copy_imported_media_sources(sources, out_batch)) {
         SetLastError("engine_import_media_folder: failed to allocate output batch");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1789,7 +1508,7 @@ EngineStatus engine_get_project_imported_media(
         SetLastError("engine_get_project_imported_media: null output batch");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    ReleaseImportedMediaBatchContents(out_batch);
+    AnimationAPP::release_imported_media_batch(out_batch);
 
     auto* engine = EngineFromHandle(handle);
     std::vector<AnimationAPP::ImportedMediaSource> sources;
@@ -1797,7 +1516,7 @@ EngineStatus engine_get_project_imported_media(
         SetLastError("engine_get_project_imported_media: failed to read project media");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    if (!CopyImportedMediaBatch(sources, out_batch)) {
+    if (!AnimationAPP::copy_imported_media_sources(sources, out_batch)) {
         SetLastError("engine_get_project_imported_media: failed to allocate output batch");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1806,7 +1525,7 @@ EngineStatus engine_get_project_imported_media(
 }
 
 void engine_release_imported_media_batch(EngineImportedMediaBatch* batch) {
-    ReleaseImportedMediaBatchContents(batch);
+    AnimationAPP::release_imported_media_batch(batch);
 }
 
 EngineStatus engine_get_project_missing_media(
@@ -1820,7 +1539,7 @@ EngineStatus engine_get_project_missing_media(
         SetLastError("engine_get_project_missing_media: null output batch");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    ReleaseMissingMediaBatchContents(out_batch);
+    AnimationAPP::release_missing_media_batch(out_batch);
 
     auto* engine = EngineFromHandle(handle);
     std::vector<AnimationAPP::MissingMediaLayerSummary> layers;
@@ -1828,7 +1547,7 @@ EngineStatus engine_get_project_missing_media(
         SetLastError("engine_get_project_missing_media: failed to read missing media");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    if (!CopyMissingMediaBatch(layers, out_batch)) {
+    if (!AnimationAPP::copy_missing_media_layers(layers, out_batch)) {
         SetLastError("engine_get_project_missing_media: failed to allocate output batch");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1837,7 +1556,7 @@ EngineStatus engine_get_project_missing_media(
 }
 
 void engine_release_missing_media_batch(EngineMissingMediaBatch* batch) {
-    ReleaseMissingMediaBatchContents(batch);
+    AnimationAPP::release_missing_media_batch(batch);
 }
 
 EngineStatus engine_create_media_layer(
@@ -1969,7 +1688,7 @@ EngineStatus engine_get_transform_override(
         SetLastError("engine_get_transform_override: renderer failed to read transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    WriteEngineTransformOverride(
+    AnimationAPP::write_engine_transform_override(
         composition_id,
         layer_id,
         target_kind,
@@ -2009,7 +1728,7 @@ EngineStatus engine_set_transform_override(
             transform->layer_id,
             static_cast<AnimationAPP::TransformTargetKind>(transform->target_kind),
             transform->source_instance_id,
-            LayerTransformFromEngineTransformOverride(*transform))) {
+            AnimationAPP::layer_transform_from_engine_override(*transform))) {
         SetLastError("engine_set_transform_override: renderer failed to update transform");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -2621,7 +2340,7 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
 
     EngineResponse response{};
     response.statusCode = 1;
-    
+
     if (!handle) {
         SetLastError("engine_post_command: null engine handle");
         return response;
@@ -2637,7 +2356,8 @@ EngineResponse engine_post_command(void* handle, const EngineCommandType type, c
         return response;
     }
 
-    response = HandleEngineCommand(engine, type, payload, payload_size);
+    AnimationAPP::EngineCommandHandler handler(LastErrorSink());
+    response = handler.handle(*engine, type, payload, payload_size);
     if (response.statusCode == 0) {
         ClearLastError();
     }

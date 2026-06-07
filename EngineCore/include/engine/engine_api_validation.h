@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
+#include "project/layer.h"
 #include "project/project_document.h"
 
 #include <cstdint>
@@ -124,5 +125,15 @@ EngineStatus validate_media_export_progress_output(
 
 ExposureCreationMode to_exposure_creation_mode(std::uint32_t mode);
 PrePostBehavior to_pre_post_behavior(std::uint32_t mode);
+
+LayerTransform layer_transform_from_engine_override(
+    const EngineTransformOverride& transform);
+void write_engine_transform_override(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    std::uint32_t target_kind,
+    std::uint64_t source_instance_id,
+    const LayerTransform& native_transform,
+    EngineTransformOverride* out_transform);
 
 } // namespace AnimationAPP

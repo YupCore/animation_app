@@ -2010,7 +2010,7 @@ bool BuildBrushAssetPreview(
     return BuildStaticAssetPreview(request, path, out_response);
 }
 
-EngineResponse HandleEngineCommand(AnimationAPP::EngineInstance* engine, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
+EngineResponse DispatchEngineCommand(AnimationAPP::EngineInstance* engine, const EngineCommandType type, const std::uint8_t* payload, const size_t payload_size) {
     EngineResponse response{};
     response.statusCode = -1;
 
@@ -2825,7 +2825,7 @@ EngineResponse EngineCommandHandler::handle(
         response.payload_size = 0u;
         return response;
     }
-    return HandleEngineCommand(&engine, type, payload, payload_size);
+    return DispatchEngineCommand(&engine, type, payload, payload_size);
 }
 
 void EngineCommandHandler::release_response_payload()
