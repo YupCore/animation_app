@@ -1729,8 +1729,7 @@ EngineStatus engine_pump_presentation(
     EnginePresentationPumpResult* out_result);
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
-    int force_present,
-    EngineFrameInfo* out_info);
+    int force_present);
 EngineStatus engine_get_active_composition_timing(
     void* handle,
     EngineCompositionTiming* out_timing);

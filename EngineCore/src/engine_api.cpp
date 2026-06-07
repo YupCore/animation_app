@@ -38,48 +38,11 @@ EngineStatus RejectIfMediaExportActive(
     AnimationAPP::EngineInstance* engine,
     const char* context)
 {
-    if (!engine || !engine->isMediaExportActive()) {
+    if (!engine || engine->isDocumentMutationAllowed()) {
         return ENGINE_STATUS_OK;
     }
     SetLastError(std::string(context) + ": media export is active");
     return ENGINE_STATUS_ENGINE_FAILURE;
-}
-
-bool AdvancePlaybackFrames(
-    AnimationAPP::EngineInstance* engine,
-    std::uint32_t frame_count)
-{
-    if (!engine || !engine->hasActiveProject() || frame_count == 0u) {
-        return false;
-    }
-    AnimationAPP::ProjectDocument& document =
-        engine->projectSession().document();
-    AnimationAPP::Composition* composition =
-        AnimationAPP::find_composition_by_id(
-            document,
-            document.active_composition_id);
-    if (!composition || composition->duration_frames == 0u) {
-        return false;
-    }
-    const std::int64_t duration =
-        static_cast<std::int64_t>(composition->duration_frames);
-    std::int64_t current_frame = composition->active_frame.frame_index;
-    if (current_frame < 0) {
-        current_frame = 0;
-    } else if (current_frame >= duration) {
-        current_frame %= duration;
-    }
-    std::int64_t next_frame =
-        (current_frame + static_cast<std::int64_t>(frame_count)) % duration;
-    if (next_frame < 0) {
-        next_frame = 0;
-    }
-    if (next_frame == composition->active_frame.frame_index) {
-        return false;
-    }
-    return engine->setActiveFrame(
-        composition->id,
-        AnimationAPP::FrameTime(next_frame));
 }
 
 void SetLastError(const std::string& message)
@@ -527,7 +490,7 @@ EngineStatus engine_pump_presentation(
     if (params->playback_active != 0 &&
         params->playback_advance_frames > 0u) {
         result.playback_frame_advanced =
-            AdvancePlaybackFrames(engine, params->playback_advance_frames) ? 1 : 0;
+            engine->advancePlaybackFrames(params->playback_advance_frames) ? 1 : 0;
     }
 
     const bool force_present = params->force_present != 0;
@@ -610,72 +573,20 @@ EngineStatus engine_pump_presentation(
 
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
-    int force_present,
-    EngineFrameInfo* out_info) {
+    int force_present) {
     if (!handle) {
         SetLastError("engine_render_frame_to_current_surface: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!out_info) {
-        SetLastError("engine_render_frame_to_current_surface: null output info");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-
-    *out_info = EngineFrameInfo{};
     auto* engine = EngineFromHandle(handle);
     if (!engine) {
         SetLastError("engine_render_frame_to_current_surface: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-
-    EngineFrameInfo info{};
-    info.width = engine->viewportWidth();
-    info.height = engine->viewportHeight();
-    info.composition_id = engine->activeCompositionId();
-    info.frame_index = engine->activeFrameIndex();
-
-    if (!engine->hasActiveProject()) {
-        *out_info = info;
-        ClearLastError();
-        return ENGINE_STATUS_OK;
-    }
-
-    const bool should_render =
-        force_present != 0 || engine->needsContinuousRendering();
-    AnimationAPP::RenderFrameResult frame_result =
-        AnimationAPP::RenderFrameResult::kUnchanged;
-    const auto render_start = std::chrono::steady_clock::now();
-    if (should_render) {
-        frame_result = engine->renderFrame(force_present != 0);
-    }
-    const auto render_end = std::chrono::steady_clock::now();
-    if (frame_result.failed()) {
-        SetLastError("engine_render_frame_to_current_surface: renderer failed to render frame");
+    if (!engine->renderFrameToCurrentSurface(force_present)) {
+        SetLastError("engine_render_frame_to_current_surface: renderer failed to render to current surface");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-
-    const auto present_start = std::chrono::steady_clock::now();
-    if (!engine->presentOutputToCurrentSurface(info.width, info.height)) {
-      SetLastError("engine_render_frame_to_current_surface: failed to present output");
-      return ENGINE_STATUS_ENGINE_FAILURE;
-    }
-    const auto present_end = std::chrono::steady_clock::now();
-
-    info.render_time_us = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            render_end - render_start)
-            .count());
-    info.readback_time_us = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            present_end - present_start)
-            .count());
-    info.composition_id = engine->activeCompositionId();
-    info.frame_index = engine->activeFrameIndex();
-    info.rendered = frame_result.rendered() ? 1 : 0;
-    info.content_rendered = frame_result.contentRendered() ? 1 : 0;
-    info.overlay_rendered = frame_result.overlayRendered() ? 1 : 0;
-    info.presentation_published = 1;
-    *out_info = info;
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

@@ -88,6 +88,9 @@ public:
         std::string* out_error);
     bool pollMediaExport(EngineMediaExportProgress* out_progress);
     bool isMediaExportActive() const;
+    bool isDocumentMutationAllowed() const { return !isMediaExportActive(); }
+    bool advancePlaybackFrames(std::uint32_t frame_count);
+    bool renderFrameToCurrentSurface(int force_present);
     bool handlePointer(const EnginePointerEvent& event);
     PaintLayerRuntime* getActivePaintLayerRuntime();
 

@@ -3693,7 +3693,6 @@ void EnginePlugin::RenderLoop() {
     bool emit_presentation_event = false;
     HostTextureRecord::PresentationMetadata event_metadata{};
     HostTextureRecord* record = nullptr;
-    EngineFrameInfo debug_frame{};
     EnginePresentationPumpResult pump_result{};
     pump_result.struct_size =
         static_cast<uint32_t>(sizeof(EnginePresentationPumpResult));
@@ -3721,9 +3720,7 @@ void EnginePlugin::RenderLoop() {
     if (can_render) {
       if (viewport_debug_enabled_) {
         EngineStatus present_status = engine_render_frame_to_current_surface(
-            engine_,
-            0,
-            &debug_frame);
+            engine_, 0);
         if (present_status == ENGINE_STATUS_OK &&
             debug_viewport_window_ &&
             debug_viewport_window_->hdc()) {

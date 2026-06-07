@@ -1,5 +1,6 @@
 #include "engine/engine_instance.h"
 
+#include "project/project_document.h"
 #include "rendering/renderer.h"
 #include "common/utilities.h"
 
@@ -268,6 +269,56 @@ bool EngineInstance::pollMediaExport(EngineMediaExportProgress* out_progress)
 bool EngineInstance::isMediaExportActive() const
 {
     return m_media_export_session.isActive();
+}
+
+bool EngineInstance::advancePlaybackFrames(std::uint32_t frame_count)
+{
+    if (!hasActiveProject() || frame_count == 0u) {
+        return false;
+    }
+    ProjectDocument& document = m_projectSession.document();
+    Composition* composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!composition || composition->duration_frames == 0u) {
+        return false;
+    }
+    const std::int64_t duration =
+        static_cast<std::int64_t>(composition->duration_frames);
+    std::int64_t current_frame = composition->active_frame.frame_index;
+    if (current_frame < 0) {
+        current_frame = 0;
+    } else if (current_frame >= duration) {
+        current_frame %= duration;
+    }
+    std::int64_t next_frame =
+        (current_frame + static_cast<std::int64_t>(frame_count)) % duration;
+    if (next_frame < 0) {
+        next_frame = 0;
+    }
+    if (next_frame == composition->active_frame.frame_index) {
+        return false;
+    }
+    return setActiveFrame(
+        composition->id,
+        FrameTime(next_frame));
+}
+
+bool EngineInstance::renderFrameToCurrentSurface(int force_present)
+{
+    if (!hasActiveProject()) {
+        return true;
+    }
+    const bool should_render =
+        force_present != 0 || needsContinuousRendering();
+    RenderFrameResult frame_result = RenderFrameResult::kUnchanged;
+    if (should_render) {
+        frame_result = renderFrame(force_present != 0);
+    }
+    if (frame_result.failed()) {
+        return false;
+    }
+    return presentOutputToCurrentSurface(viewportWidth(), viewportHeight());
 }
 
 bool EngineInstance::handlePointer(const EnginePointerEvent& event)
