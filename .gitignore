@@ -15,6 +15,7 @@ Thumbs.db
 .svn/
 .swiftpm/
 migrate_working_dir/
+__pycache__/
 
 # IntelliJ related
 *.iml
