@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/media/media_decoder.h"
+#include "common/linear_rgba_image.h"
 #include "project/project_document.h"
 #include "rendering/raster/raster_layer_runtime.h"
 
@@ -14,7 +14,7 @@ struct LoadedPaintPayload {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     DrawingId drawing_id = kInvalidDrawingId;
-    ImageRgba8 image;
+    LinearRgba16Image image;
 };
 
 bool save_project_runtime_payloads(

@@ -1,7 +1,5 @@
 #include "io/project/project_io.h"
 
-#include "io/media/media_decoder.h"
-
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -18,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 13u;
+constexpr std::uint32_t kProjectFileVersion = 14u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -26,7 +24,7 @@ struct RasterChunkHeader {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
-    std::uint32_t png_bytes = 0u;
+    std::uint32_t pixel_words = 0u;
 };
 
 struct RasterPayloadRef {
@@ -392,7 +390,7 @@ bool save_project(
     if (!path || !*path) {
         return false;
     }
-    if (!raster_source.read_layer_rgba8) {
+    if (!raster_source.read_layer_linear_rgba16f) {
         return false;
     }
     if (!document_raster_topology_valid(document)) {
@@ -437,8 +435,8 @@ bool save_project(
     }
 
     for (const RasterPayloadRef& payload_ref : payload_refs) {
-        ImageRgba8 image;
-        if (!raster_source.read_layer_rgba8(
+        LinearRgba16Image image;
+        if (!raster_source.read_layer_linear_rgba16f(
                 raster_source.user_context,
                 payload_ref.composition_id,
                 payload_ref.layer_id,
@@ -446,16 +444,12 @@ bool save_project(
                 &image)) {
             return false;
         }
-        if (image.width != static_cast<int>(payload_ref.width) ||
+        if (!linear_rgba16_image_layout_valid(image) ||
+            image.width != static_cast<int>(payload_ref.width) ||
             image.height != static_cast<int>(payload_ref.height)) {
             return false;
         }
-
-        std::vector<std::uint8_t> png_bytes;
-        if (!write_image_rgba8(&png_bytes, image)) {
-            return false;
-        }
-        if (png_bytes.size() >
+        if (image.pixels.size() >
             static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
         }
@@ -466,19 +460,20 @@ bool save_project(
             payload_ref.drawing_id,
             payload_ref.width,
             payload_ref.height,
-            static_cast<std::uint32_t>(png_bytes.size()),
+            static_cast<std::uint32_t>(image.pixels.size()),
         };
         if (!write_u32(stream, chunk.composition_id) ||
             !write_u32(stream, chunk.layer_id) ||
             !write_u64(stream, chunk.drawing_id) ||
             !write_u32(stream, chunk.width) ||
             !write_u32(stream, chunk.height) ||
-            !write_u32(stream, chunk.png_bytes)) {
+            !write_u32(stream, chunk.pixel_words)) {
             return false;
         }
         stream.write(
-            reinterpret_cast<const char*>(png_bytes.data()),
-            static_cast<std::streamsize>(png_bytes.size()));
+            reinterpret_cast<const char*>(image.pixels.data()),
+            static_cast<std::streamsize>(
+                image.pixels.size() * sizeof(std::uint16_t)));
         if (!stream.good()) {
             return false;
         }
@@ -494,7 +489,7 @@ bool load_project(
     if (!document || !path || !*path) {
         return false;
     }
-    if (!raster_sink.write_layer_rgba8) {
+    if (!raster_sink.write_layer_linear_rgba16f) {
         return false;
     }
 
@@ -561,7 +556,7 @@ bool load_project(
             !read_u64(bytes, &cursor, &chunk.drawing_id) ||
             !read_u32(bytes, &cursor, &chunk.width) ||
             !read_u32(bytes, &cursor, &chunk.height) ||
-            !read_u32(bytes, &cursor, &chunk.png_bytes)) {
+            !read_u32(bytes, &cursor, &chunk.pixel_words)) {
             return false;
         }
         if (payload_key_already_seen(
@@ -589,26 +584,25 @@ bool load_project(
             return false;
         }
 
-        if (cursor > bytes.size() || bytes.size() - cursor < chunk.png_bytes) {
+        const std::size_t expected_pixel_words =
+            static_cast<std::size_t>(chunk.width) *
+            static_cast<std::size_t>(chunk.height) *
+            4u;
+        if (chunk.pixel_words != expected_pixel_words) {
             return false;
         }
-
-        ImageRgba8 image;
-        if (!read_image_rgba8(
-                bytes.data() + cursor,
-                static_cast<std::size_t>(chunk.png_bytes),
-                "project-raster-payload.png",
-                &image)) {
+        const std::size_t pixel_bytes = expected_pixel_words * sizeof(std::uint16_t);
+        if (cursor > bytes.size() || bytes.size() - cursor < pixel_bytes) {
             return false;
         }
-        cursor += static_cast<std::size_t>(chunk.png_bytes);
+        LinearRgba16Image image;
+        image.width = static_cast<int>(chunk.width);
+        image.height = static_cast<int>(chunk.height);
+        image.pixels.resize(expected_pixel_words);
+        std::memcpy(image.pixels.data(), bytes.data() + cursor, pixel_bytes);
+        cursor += pixel_bytes;
 
-        if (image.width != static_cast<int>(chunk.width) ||
-            image.height != static_cast<int>(chunk.height)) {
-            return false;
-        }
-
-        if (!raster_sink.write_layer_rgba8(
+        if (!raster_sink.write_layer_linear_rgba16f(
                 raster_sink.user_context,
                 chunk.composition_id,
                 chunk.layer_id,

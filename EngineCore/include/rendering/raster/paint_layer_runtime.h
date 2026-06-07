@@ -109,12 +109,12 @@ public:
     void onResourcesRecreated();
     void releaseGpuResourcesForContextLoss();
 
-    // Export current clean PaintLayerRuntime content as RGBA8 pixels in top-to-bottom row order.
-    bool exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const;
+    // Export current clean PaintLayerRuntime content as raw linear RGBA16F words in GL row order.
+    bool exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const;
 
-    // Import RGBA8 pixels into the clean PaintLayerRuntime surface.
-    bool importSrgbRgba8(
-        const std::uint8_t* pixels,
+    // Import linear RGBA16F pixels into the clean PaintLayerRuntime surface.
+    bool importLinearRgba16(
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom);
@@ -152,6 +152,10 @@ public:
         }
         return displayFBO;
     }
+    Framebuffer* cleanSourceFramebuffer() { return m_paintTargets.clean_source; }
+    const Framebuffer* cleanSourceFramebuffer() const { return m_paintTargets.clean_source; }
+    Framebuffer* workDestinationFramebuffer() { return m_paintTargets.work_dest; }
+    const Framebuffer* workDestinationFramebuffer() const { return m_paintTargets.work_dest; }
 
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
@@ -172,6 +176,7 @@ public:
     void clearCommittedStrokeTileChanges() { m_strokeTileHistory.clearCommitted(); }
     std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
     const BrushSettings& getBrushSettings() const { return m_brushToolState->settings(); }
+    BrushToolState* boundBrushToolState() const { return m_brushToolState; }
     glm::vec2 getLastPointPos() const {
         if (!m_strokeState.currentStroke.empty()) {
             return m_strokeState.currentStroke.back().position;
@@ -209,7 +214,7 @@ private:
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
     bool m_canvasSampleCacheValid = false;
 
-    std::vector<float> m_backupPixels; // Linear RGBA backup for context loss
+    std::vector<std::uint16_t> m_backupPixels; // Raw linear RGBA16F backup for context loss
     bool m_backupValid = false;          // Whether backup contains valid data
     BrushStrokeState m_strokeState;
 

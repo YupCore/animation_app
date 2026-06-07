@@ -1684,11 +1684,17 @@ namespace AnimationAPP {
         // Restore PaintLayerRuntime content from backup
         if (m_backupValid && !m_backupPixels.empty()) {
             if (render_debug_enabled()) {
-                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu floats)...", m_backupPixels.size());
+                ENGINE_LOG("PaintLayerRuntime::onResourcesRecreated - Restoring content from backup (%zu half words)...", m_backupPixels.size());
             }
             
             if (m_paintTargets.clean_source && m_paintTargets.clean_source->getColorTexture()) {
-                m_paintTargets.clean_source->getColorTexture()->update(m_backupPixels.data(), 0, 0, m_width, m_height);
+                (void)GlHelpers::uploadTextureHalfFloatRgbaRect(
+                    *m_paintTargets.clean_source->getColorTexture(),
+                    0,
+                    0,
+                    m_width,
+                    m_height,
+                    m_backupPixels.data());
             }
             
             if (render_debug_enabled()) {
@@ -1726,14 +1732,14 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
     }
 
-    bool PaintLayerRuntime::exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const
+    bool PaintLayerRuntime::exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const
     {
         if (!out_pixels) {
             return false;
         }
         out_pixels->clear();
         if (usesBoundedWorkspace() && m_workspaceWindow.canonicalRuntime()) {
-            return m_workspaceWindow.canonicalRuntime()->exportSrgbRgba8(out_pixels);
+            return m_workspaceWindow.canonicalRuntime()->exportLinearRgba16(out_pixels);
         }
         if (!isValid()) {
             return false;
@@ -1742,22 +1748,25 @@ namespace AnimationAPP {
             return false;
         }
 
-        std::vector<float> linear_pixels =
-            readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
-        if (linear_pixels.empty()) {
+        out_pixels->resize(
+            static_cast<std::size_t>(m_width) *
+            static_cast<std::size_t>(m_height) *
+            4u);
+        if (!GlHelpers::readFramebufferHalfFloatRgbaRect(
+                *m_paintTargets.clean_source,
+                0,
+                0,
+                m_width,
+                m_height,
+                out_pixels->data())) {
+            out_pixels->clear();
             return false;
         }
-
-        *out_pixels = linearFloatsToSrgbBytes(linear_pixels.data(), m_width, m_height);
-        if (out_pixels->empty()) {
-            return false;
-        }
-        flip_rows_rgba8(out_pixels, m_width, m_height);
         return true;
     }
 
-    bool PaintLayerRuntime::importSrgbRgba8(
-        const std::uint8_t* pixels,
+    bool PaintLayerRuntime::importLinearRgba16(
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom)
@@ -1771,24 +1780,31 @@ namespace AnimationAPP {
         if (width_size > (std::numeric_limits<std::size_t>::max() / 4u)) {
             return false;
         }
-        const std::size_t total_size = width_size * height_size * 4u;
-        std::vector<std::uint8_t> pixel_copy(total_size);
-        std::memcpy(pixel_copy.data(), pixels, total_size);
         if (pixels_top_to_bottom) {
-            flip_rows_rgba8(&pixel_copy, width, height);
+            return false;
         }
 
         if (!initialize(width, height)) {
             return false;
         }
-        std::vector<float> linear_pixels =
-            srgbBytesToLinearFloats(pixel_copy.data(), width, height);
-        m_paintTargets.clean_source->getColorTexture()->update(
-            linear_pixels.data(),
-            0,
-            0,
-            width,
-            height);
+        if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
+                *m_paintTargets.clean_source->getColorTexture(),
+                0,
+                0,
+                width,
+                height,
+                pixels)) {
+            return false;
+        }
+        if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
+                *m_paintTargets.work_dest->getColorTexture(),
+                0,
+                0,
+                width,
+                height,
+                pixels)) {
+            return false;
+        }
         return true;
     }
 
@@ -1889,8 +1905,18 @@ namespace AnimationAPP {
             return;
         }
 
-        m_backupPixels = readLinearPaintLayerPixels(m_paintTargets.clean_source, m_width, m_height);
-        if (m_backupPixels.empty()) {
+        m_backupPixels.resize(
+            static_cast<std::size_t>(m_width) *
+            static_cast<std::size_t>(m_height) *
+            4u);
+        if (!GlHelpers::readFramebufferHalfFloatRgbaRect(
+                *m_paintTargets.clean_source,
+                0,
+                0,
+                m_width,
+                m_height,
+                m_backupPixels.data())) {
+            m_backupPixels.clear();
             if (render_debug_enabled()) {
                 ENGINE_LOG("PaintLayerRuntime::backup - Texture readback failed, backup may be invalid");
             }
@@ -1899,7 +1925,7 @@ namespace AnimationAPP {
 
         m_backupValid = true;
         if (render_debug_enabled()) {
-            ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu floats)", m_backupPixels.size());
+            ENGINE_LOG("PaintLayerRuntime backed up to RAM (%zu half words)", m_backupPixels.size());
         }
     }
 } // namespace AnimationAPP

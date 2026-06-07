@@ -1,67 +1,12 @@
 #include "io/project/project_runtime_payload_io.h"
 
-#include "io/media/media_decoder.h"
 #include "io/project/project_io.h"
-#include "rendering/raster/paint_layer_runtime.h"
 
-#include <limits>
 #include <utility>
 
 namespace AnimationAPP {
 
 namespace {
-
-bool scale_rgba8_nearest(
-    const ImageRgba8& source,
-    int dst_width,
-    int dst_height,
-    ImageRgba8* out_image) {
-    if (!out_image) {
-        return false;
-    }
-    if (source.width <= 0 ||
-        source.height <= 0 ||
-        dst_width <= 0 ||
-        dst_height <= 0) {
-        return false;
-    }
-
-    const std::size_t source_width = static_cast<std::size_t>(source.width);
-    const std::size_t source_height = static_cast<std::size_t>(source.height);
-    const std::size_t dst_width_size = static_cast<std::size_t>(dst_width);
-    const std::size_t dst_height_size = static_cast<std::size_t>(dst_height);
-    if (source.pixels.size() != source_width * source_height * 4u) {
-        return false;
-    }
-    if (dst_width_size > (std::numeric_limits<std::size_t>::max)() / 4u ||
-        dst_height_size >
-            (std::numeric_limits<std::size_t>::max)() / (dst_width_size * 4u)) {
-        return false;
-    }
-
-    ImageRgba8 scaled;
-    scaled.width = dst_width;
-    scaled.height = dst_height;
-    scaled.pixels.resize(dst_width_size * dst_height_size * 4u);
-
-    for (int y = 0; y < dst_height; ++y) {
-        const int src_y = (y * source.height) / dst_height;
-        for (int x = 0; x < dst_width; ++x) {
-            const int src_x = (x * source.width) / dst_width;
-            const std::size_t dst_index =
-                static_cast<std::size_t>((y * dst_width + x) * 4);
-            const std::size_t src_index =
-                static_cast<std::size_t>((src_y * source.width + src_x) * 4);
-            scaled.pixels[dst_index + 0u] = source.pixels[src_index + 0u];
-            scaled.pixels[dst_index + 1u] = source.pixels[src_index + 1u];
-            scaled.pixels[dst_index + 2u] = source.pixels[src_index + 2u];
-            scaled.pixels[dst_index + 3u] = source.pixels[src_index + 3u];
-        }
-    }
-
-    *out_image = std::move(scaled);
-    return true;
-}
 
 bool find_raster_payload(
     ProjectDocument& document,
@@ -132,7 +77,7 @@ bool save_project_runtime_payloads(
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
                                DrawingId drawing_id,
-                               ImageRgba8* out_image) -> bool {
+                               LinearRgba16Image* out_image) -> bool {
         if (!user_context || !out_image) {
             return false;
         }
@@ -176,13 +121,13 @@ bool save_project_runtime_payloads(
 
         out_image->width = static_cast<int>(runtime->width);
         out_image->height = static_cast<int>(runtime->height);
-        return export_raster_runtime_srgb_rgba8(*runtime, &out_image->pixels);
+        return export_raster_runtime_linear_rgba16f(*runtime, &out_image->pixels);
     };
 
     std::pair<ProjectDocument*, RasterLayerRuntimeTable*> context{&document, &runtimes};
     ProjectRuntimeRasterSource source;
     source.user_context = &context;
-    source.read_layer_rgba8 = read_layer;
+    source.read_layer_linear_rgba16f = read_layer;
     return save_project(document, source, path.c_str());
 }
 
@@ -199,7 +144,7 @@ bool load_project_runtime_payloads(
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id,
                                 DrawingId drawing_id,
-                                const ImageRgba8& image) -> bool {
+                                const LinearRgba16Image& image) -> bool {
         if (!user_context) {
             return false;
         }
@@ -215,7 +160,7 @@ bool load_project_runtime_payloads(
 
     ProjectRuntimeRasterSink sink;
     sink.user_context = out_payloads;
-    sink.write_layer_rgba8 = write_layer;
+    sink.write_layer_linear_rgba16f = write_layer;
     return load_project(out_document, sink, path.c_str());
 }
 
@@ -277,12 +222,12 @@ bool import_project_runtime_payloads(
             }
         }
 
-        if (!import_raster_runtime_srgb_rgba8(
+        if (!import_raster_runtime_linear_rgba16f(
                 *runtime,
                 payload.image.pixels.data(),
                 payload.image.width,
                 payload.image.height,
-                /*pixels_top_to_bottom=*/true)) {
+                /*pixels_top_to_bottom=*/false)) {
             return false;
         }
     }

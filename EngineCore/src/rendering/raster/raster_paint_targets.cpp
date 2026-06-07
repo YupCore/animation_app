@@ -2,11 +2,9 @@
 
 #include "common/log.h"
 #include "gpu/gl_helpers.h"
-#include "rendering/raster/paint_layer_pixel_io.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 
-#include <cstring>
 #include <utility>
 
 namespace AnimationAPP {
@@ -234,30 +232,6 @@ bool RasterPaintTargets::ensureLiveSamplingTargets() {
             width,
             height);
     }
-    return true;
-}
-
-bool RasterPaintTargets::importLinearLayerPixels(
-    const std::uint8_t* srgb,
-    int source_width,
-    int source_height) {
-    if (!srgb || source_width <= 0 || source_height <= 0 ||
-        !clean_source || !work_dest) {
-        return false;
-    }
-
-    std::vector<std::uint8_t> pixel_copy(
-        static_cast<std::size_t>(source_width) *
-        static_cast<std::size_t>(source_height) *
-        4u);
-    std::memcpy(pixel_copy.data(), srgb, pixel_copy.size());
-    flip_rows_rgba8(&pixel_copy, source_width, source_height);
-    std::vector<float> linear_pixels =
-        srgbBytesToLinearFloats(pixel_copy.data(), source_width, source_height);
-    clean_source->getColorTexture()->update(
-        linear_pixels.data(), 0, 0, source_width, source_height);
-    work_dest->getColorTexture()->update(
-        linear_pixels.data(), 0, 0, source_width, source_height);
     return true;
 }
 

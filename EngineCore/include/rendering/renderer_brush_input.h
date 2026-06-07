@@ -41,7 +41,7 @@ class RendererBrushInput {
 public:
     void shutdown();
     void releaseContextResources();
-    void reset(ViewportOverlay& overlay);
+    bool reset(ViewportOverlay& overlay);
     void clearBrushPreview(ViewportOverlay& overlay);
 
     bool routePointerToActiveRasterLayer(

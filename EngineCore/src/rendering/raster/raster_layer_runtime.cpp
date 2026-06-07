@@ -1,6 +1,8 @@
 #include "rendering/raster/raster_layer_runtime.h"
 
 #include "common/log.h"
+#include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 
@@ -15,6 +17,29 @@ bool raster_layer_entry_is_valid(const Composition& composition, const Layer& la
     (void)composition;
     const RasterLayer* raster = raster_content(layer);
     return raster && raster->width > 0u && raster->height > 0u;
+}
+
+bool runtime_ready_for_request(
+    const RasterLayerRuntimeState* runtime,
+    std::uint32_t width,
+    std::uint32_t height,
+    BrushToolState* brush_tool_state) {
+    if (!runtime ||
+        runtime->width != width ||
+        runtime->height != height ||
+        !runtime->tiled_runtime ||
+        !runtime->tiled_runtime->isInitialized() ||
+        runtime->tiled_runtime->width() != static_cast<int>(width) ||
+        runtime->tiled_runtime->height() != static_cast<int>(height) ||
+        !runtime->paint_workspace ||
+        !runtime->paint_workspace->isValid()) {
+        return false;
+    }
+    if (brush_tool_state &&
+        runtime->paint_workspace->boundBrushToolState() != brush_tool_state) {
+        return false;
+    }
+    return true;
 }
 
 bool ensure_runtime_dimensions(
@@ -41,17 +66,23 @@ bool ensure_runtime_dimensions(
         !runtime->paint_workspace ||
         runtime->width != width ||
         runtime->height != height;
-    ENGINE_LOG(
-        "RasterLayerRuntimeTable - ensure_runtime_dimensions begin width=%u height=%u needsInit=%d tiled=%p workspace=%p brushState=%p existing=%ux%u",
-        width,
-        height,
-        needs_init ? 1 : 0,
-        static_cast<void*>(runtime->tiled_runtime.get()),
-        static_cast<void*>(runtime->paint_workspace.get()),
-        static_cast<void*>(brush_tool_state),
-        runtime->width,
-        runtime->height);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "RasterLayerRuntimeTable - ensure_runtime_dimensions begin width=%u height=%u needsInit=%d tiled=%p workspace=%p brushState=%p existing=%ux%u",
+            width,
+            height,
+            needs_init ? 1 : 0,
+            static_cast<void*>(runtime->tiled_runtime.get()),
+            static_cast<void*>(runtime->paint_workspace.get()),
+            static_cast<void*>(brush_tool_state),
+            runtime->width,
+            runtime->height);
+    }
     if (!needs_init) {
+        if (runtime_ready_for_request(runtime, width, height, brush_tool_state)) {
+            runtime->paint_workspace->setCanonicalRuntime(runtime->tiled_runtime.get());
+            return true;
+        }
         if (!runtime->tiled_runtime->isInitialized() &&
             !runtime->tiled_runtime->initialize(
                 static_cast<int>(width),
@@ -459,22 +490,26 @@ bool RasterLayerRuntimeTable::ensureDrawingRuntime(
     std::uint32_t width,
     std::uint32_t height,
     BrushToolState* brush_tool_state) {
-    ENGINE_LOG(
-        "RasterLayerRuntimeTable::ensureDrawingRuntime - key composition=%u layer=%u drawing=%llu size=%ux%u brushState=%p",
-        key.composition_id,
-        key.layer_id,
-        static_cast<unsigned long long>(key.drawing_id),
-        width,
-        height,
-        static_cast<void*>(brush_tool_state));
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "RasterLayerRuntimeTable::ensureDrawingRuntime - key composition=%u layer=%u drawing=%llu size=%ux%u brushState=%p",
+            key.composition_id,
+            key.layer_id,
+            static_cast<unsigned long long>(key.drawing_id),
+            width,
+            height,
+            static_cast<void*>(brush_tool_state));
+    }
     RasterLayerRuntimeState* runtime = find(key);
     const bool ok = ensure_runtime_dimensions(runtime, width, height, brush_tool_state);
-    ENGINE_LOG(
-        "RasterLayerRuntimeTable::ensureDrawingRuntime - result=%d key composition=%u layer=%u drawing=%llu",
-        ok ? 1 : 0,
-        key.composition_id,
-        key.layer_id,
-        static_cast<unsigned long long>(key.drawing_id));
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "RasterLayerRuntimeTable::ensureDrawingRuntime - result=%d key composition=%u layer=%u drawing=%llu",
+            ok ? 1 : 0,
+            key.composition_id,
+            key.layer_id,
+            static_cast<unsigned long long>(key.drawing_id));
+    }
     return ok;
 }
 
@@ -610,24 +645,24 @@ RasterLayerRuntimeLookup RasterLayerRuntimeTable::lookup() const {
     return result;
 }
 
-bool export_raster_runtime_srgb_rgba8(
+bool export_raster_runtime_linear_rgba16f(
     const RasterLayerRuntimeState& runtime,
-    std::vector<std::uint8_t>* out_pixels) {
+    std::vector<std::uint16_t>* out_pixels) {
     if (!out_pixels) {
         return false;
     }
     if (runtime.tiled_runtime && runtime.tiled_runtime->isInitialized()) {
-        return runtime.tiled_runtime->exportSrgbRgba8(out_pixels);
+        return runtime.tiled_runtime->exportLinearRgba16(out_pixels);
     }
     if (runtime.paint_workspace) {
-        return runtime.paint_workspace->exportSrgbRgba8(out_pixels);
+        return runtime.paint_workspace->exportLinearRgba16(out_pixels);
     }
     return false;
 }
 
-bool import_raster_runtime_srgb_rgba8(
+bool import_raster_runtime_linear_rgba16f(
     RasterLayerRuntimeState& runtime,
-    const std::uint8_t* pixels,
+    const std::uint16_t* pixels,
     int width,
     int height,
     bool pixels_top_to_bottom) {
@@ -637,7 +672,7 @@ bool import_raster_runtime_srgb_rgba8(
     if (!runtime.tiled_runtime) {
         runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
     }
-    if (!runtime.tiled_runtime->importSrgbRgba8(
+    if (!runtime.tiled_runtime->importLinearRgba16(
             pixels,
             width,
             height,
@@ -655,7 +690,7 @@ bool import_raster_runtime_srgb_rgba8(
     }
     if (runtime.paint_workspace &&
         !runtime.paint_workspace->usesBoundedWorkspace() &&
-        !runtime.paint_workspace->importSrgbRgba8(
+        !runtime.paint_workspace->importLinearRgba16(
             pixels,
             width,
             height,
@@ -676,15 +711,37 @@ bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime) {
     if (runtime.paint_workspace->usesBoundedWorkspace()) {
         return runtime.paint_workspace->refreshWorkspaceFromCanonical();
     }
-    std::vector<std::uint8_t> pixels;
-    if (!runtime.tiled_runtime->exportSrgbRgba8(&pixels)) {
+    Framebuffer* clean_source = runtime.paint_workspace->cleanSourceFramebuffer();
+    Framebuffer* work_dest = runtime.paint_workspace->workDestinationFramebuffer();
+    if (!clean_source || !clean_source->isValid() ||
+        !work_dest || !work_dest->isValid()) {
         return false;
     }
-    return runtime.paint_workspace->importSrgbRgba8(
-        pixels.data(),
+    const RasterIntRect full_rect{
+        0,
+        0,
         runtime.tiled_runtime->width(),
         runtime.tiled_runtime->height(),
-        true);
+    };
+    GlHelpers::clearFramebuffer(*clean_source, 0.0f, 0.0f, 0.0f, 0.0f);
+    GlHelpers::clearFramebuffer(*work_dest, 0.0f, 0.0f, 0.0f, 0.0f);
+    if (!runtime.tiled_runtime->copyRectToFramebuffer(full_rect, *clean_source, full_rect)) {
+        return false;
+    }
+    GlHelpers::blitFramebufferColor(
+        *clean_source,
+        0,
+        0,
+        clean_source->getWidth(),
+        clean_source->getHeight(),
+        *work_dest,
+        0,
+        0,
+        work_dest->getWidth(),
+        work_dest->getHeight(),
+        GL_NEAREST);
+    GlHelpers::bindDefaultFramebuffer();
+    return true;
 }
 
 bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime) {
@@ -697,15 +754,29 @@ bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime) {
     if (!runtime.tiled_runtime) {
         runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
     }
-    std::vector<std::uint8_t> pixels;
-    if (!runtime.paint_workspace->exportSrgbRgba8(&pixels)) {
+    if (!runtime.tiled_runtime->initialize(
+            runtime.paint_workspace->getWidth(),
+            runtime.paint_workspace->getHeight())) {
         return false;
     }
-    return runtime.tiled_runtime->importSrgbRgba8(
-        pixels.data(),
-        runtime.paint_workspace->getWidth(),
-        runtime.paint_workspace->getHeight(),
-        true);
+    const Framebuffer* clean_source = runtime.paint_workspace->cleanSourceFramebuffer();
+    if (!clean_source || !clean_source->isValid()) {
+        return false;
+    }
+    return runtime.tiled_runtime->copyFramebufferRectToTiles(
+        *clean_source,
+        RasterIntRect{
+            0,
+            0,
+            runtime.paint_workspace->getWidth(),
+            runtime.paint_workspace->getHeight(),
+        },
+        RasterIntRect{
+            0,
+            0,
+            runtime.paint_workspace->getWidth(),
+            runtime.paint_workspace->getHeight(),
+        });
 }
 
 } // namespace AnimationAPP

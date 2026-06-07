@@ -16,7 +16,7 @@ struct RasterTileDirtyRecord {
 struct RasterTileRuntime {
     RasterTileCoord coord;
     Framebuffer framebuffer;
-    std::vector<std::uint8_t> backup_rgba8;
+    std::vector<std::uint16_t> backup_linear_pixels;
     std::uint64_t revision = 0u;
     std::vector<RasterTileDirtyRecord> dirty_history;
 };
@@ -51,30 +51,30 @@ public:
     RasterTileRuntime* ensureTile(RasterTileCoord coord);
     bool clearTile(RasterTileCoord coord);
 
-    bool importSrgbRgba8(
-        const std::uint8_t* pixels,
+    bool importLinearRgba16(
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom);
-    bool importSrgbRgba8Rect(
-        const std::uint8_t* pixels,
+    bool importLinearRgba16Rect(
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom,
         RasterIntRect rect);
-    bool importSrgbRgba8Subrect(
-        const std::uint8_t* pixels,
+    bool importLinearRgba16Subrect(
+        const std::uint16_t* pixels,
         int source_width,
         int source_height,
         bool pixels_top_to_bottom,
         RasterIntRect dest_rect);
-    bool exportSrgbRgba8(std::vector<std::uint8_t>* out_pixels) const;
-    bool exportSrgbRgba8Rect(
+    bool exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const;
+    bool exportLinearRgba16Rect(
         RasterIntRect rect,
-        std::vector<std::uint8_t>* out_pixels) const;
-    bool exportTileSrgbRgba8(
+        std::vector<std::uint16_t>* out_pixels) const;
+    bool exportTileLinearRgba16(
         RasterTileCoord coord,
-        std::vector<std::uint8_t>* out_pixels) const;
+        std::vector<std::uint16_t>* out_pixels) const;
     bool copyRectToFramebuffer(
         RasterIntRect source_rect,
         Framebuffer& target,
@@ -89,15 +89,15 @@ public:
     bool restoreTileFromFramebuffer(
         RasterTileCoord coord,
         const Framebuffer* source);
-    bool restoreTileSrgbRgba8(
+    bool restoreTileLinearRgba16(
         RasterTileCoord coord,
-        const std::uint8_t* pixels,
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom);
-    bool importTileSrgbRgba8(
+    bool importTileLinearRgba16(
         RasterTileCoord coord,
-        const std::uint8_t* pixels,
+        const std::uint16_t* pixels,
         int width,
         int height,
         bool pixels_top_to_bottom);

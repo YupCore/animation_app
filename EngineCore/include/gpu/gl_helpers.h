@@ -172,12 +172,27 @@ public:
         int width,
         int height,
         float* out);
+    static bool readFramebufferHalfFloatRgbaRect(
+        const Framebuffer& src,
+        int x,
+        int y,
+        int width,
+        int height,
+        std::uint16_t* out);
 
     static bool readFramebufferFloatRgbaPixel(
         const Framebuffer& src,
         int x,
         int y,
         float* out);
+
+    static bool uploadTextureHalfFloatRgbaRect(
+        const Texture& texture,
+        int x,
+        int y,
+        int width,
+        int height,
+        const std::uint16_t* data);
 
     // Framebuffer blit / copy. These helpers use separate READ/DRAW
     // bindings and leave the destination FBO bound to GL_DRAW_FRAMEBUFFER

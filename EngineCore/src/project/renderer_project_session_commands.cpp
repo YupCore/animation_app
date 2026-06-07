@@ -162,7 +162,7 @@ namespace AnimationAPP
             }
             NativeUndoPayloadPixels payload;
             payload.descriptor = descriptor;
-            if (!export_raster_runtime_srgb_rgba8(*runtime, &payload.pixels)) {
+            if (!export_raster_runtime_linear_rgba16f(*runtime, &payload.pixels)) {
                 return false;
             }
             metrics.exported_payload_count += 1u;
@@ -319,12 +319,12 @@ namespace AnimationAPP
                 RasterLayerRuntimeState* runtime =
                     m_rasterLayerRuntimes.findByDrawingId(payload.descriptor.drawing_id);
                 if (!runtime ||
-                    !import_raster_runtime_srgb_rgba8(
+                    !import_raster_runtime_linear_rgba16f(
                         *runtime,
                         payload.pixels.data(),
                         static_cast<int>(payload.descriptor.width),
                         static_cast<int>(payload.descriptor.height),
-                        true)) {
+                        false)) {
                     std::move(restore_point).restore(*this, renderer);
                     return false;
                 }

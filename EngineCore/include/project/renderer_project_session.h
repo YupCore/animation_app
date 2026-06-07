@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
+#include "common/linear_rgba_image.h"
 #include "project/project_document.h"
 #include "rendering/visual_transform.h"
 #include "rendering/raster/brush_tool_state.h"
@@ -39,7 +40,7 @@ enum class NativeUndoEntryKind : std::uint32_t {
 
 struct NativeUndoPayloadPixels {
     RasterPayloadDescriptor descriptor;
-    std::vector<std::uint8_t> pixels;
+    std::vector<std::uint16_t> pixels;
 };
 
 struct NativeUndoEntry {
@@ -454,8 +455,6 @@ private:
         PrePostBehavior post_behavior);
     bool saveProjectToFile(const std::string& path);
     bool loadProjectFromFile(Renderer& renderer, const std::string& path);
-    bool saveActiveRasterLayerToFile(const std::string& path);
-    bool loadActiveRasterLayerFromFile(Renderer& renderer, const std::string& path);
     bool captureCommittedBrushStrokeUndo(
         Renderer& renderer,
         std::uint32_t composition_id,

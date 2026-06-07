@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
-
 #include <glm.hpp>
 
 namespace AnimationAPP::color_space {
@@ -27,19 +25,6 @@ inline float bt709_to_linear_channel(float value) {
     return c < 0.081f
         ? c / 4.5f
         : std::pow((c + 0.099f) / 1.099f, 1.0f / 0.45f);
-}
-
-inline std::uint8_t unorm8_from_float(float value) {
-    return static_cast<std::uint8_t>(
-        std::clamp(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f), 0l, 255l));
-}
-
-inline float srgb_byte_to_linear_float(std::uint8_t value) {
-    return srgb_to_linear_channel(static_cast<float>(value) / 255.0f);
-}
-
-inline std::uint8_t linear_float_to_srgb_byte(float value) {
-    return unorm8_from_float(linear_to_srgb_channel(value));
 }
 
 inline glm::vec4 srgb_to_linear_rgba(const glm::vec4& color) {

@@ -3,10 +3,13 @@
 #include "assets/asset_resolver.h"
 #include "assets/asset_uri.h"
 #include "common/numeric_utils.h"
+#include "gpu/framebuffer.h"
 #include "io/media/image_sequence_source.h"
 #include "io/media/media_decoder.h"
 #include "io/media/media_probe.h"
 #include "rendering/renderer.h"
+#include "rendering/media/rgba_to_linear_pass.h"
+#include "rendering/render_target_desc.h"
 
 #include <algorithm>
 #include <cmath>
@@ -71,7 +74,20 @@ namespace AnimationAPP
         return filename.empty() ? path : filename;
     }
 
-    bool build_centered_rgba_canvas(
+    FramebufferDesc make_rgba8_canvas_desc(int width, int height)
+    {
+        return make_framebuffer_desc(make_texture_desc(
+            width,
+            height,
+            GL_RGBA8,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            GL_NEAREST,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::WorkspaceScratch));
+    }
+
+    bool build_centered_rgba8_canvas(
         std::uint32_t canvas_width,
         std::uint32_t canvas_height,
         const ImageRgba8& source,
@@ -92,7 +108,6 @@ namespace AnimationAPP
             static_cast<std::size_t>(canvas_width) *
             static_cast<std::size_t>(canvas_height) * 4u;
         out_pixels->assign(pixel_count, 0u);
-
         const int offset_x =
             (static_cast<int>(canvas_width) - source.width) / 2;
         const int offset_y =
@@ -117,16 +132,118 @@ namespace AnimationAPP
                          static_cast<std::size_t>(canvas_width) +
                      static_cast<std::size_t>(target_x)) *
                     4u;
-                (*out_pixels)[target_offset + 0u] =
-                    source.pixels[source_offset + 0u];
-                (*out_pixels)[target_offset + 1u] =
-                    source.pixels[source_offset + 1u];
-                (*out_pixels)[target_offset + 2u] =
-                    source.pixels[source_offset + 2u];
-                (*out_pixels)[target_offset + 3u] =
-                    source.pixels[source_offset + 3u];
+                (*out_pixels)[target_offset + 0u] = source.pixels[source_offset + 0u];
+                (*out_pixels)[target_offset + 1u] = source.pixels[source_offset + 1u];
+                (*out_pixels)[target_offset + 2u] = source.pixels[source_offset + 2u];
+                (*out_pixels)[target_offset + 3u] = source.pixels[source_offset + 3u];
             }
         }
+        return true;
+    }
+
+    struct EncodedRgbaImportScratch {
+        ~EncodedRgbaImportScratch()
+        {
+            linear.destroy();
+            encoded.destroy();
+            pass.shutdown();
+        }
+
+        bool ensure(int width, int height)
+        {
+            if (width <= 0 || height <= 0) {
+                return false;
+            }
+            if (!pass.isInitialized() && !pass.initialize()) {
+                return false;
+            }
+            if (encoded.isValid() && linear.isValid() &&
+                this->width == width && this->height == height) {
+                return true;
+            }
+
+            linear.destroy();
+            encoded.destroy();
+            this->width = 0;
+            this->height = 0;
+            if (!encoded.create(
+                    "RasterEncodedImport_Source",
+                    make_rgba8_canvas_desc(width, height)) ||
+                !linear.create(
+                    "RasterEncodedImport_Linear",
+                    make_linear_canvas_desc(width, height))) {
+                encoded.destroy();
+                linear.destroy();
+                return false;
+            }
+            this->width = width;
+            this->height = height;
+            return true;
+        }
+
+        RgbaToLinearPass pass;
+        Framebuffer encoded;
+        Framebuffer linear;
+        int width = 0;
+        int height = 0;
+    };
+
+    bool import_encoded_rgba8_canvas(
+        RasterLayerRuntimeState& runtime,
+        EncodedRgbaImportScratch& scratch,
+        const std::uint8_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom)
+    {
+        if (!pixels || width <= 0 || height <= 0) {
+            return false;
+        }
+        if (!scratch.ensure(width, height)) {
+            return false;
+        }
+        Texture* encoded_texture = scratch.encoded.getColorTexture();
+        if (!encoded_texture || !encoded_texture->isValid()) {
+            return false;
+        }
+        encoded_texture->update(pixels, 0, 0, width, height);
+        if (!scratch.pass.convert(
+                encoded_texture->getID(),
+                MediaColorTransfer::Srgb,
+                pixels_top_to_bottom,
+                scratch.linear)) {
+            return false;
+        }
+
+        if (!runtime.tiled_runtime) {
+            runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
+        }
+        if (!runtime.tiled_runtime->initialize(width, height)) {
+            return false;
+        }
+        runtime.tiled_runtime->clear();
+        if (!runtime.tiled_runtime->copyFramebufferRectToTiles(
+                scratch.linear,
+                RasterIntRect{0, 0, width, height},
+                RasterIntRect{0, 0, width, height})) {
+            return false;
+        }
+
+        if (runtime.paint_workspace) {
+            runtime.paint_workspace->setCanonicalRuntime(runtime.tiled_runtime.get());
+            if (runtime.paint_workspace->usesBoundedWorkspace()) {
+                if (!runtime.paint_workspace->initializeLayerWorkspace(width, height)) {
+                    return false;
+                }
+                runtime.paint_workspace->setCanonicalRuntime(runtime.tiled_runtime.get());
+            }
+            if (!sync_paint_workspace_from_tiled_runtime(runtime)) {
+                return false;
+            }
+        }
+
+        runtime.width = static_cast<std::uint32_t>(width);
+        runtime.height = static_cast<std::uint32_t>(height);
         return true;
     }
 
@@ -942,13 +1059,14 @@ namespace AnimationAPP
         }
 
         std::vector<std::uint8_t> centered_pixels;
-        if (!build_centered_rgba_canvas(
+        if (!build_centered_rgba8_canvas(
                 composition->width,
                 composition->height,
                 decoded,
                 &centered_pixels)) {
             return false;
         }
+        EncodedRgbaImportScratch import_scratch;
 
         SessionRestorePoint restore_point{
             m_projectDocument,
@@ -1003,8 +1121,9 @@ namespace AnimationAPP
         composition = find_composition_by_id(m_projectDocument, composition_id);
         layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
         if (!runtime || !composition || !layer ||
-            !import_raster_runtime_srgb_rgba8(
+            !import_encoded_rgba8_canvas(
                 *runtime,
+                import_scratch,
                 centered_pixels.data(),
                 static_cast<int>(composition->width),
                 static_cast<int>(composition->height),
@@ -1057,26 +1176,6 @@ namespace AnimationAPP
             return false;
         }
 
-        std::vector<std::vector<std::uint8_t>> decoded_frames;
-        decoded_frames.reserve(sequence.entries.size());
-        for (const ImageSequenceEntry& entry : sequence.entries) {
-            ImageRgba8 decoded;
-            if (!read_image_rgba8(entry.path.c_str(), &decoded) ||
-                decoded.width != static_cast<int>(sequence.width) ||
-                decoded.height != static_cast<int>(sequence.height)) {
-                return false;
-            }
-            std::vector<std::uint8_t> centered_pixels;
-            if (!build_centered_rgba_canvas(
-                    composition->width,
-                    composition->height,
-                    decoded,
-                    &centered_pixels)) {
-                return false;
-            }
-            decoded_frames.push_back(std::move(centered_pixels));
-        }
-
         SessionRestorePoint restore_point{
             m_projectDocument,
             std::move(m_rasterLayerRuntimes),
@@ -1096,8 +1195,8 @@ namespace AnimationAPP
         const std::uint32_t layer_id = layer->id;
 
         std::vector<DrawingId> drawing_ids;
-        drawing_ids.reserve(decoded_frames.size());
-        for (std::size_t index = 0u; index < decoded_frames.size(); ++index) {
+        drawing_ids.reserve(sequence.entries.size());
+        for (std::size_t index = 0u; index < sequence.entries.size(); ++index) {
             DrawingId drawing_id = kInvalidDrawingId;
             if (!AnimationAPP::create_blank_frame(
                     m_projectDocument,
@@ -1117,7 +1216,24 @@ namespace AnimationAPP
             return false;
         }
 
+        EncodedRgbaImportScratch import_scratch;
         for (std::size_t index = 0u; index < drawing_ids.size(); ++index) {
+            ImageRgba8 decoded;
+            if (!read_image_rgba8(sequence.entries[index].path.c_str(), &decoded) ||
+                decoded.width != static_cast<int>(sequence.width) ||
+                decoded.height != static_cast<int>(sequence.height)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
+            std::vector<std::uint8_t> centered_pixels;
+            if (!build_centered_rgba8_canvas(
+                    composition->width,
+                    composition->height,
+                    decoded,
+                    &centered_pixels)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
             const RasterLayerRuntimeKey runtime_key{
                 composition_id,
                 layer_id,
@@ -1133,9 +1249,10 @@ namespace AnimationAPP
             }
             RasterLayerRuntimeState* runtime = m_rasterLayerRuntimes.find(runtime_key);
             if (!runtime ||
-                !import_raster_runtime_srgb_rgba8(
+                !import_encoded_rgba8_canvas(
                     *runtime,
-                    decoded_frames[index].data(),
+                    import_scratch,
+                    centered_pixels.data(),
                     static_cast<int>(composition->width),
                     static_cast<int>(composition->height),
                     true)) {

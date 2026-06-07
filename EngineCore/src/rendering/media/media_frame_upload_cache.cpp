@@ -309,6 +309,7 @@ bool MediaFrameUploadCache::uploadRgba(
     return m_rgba_to_linear_pass.convert(
         scratch_tex->getID(),
         frame.color_transfer,
+        true,
         dst);
 }
 

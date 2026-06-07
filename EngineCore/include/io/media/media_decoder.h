@@ -37,21 +37,4 @@ bool read_image_rgba8(
     const char* source_name_hint,
     ImageRgba8* out_image);
 
-// Encode a single RGBA8 image to memory. `format_hint` selects the encoder and
-// must be a non-empty extension-style name: "png", "jpg" / "jpeg", "bmp", "tga"
-// / "targa", "webp", "tif" / "tiff", "ppm", "pgm", "pbm", "pnm". Unknown hints
-// are rejected; the caller should fall back to the default ("png") rather than
-// guessing.
-bool write_image_rgba8(
-    std::vector<std::uint8_t>* out_bytes,
-    const ImageRgba8& image,
-    const char* format_hint = "png");
-
-// Encode a single RGBA8 image directly to a file. Same `format_hint` rules as
-// the in-memory variant.
-bool write_image_rgba8(
-    const char* path,
-    const ImageRgba8& image,
-    const char* format_hint = "png");
-
 } // namespace AnimationAPP

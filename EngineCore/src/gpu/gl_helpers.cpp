@@ -380,6 +380,23 @@ bool GlHelpers::readFramebufferFloatRgbaRect(
     return true;
 }
 
+bool GlHelpers::readFramebufferHalfFloatRgbaRect(
+    const Framebuffer& src,
+    int x,
+    int y,
+    int width,
+    int height,
+    std::uint16_t* out)
+{
+    if (!out || !src.isValid()) return false;
+    if (width <= 0 || height <= 0) return false;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedPackAlignment pack_alignment(1);
+    glReadPixels(x, y, width, height, GL_RGBA, GL_HALF_FLOAT, out);
+    return true;
+}
+
 bool GlHelpers::readFramebufferFloatRgbaPixel(
     const Framebuffer& src,
     int x,
@@ -387,6 +404,33 @@ bool GlHelpers::readFramebufferFloatRgbaPixel(
     float* out)
 {
     return readFramebufferFloatRgbaRect(src, x, y, 1, 1, out);
+}
+
+bool GlHelpers::uploadTextureHalfFloatRgbaRect(
+    const Texture& texture,
+    int x,
+    int y,
+    int width,
+    int height,
+    const std::uint16_t* data)
+{
+    if (!data || !texture.isValid()) return false;
+    if (texture.getTarget() != GL_TEXTURE_2D) return false;
+    if (width <= 0 || height <= 0) return false;
+
+    glBindTexture(texture.getTarget(), texture.getID());
+    const ScopedUnpackAlignment unpack_alignment(1);
+    glTexSubImage2D(
+        texture.getTarget(),
+        0,
+        x,
+        y,
+        width,
+        height,
+        GL_RGBA,
+        GL_HALF_FLOAT,
+        data);
+    return true;
 }
 
 // -----------------------------------------------------------------------

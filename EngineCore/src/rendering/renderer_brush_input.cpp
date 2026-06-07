@@ -35,16 +35,24 @@ void RendererBrushInput::releaseContextResources()
     m_activeLayerUnderlayFBO.destroy();
 }
 
-void RendererBrushInput::reset(ViewportOverlay& overlay)
+bool RendererBrushInput::reset(ViewportOverlay& overlay)
 {
+    const bool changed =
+        m_hasBrushPreviewEvent ||
+        m_paintEditSession.penDown() ||
+        m_paintEditSession.isDrawing();
     m_paintEditSession.reset();
     clearBrushPreview(overlay);
+    return changed;
 }
 
 void RendererBrushInput::clearBrushPreview(ViewportOverlay& overlay)
 {
+    const bool had_preview = m_hasBrushPreviewEvent;
     m_hasBrushPreviewEvent = false;
-    m_overlayDirty = false;
+    if (had_preview) {
+        m_overlayDirty = true;
+    }
     overlay.clearBrushTipPreview();
 }
 
@@ -530,7 +538,9 @@ RendererBrushInputDeps Renderer::makeBrushInputDeps()
 
 void Renderer::resetEditPreviewState()
 {
-    m_brushInput.reset(m_viewportOverlay);
+    if (m_brushInput.reset(m_viewportOverlay)) {
+        requestOverlayRender();
+    }
 }
 
 const BrushSettings* Renderer::getBrushSettings() const

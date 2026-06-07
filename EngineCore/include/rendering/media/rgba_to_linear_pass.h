@@ -21,6 +21,7 @@ public:
     [[nodiscard]] bool convert(
         GLuint rgba_texture,
         MediaColorTransfer transfer,
+        bool flip_y,
         const Framebuffer& dst);
 
 private:
@@ -31,6 +32,7 @@ private:
     FullscreenTriangle m_triangle;
     GLint m_u_rgba_texture = -1;
     GLint m_u_color_transfer = -1;
+    GLint m_u_flip_y = -1;
 };
 
 } // namespace AnimationAPP

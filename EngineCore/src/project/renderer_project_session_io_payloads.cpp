@@ -1,6 +1,5 @@
 #include "project/renderer_project_session.h"
 
-#include "io/media/media_decoder.h"
 #include "io/project/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
 
@@ -132,63 +131,6 @@ namespace AnimationAPP
         renderer.m_frameCache.invalidateAll();
         renderer.requestCompositionRender();
         m_hasActiveProject = true;
-        return true;
-    }
-
-    bool RendererProjectSession::saveActiveRasterLayerToFile(const std::string& path)
-    {
-        if (!m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState)) {
-            return false;
-        }
-        RasterLayerRuntimeState* active_state =
-            m_rasterLayerRuntimes.activeState(m_projectDocument);
-        if (!active_state || active_state->width == 0u || active_state->height == 0u) {
-            return false;
-        }
-        ImageRgba8 image;
-        image.width = static_cast<int>(active_state->width);
-        image.height = static_cast<int>(active_state->height);
-        if (!export_raster_runtime_srgb_rgba8(*active_state, &image.pixels)) {
-            return false;
-        }
-        return write_image_rgba8(path.c_str(), image);
-    }
-
-    bool RendererProjectSession::loadActiveRasterLayerFromFile(Renderer& renderer, const std::string& path)
-    {
-        if (!m_rasterLayerRuntimes.ensureActive(m_projectDocument, &m_brushToolState)) {
-            return false;
-        }
-        RasterLayerRuntimeState* active_state =
-            m_rasterLayerRuntimes.activeState(m_projectDocument);
-        if (!active_state || active_state->width == 0u || active_state->height == 0u) {
-            return false;
-        }
-        ImageRgba8 image;
-        if (!read_image_rgba8(path.c_str(), &image) ||
-            image.width != static_cast<int>(active_state->width) ||
-            image.height != static_cast<int>(active_state->height)) {
-            return false;
-        }
-        if (!import_raster_runtime_srgb_rgba8(
-                *active_state,
-                image.pixels.data(),
-                image.width,
-                image.height,
-                true)) {
-            return false;
-        }
-        Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            m_projectDocument.active_composition_id);
-        Layer* layer = composition
-            ? find_layer_by_id(*composition, composition->active_layer_id)
-            : nullptr;
-        if (!composition || !layer) {
-            return false;
-        }
-        markLayerPixelsChanged(*composition, *layer);
-        renderer.requestCompositionRender();
         return true;
     }
 
