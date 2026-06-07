@@ -2,13 +2,10 @@
 
 #include "common/undo_transport.h"
 #include "common/log.h"
-#include "rendering/render_target_utils.h"
 #include "rendering/media/media_source_resolver.h"
 #include "rendering/renderer.h"
-#include "common/utilities.h"
 
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 namespace AnimationAPP

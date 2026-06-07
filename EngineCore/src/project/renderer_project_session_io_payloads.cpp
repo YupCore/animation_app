@@ -2,7 +2,6 @@
 
 #include "io/media/media_decoder.h"
 #include "io/project/project_runtime_payload_io.h"
-#include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
 
 #include <utility>

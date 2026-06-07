@@ -3629,6 +3629,9 @@ void EnginePlugin::RenderLoop() {
   int64_t last_trace_frame_index = std::numeric_limits<int64_t>::min();
   uint64_t duplicate_same_frame_ticks = 0u;
   uint64_t camera_only_playback_ticks = 0u;
+  std::vector<std::uint8_t> debug_readback_buffer;
+  int debug_readback_width = 0;
+  int debug_readback_height = 0;
 
   while (running_.load()) {
     const bool had_input = DrainInputEvents();
@@ -3718,27 +3721,58 @@ void EnginePlugin::RenderLoop() {
     }
 
     if (can_render) {
+      EnginePresentationPumpParams params =
+          engine_presentation_pump_params_defaults();
+      params.playback_active = playback_active ? 1 : 0;
+      params.playback_advance_frames = playback_advance_frames;
+      params.allow_frame_drop = allow_frame_drop ? 1 : 0;
+      params.force_present = 0;
+
+      void* pump_dst = nullptr;
       if (viewport_debug_enabled_) {
-        EngineStatus present_status = engine_render_frame_to_current_surface(
+        int output_width = 0;
+        int output_height = 0;
+        {
+          std::lock_guard<std::mutex> lock(debug_viewport_mutex_);
+          output_width = debug_viewport_width_;
+          output_height = debug_viewport_height_;
+        }
+        if (output_width > 0 && output_height > 0) {
+          const size_t required_bytes =
+              static_cast<size_t>(output_width) *
+              static_cast<size_t>(output_height) * 4u;
+          if (debug_readback_width != output_width ||
+              debug_readback_height != output_height ||
+              debug_readback_buffer.size() != required_bytes) {
+            debug_readback_buffer.resize(required_bytes);
+            debug_readback_width = output_width;
+            debug_readback_height = output_height;
+          }
+          pump_dst = debug_readback_buffer.data();
+        } else {
+          debug_readback_buffer.clear();
+          debug_readback_width = 0;
+          debug_readback_height = 0;
+        }
+      } else {
+        pump_dst = record->back_buf.data();
+      }
+
+      (void)engine_pump_presentation(
+          engine_,
+          &params,
+          pump_dst,
+          0,
+          &pump_result);
+
+      if (viewport_debug_enabled_) {
+        const EngineStatus present_status = engine_render_frame_to_current_surface(
             engine_, 0);
         if (present_status == ENGINE_STATUS_OK &&
             debug_viewport_window_ &&
             debug_viewport_window_->hdc()) {
           SwapBuffers(debug_viewport_window_->hdc());
         }
-      } else {
-        EnginePresentationPumpParams params =
-            engine_presentation_pump_params_defaults();
-        params.playback_active = playback_active ? 1 : 0;
-        params.playback_advance_frames = playback_advance_frames;
-        params.allow_frame_drop = allow_frame_drop ? 1 : 0;
-        params.force_present = 0;
-        (void)engine_pump_presentation(
-            engine_,
-            &params,
-            record->back_buf.data(),
-            0,
-            &pump_result);
       }
     }
 
@@ -3869,15 +3903,56 @@ void EnginePlugin::RenderLoop() {
       }
       lock.unlock();
       buffer_cv_.notify_all();
+    } else {
+      const bool published =
+          can_render && pump_result.readback_published != 0;
+      const bool playback_frame_event =
+          pump_result.playback_frame_advanced != 0;
+      if (published) {
+        event_metadata.composition_id = pump_result.published_composition_id;
+        event_metadata.frame_index = pump_result.published_frame_index;
+        event_metadata.render_time_us = pump_result.render_time_us;
+        event_metadata.readback_time_us = pump_result.readback_time_us;
+        event_metadata.publish_time_us = 0u;
+        event_metadata.content_rendered = pump_result.content_rendered != 0;
+        event_metadata.reason = "debug-published";
+        emit_presentation_event = true;
+      }
+      if (!published &&
+          pump_result.readback_skipped != 0) {
+        event_metadata.composition_id = preview_frame_event
+            ? preview_frame_metadata.composition_id
+            : pump_result.queued_composition_id;
+        event_metadata.frame_index = preview_frame_event
+            ? preview_frame_metadata.frame_index
+            : pump_result.queued_frame_index;
+        event_metadata.render_time_us = pump_result.render_time_us;
+        event_metadata.readback_time_us = pump_result.readback_time_us;
+        event_metadata.publish_time_us = 0u;
+        event_metadata.content_rendered = false;
+        event_metadata.reason = preview_frame_event
+            ? "debug-preview-frame-readback-skipped"
+            : "debug-readback-skipped";
+        emit_presentation_event = true;
+      } else if (!published &&
+          playback_frame_event &&
+          pump_result.readback_queued == 0) {
+        event_metadata.composition_id = pump_result.queued_composition_id;
+        event_metadata.frame_index = pump_result.queued_frame_index;
+        event_metadata.render_time_us = pump_result.render_time_us;
+        event_metadata.readback_time_us = pump_result.readback_time_us;
+        event_metadata.publish_time_us = 0u;
+        event_metadata.content_rendered = false;
+        event_metadata.reason = "debug-playback-frame";
+        emit_presentation_event = true;
+      }
     }
 
-    if (!viewport_debug_enabled_) {
-      if (texture_to_mark != -1) {
-        texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
-      }
-      if (emit_presentation_event) {
-        EmitPresentationEvent(event_metadata);
-      }
+    if (!viewport_debug_enabled_ && texture_to_mark != -1) {
+      texture_registrar_->MarkTextureFrameAvailable(texture_to_mark);
+    }
+    if (emit_presentation_event) {
+      EmitPresentationEvent(event_metadata);
     }
 
     if (PlaybackTraceEnabled() &&

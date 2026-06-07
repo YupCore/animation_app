@@ -83,6 +83,7 @@ class DebugViewportWindow {
   bool space_held_ = false;
   bool panning_ = false;
   bool stroke_active_ = false;
+  bool suppress_capture_changed_cancel_ = false;
   int64_t stroke_pointer_id_ = 0;
   POINT last_pan_point_{};
   int client_width_ = 0;

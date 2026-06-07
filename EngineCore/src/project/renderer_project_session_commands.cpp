@@ -1,13 +1,9 @@
 #include "project/renderer_project_session.h"
 
 #include "common/undo_transport.h"
-#include "io/project/project_runtime_payload_io.h"
 #include "common/log.h"
-#include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
-#include "common/utilities.h"
 
-#include <algorithm>
 #include <chrono>
 #include <unordered_set>
 #include <utility>

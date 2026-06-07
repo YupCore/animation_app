@@ -139,6 +139,7 @@ LRESULT DebugViewportWindow::HandleMessage(
       if (wparam == VK_SPACE) {
         space_held_ = false;
         if (panning_) {
+          suppress_capture_changed_cancel_ = true;
           ReleaseCapture();
           panning_ = false;
         }
@@ -200,6 +201,10 @@ LRESULT DebugViewportWindow::HandleMessage(
       break;
     case WM_POINTERCAPTURECHANGED:
     case WM_CAPTURECHANGED:
+      if (suppress_capture_changed_cancel_) {
+        suppress_capture_changed_cancel_ = false;
+        return 0;
+      }
       EndGesture(true);
       return 0;
     case WM_MBUTTONDOWN:
@@ -265,6 +270,7 @@ bool DebugViewportWindow::IsLeftButtonMessage(UINT message) const {
 
 void DebugViewportWindow::EndGesture(bool cancelled) {
   if (panning_) {
+    suppress_capture_changed_cancel_ = true;
     ReleaseCapture();
     panning_ = false;
   }
@@ -305,6 +311,7 @@ void DebugViewportWindow::HandleMousePointer(
           static_cast<float>(client_point.y - last_pan_point_.y));
       last_pan_point_ = client_point;
     } else if (IsLeftButtonMessage(message) || IsMiddleButtonMessage(message)) {
+      suppress_capture_changed_cancel_ = true;
       ReleaseCapture();
       panning_ = false;
     }
@@ -323,6 +330,7 @@ void DebugViewportWindow::HandleMousePointer(
     SetCapture(hwnd_);
   } else if (
       phase == ENGINE_POINTER_UP || phase == ENGINE_POINTER_CANCEL) {
+    suppress_capture_changed_cancel_ = true;
     ReleaseCapture();
   } else if (phase == ENGINE_POINTER_MOVE && !stroke_active_) {
     return;
