@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
-#include "io/media_export_session.h"
+#include "io/media/media_export_session.h"
 #include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
 

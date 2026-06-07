@@ -1,7 +1,7 @@
 #pragma once
 
 #include "brush_engine/brush.h"
-#include "rendering/gl/texture.h"
+#include "gpu/texture.h"
 
 #include <memory>
 #include <string>

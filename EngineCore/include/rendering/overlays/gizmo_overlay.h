@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 
 #include <array>
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/gl_includes.h"
+#include "gpu/gl_includes.h"
 
 #include <glm.hpp>
 

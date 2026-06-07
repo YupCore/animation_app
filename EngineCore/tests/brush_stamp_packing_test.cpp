@@ -1,7 +1,7 @@
 #include "brush_engine/stamp_packing.h"
 
-#include "core/constants.h"
-#include "utils/utilities.h"
+#include "common/constants.h"
+#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 

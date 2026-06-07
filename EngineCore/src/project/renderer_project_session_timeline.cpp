@@ -1,11 +1,11 @@
 #include "project/renderer_project_session.h"
 
-#include "core/undo_transport.h"
-#include "platform/log.h"
+#include "common/undo_transport.h"
+#include "common/log.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/media/media_source_resolver.h"
 #include "rendering/renderer.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <algorithm>
 #include <chrono>

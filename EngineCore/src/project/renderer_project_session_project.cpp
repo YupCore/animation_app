@@ -2,10 +2,10 @@
 
 #include "assets/asset_resolver.h"
 #include "assets/asset_uri.h"
-#include "core/numeric_utils.h"
-#include "io/image_sequence_source.h"
-#include "io/media_decoder.h"
-#include "io/media_probe.h"
+#include "common/numeric_utils.h"
+#include "io/media/image_sequence_source.h"
+#include "io/media/media_decoder.h"
+#include "io/media/media_probe.h"
 #include "rendering/renderer.h"
 
 #include <algorithm>

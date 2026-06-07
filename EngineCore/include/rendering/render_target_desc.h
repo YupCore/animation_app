@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rendering/gl/framebuffer_desc.h"
+#include "gpu/framebuffer_desc.h"
 
 namespace AnimationAPP {
 

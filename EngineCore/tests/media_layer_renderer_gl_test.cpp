@@ -1,5 +1,5 @@
 #include "assets/asset_uri.h"
-#include "io/media_decoder.h"
+#include "io/media/media_decoder.h"
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
@@ -7,7 +7,7 @@
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 #include "wgl_test_context.h"
 
 #include <gtest/gtest.h>

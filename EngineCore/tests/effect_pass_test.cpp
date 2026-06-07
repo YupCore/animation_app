@@ -3,11 +3,11 @@
 #include "wgl_test_context.h"
 
 #include "project/effect.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_target_desc.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 

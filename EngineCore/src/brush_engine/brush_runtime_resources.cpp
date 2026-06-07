@@ -5,10 +5,10 @@
 #include <filesystem>
 
 #include "assets/asset_resolver.h"
-#include "io/animated_brush_tip_loader.h"
-#include "io/media_decoder.h"
-#include "platform/log.h"
-#include "utils/utilities.h"
+#include "io/media/animated_brush_tip_loader.h"
+#include "io/media/media_decoder.h"
+#include "common/log.h"
+#include "common/utilities.h"
 
 namespace AnimationAPP {
 

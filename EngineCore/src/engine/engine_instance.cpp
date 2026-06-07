@@ -1,7 +1,7 @@
 #include "engine/engine_instance.h"
 
 #include "rendering/renderer.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 namespace AnimationAPP {
 

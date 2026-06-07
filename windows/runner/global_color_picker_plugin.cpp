@@ -9,7 +9,7 @@
 #include <cstdlib>
 #include <cwchar>
 
-#include "platform/log.h"
+#include "common/log.h"
 
 namespace {
 

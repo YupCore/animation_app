@@ -1,7 +1,7 @@
 #include "brush_engine/stamp_packing.h"
 
-#include "core/constants.h"
-#include "utils/utilities.h"
+#include "common/constants.h"
+#include "common/utilities.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stroke_pipeline.h"
 

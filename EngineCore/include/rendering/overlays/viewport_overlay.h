@@ -4,7 +4,7 @@
 #include "rendering/overlays/brush_tip_preview.h"
 #include "rendering/overlays/brush_tip_preview_pass.h"
 #include "rendering/overlays/gizmo_overlay.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 
 namespace AnimationAPP {
 

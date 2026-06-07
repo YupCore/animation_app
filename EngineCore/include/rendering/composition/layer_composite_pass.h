@@ -1,8 +1,8 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
-#include "rendering/gl/shader.h"
+#include "gpu/framebuffer.h"
+#include "gpu/fullscreen_triangle.h"
+#include "gpu/shader.h"
 #include "rendering/layer_composite_types.h"
 #include "rendering/visual_transform.h"
 

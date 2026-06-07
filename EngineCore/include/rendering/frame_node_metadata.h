@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/texture.h"
+#include "gpu/framebuffer.h"
+#include "gpu/texture.h"
 
 #include <cstdint>
 

@@ -21,7 +21,7 @@
 #include <vector>
 #include <cctype>
 
-#include "platform/log.h"
+#include "common/log.h"
 
 #include "project/frame_time.h"
 

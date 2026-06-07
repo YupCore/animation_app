@@ -36,10 +36,10 @@
 // scope here. The three tiers stay separated for now so the upload path
 // can evolve independently of the composition / layer cache.
 
-#include "io/media_decode_session.h"
-#include "io/media_decoder.h"
+#include "io/media/media_decode_session.h"
+#include "io/media/media_decoder.h"
 #include "project/layer.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/media/nv12_to_rgba_pass.h"
 
 #include <cstddef>

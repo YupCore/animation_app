@@ -1,8 +1,8 @@
 #include "rendering/media/media_source_resolver.h"
 
-#include "core/numeric_utils.h"
-#include "io/media_decoder.h"
-#include "platform/log.h"
+#include "common/numeric_utils.h"
+#include "io/media/media_decoder.h"
+#include "common/log.h"
 #include "rendering/render_debug.h"
 #include "rendering/visual_transform.h"
 

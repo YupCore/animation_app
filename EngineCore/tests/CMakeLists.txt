@@ -6,25 +6,25 @@ file(GLOB_RECURSE ALL_TEST_SOURCES CONFIGURE_DEPENDS
 
 set(CORE_SUPPORT_SOURCES
     ../src/assets/asset_resolver.cpp
-    ../src/core/crc32.cpp
-    ../src/io/media_decode_session.cpp
-    ../src/io/ffmpeg_memory_format.cpp
-    ../src/io/image_sequence_source.cpp
-    ../src/io/media_decoder.cpp
-    ../src/io/media_probe.cpp
-    ../src/io/project_io.cpp
+    ../src/common/crc32.cpp
+    ../src/io/media/media_decode_session.cpp
+    ../src/io/media/ffmpeg_memory_format.cpp
+    ../src/io/media/image_sequence_source.cpp
+    ../src/io/media/media_decoder.cpp
+    ../src/io/media/media_probe.cpp
+    ../src/io/project/project_io.cpp
     ../src/brush_engine/parameter_curve.cpp
     ../src/brush_engine/brush_preset_store.cpp
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
     ../src/rendering/composition/render_plan.cpp
-    ../src/rendering/gl/framebuffer.cpp
-    ../src/rendering/gl/fullscreen_triangle.cpp
-    ../src/rendering/gl/gl_helpers.cpp
-    ../src/rendering/gl/readback_pbo_ring.cpp
-    ../src/rendering/gl/shader.cpp
-    ../src/rendering/gl/texture.cpp
+    ../src/gpu/framebuffer.cpp
+    ../src/gpu/fullscreen_triangle.cpp
+    ../src/gpu/gl_helpers.cpp
+    ../src/gpu/readback_pbo_ring.cpp
+    ../src/gpu/shader.cpp
+    ../src/gpu/texture.cpp
     ../src/rendering/media/media_frame_upload_cache.cpp
     ../src/rendering/media/media_decode_worker.cpp
     ../src/rendering/media/media_source_resolver.cpp

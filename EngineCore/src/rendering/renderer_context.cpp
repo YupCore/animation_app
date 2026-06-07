@@ -1,10 +1,10 @@
 #include "rendering/renderer.h"
 
 #include "brush_engine/brush_preset_store.h"
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_debug.h"
-#include "utils/icon_lib.h"
+#include "common/icon_lib.h"
 
 namespace AnimationAPP
 {

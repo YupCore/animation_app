@@ -2,8 +2,8 @@
 #include "brush_engine/stamp_packing.h"
 #include "brush_engine/brush.h"
 #include "rendering/raster/raster_tile.h"
-#include "utils/utilities.h"
-#include "core/constants.h"
+#include "common/utilities.h"
+#include "common/constants.h"
 
 #include <algorithm>
 #include <cstring>

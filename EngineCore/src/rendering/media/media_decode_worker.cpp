@@ -1,6 +1,6 @@
 #include "rendering/media/media_decode_worker.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>

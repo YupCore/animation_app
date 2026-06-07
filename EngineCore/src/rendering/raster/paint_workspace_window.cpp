@@ -1,8 +1,8 @@
 #include "rendering/raster/paint_workspace_window.h"
 
 #include "brush_engine/stamp_extents.h"
-#include "core/brush_settings_utils.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/brush_settings_utils.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/raster/stroke_tile_history.h"
 
 #include <cmath>

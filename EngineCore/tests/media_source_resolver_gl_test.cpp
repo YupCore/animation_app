@@ -1,7 +1,7 @@
 #include "rendering/media/media_source_resolver.h"
 
-#include "io/media_decoder.h"
-#include "utils/utilities.h"
+#include "io/media/media_decoder.h"
+#include "common/utilities.h"
 #include "wgl_test_context.h"
 
 #include <gtest/gtest.h>

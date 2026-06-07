@@ -1,7 +1,7 @@
 #ifdef _WIN32
 
 #include "engine/engine_instance.h"
-#include "io/media_export_session.h"
+#include "io/media/media_export_session.h"
 #include "wgl_test_context.h"
 
 #include <gtest/gtest.h>

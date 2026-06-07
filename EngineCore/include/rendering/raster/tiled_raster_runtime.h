@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/raster/raster_tile.h"
 
 #include <cstdint>

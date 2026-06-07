@@ -2,10 +2,10 @@
 
 #include "assets/asset_resolver.h"
 #include "brush_engine/brush_preset_store.h"
-#include "io/animated_brush_tip_loader.h"
-#include "io/media_decoder.h"
+#include "io/media/animated_brush_tip_loader.h"
+#include "io/media/media_decoder.h"
 #include "engine/engine_instance.h"
-#include "platform/log.h"
+#include "common/log.h"
 
 #include <algorithm>
 #include <array>

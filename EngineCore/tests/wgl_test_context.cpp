@@ -2,7 +2,7 @@
 
 #include "wgl_test_context.h"
 
-#include "core/gl_includes.h"
+#include "gpu/gl_includes.h"
 
 namespace AnimationAPP {
 

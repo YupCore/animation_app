@@ -1,6 +1,6 @@
 #include "rendering/raster/raster_layer_runtime.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 

@@ -1,6 +1,6 @@
 #include "rendering/visual_transform.h"
 
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 
 #include <algorithm>
 #include <cmath>

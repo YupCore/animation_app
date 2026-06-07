@@ -1,6 +1,6 @@
 #include "assets/asset_resolver.h"
 #include "assets/asset_uri.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <algorithm>
 #include <chrono>

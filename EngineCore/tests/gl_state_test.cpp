@@ -2,12 +2,12 @@
 
 #include "wgl_test_context.h"
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_helpers.h"
-#include "rendering/gl/texture.h"
+#include "gpu/framebuffer.h"
+#include "gpu/gl_helpers.h"
+#include "gpu/texture.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 

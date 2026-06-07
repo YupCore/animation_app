@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/media_decode_session.h"
+#include "io/media/media_decode_session.h"
 #include "rendering/media/media_frame_upload_cache.h"
 
 #include <condition_variable>

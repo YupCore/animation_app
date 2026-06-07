@@ -1,5 +1,5 @@
-#include "io/image_sequence_source.h"
-#include "io/media_decoder.h"
+#include "io/media/image_sequence_source.h"
+#include "io/media/media_decoder.h"
 
 #include <gtest/gtest.h>
 

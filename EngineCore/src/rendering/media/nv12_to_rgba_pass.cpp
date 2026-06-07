@@ -1,8 +1,8 @@
 #include "rendering/media/nv12_to_rgba_pass.h"
 
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
-#include "utils/utilities.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
+#include "common/utilities.h"
 
 #include <string>
 

@@ -1,7 +1,7 @@
 #include "brush_engine/brush_preset.h"
 #include "brush_engine/brush_preset_store.h"
 
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <cstring>
 #include <filesystem>

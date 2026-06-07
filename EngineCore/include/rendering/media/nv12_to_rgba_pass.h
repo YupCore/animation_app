@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/gl_includes.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
-#include "rendering/gl/shader.h"
+#include "gpu/gl_includes.h"
+#include "gpu/framebuffer.h"
+#include "gpu/fullscreen_triangle.h"
+#include "gpu/shader.h"
 
 #include <cstdint>
 

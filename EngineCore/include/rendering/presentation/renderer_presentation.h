@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/readback_pbo_ring.h"
+#include "gpu/framebuffer.h"
+#include "gpu/readback_pbo_ring.h"
 #include "rendering/passes/present_pass.h"
 #include "rendering/presentation/readback_buffer.h"
 

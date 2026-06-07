@@ -3,10 +3,10 @@
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "rendering/raster/brush_program_set.h"
-#include "rendering/gl/fullscreen_triangle.h"
-#include "rendering/gl/mesh.h"
-#include "rendering/gl/texture.h"
-#include "rendering/gl/uniform_buffer.h"
+#include "gpu/fullscreen_triangle.h"
+#include "gpu/mesh.h"
+#include "gpu/texture.h"
+#include "gpu/uniform_buffer.h"
 #include "rendering/raster/raster_paint_targets.h"
 
 #include <cstddef>

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "brush_engine/brush.h"
-#include "rendering/gl/mesh.h"
-#include "rendering/gl/shader.h"
+#include "gpu/mesh.h"
+#include "gpu/shader.h"
 
 #include <array>
 #include <memory>

@@ -1,7 +1,7 @@
 #include "rendering/composition/composition_compositor.h"
 
 
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 

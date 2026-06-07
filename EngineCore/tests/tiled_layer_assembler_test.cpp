@@ -1,8 +1,8 @@
 #include "rendering/raster/tiled_layer_assembler.h"
 
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/raster/tiled_raster_runtime.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 #include "wgl_test_context.h"
 
 #include <glad/glad.h>

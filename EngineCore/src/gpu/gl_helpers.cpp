@@ -1,0 +1,937 @@
+#include "gpu/gl_helpers.h"
+
+#include "common/log.h"
+#include "gpu/framebuffer.h"
+#include "gpu/fullscreen_triangle.h"
+#include "gpu/texture.h"
+#include "rendering/presentation/readback_buffer.h"
+#include "rendering/render_debug.h"
+
+#include <array>
+#include <cassert>
+
+namespace AnimationAPP {
+namespace {
+
+void set_capability(GLenum cap, bool enabled) {
+    if (enabled) {
+        glEnable(cap);
+    } else {
+        glDisable(cap);
+    }
+}
+
+void apply_common_draw_state() {
+    set_capability(GL_SCISSOR_TEST, false);
+    set_capability(GL_DEPTH_TEST, false);
+    set_capability(GL_CULL_FACE, false);
+    set_capability(GL_FRAMEBUFFER_SRGB, false);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
+void apply_blend_state(
+    GLenum src_rgb,
+    GLenum dst_rgb,
+    GLenum src_alpha,
+    GLenum dst_alpha,
+    GLenum rgb_equation,
+    GLenum alpha_equation) {
+    set_capability(GL_BLEND, true);
+    glBlendFuncSeparate(src_rgb, dst_rgb, src_alpha, dst_alpha);
+    glBlendEquationSeparate(rgb_equation, alpha_equation);
+    apply_common_draw_state();
+}
+
+// Shared scratch framebuffer state. One FBO is lazily created and reused for
+// every texture clear/read/probe path; the previous read/draw FBO bindings are
+// stashed here so unbindScratchFramebuffer() can restore them.
+GLuint s_scratch_fbo = 0u;
+GLint s_scratch_prev_read_fbo = 0;
+GLint s_scratch_prev_draw_fbo = 0;
+bool s_scratch_in_use = false;
+std::uint32_t s_scratch_create_count = 0u;
+
+bool ensure_scratch_fbo() {
+    if (s_scratch_fbo != 0u) {
+        return true;
+    }
+    glGenFramebuffers(1, &s_scratch_fbo);
+    if (s_scratch_fbo == 0u) {
+        ENGINE_LOG("GlHelpers - failed to create scratch FBO");
+        return false;
+    }
+    ++s_scratch_create_count;
+    GlHelpers::labelObject(GL_FRAMEBUFFER, s_scratch_fbo, "gl_helpers.scratch_fbo");
+    return true;
+}
+
+} // namespace
+
+void GlHelpers::bindFramebuffer(
+    const Framebuffer& framebuffer,
+    bool set_viewport,
+    GLenum bind_mode) {
+    if (!framebuffer.isValid()) {
+        return;
+    }
+
+    glBindFramebuffer(bind_mode, framebuffer.getID());
+    if (bind_mode == GL_FRAMEBUFFER || bind_mode == GL_DRAW_FRAMEBUFFER) {
+        const size_t attachment_count = framebuffer.getColorAttachmentCount();
+        assert(attachment_count <= kMaxFramebufferColorAttachments);
+        std::array<GLenum, kMaxFramebufferColorAttachments> draw_buffers{};
+        for (size_t i = 0; i < attachment_count; ++i) {
+            draw_buffers[i] = static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i);
+        }
+        glDrawBuffers(
+            static_cast<GLsizei>(attachment_count),
+            draw_buffers.data());
+    }
+    if (set_viewport &&
+        (bind_mode == GL_FRAMEBUFFER || bind_mode == GL_DRAW_FRAMEBUFFER)) {
+        glViewport(0, 0, framebuffer.getWidth(), framebuffer.getHeight());
+    }
+}
+
+void GlHelpers::bindDefaultFramebuffer(
+    int viewport_width,
+    int viewport_height,
+    GLenum bind_mode) {
+    glBindFramebuffer(bind_mode, 0);
+    if ((bind_mode == GL_FRAMEBUFFER || bind_mode == GL_DRAW_FRAMEBUFFER) &&
+        viewport_width > 0 &&
+        viewport_height > 0) {
+        glViewport(0, 0, viewport_width, viewport_height);
+    }
+}
+
+void GlHelpers::setViewport(int x, int y, int width, int height) {
+    glViewport(x, y, width, height);
+}
+
+void GlHelpers::clearFramebuffer(
+    const Framebuffer& framebuffer,
+    float r,
+    float g,
+    float b,
+    float a) {
+    if (!framebuffer.isValid()) {
+        return;
+    }
+
+    bindFramebuffer(framebuffer, false, GL_FRAMEBUFFER);
+    clearBoundBuffers(r, g, b, a, framebuffer.getDesc().with_depth);
+    bindDefaultFramebuffer();
+}
+
+void GlHelpers::clearBoundBuffers(
+    float r,
+    float g,
+    float b,
+    float a,
+    bool clear_depth) {
+    glClearColor(r, g, b, a);
+    GLbitfield clear_bits = GL_COLOR_BUFFER_BIT;
+    if (clear_depth) {
+        clear_bits |= GL_DEPTH_BUFFER_BIT;
+    }
+    glClear(clear_bits);
+}
+
+void GlHelpers::setOverwriteState() {
+    set_capability(GL_BLEND, false);
+    apply_common_draw_state();
+}
+
+void GlHelpers::setAlphaOverBlendState() {
+    apply_blend_state(
+        GL_SRC_ALPHA,
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_ONE,
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
+}
+
+void GlHelpers::setPremultipliedAlphaOverBlendState() {
+    apply_blend_state(
+        GL_ONE,
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_ONE,
+        GL_ONE_MINUS_SRC_ALPHA,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
+}
+
+void GlHelpers::setAdditiveBlendState() {
+    apply_blend_state(
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_FUNC_ADD,
+        GL_FUNC_ADD);
+}
+
+void GlHelpers::setMaxBlendState() {
+    apply_blend_state(
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_ONE,
+        GL_MAX,
+        GL_MAX);
+}
+
+void GlHelpers::bindTexture2D(GLuint unit, GLuint texture_id) {
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, texture_id);
+}
+
+void GlHelpers::bindTextureArray(GLuint unit, GLuint texture_id) {
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, texture_id);
+}
+
+GlHelpers::GlRect GlHelpers::topLeftRectToGlRect(
+    int target_height,
+    int x,
+    int y,
+    int width,
+    int height) {
+    return GlRect{
+        static_cast<GLint>(x),
+        static_cast<GLint>(target_height - y - height),
+        static_cast<GLsizei>(width),
+        static_cast<GLsizei>(height),
+    };
+}
+
+void GlHelpers::setScissorRect(GLint x, GLint y, GLsizei width, GLsizei height) {
+    set_capability(GL_SCISSOR_TEST, true);
+    glScissor(x, y, width, height);
+}
+
+void GlHelpers::enableTopLeftScissor(
+    int target_height,
+    int x,
+    int y,
+    int width,
+    int height) {
+    const GlRect rect = topLeftRectToGlRect(target_height, x, y, width, height);
+    setScissorRect(rect.x, rect.y, rect.width, rect.height);
+}
+
+void GlHelpers::disableScissor() {
+    set_capability(GL_SCISSOR_TEST, false);
+}
+
+void GlHelpers::clearColorBuffer(float r, float g, float b, float a) {
+    clearBoundBuffers(r, g, b, a, false);
+}
+
+void GlHelpers::clearColorAttachment(
+    GLint attachment,
+    float r,
+    float g,
+    float b,
+    float a) {
+    const GLfloat value[4] = {r, g, b, a};
+    glClearBufferfv(GL_COLOR, attachment, value);
+}
+
+GLenum GlHelpers::checkBoundFramebuffer() {
+    return glCheckFramebufferStatus(GL_FRAMEBUFFER);
+}
+
+void GlHelpers::pushDebugGroup(const char* label) {
+    render_debug_push_gl_group(label);
+}
+
+void GlHelpers::popDebugGroup() {
+    render_debug_pop_gl_group();
+}
+
+void GlHelpers::labelObject(GLenum identifier, GLuint name, const char* label) {
+    render_debug_label_gl_object(identifier, name, label);
+}
+
+// -----------------------------------------------------------------------
+// Fullscreen pass execution
+// -----------------------------------------------------------------------
+
+bool GlHelpers::runFullscreenPass(
+    const FullscreenTriangle& triangle,
+    const Framebuffer& target,
+    BlendMode blend,
+    const FullscreenTextureBinding* bindings,
+    std::size_t binding_count,
+    const std::function<void()>& setup_and_draw)
+{
+    if (!triangle.isValid()) return false;
+    if (!target.isValid()) return false;
+
+    bindFramebuffer(target, true);
+    const ScopedBlendState blend_state(blend);
+    for (std::size_t i = 0; i < binding_count; ++i) {
+        bindTexture2D(bindings[i].unit, bindings[i].texture_id);
+    }
+    setup_and_draw();
+    triangle.draw();
+    return true;
+}
+
+// -----------------------------------------------------------------------
+// Framebuffer readback
+// -----------------------------------------------------------------------
+
+bool GlHelpers::readFramebufferRgba8TopToBottom(
+    const Framebuffer& src,
+    ReadbackBuffer& scratch,
+    void* dst,
+    int stride)
+{
+    if (!dst || !src.isValid()) return false;
+
+    const int w = src.getWidth();
+    const int h = src.getHeight();
+    if (w <= 0 || h <= 0) return false;
+
+    const int row_bytes = (stride > 0) ? stride : w * 4;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedPackAlignment pack_alignment(1);
+
+    if (!scratch.ensure_size(w, h, 4)) {
+        return false;
+    }
+    std::uint8_t* pixels = scratch.data();
+    if (!pixels) {
+        return false;
+    }
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    return scratch.copy_to(dst, w, h, 4, row_bytes);
+}
+
+bool GlHelpers::readFramebufferRgba8FlippedTopToBottom(
+    const Framebuffer& src,
+    Framebuffer& flipped_dst,
+    void* dst,
+    int dst_stride)
+{
+    if (!dst || !src.isValid() || !flipped_dst.isValid()) return false;
+
+    const int w = src.getWidth();
+    const int h = src.getHeight();
+    if (w <= 0 || h <= 0) return false;
+    if (flipped_dst.getWidth() != w || flipped_dst.getHeight() != h) {
+        return false;
+    }
+    const int row_bytes = (dst_stride > 0) ? dst_stride : w * 4;
+    if (row_bytes < w * 4) return false;
+
+    // Step 1: GPU-side blit with negative source Y. The src rectangle
+    // (0, h, w, 0) reads from src in reverse-Y order so the destination
+    // FBO ends up "upside down" in GL space: GL y=0 holds what was the
+    // display top, GL y=h-1 holds the display bottom. After this blit,
+    // glReadPixels(0, 0, w, h) returns pixels in display top-to-bottom
+    // order with no per-row flip.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
+    glBlitFramebuffer(
+        0, h,
+        w, 0,
+        0, 0,
+        w, h,
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+
+    // Step 2: single readback. The blit above is a GPU-side copy that
+    // does not stall the CPU, so the only sync point is the readback
+    // itself. Packed and strided destinations are both handled with
+    // GL_PACK_ROW_LENGTH; the per-row memcpy loop is gone.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
+    const ScopedPackAlignment pack_alignment(1);
+    const int row_pixels = row_bytes / 4;
+    if (row_pixels != w) {
+        glPixelStorei(GL_PACK_ROW_LENGTH, row_pixels);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    } else {
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+    }
+    return true;
+}
+
+bool GlHelpers::readFramebufferFloatRgbaRect(
+    const Framebuffer& src,
+    int x,
+    int y,
+    int width,
+    int height,
+    float* out)
+{
+    if (!out || !src.isValid()) return false;
+    if (width <= 0 || height <= 0) return false;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedPackAlignment pack_alignment(1);
+    glReadPixels(x, y, width, height, GL_RGBA, GL_FLOAT, out);
+    return true;
+}
+
+bool GlHelpers::readFramebufferFloatRgbaPixel(
+    const Framebuffer& src,
+    int x,
+    int y,
+    float* out)
+{
+    return readFramebufferFloatRgbaRect(src, x, y, 1, 1, out);
+}
+
+// -----------------------------------------------------------------------
+// Framebuffer blit / copy
+// -----------------------------------------------------------------------
+
+bool GlHelpers::copyFramebufferColor(
+    const Framebuffer& src,
+    Framebuffer& dst)
+{
+    if (!src.isValid() || !dst.isValid()) return false;
+    if (src.getWidth() != dst.getWidth() ||
+        src.getHeight() != dst.getHeight()) {
+        return false;
+    }
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
+    glBlitFramebuffer(
+        0, 0,
+        src.getWidth(), src.getHeight(),
+        0, 0,
+        dst.getWidth(), dst.getHeight(),
+        GL_COLOR_BUFFER_BIT,
+        GL_NEAREST);
+    return true;
+}
+
+bool GlHelpers::blitFramebufferColor(
+    const Framebuffer& src,
+    int src_x,
+    int src_y,
+    int src_w,
+    int src_h,
+    const Framebuffer& dst,
+    int dst_x,
+    int dst_y,
+    int dst_w,
+    int dst_h,
+    GLenum filter)
+{
+    if (!src.isValid() || !dst.isValid()) return false;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.getID());
+    glBlitFramebuffer(
+        src_x, src_y, src_x + src_w, src_y + src_h,
+        dst_x, dst_y, dst_x + dst_w, dst_y + dst_h,
+        GL_COLOR_BUFFER_BIT,
+        filter);
+    return true;
+}
+
+// -----------------------------------------------------------------------
+// Shared scratch framebuffer
+// -----------------------------------------------------------------------
+
+bool GlHelpers::bindScratchFramebuffer(GLuint texture_id) {
+    if (texture_id == 0u) {
+        return false;
+    }
+    if (!ensure_scratch_fbo()) {
+        return false;
+    }
+
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &s_scratch_prev_read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_scratch_prev_draw_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_scratch_fbo);
+    glFramebufferTexture2D(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        texture_id,
+        0);
+    s_scratch_in_use = true;
+    return true;
+}
+
+void GlHelpers::unbindScratchFramebuffer() {
+    if (!s_scratch_in_use) {
+        return;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_read_fbo));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_draw_fbo));
+    s_scratch_in_use = false;
+}
+
+void GlHelpers::shutdownScratchFbo() {
+    if (s_scratch_fbo != 0u) {
+        glDeleteFramebuffers(1, &s_scratch_fbo);
+        s_scratch_fbo = 0u;
+    }
+    s_scratch_in_use = false;
+    s_scratch_prev_read_fbo = 0;
+    s_scratch_prev_draw_fbo = 0;
+}
+
+void GlHelpers::debugResetScratchFboStatsForTest() {
+    shutdownScratchFbo();
+    s_scratch_create_count = 0u;
+}
+
+std::uint32_t GlHelpers::debugScratchFboCreateCountForTest() {
+    return s_scratch_create_count;
+}
+
+void GlHelpers::clearTexture2D(
+    const Texture& texture,
+    float r,
+    float g,
+    float b,
+    float a)
+{
+    if (!texture.isValid() || texture.getTarget() != GL_TEXTURE_2D) {
+        return;
+    }
+    const ScopedScratchFbo scratch(texture.getID());
+    if (!scratch.bound()) {
+        return;
+    }
+
+    glClearColor(r, g, b, a);
+    glClear(GL_COLOR_BUFFER_BIT);
+}
+
+std::vector<unsigned char> GlHelpers::readTexture2D(
+    const Texture& texture,
+    int x,
+    int y,
+    int width,
+    int height)
+{
+    if (!texture.isValid() || texture.getTarget() != GL_TEXTURE_2D) {
+        return {};
+    }
+    if (width <= 0 || height <= 0) {
+        return {};
+    }
+    const int channels = texture.getChannelCount();
+    if (channels <= 0) {
+        return {};
+    }
+    const ScopedScratchFbo scratch(texture.getID());
+    if (!scratch.bound()) {
+        return {};
+    }
+
+    std::vector<unsigned char> result;
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        const std::size_t data_size =
+            static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) *
+            static_cast<std::size_t>(channels);
+        result.resize(data_size);
+
+        const ScopedPackAlignment pack_alignment(1);
+        glReadPixels(
+            x, y, width, height,
+            texture.getDesc().format,
+            GL_UNSIGNED_BYTE,
+            result.data());
+    } else {
+        ENGINE_LOG("GlHelpers::readTexture2D - FBO incomplete");
+    }
+
+    return result;
+}
+
+// -----------------------------------------------------------------------
+// RAII state helpers
+// -----------------------------------------------------------------------
+
+ScopedPackAlignment::ScopedPackAlignment(GLint alignment) {
+    glGetIntegerv(GL_PACK_ALIGNMENT, &m_previous);
+    glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+}
+
+ScopedPackAlignment::~ScopedPackAlignment() {
+    glPixelStorei(GL_PACK_ALIGNMENT, m_previous);
+}
+
+ScopedUnpackAlignment::ScopedUnpackAlignment(GLint alignment) {
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &m_previous);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+}
+
+ScopedUnpackAlignment::~ScopedUnpackAlignment() {
+    glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
+}
+
+ScopedScissor::ScopedScissor(int target_height, int x, int y, int w, int h)
+    : m_was_enabled(GL_FALSE),
+      m_prev_x(0),
+      m_prev_y(0),
+      m_prev_w(0),
+      m_prev_h(0),
+      m_active(true) {
+    m_was_enabled = glIsEnabled(GL_SCISSOR_TEST);
+    GLint prev_box[4] = {0, 0, 0, 0};
+    glGetIntegerv(GL_SCISSOR_BOX, prev_box);
+    m_prev_x = prev_box[0];
+    m_prev_y = prev_box[1];
+    m_prev_w = prev_box[2];
+    m_prev_h = prev_box[3];
+    const GlHelpers::GlRect gl_rect =
+        GlHelpers::topLeftRectToGlRect(target_height, x, y, w, h);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(gl_rect.x, gl_rect.y, gl_rect.width, gl_rect.height);
+}
+
+ScopedScissor::~ScopedScissor() {
+    if (!m_active) {
+        return;
+    }
+    if (m_was_enabled) {
+        glEnable(GL_SCISSOR_TEST);
+    } else {
+        glDisable(GL_SCISSOR_TEST);
+    }
+    glScissor(m_prev_x, m_prev_y, m_prev_w, m_prev_h);
+}
+
+ScopedScissor::ScopedScissor(ScopedScissor&& other) noexcept
+    : m_was_enabled(other.m_was_enabled),
+      m_prev_x(other.m_prev_x),
+      m_prev_y(other.m_prev_y),
+      m_prev_w(other.m_prev_w),
+      m_prev_h(other.m_prev_h),
+      m_active(other.m_active) {
+    other.m_active = false;
+}
+
+ScopedScissor& ScopedScissor::operator=(ScopedScissor&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedScissor();
+        m_was_enabled = other.m_was_enabled;
+        m_prev_x = other.m_prev_x;
+        m_prev_y = other.m_prev_y;
+        m_prev_w = other.m_prev_w;
+        m_prev_h = other.m_prev_h;
+        m_active = other.m_active;
+        other.m_active = false;
+    }
+    return *this;
+}
+
+namespace {
+
+void capture_blend_state(
+    GLboolean* was_blend_enabled,
+    GLboolean* was_scissor_enabled,
+    GLboolean* was_depth_enabled,
+    GLboolean* was_cull_enabled,
+    GLboolean* was_srgb_enabled,
+    GLint* src_rgb,
+    GLint* dst_rgb,
+    GLint* src_alpha,
+    GLint* dst_alpha,
+    GLint* equation_rgb,
+    GLint* equation_alpha,
+    GLboolean* color_mask) {
+    *was_blend_enabled = glIsEnabled(GL_BLEND);
+    *was_scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+    *was_depth_enabled = glIsEnabled(GL_DEPTH_TEST);
+    *was_cull_enabled = glIsEnabled(GL_CULL_FACE);
+    *was_srgb_enabled = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+    glGetIntegerv(GL_BLEND_SRC_RGB, src_rgb);
+    glGetIntegerv(GL_BLEND_DST_RGB, dst_rgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, src_alpha);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, dst_alpha);
+    glGetIntegerv(GL_BLEND_EQUATION_RGB, equation_rgb);
+    glGetIntegerv(GL_BLEND_EQUATION_ALPHA, equation_alpha);
+    glGetBooleanv(GL_COLOR_WRITEMASK, color_mask);
+}
+
+void restore_blend_state(
+    GLboolean was_blend_enabled,
+    GLboolean was_scissor_enabled,
+    GLboolean was_depth_enabled,
+    GLboolean was_cull_enabled,
+    GLboolean was_srgb_enabled,
+    GLint src_rgb,
+    GLint dst_rgb,
+    GLint src_alpha,
+    GLint dst_alpha,
+    GLint equation_rgb,
+    GLint equation_alpha,
+    const GLboolean* color_mask) {
+    if (was_blend_enabled) {
+        glEnable(GL_BLEND);
+    } else {
+        glDisable(GL_BLEND);
+    }
+    set_capability(GL_SCISSOR_TEST, was_scissor_enabled == GL_TRUE);
+    set_capability(GL_DEPTH_TEST, was_depth_enabled == GL_TRUE);
+    set_capability(GL_CULL_FACE, was_cull_enabled == GL_TRUE);
+    glBlendFuncSeparate(src_rgb, dst_rgb, src_alpha, dst_alpha);
+    glBlendEquationSeparate(equation_rgb, equation_alpha);
+    if (was_srgb_enabled) {
+        glEnable(GL_FRAMEBUFFER_SRGB);
+    } else {
+        glDisable(GL_FRAMEBUFFER_SRGB);
+    }
+    glColorMask(color_mask[0], color_mask[1], color_mask[2], color_mask[3]);
+}
+
+} // namespace
+
+ScopedBlendState::ScopedBlendState(GlHelpers::BlendMode mode)
+    : m_was_blend_enabled(GL_FALSE),
+      m_was_scissor_enabled(GL_FALSE),
+      m_was_depth_enabled(GL_FALSE),
+      m_was_cull_enabled(GL_FALSE),
+      m_was_srgb_enabled(GL_FALSE),
+      m_prev_src_rgb(GL_ONE),
+      m_prev_dst_rgb(GL_ZERO),
+      m_prev_src_alpha(GL_ONE),
+      m_prev_dst_alpha(GL_ZERO),
+      m_prev_equation_rgb(GL_FUNC_ADD),
+      m_prev_equation_alpha(GL_FUNC_ADD),
+      m_prev_color_mask{GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE},
+      m_active(true) {
+    capture_blend_state(
+        &m_was_blend_enabled,
+        &m_was_scissor_enabled,
+        &m_was_depth_enabled,
+        &m_was_cull_enabled,
+        &m_was_srgb_enabled,
+        &m_prev_src_rgb,
+        &m_prev_dst_rgb,
+        &m_prev_src_alpha,
+        &m_prev_dst_alpha,
+        &m_prev_equation_rgb,
+        &m_prev_equation_alpha,
+        m_prev_color_mask);
+    switch (mode) {
+        case GlHelpers::BlendMode::Overwrite:
+            GlHelpers::setOverwriteState();
+            break;
+        case GlHelpers::BlendMode::AlphaOver:
+            GlHelpers::setAlphaOverBlendState();
+            break;
+        case GlHelpers::BlendMode::PremultipliedAlphaOver:
+            GlHelpers::setPremultipliedAlphaOverBlendState();
+            break;
+        case GlHelpers::BlendMode::Additive:
+            GlHelpers::setAdditiveBlendState();
+            break;
+        case GlHelpers::BlendMode::Max:
+            GlHelpers::setMaxBlendState();
+            break;
+    }
+}
+
+ScopedBlendState::~ScopedBlendState() {
+    if (!m_active) {
+        return;
+    }
+    restore_blend_state(
+        m_was_blend_enabled,
+        m_was_scissor_enabled,
+        m_was_depth_enabled,
+        m_was_cull_enabled,
+        m_was_srgb_enabled,
+        m_prev_src_rgb,
+        m_prev_dst_rgb,
+        m_prev_src_alpha,
+        m_prev_dst_alpha,
+        m_prev_equation_rgb,
+        m_prev_equation_alpha,
+        m_prev_color_mask);
+}
+
+ScopedBlendState::ScopedBlendState(ScopedBlendState&& other) noexcept
+    : m_was_blend_enabled(other.m_was_blend_enabled),
+      m_was_scissor_enabled(other.m_was_scissor_enabled),
+      m_was_depth_enabled(other.m_was_depth_enabled),
+      m_was_cull_enabled(other.m_was_cull_enabled),
+      m_was_srgb_enabled(other.m_was_srgb_enabled),
+      m_prev_src_rgb(other.m_prev_src_rgb),
+      m_prev_dst_rgb(other.m_prev_dst_rgb),
+      m_prev_src_alpha(other.m_prev_src_alpha),
+      m_prev_dst_alpha(other.m_prev_dst_alpha),
+      m_prev_equation_rgb(other.m_prev_equation_rgb),
+      m_prev_equation_alpha(other.m_prev_equation_alpha),
+      m_prev_color_mask{
+          other.m_prev_color_mask[0],
+          other.m_prev_color_mask[1],
+          other.m_prev_color_mask[2],
+          other.m_prev_color_mask[3]},
+      m_active(other.m_active) {
+    other.m_active = false;
+}
+
+ScopedBlendState& ScopedBlendState::operator=(ScopedBlendState&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedBlendState();
+        m_was_blend_enabled = other.m_was_blend_enabled;
+        m_was_scissor_enabled = other.m_was_scissor_enabled;
+        m_was_depth_enabled = other.m_was_depth_enabled;
+        m_was_cull_enabled = other.m_was_cull_enabled;
+        m_was_srgb_enabled = other.m_was_srgb_enabled;
+        m_prev_src_rgb = other.m_prev_src_rgb;
+        m_prev_dst_rgb = other.m_prev_dst_rgb;
+        m_prev_src_alpha = other.m_prev_src_alpha;
+        m_prev_dst_alpha = other.m_prev_dst_alpha;
+        m_prev_equation_rgb = other.m_prev_equation_rgb;
+        m_prev_equation_alpha = other.m_prev_equation_alpha;
+        m_prev_color_mask[0] = other.m_prev_color_mask[0];
+        m_prev_color_mask[1] = other.m_prev_color_mask[1];
+        m_prev_color_mask[2] = other.m_prev_color_mask[2];
+        m_prev_color_mask[3] = other.m_prev_color_mask[3];
+        m_active = other.m_active;
+        other.m_active = false;
+    }
+    return *this;
+}
+
+ScopedCommonDrawState::ScopedCommonDrawState(bool scissor_enabled)
+    : m_was_scissor_enabled(GL_FALSE),
+      m_was_depth_enabled(GL_FALSE),
+      m_was_cull_enabled(GL_FALSE),
+      m_prev_color_mask{GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE},
+      m_active(true) {
+    m_was_scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+    m_was_depth_enabled = glIsEnabled(GL_DEPTH_TEST);
+    m_was_cull_enabled = glIsEnabled(GL_CULL_FACE);
+    glGetBooleanv(GL_COLOR_WRITEMASK, m_prev_color_mask);
+
+    set_capability(GL_SCISSOR_TEST, scissor_enabled);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
+ScopedCommonDrawState::~ScopedCommonDrawState() {
+    if (!m_active) {
+        return;
+    }
+    if (m_was_scissor_enabled) {
+        glEnable(GL_SCISSOR_TEST);
+    } else {
+        glDisable(GL_SCISSOR_TEST);
+    }
+    if (m_was_depth_enabled) {
+        glEnable(GL_DEPTH_TEST);
+    } else {
+        glDisable(GL_DEPTH_TEST);
+    }
+    if (m_was_cull_enabled) {
+        glEnable(GL_CULL_FACE);
+    } else {
+        glDisable(GL_CULL_FACE);
+    }
+    glColorMask(
+        m_prev_color_mask[0],
+        m_prev_color_mask[1],
+        m_prev_color_mask[2],
+        m_prev_color_mask[3]);
+}
+
+ScopedCommonDrawState::ScopedCommonDrawState(ScopedCommonDrawState&& other) noexcept
+    : m_was_scissor_enabled(other.m_was_scissor_enabled),
+      m_was_depth_enabled(other.m_was_depth_enabled),
+      m_was_cull_enabled(other.m_was_cull_enabled),
+      m_prev_color_mask{
+          other.m_prev_color_mask[0],
+          other.m_prev_color_mask[1],
+          other.m_prev_color_mask[2],
+          other.m_prev_color_mask[3]},
+      m_active(other.m_active) {
+    other.m_active = false;
+}
+
+ScopedCommonDrawState& ScopedCommonDrawState::operator=(ScopedCommonDrawState&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedCommonDrawState();
+        m_was_scissor_enabled = other.m_was_scissor_enabled;
+        m_was_depth_enabled = other.m_was_depth_enabled;
+        m_was_cull_enabled = other.m_was_cull_enabled;
+        m_prev_color_mask[0] = other.m_prev_color_mask[0];
+        m_prev_color_mask[1] = other.m_prev_color_mask[1];
+        m_prev_color_mask[2] = other.m_prev_color_mask[2];
+        m_prev_color_mask[3] = other.m_prev_color_mask[3];
+        m_active = other.m_active;
+        other.m_active = false;
+    }
+    return *this;
+}
+
+ScopedFramebuffer::ScopedFramebuffer(Framebuffer& fbo)
+    : m_bound(false) {
+    if (!fbo.isValid()) {
+        return;
+    }
+    GlHelpers::bindFramebuffer(fbo, true, GL_FRAMEBUFFER);
+    m_bound = true;
+}
+
+ScopedFramebuffer::~ScopedFramebuffer() {
+    if (!m_bound) {
+        return;
+    }
+    GlHelpers::bindDefaultFramebuffer();
+}
+
+ScopedFramebuffer::ScopedFramebuffer(ScopedFramebuffer&& other) noexcept
+    : m_bound(other.m_bound) {
+    other.m_bound = false;
+}
+
+ScopedFramebuffer& ScopedFramebuffer::operator=(ScopedFramebuffer&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedFramebuffer();
+        m_bound = other.m_bound;
+        other.m_bound = false;
+    }
+    return *this;
+}
+
+ScopedScratchFbo::ScopedScratchFbo(GLuint texture_id)
+    : m_bound(false) {
+    if (GlHelpers::bindScratchFramebuffer(texture_id)) {
+        m_bound = true;
+    }
+}
+
+ScopedScratchFbo::~ScopedScratchFbo() {
+    if (m_bound) {
+        GlHelpers::unbindScratchFramebuffer();
+    }
+}
+
+ScopedScratchFbo::ScopedScratchFbo(ScopedScratchFbo&& other) noexcept
+    : m_bound(other.m_bound) {
+    other.m_bound = false;
+}
+
+ScopedScratchFbo& ScopedScratchFbo::operator=(ScopedScratchFbo&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedScratchFbo();
+        m_bound = other.m_bound;
+        other.m_bound = false;
+    }
+    return *this;
+}
+
+} // namespace AnimationAPP

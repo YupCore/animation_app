@@ -1,7 +1,7 @@
 #include "rendering/media/media_frame_upload_cache.h"
 
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 

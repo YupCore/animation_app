@@ -1,4 +1,4 @@
-#include "core/gl_includes.h"
+#include "gpu/gl_includes.h"
 
 void checkGLError(const char* operation) {
     (void)operation;

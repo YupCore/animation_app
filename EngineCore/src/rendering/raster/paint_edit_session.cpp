@@ -1,6 +1,6 @@
 #include "rendering/raster/paint_edit_session.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 

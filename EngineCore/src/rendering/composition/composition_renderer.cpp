@@ -1,7 +1,7 @@
 #include "rendering/composition/composition_renderer.h"
 
-#include "core/numeric_utils.h"
-#include "platform/log.h"
+#include "common/numeric_utils.h"
+#include "common/log.h"
 #include "rendering/color_space.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"

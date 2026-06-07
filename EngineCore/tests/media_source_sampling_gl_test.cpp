@@ -3,12 +3,12 @@
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
-#include "core/gl_includes.h"
+#include "gpu/gl_includes.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
-#include "io/media_decoder.h"
+#include "io/media/media_decoder.h"
 #include "project/project_document.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 

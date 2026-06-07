@@ -2,7 +2,7 @@
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 #include "wgl_test_context.h"
 
 #include <gtest/gtest.h>

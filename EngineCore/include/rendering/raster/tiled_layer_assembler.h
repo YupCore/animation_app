@@ -2,7 +2,7 @@
 
 #include "project/project_document.h"
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/raster/raster_layer_runtime.h"
 
 #include <cstddef>

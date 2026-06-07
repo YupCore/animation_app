@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/layer_composite_types.h"
 #include "rendering/visual_transform.h"
 

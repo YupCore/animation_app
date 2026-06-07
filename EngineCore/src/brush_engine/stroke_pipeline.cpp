@@ -1,9 +1,9 @@
 #include "brush_engine/stroke_pipeline.h"
 
 #include "brush_engine/stamp_packing.h"
-#include "core/constants.h"
+#include "common/constants.h"
 #include "engine_api.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <algorithm>
 #include <cmath>

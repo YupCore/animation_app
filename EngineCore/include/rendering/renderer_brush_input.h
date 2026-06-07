@@ -2,7 +2,7 @@
 
 #include "engine_api.h"
 #include "rendering/overlays/brush_tip_preview.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/raster/paint_edit_session.h"
 
 #include <chrono>

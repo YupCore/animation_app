@@ -1,6 +1,6 @@
 #include "project/project_document.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 
 #include <algorithm>
 #include <array>

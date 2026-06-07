@@ -1,9 +1,9 @@
 #include "rendering/raster/tiled_raster_runtime.h"
 
-#include "core/numeric_utils.h"
-#include "platform/log.h"
+#include "common/numeric_utils.h"
+#include "common/log.h"
 #include "rendering/color_space.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 
 #include <algorithm>

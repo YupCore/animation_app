@@ -1,8 +1,8 @@
 #include "rendering/composition/disk_frame_cache.h"
 
 #include "assets/asset_resolver.h"
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
 
 #include <algorithm>
 #include <array>

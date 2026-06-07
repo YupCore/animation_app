@@ -1,6 +1,6 @@
 #include "rendering/renderer.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 
 namespace AnimationAPP
 {

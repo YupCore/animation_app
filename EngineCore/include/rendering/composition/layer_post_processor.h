@@ -3,7 +3,7 @@
 #include "rendering/composition/disk_frame_cache.h"
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/layer_render_output.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/raster/raster_layer_source_resolver.h"

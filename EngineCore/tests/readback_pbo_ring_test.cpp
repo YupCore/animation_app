@@ -2,10 +2,10 @@
 
 #include "wgl_test_context.h"
 
-#include "core/gl_includes.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_helpers.h"
-#include "rendering/gl/readback_pbo_ring.h"
+#include "gpu/gl_includes.h"
+#include "gpu/framebuffer.h"
+#include "gpu/gl_helpers.h"
+#include "gpu/readback_pbo_ring.h"
 #include "rendering/render_target_desc.h"
 
 #include <gtest/gtest.h>

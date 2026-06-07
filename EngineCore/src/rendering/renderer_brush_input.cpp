@@ -1,8 +1,8 @@
 #include "rendering/renderer_brush_input.h"
 
 #include "brush_engine/brush_preset_store.h"
-#include "platform/log.h"
-#include "platform/time.h"
+#include "common/log.h"
+#include "common/time.h"
 #include "rendering/renderer.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/raster_layer_runtime.h"

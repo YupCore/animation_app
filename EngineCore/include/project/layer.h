@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/engine_defaults.h"
+#include "common/engine_defaults.h"
 #include "project/effect.h"
 #include "project/frame_range.h"
 

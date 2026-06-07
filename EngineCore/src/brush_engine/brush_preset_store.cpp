@@ -1,9 +1,9 @@
 #include "brush_engine/brush_preset_store.h"
 
 #include "brush_engine/brush_preset.h"
-#include "core/constants.h"
-#include "platform/log.h"
-#include "utils/utilities.h"
+#include "common/constants.h"
+#include "common/log.h"
+#include "common/utilities.h"
 
 #include <algorithm>
 #include <cctype>

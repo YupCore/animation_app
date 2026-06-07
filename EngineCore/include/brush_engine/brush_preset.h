@@ -6,7 +6,7 @@
 #include <limits>
 #include <serializer.h>
 #include "brush_engine/brush.h"
-#include "core/byte_io.h"
+#include "common/byte_io.h"
 
 /**
  * @file brush_preset.h

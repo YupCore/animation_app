@@ -8,10 +8,10 @@
 #include "rendering/composition/disk_frame_cache.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 #include "wgl_test_context.h"
 
 #include <gtest/gtest.h>

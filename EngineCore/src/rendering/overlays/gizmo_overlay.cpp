@@ -1,8 +1,8 @@
 #include "rendering/overlays/gizmo_overlay.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 
 #include "generated/fonts.h"
-#include "platform/log.h"
+#include "common/log.h"
 
 #include <imgui.h>
 #include <ImGuizmo.h>

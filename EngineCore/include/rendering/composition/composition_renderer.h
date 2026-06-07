@@ -8,7 +8,7 @@
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/composition/render_plan.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/layer_render_output.h"
 #include "rendering/media/media_layer_renderer.h"
 #include "rendering/media/media_source_resolver.h"

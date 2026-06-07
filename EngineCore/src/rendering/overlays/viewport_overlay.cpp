@@ -1,6 +1,6 @@
 #include "rendering/overlays/viewport_overlay.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 
 #include <algorithm>
 

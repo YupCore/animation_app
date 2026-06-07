@@ -1,10 +1,10 @@
 #include "rendering/raster/raster_paint_pass.h"
 
-#include "core/brush_settings_utils.h"
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/brush_settings_utils.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_debug.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <algorithm>
 #include <cmath>

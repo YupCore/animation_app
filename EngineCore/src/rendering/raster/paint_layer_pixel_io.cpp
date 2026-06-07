@@ -1,7 +1,7 @@
 #include "rendering/raster/paint_layer_pixel_io.h"
 #include "rendering/raster/raster_tile.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/framebuffer.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/color_space.h"
 
 #include <cstring>

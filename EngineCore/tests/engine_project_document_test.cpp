@@ -1,4 +1,4 @@
-#include "core/engine_defaults.h"
+#include "common/engine_defaults.h"
 #include "project/project_document.h"
 
 #include <gtest/gtest.h>

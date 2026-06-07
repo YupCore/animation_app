@@ -9,7 +9,7 @@
 #include <string.h>
 #endif
 
-#include "core/engine_defaults.h"
+#include "common/engine_defaults.h"
 
 #ifdef __cplusplus
 extern "C" {

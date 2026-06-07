@@ -1,7 +1,7 @@
 #pragma once
 
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 
 #include <cstddef>
 #include <vector>

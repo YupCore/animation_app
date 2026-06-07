@@ -1,7 +1,7 @@
 #include "rendering/presentation/renderer_presentation.h"
 
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/renderer.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"

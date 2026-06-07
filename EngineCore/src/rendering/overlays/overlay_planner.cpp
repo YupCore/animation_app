@@ -1,7 +1,7 @@
 #include "rendering/overlays/overlay_planner.h"
 
 #include "project/project_document.h"
-#include "platform/log.h"
+#include "common/log.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>

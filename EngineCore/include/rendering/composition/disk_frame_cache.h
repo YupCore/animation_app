@@ -1,7 +1,7 @@
 #pragma once
 
 #include "rendering/composition/frame_cache.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/presentation/readback_buffer.h"
 
 #include <cstdint>

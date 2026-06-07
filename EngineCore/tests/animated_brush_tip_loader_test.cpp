@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "io/animated_brush_tip_loader.h"
+#include "io/media/animated_brush_tip_loader.h"
 
 #include <gtest/gtest.h>
 

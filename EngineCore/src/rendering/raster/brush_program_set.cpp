@@ -1,9 +1,9 @@
 #include "rendering/raster/brush_program_set.h"
 
 #include "brush_engine/stamp_packing.h"
-#include "core/brush_settings_utils.h"
-#include "platform/log.h"
-#include "utils/utilities.h"
+#include "common/brush_settings_utils.h"
+#include "common/log.h"
+#include "common/utilities.h"
 
 #include <string>
 

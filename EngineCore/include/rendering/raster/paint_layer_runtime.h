@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
-#include "rendering/gl/uniform_buffer.h"
+#include "gpu/uniform_buffer.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stroke_pipeline.h"
 #include "rendering/raster/brush_tool_state.h"

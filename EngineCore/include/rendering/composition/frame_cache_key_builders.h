@@ -2,7 +2,7 @@
 
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
-#include "rendering/gl/framebuffer.h"
+#include "gpu/framebuffer.h"
 #include "rendering/render_target_desc.h"
 
 namespace AnimationAPP {

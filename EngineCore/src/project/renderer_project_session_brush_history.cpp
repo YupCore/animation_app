@@ -1,6 +1,6 @@
 #include "project/renderer_project_session.h"
 
-#include "core/undo_transport.h"
+#include "common/undo_transport.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/renderer.h"
 

@@ -7,19 +7,19 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "core/brush_settings_utils.h"
-#include "platform/log.h"
+#include "common/brush_settings_utils.h"
+#include "common/log.h"
 #include "rendering/color_space.h"
 #include "rendering/raster/paint_layer_runtime.h"
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "brush_engine/stamp_packing.h"
 #include "brush_engine/stroke_pipeline.h"
-#include "core/constants.h"
+#include "common/constants.h"
 #include "rendering/raster/paint_layer_pixel_io.h"
 #include "brush_engine/stamp_extents.h"
 

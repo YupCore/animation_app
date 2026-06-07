@@ -1,7 +1,7 @@
 #include "rendering/media/media_layer_renderer.h"
 
-#include "core/numeric_utils.h"
-#include "platform/log.h"
+#include "common/numeric_utils.h"
+#include "common/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/layer_post_processor.h"

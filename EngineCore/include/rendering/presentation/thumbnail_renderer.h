@@ -2,9 +2,9 @@
 
 #include "engine_api.h"
 #include "rendering/passes/alpha_bounds_gpu_reducer.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/fullscreen_triangle.h"
-#include "rendering/gl/shader.h"
+#include "gpu/framebuffer.h"
+#include "gpu/fullscreen_triangle.h"
+#include "gpu/shader.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/presentation/readback_buffer.h"

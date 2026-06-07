@@ -1,8 +1,8 @@
 #include "rendering/renderer.h"
 
-#include "platform/log.h"
-#include "rendering/gl/gl_helpers.h"
-#include "platform/time.h"
+#include "common/log.h"
+#include "gpu/gl_helpers.h"
+#include "common/time.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>

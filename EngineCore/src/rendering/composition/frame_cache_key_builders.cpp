@@ -1,6 +1,6 @@
 #include "rendering/composition/frame_cache_key_builders.h"
 
-#include "core/numeric_utils.h"
+#include "common/numeric_utils.h"
 #include "project/layer.h"
 #include "rendering/render_target_utils.h"
 

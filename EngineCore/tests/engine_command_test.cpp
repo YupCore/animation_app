@@ -5,9 +5,9 @@
 #include "brush_engine/brush.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
-#include "io/media_decoder.h"
-#include "io/project_io.h"
-#include "io/project_runtime_payload_io.h"
+#include "io/media/media_decoder.h"
+#include "io/project/project_io.h"
+#include "io/project/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
 
 #include <gtest/gtest.h>

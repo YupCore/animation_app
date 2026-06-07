@@ -1,12 +1,12 @@
 #include "rendering/presentation/thumbnail_renderer.h"
 
-#include "platform/log.h"
+#include "common/log.h"
 
-#include "rendering/gl/gl_helpers.h"
+#include "gpu/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <glm.hpp>
 

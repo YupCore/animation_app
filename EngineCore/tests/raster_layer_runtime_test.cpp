@@ -4,7 +4,7 @@
 
 #include "project/project_document.h"
 #include "rendering/raster/raster_layer_runtime.h"
-#include "utils/utilities.h"
+#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 

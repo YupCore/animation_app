@@ -1,10 +1,10 @@
 #pragma once
 
-#include "core/numeric_utils.h"
-#include "platform/log.h"
-#include "rendering/gl/framebuffer.h"
-#include "rendering/gl/framebuffer_desc.h"
-#include "rendering/gl/gl_helpers.h"
+#include "common/numeric_utils.h"
+#include "common/log.h"
+#include "gpu/framebuffer.h"
+#include "gpu/framebuffer_desc.h"
+#include "gpu/gl_helpers.h"
 
 #include <cstdint>
 

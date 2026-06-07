@@ -1,7 +1,7 @@
 #include "rendering/overlays/transform_overlay_controller.h"
 
-#include "platform/log.h"
-#include "platform/time.h"
+#include "common/log.h"
+#include "common/time.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/renderer.h"
 #include "rendering/overlays/viewport_overlay.h"
