@@ -170,7 +170,7 @@ void main() {
 
     expect(
       container.read(toolbarControllerProvider).selectedTool,
-      ToolId.cursor,
+      ToolId.transform,
     );
   });
 

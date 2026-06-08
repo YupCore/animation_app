@@ -22,9 +22,7 @@ void main() {
       selectedTool: tool,
       engineInitialized: engineInitialized,
       activeLayerAcceptsInput: activeLayerAcceptsInput,
-      transformGestureEnabled:
-          tool == ToolId.transform ||
-          (tool == ToolId.cursor && activeLayerAcceptsInput),
+      transformGestureEnabled: tool == ToolId.transform,
       activeCompositionId: activeCompositionId,
       viewportLogicalSize: viewportLogicalSize,
       outputPixelSize: outputPixelSize,

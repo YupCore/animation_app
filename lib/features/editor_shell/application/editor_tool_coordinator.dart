@@ -109,7 +109,9 @@ class EditorToolCoordinator {
         _ref
             .read(toolbarControllerProvider.notifier)
             .selectTool(
-              previousTool == ToolId.colorPicker ? ToolId.cursor : previousTool,
+              previousTool == ToolId.colorPicker
+                  ? ToolId.transform
+                  : previousTool,
             );
         _debugLog('tool picker restored previous tool');
       }

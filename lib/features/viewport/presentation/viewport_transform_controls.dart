@@ -24,14 +24,7 @@ class ViewportTransformControlsHost extends ConsumerWidget {
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
-    final cursorTransformSelected = ref.watch(
-      viewportPanelControllerProvider.select(
-        (state) => selectedTool == ToolId.cursor && state.cursorTransformActive,
-      ),
-    );
-    final showControls =
-        selectedTool == ToolId.transform || cursorTransformSelected;
-    if (!showControls) {
+    if (selectedTool != ToolId.transform) {
       return const SizedBox.shrink();
     }
     final projectReady = ref.watch(
@@ -60,15 +53,9 @@ class ViewportTransformControlsHost extends ConsumerWidget {
           'viewport-transform-floating-window-titlebar',
         ),
         onClose: () {
-          if (selectedTool == ToolId.transform) {
-            ref
-                .read(toolbarControllerProvider.notifier)
-                .selectTool(ToolId.cursor);
-          } else if (selectedTool == ToolId.cursor) {
-            ref
-                .read(viewportPanelControllerProvider.notifier)
-                .clearCursorTransformSession();
-          }
+          ref
+              .read(toolbarControllerProvider.notifier)
+              .selectTool(ToolId.cursor);
         },
         child: _ViewportTransformControls(state: transformState),
       ),

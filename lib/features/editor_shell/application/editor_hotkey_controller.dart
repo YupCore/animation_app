@@ -453,20 +453,10 @@ class EditorHotkeyDispatcher {
     if (!_viewportActive) {
       return false;
     }
-    final selectedTool = _ref.read(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-    );
-    if (selectedTool == ToolId.transform) {
-      return true;
-    }
-    if (selectedTool != ToolId.cursor) {
-      return false;
-    }
     return _ref.read(
-      viewportPanelControllerProvider.select(
-        (state) => state.cursorTransformActive,
-      ),
-    );
+          toolbarControllerProvider.select((state) => state.selectedTool),
+        ) ==
+        ToolId.transform;
   }
 
   Future<void> _selectTool(ToolId tool) {

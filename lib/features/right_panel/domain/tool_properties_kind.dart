@@ -1,6 +1,7 @@
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 
 enum ToolPropertiesKind {
+  empty,
   brush,
   smudge,
   blur,
@@ -10,15 +11,10 @@ enum ToolPropertiesKind {
   generic,
 }
 
-ToolPropertiesKind resolveToolPropertiesKind(
-  ToolId tool, {
-  bool cursorHasTransformPanel = false,
-}) {
+ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
   switch (tool) {
     case ToolId.cursor:
-      return cursorHasTransformPanel
-          ? ToolPropertiesKind.transform
-          : ToolPropertiesKind.generic;
+      return ToolPropertiesKind.empty;
     case ToolId.brush:
       return ToolPropertiesKind.brush;
     case ToolId.handMovingRight:

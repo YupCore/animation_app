@@ -76,8 +76,7 @@ bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.liquify ||
     tool == ToolId.eraser;
 
-bool isEngineTransformTool(ToolId tool) =>
-    tool == ToolId.transform || tool == ToolId.cursor;
+bool isEngineTransformTool(ToolId tool) => tool == ToolId.transform;
 
 bool isEngineForwardedPointerTool(ToolId tool) =>
     isEngineBrushTool(tool) || isEngineTransformTool(tool);

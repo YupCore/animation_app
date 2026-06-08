@@ -46,8 +46,6 @@ class ViewportPanelController extends _$ViewportPanelController {
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
       transformTool: transformState,
-      cursorTransformActive: false,
-      clearCursorHoverPreview: true,
     );
   }
 
@@ -130,8 +128,6 @@ class ViewportPanelController extends _$ViewportPanelController {
       compositionWidth: activeComposition.width,
       compositionHeight: activeComposition.height,
       transformTool: transformState,
-      cursorTransformActive: false,
-      clearCursorHoverPreview: true,
     );
     if (resetContext) {
       _lastCameraContext = null;
@@ -264,30 +260,6 @@ class ViewportPanelController extends _$ViewportPanelController {
       return;
     }
     _setTransformToolState(state.transformTool.copyWith(target: target));
-  }
-
-  void setCursorTransformActive(bool active) {
-    if (state.cursorTransformActive == active) {
-      return;
-    }
-    state = state.copyWith(cursorTransformActive: active);
-  }
-
-  void setCursorHoverPreview(ViewportCursorTransformPreview? preview) {
-    if (state.cursorHoverPreview == preview) {
-      return;
-    }
-    state = state.copyWith(cursorHoverPreview: preview);
-  }
-
-  void clearCursorTransformSession() {
-    if (!state.cursorTransformActive && state.cursorHoverPreview == null) {
-      return;
-    }
-    state = state.copyWith(
-      cursorTransformActive: false,
-      clearCursorHoverPreview: true,
-    );
   }
 
   void toggleTransformPivotCompensation() {

@@ -268,7 +268,11 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     alt: true,
   ),
   HotkeyCommandId.resetLayout: HotkeyBinding(key: '0', ctrl: true, alt: true),
-  HotkeyCommandId.reloadShaders: HotkeyBinding(key: 'F5', ctrl: true, shift: true),
+  HotkeyCommandId.reloadShaders: HotkeyBinding(
+    key: 'F5',
+    ctrl: true,
+    shift: true,
+  ),
 };
 
 String hotkeyCommandIniName(HotkeyCommandId command) {

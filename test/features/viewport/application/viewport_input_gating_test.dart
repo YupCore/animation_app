@@ -151,7 +151,7 @@ void main() {
         next: ToolId.brush,
         forwardedEngineStrokeActive: true,
       ),
-      isTrue,
+      isFalse,
     );
     expect(
       shouldCancelForwardedEngineStrokeOnToolSwitch(
