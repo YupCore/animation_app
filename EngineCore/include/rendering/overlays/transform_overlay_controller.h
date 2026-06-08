@@ -56,6 +56,12 @@ public:
     bool routePointerEvent(
         TransformOverlayContext& context,
         const EnginePointerEvent& event);
+    bool pickTransformTarget(
+        TransformOverlayContext& context,
+        std::uint32_t coordinate_space,
+        float x,
+        float y,
+        EngineViewportTransformPickResult* out_result);
     bool renderOverlayFrame(TransformOverlayContext& context);
 
     void releaseContextResources();

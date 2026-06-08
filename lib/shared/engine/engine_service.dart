@@ -185,6 +185,14 @@ enum EngineTransformTargetKind {
   final int value;
 }
 
+enum EngineViewportTransformPickScope {
+  frame(0),
+  artwork(1);
+
+  const EngineViewportTransformPickScope(this.value);
+  final int value;
+}
+
 class EngineTransformOverlaySettings {
   const EngineTransformOverlaySettings({
     required this.enabled,
@@ -261,6 +269,26 @@ class EngineTransformOverlaySettings {
     rotateSnapDegrees,
     scaleSnap,
   );
+}
+
+class EngineViewportTransformPickResult {
+  const EngineViewportTransformPickResult({
+    required this.compositionId,
+    required this.layerId,
+    required this.layerKind,
+    required this.scope,
+    required this.targetKind,
+    required this.sourceInstanceId,
+    required this.drawingId,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineLayerKind layerKind;
+  final EngineViewportTransformPickScope scope;
+  final EngineTransformTargetKind targetKind;
+  final int sourceInstanceId;
+  final int drawingId;
 }
 
 class EngineTransformOverride {
@@ -611,6 +639,59 @@ class EngineService extends _$EngineService {
     );
   }
 
+  EngineViewportTransformPickResult? _engineViewportTransformPickResultFromMap(
+    Object? result,
+  ) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message:
+            'Engine pickViewportTransformTarget response has unexpected shape.',
+        details: result,
+      );
+    }
+    final pick = result['pick'];
+    if (pick == null) {
+      return null;
+    }
+    if (pick is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message:
+            'Engine pickViewportTransformTarget response missing pick map.',
+        details: result,
+      );
+    }
+
+    int readInt(String key) {
+      final value = pick[key];
+      if (value is int) {
+        return value;
+      }
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine pickViewportTransformTarget missing $key.',
+        details: pick,
+      );
+    }
+
+    return EngineViewportTransformPickResult(
+      compositionId: readInt('compositionId'),
+      layerId: readInt('layerId'),
+      layerKind: EngineLayerKind.fromValue(readInt('layerKind')),
+      scope: EngineViewportTransformPickScope.values.firstWhere(
+        (scope) => scope.value == readInt('scope'),
+        orElse: () => EngineViewportTransformPickScope.frame,
+      ),
+      targetKind: EngineTransformTargetKind.values.firstWhere(
+        (kind) => kind.value == readInt('targetKind'),
+        orElse: () => EngineTransformTargetKind.layer,
+      ),
+      sourceInstanceId: readInt('sourceInstanceId'),
+      drawingId: readInt('drawingId'),
+    );
+  }
+
   Future<int> init(int width, int height) async {
     if (state.initialized) return state.textureId;
 
@@ -806,6 +887,20 @@ class EngineService extends _$EngineService {
       'setTransformOverlaySettings',
       settings.toMethodChannelPayload(),
     );
+  }
+
+  Future<EngineViewportTransformPickResult?> pickViewportTransformTarget({
+    required EnginePointerCoordinateSpace coordinateSpace,
+    required double x,
+    required double y,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('pickViewportTransformTarget', {
+      'coordinateSpace': coordinateSpace.value,
+      'x': x,
+      'y': y,
+    });
+    return _engineViewportTransformPickResultFromMap(result);
   }
 
   Future<void> save(String path) async {

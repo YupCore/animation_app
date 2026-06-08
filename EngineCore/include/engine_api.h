@@ -144,6 +144,7 @@ typedef struct {
 #define ENGINE_VIEWPORT_CAMERA_CONTEXT_VERSION_1 1u
 #define ENGINE_VIEWPORT_CAMERA_SNAPSHOT_VERSION_1 1u
 #define ENGINE_TRANSFORM_OVERLAY_SETTINGS_VERSION_1 1u
+#define ENGINE_VIEWPORT_TRANSFORM_PICK_RESULT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_NAME_CAPACITY 128u
 #define ENGINE_LAYER_SUMMARY_NAME_CAPACITY 128u
 
@@ -223,6 +224,11 @@ typedef enum {
     ENGINE_TRANSFORM_TARGET_LAYER = 0,
     ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE = 1,
 } EngineTransformTargetKind;
+
+typedef enum {
+    ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME = 0,
+    ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_ARTWORK = 1,
+} EngineViewportTransformPickScope;
 
 typedef struct {
     uint32_t struct_size;
@@ -1310,6 +1316,36 @@ static inline EngineTransformOverride engine_transform_override_defaults_v1(void
 }
 
 typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t hit;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint32_t layer_kind;
+    uint32_t scope;
+    uint32_t target_kind;
+    uint64_t source_instance_id;
+    uint64_t drawing_id;
+    uint64_t reserved1;
+} EngineViewportTransformPickResult;
+
+static inline EngineViewportTransformPickResult engine_viewport_transform_pick_result_defaults_v1(void) {
+    EngineViewportTransformPickResult result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineViewportTransformPickResult);
+    result.version = ENGINE_VIEWPORT_TRANSFORM_PICK_RESULT_VERSION_1;
+    result.hit = 0u;
+    result.composition_id = 0u;
+    result.layer_id = 0u;
+    result.layer_kind = (uint32_t)ENGINE_LAYER_KIND_RASTER;
+    result.scope = (uint32_t)ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME;
+    result.target_kind = (uint32_t)ENGINE_TRANSFORM_TARGET_LAYER;
+    result.source_instance_id = 0u;
+    result.drawing_id = 0u;
+    result.reserved1 = 0u;
+    return result;
+}
+
+typedef struct {
     int rendered;  // 1 when dst was updated with a fresh frame, 0 when idle.
     int width;
     int height;
@@ -1777,6 +1813,7 @@ EngineStatus engine_create_media_layer(void* handle, const EngineMediaLayerCreat
 EngineStatus engine_get_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id, EngineTransformOverride* out_transform);
 EngineStatus engine_set_transform_override(void* handle, const EngineTransformOverride* transform);
 EngineStatus engine_reset_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id);
+EngineStatus engine_pick_viewport_transform_target(void* handle, uint32_t coordinate_space, float x, float y, EngineViewportTransformPickResult* out_result);
 EngineStatus engine_add_layer_effect(void* handle, const EngineLayerEffectParams* params, uint32_t* out_effect_index);
 EngineStatus engine_update_layer_effect(void* handle, const EngineLayerEffectParams* params);
 EngineStatus engine_remove_layer_effect(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t effect_index);

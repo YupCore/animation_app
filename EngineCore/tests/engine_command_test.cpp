@@ -6382,6 +6382,251 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFollowImportedRuntimeO
     EXPECT_GT(bottom_overlay_pixels, 80);
 }
 
+TEST_F(EngineCommandFixture, ViewportTransformPickSkipsHiddenLockedAndOutOfFrameLayers) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t bottom_layer_id = 0u;
+    std::uint32_t out_of_frame_layer_id = 0u;
+    std::uint32_t locked_layer_id = 0u;
+    std::uint32_t hidden_layer_id = 0u;
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &bottom_layer_id), ENGINE_STATUS_OK);
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &out_of_frame_layer_id), ENGINE_STATUS_OK);
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &locked_layer_id), ENGINE_STATUS_OK);
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &hidden_layer_id), ENGINE_STATUS_OK);
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::ProjectDocument& document = instance->projectSession().document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(composition, nullptr);
+    AnimationAPP::Layer* out_of_frame_layer =
+        AnimationAPP::find_layer_by_id(*composition, out_of_frame_layer_id);
+    AnimationAPP::Layer* locked_layer =
+        AnimationAPP::find_layer_by_id(*composition, locked_layer_id);
+    AnimationAPP::Layer* hidden_layer =
+        AnimationAPP::find_layer_by_id(*composition, hidden_layer_id);
+    ASSERT_NE(out_of_frame_layer, nullptr);
+    ASSERT_NE(locked_layer, nullptr);
+    ASSERT_NE(hidden_layer, nullptr);
+    out_of_frame_layer->frame_range.start_frame = 10;
+    out_of_frame_layer->frame_range.end_frame_exclusive = 20;
+    locked_layer->locked = true;
+    hidden_layer->visible = false;
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportTransformPickResult pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    ASSERT_EQ(
+        engine_pick_viewport_transform_target(
+            m_handle,
+            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
+            32.0f,
+            32.0f,
+            &pick),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(pick.hit, 1u);
+    EXPECT_EQ(pick.composition_id, 1u);
+    EXPECT_EQ(pick.layer_id, bottom_layer_id);
+    EXPECT_EQ(
+        pick.scope,
+        static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME));
+}
+
+TEST_F(EngineCommandFixture, ViewportTransformPickPrefersRasterArtworkBeforeFrame) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::FrameTime frame;
+    frame.frame_index = 0;
+    AnimationAPP::DrawingId drawing_id = AnimationAPP::kInvalidDrawingId;
+    ASSERT_TRUE(AnimationAPP::ensure_raster_drawing_for_edit(
+        session.document(),
+        1u,
+        layer_id,
+        frame,
+        &drawing_id));
+    ASSERT_NE(drawing_id, AnimationAPP::kInvalidDrawingId);
+    ASSERT_TRUE(session.rasterLayerRuntimes().ensureActive(
+        session.document(),
+        &session.brushToolState()));
+    AnimationAPP::RasterLayerRuntimeState* runtime =
+        session.rasterLayerRuntimes().activeState(session.document());
+    ASSERT_NE(runtime, nullptr);
+
+    std::vector<std::uint16_t> source_linear(64u * 64u * 4u, 0x0000u);
+    for (int y = 16; y < 48; ++y) {
+        for (int x = 16; x < 48; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u;
+            source_linear[index + 3u] = 0x3C00u;
+        }
+    }
+    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+        *runtime,
+        source_linear.data(),
+        64,
+        64,
+        true));
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportTransformPickResult artwork_pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    ASSERT_EQ(
+        engine_pick_viewport_transform_target(
+            m_handle,
+            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
+            24.0f,
+            24.0f,
+            &artwork_pick),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(artwork_pick.hit, 1u);
+    EXPECT_EQ(artwork_pick.layer_id, layer_id);
+    EXPECT_EQ(
+        artwork_pick.scope,
+        static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_ARTWORK));
+    EXPECT_EQ(
+        artwork_pick.target_kind,
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE));
+    EXPECT_EQ(artwork_pick.drawing_id, drawing_id);
+
+    EngineViewportTransformPickResult frame_pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    ASSERT_EQ(
+        engine_pick_viewport_transform_target(
+            m_handle,
+            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
+            4.0f,
+            4.0f,
+            &frame_pick),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(frame_pick.hit, 1u);
+    EXPECT_EQ(frame_pick.layer_id, layer_id);
+    EXPECT_EQ(
+        frame_pick.scope,
+        static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME));
+    EXPECT_EQ(
+        frame_pick.target_kind,
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_LAYER));
+    EXPECT_EQ(frame_pick.source_instance_id, 0u);
+}
+
+TEST_F(EngineCommandFixture, ViewportTransformPickReturnsFrameForCompositionLayers) {
+    create_engine();
+    ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams root_params =
+        engine_composition_settings_params_defaults_v1();
+    root_params.width = 64u;
+    root_params.height = 64u;
+    root_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &root_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams child_params =
+        engine_composition_settings_params_defaults_v1();
+    child_params.composition_id = 0u;
+    child_params.width = 32u;
+    child_params.height = 32u;
+    child_params.duration_frames = 24u;
+    std::uint32_t child_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(m_handle, &child_params, &child_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.source_composition_id = child_composition_id;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportCameraContext camera =
+        engine_viewport_camera_context_defaults_v1();
+    camera.viewport_width = 64u;
+    camera.viewport_height = 64u;
+    camera.composition_width = 64u;
+    camera.composition_height = 64u;
+    ASSERT_EQ(engine_set_viewport_camera_context(m_handle, &camera), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineViewportTransformPickResult pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    ASSERT_EQ(
+        engine_pick_viewport_transform_target(
+            m_handle,
+            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
+            32.0f,
+            32.0f,
+            &pick),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(pick.hit, 1u);
+    EXPECT_EQ(pick.layer_id, layer_id);
+    EXPECT_EQ(
+        pick.layer_kind,
+        static_cast<std::uint32_t>(ENGINE_LAYER_KIND_COMPOSITION));
+    EXPECT_EQ(
+        pick.scope,
+        static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME));
+}
+
 TEST_F(EngineCommandFixture, TransformOverlayRectDragIgnoresHiddenLayer) {
     create_engine();
     ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)

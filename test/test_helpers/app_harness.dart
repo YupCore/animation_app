@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:animation_app/app.dart';
@@ -29,6 +30,7 @@ Override readyEngineServiceOverride({
   List<EngineViewportCommandCall>? viewportCommandCalls,
   List<EngineViewportInteractionStateCall>? viewportInteractionStateCalls,
   List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls,
+  List<EngineViewportTransformPickCall>? viewportTransformPickCalls,
   EngineViewportDebugState viewportDebugState =
       const EngineViewportDebugState.disabled(),
   List<EngineLayerSnapshot> timelineLayers = const [],
@@ -66,6 +68,10 @@ Override readyEngineServiceOverride({
   List<EngineImportMediaFileCall>? importMediaFileCalls,
   List<EngineImportMediaFolderCall>? importMediaFolderCalls,
   List<EngineCreateMediaLayerCall>? createMediaLayerCalls,
+  FutureOr<EngineViewportTransformPickResult?> Function(
+    EngineViewportTransformPickCall call,
+  )?
+  onViewportTransformPick,
   Future<void> Function()? onResizeOutput,
 }) {
   return engineServiceProvider.overrideWith(
@@ -79,6 +85,7 @@ Override readyEngineServiceOverride({
       viewportCommandCalls: viewportCommandCalls,
       viewportInteractionStateCalls: viewportInteractionStateCalls,
       transformOverlaySettingsCalls: transformOverlaySettingsCalls,
+      viewportTransformPickCalls: viewportTransformPickCalls,
       viewportDebugStateOverride: viewportDebugState,
       timelineLayers: timelineLayers,
       rasterTimelines: rasterTimelines,
@@ -114,6 +121,7 @@ Override readyEngineServiceOverride({
       importMediaFileCalls: importMediaFileCalls,
       importMediaFolderCalls: importMediaFolderCalls,
       createMediaLayerCalls: createMediaLayerCalls,
+      onViewportTransformPick: onViewportTransformPick,
       onResizeOutput: onResizeOutput,
     ),
   );
@@ -172,6 +180,18 @@ class EngineTransformOverlaySettingsCall {
   const EngineTransformOverlaySettingsCall({required this.settings});
 
   final EngineTransformOverlaySettings settings;
+}
+
+class EngineViewportTransformPickCall {
+  const EngineViewportTransformPickCall({
+    required this.coordinateSpace,
+    required this.x,
+    required this.y,
+  });
+
+  final EnginePointerCoordinateSpace coordinateSpace;
+  final double x;
+  final double y;
 }
 
 class EngineSetActiveLayerCall {
@@ -587,6 +607,7 @@ class _HarnessEngineService extends EngineService {
     required this.viewportCommandCalls,
     required this.viewportInteractionStateCalls,
     required this.transformOverlaySettingsCalls,
+    required this.viewportTransformPickCalls,
     required this.viewportDebugStateOverride,
     required List<EngineLayerSnapshot> timelineLayers,
     required Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelines,
@@ -623,6 +644,7 @@ class _HarnessEngineService extends EngineService {
     required this.importMediaFileCalls,
     required this.importMediaFolderCalls,
     required this.createMediaLayerCalls,
+    required this.onViewportTransformPick,
     required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        rasterTimelineOverrides = Map<int, EngineRasterLayerTimelineSnapshot>.of(
@@ -664,6 +686,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineViewportCommandCall>? viewportCommandCalls;
   final List<EngineViewportInteractionStateCall>? viewportInteractionStateCalls;
   final List<EngineTransformOverlaySettingsCall>? transformOverlaySettingsCalls;
+  final List<EngineViewportTransformPickCall>? viewportTransformPickCalls;
   final EngineViewportDebugState viewportDebugStateOverride;
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
@@ -697,6 +720,10 @@ class _HarnessEngineService extends EngineService {
   final List<EngineImportMediaFileCall>? importMediaFileCalls;
   final List<EngineImportMediaFolderCall>? importMediaFolderCalls;
   final List<EngineCreateMediaLayerCall>? createMediaLayerCalls;
+  final FutureOr<EngineViewportTransformPickResult?> Function(
+    EngineViewportTransformPickCall call,
+  )?
+  onViewportTransformPick;
   final Future<void> Function()? onResizeOutput;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
@@ -820,6 +847,25 @@ class _HarnessEngineService extends EngineService {
     transformOverlaySettingsCalls?.add(
       EngineTransformOverlaySettingsCall(settings: settings),
     );
+  }
+
+  @override
+  Future<EngineViewportTransformPickResult?> pickViewportTransformTarget({
+    required EnginePointerCoordinateSpace coordinateSpace,
+    required double x,
+    required double y,
+  }) async {
+    final call = EngineViewportTransformPickCall(
+      coordinateSpace: coordinateSpace,
+      x: x,
+      y: y,
+    );
+    viewportTransformPickCalls?.add(call);
+    final callback = onViewportTransformPick;
+    if (callback == null) {
+      return null;
+    }
+    return await callback(call);
   }
 
   @override

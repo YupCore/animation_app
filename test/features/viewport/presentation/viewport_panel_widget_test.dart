@@ -11,12 +11,14 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_panel.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
@@ -143,7 +145,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    await pumpAnimationApp(tester, container: container);
+    await _pumpViewportOnly(tester, container);
 
     expect(find.byKey(const ValueKey('viewport-control-bar')), findsOneWidget);
     expect(find.text('Pixelated'), findsOneWidget);
@@ -214,6 +216,40 @@ void main() {
     expect(
       find.byKey(const ValueKey('viewport-transform-floating-window')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('cursor does not show floating transform controls before click', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+        );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsNothing,
     );
   });
 
@@ -478,6 +514,302 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('cursor pick activates layer and artwork scope on pointer down', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final activeLayerCalls = <EngineSetActiveLayerCall>[];
+    final viewportTransformPickCalls = <EngineViewportTransformPickCall>[];
+    final frontLayer = _layer(id: 10, kind: EngineLayerKind.raster);
+    final backLayer = _layer(id: 20, kind: EngineLayerKind.raster);
+    final timeline = EngineCompositionTimelineSnapshot(
+      compositionId: 1,
+      activeLayerId: 10,
+      activeFrame: 0,
+      durationFrames: 600,
+      fpsNumerator: 24,
+      fpsDenominator: 1,
+      rasterLayers: [
+        EngineRasterLayerTimelineSnapshot(
+          compositionId: 1,
+          layerId: 10,
+          creationMode: EngineExposureCreationMode.holdUntilNext,
+          fixedExposureLength: 1,
+          preBehavior: EnginePrePostBehavior.none,
+          postBehavior: EnginePrePostBehavior.none,
+          exposures: [
+            EngineExposureSpanSnapshot(
+              compositionId: 1,
+              layerId: 10,
+              start: 0,
+              length: 600,
+              drawingId: 11,
+              isBlank: false,
+            ),
+          ],
+        ),
+        EngineRasterLayerTimelineSnapshot(
+          compositionId: 1,
+          layerId: 20,
+          creationMode: EngineExposureCreationMode.holdUntilNext,
+          fixedExposureLength: 1,
+          preBehavior: EnginePrePostBehavior.none,
+          postBehavior: EnginePrePostBehavior.none,
+          exposures: [
+            EngineExposureSpanSnapshot(
+              compositionId: 1,
+              layerId: 20,
+              start: 0,
+              length: 600,
+              drawingId: 42,
+              isBlank: false,
+            ),
+          ],
+        ),
+      ],
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          pointerEvents: pointerEvents,
+          activeLayerCalls: activeLayerCalls,
+          viewportTransformPickCalls: viewportTransformPickCalls,
+          onViewportTransformPick: (_) async =>
+              const EngineViewportTransformPickResult(
+                compositionId: 1,
+                layerId: 20,
+                layerKind: EngineLayerKind.raster,
+                scope: EngineViewportTransformPickScope.artwork,
+                targetKind: EngineTransformTargetKind.sourceInstance,
+                sourceInstanceId: 42,
+                drawingId: 42,
+              ),
+          timelineLayers: [frontLayer, backLayer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [frontLayer, backLayer],
+          ),
+          timeline: timeline,
+        );
+    await tester.pumpAndSettle();
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.cursor);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsNothing,
+    );
+
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    final listener = tester.widget<Listener>(target);
+    listener.onPointerDown?.call(
+      PointerDownEvent(
+        pointer: 7,
+        kind: PointerDeviceKind.mouse,
+        position: const Offset(48, 48),
+        buttons: kPrimaryMouseButton,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(viewportTransformPickCalls, hasLength(1));
+    expect(
+      viewportTransformPickCalls.single.coordinateSpace,
+      EnginePointerCoordinateSpace.engineOutputPixels,
+    );
+    expect(activeLayerCalls, hasLength(1));
+    expect(activeLayerCalls.single.layerId, 20);
+    expect(container.read(timelinePanelControllerProvider).activeLayerId, 20);
+    expect(
+      container.read(timelinePanelControllerProvider).transformTarget,
+      TimelineTransformTarget.cel,
+    );
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsOneWidget,
+    );
+    expect(
+      pointerEvents.map((event) => event.type),
+      contains(EnginePointerEventType.down),
+    );
+  });
+
+  testWidgets('cursor middle mouse drag pans viewport', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final viewportPanCalls = <EngineViewportPanCall>[];
+    final container = _viewportInputContainer(
+      pointerEvents: pointerEvents,
+      viewportPanCalls: viewportPanCalls,
+      selectedTool: ToolId.cursor,
+    );
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+    final listener = tester.widget<Listener>(target);
+    listener.onPointerDown?.call(
+      PointerDownEvent(
+        pointer: 9,
+        kind: PointerDeviceKind.mouse,
+        position: const Offset(120, 120),
+        buttons: kMiddleMouseButton,
+      ),
+    );
+    listener.onPointerMove?.call(
+      const PointerMoveEvent(
+        pointer: 9,
+        kind: PointerDeviceKind.mouse,
+        position: Offset(144, 132),
+        delta: Offset(24, 12),
+        buttons: kMiddleMouseButton,
+      ),
+    );
+    listener.onPointerUp?.call(
+      const PointerUpEvent(
+        pointer: 9,
+        kind: PointerDeviceKind.mouse,
+        position: Offset(144, 132),
+        buttons: kMiddleMouseButton,
+      ),
+    );
+    await tester.pump();
+
+    expect(pointerEvents, isEmpty);
+    expect(viewportPanCalls, hasLength(1));
+    expect(viewportPanCalls.single.outputDx, isNonZero);
+    expect(viewportPanCalls.single.outputDy, isNonZero);
+  });
+
+  testWidgets('cursor clears transform session when no layer is selected', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpViewportOnly(tester, container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+        );
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.cursor);
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .setCursorTransformActive(true);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsOneWidget,
+    );
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          const EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 0,
+            layers: [],
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    final viewportState = container.read(viewportPanelControllerProvider);
+    expect(viewportState.cursorTransformActive, isFalse);
+    expect(viewportState.cursorHoverPreview, isNull);
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'cursor active transform target is not overridden by hover preview',
+    (WidgetTester tester) async {
+      final overlayCalls = <EngineTransformOverlaySettingsCall>[];
+      final layer = _layer(id: 10);
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [layer],
+            projectSnapshot: _twoCompositionSnapshot(),
+            transformOverlaySettingsCalls: overlayCalls,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpViewportOnly(tester, container);
+
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .applyActiveCompositionLayers(
+            EngineCompositionLayerList(
+              compositionId: 1,
+              activeLayerId: 10,
+              layers: [layer],
+            ),
+            timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+          );
+      await container
+          .read(editorToolCoordinatorProvider)
+          .selectTool(ToolId.cursor);
+      await container
+          .read(timelinePanelControllerProvider.notifier)
+          .setTransformTarget(TimelineTransformTarget.layer);
+      container
+          .read(viewportPanelControllerProvider.notifier)
+          .setCursorTransformActive(true);
+      container
+          .read(viewportPanelControllerProvider.notifier)
+          .setCursorHoverPreview(
+            const ViewportCursorTransformPreview(
+              layerId: 10,
+              target: ViewportTransformTarget.cel,
+            ),
+          );
+      await tester.pumpAndSettle();
+
+      expect(overlayCalls, isNotEmpty);
+      expect(
+        overlayCalls.last.settings.targetKind,
+        EngineTransformTargetKind.layer,
+      );
+    },
+  );
 
   testWidgets(
     'no-project viewport shows startup actions without overlay card',
@@ -1133,6 +1465,8 @@ Future<void> _strokeViewport(WidgetTester tester) async {
 
 ProviderContainer _viewportInputContainer({
   required List<EnginePointerEvent> pointerEvents,
+  List<EngineViewportPanCall>? viewportPanCalls,
+  ToolId selectedTool = ToolId.brush,
   bool visible = true,
   int startFrame = 0,
   int endFrameExclusive = 600,
@@ -1148,12 +1482,13 @@ ProviderContainer _viewportInputContainer({
       readyEngineServiceOverride(
         initialized: true,
         pointerEvents: pointerEvents,
+        viewportPanCalls: viewportPanCalls,
         timelineLayers: [layer],
         projectSnapshot: _twoCompositionSnapshot(),
       ),
     ],
   );
-  container.read(toolbarControllerProvider.notifier).selectTool(ToolId.brush);
+  container.read(toolbarControllerProvider.notifier).selectTool(selectedTool);
   container
       .read(viewportPanelControllerProvider.notifier)
       .applyProjectSnapshot(_twoCompositionSnapshot());

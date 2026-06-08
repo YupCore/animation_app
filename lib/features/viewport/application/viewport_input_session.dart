@@ -16,6 +16,7 @@ class ViewportInputContext {
     required this.selectedTool,
     required this.engineInitialized,
     required this.activeLayerAcceptsInput,
+    required this.transformGestureEnabled,
     required this.activeCompositionId,
     required this.viewportLogicalSize,
     required this.outputPixelSize,
@@ -24,6 +25,7 @@ class ViewportInputContext {
   final ToolId selectedTool;
   final bool engineInitialized;
   final bool activeLayerAcceptsInput;
+  final bool transformGestureEnabled;
   final int activeCompositionId;
   final Size viewportLogicalSize;
   final ViewportOutputSize outputPixelSize;
@@ -74,19 +76,37 @@ bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.liquify ||
     tool == ToolId.eraser;
 
-bool isEngineTransformTool(ToolId tool) => tool == ToolId.transform;
+bool isEngineTransformTool(ToolId tool) =>
+    tool == ToolId.transform || tool == ToolId.cursor;
 
 bool isEngineForwardedPointerTool(ToolId tool) =>
     isEngineBrushTool(tool) || isEngineTransformTool(tool);
+
+enum _EngineForwardedPointerFamily { none, brush, transform }
+
+_EngineForwardedPointerFamily _engineForwardedPointerFamily(ToolId? tool) {
+  if (tool == null) {
+    return _EngineForwardedPointerFamily.none;
+  }
+  if (isEngineBrushTool(tool)) {
+    return _EngineForwardedPointerFamily.brush;
+  }
+  if (isEngineTransformTool(tool)) {
+    return _EngineForwardedPointerFamily.transform;
+  }
+  return _EngineForwardedPointerFamily.none;
+}
 
 bool canForwardEngineViewportPointer({
   required EnginePointerEventType type,
   required ToolId selectedTool,
   required bool activeLayerAcceptsInput,
+  required bool transformGestureEnabled,
   required bool forwardedEngineStrokeActive,
 }) {
   final isBrushTool = isEngineBrushTool(selectedTool);
-  final isTransformTool = isEngineTransformTool(selectedTool);
+  final isTransformTool =
+      isEngineTransformTool(selectedTool) && transformGestureEnabled;
   switch (type) {
     case EnginePointerEventType.down:
       return (isBrushTool && activeLayerAcceptsInput) || isTransformTool;
@@ -107,10 +127,15 @@ bool shouldCancelForwardedEngineStrokeOnToolSwitch({
   required ToolId next,
   required bool forwardedEngineStrokeActive,
 }) {
-  return previous != null &&
-      isEngineForwardedPointerTool(previous) &&
-      !isEngineForwardedPointerTool(next) &&
-      forwardedEngineStrokeActive;
+  if (!forwardedEngineStrokeActive) {
+    return false;
+  }
+  final previousFamily = _engineForwardedPointerFamily(previous);
+  if (previousFamily == _EngineForwardedPointerFamily.none) {
+    return false;
+  }
+  final nextFamily = _engineForwardedPointerFamily(next);
+  return previousFamily != nextFamily;
 }
 
 bool shouldClearEngineBrushPreviewOnToolSwitch({
@@ -136,6 +161,10 @@ class ViewportInputSession {
       return false;
     }
     return true;
+  }
+
+  bool shouldStartPan(PointerDownEvent event) {
+    return _shouldStartPan(event);
   }
 
   bool handleKeyEvent(KeyEvent event) {
@@ -264,6 +293,7 @@ class ViewportInputSession {
           type: EnginePointerEventType.down,
           selectedTool: context.selectedTool,
           activeLayerAcceptsInput: context.activeLayerAcceptsInput,
+          transformGestureEnabled: context.transformGestureEnabled,
           forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
         )) {
       return;
@@ -313,6 +343,7 @@ class ViewportInputSession {
           type: EnginePointerEventType.move,
           selectedTool: context.selectedTool,
           activeLayerAcceptsInput: context.activeLayerAcceptsInput,
+          transformGestureEnabled: context.transformGestureEnabled,
           forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
         )) {
       return;
@@ -396,6 +427,7 @@ class ViewportInputSession {
             type: EnginePointerEventType.up,
             selectedTool: context.selectedTool,
             activeLayerAcceptsInput: context.activeLayerAcceptsInput,
+            transformGestureEnabled: context.transformGestureEnabled,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
         return false;
@@ -449,6 +481,7 @@ class ViewportInputSession {
             type: EnginePointerEventType.cancel,
             selectedTool: context.selectedTool,
             activeLayerAcceptsInput: context.activeLayerAcceptsInput,
+            transformGestureEnabled: context.transformGestureEnabled,
             forwardedEngineStrokeActive: _forwardedEngineStrokeActive,
           )) {
         return false;

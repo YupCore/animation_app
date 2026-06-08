@@ -49,6 +49,60 @@ RasterIntRect interaction_local_rect(
         : render_transform.source_geometry.full_local_rect;
 }
 
+enum class ViewportPickScope : std::uint8_t {
+    Frame = 0u,
+    Artwork = 1u,
+};
+
+void clear_pick_result(EngineViewportTransformPickResult* out_result) {
+    if (!out_result) {
+        return;
+    }
+    *out_result = engine_viewport_transform_pick_result_defaults_v1();
+}
+
+bool local_rect_contains_point(
+    const RasterIntRect& rect,
+    const glm::vec3& local_point) {
+    if (!std::isfinite(local_point.x) ||
+        !std::isfinite(local_point.y) ||
+        rect.width <= 0 ||
+        rect.height <= 0) {
+        return false;
+    }
+    const float min_x = static_cast<float>(rect.x);
+    const float min_y = static_cast<float>(rect.y);
+    const float max_x = static_cast<float>(rect.x + rect.width);
+    const float max_y = static_cast<float>(rect.y + rect.height);
+    return local_point.x >= min_x &&
+        local_point.x <= max_x &&
+        local_point.y >= min_y &&
+        local_point.y <= max_y;
+}
+
+bool build_frame_only_layer_render_transform(
+    const Composition& composition,
+    const Layer& layer,
+    FrameTime frame,
+    LayerRenderTransform* out_render_transform) {
+    if (!out_render_transform ||
+        composition.width == 0u ||
+        composition.height == 0u) {
+        return false;
+    }
+    return build_layer_render_transform(
+        composition,
+        layer,
+        frame,
+        TransformTargetKind::Layer,
+        0u,
+        make_full_source_geometry(
+            composition.width,
+            composition.height,
+            layer.content_revision),
+        out_render_transform);
+}
+
 void apply_probe_target_transform(
     Layer* probe_layer,
     bool source_instance_target,
@@ -210,6 +264,113 @@ bool update_visible_source_geometry_for_target(
         source_revision,
         *source_framebuffer,
         &render_transform->source_geometry);
+}
+
+bool build_transform_render_transform_for_scope(
+    TransformOverlayContext& context,
+    const Composition& composition,
+    const Layer& layer,
+    ViewportPickScope scope,
+    DrawingId* out_drawing_id,
+    LayerRenderTransform* out_render_transform) {
+    if (!out_drawing_id || !out_render_transform) {
+        return false;
+    }
+    *out_drawing_id = kInvalidDrawingId;
+    *out_render_transform = LayerRenderTransform{};
+
+    if (const RasterLayer* raster = raster_content(layer)) {
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!resolve_raster_drawing_for_frame(
+                *raster,
+                composition.active_frame,
+                &drawing_id)) {
+            drawing_id = kInvalidDrawingId;
+        }
+        *out_drawing_id = drawing_id;
+        if (scope == ViewportPickScope::Artwork &&
+            drawing_id == kInvalidDrawingId) {
+            return false;
+        }
+        if (!build_raster_layer_render_transform(
+                composition,
+                layer,
+                composition.active_frame,
+                scope == ViewportPickScope::Artwork
+                    ? drawing_id
+                    : kInvalidDrawingId,
+                out_render_transform)) {
+            return false;
+        }
+    } else if (const MediaLayerContent* media = media_content(layer)) {
+        if (scope != ViewportPickScope::Frame ||
+            !build_media_layer_render_transform(
+                composition,
+                layer,
+                composition.active_frame,
+                *media,
+                out_render_transform)) {
+            return false;
+        }
+    } else if (const CompositionLayerContent* content = composition_content(layer)) {
+        if (scope != ViewportPickScope::Frame) {
+            return false;
+        }
+        const Composition* source = find_composition_by_id(
+            context.projectDocument(),
+            content->source_composition_id);
+        if (!source ||
+            !build_composition_layer_render_transform(
+                composition,
+                layer,
+                *source,
+                composition.active_frame,
+                out_render_transform)) {
+            return false;
+        }
+    } else if (scope != ViewportPickScope::Frame ||
+               !build_frame_only_layer_render_transform(
+                   composition,
+                   layer,
+                   composition.active_frame,
+                   out_render_transform)) {
+        return false;
+    }
+
+    return update_visible_source_geometry_for_target(
+        context,
+        composition,
+        layer,
+        *out_drawing_id,
+        out_render_transform);
+}
+
+void write_pick_result(
+    const Composition& composition,
+    const Layer& layer,
+    ViewportPickScope scope,
+    DrawingId drawing_id,
+    EngineViewportTransformPickResult* out_result) {
+    if (!out_result) {
+        return;
+    }
+    *out_result = engine_viewport_transform_pick_result_defaults_v1();
+    out_result->hit = 1u;
+    out_result->composition_id = composition.id;
+    out_result->layer_id = layer.id;
+    out_result->layer_kind = static_cast<std::uint32_t>(layer.kind);
+    out_result->scope = scope == ViewportPickScope::Artwork
+        ? static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_ARTWORK)
+        : static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_FRAME);
+    out_result->target_kind = scope == ViewportPickScope::Artwork
+        ? static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE)
+        : static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_LAYER);
+    out_result->source_instance_id = scope == ViewportPickScope::Artwork
+        ? visual_transform_source_instance_id_from_drawing(drawing_id)
+        : 0u;
+    out_result->drawing_id = scope == ViewportPickScope::Artwork
+        ? drawing_id
+        : 0u;
 }
 
 float choose_uniform_scale_factor(
@@ -376,6 +537,11 @@ bool TransformOverlayController::routePointerEvent(
         return true;
     }
 
+    if (m_settings.enabled != 0u &&
+        !renderOverlayFrame(context)) {
+        return false;
+    }
+
     const TransformOverlayRectInteraction interaction =
         context.renderer->m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
     if (!handleTransformOverlayInteraction(context, interaction)) {
@@ -409,6 +575,105 @@ bool TransformOverlayController::routePointerEvent(
     if (request_overlay_render) {
         context.requestOverlayRender();
     }
+    return true;
+}
+
+bool TransformOverlayController::pickTransformTarget(
+    TransformOverlayContext& context,
+    std::uint32_t coordinate_space,
+    float x,
+    float y,
+    EngineViewportTransformPickResult* out_result)
+{
+    clear_pick_result(out_result);
+    if (!out_result) {
+        return false;
+    }
+
+    Composition* composition = find_composition_by_id(
+        context.projectDocument(),
+        context.projectDocument().active_composition_id);
+    if (!composition ||
+        composition->width == 0u ||
+        composition->height == 0u) {
+        return true;
+    }
+
+    float composition_x = x;
+    float composition_y = y;
+    if (coordinate_space ==
+        static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
+        if (!mapOutputPointToComposition(
+                context,
+                x,
+                y,
+                false,
+                &composition_x,
+                &composition_y)) {
+            return true;
+        }
+    } else if (coordinate_space !=
+               static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS)) {
+        return true;
+    }
+    if (!std::isfinite(composition_x) || !std::isfinite(composition_y)) {
+        return true;
+    }
+
+    for (auto it = composition->layers.rbegin();
+         it != composition->layers.rend();
+         ++it) {
+        Layer& layer = *it;
+        if (!layer.visible ||
+            layer.locked ||
+            !layer.frame_range.contains(composition->active_frame)) {
+            continue;
+        }
+
+        const auto try_scope = [&](ViewportPickScope scope) -> bool {
+            DrawingId drawing_id = kInvalidDrawingId;
+            LayerRenderTransform render_transform;
+            if (!build_transform_render_transform_for_scope(
+                    context,
+                    *composition,
+                    layer,
+                    scope,
+                    &drawing_id,
+                    &render_transform)) {
+                return false;
+            }
+            const glm::vec3 local_point =
+                render_transform.composition_to_local *
+                glm::vec3(composition_x, composition_y, 1.0f);
+            if (!local_rect_contains_point(
+                    interaction_local_rect(
+                        render_transform,
+                        scope == ViewportPickScope::Artwork),
+                    local_point)) {
+                return false;
+            }
+            write_pick_result(
+                *composition,
+                layer,
+                scope,
+                drawing_id,
+                out_result);
+            return true;
+        };
+
+        if (layer.kind == LayerKind::Raster) {
+            if (try_scope(ViewportPickScope::Artwork) ||
+                try_scope(ViewportPickScope::Frame)) {
+                return true;
+            }
+            continue;
+        }
+
+        if (try_scope(ViewportPickScope::Frame)) {
+            return true;
+        }
+    }
+
     return true;
 }
 bool TransformOverlayController::handleTransformOverlayInteraction(
@@ -1263,69 +1528,25 @@ bool TransformOverlayController::resolveActiveTransformLayer(
         return false;
     }
     Layer* layer = find_layer_by_id(*composition, target_layer_id);
-    if (!layer || layer->locked || !layer->visible) {
+    if (!layer ||
+        layer->locked ||
+        !layer->visible ||
+        !layer->frame_range.contains(composition->active_frame)) {
         return false;
     }
 
-    DrawingId drawing_id = kInvalidDrawingId;
-    LayerRenderTransform render_transform;
     const bool source_instance_target =
         transform_target_is_source_instance(m_settings);
-    if (const RasterLayer* raster = raster_content(*layer)) {
-        if (!resolve_raster_drawing_for_frame(
-                *raster,
-                composition->active_frame,
-                &drawing_id)) {
-            drawing_id = kInvalidDrawingId;
-        }
-        if (source_instance_target && drawing_id == kInvalidDrawingId) {
-            return false;
-        }
-        if (!build_raster_layer_render_transform(
-                *composition,
-                *layer,
-                composition->active_frame,
-                source_instance_target ? drawing_id : kInvalidDrawingId,
-                &render_transform)) {
-            return false;
-        }
-    } else if (const MediaLayerContent* media = media_content(*layer)) {
-        if (source_instance_target) {
-            return false;
-        }
-        if (!build_media_layer_render_transform(
-                *composition,
-                *layer,
-                composition->active_frame,
-                *media,
-                &render_transform)) {
-            return false;
-        }
-    } else if (const CompositionLayerContent* content = composition_content(*layer)) {
-        if (source_instance_target) {
-            return false;
-        }
-        const Composition* source = find_composition_by_id(
-            context.projectDocument(),
-            content->source_composition_id);
-        if (!source ||
-            !build_composition_layer_render_transform(
-                *composition,
-                *layer,
-                *source,
-                composition->active_frame,
-                &render_transform)) {
-            return false;
-        }
-    } else {
-        return false;
-    }
-
-    if (!update_visible_source_geometry_for_target(
+    DrawingId drawing_id = kInvalidDrawingId;
+    LayerRenderTransform render_transform;
+    if (!build_transform_render_transform_for_scope(
             context,
             *composition,
             *layer,
-            drawing_id,
+            source_instance_target
+                ? ViewportPickScope::Artwork
+                : ViewportPickScope::Frame,
+            &drawing_id,
             &render_transform)) {
         return false;
     }

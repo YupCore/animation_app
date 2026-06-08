@@ -224,6 +224,87 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'cursor maps to transform panel when active layer can transform',
+    (WidgetTester tester) async {
+      final layer = _layer(id: 10, kind: EngineLayerKind.raster);
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [layer],
+            projectSnapshot: _projectSnapshot(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await pumpAnimationApp(tester, container: container);
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .applyActiveCompositionLayers(
+            EngineCompositionLayerList(
+              compositionId: 1,
+              activeLayerId: 10,
+              layers: [layer],
+            ),
+            timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+          );
+
+      container.read(editorToolCoordinatorProvider).selectTool(ToolId.cursor);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No properties mapped for cursor yet'), findsNothing);
+      expect(
+        find.byKey(const Key('transform-tool-section-frame')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('transform-tool-section-artwork')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('cursor shows only frame section for non-raster layers', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10, kind: EngineLayerKind.media);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _projectSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+        );
+
+    container.read(editorToolCoordinatorProvider).selectTool(ToolId.cursor);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('transform-tool-section-frame')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('transform-tool-section-artwork')),
+      findsNothing,
+    );
+  });
 }
 
 EngineLayerSnapshot _layer({required int id, required EngineLayerKind kind}) {

@@ -436,9 +436,7 @@ class EditorHotkeyDispatcher {
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.resetLayout),
         );
       case HotkeyCommandId.reloadShaders:
-        unawaited(
-          _ref.read(engineServiceProvider.notifier).reloadShaders(),
-        );
+        unawaited(_ref.read(engineServiceProvider.notifier).reloadShaders());
     }
     return KeyEventResult.handled;
   }
@@ -455,9 +453,18 @@ class EditorHotkeyDispatcher {
     if (!_viewportActive) {
       return false;
     }
+    final selectedTool = _ref.read(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+    if (selectedTool == ToolId.transform) {
+      return true;
+    }
+    if (selectedTool != ToolId.cursor) {
+      return false;
+    }
     return _ref.read(
-      toolbarControllerProvider.select(
-        (state) => state.selectedTool == ToolId.transform,
+      viewportPanelControllerProvider.select(
+        (state) => state.cursorTransformActive,
       ),
     );
   }

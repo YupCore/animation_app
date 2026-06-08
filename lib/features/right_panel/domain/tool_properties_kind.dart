@@ -10,8 +10,15 @@ enum ToolPropertiesKind {
   generic,
 }
 
-ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
+ToolPropertiesKind resolveToolPropertiesKind(
+  ToolId tool, {
+  bool cursorHasTransformPanel = false,
+}) {
   switch (tool) {
+    case ToolId.cursor:
+      return cursorHasTransformPanel
+          ? ToolPropertiesKind.transform
+          : ToolPropertiesKind.generic;
     case ToolId.brush:
       return ToolPropertiesKind.brush;
     case ToolId.handMovingRight:

@@ -1653,8 +1653,28 @@ static flutter::EncodableMap TransformOverrideMap(
        flutter::EncodableValue(static_cast<double>(transform.scale[0]))},
       {flutter::EncodableValue("scaleY"),
        flutter::EncodableValue(static_cast<double>(transform.scale[1]))},
-      {flutter::EncodableValue("rotationRadians"),
-       flutter::EncodableValue(static_cast<double>(transform.rotation_radians))},
+        {flutter::EncodableValue("rotationRadians"),
+         flutter::EncodableValue(static_cast<double>(transform.rotation_radians))},
+  };
+}
+
+static flutter::EncodableMap ViewportTransformPickResultMap(
+    const EngineViewportTransformPickResult& result) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(result.composition_id))},
+      {flutter::EncodableValue("layerId"),
+       flutter::EncodableValue(static_cast<int64_t>(result.layer_id))},
+      {flutter::EncodableValue("layerKind"),
+       flutter::EncodableValue(static_cast<int64_t>(result.layer_kind))},
+      {flutter::EncodableValue("scope"),
+       flutter::EncodableValue(static_cast<int64_t>(result.scope))},
+      {flutter::EncodableValue("targetKind"),
+       flutter::EncodableValue(static_cast<int64_t>(result.target_kind))},
+      {flutter::EncodableValue("sourceInstanceId"),
+       flutter::EncodableValue(static_cast<int64_t>(result.source_instance_id))},
+      {flutter::EncodableValue("drawingId"),
+       flutter::EncodableValue(static_cast<int64_t>(result.drawing_id))},
   };
 }
 
@@ -5338,6 +5358,81 @@ void EnginePlugin::HandleLifecycleCall(
       return;
     }
     result->Success(StatusOkValue());
+
+  } else if (name == "pickViewportTransformTarget") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "pickViewportTransformTarget expects a map"); return; }
+    if (!engine_) { result->Error("PICK_VIEWPORT_TRANSFORM_FAILED", "missing engine instance"); return; }
+
+    uint32_t coordinate_space = static_cast<uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
+    std::string parse_error;
+    if (!ReadRequiredUint32AllowZero(
+            *args,
+            "coordinateSpace",
+            "pickViewportTransformTarget",
+            &coordinate_space,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const auto read_finite_float = [&](const char* key, float* out_value) -> bool {
+      const auto it = args->find(flutter::EncodableValue(key));
+      if (it == args->end()) {
+        parse_error = std::string("pickViewportTransformTarget missing field: ") + key;
+        return false;
+      }
+      double value = 0.0;
+      if (!ReadNumber(it->second, &value) || !std::isfinite(value) ||
+          value < static_cast<double>((std::numeric_limits<float>::lowest)()) ||
+          value > static_cast<double>((std::numeric_limits<float>::max)())) {
+        parse_error =
+            std::string("pickViewportTransformTarget field must be finite number: ") + key;
+        return false;
+      }
+      *out_value = static_cast<float>(value);
+      return true;
+    };
+    float x = 0.0f;
+    float y = 0.0f;
+    if (!read_finite_float("x", &x) || !read_finite_float("y", &y)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineViewportTransformPickResult pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &status, &pick, coordinate_space, x, y]() {
+        status = engine_
+            ? engine_pick_viewport_transform_target(
+                engine_,
+                coordinate_space,
+                x,
+                y,
+                &pick)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("PICK_VIEWPORT_TRANSFORM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "PICK_VIEWPORT_TRANSFORM_FAILED",
+          "engine_pick_viewport_transform_target",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("pick"),
+         pick.hit != 0u
+             ? flutter::EncodableValue(ViewportTransformPickResultMap(pick))
+             : flutter::EncodableValue()},
+    }));
 
   } else if (name == "addLayerEffect") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());

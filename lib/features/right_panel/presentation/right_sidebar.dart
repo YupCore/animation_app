@@ -5,6 +5,8 @@ import 'package:animation_app/features/right_panel/presentation/brush_properties
 import 'package:animation_app/features/right_panel/presentation/liquify_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/transform_tool_properties_panel.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_transform_scope.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -54,24 +56,45 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
     final selectedTool = ref.watch(
       toolbarControllerProvider.select((state) => state.selectedTool),
     );
+    final activeCompositionId = ref.watch(
+      engineServiceProvider.select(
+        (state) => state.projectSnapshot?.activeCompositionId ?? 0,
+      ),
+    );
+    final cursorHasTransformPanel = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) =>
+            timelineActiveLayerAcceptsTransform(state, activeCompositionId),
+      ),
+    );
     return SizedBox(
       width: widget.width,
       child: ColoredBox(
         color: colors.panel,
-        child: _ToolPropertiesContent(selectedTool: selectedTool),
+        child: _ToolPropertiesContent(
+          selectedTool: selectedTool,
+          cursorHasTransformPanel: cursorHasTransformPanel,
+        ),
       ),
     );
   }
 }
 
 class _ToolPropertiesContent extends StatelessWidget {
-  const _ToolPropertiesContent({required this.selectedTool});
+  const _ToolPropertiesContent({
+    required this.selectedTool,
+    required this.cursorHasTransformPanel,
+  });
 
   final ToolId selectedTool;
+  final bool cursorHasTransformPanel;
 
   @override
   Widget build(BuildContext context) {
-    final kind = resolveToolPropertiesKind(selectedTool);
+    final kind = resolveToolPropertiesKind(
+      selectedTool,
+      cursorHasTransformPanel: cursorHasTransformPanel,
+    );
     if (kind == ToolPropertiesKind.brush) {
       return const BrushPropertiesPanel();
     }

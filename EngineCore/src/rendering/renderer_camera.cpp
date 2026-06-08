@@ -93,6 +93,21 @@ bool Renderer::setTransformOverlaySettings(
         settings);
 }
 
+bool Renderer::pickViewportTransformTarget(
+    std::uint32_t coordinate_space,
+    float x,
+    float y,
+    EngineViewportTransformPickResult* out_result)
+{
+    TransformOverlayContext overlay_context = makeTransformOverlayContext();
+    return m_transformOverlayController.pickTransformTarget(
+        overlay_context,
+        coordinate_space,
+        x,
+        y,
+        out_result);
+}
+
 bool Renderer::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

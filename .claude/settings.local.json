@@ -54,7 +54,8 @@
       "Bash(cmd //c \"cd /d D:\\\\source\\\\animation_app && flutter test test/features/right_panel/presentation/right_fx_panel_widget_test.dart 2>&1\")",
       "Bash(git -C D:/source/animation_app status -s)",
       "Bash(git -C D:/source/animation_app stash)",
-      "Bash(flutter test *)"
+      "Bash(flutter test *)",
+      "mcp__minimax__web_search"
     ]
   },
   "enableAllProjectMcpServers": true,

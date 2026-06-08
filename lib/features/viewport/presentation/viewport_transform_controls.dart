@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_transform_scope.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
-import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
@@ -21,12 +21,17 @@ class ViewportTransformControlsHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final transformToolSelected = ref.watch(
-      toolbarControllerProvider.select(
-        (state) => state.selectedTool == ToolId.transform,
+    final selectedTool = ref.watch(
+      toolbarControllerProvider.select((state) => state.selectedTool),
+    );
+    final cursorTransformSelected = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => selectedTool == ToolId.cursor && state.cursorTransformActive,
       ),
     );
-    if (!transformToolSelected) {
+    final showControls =
+        selectedTool == ToolId.transform || cursorTransformSelected;
+    if (!showControls) {
       return const SizedBox.shrink();
     }
     final projectReady = ref.watch(
@@ -55,9 +60,15 @@ class ViewportTransformControlsHost extends ConsumerWidget {
           'viewport-transform-floating-window-titlebar',
         ),
         onClose: () {
-          ref
-              .read(toolbarControllerProvider.notifier)
-              .selectTool(ToolId.cursor);
+          if (selectedTool == ToolId.transform) {
+            ref
+                .read(toolbarControllerProvider.notifier)
+                .selectTool(ToolId.cursor);
+          } else if (selectedTool == ToolId.cursor) {
+            ref
+                .read(viewportPanelControllerProvider.notifier)
+                .clearCursorTransformSession();
+          }
         },
         child: _ViewportTransformControls(state: transformState),
       ),
@@ -74,15 +85,17 @@ class _ViewportTransformControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
     final controller = ref.read(viewportPanelControllerProvider.notifier);
+    final activeCompositionId = ref.watch(
+      engineServiceProvider.select(
+        (state) => state.projectSnapshot?.activeCompositionId ?? 0,
+      ),
+    );
     final targetUiState = ref.watch(
       timelinePanelControllerProvider.select((timelineState) {
-        final activeLayer = timelineState.layers.where(
-          (layer) => layer.id == timelineState.activeLayerId,
+        final artworkAvailable = timelineActiveArtworkTransformAvailable(
+          timelineState,
+          activeCompositionId,
         );
-        final artworkAvailable =
-            activeLayer.isNotEmpty &&
-            activeLayer.first.kind == EngineLayerKind.raster &&
-            _activeDrawingIdForTimelineState(timelineState) > 0;
         return (
           target: timelineState.transformTarget,
           artworkAvailable: artworkAvailable,
@@ -243,23 +256,6 @@ class _ViewportTransformControls extends ConsumerWidget {
       ],
     );
   }
-}
-
-int _activeDrawingIdForTimelineState(TimelinePanelState state) {
-  final timeline = state.rasterLayerTimelinesByLayerId[state.activeLayerId];
-  if (timeline == null) {
-    return 0;
-  }
-  for (final exposure in timeline.exposures) {
-    if (exposure.isBlank) {
-      continue;
-    }
-    if (state.activeFrame >= exposure.start &&
-        state.activeFrame < exposure.endExclusive) {
-      return exposure.drawingId;
-    }
-  }
-  return 0;
 }
 
 class _TransformControlRow extends StatelessWidget {

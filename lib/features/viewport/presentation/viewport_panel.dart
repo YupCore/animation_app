@@ -14,8 +14,11 @@ import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/viewport/application/viewport_input_session.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_output_size.dart';
+import 'package:animation_app/features/viewport/domain/viewport_panel_state.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/features/viewport/presentation/viewport_transform_controls.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_transform_scope.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -375,6 +378,16 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
         (state) => state.activeCompositionId,
       ),
     );
+    final cursorTransformState = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => (
+          active: state.cursorTransformActive,
+          hoverPreview: state.cursorHoverPreview,
+        ),
+      ),
+    );
+    final cursorTransformActive = cursorTransformState.active;
+    final cursorHoverPreview = cursorTransformState.hoverPreview;
     final transformToolState = ref.watch(
       viewportPanelControllerProvider.select((state) => state.transformTool),
     );
@@ -391,6 +404,12 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
           state,
           activeCompositionId,
         ),
+      ),
+    );
+    final activeLayerAcceptsTransform = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) =>
+            timelineActiveLayerAcceptsTransform(state, activeCompositionId),
       ),
     );
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
@@ -431,11 +450,30 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
             _ensureEngineInitialized(outputSize.width, outputSize.height),
           );
           if (engineInitialized) {
+            final cursorHoverOverlay =
+                selectedTool == ToolId.cursor &&
+                !cursorTransformActive &&
+                cursorHoverPreview != null;
+            final cursorActiveOverlay =
+                selectedTool == ToolId.cursor &&
+                cursorTransformActive &&
+                activeLayerAcceptsTransform;
+            final overlayEnabled =
+                projectReady &&
+                (selectedTool == ToolId.transform ||
+                    cursorActiveOverlay ||
+                    cursorHoverOverlay);
+            final overlayLayerId = cursorHoverOverlay
+                ? cursorHoverPreview.layerId
+                : activeLayerId;
+            final overlayTransformTool = cursorHoverOverlay
+                ? transformToolState.copyWith(target: cursorHoverPreview.target)
+                : transformToolState;
             unawaited(
               _viewportController.syncTransformOverlaySettings(
-                enabled: projectReady && selectedTool == ToolId.transform,
-                activeLayerId: projectReady ? activeLayerId : 0,
-                transformTool: transformToolState,
+                enabled: overlayEnabled,
+                activeLayerId: projectReady ? overlayLayerId : 0,
+                transformTool: overlayTransformTool,
                 force: forceOverlaySync,
               ),
             );
@@ -448,7 +486,8 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
                   activeLayerAcceptsInput:
                       projectReady && activeLayerAcceptsInput,
                   brushToolActive: isEngineBrushTool(selectedTool),
-                  transformToolActive: selectedTool == ToolId.transform,
+                  transformToolActive:
+                      selectedTool == ToolId.transform || cursorActiveOverlay,
                 ),
               ),
             );
@@ -514,6 +553,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
   int _transformDragCompositionId = 0;
   int _transformDragLayerId = 0;
   int _transformDragDrawingId = 0;
+  int? _pendingCursorPickPointer;
+  int _cursorHoverRequestId = 0;
 
   @override
   void initState() {
@@ -627,7 +668,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     required ToolId selectedTool,
     required int activeCompositionId,
   }) {
-    if (selectedTool != ToolId.transform) {
+    if (!_isTransformGestureTool(selectedTool)) {
       return;
     }
     if (_transformDragBeforeLayerProperties != null ||
@@ -741,7 +782,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
       }
       if (isEngineBrushTool(selectedTool)) {
         await _recordCommittedBrushStroke(selectedTool);
-      } else if (selectedTool == ToolId.transform && !terminalWasCancel) {
+      } else if (_isTransformGestureTool(selectedTool) && !terminalWasCancel) {
         await _recordCommittedTransformDragIfAny();
       }
     } catch (error, stackTrace) {
@@ -777,16 +818,23 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         (state) => state.activeCompositionId,
       ),
     );
-    final timelineActiveLayerAcceptsInput = ref.watch(
-      timelinePanelControllerProvider.select(
-        (state) => _activeLayerAcceptsInputForTimelineState(
-          state,
-          activeCompositionId,
+    final cursorTransformState = ref.watch(
+      viewportPanelControllerProvider.select(
+        (state) => (
+          active: state.cursorTransformActive,
+          hoverPreview: state.cursorHoverPreview,
         ),
       ),
     );
-    final activeLayerAcceptsInput =
-        timelineActiveLayerAcceptsInput && !historyBusy;
+    final cursorTransformActive = cursorTransformState.active;
+    final cursorHoverPreview = cursorTransformState.hoverPreview;
+    final timelineBrushInputEnabled = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) =>
+            timelineActiveLayerAcceptsBrushInput(state, activeCompositionId),
+      ),
+    );
+    final activeLayerAcceptsInput = timelineBrushInputEnabled && !historyBusy;
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = activeCompositionId;
@@ -800,7 +848,11 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
-        if (previous == ToolId.transform && next != ToolId.transform) {
+        if (next == ToolId.cursor || previous == ToolId.cursor) {
+          _viewportController.clearCursorTransformSession();
+        }
+        if (_isTransformGestureTool(previous) &&
+            !_isTransformGestureTool(next)) {
           _clearTransformDragBaseline();
         }
       },
@@ -820,6 +872,20 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           postPointer: _postPointer,
         );
         if (!next) {
+          _viewportController.setCursorTransformActive(false);
+          _clearTransformDragBaseline();
+        }
+      },
+    );
+    ref.listen(
+      timelinePanelControllerProvider.select((state) {
+        return state.activeCompositionId == activeCompositionId
+            ? state.activeLayerId
+            : 0;
+      }),
+      (previous, next) {
+        if (next <= 0) {
+          _viewportController.clearCursorTransformSession();
           _clearTransformDragBaseline();
         }
       },
@@ -836,6 +902,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           postPointer: _postPointer,
         );
         if (previous != next) {
+          _viewportController.clearCursorTransformSession();
           _clearTransformDragBaseline();
         }
       },
@@ -855,7 +922,14 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           selectedTool: selectedTool,
           engineReady: _engineReadyForInput,
           activeLayerAcceptsInput: activeLayerAcceptsInput,
+          cursorTransformActive: cursorTransformActive,
+          cursorHoverPreviewVisible: cursorHoverPreview != null,
         ),
+        onExit: (_) {
+          if (selectedTool == ToolId.cursor && !cursorTransformActive) {
+            _viewportController.setCursorHoverPreview(null);
+          }
+        },
         child: Listener(
           key: ValueKey('viewport-input-listener-$activeCompositionId'),
           behavior: HitTestBehavior.opaque,
@@ -885,19 +959,40 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
               return;
             }
             _focusNode.requestFocus();
+            if (selectedTool == ToolId.cursor) {
+              if (_inputSession.shouldStartPan(event)) {
+                _inputSession.handlePointerDown(
+                  event,
+                  context: _buildInputContext(
+                    selectedTool: selectedTool,
+                    activeCompositionId: activeCompositionId,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    cursorTransformActive: cursorTransformActive,
+                  ),
+                  postPointer: _postPointer,
+                );
+                return;
+              }
+              unawaited(
+                _handleCursorTransformPointerDown(
+                  event,
+                  activeCompositionId: activeCompositionId,
+                  activeLayerAcceptsInput: activeLayerAcceptsInput,
+                ),
+              );
+              return;
+            }
             _captureTransformDragBaseline(
               selectedTool: selectedTool,
               activeCompositionId: activeCompositionId,
             );
             _inputSession.handlePointerDown(
               event,
-              context: ViewportInputContext(
+              context: _buildInputContext(
                 selectedTool: selectedTool,
-                engineInitialized: _engineReadyForInput,
-                activeLayerAcceptsInput: activeLayerAcceptsInput,
                 activeCompositionId: activeCompositionId,
-                viewportLogicalSize: widget.viewportLogicalSize,
-                outputPixelSize: widget.outputPixelSize,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                cursorTransformActive: cursorTransformActive,
               ),
               postPointer: _postPointer,
             );
@@ -908,13 +1003,11 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             }
             _inputSession.handlePointerMove(
               event,
-              context: ViewportInputContext(
+              context: _buildInputContext(
                 selectedTool: selectedTool,
-                engineInitialized: _engineReadyForInput,
-                activeLayerAcceptsInput: activeLayerAcceptsInput,
                 activeCompositionId: activeCompositionId,
-                viewportLogicalSize: widget.viewportLogicalSize,
-                outputPixelSize: widget.outputPixelSize,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                cursorTransformActive: cursorTransformActive,
               ),
               panBy: (delta) => _viewportController.panBy(delta: delta),
               postPointer: _postPointer,
@@ -924,15 +1017,30 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             if (_disposed) {
               return;
             }
+            if (selectedTool == ToolId.cursor) {
+              if (cursorTransformActive) {
+                _inputSession.handlePointerHover(
+                  event,
+                  context: _buildInputContext(
+                    selectedTool: selectedTool,
+                    activeCompositionId: activeCompositionId,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    cursorTransformActive: cursorTransformActive,
+                  ),
+                  postPointer: _postPointer,
+                );
+              } else {
+                unawaited(_updateCursorHoverPreview(event.localPosition));
+              }
+              return;
+            }
             _inputSession.handlePointerHover(
               event,
-              context: ViewportInputContext(
+              context: _buildInputContext(
                 selectedTool: selectedTool,
-                engineInitialized: _engineReadyForInput,
-                activeLayerAcceptsInput: activeLayerAcceptsInput,
                 activeCompositionId: activeCompositionId,
-                viewportLogicalSize: widget.viewportLogicalSize,
-                outputPixelSize: widget.outputPixelSize,
+                activeLayerAcceptsInput: activeLayerAcceptsInput,
+                cursorTransformActive: cursorTransformActive,
               ),
               postPointer: _postPointer,
             );
@@ -941,17 +1049,18 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             if (_disposed) {
               return;
             }
+            if (_pendingCursorPickPointer == event.pointer) {
+              _pendingCursorPickPointer = null;
+            }
             unawaited(
               _finishPointerStroke(
                 _inputSession.handlePointerUp(
                   event,
-                  context: ViewportInputContext(
+                  context: _buildInputContext(
                     selectedTool: selectedTool,
-                    engineInitialized: _engineReadyForInput,
-                    activeLayerAcceptsInput: activeLayerAcceptsInput,
                     activeCompositionId: activeCompositionId,
-                    viewportLogicalSize: widget.viewportLogicalSize,
-                    outputPixelSize: widget.outputPixelSize,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    cursorTransformActive: cursorTransformActive,
                   ),
                   postPointer: _postPointerAwaited,
                 ),
@@ -964,17 +1073,18 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             if (_disposed) {
               return;
             }
+            if (_pendingCursorPickPointer == event.pointer) {
+              _pendingCursorPickPointer = null;
+            }
             unawaited(
               _finishPointerStroke(
                 _inputSession.handlePointerCancel(
                   event,
-                  context: ViewportInputContext(
+                  context: _buildInputContext(
                     selectedTool: selectedTool,
-                    engineInitialized: _engineReadyForInput,
-                    activeLayerAcceptsInput: activeLayerAcceptsInput,
                     activeCompositionId: activeCompositionId,
-                    viewportLogicalSize: widget.viewportLogicalSize,
-                    outputPixelSize: widget.outputPixelSize,
+                    activeLayerAcceptsInput: activeLayerAcceptsInput,
+                    cursorTransformActive: cursorTransformActive,
                   ),
                   postPointer: _postPointerAwaited,
                 ),
@@ -987,6 +1097,172 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         ),
       ),
     );
+  }
+
+  ViewportInputContext _buildInputContext({
+    required ToolId selectedTool,
+    required int activeCompositionId,
+    required bool activeLayerAcceptsInput,
+    required bool cursorTransformActive,
+  }) {
+    return ViewportInputContext(
+      selectedTool: selectedTool,
+      engineInitialized: _engineReadyForInput,
+      activeLayerAcceptsInput: activeLayerAcceptsInput,
+      activeCompositionId: activeCompositionId,
+      viewportLogicalSize: widget.viewportLogicalSize,
+      outputPixelSize: widget.outputPixelSize,
+      transformGestureEnabled:
+          selectedTool == ToolId.transform ||
+          (selectedTool == ToolId.cursor && cursorTransformActive),
+    );
+  }
+
+  Future<void> _updateCursorHoverPreview(Offset localPosition) async {
+    if (ref.read(viewportPanelControllerProvider).cursorTransformActive) {
+      return;
+    }
+    if (!_engineReadyForInput) {
+      _viewportController.setCursorHoverPreview(null);
+      return;
+    }
+    final outputPoint = logicalViewportToOutputPixel(
+      viewportLogicalPoint: localPosition,
+      viewportLogicalSize: widget.viewportLogicalSize,
+      outputPixelSize: widget.outputPixelSize,
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
+    );
+    if (outputPoint == null) {
+      _viewportController.setCursorHoverPreview(null);
+      return;
+    }
+
+    final requestId = ++_cursorHoverRequestId;
+    final pick = await _engine.pickViewportTransformTarget(
+      coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
+      x: outputPoint.dx,
+      y: outputPoint.dy,
+    );
+    if (_disposed || requestId != _cursorHoverRequestId) {
+      return;
+    }
+    if (pick == null) {
+      _viewportController.setCursorHoverPreview(null);
+      return;
+    }
+    _viewportController.setCursorHoverPreview(
+      ViewportCursorTransformPreview(
+        layerId: pick.layerId,
+        target: pick.scope == EngineViewportTransformPickScope.artwork
+            ? ViewportTransformTarget.cel
+            : ViewportTransformTarget.layer,
+      ),
+    );
+  }
+
+  Future<void> _handleCursorTransformPointerDown(
+    PointerDownEvent event, {
+    required int activeCompositionId,
+    required bool activeLayerAcceptsInput,
+  }) async {
+    if (!_engineReadyForInput ||
+        _pendingCursorPickPointer != null ||
+        (event.buttons & kPrimaryButton) == 0) {
+      return;
+    }
+    _cursorHoverRequestId++;
+    final outputPoint = logicalViewportToOutputPixel(
+      viewportLogicalPoint: event.localPosition,
+      viewportLogicalSize: widget.viewportLogicalSize,
+      outputPixelSize: widget.outputPixelSize,
+      requireInsideViewport: true,
+      clampToOutputBounds: false,
+    );
+    if (outputPoint == null) {
+      return;
+    }
+
+    _pendingCursorPickPointer = event.pointer;
+    try {
+      final pick = await _engine.pickViewportTransformTarget(
+        coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
+        x: outputPoint.dx,
+        y: outputPoint.dy,
+      );
+      if (_disposed || _pendingCursorPickPointer != event.pointer) {
+        return;
+      }
+      if (pick == null) {
+        _viewportController.setCursorHoverPreview(null);
+        return;
+      }
+
+      final timelineController = ref.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      final timelineState = ref.read(timelinePanelControllerProvider);
+      EngineLayerSnapshot? pickedLayer;
+      for (final layer in timelineState.layers) {
+        if (layer.id == pick.layerId) {
+          pickedLayer = layer;
+          break;
+        }
+      }
+      if (pickedLayer == null) {
+        return;
+      }
+
+      if (timelineState.activeLayerId != pick.layerId) {
+        await timelineController.selectLayer(pickedLayer);
+        if (_disposed || _pendingCursorPickPointer != event.pointer) {
+          return;
+        }
+      }
+
+      _viewportController.setCursorTransformActive(true);
+      _viewportController.setCursorHoverPreview(null);
+      await timelineController.setTransformTarget(
+        pick.scope == EngineViewportTransformPickScope.artwork
+            ? TimelineTransformTarget.cel
+            : TimelineTransformTarget.layer,
+      );
+      if (_disposed || _pendingCursorPickPointer != event.pointer) {
+        return;
+      }
+
+      final transformTool = ref
+          .read(viewportPanelControllerProvider)
+          .transformTool;
+      await _viewportController.syncTransformOverlaySettings(
+        enabled: true,
+        activeLayerId: pick.layerId,
+        transformTool: transformTool,
+        force: true,
+      );
+      if (_disposed || _pendingCursorPickPointer != event.pointer) {
+        return;
+      }
+
+      _captureTransformDragBaseline(
+        selectedTool: ToolId.cursor,
+        activeCompositionId: activeCompositionId,
+      );
+      _inputSession.handlePointerDown(
+        event,
+        context: _buildInputContext(
+          selectedTool: ToolId.cursor,
+          activeCompositionId: activeCompositionId,
+          activeLayerAcceptsInput: activeLayerAcceptsInput,
+          cursorTransformActive: true,
+        ),
+        postPointer: _postPointer,
+      );
+    } finally {
+      if (_pendingCursorPickPointer == event.pointer) {
+        _pendingCursorPickPointer = null;
+      }
+    }
   }
 }
 
@@ -1069,6 +1345,8 @@ MouseCursor _viewportCursor({
   required ToolId selectedTool,
   required bool engineReady,
   required bool activeLayerAcceptsInput,
+  required bool cursorTransformActive,
+  required bool cursorHoverPreviewVisible,
 }) {
   if (!engineReady) {
     return SystemMouseCursors.basic;
@@ -1076,12 +1354,21 @@ MouseCursor _viewportCursor({
   if (selectedTool == ToolId.transform) {
     return SystemMouseCursors.move;
   }
+  if (selectedTool == ToolId.cursor) {
+    return cursorTransformActive || cursorHoverPreviewVisible
+        ? SystemMouseCursors.move
+        : SystemMouseCursors.basic;
+  }
   if (isEngineBrushTool(selectedTool)) {
     return activeLayerAcceptsInput
         ? SystemMouseCursors.precise
         : SystemMouseCursors.basic;
   }
   return SystemMouseCursors.basic;
+}
+
+bool _isTransformGestureTool(ToolId? tool) {
+  return tool == ToolId.transform || tool == ToolId.cursor;
 }
 
 class _ViewportEmptyProjectSurface extends ConsumerWidget {
@@ -1118,21 +1405,7 @@ bool _activeLayerAcceptsInputForTimelineState(
   // activeFrameCommitInFlightForPlayback flag is intentionally ignored
   // here so brush and transform input remain live while a preview frame
   // is still being published during playback.
-  if (state.activeCompositionId != activeCompositionId ||
-      state.activeLayerId == 0 ||
-      state.activeFrameCommitInFlight) {
-    return false;
-  }
-  for (final layer in state.layers) {
-    if (layer.id != state.activeLayerId) {
-      continue;
-    }
-    return layer.visible &&
-        !layer.locked &&
-        layer.kind == EngineLayerKind.raster &&
-        layer.containsFrame(state.activeFrame);
-  }
-  return false;
+  return timelineActiveLayerAcceptsBrushInput(state, activeCompositionId);
 }
 
 class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {

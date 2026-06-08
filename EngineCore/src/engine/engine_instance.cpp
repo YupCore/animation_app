@@ -129,6 +129,19 @@ bool EngineInstance::setTransformOverlaySettings(
     return m_renderer->setTransformOverlaySettings(settings);
 }
 
+bool EngineInstance::pickViewportTransformTarget(
+    std::uint32_t coordinate_space,
+    float x,
+    float y,
+    EngineViewportTransformPickResult* out_result)
+{
+    return m_renderer->pickViewportTransformTarget(
+        coordinate_space,
+        x,
+        y,
+        out_result);
+}
+
 bool EngineInstance::getViewportCameraSnapshot(
     EngineViewportCameraSnapshot* out_snapshot) const
 {

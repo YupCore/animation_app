@@ -1687,6 +1687,44 @@ EngineStatus engine_reset_transform_override(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_pick_viewport_transform_target(
+    void* handle,
+    uint32_t coordinate_space,
+    float x,
+    float y,
+    EngineViewportTransformPickResult* out_result) {
+    if (!handle) {
+        SetLastError("engine_pick_viewport_transform_target: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_result) {
+        SetLastError("engine_pick_viewport_transform_target: null output result");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_result = engine_viewport_transform_pick_result_defaults_v1();
+    if (coordinate_space != static_cast<uint32_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) &&
+        coordinate_space != static_cast<uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
+        SetLastError("engine_pick_viewport_transform_target: unsupported coordinate space");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(x) || !std::isfinite(y)) {
+        SetLastError("engine_pick_viewport_transform_target: coordinates must be finite");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->pickViewportTransformTarget(
+            coordinate_space,
+            x,
+            y,
+            out_result)) {
+        SetLastError("engine_pick_viewport_transform_target: renderer failed to pick target");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_add_layer_effect(
     void* handle,
     const EngineLayerEffectParams* params,
