@@ -67,6 +67,11 @@ RasterIntRect alpha_bounds_to_top_left_local_rect(
     visible_local_rect.y = full_local_rect.y + (full_local_rect.height - gl_max_y);
     visible_local_rect.width = std::max(1, max_x - min_x);
     visible_local_rect.height = std::max(1, gl_max_y - gl_min_y);
+    ENGINE_LOG(
+        "DBG alpha_bounds: gl=[%d,%d,%d,%d] full=(%d,%d,%d,%d) -> tl=(%d,%d,%d,%d)",
+        bounds.min_x, bounds.min_y, bounds.max_x_exclusive, bounds.max_y_exclusive,
+        full_local_rect.x, full_local_rect.y, full_local_rect.width, full_local_rect.height,
+        visible_local_rect.x, visible_local_rect.y, visible_local_rect.width, visible_local_rect.height);
     return visible_local_rect;
 }
 

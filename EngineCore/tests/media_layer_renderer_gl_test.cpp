@@ -1,5 +1,5 @@
 #include "assets/asset_uri.h"
-#include "test_compat.h"
+#include "test_image_write.h"
 #include "io/media/media_importer.h"
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"

@@ -42,7 +42,7 @@ final class EditorDockControllerProvider
 }
 
 String _$editorDockControllerHash() =>
-    r'ae599460be386300cd11ae66d1e08ad95aec9f3e';
+    r'17bef2f36f3af9bab92fb0ee0a9a0a73fe74a5a8';
 
 abstract class _$EditorDockController extends $Notifier<EditorDockState> {
   EditorDockState build();

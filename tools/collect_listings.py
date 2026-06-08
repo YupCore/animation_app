@@ -3,19 +3,14 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+import os
 
 
 LISTING_FILES: list[tuple[str, str]] = [
-    # Infrastructure / bridge
-    ("EngineCore/CMakeLists.txt", "CMakeLists.txt"),
-    
     # Composition / rendering core
     ("EngineCore/src/rendering/composition/composition_renderer.cpp", "composition_renderer.cpp"),
-    ("EngineCore/src/rendering/composition/layer_composite_pass.cpp", "layer_composite_pass.cpp"),
 
     # Paint / brush engine
-    ("EngineCore/src/rendering/raster/paint_layer_runtime.cpp", "paint_layer_runtime.cpp"),
-    ("EngineCore/src/brush_engine/stroke_pipeline.cpp", "stroke_pipeline.cpp"),
     ("EngineCore/assets/shaders/brush.frag", "brush.frag"),
 
     # Media import / export
@@ -25,17 +20,11 @@ LISTING_FILES: list[tuple[str, str]] = [
 
     # Preview / interaction
     ("EngineCore/src/gpu/readback_pbo_ring.cpp", "readback_pbo_ring.cpp"),
-    ("EngineCore/src/rendering/overlays/transform_overlay_controller.cpp", "transform_overlay_controller.cpp"),
 
     # Flutter UI / timeline
-    ("lib/app.dart", "app.dart"),
     ("lib/features/timeline/application/timeline_panel_controller.dart", "timeline_panel_controller.dart"),
 
-    # Engine core / lifecycle
-    ("EngineCore/src/engine/engine_instance.cpp", "engine_instance.cpp"),
-
     # Renderer orchestrator
-    ("EngineCore/src/rendering/renderer.cpp", "renderer.cpp"),
 
     # Project persistence
     ("EngineCore/src/io/project/project_io.cpp", "project_io.cpp"),
@@ -87,6 +76,104 @@ def read_text_file(path: Path) -> str:
         return path.read_text(encoding="cp1251", errors="replace")
 
 
+def strip_c_style_comments(text: str) -> str:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    output_lines: list[str] = []
+    current_line: list[str] = []
+    in_block_comment = False
+    in_line_comment = False
+    in_single_quote = False
+    in_double_quote = False
+    escaped = False
+    line_has_comment = in_block_comment
+
+    def flush_line() -> None:
+        nonlocal line_has_comment, current_line
+        line_text = "".join(current_line)
+        if line_text.strip() or not line_has_comment:
+            output_lines.append(line_text)
+        # if line_text is only whitespace and line_has_comment is true, drop the line.
+        current_line = []
+        line_has_comment = in_block_comment
+
+    i = 0
+    while i < len(text):
+        if in_block_comment:
+            if text[i : i + 2] == "*/":
+                in_block_comment = False
+                i += 2
+            else:
+                if text[i] == "\n":
+                    flush_line()
+                i += 1
+            continue
+
+        if in_line_comment:
+            if text[i] == "\n":
+                in_line_comment = False
+                flush_line()
+            i += 1
+            continue
+
+        if in_single_quote:
+            current_line.append(text[i])
+            if escaped:
+                escaped = False
+            elif text[i] == "\\":
+                escaped = True
+            elif text[i] == "'":
+                in_single_quote = False
+            i += 1
+            continue
+
+        if in_double_quote:
+            current_line.append(text[i])
+            if escaped:
+                escaped = False
+            elif text[i] == "\\":
+                escaped = True
+            elif text[i] == '"':
+                in_double_quote = False
+            i += 1
+            continue
+
+        if text[i : i + 2] == "//":
+            in_line_comment = True
+            line_has_comment = True
+            i += 2
+            continue
+
+        if text[i : i + 2] == "/*":
+            in_block_comment = True
+            line_has_comment = True
+            i += 2
+            continue
+
+        if text[i] == "'":
+            in_single_quote = True
+            current_line.append(text[i])
+            i += 1
+            continue
+
+        if text[i] == '"':
+            in_double_quote = True
+            current_line.append(text[i])
+            i += 1
+            continue
+
+        if text[i] == "\n":
+            flush_line()
+            i += 1
+            continue
+
+        current_line.append(text[i])
+        i += 1
+
+    flush_line()
+
+    return "\n".join(output_lines) + ("\n" if text.endswith("\n") else "")
+
+
 def normalize_code_text(text: str) -> str:
     # Normalize line endings for stable output.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -99,8 +186,8 @@ def make_listing_title(index: int, display_name: str, relative_path: str) -> str
     # Format close to the diploma example.
     # Keeps basename readable, but also includes path so the file is identifiable.
     if "/" in relative_path:
-        return f"Лістинг А.{index}  –\t{display_name} ({relative_path})"
-    return f"Лістинг А.{index}  –\t{display_name}"
+        return f"Лістинг А.{index} – {display_name} ({os.path.dirname(relative_path)})"
+    return f"Лістинг А.{index} – {display_name}"
 
 
 def generate_appendix_text(repo_root: Path) -> tuple[str, list[str]]:
@@ -120,7 +207,7 @@ def generate_appendix_text(repo_root: Path) -> tuple[str, list[str]]:
             chunks.append("")
             continue
 
-        content = normalize_code_text(read_text_file(file_path))
+        content = normalize_code_text(strip_c_style_comments(read_text_file(file_path)))
         chunks.append(content)
         chunks.append("")
         print(len(content.splitlines()))

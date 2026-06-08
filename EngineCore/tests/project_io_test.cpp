@@ -1,11 +1,14 @@
 #include "io/project/project_io.h"
 #include "io/media/media_importer.h"
-#include "test_compat.h"
+
+#include "common/linear_rgba_image.h"
+#include "rendering/color_space.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -14,8 +17,10 @@
 #include <limits>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
+#include <gtc/packing.hpp>
 #include <serializer.h>
 
 namespace {
@@ -27,6 +32,141 @@ std::size_t CountRasterLayers(const AnimationAPP::Composition& composition) {
         [](const AnimationAPP::Layer& layer) {
             return AnimationAPP::raster_content(layer) != nullptr;
         }));
+}
+
+bool image_layout_is_valid(const AnimationAPP::ImageRgba8& image) {
+    if (image.width <= 0 || image.height <= 0) {
+        return false;
+    }
+    const std::size_t width = static_cast<std::size_t>(image.width);
+    const std::size_t height = static_cast<std::size_t>(image.height);
+    if (width > (std::numeric_limits<std::size_t>::max() / 4u)) {
+        return false;
+    }
+    const std::size_t row_bytes = width * 4u;
+    if (height > (std::numeric_limits<std::size_t>::max() / row_bytes)) {
+        return false;
+    }
+    return image.pixels.size() == row_bytes * height;
+}
+
+std::vector<std::uint16_t> srgb_rgba8_to_linear_rgba16_gl_words(
+    const std::uint8_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    if (!pixels || width <= 0 || height <= 0) {
+        return {};
+    }
+    std::vector<std::uint16_t> output(
+        static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) * 4u,
+        0u);
+    for (int y = 0; y < height; ++y) {
+        const int src_y = pixels_top_to_bottom ? y : height - 1 - y;
+        const int dst_y = height - 1 - y;
+        for (int x = 0; x < width; ++x) {
+            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
+            const std::size_t dst = static_cast<std::size_t>((dst_y * width + x) * 4);
+            const float r =
+                AnimationAPP::color_space::srgb_to_linear_channel(
+                    static_cast<float>(pixels[src + 0u]) / 255.0f);
+            const float g =
+                AnimationAPP::color_space::srgb_to_linear_channel(
+                    static_cast<float>(pixels[src + 1u]) / 255.0f);
+            const float b =
+                AnimationAPP::color_space::srgb_to_linear_channel(
+                    static_cast<float>(pixels[src + 2u]) / 255.0f);
+            const float a = static_cast<float>(pixels[src + 3u]) / 255.0f;
+            output[dst + 0u] = glm::packHalf1x16(r);
+            output[dst + 1u] = glm::packHalf1x16(g);
+            output[dst + 2u] = glm::packHalf1x16(b);
+            output[dst + 3u] = glm::packHalf1x16(a);
+        }
+    }
+    return output;
+}
+
+bool linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
+    const std::vector<std::uint16_t>& pixels,
+    int width,
+    int height,
+    std::vector<std::uint8_t>* out_pixels) {
+    if (!out_pixels || width <= 0 || height <= 0 ||
+        pixels.size() !=
+            static_cast<std::size_t>(width) *
+                static_cast<std::size_t>(height) * 4u) {
+        return false;
+    }
+    out_pixels->assign(pixels.size(), 0u);
+    for (int y = 0; y < height; ++y) {
+        const int src_y = height - 1 - y;
+        for (int x = 0; x < width; ++x) {
+            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
+            const std::size_t dst = static_cast<std::size_t>((y * width + x) * 4);
+            (*out_pixels)[dst + 0u] =
+                static_cast<std::uint8_t>(std::lround(
+                    std::clamp(
+                        AnimationAPP::color_space::linear_to_srgb_channel(
+                            glm::unpackHalf1x16(pixels[src + 0u])),
+                        0.0f,
+                        1.0f) *
+                    255.0f));
+            (*out_pixels)[dst + 1u] =
+                static_cast<std::uint8_t>(std::lround(
+                    std::clamp(
+                        AnimationAPP::color_space::linear_to_srgb_channel(
+                            glm::unpackHalf1x16(pixels[src + 1u])),
+                        0.0f,
+                        1.0f) *
+                    255.0f));
+            (*out_pixels)[dst + 2u] =
+                static_cast<std::uint8_t>(std::lround(
+                    std::clamp(
+                        AnimationAPP::color_space::linear_to_srgb_channel(
+                            glm::unpackHalf1x16(pixels[src + 2u])),
+                        0.0f,
+                        1.0f) *
+                    255.0f));
+            (*out_pixels)[dst + 3u] =
+                static_cast<std::uint8_t>(std::lround(
+                    std::clamp(glm::unpackHalf1x16(pixels[src + 3u]), 0.0f, 1.0f) *
+                    255.0f));
+        }
+    }
+    return true;
+}
+
+bool image_rgba8_to_linear_rgba16_for_test(
+    const AnimationAPP::ImageRgba8& image,
+    AnimationAPP::LinearRgba16Image* out_image,
+    bool pixels_top_to_bottom) {
+    if (!out_image || !image_layout_is_valid(image)) {
+        return false;
+    }
+    out_image->width = image.width;
+    out_image->height = image.height;
+    out_image->pixels = srgb_rgba8_to_linear_rgba16_gl_words(
+        image.pixels.data(),
+        image.width,
+        image.height,
+        pixels_top_to_bottom);
+    return AnimationAPP::linear_rgba16_image_layout_valid(*out_image);
+}
+
+bool linear_rgba16_to_image_rgba8_for_test(
+    const AnimationAPP::LinearRgba16Image& image,
+    AnimationAPP::ImageRgba8* out_image) {
+    if (!out_image || !AnimationAPP::linear_rgba16_image_layout_valid(image)) {
+        return false;
+    }
+    out_image->width = image.width;
+    out_image->height = image.height;
+    return linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
+        image.pixels,
+        image.width,
+        image.height,
+        &out_image->pixels);
 }
 
 struct SourceContext {
@@ -71,9 +211,10 @@ bool read_single_layer(
     }
     for (const auto& payload_image : context->payload_images) {
         if (payload_image.first == payload_id) {
-            if (!AnimationAPP::image_rgba8_to_linear_rgba16_for_test(
+            if (!image_rgba8_to_linear_rgba16_for_test(
                     payload_image.second,
-                    out_image)) {
+                    out_image,
+                    true)) {
                 return false;
             }
             ++context->calls;
@@ -150,7 +291,7 @@ bool write_collect_layer(
         return false;
     }
     AnimationAPP::ImageRgba8 decoded;
-    if (!AnimationAPP::linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
+    if (!linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
         return false;
     }
     context->payloads.push_back(

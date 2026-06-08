@@ -1,6 +1,4 @@
 #include "rendering/raster/tiled_layer_assembler.h"
-#include "test_compat.h"
-
 #include "gpu/gl_helpers.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 #include "common/utilities.h"
@@ -56,26 +54,6 @@ std::vector<unsigned char> readTexturePixelTopLeft(
     return readTexturePixelGlBottomLeft(texture_id, x, texture_height - 1 - y);
 }
 
-std::vector<std::uint8_t> solidRgba8TilePixels(
-    int width,
-    int height,
-    std::uint8_t red,
-    std::uint8_t green,
-    std::uint8_t blue,
-    std::uint8_t alpha) {
-    std::vector<std::uint8_t> pixels(
-        static_cast<std::size_t>(width) *
-        static_cast<std::size_t>(height) *
-        4u);
-    for (std::size_t index = 0; index < pixels.size(); index += 4u) {
-        pixels[index + 0u] = red;
-        pixels[index + 1u] = green;
-        pixels[index + 2u] = blue;
-        pixels[index + 3u] = alpha;
-    }
-    return pixels;
-}
-
 bool restoreSolidTile(
     AnimationAPP::TiledRasterRuntime& runtime,
     AnimationAPP::RasterTileCoord coord,
@@ -88,14 +66,20 @@ bool restoreSolidTile(
     if (AnimationAPP::raster_rect_empty(bounds)) {
         return false;
     }
-    const std::vector<std::uint8_t> pixels = solidRgba8TilePixels(
-        bounds.width,
-        bounds.height,
-        red,
-        green,
-        blue,
-        alpha);
-    return AnimationAPP::restore_tile_srgb_rgba8_for_test(runtime, 
+    const std::uint16_t linear_red = red ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_green = green ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_blue = blue ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_alpha = alpha ? 0x3C00u : 0x0000u;
+    std::vector<std::uint16_t> pixels(
+        static_cast<std::size_t>(bounds.width) *
+        static_cast<std::size_t>(bounds.height) * 4u);
+    for (std::size_t index = 0; index < pixels.size(); index += 4u) {
+        pixels[index + 0u] = linear_red;
+        pixels[index + 1u] = linear_green;
+        pixels[index + 2u] = linear_blue;
+        pixels[index + 3u] = linear_alpha;
+    }
+    return runtime.restoreTileLinearRgba16(
         coord,
         pixels.data(),
         bounds.width,

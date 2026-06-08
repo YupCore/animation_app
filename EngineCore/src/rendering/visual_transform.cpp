@@ -173,6 +173,18 @@ bool build_layer_render_transform(
     if (visual_transform_target_is_source_instance(target_kind)) {
         authored_transform =
             resolve_source_instance_transform(layer, source_instance_id);
+        // Source-instance transforms have no Flutter UI for the pivot, so
+        // the storage anchor stays at (0, 0) by default. Without this
+        // fallback the cel scale/rotation snaps around the cel's top-left
+        // instead of its center. The overlay drag still works because
+        // non-zero anchors (user drag) pass through unchanged.
+        if (authored_transform.anchor[0] == 0.0f &&
+            authored_transform.anchor[1] == 0.0f) {
+            const glm::vec2 pivot =
+                resolved_source_transform_pivot(source_geometry);
+            authored_transform.anchor[0] = pivot.x;
+            authored_transform.anchor[1] = pivot.y;
+        }
         const RasterLayer* raster = raster_content(layer);
         const std::uint32_t parent_width = raster ? raster->width : source_width;
         const std::uint32_t parent_height = raster ? raster->height : source_height;

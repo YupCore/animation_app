@@ -1,5 +1,5 @@
 #include "rendering/media/media_source_resolver.h"
-#include "test_compat.h"
+#include "test_image_write.h"
 
 #include "io/media/media_importer.h"
 

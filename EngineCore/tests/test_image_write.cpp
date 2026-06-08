@@ -1,4 +1,4 @@
-#include "test_compat.h"
+#include "test_image_write.h"
 
 #include "io/media/ffmpeg_utils.h"
 
@@ -10,8 +10,6 @@
 #include <limits>
 #include <string>
 #include <vector>
-
-#include <gtc/packing.hpp>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -244,84 +242,7 @@ bool encode_single_frame(
     return true;
 }
 
-std::vector<std::uint16_t> srgb_rgba8_to_linear_rgba16_gl_words(
-    const std::uint8_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    if (!pixels || width <= 0 || height <= 0) {
-        return {};
-    }
-    std::vector<std::uint16_t> output(
-        static_cast<std::size_t>(width) *
-        static_cast<std::size_t>(height) * 4u,
-        0u);
-    for (int y = 0; y < height; ++y) {
-        const int src_y = pixels_top_to_bottom ? y : height - 1 - y;
-        const int dst_y = height - 1 - y;
-        for (int x = 0; x < width; ++x) {
-            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
-            const std::size_t dst = static_cast<std::size_t>((dst_y * width + x) * 4);
-            const float r =
-                color_space::srgb_to_linear_channel(static_cast<float>(pixels[src + 0u]) / 255.0f);
-            const float g =
-                color_space::srgb_to_linear_channel(static_cast<float>(pixels[src + 1u]) / 255.0f);
-            const float b =
-                color_space::srgb_to_linear_channel(static_cast<float>(pixels[src + 2u]) / 255.0f);
-            const float a = static_cast<float>(pixels[src + 3u]) / 255.0f;
-            output[dst + 0u] = glm::packHalf1x16(r);
-            output[dst + 1u] = glm::packHalf1x16(g);
-            output[dst + 2u] = glm::packHalf1x16(b);
-            output[dst + 3u] = glm::packHalf1x16(a);
-        }
-    }
-    return output;
-}
-
-bool linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
-    const std::vector<std::uint16_t>& pixels,
-    int width,
-    int height,
-    std::vector<std::uint8_t>* out_pixels) {
-    if (!out_pixels || width <= 0 || height <= 0 ||
-        pixels.size() !=
-            static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u) {
-        return false;
-    }
-    out_pixels->assign(pixels.size(), 0u);
-    for (int y = 0; y < height; ++y) {
-        const int src_y = height - 1 - y;
-        for (int x = 0; x < width; ++x) {
-            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
-            const std::size_t dst = static_cast<std::size_t>((y * width + x) * 4);
-            (*out_pixels)[dst + 0u] =
-                linear_float_to_srgb_byte_for_test(glm::unpackHalf1x16(pixels[src + 0u]));
-            (*out_pixels)[dst + 1u] =
-                linear_float_to_srgb_byte_for_test(glm::unpackHalf1x16(pixels[src + 1u]));
-            (*out_pixels)[dst + 2u] =
-                linear_float_to_srgb_byte_for_test(glm::unpackHalf1x16(pixels[src + 2u]));
-            (*out_pixels)[dst + 3u] =
-                unorm8_from_float_for_test(glm::unpackHalf1x16(pixels[src + 3u]));
-        }
-    }
-    return true;
-}
-
 } // namespace
-
-float srgb_byte_to_linear_float_for_test(std::uint8_t value) {
-    return color_space::srgb_to_linear_channel(static_cast<float>(value) / 255.0f);
-}
-
-std::uint8_t unorm8_from_float_for_test(float value) {
-    return static_cast<std::uint8_t>(
-        std::clamp(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f), 0l, 255l));
-}
-
-std::uint8_t linear_float_to_srgb_byte_for_test(float value) {
-    return unorm8_from_float_for_test(color_space::linear_to_srgb_channel(value));
-}
 
 bool write_image_rgba8_for_test(
     std::vector<std::uint8_t>* out_bytes,
@@ -358,38 +279,6 @@ bool write_image_rgba8_for_test(
         static_cast<std::streamsize>(bytes.size()));
     stream.close();
     return stream.good();
-}
-
-bool image_rgba8_to_linear_rgba16_for_test(
-    const ImageRgba8& image,
-    LinearRgba16Image* out_image,
-    bool pixels_top_to_bottom) {
-    if (!out_image || !image_layout_is_valid(image)) {
-        return false;
-    }
-    out_image->width = image.width;
-    out_image->height = image.height;
-    out_image->pixels = srgb_rgba8_to_linear_rgba16_gl_words(
-        image.pixels.data(),
-        image.width,
-        image.height,
-        pixels_top_to_bottom);
-    return linear_rgba16_image_layout_valid(*out_image);
-}
-
-bool linear_rgba16_to_image_rgba8_for_test(
-    const LinearRgba16Image& image,
-    ImageRgba8* out_image) {
-    if (!out_image || !linear_rgba16_image_layout_valid(image)) {
-        return false;
-    }
-    out_image->width = image.width;
-    out_image->height = image.height;
-    return linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
-        image.pixels,
-        image.width,
-        image.height,
-        &out_image->pixels);
 }
 
 } // namespace AnimationAPP

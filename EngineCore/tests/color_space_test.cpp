@@ -1,9 +1,8 @@
 #include "rendering/color_space.h"
-#include "test_compat.h"
-
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 
 namespace {
 
@@ -99,7 +98,8 @@ TEST(ColorSpaceTest, SrgbByteToLinearFloatMidGray) {
     // 8-bit sRGB 128 -> 128/255 ~= 0.50196 sRGB -> ~0.2159 linear. The
     // tolerance accommodates the 1/255 step at the 8-bit boundary; the
     // reference is the inverse of the exact 8-bit value, not of 0.5.
-    const float v = AnimationAPP::srgb_byte_to_linear_float_for_test(128);
+    const float v =
+        AnimationAPP::color_space::srgb_to_linear_channel(128.0f / 255.0f);
     EXPECT_NEAR(v, 0.21586f, 5e-4f);
 }
 
@@ -107,11 +107,11 @@ TEST(ColorSpaceTest, LinearFloatToSrgbByteRoundTripIdentity) {
     // Round-trip a sweep of 8-bit sRGB values: byte -> linear -> byte must
     // hold to within 1 LSB (off-by-one is expected from the float lround).
     for (int b = 0; b <= 255; ++b) {
-        const float linear = AnimationAPP::srgb_byte_to_linear_float_for_test(
-            static_cast<std::uint8_t>(b));
-        const std::uint8_t back =
-            AnimationAPP::linear_float_to_srgb_byte_for_test(linear);
-        EXPECT_NEAR(static_cast<int>(back), b, 1) << "b=" << b;
+        const float linear = AnimationAPP::color_space::srgb_to_linear_channel(
+            static_cast<float>(b) / 255.0f);
+        const int back = static_cast<int>(std::lround(
+            AnimationAPP::color_space::linear_to_srgb_channel(linear) * 255.0f));
+        EXPECT_NEAR(back, b, 1) << "b=" << b;
     }
 }
 

@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "test_compat.h"
+#include "test_image_write.h"
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include <gtc/packing.hpp>
 #include <glm.hpp>
 
 namespace fs = std::filesystem;
@@ -315,20 +316,20 @@ TEST_F(MediaSourceSamplingGlFixture, SmudgeUnderlaySamplesMediaLayerBelowActiveP
     AnimationAPP::PaintLayerRuntime* runtime =
         m_renderer.getActivePaintLayerRuntime();
     ASSERT_NE(runtime, nullptr);
-    std::vector<std::uint8_t> pixels;
-    ASSERT_TRUE(AnimationAPP::export_paint_layer_srgb_rgba8_for_test(*runtime, &pixels));
+    std::vector<std::uint16_t> pixels;
+    ASSERT_TRUE(runtime->exportLinearRgba16(&pixels));
     ASSERT_FALSE(pixels.empty());
     bool any_red_smear = false;
     bool any_alpha = false;
     for (std::size_t index = 0; index + 3u < pixels.size(); index += 4u) {
-        const std::uint8_t r = pixels[index + 0u];
-        const std::uint8_t g = pixels[index + 1u];
-        const std::uint8_t b = pixels[index + 2u];
-        const std::uint8_t a = pixels[index + 3u];
-        if (r > 32u && r > g + 32u && r > b + 32u) {
+        const float r = glm::unpackHalf1x16(pixels[index + 0u]);
+        const float g = glm::unpackHalf1x16(pixels[index + 1u]);
+        const float b = glm::unpackHalf1x16(pixels[index + 2u]);
+        const float a = glm::unpackHalf1x16(pixels[index + 3u]);
+        if (r > 0.12f && r > g + 0.12f && r > b + 0.12f) {
             any_red_smear = true;
         }
-        if (a > 0u) {
+        if (a > 0.0f) {
             any_alpha = true;
         }
     }

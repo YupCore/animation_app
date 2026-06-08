@@ -1,5 +1,5 @@
 #include "io/media/image_sequence_source.h"
-#include "test_compat.h"
+#include "test_image_write.h"
 #include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>

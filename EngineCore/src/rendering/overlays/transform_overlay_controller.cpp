@@ -1518,6 +1518,13 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                                             &secondary_center_x,
                                             &secondary_center_y)) {
                                         rect_geometry.secondary_visible = true;
+                                        ENGINE_LOG(
+                                            "DBG secondary: tl=(%f,%f) tr=(%f,%f) br=(%f,%f) bl=(%f,%f) visible=%d",
+                                            content_visual_rect.top_left.x, content_visual_rect.top_left.y,
+                                            content_visual_rect.top_right.x, content_visual_rect.top_right.y,
+                                            content_visual_rect.bottom_right.x, content_visual_rect.bottom_right.y,
+                                            content_visual_rect.bottom_left.x, content_visual_rect.bottom_left.y,
+                                            rect_geometry.secondary_visible ? 1 : 0);
                                     }
                                 }
                             }

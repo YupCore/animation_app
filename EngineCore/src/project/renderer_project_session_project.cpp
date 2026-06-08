@@ -1318,11 +1318,10 @@ namespace AnimationAPP
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        const float current_opacity = before
-            ? (find_layer_by_id(*before, layer_id)
-                ? find_layer_by_id(*before, layer_id)->opacity
-                : 1.0f)
-            : 1.0f;
+        const Layer* current_layer =
+            before ? find_layer_by_id(*before, layer_id) : nullptr;
+        const float current_opacity =
+            current_layer ? current_layer->opacity : 1.0f;
         const bool applied = target_kind == TransformTargetKind::Layer
             ? set_layer_properties(
                 m_projectDocument,
@@ -1360,11 +1359,10 @@ namespace AnimationAPP
         const Composition* before =
             find_composition_by_id(m_projectDocument, composition_id);
         const std::uint64_t before_revision = before ? before->render_revision : 0u;
-        const float current_opacity = before
-            ? (find_layer_by_id(*before, layer_id)
-                ? find_layer_by_id(*before, layer_id)->opacity
-                : 1.0f)
-            : 1.0f;
+        const Layer* current_layer =
+            before ? find_layer_by_id(*before, layer_id) : nullptr;
+        const float current_opacity =
+            current_layer ? current_layer->opacity : 1.0f;
         const bool applied = target_kind == TransformTargetKind::Layer
             ? set_layer_properties(
                 m_projectDocument,

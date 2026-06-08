@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "test_compat.h"
+#include "test_image_write.h"
 #include "wgl_test_context.h"
 
 #include "brush_engine/brush.h"
@@ -10,6 +10,7 @@
 #include "io/project/project_io.h"
 #include "io/project/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
+#include "rendering/raster/raster_layer_runtime.h"
 
 #include <gtest/gtest.h>
 #include <serializer.h>
@@ -6327,20 +6328,17 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFollowImportedRuntimeO
         session.rasterLayerRuntimes().activeState(session.document());
     ASSERT_NE(runtime, nullptr);
 
-    std::vector<std::uint8_t> source_pixels(64u * 64u * 4u, 0u);
+    std::vector<std::uint16_t> source_linear(64u * 64u * 4u, 0x0000u);
     for (int y = 4; y < 13; ++y) {
         for (int x = 16; x < 49; ++x) {
             const std::size_t index =
                 (static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u;
-            source_pixels[index] = 0u;
-            source_pixels[index + 1u] = 0u;
-            source_pixels[index + 2u] = 0u;
-            source_pixels[index + 3u] = 255u;
+            source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_srgb_rgba8_for_test(
+    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
         *runtime,
-        source_pixels.data(),
+        source_linear.data(),
         64,
         64,
         true));

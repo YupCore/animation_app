@@ -1925,6 +1925,69 @@ void main() {
     },
   );
 
+  test('applyCelTransform sends non-identity scale/rotation with default anchor',
+      () async {
+    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+    final exposures = [
+      _exposure(layerId: 12, start: 0, length: 24, drawingId: 77),
+    ];
+    final timeline = _timelineWithExposures(
+      layerId: 12,
+      exposures: exposures,
+    );
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(
+      timelinePanelControllerProvider.notifier,
+    );
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+      timeline: timeline,
+    );
+
+    await controller.setTransformTarget(TimelineTransformTarget.cel);
+
+    const celTransform = TimelineCelTransform(
+      positionX: 42,
+      positionY: -16,
+      scaleX: 1.5,
+      scaleY: 0.5,
+      rotationDegrees: 30,
+    );
+    await controller.applyCelTransform(
+      compositionId: 1,
+      layerId: 12,
+      drawingId: 77,
+      transform: celTransform,
+    );
+
+    expect(fakeEngine.transformSetCalls, hasLength(1));
+    final sent = fakeEngine.transformSetCalls.single;
+    expect(sent.compositionId, 1);
+    expect(sent.layerId, 12);
+    expect(sent.targetKind, EngineTransformTargetKind.sourceInstance);
+    expect(sent.sourceInstanceId, 77);
+    expect(sent.positionX, closeTo(42, 0.0001));
+    expect(sent.positionY, closeTo(-16, 0.0001));
+    expect(sent.scaleX, closeTo(1.5, 0.0001));
+    expect(sent.scaleY, closeTo(0.5, 0.0001));
+    // 30 degrees in radians.
+    expect(sent.rotationRadians, closeTo(30 * 0.017453292519943295, 1e-9));
+    // No Flutter UI exposes the cel anchor, so the payload always
+    // ships with anchor=0. The native side falls back to the
+    // geometry pivot at render time.
+    expect(sent.anchorX, 0);
+    expect(sent.anchorY, 0);
+  });
+
   test('resetLayerProperties can record from preview draft values', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
     final fakeEngine = _TimelineEngineService(layers: [layer]);
