@@ -25,6 +25,34 @@
 
 namespace AnimationAPP {
 
+    namespace {
+
+    const std::uint16_t* pixels_in_gl_row_order(
+        const std::uint16_t* pixels,
+        int width,
+        int height,
+        bool pixels_top_to_bottom,
+        std::vector<std::uint16_t>* scratch)
+    {
+        if (!pixels || !scratch || width <= 0 || height <= 0 || !pixels_top_to_bottom) {
+            return pixels;
+        }
+        const std::size_t row_words = static_cast<std::size_t>(width) * 4u;
+        scratch->resize(row_words * static_cast<std::size_t>(height));
+        for (int y = 0; y < height; ++y) {
+            const std::size_t src_offset = static_cast<std::size_t>(y) * row_words;
+            const std::size_t dst_offset =
+                static_cast<std::size_t>(height - 1 - y) * row_words;
+            std::memcpy(
+                scratch->data() + dst_offset,
+                pixels + src_offset,
+                row_words * sizeof(std::uint16_t));
+        }
+        return scratch->data();
+    }
+
+    } // namespace
+
     #pragma region Constructors Destructors
     PaintLayerRuntime::PaintLayerRuntime()
         : m_isDrawing(false)
@@ -1780,20 +1808,24 @@ namespace AnimationAPP {
         if (width_size > (std::numeric_limits<std::size_t>::max() / 4u)) {
             return false;
         }
-        if (pixels_top_to_bottom) {
-            return false;
-        }
 
         if (!initialize(width, height)) {
             return false;
         }
+        std::vector<std::uint16_t> upload_storage;
+        const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
+            pixels,
+            width,
+            height,
+            pixels_top_to_bottom,
+            &upload_storage);
         if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
                 *m_paintTargets.clean_source->getColorTexture(),
                 0,
                 0,
                 width,
                 height,
-                pixels)) {
+                upload_pixels)) {
             return false;
         }
         if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
@@ -1802,7 +1834,7 @@ namespace AnimationAPP {
                 0,
                 width,
                 height,
-                pixels)) {
+                upload_pixels)) {
             return false;
         }
         return true;

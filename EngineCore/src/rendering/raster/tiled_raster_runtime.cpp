@@ -23,6 +23,29 @@ std::uint64_t next_tiled_runtime_instance_id() {
     return g_next_tiled_runtime_instance_id.fetch_add(1u, std::memory_order_relaxed);
 }
 
+const std::uint16_t* pixels_in_gl_row_order(
+    const std::uint16_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom,
+    std::vector<std::uint16_t>* scratch) {
+    if (!pixels || !scratch || width <= 0 || height <= 0 || !pixels_top_to_bottom) {
+        return pixels;
+    }
+    const std::size_t row_words = static_cast<std::size_t>(width) * 4u;
+    scratch->resize(row_words * static_cast<std::size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        const std::size_t src_offset = static_cast<std::size_t>(y) * row_words;
+        const std::size_t dst_offset =
+            static_cast<std::size_t>(height - 1 - y) * row_words;
+        std::memcpy(
+            scratch->data() + dst_offset,
+            pixels + src_offset,
+            row_words * sizeof(std::uint16_t));
+    }
+    return scratch->data();
+}
+
 bool linear_rgba_region_is_zero(
     const std::uint16_t* pixels,
     int image_width,
@@ -237,22 +260,32 @@ bool TiledRasterRuntime::importLinearRgba16(
     if (!pixels || width <= 0 || height <= 0) {
         return false;
     }
-    if (pixels_top_to_bottom) {
-        return false;
-    }
     if (!initialize(width, height)) {
         return false;
     }
     clear();
     m_width = width;
     m_height = height;
+    std::vector<std::uint16_t> upload_storage;
+    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
+        pixels,
+        width,
+        height,
+        pixels_top_to_bottom,
+        &upload_storage);
     Framebuffer source;
     if (!source.create("TiledRasterRuntime_ImportLinear", make_linear_half_canvas_desc(width, height))) {
         return false;
     }
     Texture* texture = source.getColorTexture();
     if (!texture ||
-        !GlHelpers::uploadTextureHalfFloatRgbaRect(*texture, 0, 0, width, height, pixels)) {
+        !GlHelpers::uploadTextureHalfFloatRgbaRect(
+            *texture,
+            0,
+            0,
+            width,
+            height,
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -273,20 +306,30 @@ bool TiledRasterRuntime::importLinearRgba16Rect(
     if (!pixels || width != m_width || height != m_height || !isInitialized()) {
         return false;
     }
-    if (pixels_top_to_bottom) {
-        return false;
-    }
     rect = raster_rect_intersection(rect, raster_layer_bounds(m_width, m_height));
     if (raster_rect_empty(rect)) {
         return true;
     }
+    std::vector<std::uint16_t> upload_storage;
+    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
+        pixels,
+        width,
+        height,
+        pixels_top_to_bottom,
+        &upload_storage);
     Framebuffer source;
     if (!source.create("TiledRasterRuntime_ImportLinearRect", make_linear_half_canvas_desc(width, height))) {
         return false;
     }
     Texture* texture = source.getColorTexture();
     if (!texture ||
-        !GlHelpers::uploadTextureHalfFloatRgbaRect(*texture, 0, 0, width, height, pixels)) {
+        !GlHelpers::uploadTextureHalfFloatRgbaRect(
+            *texture,
+            0,
+            0,
+            width,
+            height,
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -308,9 +351,6 @@ bool TiledRasterRuntime::importLinearRgba16Subrect(
     if (requested_dest.width > source_width || requested_dest.height > source_height) {
         return false;
     }
-    if (pixels_top_to_bottom) {
-        return false;
-    }
     const RasterIntRect clipped_dest =
         raster_rect_intersection(requested_dest, raster_layer_bounds(m_width, m_height));
     if (raster_rect_empty(clipped_dest)) {
@@ -322,6 +362,13 @@ bool TiledRasterRuntime::importLinearRgba16Subrect(
         clipped_dest.width,
         clipped_dest.height,
     };
+    std::vector<std::uint16_t> upload_storage;
+    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
+        pixels,
+        source_width,
+        source_height,
+        pixels_top_to_bottom,
+        &upload_storage);
     Framebuffer source;
     if (!source.create(
             "TiledRasterRuntime_ImportLinearSubrect",
@@ -336,7 +383,7 @@ bool TiledRasterRuntime::importLinearRgba16Subrect(
             0,
             source_width,
             source_height,
-            pixels)) {
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -636,9 +683,6 @@ bool TiledRasterRuntime::importTileLinearRgba16(
     if (!pixels) {
         return false;
     }
-    if (pixels_top_to_bottom) {
-        return false;
-    }
     if (linear_rgba_region_is_zero(
             pixels,
             width,
@@ -648,6 +692,13 @@ bool TiledRasterRuntime::importTileLinearRgba16(
         return clearTile(coord);
     }
 
+    std::vector<std::uint16_t> upload_storage;
+    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
+        pixels,
+        width,
+        height,
+        pixels_top_to_bottom,
+        &upload_storage);
     RasterTileRuntime* tile = ensureTile(coord);
     if (!tile || !tile->framebuffer.isValid()) {
         return false;
@@ -660,7 +711,7 @@ bool TiledRasterRuntime::importTileLinearRgba16(
             0,
             width,
             height,
-            pixels)) {
+            upload_pixels)) {
         return false;
     }
     markTileModified(*tile, bounds);
@@ -688,7 +739,7 @@ bool TiledRasterRuntime::recreateGpuResourcesForContextRestore() {
                 backup.data(),
                 bounds.width,
                 bounds.height,
-                true)) {
+                false)) {
             return false;
         }
     }
