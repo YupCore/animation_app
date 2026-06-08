@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_store.dart';
 import 'package:animation_app/features/editor_shell/application/project_session_store.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
@@ -370,14 +371,14 @@ void main() {
     await container
         .read(timelinePanelControllerProvider.notifier)
         .setTransformTarget(TimelineTransformTarget.cel);
-      await tester.pump();
+    await tester.pump();
 
-      expect(find.text('Target'), findsOneWidget);
-      expect(find.text('Cel'), findsWidgets);
-      expect(
-        find.byKey(const ValueKey('viewport-transform-space-select')),
-        findsNothing,
-      );
+    expect(find.text('Target'), findsOneWidget);
+    expect(find.text('Artwork'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('viewport-transform-space-select')),
+      findsNothing,
+    );
     expect(
       find.byKey(
         const ValueKey('viewport-transform-pivot-compensation-switch'),
@@ -388,6 +389,92 @@ void main() {
       find.byKey(
         const ValueKey('viewport-transform-maintain-aspect-ratio-switch'),
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('transform tool defaults to artwork target for raster drawings', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+        );
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(timelinePanelControllerProvider).transformTarget,
+      TimelineTransformTarget.cel,
+    );
+    expect(find.text('Frame'), findsWidgets);
+    expect(find.text('Artwork'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('viewport-transform-target-frame-only-value')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('transform tool shows frame-only target when artwork is absent', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _blankRasterTimeline(layer),
+        );
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(timelinePanelControllerProvider).transformTarget,
+      TimelineTransformTarget.layer,
+    );
+    expect(
+      find.byKey(const ValueKey('viewport-transform-target-frame-only-value')),
       findsOneWidget,
     );
   });
@@ -1132,6 +1219,39 @@ EngineCompositionTimelineSnapshot _rasterTimelineWithDrawing(
             length: 600,
             drawingId: drawingId,
             isBlank: false,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+EngineCompositionTimelineSnapshot _blankRasterTimeline(
+  EngineLayerSnapshot layer,
+) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: layer.compositionId,
+    activeLayerId: layer.id,
+    activeFrame: 0,
+    durationFrames: 600,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: [
+      EngineRasterLayerTimelineSnapshot(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        creationMode: EngineExposureCreationMode.holdUntilNext,
+        fixedExposureLength: 1,
+        preBehavior: EnginePrePostBehavior.none,
+        postBehavior: EnginePrePostBehavior.none,
+        exposures: [
+          EngineExposureSpanSnapshot(
+            compositionId: layer.compositionId,
+            layerId: layer.id,
+            start: 0,
+            length: 600,
+            drawingId: 0,
+            isBlank: true,
           ),
         ],
       ),

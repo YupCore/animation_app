@@ -79,11 +79,14 @@ class _ViewportTransformControls extends ConsumerWidget {
         final activeLayer = timelineState.layers.where(
           (layer) => layer.id == timelineState.activeLayerId,
         );
-        final celEnabled =
+        final artworkAvailable =
             activeLayer.isNotEmpty &&
             activeLayer.first.kind == EngineLayerKind.raster &&
             _activeDrawingIdForTimelineState(timelineState) > 0;
-        return (target: timelineState.transformTarget, celEnabled: celEnabled);
+        return (
+          target: timelineState.transformTarget,
+          artworkAvailable: artworkAvailable,
+        );
       }),
     );
     final celTarget = targetUiState.target == TimelineTransformTarget.cel;
@@ -100,17 +103,24 @@ class _ViewportTransformControls extends ConsumerWidget {
             children: [
               _TransformControlRow(
                 label: 'Target',
-                child: _TransformTargetSegmentedControl(
-                  target: targetUiState.target,
-                  celEnabled: targetUiState.celEnabled,
-                  onTargetChanged: (target) {
-                    unawaited(
-                      ref
-                          .read(timelinePanelControllerProvider.notifier)
-                          .setTransformTarget(target),
-                    );
-                  },
-                ),
+                child: targetUiState.artworkAvailable
+                    ? _TransformTargetSegmentedControl(
+                        target: targetUiState.target,
+                        artworkEnabled: targetUiState.artworkAvailable,
+                        onTargetChanged: (target) {
+                          unawaited(
+                            ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .setTransformTarget(target),
+                          );
+                        },
+                      )
+                    : const _TransformSingleTargetValue(
+                        label: 'Frame',
+                        key: ValueKey(
+                          'viewport-transform-target-frame-only-value',
+                        ),
+                      ),
               ),
               _TransformControlRow(
                 label: 'Mode',
@@ -283,12 +293,12 @@ class _TransformControlRow extends StatelessWidget {
 class _TransformTargetSegmentedControl extends StatelessWidget {
   const _TransformTargetSegmentedControl({
     required this.target,
-    required this.celEnabled,
+    required this.artworkEnabled,
     required this.onTargetChanged,
   });
 
   final TimelineTransformTarget target;
-  final bool celEnabled;
+  final bool artworkEnabled;
   final ValueChanged<TimelineTransformTarget> onTargetChanged;
 
   @override
@@ -306,7 +316,7 @@ class _TransformTargetSegmentedControl extends StatelessWidget {
         children: [
           Expanded(
             child: _TransformTargetButton(
-              label: 'Layer',
+              label: 'Frame',
               selected: target == TimelineTransformTarget.layer,
               enabled: true,
               onTap: () => onTargetChanged(TimelineTransformTarget.layer),
@@ -314,13 +324,42 @@ class _TransformTargetSegmentedControl extends StatelessWidget {
           ),
           Expanded(
             child: _TransformTargetButton(
-              label: 'Cel',
+              label: 'Artwork',
               selected: target == TimelineTransformTarget.cel,
-              enabled: celEnabled,
+              enabled: artworkEnabled,
               onTap: () => onTargetChanged(TimelineTransformTarget.cel),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TransformSingleTargetValue extends StatelessWidget {
+  const _TransformSingleTargetValue({required this.label, super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      height: 28,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: colors.editorControlSurfaceRaised,
+        border: Border.all(color: colors.editorControlBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: colors.foreground,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

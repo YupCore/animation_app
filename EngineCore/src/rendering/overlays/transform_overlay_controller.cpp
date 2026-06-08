@@ -99,6 +99,18 @@ bool build_probe_render_transform(
         out_render_transform);
 }
 
+bool overlay_rects_differ(
+    const std::array<float, 8>& first,
+    const std::array<float, 8>& second) {
+    constexpr float kCornerEpsilon = 0.01f;
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        if (std::abs(first[index] - second[index]) > kCornerEpsilon) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool update_visible_source_geometry_for_target(
     TransformOverlayContext& context,
     const Composition& composition,
@@ -1488,43 +1500,56 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                         rect_geometry.visible = true;
                         rect_geometry.pivot_visible = !source_instance_target;
 
-                        if (!source_instance_target &&
-                            raster_content(*active_layer) != nullptr &&
+                        if (const RasterLayer* raster = raster_content(*active_layer);
+                            raster != nullptr &&
                             active_drawing_id != kInvalidDrawingId) {
-                            LayerRenderTransform content_render_transform;
-                            if (build_raster_layer_render_transform(
+                            const bool secondary_source_instance_target =
+                                !source_instance_target;
+                            const std::uint64_t secondary_source_instance_id =
+                                secondary_source_instance_target
+                                ? visual_transform_source_instance_id_from_drawing(
+                                      active_drawing_id)
+                                : 0u;
+                            LayerRenderTransform secondary_render_transform;
+                            if (build_layer_render_transform(
                                     *active_composition,
                                     *active_layer,
                                     active_composition->active_frame,
-                                    active_drawing_id,
-                                    &content_render_transform) &&
+                                    secondary_source_instance_target
+                                        ? TransformTargetKind::SourceInstance
+                                        : TransformTargetKind::Layer,
+                                    secondary_source_instance_id,
+                                    make_full_source_geometry(
+                                        raster->width,
+                                        raster->height,
+                                        active_layer->content_revision),
+                                    &secondary_render_transform) &&
                                 update_visible_source_geometry_for_target(
                                     context,
                                     *active_composition,
                                     *active_layer,
                                     active_drawing_id,
-                                    &content_render_transform)) {
-                                VisualRect content_visual_rect;
+                                    &secondary_render_transform)) {
+                                const RasterIntRect secondary_local_rect =
+                                    interaction_local_rect(
+                                        secondary_render_transform,
+                                        secondary_source_instance_target);
+                                VisualRect secondary_visual_rect;
                                 if (build_visual_rect(
-                                        content_render_transform.local_to_composition,
-                                        resolved_geometry_visible_rect(
-                                            content_render_transform.source_geometry),
-                                        &content_visual_rect)) {
+                                        secondary_render_transform.local_to_composition,
+                                        secondary_local_rect,
+                                        &secondary_visual_rect)) {
                                     float secondary_center_x = 0.0f;
                                     float secondary_center_y = 0.0f;
                                     if (write_rect_geometry(
-                                            content_visual_rect,
+                                            secondary_visual_rect,
                                             &rect_geometry.secondary_corners_xy,
                                             &secondary_center_x,
-                                            &secondary_center_y)) {
+                                            &secondary_center_y) &&
+                                        overlay_rects_differ(
+                                            rect_geometry.corners_xy,
+                                            rect_geometry.secondary_corners_xy)) {
                                         rect_geometry.secondary_visible = true;
-                                        ENGINE_LOG(
-                                            "DBG secondary: tl=(%f,%f) tr=(%f,%f) br=(%f,%f) bl=(%f,%f) visible=%d",
-                                            content_visual_rect.top_left.x, content_visual_rect.top_left.y,
-                                            content_visual_rect.top_right.x, content_visual_rect.top_right.y,
-                                            content_visual_rect.bottom_right.x, content_visual_rect.bottom_right.y,
-                                            content_visual_rect.bottom_left.x, content_visual_rect.bottom_left.y,
-                                            rect_geometry.secondary_visible ? 1 : 0);
                                     }
                                 }
                             }

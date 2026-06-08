@@ -111,7 +111,7 @@ String viewportTransformSpaceLabel(ViewportTransformSpace space) {
 
 String viewportTransformTargetLabel(ViewportTransformTarget target) {
   return switch (target) {
-    ViewportTransformTarget.layer => 'Layer',
-    ViewportTransformTarget.cel => 'Cel',
+    ViewportTransformTarget.layer => 'Frame',
+    ViewportTransformTarget.cel => 'Artwork',
   };
 }

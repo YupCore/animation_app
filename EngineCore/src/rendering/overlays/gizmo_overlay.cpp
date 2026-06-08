@@ -24,6 +24,10 @@ constexpr float kRectMoveFillAlpha = 0.08f;
 constexpr float kPivotCrossHalfSizePx = 7.0f;
 constexpr float kPivotHitRadiusPx = 8.0f;
 constexpr float kRectHandleHitPaddingPx = 2.0f;
+constexpr float kScopeLabelPadX = 8.0f;
+constexpr float kScopeLabelPadY = 4.0f;
+constexpr float kScopeLabelOffsetX = 6.0f;
+constexpr float kScopeLabelOffsetY = 20.0f;
 
 ImGuizmo::OPERATION operation_for_mode(EngineTransformOverlayMode mode) {
     switch (mode) {
@@ -42,6 +46,45 @@ ImGuizmo::OPERATION operation_for_mode(EngineTransformOverlayMode mode) {
         default:
             return ImGuizmo::TRANSLATE_X;
     }
+}
+
+struct ScopeLabelStyle {
+    ImU32 fill_color = 0u;
+    ImU32 outline_color = 0u;
+    ImU32 text_color = 0u;
+};
+
+void draw_scope_label(
+    ImDrawList* draw,
+    const ImVec2& anchor,
+    const char* label,
+    const ScopeLabelStyle& style) {
+    if (!draw || !label || !label[0]) {
+        return;
+    }
+    ImFont* font = ImGui::GetFont();
+    if (!font) {
+        return;
+    }
+    const float font_size = ImGui::GetFontSize();
+    const ImVec2 text_size = font->CalcTextSizeA(
+        font_size,
+        FLT_MAX,
+        0.0f,
+        label);
+    const ImVec2 offset_anchor(
+        anchor.x + kScopeLabelOffsetX,
+        anchor.y - kScopeLabelOffsetY);
+    const ImVec2 min(offset_anchor.x, offset_anchor.y - text_size.y);
+    const ImVec2 max(
+        min.x + text_size.x + kScopeLabelPadX * 2.0f,
+        min.y + text_size.y + kScopeLabelPadY * 2.0f);
+    draw->AddRectFilled(min, max, style.fill_color, 5.0f);
+    draw->AddRect(min, max, style.outline_color, 5.0f, 0, 1.0f);
+    draw->AddText(
+        ImVec2(min.x + kScopeLabelPadX, min.y + kScopeLabelPadY),
+        style.text_color,
+        label);
 }
 
 void configure_imgui_style() {
@@ -518,7 +561,7 @@ void GizmoOverlay::drawRectOverlay() {
 
     const ImU32 outline_color = IM_COL32(84, 171, 255, 255);
     const ImU32 hover_color = IM_COL32(255, 191, 88, 255);
-    const ImU32 secondary_outline_color = IM_COL32(84, 171, 255, 210);
+    const ImU32 secondary_outline_color = IM_COL32(190, 205, 224, 145);
     const ImU32 move_fill_color = IM_COL32(
         84,
         171,
@@ -545,7 +588,7 @@ void GizmoOverlay::drawRectOverlay() {
             secondary_br,
             secondary_bl,
             secondary_outline_color,
-            1.5f);
+            1.0f);
     }
 
     std::array<ImVec2, 8> handles = {};
@@ -598,6 +641,30 @@ void GizmoOverlay::drawRectOverlay() {
         draw->AddCircleFilled(pivot, 3.5f, pivot_halo_color, 12);
         draw->AddCircleFilled(pivot, 2.2f, pivot_draw_color, 12);
     }
+
+    if (m_rectGeometry.secondary_visible) {
+        const bool primary_is_frame = m_rectGeometry.pivot_visible;
+        const ScopeLabelStyle active_label_style = {
+            IM_COL32(18, 27, 40, 230),
+            active_outline_color,
+            IM_COL32(238, 244, 250, 255),
+        };
+        const ScopeLabelStyle inactive_label_style = {
+            IM_COL32(16, 20, 27, 185),
+            secondary_outline_color,
+            IM_COL32(198, 207, 219, 235),
+        };
+        draw_scope_label(
+            draw,
+            tl,
+            primary_is_frame ? "FRAME" : "ARTWORK",
+            active_label_style);
+        draw_scope_label(
+            draw,
+            secondary_tl,
+            primary_is_frame ? "ARTWORK" : "FRAME",
+            inactive_label_style);
+    }
 }
 
 void GizmoOverlay::drawBoundsGuideOverlay() {
@@ -612,6 +679,9 @@ void GizmoOverlay::drawBoundsGuideOverlay() {
     const ImVec2 tr(m_rectGeometry.corners_xy[2], m_rectGeometry.corners_xy[3]);
     const ImVec2 br(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
     const ImVec2 bl(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
+    const ImVec2 secondary_tl(
+        m_rectGeometry.secondary_corners_xy[0],
+        m_rectGeometry.secondary_corners_xy[1]);
     draw->AddQuad(
         tl,
         tr,
@@ -621,9 +691,7 @@ void GizmoOverlay::drawBoundsGuideOverlay() {
         1.0f);
     if (m_rectGeometry.secondary_visible) {
         draw->AddQuad(
-            ImVec2(
-                m_rectGeometry.secondary_corners_xy[0],
-                m_rectGeometry.secondary_corners_xy[1]),
+            secondary_tl,
             ImVec2(
                 m_rectGeometry.secondary_corners_xy[2],
                 m_rectGeometry.secondary_corners_xy[3]),
@@ -633,7 +701,7 @@ void GizmoOverlay::drawBoundsGuideOverlay() {
             ImVec2(
                 m_rectGeometry.secondary_corners_xy[6],
                 m_rectGeometry.secondary_corners_xy[7]),
-            IM_COL32(84, 171, 255, 165),
+            IM_COL32(190, 205, 224, 135),
             1.0f);
     }
     if (m_rectGeometry.pivot_visible) {
@@ -647,6 +715,29 @@ void GizmoOverlay::drawBoundsGuideOverlay() {
             2.6f,
             IM_COL32(28, 31, 36, 255),
             12);
+    }
+    if (m_rectGeometry.secondary_visible) {
+        const bool primary_is_frame = m_rectGeometry.pivot_visible;
+        const ScopeLabelStyle primary_label_style = {
+            IM_COL32(18, 27, 40, 208),
+            IM_COL32(84, 171, 255, 220),
+            IM_COL32(238, 244, 250, 255),
+        };
+        const ScopeLabelStyle secondary_label_style = {
+            IM_COL32(16, 20, 27, 165),
+            IM_COL32(190, 205, 224, 160),
+            IM_COL32(205, 213, 223, 230),
+        };
+        draw_scope_label(
+            draw,
+            tl,
+            primary_is_frame ? "FRAME" : "ARTWORK",
+            primary_label_style);
+        draw_scope_label(
+            draw,
+            secondary_tl,
+            primary_is_frame ? "ARTWORK" : "FRAME",
+            secondary_label_style);
     }
 }
 

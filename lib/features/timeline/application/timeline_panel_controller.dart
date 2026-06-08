@@ -2839,22 +2839,23 @@ class TimelinePanelController extends _$TimelinePanelController {
       }
       return;
     }
-    state = state.copyWith(
-      transformTarget: target,
-      activeCelDrawingId: target == TimelineTransformTarget.cel
-          ? state.activeCelDrawingId
-          : 0,
-      activeCelTransform: target == TimelineTransformTarget.cel
-          ? () => state.activeCelTransform
-          : () => null,
-      errorMessage: () => null,
-    );
+    state = state.copyWith(transformTarget: target, errorMessage: () => null);
     ref
         .read(viewportPanelControllerProvider.notifier)
         .setTransformTarget(_viewportTransformTarget(target));
     if (target == TimelineTransformTarget.cel) {
+      if (_hasLoadedActiveCelTransformForState()) {
+        return;
+      }
       await _syncActiveSourceInstanceTransform();
     }
+  }
+
+  Future<void> syncTransformToolTargetForActiveLayer() {
+    final preferredTarget = _canTargetActiveCelFromState()
+        ? TimelineTransformTarget.cel
+        : TimelineTransformTarget.layer;
+    return setTransformTarget(preferredTarget);
   }
 
   Future<void> _recordLayerPropertiesChange(
@@ -2986,6 +2987,50 @@ class TimelinePanelController extends _$TimelinePanelController {
       transform: transform,
       operation: 'cel transform command',
       refreshTimeline: true,
+    );
+  }
+
+  Future<void> previewCelTransform({
+    required int compositionId,
+    required int layerId,
+    required int drawingId,
+    required TimelineCelTransform transform,
+  }) async {
+    await _applyCelTransform(
+      compositionId: compositionId,
+      layerId: layerId,
+      drawingId: drawingId,
+      transform: transform,
+      operation: 'cel transform preview',
+      refreshTimeline: false,
+    );
+  }
+
+  Future<void> setCelTransform({
+    required int compositionId,
+    required int layerId,
+    required int drawingId,
+    required TimelineCelTransform transform,
+  }) async {
+    if (compositionId <= 0 || layerId <= 0 || drawingId <= 0) {
+      return;
+    }
+    final before =
+        state.activeCompositionId == compositionId &&
+            state.activeLayerId == layerId &&
+            state.activeCelDrawingId == drawingId
+        ? state.activeCelTransform
+        : null;
+    if (before == null) {
+      return;
+    }
+    final after = _normalizeCelTransform(transform);
+    await _recordActiveCelTransformChange(
+      compositionId: compositionId,
+      layerId: layerId,
+      drawingId: drawingId,
+      before: _normalizeCelTransform(before),
+      after: after,
     );
   }
 
@@ -4144,6 +4189,14 @@ class TimelinePanelController extends _$TimelinePanelController {
     return _resolveActiveDrawingIdFromState() > 0;
   }
 
+  bool _hasLoadedActiveCelTransformForState() {
+    if (!_canTargetActiveCelFromState()) {
+      return false;
+    }
+    return state.activeCelDrawingId == _resolveActiveDrawingIdFromState() &&
+        state.activeCelTransform != null;
+  }
+
   ViewportTransformTarget _viewportTransformTarget(
     TimelineTransformTarget target,
   ) {
@@ -4666,22 +4719,17 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> _syncActiveSourceInstanceTransform() async {
-    if (state.transformTarget != TimelineTransformTarget.cel) {
-      state = state.copyWith(
-        activeCelDrawingId: 0,
-        activeCelTransform: () => null,
-      );
-      return;
-    }
     if (!_canTargetActiveCelFromState()) {
       state = state.copyWith(
-        transformTarget: TimelineTransformTarget.layer,
         activeCelDrawingId: 0,
         activeCelTransform: () => null,
       );
-      ref
-          .read(viewportPanelControllerProvider.notifier)
-          .setTransformTarget(ViewportTransformTarget.layer);
+      if (state.transformTarget == TimelineTransformTarget.cel) {
+        state = state.copyWith(transformTarget: TimelineTransformTarget.layer);
+        ref
+            .read(viewportPanelControllerProvider.notifier)
+            .setTransformTarget(ViewportTransformTarget.layer);
+      }
       return;
     }
     final compositionId = state.activeCompositionId!;
@@ -4702,7 +4750,6 @@ class TimelinePanelController extends _$TimelinePanelController {
             sourceInstanceId: drawingId,
           );
       if (state.activeCompositionId != compositionId ||
-          state.transformTarget != TimelineTransformTarget.cel ||
           state.activeLayerId <= 0 ||
           _resolveActiveDrawingIdFromState() != drawingId) {
         return;

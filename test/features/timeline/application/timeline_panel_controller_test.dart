@@ -8,6 +8,7 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -1732,46 +1733,53 @@ void main() {
     expect(state.layers.single.mediaSourceType, EngineMediaSourceType.video);
   });
 
-  test('applyLayerTransform preview sends native command without history',
-      () async {
-    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
-    final fakeEngine = _TimelineEngineService(layers: [layer]);
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [layer],
-      ),
-    );
+  test(
+    'applyLayerTransform preview sends native command without history',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
 
-    await controller.applyLayerTransform(
-      layer: layer,
-      properties: const TimelineLayerProperties(
-        anchorX: 640,
-        anchorY: 360,
-        positionX: 120,
-        positionY: 80,
-        scaleX: 1.2,
-        scaleY: 0.8,
-        rotationDegrees: 12,
-        opacity: 0.5,
-      ),
-      recordHistory: false,
-      refreshTimeline: false,
-    );
+      await controller.applyLayerTransform(
+        layer: layer,
+        properties: const TimelineLayerProperties(
+          anchorX: 640,
+          anchorY: 360,
+          positionX: 120,
+          positionY: 80,
+          scaleX: 1.2,
+          scaleY: 0.8,
+          rotationDegrees: 12,
+          opacity: 0.5,
+        ),
+        recordHistory: false,
+        refreshTimeline: false,
+      );
 
-    expect(fakeEngine.layerPropertiesCalls, hasLength(1));
-    expect(container.read(editorHistoryControllerProvider).undoStack, isEmpty);
-    expect(
-      container.read(timelinePanelControllerProvider).layers.single.positionX,
-      closeTo(layer.positionX, 0.0001),
-    );
-  });
+      expect(fakeEngine.layerPropertiesCalls, hasLength(1));
+      expect(
+        container.read(editorHistoryControllerProvider).undoStack,
+        isEmpty,
+      );
+      expect(
+        container.read(timelinePanelControllerProvider).layers.single.positionX,
+        closeTo(layer.positionX, 0.0001),
+      );
+    },
+  );
 
   test(
     'commitExternalLayerTransform records one history entry from native-updated layer state',
@@ -1882,7 +1890,13 @@ void main() {
       final before = container
           .read(timelinePanelControllerProvider)
           .activeCelTransform!;
-      expect(fakeEngine.transformQueries, hasLength(1));
+      expect(fakeEngine.transformQueries, isNotEmpty);
+      expect(fakeEngine.transformQueries.last, const (
+        1,
+        12,
+        EngineTransformTargetKind.sourceInstance,
+        77,
+      ));
 
       fakeEngine.transformOverrides[(
         1,
@@ -1925,68 +1939,160 @@ void main() {
     },
   );
 
-  test('applyCelTransform sends non-identity scale/rotation with default anchor',
-      () async {
-    final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
-    final exposures = [
-      _exposure(layerId: 12, start: 0, length: 24, drawingId: 77),
-    ];
-    final timeline = _timelineWithExposures(
-      layerId: 12,
-      exposures: exposures,
-    );
-    final fakeEngine = _TimelineEngineService(layers: [layer]);
-    fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(
-      timelinePanelControllerProvider.notifier,
-    );
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
+  test(
+    'syncTransformToolTargetForActiveLayer prefers artwork when drawing exists',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final exposures = [
+        _exposure(layerId: 12, start: 0, length: 24, drawingId: 77),
+      ];
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: exposures,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.syncTransformToolTargetForActiveLayer();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.transformTarget, TimelineTransformTarget.cel);
+      expect(state.activeCelDrawingId, 77);
+      expect(state.activeCelTransform, isNotNull);
+      expect(
+        container.read(viewportPanelControllerProvider).transformTool.target,
+        ViewportTransformTarget.cel,
+      );
+    },
+  );
+
+  test(
+    'syncTransformToolTargetForActiveLayer falls back to frame when drawing is absent',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: [
+          _exposure(
+            layerId: 12,
+            start: 0,
+            length: 24,
+            drawingId: 0,
+            isBlank: true,
+          ),
+        ],
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.syncTransformToolTargetForActiveLayer();
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.transformTarget, TimelineTransformTarget.layer);
+      expect(state.activeCelDrawingId, 0);
+      expect(state.activeCelTransform, isNull);
+      expect(fakeEngine.transformQueries, isEmpty);
+      expect(
+        container.read(viewportPanelControllerProvider).transformTool.target,
+        ViewportTransformTarget.layer,
+      );
+    },
+  );
+
+  test(
+    'applyCelTransform sends non-identity scale/rotation with default anchor',
+    () async {
+      final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
+      final exposures = [
+        _exposure(layerId: 12, start: 0, length: 24, drawingId: 77),
+      ];
+      final timeline = _timelineWithExposures(
+        layerId: 12,
+        exposures: exposures,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      fakeEngine.rasterTimelineOverrides[12] = timeline.rasterLayers.single;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: timeline,
+      );
+
+      await controller.setTransformTarget(TimelineTransformTarget.cel);
+
+      const celTransform = TimelineCelTransform(
+        positionX: 42,
+        positionY: -16,
+        scaleX: 1.5,
+        scaleY: 0.5,
+        rotationDegrees: 30,
+      );
+      await controller.applyCelTransform(
         compositionId: 1,
-        activeLayerId: 12,
-        layers: [layer],
-      ),
-      timeline: timeline,
-    );
+        layerId: 12,
+        drawingId: 77,
+        transform: celTransform,
+      );
 
-    await controller.setTransformTarget(TimelineTransformTarget.cel);
-
-    const celTransform = TimelineCelTransform(
-      positionX: 42,
-      positionY: -16,
-      scaleX: 1.5,
-      scaleY: 0.5,
-      rotationDegrees: 30,
-    );
-    await controller.applyCelTransform(
-      compositionId: 1,
-      layerId: 12,
-      drawingId: 77,
-      transform: celTransform,
-    );
-
-    expect(fakeEngine.transformSetCalls, hasLength(1));
-    final sent = fakeEngine.transformSetCalls.single;
-    expect(sent.compositionId, 1);
-    expect(sent.layerId, 12);
-    expect(sent.targetKind, EngineTransformTargetKind.sourceInstance);
-    expect(sent.sourceInstanceId, 77);
-    expect(sent.positionX, closeTo(42, 0.0001));
-    expect(sent.positionY, closeTo(-16, 0.0001));
-    expect(sent.scaleX, closeTo(1.5, 0.0001));
-    expect(sent.scaleY, closeTo(0.5, 0.0001));
-    // 30 degrees in radians.
-    expect(sent.rotationRadians, closeTo(30 * 0.017453292519943295, 1e-9));
-    // No Flutter UI exposes the cel anchor, so the payload always
-    // ships with anchor=0. The native side falls back to the
-    // geometry pivot at render time.
-    expect(sent.anchorX, 0);
-    expect(sent.anchorY, 0);
-  });
+      expect(fakeEngine.transformSetCalls, hasLength(1));
+      final sent = fakeEngine.transformSetCalls.single;
+      expect(sent.compositionId, 1);
+      expect(sent.layerId, 12);
+      expect(sent.targetKind, EngineTransformTargetKind.sourceInstance);
+      expect(sent.sourceInstanceId, 77);
+      expect(sent.positionX, closeTo(42, 0.0001));
+      expect(sent.positionY, closeTo(-16, 0.0001));
+      expect(sent.scaleX, closeTo(1.5, 0.0001));
+      expect(sent.scaleY, closeTo(0.5, 0.0001));
+      // 30 degrees in radians.
+      expect(sent.rotationRadians, closeTo(30 * 0.017453292519943295, 1e-9));
+      // No Flutter UI exposes the cel anchor, so the payload always
+      // ships with anchor=0. The native side falls back to the
+      // geometry pivot at render time.
+      expect(sent.anchorX, 0);
+      expect(sent.anchorY, 0);
+    },
+  );
 
   test('resetLayerProperties can record from preview draft values', () async {
     final layer = _layer(id: 12, startFrame: 0, endFrameExclusive: 60);
@@ -3434,7 +3540,14 @@ class _TimelineEngineService extends EngineService {
   final List<int> timelineQueries = [];
   final List<(int compositionId, int layerId)> activeLayerCalls = [];
   final List<(int compositionId, int frameIndex)> activeFrameCalls = [];
-  final List<(int compositionId, int layerId, EngineTransformTargetKind, int sourceInstanceId)>
+  final List<
+    (
+      int compositionId,
+      int layerId,
+      EngineTransformTargetKind,
+      int sourceInstanceId,
+    )
+  >
   transformQueries = [];
   final List<EngineTransformOverride> transformSetCalls = [];
   final List<({int compositionId, int frameIndex, int generation})>
@@ -3882,7 +3995,12 @@ class _TimelineEngineService extends EngineService {
     required EngineTransformTargetKind targetKind,
     required int sourceInstanceId,
   }) async {
-    transformQueries.add((compositionId, layerId, targetKind, sourceInstanceId));
+    transformQueries.add((
+      compositionId,
+      layerId,
+      targetKind,
+      sourceInstanceId,
+    ));
     return transformOverrides[(
           compositionId,
           layerId,

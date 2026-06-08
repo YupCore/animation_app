@@ -153,6 +153,7 @@ class LayerTransformEditor extends StatefulWidget {
     this.onPreview,
     this.readOnly = false,
     this.showStopwatch = true,
+    this.showAnchor = true,
     this.showOpacity = true,
     this.showReset = false,
     this.onReset,
@@ -176,6 +177,7 @@ class LayerTransformEditor extends StatefulWidget {
   final ValueChanged<LayerTransformEditorValue>? onPreview;
   final bool readOnly;
   final bool showStopwatch;
+  final bool showAnchor;
   final bool showOpacity;
   final bool showReset;
   final VoidCallback? onReset;
@@ -254,61 +256,62 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
               ],
             ),
           ),
-        _PairRow(
-          rowKey: ValueKey('${widget.keyPrefix}-row-anchorPoint'),
-          keyframeButtonKey: ValueKey(
-            '${widget.keyPrefix}-keyframe-anchorPoint',
+        if (widget.showAnchor)
+          _PairRow(
+            rowKey: ValueKey('${widget.keyPrefix}-row-anchorPoint'),
+            keyframeButtonKey: ValueKey(
+              '${widget.keyPrefix}-keyframe-anchorPoint',
+            ),
+            layout: widget.layout,
+            timelineLeadingWidth: widget.timelineLeadingWidth,
+            label: 'Anchor Point',
+            showStopwatch: widget.showStopwatch,
+            fieldWidth: fieldWidth,
+            propertyState: _propertyState(
+              TimelineTransformPropertyId.anchorPoint,
+            ),
+            onPropertyTap: widget.onSelectProperty == null
+                ? null
+                : () => widget.onSelectProperty!(
+                    TimelineTransformPropertyId.anchorPoint,
+                  ),
+            onToggleAnimation: widget.onTogglePropertyAnimation == null
+                ? null
+                : () => widget.onTogglePropertyAnimation!(
+                    TimelineTransformPropertyId.anchorPoint,
+                  ),
+            onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+                ? null
+                : () => widget.onTogglePropertyKeyframe!(
+                    TimelineTransformPropertyId.anchorPoint,
+                  ),
+            onPreviousKey: widget.onPreviousPropertyKeyframe == null
+                ? null
+                : () => widget.onPreviousPropertyKeyframe!(
+                    TimelineTransformPropertyId.anchorPoint,
+                  ),
+            onNextKey: widget.onNextPropertyKeyframe == null
+                ? null
+                : () => widget.onNextPropertyKeyframe!(
+                    TimelineTransformPropertyId.anchorPoint,
+                  ),
+            left: _field(
+              id: '${widget.keyPrefix}-anchor-x',
+              value: _draft.anchorX,
+              decimals: 1,
+              onPreview: (next) =>
+                  _apply(_draft.copyWith(anchorX: next), commit: false),
+              onCommit: (next) => _apply(_draft.copyWith(anchorX: next)),
+            ),
+            right: _field(
+              id: '${widget.keyPrefix}-anchor-y',
+              value: _draft.anchorY,
+              decimals: 1,
+              onPreview: (next) =>
+                  _apply(_draft.copyWith(anchorY: next), commit: false),
+              onCommit: (next) => _apply(_draft.copyWith(anchorY: next)),
+            ),
           ),
-          layout: widget.layout,
-          timelineLeadingWidth: widget.timelineLeadingWidth,
-          label: 'Anchor Point',
-          showStopwatch: widget.showStopwatch,
-          fieldWidth: fieldWidth,
-          propertyState: _propertyState(
-            TimelineTransformPropertyId.anchorPoint,
-          ),
-          onPropertyTap: widget.onSelectProperty == null
-              ? null
-              : () => widget.onSelectProperty!(
-                  TimelineTransformPropertyId.anchorPoint,
-                ),
-          onToggleAnimation: widget.onTogglePropertyAnimation == null
-              ? null
-              : () => widget.onTogglePropertyAnimation!(
-                  TimelineTransformPropertyId.anchorPoint,
-                ),
-          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
-              ? null
-              : () => widget.onTogglePropertyKeyframe!(
-                  TimelineTransformPropertyId.anchorPoint,
-                ),
-          onPreviousKey: widget.onPreviousPropertyKeyframe == null
-              ? null
-              : () => widget.onPreviousPropertyKeyframe!(
-                  TimelineTransformPropertyId.anchorPoint,
-                ),
-          onNextKey: widget.onNextPropertyKeyframe == null
-              ? null
-              : () => widget.onNextPropertyKeyframe!(
-                  TimelineTransformPropertyId.anchorPoint,
-                ),
-          left: _field(
-            id: '${widget.keyPrefix}-anchor-x',
-            value: _draft.anchorX,
-            decimals: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(anchorX: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(anchorX: next)),
-          ),
-          right: _field(
-            id: '${widget.keyPrefix}-anchor-y',
-            value: _draft.anchorY,
-            decimals: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(anchorY: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(anchorY: next)),
-          ),
-        ),
         SizedBox(height: spacing),
         _PairRow(
           rowKey: ValueKey('${widget.keyPrefix}-row-position'),

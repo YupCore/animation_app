@@ -1,7 +1,15 @@
+import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
+import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../test_helpers/app_harness.dart';
 
@@ -132,4 +140,169 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('brush-section-tip-shape')), findsOneWidget);
   });
+
+  testWidgets('transform tool maps to dedicated raster transform panel', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10, kind: EngineLayerKind.raster);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _projectSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+          timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
+        );
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No properties mapped for transform yet'), findsNothing);
+    expect(
+      find.byKey(const Key('transform-tool-section-frame')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('transform-tool-section-artwork')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('transform tool shows only frame section for non-raster layers', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 10, kind: EngineLayerKind.media);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [layer],
+          projectSnapshot: _projectSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await pumpAnimationApp(tester, container: container);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+        );
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('transform-tool-section-frame')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('transform-tool-section-artwork')),
+      findsNothing,
+    );
+  });
+}
+
+EngineLayerSnapshot _layer({required int id, required EngineLayerKind kind}) {
+  return EngineLayerSnapshot(
+    compositionId: 1,
+    id: id,
+    order: 0,
+    kind: kind,
+    name: 'Layer $id',
+    visible: true,
+    locked: false,
+    fxCount: 0,
+    sourceCompositionId: 0,
+    startFrame: 0,
+    endFrameExclusive: 600,
+    mediaSourceType: kind == EngineLayerKind.media
+        ? EngineMediaSourceType.video
+        : EngineMediaSourceType.video,
+    mediaWidth: kind == EngineLayerKind.media ? 1920 : 0,
+    mediaHeight: kind == EngineLayerKind.media ? 1080 : 0,
+    mediaDurationFrames: kind == EngineLayerKind.media ? 600 : 0,
+    mediaFpsNumerator: kind == EngineLayerKind.media ? 24 : 0,
+    mediaFpsDenominator: kind == EngineLayerKind.media ? 1 : 1,
+    mediaResolved: kind == EngineLayerKind.media,
+  );
+}
+
+EngineCompositionTimelineSnapshot _rasterTimelineWithDrawing(
+  EngineLayerSnapshot layer, {
+  required int drawingId,
+}) {
+  return EngineCompositionTimelineSnapshot(
+    compositionId: layer.compositionId,
+    activeLayerId: layer.id,
+    activeFrame: 0,
+    durationFrames: 600,
+    fpsNumerator: 24,
+    fpsDenominator: 1,
+    rasterLayers: [
+      EngineRasterLayerTimelineSnapshot(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        creationMode: EngineExposureCreationMode.holdUntilNext,
+        fixedExposureLength: 1,
+        preBehavior: EnginePrePostBehavior.none,
+        postBehavior: EnginePrePostBehavior.none,
+        exposures: [
+          EngineExposureSpanSnapshot(
+            compositionId: layer.compositionId,
+            layerId: layer.id,
+            start: 0,
+            length: 600,
+            drawingId: drawingId,
+            isBlank: false,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+EngineProjectSnapshot _projectSnapshot() {
+  return const EngineProjectSnapshot(
+    defaultCompositionId: 1,
+    activeCompositionId: 1,
+    compositions: [
+      EngineCompositionSnapshot(
+        id: 1,
+        name: 'Root',
+        width: 1920,
+        height: 1080,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        durationFrames: 600,
+        backgroundR: 1,
+        backgroundG: 1,
+        backgroundB: 1,
+        backgroundA: 1,
+      ),
+    ],
+  );
 }

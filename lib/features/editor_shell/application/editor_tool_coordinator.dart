@@ -1,6 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/editor_color_coordinator.dart';
 import 'package:animation_app/features/editor_shell/application/global_color_picker_client.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/bridge_transport_metrics.dart';
@@ -25,6 +26,13 @@ class EditorToolCoordinator {
     }
 
     _ref.read(toolbarControllerProvider.notifier).selectTool(tool);
+
+    if (tool == ToolId.transform) {
+      await _ref
+          .read(timelinePanelControllerProvider.notifier)
+          .syncTransformToolTargetForActiveLayer();
+      return;
+    }
 
     if (tool == ToolId.handMovingRight) {
       await _ref

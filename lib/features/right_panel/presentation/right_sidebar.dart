@@ -4,6 +4,7 @@ import 'package:animation_app/features/right_panel/presentation/blur_tool_proper
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/liquify_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/transform_tool_properties_panel.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -85,6 +86,9 @@ class _ToolPropertiesContent extends StatelessWidget {
     }
     if (kind == ToolPropertiesKind.eraser) {
       return const BrushPropertiesPanel();
+    }
+    if (kind == ToolPropertiesKind.transform) {
+      return const TransformToolPropertiesPanel();
     }
     return Center(
       child: Text('No properties mapped for ${selectedTool.name} yet'),
