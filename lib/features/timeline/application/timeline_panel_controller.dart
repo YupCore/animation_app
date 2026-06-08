@@ -1545,7 +1545,7 @@ class TimelinePanelController extends _$TimelinePanelController {
   }
 
   Future<void> pasteCelsAtActiveFrame() async {
-    if (state.selectedProperty != null && state.keyframeClipboard.isNotEmpty) {
+    if (state.keyframeClipboard.isNotEmpty) {
       await pasteKeyframesAtActiveFrame();
       return;
     }
@@ -2182,6 +2182,20 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
+    final operationFrame = state.activeFrame;
+    final beforeSelection = state.selectedKeyframes;
+    final beforeAnchor = state.keyframeSelectionAnchor;
+    final beforeProperty = state.selectedProperty;
+    final wasDelete = timelinePropertyHasKeyAtFrame(
+      groups: groups,
+      propertyId: propertyId,
+      frameIndex: operationFrame,
+    );
+    final operationSelection = _keyframeSelectionsAtFrame(
+      layerId: layer.id,
+      propertyId: propertyId,
+      frameIndex: operationFrame,
+    );
     if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
       final transformProperty = propertyId.transformProperty;
       if (transformProperty == null) {
@@ -2245,42 +2259,102 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     await _refreshTimelineOnly(compositionId);
     final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final afterSelection = _keyframeSelectionsAtFrame(
+      layerId: layer.id,
+      propertyId: propertyId,
+      frameIndex: state.activeFrame,
+    );
+    final afterAnchor = afterSelection.isEmpty
+        ? null
+        : TimelineKeyframeSelection(
+            layerId: layer.id,
+            propertyId: propertyId,
+            frameIndex: state.activeFrame,
+          );
+    final afterProperty = afterSelection.isEmpty
+        ? null
+        : TimelineAnimatedPropertySelection(
+            layerId: layer.id,
+            propertyId: propertyId,
+          );
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
           CallbackHistoryCommand(
-            label:
-                timelinePropertyHasKeyAtFrame(
-                  groups: groups,
-                  propertyId: propertyId,
-                  frameIndex: state.activeFrame,
-                )
-                ? 'Delete Keyframe'
-                : 'Add Keyframe',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  before,
-                  touchedProperties: {
-                    TimelineAnimatedPropertySelection(
-                      layerId: layer.id,
-                      propertyId: propertyId,
-                    ),
-                  },
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  after,
-                  touchedProperties: {
-                    TimelineAnimatedPropertySelection(
-                      layerId: layer.id,
-                      propertyId: propertyId,
-                    ),
-                  },
-                ),
+            label: wasDelete ? 'Delete Keyframe' : 'Add Keyframe',
+            undo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    before,
+                    touchedProperties: {
+                      TimelineAnimatedPropertySelection(
+                        layerId: layer.id,
+                        propertyId: propertyId,
+                      ),
+                    },
+                  );
+              if (wasDelete) {
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .replaceSelectedKeyframes(
+                      operationSelection,
+                      anchor: operationSelection.isEmpty
+                          ? null
+                          : TimelineKeyframeSelection(
+                              layerId: layer.id,
+                              propertyId: propertyId,
+                              frameIndex: operationFrame,
+                            ),
+                      selectedProperty: operationSelection.isEmpty
+                          ? null
+                          : TimelineAnimatedPropertySelection(
+                              layerId: layer.id,
+                              propertyId: propertyId,
+                            ),
+                    );
+                return;
+              }
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    beforeSelection,
+                    anchor: beforeAnchor,
+                    selectedProperty: beforeProperty,
+                  );
+            },
+            redo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    after,
+                    touchedProperties: {
+                      TimelineAnimatedPropertySelection(
+                        layerId: layer.id,
+                        propertyId: propertyId,
+                      ),
+                    },
+                  );
+              if (wasDelete) {
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .replaceSelectedKeyframes(
+                      const {},
+                      anchor: null,
+                      selectedProperty: null,
+                    );
+                return;
+              }
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    afterSelection,
+                    anchor: afterAnchor,
+                    selectedProperty: afterProperty,
+                  );
+            },
           ),
         );
     state = state.copyWith(
@@ -2406,6 +2480,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (grouped.isEmpty) {
       return;
     }
+    final beforeSelection = state.selectedKeyframes;
+    final beforeAnchor = state.keyframeSelectionAnchor;
+    final beforeProperty = state.selectedProperty;
     final before = _captureSelectedKeyChannelSnapshots(state.selectedKeyframes);
     try {
       for (final entry in grouped.entries) {
@@ -2448,32 +2525,52 @@ class TimelinePanelController extends _$TimelinePanelController {
           timeUnits: selection.timeUnits + timeDeltaUnits,
         ),
     };
+    final afterAnchor = _shiftRetainedSelectionAnchor(
+      timeDeltaUnits: timeDeltaUnits,
+    );
     final after = _captureSelectedKeyChannelSnapshots(movedSelection);
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
           CallbackHistoryCommand(
             label: 'Move Keyframes',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  before,
-                  touchedProperties: grouped.keys.toSet(),
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  after,
-                  touchedProperties: grouped.keys.toSet(),
-                ),
+            undo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    before,
+                    touchedProperties: grouped.keys.toSet(),
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    beforeSelection,
+                    anchor: beforeAnchor,
+                    selectedProperty: beforeProperty,
+                  );
+            },
+            redo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    after,
+                    touchedProperties: grouped.keys.toSet(),
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    movedSelection,
+                    anchor: afterAnchor,
+                    selectedProperty: beforeProperty,
+                  );
+            },
           ),
         );
     state = state.copyWith(
       selectedKeyframes: movedSelection,
-      keyframeSelectionAnchor: () =>
-          _shiftRetainedSelectionAnchor(timeDeltaUnits: timeDeltaUnits),
+      keyframeSelectionAnchor: () => afterAnchor,
     );
   }
 
@@ -2486,6 +2583,9 @@ class TimelinePanelController extends _$TimelinePanelController {
       return;
     }
     final grouped = _selectedKeyframesByProperty();
+    final beforeSelection = state.selectedKeyframes;
+    final beforeAnchor = state.keyframeSelectionAnchor;
+    final beforeProperty = state.selectedProperty;
     final before = _captureSelectedKeyChannelSnapshots(state.selectedKeyframes);
     try {
       for (final entry in grouped.entries) {
@@ -2521,20 +2621,38 @@ class TimelinePanelController extends _$TimelinePanelController {
         .recordApplied(
           CallbackHistoryCommand(
             label: 'Delete Keyframes',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  before,
-                  touchedProperties: grouped.keys.toSet(),
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  after,
-                  touchedProperties: grouped.keys.toSet(),
-                ),
+            undo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    before,
+                    touchedProperties: grouped.keys.toSet(),
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    beforeSelection,
+                    anchor: beforeAnchor,
+                    selectedProperty: beforeProperty,
+                  );
+            },
+            redo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    after,
+                    touchedProperties: grouped.keys.toSet(),
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    const {},
+                    anchor: null,
+                    selectedProperty: null,
+                  );
+            },
           ),
         );
     state = state.copyWith(
@@ -3732,6 +3850,9 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || clipboard.isEmpty) {
       return;
     }
+    final beforeSelection = state.selectedKeyframes;
+    final beforeAnchor = state.keyframeSelectionAnchor;
+    final beforeProperty = state.selectedProperty;
     var sourceAnchor = clipboard.first.keyframe.timeUnits;
     for (final entry in clipboard) {
       if (entry.keyframe.timeUnits < sourceAnchor) {
@@ -3878,28 +3999,52 @@ class TimelinePanelController extends _$TimelinePanelController {
     }
     await _refreshTimelineOnly(compositionId);
     final after = _captureSnapshotsForProperties(targetProperties);
+    final firstSelection = nextSelection.isEmpty ? null : nextSelection.first;
+    final afterProperty = firstSelection == null
+        ? null
+        : TimelineAnimatedPropertySelection(
+            layerId: firstSelection.layerId,
+            propertyId: firstSelection.propertyId,
+          );
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
           CallbackHistoryCommand(
             label: label,
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  before,
-                  touchedProperties: targetProperties,
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  after,
-                  touchedProperties: targetProperties,
-                ),
+            undo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    before,
+                    touchedProperties: targetProperties,
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    beforeSelection,
+                    anchor: beforeAnchor,
+                    selectedProperty: beforeProperty,
+                  );
+            },
+            redo: (ref) async {
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._applyChannelSnapshots(
+                    compositionId,
+                    after,
+                    touchedProperties: targetProperties,
+                  );
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .replaceSelectedKeyframes(
+                    nextSelection,
+                    anchor: _selectionAnchorFrom(nextSelection),
+                    selectedProperty: afterProperty,
+                  );
+            },
           ),
         );
-    final firstSelection = nextSelection.isEmpty ? null : nextSelection.first;
     state = state.copyWith(
       selectedProperty: firstSelection == null
           ? () => null

@@ -197,6 +197,13 @@ void main() {
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 3,
+        ),
+      });
     },
   );
 
@@ -455,6 +462,54 @@ void main() {
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       expect(state.selectedKeyframes, isEmpty);
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+        isFalse,
+      );
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 4,
+        ),
+        isTrue,
+      );
+
+      await container.read(editorHistoryControllerProvider.notifier).undo();
+
+      state = container.read(timelinePanelControllerProvider);
+      groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+      });
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+        isTrue,
+      );
+
+      await container.read(editorHistoryControllerProvider.notifier).undo();
+
+      state = container.read(timelinePanelControllerProvider);
+      groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 4,
+        ),
+      });
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,

@@ -65,6 +65,116 @@ void main() {
     expect(calls, <String>['undo', 'redo']);
   });
 
+  testWidgets(
+    'timeline keyframe clipboard hotkeys paste and undo through selection changes',
+    (tester) async {
+      final layer = _layer(id: 12);
+      final otherLayer = _layer(id: 13);
+      final animatedGroups = {
+        12: [
+          _animatedGroup(
+            layerId: 12,
+            propertyId: TimelineTransformPropertyId.position,
+            valuesByFrame: const {
+              2: [10, 20],
+              6: [30, 40],
+            },
+          ),
+        ],
+      };
+      final container = ProviderContainer(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [layer, otherLayer],
+            animatedPropertyGroups: animatedGroups,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final timelineController = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      timelineController.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer, otherLayer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups[12]!,
+        ),
+      );
+      await timelineController.selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        frameIndex: 2,
+      );
+      await _pumpHotkeyHost(tester, container);
+
+      container
+          .read(activeEditorWindowControllerProvider.notifier)
+          .activate(EditorDockPanelId.timeline);
+      await _sendShortcut(tester, LogicalKeyboardKey.keyC, ctrl: true);
+
+      await timelineController.selectLayer(otherLayer);
+      await timelineController.setActiveFrame(10);
+      await _sendShortcut(tester, LogicalKeyboardKey.keyV, ctrl: true);
+
+      var state = container.read(timelinePanelControllerProvider);
+      var groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+      });
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+        isTrue,
+      );
+
+      await _sendShortcut(tester, LogicalKeyboardKey.delete);
+      state = container.read(timelinePanelControllerProvider);
+      expect(state.selectedKeyframes, isEmpty);
+      groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+        isFalse,
+      );
+
+      await _sendShortcut(tester, LogicalKeyboardKey.keyZ, ctrl: true);
+      state = container.read(timelinePanelControllerProvider);
+      groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
+      expect(state.selectedKeyframes, {
+        TimelineKeyframeSelection(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+      });
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineTransformPropertyId.position.animatedProperty,
+          frameIndex: 10,
+        ),
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('Ctrl+N opens the create composition window', (tester) async {
     final container = ProviderContainer(
       overrides: [readyEngineServiceOverride(initialized: true)],
