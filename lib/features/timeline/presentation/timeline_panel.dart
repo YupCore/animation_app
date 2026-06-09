@@ -30,7 +30,7 @@ class TimelinePanel extends ConsumerStatefulWidget {
 
 class _TimelinePanelState extends ConsumerState<TimelinePanel> {
   static const double _splitHandleWidth = 7;
-  static const double _graphInspectorWidth = 286;
+  static const double _graphInspectorWidth = 320;
 
   late final ScrollController _trackNamesVerticalController;
   late final ScrollController _tracksVerticalController;

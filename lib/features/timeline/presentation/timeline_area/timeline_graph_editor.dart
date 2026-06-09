@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_panels.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -102,7 +103,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       ))
         _GraphSeries(
           address: entry.address,
-          color: _seriesColor(entry.address),
+          color: timelineGraphSeriesColor(entry.address),
           label: entry.label,
           keyframes: entry.keyframes,
         ),
@@ -1276,35 +1277,6 @@ Offset _tangentHandleOffset({
   final frameDelta = math.max(0.2, dx.abs() / math.max(0.001, pixelsPerFrame));
   final yScale = plotHeight / valueRange.span;
   return Offset(point.dx + dx, point.dy - (slope * frameDelta * yScale));
-}
-
-Color _seriesColor(TimelineGraphChannelAddress address) {
-  final transformProperty = address.propertyId.transformProperty;
-  if (transformProperty != null) {
-    return switch (transformProperty) {
-      TimelineTransformPropertyId.anchorPoint =>
-        address.componentIndex == 0
-            ? const Color(0xFFD97706)
-            : const Color(0xFFF59E0B),
-      TimelineTransformPropertyId.position =>
-        address.componentIndex == 0
-            ? const Color(0xFF2F8CFF)
-            : const Color(0xFF00B9C9),
-      TimelineTransformPropertyId.scale =>
-        address.componentIndex == 0
-            ? const Color(0xFF22A06B)
-            : const Color(0xFF7AD17A),
-      TimelineTransformPropertyId.rotation => const Color(0xFFE06767),
-      TimelineTransformPropertyId.opacity => const Color(0xFFD6D368),
-    };
-  }
-  final palette = <Color>[
-    const Color(0xFFCC6B49),
-    const Color(0xFF7B8CDE),
-    const Color(0xFF3BAA7A),
-    const Color(0xFFC46FD3),
-  ];
-  return palette[address.componentIndex % palette.length];
 }
 
 TimelineAnimatedPropertyId _propertyIdForKeyframe(
