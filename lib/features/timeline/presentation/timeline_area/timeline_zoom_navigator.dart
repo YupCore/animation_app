@@ -1,6 +1,7 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,9 +35,9 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
     return widgets.AnimatedBuilder(
       animation: widget.horizontalScrollController,
       builder: (context, _) {
-        final scrollOffset = widget.horizontalScrollController.hasClients
-            ? widget.horizontalScrollController.offset
-            : 0.0;
+        final scrollOffset = timelineScrollControllerOffset(
+          widget.horizontalScrollController,
+        );
         return _TimelineZoomNavigatorSurface(
           durationFrames: timeline.$1,
           pixelsPerFrame: timeline.$2,
@@ -131,7 +132,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
       viewportWidth: viewportWidth,
       startFrame: startFrame,
     );
-    widget.horizontalScrollController.jumpTo(offset);
+    timelineJumpScrollControllerTo(widget.horizontalScrollController, offset);
   }
 }
 

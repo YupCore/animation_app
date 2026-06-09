@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/widgets.dart' as widgets;
@@ -14,12 +15,14 @@ class TimelineFooterBar extends StatelessWidget {
     required this.trackNamesWidth,
     required this.splitHandleWidth,
     required this.horizontalScrollController,
+    this.trailingInsetWidth = 0,
     super.key,
   });
 
   final double trackNamesWidth;
   final double splitHandleWidth;
   final widgets.ScrollController horizontalScrollController;
+  final double trailingInsetWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -48,31 +51,50 @@ class TimelineFooterBar extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return Row(
-                    children: [
-                      SizedBox(
-                        width: 154,
-                        child: TimelineFooterScaleControl(
-                          horizontalScrollController:
-                              horizontalScrollController,
-                          viewportWidth: constraints.maxWidth,
-                        ),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                          child: TimelineFooterScrollbar(
-                            horizontalScrollController:
-                                horizontalScrollController,
-                            viewportWidth: constraints.maxWidth,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return Row(
+                          children: [
+                            SizedBox(
+                              width: 154,
+                              child: TimelineFooterScaleControl(
+                                horizontalScrollController:
+                                    horizontalScrollController,
+                                viewportWidth: constraints.maxWidth,
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                                child: TimelineFooterScrollbar(
+                                  horizontalScrollController:
+                                      horizontalScrollController,
+                                  viewportWidth: constraints.maxWidth,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  if (trailingInsetWidth > 0)
+                    SizedBox(
+                      width: trailingInsetWidth,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: colors.border.withValues(alpha: 0.75),
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                ],
               ),
             ),
           ],
@@ -277,9 +299,9 @@ class _TimelineFooterScaleControlState
     required int durationFrames,
     required double pixelsPerFrame,
   }) {
-    final scrollOffset = widget.horizontalScrollController.hasClients
-        ? widget.horizontalScrollController.offset
-        : 0.0;
+    final scrollOffset = timelineScrollControllerOffset(
+      widget.horizontalScrollController,
+    );
     return timelineVisibleFrameRange(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
@@ -302,7 +324,7 @@ class _TimelineFooterScaleControlState
       viewportWidth: widget.viewportWidth,
       startFrame: startFrame,
     );
-    widget.horizontalScrollController.jumpTo(offset);
+    timelineJumpScrollControllerTo(widget.horizontalScrollController, offset);
   }
 
   void _endScaleDrag() {
@@ -421,9 +443,9 @@ class TimelineFooterScrollbar extends ConsumerWidget {
     return widgets.AnimatedBuilder(
       animation: horizontalScrollController,
       builder: (context, _) {
-        final scrollOffset = horizontalScrollController.hasClients
-            ? horizontalScrollController.offset
-            : 0.0;
+        final scrollOffset = timelineScrollControllerOffset(
+          horizontalScrollController,
+        );
         final contentWidth = timelineContentWidth(
           durationFrames: timeline.$1,
           pixelsPerFrame: timeline.$2,
@@ -586,11 +608,5 @@ void _jumpTimelineScroll(
   widgets.ScrollController horizontalScrollController,
   double offset,
 ) {
-  if (!horizontalScrollController.hasClients) {
-    return;
-  }
-  final position = horizontalScrollController.position;
-  horizontalScrollController.jumpTo(
-    offset.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble(),
-  );
+  timelineJumpScrollControllerTo(horizontalScrollController, offset);
 }

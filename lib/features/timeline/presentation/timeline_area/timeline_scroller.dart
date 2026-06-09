@@ -4,9 +4,11 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_editor.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_time_axis.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_tracks_view.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_zoom_navigator.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
@@ -19,6 +21,7 @@ class TimelineScroller extends ConsumerWidget {
     required this.verticalScrollController,
     required this.horizontalScrollController,
     required this.searchQuery,
+    required this.graphViewportController,
     this.onPointerSignal,
     super.key,
   });
@@ -26,6 +29,7 @@ class TimelineScroller extends ConsumerWidget {
   final widgets.ScrollController verticalScrollController;
   final widgets.ScrollController horizontalScrollController;
   final String searchQuery;
+  final TimelineGraphViewportController graphViewportController;
   final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
@@ -121,6 +125,7 @@ class TimelineScroller extends ConsumerWidget {
                                         viewMode == TimelineViewMode.graphEditor
                                         ? TimelineGraphViewport(
                                             contentWidth: contentWidth,
+                                            controller: graphViewportController,
                                           )
                                         : AnimatedBuilder(
                                             animation:
@@ -135,11 +140,9 @@ class TimelineScroller extends ConsumerWidget {
                                                     viewportWidth:
                                                         viewportWidth,
                                                     horizontalScrollOffset:
-                                                        horizontalScrollController
-                                                            .hasClients
-                                                        ? horizontalScrollController
-                                                              .offset
-                                                        : 0.0,
+                                                        timelineScrollControllerOffset(
+                                                          horizontalScrollController,
+                                                        ),
                                                   );
                                               return TimelineTrackViewport(
                                                 controller:
@@ -190,9 +193,9 @@ void _clampHorizontalScrollAfterLayout(
       0.0,
       double.infinity,
     );
-    final offset = horizontalScrollController.offset;
+    final offset = timelineScrollControllerOffset(horizontalScrollController);
     if (offset > maxScroll) {
-      horizontalScrollController.jumpTo(maxScroll);
+      timelineJumpScrollControllerTo(horizontalScrollController, maxScroll);
     }
   });
 }

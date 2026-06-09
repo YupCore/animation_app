@@ -7,6 +7,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -41,6 +42,34 @@ const double _timelineLayerHeaderSeparatorInset = 3;
 const double _timelineColumnResizeHandleWidth = 10;
 const double _timelineLayerSearchHeight = 20;
 const Color _timelineReorderAccent = Color(0xFF2F8CFF);
+
+bool _timelinePropertySelectedInPanel(
+  TimelinePanelState state, {
+  required int layerId,
+  required TimelineAnimatedPropertyId propertyId,
+}) {
+  if (state.viewMode == TimelineViewMode.graphEditor) {
+    return state.selectedGraphProperties.contains(
+      TimelineAnimatedPropertySelection(
+        layerId: layerId,
+        propertyId: propertyId,
+      ),
+    );
+  }
+  return state.selectedProperty?.layerId == layerId &&
+      state.selectedProperty?.propertyId == propertyId;
+}
+
+bool _timelinePropertyMultiSelectModifierPressed(TimelinePanelState state) {
+  if (state.viewMode != TimelineViewMode.graphEditor) {
+    return false;
+  }
+  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+  return keys.contains(LogicalKeyboardKey.controlLeft) ||
+      keys.contains(LogicalKeyboardKey.controlRight) ||
+      keys.contains(LogicalKeyboardKey.metaLeft) ||
+      keys.contains(LogicalKeyboardKey.metaRight);
+}
 
 double get _timelineLayerHeaderSeparatorHeight =>
     AppDims.timelineTrackHeaderHeight -
@@ -1592,9 +1621,11 @@ class _TimelineLayerTableRowState
                     groups: groups,
                     propertyId: propertyId,
                     activeFrame: state.activeFrame,
-                    selected:
-                        state.selectedProperty?.layerId == widget.layer.id &&
-                        state.selectedProperty?.propertyId == propertyId,
+                    selected: _timelinePropertySelectedInPanel(
+                      state,
+                      layerId: widget.layer.id,
+                      propertyId: propertyId,
+                    ),
                   ),
             };
         return (entries, propertyStates);
@@ -1643,6 +1674,9 @@ class _TimelineLayerTableRowState
                       .selectProperty(
                         layerId: widget.layer.id,
                         propertyId: propertyId,
+                        toggle: _timelinePropertyMultiSelectModifierPressed(
+                          ref.read(timelinePanelControllerProvider),
+                        ),
                       ),
                   onToggleAnimation: () {
                     unawaited(
@@ -1706,10 +1740,11 @@ class _TimelineLayerTableRowState
                 groups: groups,
                 propertyId: propertyId.animatedProperty,
                 activeFrame: state.activeFrame,
-                selected:
-                    state.selectedProperty?.layerId == widget.layer.id &&
-                    state.selectedProperty?.propertyId ==
-                        propertyId.animatedProperty,
+                selected: _timelinePropertySelectedInPanel(
+                  state,
+                  layerId: widget.layer.id,
+                  propertyId: propertyId.animatedProperty,
+                ),
               ),
             ),
         };
@@ -1753,6 +1788,9 @@ class _TimelineLayerTableRowState
               .selectProperty(
                 layerId: widget.layer.id,
                 propertyId: propertyId.animatedProperty,
+                toggle: _timelinePropertyMultiSelectModifierPressed(
+                  ref.read(timelinePanelControllerProvider),
+                ),
               ),
           onTogglePropertyAnimation: (propertyId) {
             unawaited(

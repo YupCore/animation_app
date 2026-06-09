@@ -377,6 +377,39 @@ Material widgets are acceptable for:
 - Missing shadcn functionality.
 - Temporary scaffolding with a clear migration path.
 
+
+## Visual Flutter Skills
+
+The following skills are part of the AnimationAPP Flutter guidance set. Use them as targeted working instructions instead of improvising visual Flutter architecture from memory.
+
+Do not invoke every skill for every task. Pick the smallest relevant skill set for the current change. Adjacent skills can be combined when the task crosses boundaries, but avoid loading unrelated skills just because they exist.
+
+Use these skills by intent:
+
+- `/flutter-shadcn-visual-design-system`: Use before creating or restyling shadcn-heavy UI. Applies design tokens, visual hierarchy, spacing, density, color, typography, and component consistency. Use this when a feature must look like part of one coherent editor UI.
+- `/flutter-shadcn-editor-layouts`: Use for editor shell, workspace, docked panels, split panes, viewport/timeline/property layout, tool rails, asset panels, and responsive collapse behavior. Prefer this over generic Flutter layout advice for editor surfaces.
+- `/flutter-shadcn-component-composition`: Use when extracting widgets, moving code into `lib/shared/ui`, wrapping shadcn primitives, naming reusable components, or deciding whether a UI piece is feature-local or shared. This skill is the default guard against wrapper hell and generic `CommonWidget` abstractions.
+- `/flutter-shadcn-forms-and-inspectors`: Use for property panels, inspectors, tool options, effect parameters, export/settings forms, numeric controls, sliders, reset-to-default controls, mixed multi-selection values, validation, and keyboard traversal.
+- `/flutter-custom-painter`: Use for `CustomPainter`, `CustomPaint`, canvas drawing, hit testing of painted elements, repaint strategy, semantics for painted UI, coordinate transforms, and painter performance. Do not write nontrivial painter code without applying this skill.
+- `/flutter-editor-virtualized-visuals`: Use for large or zoomable editor surfaces: timeline rows, frame/cel strips, waveform bars, graph/editor lanes, thumbnail grids, asset grids, visible-range math, overscan, LOD, cache/prefetch policy, and recycled interaction state.
+- `/flutter-motion-and-microinteractions`: Use for editor motion polish and interaction feedback: hover, press, focus, selection, drag/drop, panel collapse, popovers, tool activation, timeline/canvas affordances, invalid/dirty state cues, and reduced-motion handling.
+- `/flutter-visual-review-checklist`: Use after visual UI changes, before finalizing. It is a critic/review pass, not an implementation skill. It should report blockers, major issues, minor polish, and ordered fixes for shadcn consistency, layout, state coverage, accessibility, performance, motion, and ownership.
+
+Recommended combinations:
+
+- New editor panel: `/flutter-shadcn-editor-layouts`, `/flutter-shadcn-component-composition`, then `/flutter-visual-review-checklist`.
+- New property/inspector UI: `/flutter-shadcn-forms-and-inspectors`, optionally `/flutter-shadcn-visual-design-system`, then `/flutter-visual-review-checklist`.
+- Timeline, waveform, graph, or thumbnail surface: `/flutter-editor-virtualized-visuals` plus `/flutter-custom-painter`, then `/flutter-visual-review-checklist`.
+- Visual restyle of existing UI: `/flutter-shadcn-visual-design-system`, optionally `/flutter-motion-and-microinteractions`, then `/flutter-visual-review-checklist`.
+- Widget cleanup/refactor: `/flutter-shadcn-component-composition`, then `/flutter-visual-review-checklist` if the change affects visuals.
+
+Skill usage rules:
+
+- Prefer the most specific skill over broad guidance.
+- Do not let a skill override project-specific bridge, Riverpod, viewport, timeline, hotkey, or native ownership rules in this file.
+- If a skill and this guidance conflict, follow this file for AnimationAPP-specific architecture and use the skill for the narrower visual/UI procedure.
+- When reviewing or implementing UI, explicitly mention which skill-guided constraints affected the result if they changed the design, extraction, painter strategy, virtualization strategy, or motion behavior.
+
 ## Current Native Bridge From Flutter
 
 Current flow:

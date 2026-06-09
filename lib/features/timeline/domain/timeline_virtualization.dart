@@ -1053,22 +1053,84 @@ Iterable<TimelineGraphChannelAddress> timelineGraphChannelAddresses({
   }
 }
 
-List<TimelineGraphSeriesEntry> timelineGraphSeries({
+TimelineGraphChannelAddress? timelineFirstGraphChannelForProperty({
   required int layerId,
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+}) {
+  for (final address in timelineGraphChannelAddresses(
+    layerId: layerId,
+    groups: groups,
+    propertyId: propertyId,
+  )) {
+    return address;
+  }
+  return null;
+}
+
+bool timelineGraphChannelExists({
+  required TimelineGraphChannelAddress address,
+  required Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId,
+}) {
+  final groups = groupsByLayerId[address.layerId] ?? const [];
+  for (final candidate in timelineGraphChannelAddresses(
+    layerId: address.layerId,
+    groups: groups,
+    propertyId: address.propertyId,
+  )) {
+    if (candidate == address) {
+      return true;
+    }
+  }
+  return false;
+}
+
+List<TimelineGraphSeriesEntry> timelineGraphSeriesForLayers({
+  required List<EngineLayerSnapshot> layers,
+  required Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId,
   TimelineAnimatedPropertySelection? selectedProperty,
+  Set<TimelineAnimatedPropertySelection> selectedProperties = const {},
   Set<TimelineKeyframeSelection> selectedKeyframes = const {},
   bool selectedOnly = false,
   Set<TimelineGraphChannelAddress> hiddenChannels = const {},
 }) {
-  final selectedProperties = {
+  final built = <TimelineGraphSeriesEntry>[];
+  for (final layer in layers.reversed) {
+    final groups = groupsByLayerId[layer.id] ?? const [];
+    built.addAll(
+      timelineGraphSeries(
+        layerId: layer.id,
+        groups: groups,
+        selectedProperty: selectedProperty,
+        selectedProperties: selectedProperties,
+        selectedKeyframes: selectedKeyframes,
+        selectedOnly: selectedOnly,
+        hiddenChannels: hiddenChannels,
+      ),
+    );
+  }
+  return built;
+}
+
+List<TimelineGraphSeriesEntry> timelineGraphSeries({
+  required int layerId,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  TimelineAnimatedPropertySelection? selectedProperty,
+  Set<TimelineAnimatedPropertySelection> selectedProperties = const {},
+  Set<TimelineKeyframeSelection> selectedKeyframes = const {},
+  bool selectedOnly = false,
+  Set<TimelineGraphChannelAddress> hiddenChannels = const {},
+}) {
+  final selectedPropertyIds = {
+    for (final selection in selectedProperties)
+      if (selection.layerId == layerId) selection.propertyId,
     if (selectedProperty != null && selectedProperty.layerId == layerId)
       selectedProperty.propertyId,
     for (final selection in selectedKeyframes)
       if (selection.layerId == layerId) selection.propertyId,
   };
-  final propertyFilter = selectedOnly && selectedProperties.isNotEmpty
-      ? selectedProperties
+  final propertyFilter = selectedOnly && selectedPropertyIds.isNotEmpty
+      ? selectedPropertyIds
       : null;
   final built = <TimelineGraphSeriesEntry>[];
   for (final address in timelineGraphChannelAddresses(

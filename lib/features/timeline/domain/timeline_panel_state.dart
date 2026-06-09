@@ -43,6 +43,8 @@ class TimelinePanelState {
   final List<TimelineCelSelection> celClipboard;
   final int celClipboardAnchorLayerId;
   final TimelineAnimatedPropertySelection? selectedProperty;
+  final Set<TimelineAnimatedPropertySelection> selectedGraphProperties;
+  final TimelineGraphChannelAddress? selectedGraphChannel;
   final Set<TimelineKeyframeSelection> selectedKeyframes;
   final TimelineKeyframeSelection? keyframeSelectionAnchor;
   final List<TimelineClipboardKeyframe> keyframeClipboard;
@@ -94,6 +96,8 @@ class TimelinePanelState {
     required this.celClipboard,
     required this.celClipboardAnchorLayerId,
     required this.selectedProperty,
+    required this.selectedGraphProperties,
+    required this.selectedGraphChannel,
     required this.selectedKeyframes,
     required this.keyframeSelectionAnchor,
     required this.keyframeClipboard,
@@ -141,6 +145,8 @@ class TimelinePanelState {
     celClipboard: [],
     celClipboardAnchorLayerId: 0,
     selectedProperty: null,
+    selectedGraphProperties: {},
+    selectedGraphChannel: null,
     selectedKeyframes: {},
     keyframeSelectionAnchor: null,
     keyframeClipboard: [],
@@ -188,6 +194,8 @@ class TimelinePanelState {
     List<TimelineCelSelection>? celClipboard,
     int? celClipboardAnchorLayerId,
     TimelineAnimatedPropertySelection? Function()? selectedProperty,
+    Set<TimelineAnimatedPropertySelection>? selectedGraphProperties,
+    TimelineGraphChannelAddress? Function()? selectedGraphChannel,
     Set<TimelineKeyframeSelection>? selectedKeyframes,
     TimelineKeyframeSelection? Function()? keyframeSelectionAnchor,
     List<TimelineClipboardKeyframe>? keyframeClipboard,
@@ -240,6 +248,11 @@ class TimelinePanelState {
       selectedProperty: selectedProperty != null
           ? selectedProperty()
           : this.selectedProperty,
+      selectedGraphProperties:
+          selectedGraphProperties ?? this.selectedGraphProperties,
+      selectedGraphChannel: selectedGraphChannel != null
+          ? selectedGraphChannel()
+          : this.selectedGraphChannel,
       selectedKeyframes: selectedKeyframes ?? this.selectedKeyframes,
       keyframeSelectionAnchor: keyframeSelectionAnchor != null
           ? keyframeSelectionAnchor()

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_area_drop_target.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_strip.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_scroller.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -13,6 +14,7 @@ class TimelineArea extends StatelessWidget {
     required this.verticalScrollController,
     required this.horizontalScrollController,
     required this.searchQueryListenable,
+    required this.graphViewportController,
     this.onPointerSignal,
     super.key,
   });
@@ -20,6 +22,7 @@ class TimelineArea extends StatelessWidget {
   final widgets.ScrollController verticalScrollController;
   final widgets.ScrollController horizontalScrollController;
   final ValueListenable<String> searchQueryListenable;
+  final TimelineGraphViewportController graphViewportController;
   final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
@@ -31,11 +34,13 @@ class TimelineArea extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(
+            SizedBox(
               height: AppDims.timelineCommandBarHeight,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
-                child: TimelineCommandStrip(),
+                child: TimelineCommandStrip(
+                  graphViewportController: graphViewportController,
+                ),
               ),
             ),
             Expanded(
@@ -45,6 +50,7 @@ class TimelineArea extends StatelessWidget {
                   verticalScrollController: verticalScrollController,
                   horizontalScrollController: horizontalScrollController,
                   searchQuery: searchQuery,
+                  graphViewportController: graphViewportController,
                   onPointerSignal: onPointerSignal,
                 ),
               ),

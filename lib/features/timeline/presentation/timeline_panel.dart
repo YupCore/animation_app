@@ -5,7 +5,10 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/precompose_dialog.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_panels.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_footer_bar.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -27,12 +30,14 @@ class TimelinePanel extends ConsumerStatefulWidget {
 
 class _TimelinePanelState extends ConsumerState<TimelinePanel> {
   static const double _splitHandleWidth = 7;
+  static const double _graphInspectorWidth = 286;
 
   late final ScrollController _trackNamesVerticalController;
   late final ScrollController _tracksVerticalController;
   late final ScrollController _timelineHorizontalController;
   late final TextEditingController _layerSearchController;
   late final ValueNotifier<String> _layerSearchQuery;
+  late final TimelineGraphViewportController _graphViewportController;
   final GlobalKey _panelKey = GlobalKey(debugLabel: 'timeline-panel-root');
   bool _syncingVerticalScroll = false;
   double _trackNamesWidth = AppDims.timelineTrackNamesWidth;
@@ -45,6 +50,7 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     _timelineHorizontalController = ScrollController();
     _layerSearchController = TextEditingController();
     _layerSearchQuery = ValueNotifier<String>('');
+    _graphViewportController = TimelineGraphViewportController();
     _trackNamesVerticalController.addListener(_syncTrackNamesScroll);
     _tracksVerticalController.addListener(_syncTracksScroll);
   }
@@ -58,12 +64,13 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     _timelineHorizontalController.dispose();
     _layerSearchController.dispose();
     _layerSearchQuery.dispose();
+    _graphViewportController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(
+    final viewMode = ref.watch(
       timelinePanelControllerProvider.select((state) => state.viewMode),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -86,49 +93,101 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
               Column(
                 children: [
                   Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          width: _trackNamesWidth,
-                          child: TrackNamesPanel(
-                            verticalScrollController:
-                                _trackNamesVerticalController,
-                            searchController: _layerSearchController,
-                            searchQueryListenable: _layerSearchQuery,
-                            onSearchChanged: _handleLayerSearchChanged,
-                            onClearSearch: _clearLayerSearch,
-                            onPointerSignal: _registerCtrlWheelZoomSignal,
+                    child: viewMode == TimelineViewMode.graphEditor
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: _trackNamesWidth,
+                                child: TrackNamesPanel(
+                                  verticalScrollController:
+                                      _trackNamesVerticalController,
+                                  searchController: _layerSearchController,
+                                  searchQueryListenable: _layerSearchQuery,
+                                  onSearchChanged: _handleLayerSearchChanged,
+                                  onClearSearch: _clearLayerSearch,
+                                  onPointerSignal: _registerCtrlWheelZoomSignal,
+                                ),
+                              ),
+                              _TimelineSplitResizeHandle(
+                                width: _splitHandleWidth,
+                                onDragDelta: (delta) {
+                                  setState(() {
+                                    _trackNamesWidth =
+                                        (_trackNamesWidth + delta).clamp(
+                                          AppDims.timelineTrackNamesWidth,
+                                          520.0,
+                                        );
+                                  });
+                                },
+                              ),
+                              Expanded(
+                                child: TimelineArea(
+                                  verticalScrollController:
+                                      _tracksVerticalController,
+                                  horizontalScrollController:
+                                      _timelineHorizontalController,
+                                  searchQueryListenable: _layerSearchQuery,
+                                  graphViewportController:
+                                      _graphViewportController,
+                                  onPointerSignal: _registerCtrlWheelZoomSignal,
+                                ),
+                              ),
+                              const SizedBox(
+                                width: _graphInspectorWidth,
+                                child: TimelineGraphInspectorPanel(),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: _trackNamesWidth,
+                                child: TrackNamesPanel(
+                                  verticalScrollController:
+                                      _trackNamesVerticalController,
+                                  searchController: _layerSearchController,
+                                  searchQueryListenable: _layerSearchQuery,
+                                  onSearchChanged: _handleLayerSearchChanged,
+                                  onClearSearch: _clearLayerSearch,
+                                  onPointerSignal: _registerCtrlWheelZoomSignal,
+                                ),
+                              ),
+                              _TimelineSplitResizeHandle(
+                                width: _splitHandleWidth,
+                                onDragDelta: (delta) {
+                                  setState(() {
+                                    _trackNamesWidth =
+                                        (_trackNamesWidth + delta).clamp(
+                                          AppDims.timelineTrackNamesWidth,
+                                          520.0,
+                                        );
+                                  });
+                                },
+                              ),
+                              Expanded(
+                                child: TimelineArea(
+                                  verticalScrollController:
+                                      _tracksVerticalController,
+                                  horizontalScrollController:
+                                      _timelineHorizontalController,
+                                  searchQueryListenable: _layerSearchQuery,
+                                  graphViewportController:
+                                      _graphViewportController,
+                                  onPointerSignal: _registerCtrlWheelZoomSignal,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        _TimelineSplitResizeHandle(
-                          width: _splitHandleWidth,
-                          onDragDelta: (delta) {
-                            setState(() {
-                              _trackNamesWidth = (_trackNamesWidth + delta)
-                                  .clamp(
-                                    AppDims.timelineTrackNamesWidth,
-                                    520.0,
-                                  );
-                            });
-                          },
-                        ),
-                        Expanded(
-                          child: TimelineArea(
-                            verticalScrollController: _tracksVerticalController,
-                            horizontalScrollController:
-                                _timelineHorizontalController,
-                            searchQueryListenable: _layerSearchQuery,
-                            onPointerSignal: _registerCtrlWheelZoomSignal,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                   TimelineFooterBar(
                     trackNamesWidth: _trackNamesWidth,
                     splitHandleWidth: _splitHandleWidth,
                     horizontalScrollController: _timelineHorizontalController,
+                    trailingInsetWidth: viewMode == TimelineViewMode.graphEditor
+                        ? _graphInspectorWidth
+                        : 0,
                   ),
                 ],
               ),
@@ -164,8 +223,11 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     final panelWidth = panelBox?.size.width ?? 0.0;
     final panelLocalPosition =
         panelBox?.globalToLocal(event.position) ?? event.localPosition;
-    final trackViewportWidth =
-        panelWidth - _trackNamesWidth - _splitHandleWidth;
+    final leftInset = _trackNamesWidth + _splitHandleWidth;
+    final rightInset = timeline.viewMode == TimelineViewMode.graphEditor
+        ? _graphInspectorWidth
+        : 0.0;
+    final trackViewportWidth = panelWidth - leftInset - rightInset;
     if (trackViewportWidth <= 0) {
       return;
     }
@@ -176,11 +238,9 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       currentPixelsPerFrame: timeline.pixelsPerFrame,
       nextPixelsPerFrame: timeline.pixelsPerFrame * factor,
       viewportWidth: trackViewportWidth,
-      anchorFraction:
-          ((panelLocalPosition.dx - _trackNamesWidth - _splitHandleWidth) /
-                  trackViewportWidth)
-              .clamp(0.0, 1.0)
-              .toDouble(),
+      anchorFraction: ((panelLocalPosition.dx - leftInset) / trackViewportWidth)
+          .clamp(0.0, 1.0)
+          .toDouble(),
     );
   }
 
@@ -211,9 +271,9 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       return;
     }
 
-    final scrollOffset = _timelineHorizontalController.hasClients
-        ? _timelineHorizontalController.offset
-        : 0.0;
+    final scrollOffset = timelineScrollControllerOffset(
+      _timelineHorizontalController,
+    );
     final range = timelineVisibleFrameRange(
       durationFrames: durationFrames,
       pixelsPerFrame: currentPixelsPerFrame,
@@ -242,7 +302,7 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       viewportWidth: viewportWidth,
       startFrame: nextRange.startFrame,
     );
-    _timelineHorizontalController.jumpTo(offset);
+    timelineJumpScrollControllerTo(_timelineHorizontalController, offset);
   }
 
   void _syncTrackNamesScroll() {
