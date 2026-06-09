@@ -7,7 +7,9 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_selection_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -43,25 +45,26 @@ const double _timelineColumnResizeHandleWidth = 10;
 const double _timelineLayerSearchHeight = 20;
 const Color _timelineReorderAccent = Color(0xFF2F8CFF);
 
-bool _timelinePropertySelectedInPanel(
-  TimelinePanelState state, {
+bool _timelinePropertySelectedInPanel({
+  required TimelineViewMode viewMode,
+  required TimelineSelectionState selectionState,
   required int layerId,
   required TimelineAnimatedPropertyId propertyId,
 }) {
-  if (state.viewMode == TimelineViewMode.graphEditor) {
-    return state.selectedGraphProperties.contains(
+  if (viewMode == TimelineViewMode.graphEditor) {
+    return selectionState.selectedProperties.contains(
       TimelineAnimatedPropertySelection(
         layerId: layerId,
         propertyId: propertyId,
       ),
     );
   }
-  return state.selectedProperty?.layerId == layerId &&
-      state.selectedProperty?.propertyId == propertyId;
+  return selectionState.primaryProperty?.layerId == layerId &&
+      selectionState.primaryProperty?.propertyId == propertyId;
 }
 
-bool _timelinePropertyMultiSelectModifierPressed(TimelinePanelState state) {
-  if (state.viewMode != TimelineViewMode.graphEditor) {
+bool _timelinePropertyMultiSelectModifierPressed(TimelineViewMode viewMode) {
+  if (viewMode != TimelineViewMode.graphEditor) {
     return false;
   }
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
@@ -1608,6 +1611,10 @@ class _TimelineLayerTableRowState
   }
 
   Widget _buildEffectsPanel(ColorScheme colors) {
+    final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
     final effectState = ref.watch(
       timelinePanelControllerProvider.select((state) {
         final groups =
@@ -1622,7 +1629,8 @@ class _TimelineLayerTableRowState
                     propertyId: propertyId,
                     activeFrame: state.activeFrame,
                     selected: _timelinePropertySelectedInPanel(
-                      state,
+                      viewMode: viewMode,
+                      selectionState: selectionState,
                       layerId: widget.layer.id,
                       propertyId: propertyId,
                     ),
@@ -1670,12 +1678,12 @@ class _TimelineLayerTableRowState
                         TimelineDerivedPropertyState.empty,
                   ),
                   onSelect: () => ref
-                      .read(timelinePanelControllerProvider.notifier)
+                      .read(timelineSelectionControllerProvider.notifier)
                       .selectProperty(
                         layerId: widget.layer.id,
                         propertyId: propertyId,
                         toggle: _timelinePropertyMultiSelectModifierPressed(
-                          ref.read(timelinePanelControllerProvider),
+                          viewMode,
                         ),
                       ),
                   onToggleAnimation: () {
@@ -1729,6 +1737,10 @@ class _TimelineLayerTableRowState
   }
 
   Widget _buildTransformPanel(ColorScheme colors) {
+    final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
     final propertyUiState = ref.watch(
       timelinePanelControllerProvider.select((state) {
         final groups =
@@ -1741,7 +1753,8 @@ class _TimelineLayerTableRowState
                 propertyId: propertyId.animatedProperty,
                 activeFrame: state.activeFrame,
                 selected: _timelinePropertySelectedInPanel(
-                  state,
+                  viewMode: viewMode,
+                  selectionState: selectionState,
                   layerId: widget.layer.id,
                   propertyId: propertyId.animatedProperty,
                 ),
@@ -1784,13 +1797,11 @@ class _TimelineLayerTableRowState
                 .toggleLayerExpanded(widget.layer.id);
           },
           onSelectProperty: (propertyId) => ref
-              .read(timelinePanelControllerProvider.notifier)
+              .read(timelineSelectionControllerProvider.notifier)
               .selectProperty(
                 layerId: widget.layer.id,
                 propertyId: propertyId.animatedProperty,
-                toggle: _timelinePropertyMultiSelectModifierPressed(
-                  ref.read(timelinePanelControllerProvider),
-                ),
+                toggle: _timelinePropertyMultiSelectModifierPressed(viewMode),
               ),
           onTogglePropertyAnimation: (propertyId) {
             unawaited(

@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
-import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
-import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_panels.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -74,51 +77,69 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
 
   @override
   Widget build(BuildContext context) {
-    final graphState = ref.watch(
+    final documentState = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (
           state.layers,
-          state.selectedProperty,
-          state.selectedGraphProperties,
-          state.selectedGraphChannel,
-          state.selectedKeyframes,
-          state.graphView,
-          state.graphSelectedOnly,
-          state.graphSnapToFrames,
-          state.hiddenGraphChannels,
           state.animatedPropertyGroupsByLayerId,
           state.pixelsPerFrame,
         ),
       ),
     );
+    final selectionState = ref.watch(
+      timelineSelectionControllerProvider.select(
+        (state) => (
+          state.primaryProperty,
+          state.selectedProperties,
+          state.selectedKeyframes,
+        ),
+      ),
+    );
+    final graphState = ref.watch(
+      timelineGraphControllerProvider.select(
+        (state) => (
+          state.view,
+          state.visibility.selectedOnly,
+          state.snapToFrames,
+          state.visibility.hiddenChannels,
+        ),
+      ),
+    );
+    final activeCurve = ref.watch(timelineActiveGraphCurveProvider);
+    final styleResolver = ref.watch(timelineGraphCurveStyleResolverProvider);
     final series = [
       for (final entry in timelineGraphSeriesForLayers(
-        layers: graphState.$1,
-        groupsByLayerId: graphState.$10,
-        selectedProperty: graphState.$2,
-        selectedProperties: graphState.$3,
-        selectedKeyframes: graphState.$5,
-        selectedOnly: graphState.$7,
-        hiddenChannels: graphState.$9,
+        layers: documentState.$1,
+        groupsByLayerId: documentState.$2,
+        selectedProperty: selectionState.$1,
+        selectedProperties: selectionState.$2,
+        selectedKeyframes: selectionState.$3,
+        selectedOnly: graphState.$2,
+        hiddenChannels: graphState.$4,
       ))
         _GraphSeries(
           address: entry.address,
-          color: timelineGraphSeriesColor(entry.address),
+          color: styleResolver.resolve(
+            entry.address,
+            emphasis: activeCurve == entry.address
+                ? TimelineGraphCurveEmphasis.active
+                : TimelineGraphCurveEmphasis.normal,
+          ).strokeColor,
           label: entry.label,
           keyframes: entry.keyframes,
         ),
     ];
     _latestSeries = series;
-    _latestSelectedKeyframes = graphState.$5;
-    _latestGraphView = graphState.$6;
+    _latestSelectedKeyframes = selectionState.$3;
+    _latestGraphView = graphState.$1;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final range = _resolvedRange(
-          autoRange: _autoGraphRange(series, graphState.$6),
+          autoRange: _autoGraphRange(series, graphState.$1),
         );
         final selectedFrames = {
-          for (final selection in graphState.$5)
+          for (final selection in selectionState.$3)
             _GraphSelectionKey(
               layerId: selection.layerId,
               propertyId: selection.propertyId,
@@ -143,7 +164,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               series,
               range,
               selectedFrames,
-              graphState.$6,
+              graphState.$1,
             );
           },
           onPointerMove: (event) {
@@ -155,7 +176,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               event.delta,
               constraints.biggest,
               range,
-              graphState.$6,
+              graphState.$1,
             );
           },
           onPointerUp: (event) {
@@ -178,11 +199,11 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             child: CustomPaint(
               painter: _TimelineGraphPainter(
                 colors: ColorScheme.of(context),
-                graphView: graphState.$6,
+                graphView: graphState.$1,
                 series: series,
-                activeChannel: graphState.$4,
+                activeChannel: activeCurve,
                 range: range,
-                pixelsPerFrame: graphState.$11,
+                pixelsPerFrame: documentState.$3,
                 selectedFrames: selectedFrames,
                 dragState: _dragState,
                 tangentDragState: _tangentDragState,
@@ -191,7 +212,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               child: series.isEmpty
                   ? Center(
                       child: Text(
-                        graphState.$1.isEmpty
+                        documentState.$1.isEmpty
                             ? 'Select a layer to edit curves.'
                             : 'No animated channels visible in graph editor.',
                       ).small.muted,
@@ -378,7 +399,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       );
       unawaited(
         ref
-            .read(timelinePanelControllerProvider.notifier)
+            .read(timelineSelectionControllerProvider.notifier)
             .selectKeyframe(
               layer: _layerForGraphSeries(pointHit.series),
               propertyId: pointHit.series.address.propertyId,
@@ -488,7 +509,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     final frameDeltaRaw =
         (localPosition.dx - dragState.origin.dx) / pixelsPerFrame;
     final timeDeltaUnits =
-        ref.read(timelinePanelControllerProvider).graphSnapToFrames
+        ref.read(timelineGraphControllerProvider).snapToFrames
         ? frameDeltaRaw.round() * engineAnimationTimeUnitsPerFrame
         : (frameDeltaRaw * engineAnimationTimeUnitsPerFrame).round();
     final valueDelta =
@@ -514,22 +535,27 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       final nextSlope = tangentDrag.previewSlope;
       unawaited(
         ref
-            .read(timelinePanelControllerProvider.notifier)
-            .setGraphKeyframeTangents(
-              channelAddress: tangentDrag.series.address,
-              timeUnits: current.timeUnits,
-              inTangentMode: tangentDrag.draggingInHandle
-                  ? EngineAnimationTangentMode.manual
-                  : current.inTangentMode,
-              outTangentMode: tangentDrag.draggingInHandle
-                  ? current.outTangentMode
-                  : EngineAnimationTangentMode.manual,
-              inTangentSlope: tangentDrag.draggingInHandle
-                  ? nextSlope
-                  : current.inTangentSlope,
-              outTangentSlope: tangentDrag.draggingInHandle
-                  ? current.outTangentSlope
-                  : nextSlope,
+            .read(timelineGraphControllerProvider.notifier)
+            .applyGraphEdit(
+              TimelineGraphEditTransaction(
+                selection: ref.read(timelineSelectionControllerProvider),
+                operation: TimelineGraphTangentWriteOperation(
+                  channelAddress: tangentDrag.series.address,
+                  timeUnits: current.timeUnits,
+                  inTangentMode: tangentDrag.draggingInHandle
+                      ? EngineAnimationTangentMode.manual
+                      : current.inTangentMode,
+                  outTangentMode: tangentDrag.draggingInHandle
+                      ? current.outTangentMode
+                      : EngineAnimationTangentMode.manual,
+                  inTangentSlope: tangentDrag.draggingInHandle
+                      ? nextSlope
+                      : current.inTangentSlope,
+                  outTangentSlope: tangentDrag.draggingInHandle
+                      ? current.outTangentSlope
+                      : nextSlope,
+                ),
+              ),
             ),
       );
       _clearLocalDragState();
@@ -556,10 +582,15 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     };
     unawaited(
       ref
-          .read(timelinePanelControllerProvider.notifier)
-          .transformSelectedGraphKeyframes(
-            valueDeltaByChannel: valueDeltas,
-            timeDeltaUnits: dragState.timeDeltaUnits,
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: ref.read(timelineSelectionControllerProvider),
+              operation: TimelineGraphMoveOperation(
+                valueDeltaByChannel: valueDeltas,
+                timeDeltaUnits: dragState.timeDeltaUnits,
+              ),
+            ),
           ),
     );
     _clearLocalDragState();
@@ -590,7 +621,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     final rect = selectionBoxState.rect;
     final plot = _graphPlotRect(size);
     final selected = <TimelineKeyframeSelection>{};
-    final graphView = ref.read(timelinePanelControllerProvider).graphView;
+    final graphView = ref.read(timelineGraphControllerProvider).view;
     final pixelsPerFrame = ref
         .read(timelinePanelControllerProvider)
         .pixelsPerFrame;
@@ -621,9 +652,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   }
 
   void _applyGraphSelection(Set<TimelineKeyframeSelection> selection) {
-    final current = ref.read(timelinePanelControllerProvider).selectedKeyframes;
+    final current = ref.read(timelineSelectionControllerProvider).selectedKeyframes;
     ref
-        .read(timelinePanelControllerProvider.notifier)
+        .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(
           _isControlPressed() ? {...current, ...selection} : selection,
           anchor: selection.isEmpty ? null : selection.first,

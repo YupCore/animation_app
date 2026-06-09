@@ -15,19 +15,7 @@ enum PreviewBackPressureReason { idle, renderBusy }
 
 enum TimelineViewMode { dopeSheet, graphEditor }
 
-enum TimelineGraphView { value, speed }
-
 enum TimelineTransformTarget { layer, cel }
-
-enum TimelineGraphInterpolationPreset {
-  hold,
-  linear,
-  autoBezier,
-  continuousBezier,
-  easeIn,
-  easeOut,
-  easeInOut,
-}
 
 class TimelinePanelState {
   static const double absoluteMinPixelsPerFrame = 0.001;
@@ -42,20 +30,10 @@ class TimelinePanelState {
   final Set<TimelineCelSelection> selectedCels;
   final List<TimelineCelSelection> celClipboard;
   final int celClipboardAnchorLayerId;
-  final TimelineAnimatedPropertySelection? selectedProperty;
-  final Set<TimelineAnimatedPropertySelection> selectedGraphProperties;
-  final TimelineGraphChannelAddress? selectedGraphChannel;
-  final Set<TimelineKeyframeSelection> selectedKeyframes;
-  final TimelineKeyframeSelection? keyframeSelectionAnchor;
-  final List<TimelineClipboardKeyframe> keyframeClipboard;
   final TimelineTransformTarget transformTarget;
   final int activeCelDrawingId;
   final TimelineCelTransform? activeCelTransform;
   final TimelineViewMode viewMode;
-  final TimelineGraphView graphView;
-  final bool graphSelectedOnly;
-  final bool graphSnapToFrames;
-  final Set<TimelineGraphChannelAddress> hiddenGraphChannels;
   final int activeFrame;
   final int durationFrames;
   final int fpsNumerator;
@@ -95,20 +73,10 @@ class TimelinePanelState {
     required this.selectedCels,
     required this.celClipboard,
     required this.celClipboardAnchorLayerId,
-    required this.selectedProperty,
-    required this.selectedGraphProperties,
-    required this.selectedGraphChannel,
-    required this.selectedKeyframes,
-    required this.keyframeSelectionAnchor,
-    required this.keyframeClipboard,
     required this.transformTarget,
     required this.activeCelDrawingId,
     required this.activeCelTransform,
     required this.viewMode,
-    required this.graphView,
-    required this.graphSelectedOnly,
-    required this.graphSnapToFrames,
-    required this.hiddenGraphChannels,
     required this.activeFrame,
     required this.durationFrames,
     required this.fpsNumerator,
@@ -144,20 +112,10 @@ class TimelinePanelState {
     selectedCels: {},
     celClipboard: [],
     celClipboardAnchorLayerId: 0,
-    selectedProperty: null,
-    selectedGraphProperties: {},
-    selectedGraphChannel: null,
-    selectedKeyframes: {},
-    keyframeSelectionAnchor: null,
-    keyframeClipboard: [],
     transformTarget: TimelineTransformTarget.layer,
     activeCelDrawingId: 0,
     activeCelTransform: null,
     viewMode: TimelineViewMode.dopeSheet,
-    graphView: TimelineGraphView.value,
-    graphSelectedOnly: true,
-    graphSnapToFrames: true,
-    hiddenGraphChannels: {},
     activeFrame: 0,
     durationFrames: 1,
     fpsNumerator: 1,
@@ -193,20 +151,10 @@ class TimelinePanelState {
     Set<TimelineCelSelection>? selectedCels,
     List<TimelineCelSelection>? celClipboard,
     int? celClipboardAnchorLayerId,
-    TimelineAnimatedPropertySelection? Function()? selectedProperty,
-    Set<TimelineAnimatedPropertySelection>? selectedGraphProperties,
-    TimelineGraphChannelAddress? Function()? selectedGraphChannel,
-    Set<TimelineKeyframeSelection>? selectedKeyframes,
-    TimelineKeyframeSelection? Function()? keyframeSelectionAnchor,
-    List<TimelineClipboardKeyframe>? keyframeClipboard,
     TimelineTransformTarget? transformTarget,
     int? activeCelDrawingId,
     TimelineCelTransform? Function()? activeCelTransform,
     TimelineViewMode? viewMode,
-    TimelineGraphView? graphView,
-    bool? graphSelectedOnly,
-    bool? graphSnapToFrames,
-    Set<TimelineGraphChannelAddress>? hiddenGraphChannels,
     int? activeFrame,
     int? durationFrames,
     int? fpsNumerator,
@@ -245,29 +193,12 @@ class TimelinePanelState {
       celClipboard: celClipboard ?? this.celClipboard,
       celClipboardAnchorLayerId:
           celClipboardAnchorLayerId ?? this.celClipboardAnchorLayerId,
-      selectedProperty: selectedProperty != null
-          ? selectedProperty()
-          : this.selectedProperty,
-      selectedGraphProperties:
-          selectedGraphProperties ?? this.selectedGraphProperties,
-      selectedGraphChannel: selectedGraphChannel != null
-          ? selectedGraphChannel()
-          : this.selectedGraphChannel,
-      selectedKeyframes: selectedKeyframes ?? this.selectedKeyframes,
-      keyframeSelectionAnchor: keyframeSelectionAnchor != null
-          ? keyframeSelectionAnchor()
-          : this.keyframeSelectionAnchor,
-      keyframeClipboard: keyframeClipboard ?? this.keyframeClipboard,
       transformTarget: transformTarget ?? this.transformTarget,
       activeCelDrawingId: activeCelDrawingId ?? this.activeCelDrawingId,
       activeCelTransform: activeCelTransform != null
           ? activeCelTransform()
           : this.activeCelTransform,
       viewMode: viewMode ?? this.viewMode,
-      graphView: graphView ?? this.graphView,
-      graphSelectedOnly: graphSelectedOnly ?? this.graphSelectedOnly,
-      graphSnapToFrames: graphSnapToFrames ?? this.graphSnapToFrames,
-      hiddenGraphChannels: hiddenGraphChannels ?? this.hiddenGraphChannels,
       activeFrame: activeFrame ?? this.activeFrame,
       durationFrames: durationFrames ?? this.durationFrames,
       fpsNumerator: fpsNumerator ?? this.fpsNumerator,
@@ -306,33 +237,6 @@ class TimelinePanelState {
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );
   }
-}
-
-class TimelineClipboardKeyframe {
-  const TimelineClipboardKeyframe({
-    required this.layerId,
-    required this.propertyId,
-    required this.componentIndex,
-    required this.keyframe,
-  });
-
-  final int layerId;
-  final TimelineAnimatedPropertyId propertyId;
-  final int componentIndex;
-  final EngineAnimationKeyframeSnapshot keyframe;
-
-  @override
-  bool operator ==(Object other) {
-    return other is TimelineClipboardKeyframe &&
-        other.layerId == layerId &&
-        other.propertyId == propertyId &&
-        other.componentIndex == componentIndex &&
-        other.keyframe == keyframe;
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(layerId, propertyId, componentIndex, keyframe);
 }
 
 class TimelineCelSelection {

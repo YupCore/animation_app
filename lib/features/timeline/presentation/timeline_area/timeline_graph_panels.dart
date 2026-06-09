@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -22,34 +26,42 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final graphState = ref.watch(
+    final documentState = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => (
           state.layers,
-          state.selectedProperty,
-          state.selectedGraphProperties,
-          state.selectedGraphChannel,
-          state.selectedKeyframes,
-          state.keyframeSelectionAnchor,
           state.animatedPropertyGroupsByLayerId,
         ),
       ),
     );
+    final selectionState = ref.watch(
+      timelineSelectionControllerProvider.select(
+        (state) => (
+          state.primaryProperty,
+          state.selectedProperties,
+          state.selectedKeyframes,
+          state.keyframeAnchor,
+        ),
+      ),
+    );
+    final activeCurve = ref.watch(timelineActiveGraphCurveProvider);
+    final styleResolver = ref.watch(timelineGraphCurveStyleResolverProvider);
     final activeChannel = _resolveActiveChannel(
-      layers: graphState.$1,
-      selectedProperty: graphState.$2,
-      selectedGraphChannel: graphState.$4,
-      selectedKeyframes: graphState.$5,
-      groupsByLayerId: graphState.$7,
+      layers: documentState.$1,
+      selectedProperty: selectionState.$1,
+      selectedGraphChannel: activeCurve,
+      selectedKeyframes: selectionState.$3,
+      groupsByLayerId: documentState.$2,
     );
     final summary = _buildInspectorSummary(
-      layers: graphState.$1,
-      selectedProperty: graphState.$2,
-      selectedGraphProperties: graphState.$3,
+      layers: documentState.$1,
+      selectedProperty: selectionState.$1,
+      selectedGraphProperties: selectionState.$2,
       activeChannel: activeChannel,
-      selectedKeyframes: graphState.$5,
-      anchor: graphState.$6,
-      groupsByLayerId: graphState.$7,
+      selectedKeyframes: selectionState.$3,
+      anchor: selectionState.$4,
+      groupsByLayerId: documentState.$2,
+      curveStyleResolver: styleResolver,
     );
     final colors = ColorScheme.of(context);
     return DecoratedBox(
@@ -155,10 +167,12 @@ class _TimelineGraphSelectionSection extends StatelessWidget {
               label: 'Layer',
               value: summary.activeLayer!.name,
             ),
-          if (summary.activeChannel != null)
+          if (summary.activeChannel != null || summary.activePropertyLabel != null)
             _TimelineGraphInspectorReadout(
               label: 'Property',
-              value: summary.activeChannel!.propertyId.label,
+              value:
+                  summary.activeChannel?.propertyId.label ??
+                  summary.activePropertyLabel!,
             ),
           if (summary.activeChannel != null)
             _TimelineGraphInspectorReadout(
@@ -204,7 +218,10 @@ class _TimelineGraphCurveOnlySection extends StatelessWidget {
         children: [
           _TimelineGraphInspectorReadout(
             label: 'Channel',
-            value: summary.activeChannel!.shortLabel,
+            value:
+                summary.activeChannel?.shortLabel ??
+                summary.activePropertyLabel ??
+                'No curve',
           ),
           _TimelineGraphInspectorReadout(
             label: 'Key Count',
@@ -232,7 +249,7 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(timelinePanelControllerProvider.notifier);
+    final graphController = ref.read(timelineGraphControllerProvider.notifier);
     final keyframe = summary.activeKeyframe!;
     final channelAddress = summary.activeChannel!;
     return _TimelineGraphInspectorSection(
@@ -246,7 +263,14 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
               fieldKey: const ValueKey('timeline-graph-keyframe-interpolation'),
               value: keyframe.interpolation,
               onChanged: (next) => unawaited(
-                controller.setInterpolationModeForSelectedKeyframes(next),
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphInterpolationModeOperation(
+                      interpolation: next,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -265,8 +289,14 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
                   return;
                 }
                 unawaited(
-                  controller.moveSelectedKeyframesByTimeUnits(
-                    delta * engineAnimationTimeUnitsPerFrame,
+                  graphController.applyGraphEdit(
+                    TimelineGraphEditTransaction(
+                      selection: ref.read(timelineSelectionControllerProvider),
+                      operation: TimelineGraphMoveOperation(
+                        timeDeltaUnits:
+                            delta * engineAnimationTimeUnitsPerFrame,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -285,9 +315,13 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
                   return;
                 }
                 unawaited(
-                  controller.transformSelectedGraphKeyframes(
-                    valueDeltaByChannel: {channelAddress: delta},
-                    timeDeltaUnits: 0,
+                  graphController.applyGraphEdit(
+                    TimelineGraphEditTransaction(
+                      selection: ref.read(timelineSelectionControllerProvider),
+                      operation: TimelineGraphMoveOperation(
+                        valueDeltaByChannel: {channelAddress: delta},
+                      ),
+                    ),
                   ),
                 );
               },
@@ -306,7 +340,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(timelinePanelControllerProvider.notifier);
+    final graphController = ref.read(timelineGraphControllerProvider.notifier);
     final channelAddress = summary.activeChannel!;
     final keyframe = summary.activeKeyframe!;
     return _TimelineGraphInspectorSection(
@@ -321,13 +355,18 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
               value: keyframe.inTangentMode,
               enabled: true,
               onChanged: (next) => unawaited(
-                controller.setGraphKeyframeTangents(
-                  channelAddress: channelAddress,
-                  timeUnits: keyframe.timeUnits,
-                  inTangentMode: next,
-                  outTangentMode: keyframe.outTangentMode,
-                  inTangentSlope: keyframe.inTangentSlope,
-                  outTangentSlope: keyframe.outTangentSlope,
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphTangentWriteOperation(
+                      channelAddress: channelAddress,
+                      timeUnits: keyframe.timeUnits,
+                      inTangentMode: next,
+                      outTangentMode: keyframe.outTangentMode,
+                      inTangentSlope: keyframe.inTangentSlope,
+                      outTangentSlope: keyframe.outTangentSlope,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -341,13 +380,18 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
               decimals: 3,
               suffix: 'slope',
               onSubmitted: (next) => unawaited(
-                controller.setGraphKeyframeTangents(
-                  channelAddress: channelAddress,
-                  timeUnits: keyframe.timeUnits,
-                  inTangentMode: keyframe.inTangentMode,
-                  outTangentMode: keyframe.outTangentMode,
-                  inTangentSlope: next,
-                  outTangentSlope: keyframe.outTangentSlope,
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphTangentWriteOperation(
+                      channelAddress: channelAddress,
+                      timeUnits: keyframe.timeUnits,
+                      inTangentMode: keyframe.inTangentMode,
+                      outTangentMode: keyframe.outTangentMode,
+                      inTangentSlope: next,
+                      outTangentSlope: keyframe.outTangentSlope,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -359,13 +403,18 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
               value: keyframe.outTangentMode,
               enabled: true,
               onChanged: (next) => unawaited(
-                controller.setGraphKeyframeTangents(
-                  channelAddress: channelAddress,
-                  timeUnits: keyframe.timeUnits,
-                  inTangentMode: keyframe.inTangentMode,
-                  outTangentMode: next,
-                  inTangentSlope: keyframe.inTangentSlope,
-                  outTangentSlope: keyframe.outTangentSlope,
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphTangentWriteOperation(
+                      channelAddress: channelAddress,
+                      timeUnits: keyframe.timeUnits,
+                      inTangentMode: keyframe.inTangentMode,
+                      outTangentMode: next,
+                      inTangentSlope: keyframe.inTangentSlope,
+                      outTangentSlope: keyframe.outTangentSlope,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -379,13 +428,18 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
               decimals: 3,
               suffix: 'slope',
               onSubmitted: (next) => unawaited(
-                controller.setGraphKeyframeTangents(
-                  channelAddress: channelAddress,
-                  timeUnits: keyframe.timeUnits,
-                  inTangentMode: keyframe.inTangentMode,
-                  outTangentMode: keyframe.outTangentMode,
-                  inTangentSlope: keyframe.inTangentSlope,
-                  outTangentSlope: next,
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphTangentWriteOperation(
+                      channelAddress: channelAddress,
+                      timeUnits: keyframe.timeUnits,
+                      inTangentMode: keyframe.inTangentMode,
+                      outTangentMode: keyframe.outTangentMode,
+                      inTangentSlope: keyframe.inTangentSlope,
+                      outTangentSlope: next,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -407,7 +461,7 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(timelinePanelControllerProvider.notifier);
+    final graphController = ref.read(timelineGraphControllerProvider.notifier);
     return _TimelineGraphInspectorSection(
       title: 'Batch Edit',
       child: Column(
@@ -421,7 +475,14 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
                   summary.activeKeyframe?.interpolation ??
                   EngineAnimationInterpolationMode.linear,
               onChanged: (next) => unawaited(
-                controller.setInterpolationModeForSelectedKeyframes(next),
+                graphController.applyGraphEdit(
+                  TimelineGraphEditTransaction(
+                    selection: ref.read(timelineSelectionControllerProvider),
+                    operation: TimelineGraphInterpolationModeOperation(
+                      interpolation: next,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -442,8 +503,14 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
                   return;
                 }
                 unawaited(
-                  controller.moveSelectedKeyframesByTimeUnits(
-                    delta * engineAnimationTimeUnitsPerFrame,
+                  graphController.applyGraphEdit(
+                    TimelineGraphEditTransaction(
+                      selection: ref.read(timelineSelectionControllerProvider),
+                      operation: TimelineGraphMoveOperation(
+                        timeDeltaUnits:
+                            delta * engineAnimationTimeUnitsPerFrame,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -465,9 +532,13 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
                   return;
                 }
                 unawaited(
-                  controller.transformSelectedGraphKeyframes(
-                    valueDeltaByChannel: {summary.activeChannel!: next},
-                    timeDeltaUnits: 0,
+                  graphController.applyGraphEdit(
+                    TimelineGraphEditTransaction(
+                      selection: ref.read(timelineSelectionControllerProvider),
+                      operation: TimelineGraphMoveOperation(
+                        valueDeltaByChannel: {summary.activeChannel!: next},
+                      ),
+                    ),
                   ),
                 );
               },
@@ -925,7 +996,9 @@ class _TimelineGraphInspectorSummary {
   const _TimelineGraphInspectorSummary({
     required this.mode,
     required this.activeLayer,
+    required this.activePropertyLabel,
     required this.activeChannel,
+    required this.activeChannelColor,
     required this.activeKeyframe,
     required this.keyframeCount,
     required this.firstFrame,
@@ -938,7 +1011,9 @@ class _TimelineGraphInspectorSummary {
 
   final _TimelineGraphInspectorMode mode;
   final EngineLayerSnapshot? activeLayer;
+  final String? activePropertyLabel;
   final TimelineGraphChannelAddress? activeChannel;
+  final Color activeChannelColor;
   final EngineAnimationKeyframeSnapshot? activeKeyframe;
   final int keyframeCount;
   final int? firstFrame;
@@ -947,10 +1022,6 @@ class _TimelineGraphInspectorSummary {
   final int selectedLayerCount;
   final int selectedPropertyCount;
   final int selectedChannelCount;
-
-  Color get activeChannelColor => activeChannel == null
-      ? const Color(0x00000000)
-      : timelineGraphSeriesColor(activeChannel!);
 
   bool get supportsTangents =>
       activeKeyframe != null &&
@@ -987,10 +1058,15 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   required Set<TimelineKeyframeSelection> selectedKeyframes,
   required TimelineKeyframeSelection? anchor,
   required Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId,
+  required TimelineGraphCurveStyleResolver curveStyleResolver,
 }) {
   final activeLayer = activeChannel == null
-      ? null
+      ? (selectedProperty == null
+            ? null
+            : _layerById(layers, selectedProperty.layerId))
       : _layerById(layers, activeChannel.layerId);
+  final activePropertyLabel =
+      activeChannel?.propertyId.label ?? selectedProperty?.propertyId.label;
   final activeKeyframe = activeChannel == null
       ? null
       : _activeKeyframeForChannel(
@@ -1025,12 +1101,20 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   final mode = _resolveInspectorMode(
     activeChannel: activeChannel,
     activeKeyframe: activeKeyframe,
+    selectedPropertyCount: selectedProperties.length,
     selectedKeyframes: selectedKeyframes,
   );
   return _TimelineGraphInspectorSummary(
     mode: mode,
     activeLayer: activeLayer,
+    activePropertyLabel: activePropertyLabel,
     activeChannel: activeChannel,
+    activeChannelColor: activeChannel == null
+        ? const Color(0x00000000)
+        : curveStyleResolver.resolve(
+            activeChannel,
+            emphasis: TimelineGraphCurveEmphasis.active,
+          ).swatchColor,
     activeKeyframe: activeKeyframe,
     keyframeCount: activeChannelKeyframes.length,
     firstFrame: activeChannelFrames.isEmpty ? null : activeChannelFrames.first,
@@ -1047,9 +1131,12 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
 _TimelineGraphInspectorMode _resolveInspectorMode({
   required TimelineGraphChannelAddress? activeChannel,
   required EngineAnimationKeyframeSnapshot? activeKeyframe,
+  required int selectedPropertyCount,
   required Set<TimelineKeyframeSelection> selectedKeyframes,
 }) {
-  if (activeChannel == null && selectedKeyframes.isEmpty) {
+  if (activeChannel == null &&
+      selectedPropertyCount == 0 &&
+      selectedKeyframes.isEmpty) {
     return _TimelineGraphInspectorMode.empty;
   }
   if (activeKeyframe == null || selectedKeyframes.isEmpty) {
@@ -1218,33 +1305,4 @@ String _tangentModeLabel(EngineAnimationTangentMode mode) {
     EngineAnimationTangentMode.continuous => 'Continuous',
     EngineAnimationTangentMode.manual => 'Manual',
   };
-}
-
-Color timelineGraphSeriesColor(TimelineGraphChannelAddress address) {
-  final transformProperty = address.propertyId.transformProperty;
-  if (transformProperty != null) {
-    return switch (transformProperty) {
-      TimelineTransformPropertyId.anchorPoint =>
-        address.componentIndex == 0
-            ? const Color(0xFFD97706)
-            : const Color(0xFFF59E0B),
-      TimelineTransformPropertyId.position =>
-        address.componentIndex == 0
-            ? const Color(0xFF2F8CFF)
-            : const Color(0xFF00B9C9),
-      TimelineTransformPropertyId.scale =>
-        address.componentIndex == 0
-            ? const Color(0xFF22A06B)
-            : const Color(0xFF7AD17A),
-      TimelineTransformPropertyId.rotation => const Color(0xFFE06767),
-      TimelineTransformPropertyId.opacity => const Color(0xFFD6D368),
-    };
-  }
-  final palette = <Color>[
-    const Color(0xFFCC6B49),
-    const Color(0xFF7B8CDE),
-    const Color(0xFF3BAA7A),
-    const Color(0xFFC46FD3),
-  ];
-  return palette[address.componentIndex % palette.length];
 }

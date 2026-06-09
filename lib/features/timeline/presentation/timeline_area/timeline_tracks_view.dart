@@ -4,7 +4,10 @@ import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
+import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
@@ -165,17 +168,17 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         marqueeRect.width < 2 ||
         marqueeRect.height < 2) {
       ref
-          .read(timelinePanelControllerProvider.notifier)
+          .read(timelineSelectionControllerProvider.notifier)
           .replaceSelectedKeyframes(const <TimelineKeyframeSelection>{});
       return;
     }
     ref
-        .read(timelinePanelControllerProvider.notifier)
+        .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(
           _isControlPressed()
               ? {
                   ...ref
-                      .read(timelinePanelControllerProvider)
+                      .read(timelineSelectionControllerProvider)
                       .selectedKeyframes,
                   ...selected,
                 }
@@ -774,14 +777,14 @@ class _TimelinePropertyTrackRowState
       ),
     );
     final propertySelected = ref.watch(
-      timelinePanelControllerProvider.select(
+      timelineSelectionControllerProvider.select(
         (state) =>
-            state.selectedProperty?.layerId == widget.layer.id &&
-            state.selectedProperty?.propertyId == widget.propertyId,
+            state.primaryProperty?.layerId == widget.layer.id &&
+            state.primaryProperty?.propertyId == widget.propertyId,
       ),
     );
     final selectedKeyframes = ref.watch(
-      timelinePanelControllerProvider.select(
+      timelineSelectionControllerProvider.select(
         (state) => state.selectedKeyframes,
       ),
     );
@@ -797,7 +800,7 @@ class _TimelinePropertyTrackRowState
       onTap: () {
         final controller = ref.read(timelinePanelControllerProvider.notifier);
         unawaited(controller.selectLayer(widget.layer));
-        controller.selectProperty(
+        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
           layerId: widget.layer.id,
           propertyId: widget.propertyId,
         );
@@ -859,7 +862,7 @@ class _TimelinePropertyTrackRowState
                         onTap: () {
                           unawaited(
                             ref
-                                .read(timelinePanelControllerProvider.notifier)
+                                .read(timelineSelectionControllerProvider.notifier)
                                 .selectKeyframe(
                                   layer: widget.layer,
                                   propertyId: widget.propertyId,
@@ -943,8 +946,16 @@ class _TimelinePropertyTrackRowState
     }
     unawaited(
       ref
-          .read(timelinePanelControllerProvider.notifier)
-          .moveSelectedKeyframesBy(frameDelta),
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: ref.read(timelineSelectionControllerProvider),
+              operation: TimelineGraphMoveOperation(
+                timeDeltaUnits:
+                    frameDelta * engineAnimationTimeUnitsPerFrame,
+              ),
+            ),
+          ),
     );
   }
 }

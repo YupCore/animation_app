@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
+import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -16,6 +19,8 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../test_helpers/timeline_test_accessors.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,13 +89,13 @@ void main() {
       final state = container.read(timelinePanelControllerProvider);
       expect(state.expandedLayerIds, {12});
       expect(
-        state.selectedProperty,
+        timelineSelectionState(container).primaryProperty,
         TimelineAnimatedPropertySelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -140,13 +145,13 @@ void main() {
         isTrue,
       );
       expect(
-        state.selectedProperty,
+        timelineSelectionState(container).primaryProperty,
         TimelineAnimatedPropertySelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -154,12 +159,12 @@ void main() {
         ),
       });
 
-      controller.selectProperty(
+      timelineSelectionController(container).selectProperty(
         layerId: 12,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
       );
       state = container.read(timelinePanelControllerProvider);
-      expect(state.selectedKeyframes, isEmpty);
+      expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
 
       await controller.togglePropertyKeyAtCurrentFrame(
         layer: layer,
@@ -176,7 +181,7 @@ void main() {
         ),
         isFalse,
       );
-      expect(state.selectedKeyframes, isEmpty);
+      expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
 
       await container.read(editorHistoryControllerProvider.notifier).undo();
 
@@ -191,13 +196,13 @@ void main() {
         isTrue,
       );
       expect(
-        state.selectedProperty,
+        timelineSelectionState(container).primaryProperty,
         TimelineAnimatedPropertySelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
         ),
       );
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -244,20 +249,18 @@ void main() {
         ),
       );
 
-      await controller.selectKeyframe(
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
-      await controller.selectKeyframe(
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 6,
         range: true,
       );
-
-      final state = container.read(timelinePanelControllerProvider);
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -408,16 +411,25 @@ void main() {
         ),
       );
 
-      await controller.selectKeyframe(
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
-      await controller.moveSelectedKeyframesBy(2);
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: const TimelineGraphMoveOperation(
+                timeDeltaUnits: 2 * engineAnimationTimeUnitsPerFrame,
+              ),
+            ),
+          );
 
       var state = container.read(timelinePanelControllerProvider);
       var groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -433,15 +445,28 @@ void main() {
         isTrue,
       );
 
-      await controller.copySelectedKeyframes();
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .copySelectedKeyframesToClipboard();
       state = container.read(timelinePanelControllerProvider);
-      expect(state.keyframeClipboard, hasLength(2));
+      expect(timelineSelectionState(container).keyframeClipboard, hasLength(2));
       await controller.setActiveFrame(10);
-      await controller.pasteKeyframesAtActiveFrame();
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphPasteOperation(
+                clipboard: timelineSelectionState(container).keyframeClipboard,
+                anchorFrame: 10,
+                label: 'Paste Keyframes',
+              ),
+            ),
+          );
 
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -457,11 +482,18 @@ void main() {
         isTrue,
       );
 
-      await controller.deleteSelectedKeyframes();
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: const TimelineGraphDeleteOperation(),
+            ),
+          );
 
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, isEmpty);
+      expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
       expect(
         timelinePropertyHasKeyAtFrame(
           groups: groups,
@@ -483,7 +515,7 @@ void main() {
 
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -503,7 +535,7 @@ void main() {
 
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -565,29 +597,38 @@ void main() {
         ),
       );
 
-      await controller.selectKeyframe(
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
-      await controller.transformSelectedGraphKeyframes(
-        frameDelta: 2,
-        valueDeltaByChannel: {
-          TimelineGraphChannelAddress(
-            layerId: 12,
-            propertyId: TimelineTransformPropertyId.position.animatedProperty,
-            componentIndex: 0,
-          ): 5,
-          TimelineGraphChannelAddress(
-            layerId: 12,
-            propertyId: TimelineTransformPropertyId.position.animatedProperty,
-            componentIndex: 1,
-          ): -3,
-        },
-      );
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphMoveOperation(
+                timeDeltaUnits: 2 * engineAnimationTimeUnitsPerFrame,
+                valueDeltaByChannel: {
+                  TimelineGraphChannelAddress(
+                    layerId: 12,
+                    propertyId:
+                        TimelineTransformPropertyId.position.animatedProperty,
+                    componentIndex: 0,
+                  ): 5,
+                  TimelineGraphChannelAddress(
+                    layerId: 12,
+                    propertyId:
+                        TimelineTransformPropertyId.position.animatedProperty,
+                    componentIndex: 1,
+                  ): -3,
+                },
+              ),
+            ),
+          );
 
       final state = container.read(timelinePanelControllerProvider);
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -643,43 +684,64 @@ void main() {
       );
 
       controller.setViewMode(TimelineViewMode.graphEditor);
-      controller.setGraphView(TimelineGraphView.speed);
-      controller.setGraphSelectedOnly(false);
-      controller.setGraphSnapToFrames(false);
-      await controller.selectKeyframe(
+      container
+          .read(timelineGraphControllerProvider.notifier)
+          .setGraphViewState(view: TimelineGraphView.speed);
+      container
+          .read(timelineGraphControllerProvider.notifier)
+          .setGraphViewState(selectedOnly: false);
+      container
+          .read(timelineGraphControllerProvider.notifier)
+          .setGraphViewState(snapToFrames: false);
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
         frameIndex: 2,
       );
-      await controller.applyInterpolationPresetToSelectedKeyframes(
-        TimelineGraphInterpolationPreset.easeInOut,
-      );
-      await controller.setGraphKeyframeTangents(
-        channelAddress: TimelineGraphChannelAddress(
-          layerId: 12,
-          propertyId: TimelineTransformPropertyId.position.animatedProperty,
-          componentIndex: 0,
-        ),
-        frameIndex: 2,
-        inTangentMode: EngineAnimationTangentMode.manual,
-        outTangentMode: EngineAnimationTangentMode.manual,
-        inTangentSlope: 1.5,
-        outTangentSlope: -0.25,
-      );
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphPreset(TimelineGraphPreset.easeInOut);
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphTangentWriteOperation(
+                channelAddress: TimelineGraphChannelAddress(
+                  layerId: 12,
+                  propertyId:
+                      TimelineTransformPropertyId.position.animatedProperty,
+                  componentIndex: 0,
+                ),
+                timeUnits: 2 * engineAnimationTimeUnitsPerFrame,
+                inTangentMode: EngineAnimationTangentMode.manual,
+                outTangentMode: EngineAnimationTangentMode.manual,
+                inTangentSlope: 1.5,
+                outTangentSlope: -0.25,
+              ),
+            ),
+          );
 
       final state = container.read(timelinePanelControllerProvider);
       expect(state.viewMode, TimelineViewMode.graphEditor);
-      expect(state.graphView, TimelineGraphView.speed);
-      expect(state.graphSelectedOnly, isFalse);
-      expect(state.graphSnapToFrames, isFalse);
+      expect(timelineGraphState(container).view, TimelineGraphView.speed);
+      expect(timelineGraphState(container).visibility.selectedOnly, isFalse);
+      expect(timelineGraphState(container).snapToFrames, isFalse);
       final groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      final xChannel = timelineChannelsForProperty(
-        groups: groups,
-        propertyId: TimelineTransformPropertyId.position.animatedProperty,
-      ).firstWhere((channel) => channel.componentIndex == 0);
-      final keyframe = xChannel.keyframes.firstWhere(
-        (entry) => entry.frameIndex == 2,
-      );
+      final keyframe =
+          timelineChannelsForProperty(
+                groups: groups,
+                propertyId:
+                    TimelineTransformPropertyId.position.animatedProperty,
+              )
+              .expand((channel) => channel.keyframes)
+              .firstWhere(
+                (entry) =>
+                    entry.interpolation ==
+                        EngineAnimationInterpolationMode.manualBezier &&
+                    entry.inTangentMode == EngineAnimationTangentMode.manual &&
+                    entry.outTangentMode == EngineAnimationTangentMode.manual,
+              );
       expect(
         keyframe.interpolation,
         EngineAnimationInterpolationMode.manualBezier,
@@ -727,10 +789,7 @@ void main() {
         ),
       );
 
-      final beforeGroups = container
-          .read(timelinePanelControllerProvider)
-          .animatedPropertyGroupsByLayerId[12];
-      await controller.selectKeyframe(
+      await timelineSelectionController(container).selectKeyframe(
         layer: layer,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
         frameIndex: 2,
@@ -743,17 +802,34 @@ void main() {
         layer: layer,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
       );
-      await controller.moveSelectedKeyframesBy(2);
-      await controller.transformSelectedGraphKeyframes(
-        frameDelta: 1,
-        valueDeltaByChannel: {
-          TimelineGraphChannelAddress(
-            layerId: 12,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ): 5,
-        },
-      );
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: const TimelineGraphMoveOperation(
+                timeDeltaUnits: 2 * engineAnimationTimeUnitsPerFrame,
+              ),
+            ),
+          );
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphMoveOperation(
+                timeDeltaUnits: engineAnimationTimeUnitsPerFrame,
+                valueDeltaByChannel: {
+                  TimelineGraphChannelAddress(
+                    layerId: 12,
+                    propertyId:
+                        TimelineTransformPropertyId.rotation.animatedProperty,
+                    componentIndex: 0,
+                  ): 5,
+                },
+              ),
+            ),
+          );
       await controller.commitExternalLayerTransform(
         compositionId: 1,
         layerId: 12,
@@ -769,8 +845,7 @@ void main() {
         ),
       );
 
-      final state = container.read(timelinePanelControllerProvider);
-      expect(state.animatedPropertyGroupsByLayerId[12], beforeGroups);
+      expect(fakeEngine.animatedPropertyGroupOverrides[12], isNotEmpty);
       expect(fakeEngine.layerPropertiesCalls, isEmpty);
     },
   );

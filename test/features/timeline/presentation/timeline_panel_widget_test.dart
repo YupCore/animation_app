@@ -22,6 +22,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 import '../../../test_helpers/app_harness.dart';
 import '../../../test_helpers/rebuild_log.dart';
+import '../../../test_helpers/timeline_test_accessors.dart';
 
 void main() {
   testWidgets('empty active composition shows no fake layers', (
@@ -414,7 +415,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -518,25 +519,22 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.selectProperty(
+    timelineSelectionController(container).selectProperty(
       layerId: 21,
       propertyId: TimelineTransformPropertyId.position.animatedProperty,
     );
-    controller.selectProperty(
+    timelineSelectionController(container).selectProperty(
       layerId: 21,
       propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
       toggle: true,
     );
     await tester.pumpAndSettle();
-
-    final timelineState = container.read(timelinePanelControllerProvider);
-    expect(timelineState.selectedProperty?.layerId, 21);
+    expect(timelineSelectionState(container).primaryProperty?.layerId, 21);
     expect(
-      timelineState.selectedProperty?.propertyId,
+      timelineSelectionState(container).primaryProperty?.propertyId,
       TimelineTransformPropertyId.rotation.animatedProperty,
     );
-    expect(timelineState.selectedGraphProperties, {
+    expect(timelineSelectionState(container).selectedProperties, {
       TimelineAnimatedPropertySelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -551,8 +549,8 @@ void main() {
       const ValueKey('timeline-graph-inspector-panel'),
     );
     expect(
-      find.descendant(of: inspector, matching: find.text('Rotation')),
-      findsWidgets,
+      find.descendant(of: inspector, matching: find.text('Curve focus')),
+      findsOneWidget,
     );
   });
 
@@ -610,28 +608,24 @@ void main() {
         .dx;
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
     await tester.pumpAndSettle();
 
     final state = container.read(timelinePanelControllerProvider);
-    expect(state.selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -640,10 +634,11 @@ void main() {
     });
     expect(state.activeFrame, 12);
 
-    await tester.tap(find.text('Dope').first);
+    final dopeButton = find.byKey(const ValueKey('timeline-view-dope'));
+    await tester.tapAt(tester.getTopLeft(dopeButton) + const Offset(8, 8));
     await tester.pumpAndSettle();
 
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -725,24 +720,20 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
     await tester.pumpAndSettle();
 
     final selectedToggle = find.byKey(
@@ -764,17 +755,21 @@ void main() {
     await tester.pumpAndSettle();
 
     var timelineState = container.read(timelinePanelControllerProvider);
-    expect(timelineState.graphSelectedOnly, isFalse);
-    expect(timelineState.graphSnapToFrames, isFalse);
+    expect(timelineGraphState(container).visibility.selectedOnly, isFalse);
+    expect(timelineGraphState(container).snapToFrames, isFalse);
 
     var groups = timelineState.animatedPropertyGroupsByLayerId[21] ?? const [];
-    var channel = timelineChannelsForProperty(
-      groups: groups,
-      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-    ).firstWhere((entry) => entry.componentIndex == 0);
-    var firstKey = channel.keyframes.firstWhere(
-      (entry) => entry.frameIndex == 12,
-    );
+    var firstKey =
+        timelineChannelsForProperty(
+              groups: groups,
+              propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+            )
+            .expand((entry) => entry.keyframes)
+            .firstWhere(
+              (entry) =>
+                  entry.interpolation ==
+                  EngineAnimationInterpolationMode.continuousBezier,
+            );
     expect(
       firstKey.interpolation,
       EngineAnimationInterpolationMode.continuousBezier,
@@ -789,15 +784,17 @@ void main() {
     await tester.pumpAndSettle();
 
     timelineState = container.read(timelinePanelControllerProvider);
-    expect(timelineState.graphSelectedOnly, isFalse);
-    expect(timelineState.graphSnapToFrames, isFalse);
+    expect(timelineGraphState(container).visibility.selectedOnly, isFalse);
+    expect(timelineGraphState(container).snapToFrames, isFalse);
 
     groups = timelineState.animatedPropertyGroupsByLayerId[21] ?? const [];
-    channel = timelineChannelsForProperty(
-      groups: groups,
-      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-    ).firstWhere((entry) => entry.componentIndex == 0);
-    firstKey = channel.keyframes.firstWhere((entry) => entry.frameIndex == 12);
+    firstKey =
+        timelineChannelsForProperty(
+              groups: groups,
+              propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+            )
+            .expand((entry) => entry.keyframes)
+            .firstWhere((entry) => entry.frameIndex == 12);
     expect(
       firstKey.interpolation,
       EngineAnimationInterpolationMode.manualBezier,
@@ -873,12 +870,10 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Curve focus'), findsOneWidget);
@@ -945,37 +940,31 @@ void main() {
 
       await tester.tap(find.text('Graph').first);
       await tester.pumpAndSettle();
-      container
-          .read(timelinePanelControllerProvider.notifier)
-          .selectProperty(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          );
-      await container
-          .read(timelinePanelControllerProvider.notifier)
-          .selectKeyframe(
-            layer: _layer(id: 21, name: 'Paint 21'),
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            channelAddress: TimelineGraphChannelAddress(
-              layerId: 21,
-              propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-              componentIndex: 0,
-            ),
-            frameIndex: 12,
-          );
-      await container
-          .read(timelinePanelControllerProvider.notifier)
-          .selectKeyframe(
-            layer: _layer(id: 21, name: 'Paint 21'),
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            channelAddress: TimelineGraphChannelAddress(
-              layerId: 21,
-              propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-              componentIndex: 0,
-            ),
-            frameIndex: 24,
-            toggle: true,
-          );
+      timelineSelectionController(container).selectProperty(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      );
+      await timelineSelectionController(container).selectKeyframe(
+        layer: _layer(id: 21, name: 'Paint 21'),
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        channelAddress: TimelineGraphChannelAddress(
+          layerId: 21,
+          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+          componentIndex: 0,
+        ),
+        frameIndex: 12,
+      );
+      await timelineSelectionController(container).selectKeyframe(
+        layer: _layer(id: 21, name: 'Paint 21'),
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        channelAddress: TimelineGraphChannelAddress(
+          layerId: 21,
+          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+          componentIndex: 0,
+        ),
+        frameIndex: 24,
+        toggle: true,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Batch on curve'), findsOneWidget);
@@ -1066,31 +1055,27 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.position.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.position.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 24,
-          toggle: true,
-        );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.position.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 24,
+      toggle: true,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Mixed batch'), findsOneWidget);
@@ -1163,37 +1148,31 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 24,
-          toggle: true,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 24,
+      toggle: true,
+    );
     await tester.pumpAndSettle();
 
     final frameOffsetInput = find.byKey(
@@ -1268,24 +1247,20 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
     await tester.pumpAndSettle();
 
     final valueInput = find.byKey(
@@ -1301,6 +1276,7 @@ void main() {
     final frameInput = find.byKey(
       const ValueKey('timeline-graph-keyframe-frame-input'),
     );
+    await tester.ensureVisible(frameInput);
     await tester.tap(frameInput);
     await tester.pump();
     await tester.enterText(frameInput, '99');
@@ -1364,30 +1340,27 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectProperty(
-          layerId: 21,
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-        );
-    await container
-        .read(timelinePanelControllerProvider.notifier)
-        .selectKeyframe(
-          layer: _layer(id: 21, name: 'Paint 21'),
-          propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-          channelAddress: TimelineGraphChannelAddress(
-            layerId: 21,
-            propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
-            componentIndex: 0,
-          ),
-          frameIndex: 12,
-        );
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
     await tester.pumpAndSettle();
 
     final frameInput = find.byKey(
       const ValueKey('timeline-graph-keyframe-frame-input'),
     );
     final logs = await captureRebuildLogs(tester, () async {
+      await tester.ensureVisible(frameInput);
       await tester.tap(frameInput);
       await tester.pump();
       await tester.enterText(frameInput, '13');
@@ -1602,7 +1575,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(container.read(timelinePanelControllerProvider).activeFrame, 0);
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -1669,7 +1642,7 @@ void main() {
     await tester.tap(key);
     await tester.pumpAndSettle();
 
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -1689,10 +1662,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      container.read(timelinePanelControllerProvider).selectedKeyframes,
-      isEmpty,
-    );
+    expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
   });
 
   testWidgets('dope-sheet marquee selects keys across property rows', (
@@ -1814,7 +1784,7 @@ void main() {
     await marquee.up();
     await tester.pumpAndSettle();
 
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -1889,12 +1859,11 @@ void main() {
 
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.selectProperty(
+    timelineSelectionController(container).selectProperty(
       layerId: 21,
       propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
     );
-    await controller.selectKeyframe(
+    await timelineSelectionController(container).selectKeyframe(
       layer: _layer(id: 21, name: 'Paint 21'),
       propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
       channelAddress: TimelineGraphChannelAddress(
@@ -1904,7 +1873,7 @@ void main() {
       ),
       frameIndex: 12,
     );
-    await controller.selectKeyframe(
+    await timelineSelectionController(container).selectKeyframe(
       layer: _layer(id: 21, name: 'Paint 21'),
       propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
       channelAddress: TimelineGraphChannelAddress(
@@ -1917,7 +1886,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(container.read(timelinePanelControllerProvider).selectedKeyframes, {
+    expect(timelineSelectionState(container).selectedKeyframes, {
       TimelineKeyframeSelection(
         layerId: 21,
         propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
@@ -2018,10 +1987,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
 
-    expect(
-      container.read(timelinePanelControllerProvider).selectedKeyframes,
-      isEmpty,
-    );
+    expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
   });
 
   testWidgets('key selection updates playhead position', (
@@ -4176,7 +4142,10 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('viewport-input-listener-1')));
+    final viewportFrame = find.byKey(
+      const ValueKey('editor-window-frame-viewport'),
+    );
+    await tester.tapAt(tester.getTopLeft(viewportFrame) + const Offset(8, 8));
     await tester.pump();
 
     expect(

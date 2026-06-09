@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_layer_effect_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -602,7 +603,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
               value: definition.clampStored(currentValue),
             );
         await controller.refreshActiveCompositionLayers();
-        controller.selectProperty(
+        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
           layerId: layer.layerId,
           propertyId: propertyId,
         );
@@ -653,7 +654,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
               value: definition.clampStored(currentValue),
             );
         await controller.refreshActiveCompositionLayers();
-        controller.selectProperty(
+        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
           layerId: layer.layerId,
           propertyId: propertyId,
         );
@@ -1678,10 +1679,18 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
   required EngineLayerEffectSnapshot effect,
   required _FxParameterDefinition definition,
 }) {
-  return timelinePanelControllerProvider.select((state) {
+  return Provider<_FxParameterUiState>((ref) {
+    final state = ref.watch(timelinePanelControllerProvider);
     final propertyId = TimelineAnimatedPropertyId.fromEffectParameter(
       slotIndex: effect.effectIndex,
       componentIndex: definition.parameterIndex,
+    );
+    final selected = ref.watch(
+      timelineSelectionControllerProvider.select(
+        (selection) =>
+            selection.primaryProperty?.layerId == layerId &&
+            selection.primaryProperty?.propertyId == propertyId,
+      ),
     );
     final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
     final rawCurrentStoredValue =
@@ -1706,9 +1715,7 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
           groups: groups,
           propertyId: propertyId,
         ),
-        selected:
-            state.selectedProperty?.layerId == layerId &&
-            state.selectedProperty?.propertyId == propertyId,
+        selected: selected,
         keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
           groups: groups,
           propertyId: propertyId,

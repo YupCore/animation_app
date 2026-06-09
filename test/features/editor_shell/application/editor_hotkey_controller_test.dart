@@ -7,6 +7,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_dock_models.da
 import 'package:animation_app/features/editor_shell/domain/project_startup_state.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
+import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
@@ -22,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../test_helpers/app_harness.dart';
+import '../../../test_helpers/timeline_test_accessors.dart';
 
 void main() {
   testWidgets('Ctrl+Q routes to app exit client', (tester) async {
@@ -107,11 +109,13 @@ void main() {
           animatedPropertyGroups: animatedGroups[12]!,
         ),
       );
-      await timelineController.selectKeyframe(
-        layer: layer,
-        propertyId: TimelineTransformPropertyId.position.animatedProperty,
-        frameIndex: 2,
-      );
+      await container
+          .read(timelineSelectionControllerProvider.notifier)
+          .selectKeyframe(
+            layer: layer,
+            propertyId: TimelineTransformPropertyId.position.animatedProperty,
+            frameIndex: 2,
+          );
       await _pumpHotkeyHost(tester, container);
 
       container
@@ -125,7 +129,7 @@ void main() {
 
       var state = container.read(timelinePanelControllerProvider);
       var groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -143,7 +147,7 @@ void main() {
 
       await _sendShortcut(tester, LogicalKeyboardKey.delete);
       state = container.read(timelinePanelControllerProvider);
-      expect(state.selectedKeyframes, isEmpty);
+      expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
       expect(
         timelinePropertyHasKeyAtFrame(
@@ -157,7 +161,7 @@ void main() {
       await _sendShortcut(tester, LogicalKeyboardKey.keyZ, ctrl: true);
       state = container.read(timelinePanelControllerProvider);
       groups = state.animatedPropertyGroupsByLayerId[12] ?? const [];
-      expect(state.selectedKeyframes, {
+      expect(timelineSelectionState(container).selectedKeyframes, {
         TimelineKeyframeSelection(
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position.animatedProperty,
@@ -698,10 +702,7 @@ void main() {
     await _sendShortcut(tester, LogicalKeyboardKey.keyJ);
     await _sendShortcut(tester, LogicalKeyboardKey.keyK);
     expect(frameCalls, isEmpty);
-    expect(
-      container.read(timelinePanelControllerProvider).selectedProperty,
-      isNull,
-    );
+    expect(timelineSelectionState(container).primaryProperty, isNull);
 
     container
         .read(activeEditorWindowControllerProvider.notifier)
@@ -714,7 +715,7 @@ void main() {
     final state = container.read(timelinePanelControllerProvider);
     expect(state.expandedLayerIds, contains(12));
     expect(
-      state.selectedProperty?.propertyId,
+      timelineSelectionState(container).primaryProperty?.propertyId,
       TimelineTransformPropertyId.position.animatedProperty,
     );
     expect(frameCalls.map((call) => call.frameIndex), [2, 6]);
