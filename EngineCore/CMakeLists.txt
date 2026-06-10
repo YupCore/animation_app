@@ -232,6 +232,9 @@ else() # Desktop
         nlohmann_json::nlohmann_json
         ${FFMPEG_IMPORT_LIBS}
     )
+    if(WIN32)
+        target_link_libraries(${PROJECT_NAME} PRIVATE dxgi d3d11)
+    endif()
 endif()
 
 # --- LTO / IPO ---

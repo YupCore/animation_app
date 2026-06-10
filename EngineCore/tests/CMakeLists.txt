@@ -21,6 +21,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/rendering/composition/render_plan.cpp
     ../src/gpu/framebuffer.cpp
     ../src/gpu/fullscreen_triangle.cpp
+    ../src/gpu/dxgi_factory.cpp
     ../src/gpu/gl_helpers.cpp
     ../src/gpu/readback_pbo_ring.cpp
     ../src/gpu/shader.cpp
@@ -69,7 +70,7 @@ target_link_libraries(engine_core_tests
 )
 
 if(WIN32)
-    target_link_libraries(engine_core_tests PRIVATE opengl32)
+    target_link_libraries(engine_core_tests PRIVATE opengl32 dxgi d3d11)
 endif()
 
 include(GoogleTest)
