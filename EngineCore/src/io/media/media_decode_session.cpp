@@ -759,29 +759,10 @@ struct MediaDecodeSession::Impl {
     return true;
   }
 
-  bool decodeFrameAtIndex(
-      std::int64_t source_frame_index,
-      std::shared_ptr<const DecodedVideoFrame>* out_frame) {
-    if (source_frame_index < 0 || info.source_fps_num == 0u ||
-        info.source_fps_den == 0u) {
-      return false;
-    }
-    return decodeFrameAtSeconds(
-        ffmpeg_utils::frame_index_to_seconds(
-            source_frame_index, info.source_fps_num, info.source_fps_den),
-        out_frame);
-  }
-
   bool decodeFrameAtSeconds(
       double seconds,
-      std::shared_ptr<const DecodedVideoFrame>* out_frame) {
-    return decodeFrameAtSecondsInternal(seconds, out_frame, true);
-  }
-
-  bool decodeFrameAtSecondsInternal(
-      double seconds,
       std::shared_ptr<const DecodedVideoFrame>* out_frame,
-      bool allow_runtime_fallback) {
+      bool allow_runtime_fallback = true) {
     if (!isOpen() || !out_frame || !std::isfinite(seconds)) {
       return false;
     }
@@ -803,30 +784,23 @@ struct MediaDecodeSession::Impl {
     if (target_frame_index >= 0 &&
         current_frame.valid &&
         current_frame.frame_index == target_frame_index) {
-      *out_frame = current_frame.frame;
-      info.last_requested_seconds = target_seconds;
-      info.last_resolved_seconds = current_frame.seconds;
-      info.last_resolved_frame_index = current_frame.frame_index;
-      info.last_wall_millis = finish_wall_millis();
+      finishFrameRequestFromCache(
+          current_frame, target_seconds, finish_wall_millis(), out_frame);
       return true;
     }
 
     const bool target_before_pending =
         pending_frame.valid &&
-         ((target_frame_index >= 0 && pending_frame.frame_index >= 0)
-              ? target_frame_index < pending_frame.frame_index
-              : target_seconds < pending_frame.seconds - ffmpeg_utils::kTimeEpsilon);
+        ((target_frame_index >= 0 && pending_frame.frame_index >= 0)
+             ? target_frame_index < pending_frame.frame_index
+             : target_seconds < pending_frame.seconds -
+                   ffmpeg_utils::kTimeEpsilon);
 
-    if (target_before_pending &&
-        current_frame.valid &&
+    if (target_before_pending && current_frame.valid &&
         target_seconds >= current_frame.seconds - ffmpeg_utils::kTimeEpsilon) {
-
-          *out_frame = current_frame.frame;
-          info.last_requested_seconds = target_seconds;
-          info.last_resolved_seconds = current_frame.seconds;
-          info.last_resolved_frame_index = current_frame.frame_index;
-          info.last_wall_millis = finish_wall_millis();
-          return true;
+      finishFrameRequestFromCache(
+          current_frame, target_seconds, finish_wall_millis(), out_frame);
+      return true;
     }
 
     if (pending_frame.valid && !target_before_pending) {
@@ -834,11 +808,8 @@ struct MediaDecodeSession::Impl {
       pending_frame.clear();
       if (target_frame_index >= 0 &&
           current_frame.frame_index == target_frame_index) {
-        *out_frame = current_frame.frame;
-        info.last_requested_seconds = target_seconds;
-        info.last_resolved_seconds = current_frame.seconds;
-        info.last_resolved_frame_index = current_frame.frame_index;
-        info.last_wall_millis = finish_wall_millis();
+        finishFrameRequestFromCache(
+            current_frame, target_seconds, finish_wall_millis(), out_frame);
         return true;
       }
     }
@@ -881,12 +852,9 @@ struct MediaDecodeSession::Impl {
         decoded_pending = DecodedVideoFrame{};
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
-        if (allow_runtime_fallback &&
-            fallbackToSoftware(
-                "runtime " +
-                std::string(media_decode_backend_name(info.selected_backend)) +
-                " failure: " + last_error_message)) {
-          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
+        if (retryWithSoftwareAfterRuntimeFailure(
+                seconds, out_frame, allow_runtime_fallback)) {
+          return true;
         }
         return false;
       }
@@ -930,12 +898,9 @@ struct MediaDecodeSession::Impl {
       if (!extracted_pending) {
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
-        if (allow_runtime_fallback &&
-            fallbackToSoftware(
-                "runtime " +
-                std::string(media_decode_backend_name(info.selected_backend)) +
-                " failure: " + last_error_message)) {
-          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
+        if (retryWithSoftwareAfterRuntimeFailure(
+                seconds, out_frame, allow_runtime_fallback)) {
+          return true;
         }
         return false;
       }
@@ -961,12 +926,9 @@ struct MediaDecodeSession::Impl {
               .count();
       if (!extracted_candidate) {
         av_frame_unref(candidate_stage.frame);
-        if (allow_runtime_fallback &&
-            fallbackToSoftware(
-                "runtime " +
-                std::string(media_decode_backend_name(info.selected_backend)) +
-                " failure: " + last_error_message)) {
-          return decodeFrameAtSecondsInternal(seconds, out_frame, false);
+        if (retryWithSoftwareAfterRuntimeFailure(
+                seconds, out_frame, allow_runtime_fallback)) {
+          return true;
         }
         return false;
       }
@@ -1011,6 +973,33 @@ struct MediaDecodeSession::Impl {
         info.last_seek_performed ? 1 : 0);
 #endif
     return true;
+  }
+
+  void finishFrameRequestFromCache(
+      const VideoFrameCache& cache,
+      double target_seconds,
+      double wall_millis,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame) {
+    *out_frame = cache.frame;
+    info.last_requested_seconds = target_seconds;
+    info.last_resolved_seconds = cache.seconds;
+    info.last_resolved_frame_index = cache.frame_index;
+    info.last_wall_millis = wall_millis;
+  }
+
+  std::string runtimeFailureReason() const {
+    return "runtime " +
+           std::string(media_decode_backend_name(info.selected_backend)) +
+           " failure: " + last_error_message;
+  }
+
+  bool retryWithSoftwareAfterRuntimeFailure(
+      double seconds,
+      std::shared_ptr<const DecodedVideoFrame>* out_frame,
+      bool allow_runtime_fallback) {
+    return allow_runtime_fallback &&
+           fallbackToSoftware(runtimeFailureReason()) &&
+           decodeFrameAtSeconds(seconds, out_frame, false);
   }
 
  private:
@@ -1292,35 +1281,6 @@ bool MediaDecodeSession::openVideoFile(
   return m_impl->openVideoFile(path, stream_index, true);
 }
 
-bool MediaDecodeSession::decodeFrameAtSeconds(
-    double seconds,
-    DecodedVideoFrame* out_frame) {
-  if (!out_frame) {
-    return false;
-  }
-  std::shared_ptr<const DecodedVideoFrame> shared_frame;
-  if (!decodeFrameAtSecondsShared(seconds, &shared_frame) || !shared_frame) {
-    return false;
-  }
-  *out_frame = *shared_frame;
-  return true;
-}
-
-bool MediaDecodeSession::decodeFrameAtIndex(
-    std::int64_t source_frame_index,
-    DecodedVideoFrame* out_frame) {
-  if (!out_frame) {
-    return false;
-  }
-  std::shared_ptr<const DecodedVideoFrame> shared_frame;
-  if (!decodeFrameAtIndexShared(source_frame_index, &shared_frame) ||
-      !shared_frame) {
-    return false;
-  }
-  *out_frame = *shared_frame;
-  return true;
-}
-
 bool MediaDecodeSession::decodeFrameAtSecondsShared(
     double seconds,
     std::shared_ptr<const DecodedVideoFrame>* out_frame) {
@@ -1330,7 +1290,16 @@ bool MediaDecodeSession::decodeFrameAtSecondsShared(
 bool MediaDecodeSession::decodeFrameAtIndexShared(
     std::int64_t source_frame_index,
     std::shared_ptr<const DecodedVideoFrame>* out_frame) {
-  return m_impl->decodeFrameAtIndex(source_frame_index, out_frame);
+  if (source_frame_index < 0 || m_impl->info.source_fps_num == 0u ||
+      m_impl->info.source_fps_den == 0u) {
+    return false;
+  }
+  return m_impl->decodeFrameAtSeconds(
+      ffmpeg_utils::frame_index_to_seconds(
+          source_frame_index,
+          m_impl->info.source_fps_num,
+          m_impl->info.source_fps_den),
+      out_frame);
 }
 
 void MediaDecodeSession::reset() { m_impl->reset(); }
