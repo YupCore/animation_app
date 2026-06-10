@@ -16,10 +16,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Row;
 /// graph viewport inside the timeline area, not the layer names panel), so
 /// the ruler automatically lines up with the plot rect.
 class TimelineGraphYAxisRuler extends StatelessWidget {
-  const TimelineGraphYAxisRuler({
-    required this.yRangeListenable,
-    super.key,
-  });
+  const TimelineGraphYAxisRuler({required this.yRangeListenable, super.key});
 
   final ValueListenable<TimelineGraphValueRange> yRangeListenable;
 
@@ -77,7 +74,12 @@ class _GraphYAxisRulerPainter extends CustomPainter {
       Offset(size.width - 0.5, size.height),
       border,
     );
-    final plot = graphPlotRect(size);
+    final plot = Rect.fromLTRB(
+      0,
+      graphPlotInset,
+      size.width,
+      math.max(graphPlotInset, size.height - graphPlotInset),
+    );
     if (plot.height <= 0) {
       return;
     }
@@ -97,9 +99,10 @@ class _GraphYAxisRulerPainter extends CustomPainter {
       if (y < plot.top - 0.5 || y > plot.bottom + 0.5) {
         continue;
       }
+      final tickRight = size.width - 1;
       canvas.drawLine(
-        Offset(plot.right, y),
-        Offset(plot.right - 4, y),
+        Offset(tickRight, y),
+        Offset(tickRight - 4, y),
         tickPaint,
       );
       final label = _formatValue(value, step);
@@ -112,10 +115,8 @@ class _GraphYAxisRulerPainter extends CustomPainter {
         maxLines: 1,
       )..layout();
       final clampedY = y.clamp(plot.top + 4, plot.bottom - painter.height);
-      painter.paint(
-        canvas,
-        Offset(plot.right - 6 - painter.width, clampedY),
-      );
+      final labelX = math.max(0.0, size.width - 6 - painter.width);
+      painter.paint(canvas, Offset(labelX, clampedY));
     }
 
     if (range.min < 0 && range.max > 0) {
@@ -123,11 +124,7 @@ class _GraphYAxisRulerPainter extends CustomPainter {
       final zeroPaint = Paint()
         ..color = zeroLineColor
         ..strokeWidth = 1;
-      canvas.drawLine(
-        Offset(0, zeroY),
-        Offset(plot.right, zeroY),
-        zeroPaint,
-      );
+      canvas.drawLine(Offset(0, zeroY), Offset(plot.right, zeroY), zeroPaint);
     }
     // Visual padding stub so the right border does not look glued to the
     // last tick's text. (No-op, just reserves labelInset layout space.)

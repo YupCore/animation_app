@@ -129,12 +129,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       ))
         _GraphSeries(
           address: entry.address,
-          color: styleResolver.resolve(
-            entry.address,
-            emphasis: activeCurve == entry.address
-                ? TimelineGraphCurveEmphasis.active
-                : TimelineGraphCurveEmphasis.normal,
-          ).strokeColor,
+          color: styleResolver
+              .resolve(
+                entry.address,
+                emphasis: activeCurve == entry.address
+                    ? TimelineGraphCurveEmphasis.active
+                    : TimelineGraphCurveEmphasis.normal,
+              )
+              .strokeColor,
           label: entry.label,
           keyframes: entry.keyframes,
         ),
@@ -171,24 +173,26 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             // The X timeline zoom is owned by the panel-level Ctrl+wheel
             // handler; it only fires when the wheel lands outside the
             // graph viewport because we consume the event here.
-            final plot = graphPlotRect(constraints.biggest);
-            GestureBinding.instance.pointerSignalResolver.register(
-              event,
-              (resolvedEvent) {
-                if (resolvedEvent is! PointerScrollEvent) {
-                  return;
-                }
-                resolvedEvent.respond(allowPlatformDefault: false);
-                if (HardwareKeyboard.instance.isControlPressed) {
-                  final factor = resolvedEvent.scrollDelta.dy < 0
-                      ? 0.9
-                      : 1 / 0.9;
-                  _zoomRangeAtY(range, resolvedEvent.localPosition.dy, plot, factor);
-                  return;
-                }
-                _panRangeBy(range, resolvedEvent.scrollDelta, plot);
-              },
-            );
+            final plot = _graphViewportPlotRect(constraints.biggest);
+            GestureBinding.instance.pointerSignalResolver.register(event, (
+              resolvedEvent,
+            ) {
+              if (resolvedEvent is! PointerScrollEvent) {
+                return;
+              }
+              resolvedEvent.respond(allowPlatformDefault: false);
+              if (HardwareKeyboard.instance.isControlPressed) {
+                final factor = resolvedEvent.scrollDelta.dy < 0 ? 0.9 : 1 / 0.9;
+                _zoomRangeAtY(
+                  range,
+                  resolvedEvent.localPosition.dy,
+                  plot,
+                  factor,
+                );
+                return;
+              }
+              _panRangeBy(range, resolvedEvent.scrollDelta, plot);
+            });
           },
           onPointerDown: (event) {
             if ((event.buttons & kPrimaryMouseButton) == 0) {
@@ -235,7 +239,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             width: widget.contentWidth,
             child: TimelineGraphKeyframeContextMenu(
               child: ClipRect(
-                clipper: _GraphPlotClipper(plot: graphPlotRect(constraints.biggest)),
+                clipper: _GraphPlotClipper(
+                  plot: _graphViewportPlotRect(constraints.biggest),
+                ),
                 child: CustomPaint(
                   painter: _TimelineGraphPainter(
                     colors: ColorScheme.of(context),
@@ -291,10 +297,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     }
   }
 
-  void _fitActiveCurve(
-    List<_GraphSeries> series,
-    TimelineGraphView graphView,
-  ) {
+  void _fitActiveCurve(List<_GraphSeries> series, TimelineGraphView graphView) {
     if (series.isEmpty) {
       return;
     }
@@ -404,10 +407,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     });
   }
 
-  void _setManualRange({
-    required double min,
-    required double max,
-  }) {
+  void _setManualRange({required double min, required double max}) {
     if (min >= max) {
       return;
     }
@@ -431,8 +431,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     });
     final sink = _sink;
     if (sink != null) {
-      sink.value =
-          TimelineGraphValueRange(min: range.min, max: range.max);
+      sink.value = TimelineGraphValueRange(min: range.min, max: range.max);
     }
   }
 
@@ -504,11 +503,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   /// (negative dy = wheel up = show higher values). The current
   /// `_manualMin` / `_manualMax` (or the auto range if no manual override
   /// exists yet) is the base for the shift.
-  void _panRangeBy(
-    _GraphValueRange range,
-    Offset scrollDelta,
-    Rect plot,
-  ) {
+  void _panRangeBy(_GraphValueRange range, Offset scrollDelta, Rect plot) {
     if (plot.height <= 0) {
       return;
     }
@@ -623,7 +618,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   ) {
     final tangentDrag = _tangentDragState;
     if (tangentDrag != null) {
-      final plot = graphPlotRect(size);
+      final plot = _graphViewportPlotRect(size);
       final anchor = _pointOffset(
         tangentDrag.keyframe.frameTime,
         graphView == TimelineGraphView.speed
@@ -660,7 +655,8 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return;
     }
     if (dragState.isPan) {
-      final valueDelta = -delta.dy / graphPlotRect(size).height * range.span;
+      final valueDelta =
+          -delta.dy / _graphViewportPlotRect(size).height * range.span;
       final nextMin = (_manualMin ?? range.min) + valueDelta;
       final nextMax = (_manualMax ?? range.max) + valueDelta;
       _setManualRange(min: nextMin, max: nextMax);
@@ -677,7 +673,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         : (frameDeltaRaw * engineAnimationTimeUnitsPerFrame).round();
     final valueDelta =
         (dragState.origin.dy - localPosition.dy) /
-        graphPlotRect(size).height *
+        _graphViewportPlotRect(size).height *
         range.span;
     setState(() {
       _dragState = dragState.copyWith(
@@ -791,7 +787,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return const <TimelineKeyframeSelection>{};
     }
     final rect = selectionBoxState.rect;
-    final plot = graphPlotRect(size);
+    final plot = _graphViewportPlotRect(size);
     final selected = <TimelineKeyframeSelection>{};
     final graphView = ref.read(timelineGraphControllerProvider).view;
     final pixelsPerFrame = ref
@@ -824,7 +820,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   }
 
   void _applyGraphSelection(Set<TimelineKeyframeSelection> selection) {
-    final current = ref.read(timelineSelectionControllerProvider).selectedKeyframes;
+    final current = ref
+        .read(timelineSelectionControllerProvider)
+        .selectedKeyframes;
     ref
         .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(
@@ -840,7 +838,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = graphPlotRect(size);
+    final plot = _graphViewportPlotRect(size);
     _GraphPointHit? best;
     var bestDistance = _graphPointHitRadius;
     for (final entry in series) {
@@ -874,7 +872,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = graphPlotRect(size);
+    final plot = _graphViewportPlotRect(size);
     for (final entry in series) {
       for (final keyframe in entry.keyframes) {
         final selectionKey = _GraphSelectionKey(
@@ -983,7 +981,7 @@ class _TimelineGraphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final plot = graphPlotRect(size);
+    final plot = _graphViewportPlotRect(size);
     final border = Paint()
       ..color = colors.border
       ..style = PaintingStyle.stroke;
@@ -1325,7 +1323,13 @@ class _GraphPlotClipper extends CustomClipper<Rect> {
   final Rect plot;
 
   @override
-  Rect getClip(Size size) => plot;
+  Rect getClip(Size size) {
+    final left = plot.left.clamp(0.0, size.width).toDouble();
+    final right = plot.right.clamp(left, size.width).toDouble();
+    final top = plot.top.clamp(0.0, size.height).toDouble();
+    final bottom = plot.bottom.clamp(top, size.height).toDouble();
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
 
   @override
   bool shouldReclip(covariant _GraphPlotClipper oldClipper) {
@@ -1479,6 +1483,13 @@ class _GraphTangentDragState {
       Object.hash(series, keyframe, draggingInHandle, previewSlope);
 }
 
+Rect _graphViewportPlotRect(Size size) {
+  return graphPlotRect(
+    size,
+    contentLeftOffset: AppDims.timelineGraphYAxisWidth,
+  );
+}
+
 Offset _pointOffset(
   double frame,
   double value,
@@ -1493,12 +1504,9 @@ Offset _pointOffset(
   // instead of stacking on its edges.
   //
   // The X axis uses the plot rect's own left edge as the origin for
-  // frame 0. The plot rect is built by `graphPlotRect` so that its left
-  // edge already sits at `AppDims.timelineFrameStartGutter`, which is
-  // the same origin the dope sheet ruler, playhead, and keyframe
-  // diamonds share. Adding the gutter a second time here would double
-  // the offset and make the curve visibly drift to the right of the
-  // playhead.
+  // frame 0. The graph viewport's plot rect already compensates for the
+  // Y-axis ruler that sits before the curve canvas, so adding either the
+  // gutter or the ruler width here would reintroduce zoom-dependent drift.
   final x = plot.left + frame * pixelsPerFrame;
   final y = plot.bottom - ((value - range.min) / range.span) * plot.height;
   return Offset(x, y);

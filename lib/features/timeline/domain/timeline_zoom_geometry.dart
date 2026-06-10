@@ -232,14 +232,23 @@ class TimelineGraphValueRange {
 /// the X axis here is byte-identical to the X axis of the dope sheet
 /// (ruler, playhead, keyframe diamonds). Top, right and bottom keep
 /// the standard `graphPlotInset` margin.
-Rect graphPlotRect(Size size) {
-  final left = AppDims.timelineFrameStartGutter;
+///
+/// [contentLeftOffset] is the amount of timeline content that exists to the
+/// left of the local graph viewport. The graph editor reserves a fixed Y-axis
+/// ruler before the curve canvas, so its local canvas origin is shifted right
+/// from timeline-content origin by that ruler width. Subtracting the omitted
+/// content keeps frame X positions aligned with the shared timeline ruler and
+/// playhead at every zoom level.
+Rect graphPlotRect(Size size, {double contentLeftOffset = 0}) {
+  final left = AppDims.timelineFrameStartGutter - contentLeftOffset;
   final inset = graphPlotInset;
-  return Rect.fromLTWH(
+  final right = size.width - inset;
+  final bottom = size.height - inset;
+  return Rect.fromLTRB(
     left,
     inset,
-    math.max(0, size.width - left - inset),
-    math.max(0, size.height - (inset * 2)),
+    math.max(left, right),
+    math.max(inset, bottom),
   );
 }
 

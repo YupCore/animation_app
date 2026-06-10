@@ -299,6 +299,30 @@ void main() {
     },
   );
 
+  test(
+    'graph plot rect compensates when a local viewport omits left content',
+    () {
+      final rect = graphPlotRect(
+        const Size(364, 200),
+        contentLeftOffset: AppDims.timelineGraphYAxisWidth,
+      );
+
+      expect(rect.left, -24);
+      expect(rect.top, graphPlotInset);
+      expect(rect.right, 350);
+      expect(rect.height, 172);
+
+      const pixelsPerFrame = 10.0;
+      const frame = 13;
+      final graphLocalX = rect.left + frame * pixelsPerFrame;
+      final graphGlobalX = graphLocalX + AppDims.timelineGraphYAxisWidth;
+      final timelineGlobalX =
+          AppDims.timelineFrameStartGutter + frame * pixelsPerFrame;
+
+      expect(graphGlobalX, timelineGlobalX);
+    },
+  );
+
   test('graph plot rect clamps width and height to zero on tiny widgets', () {
     final rect = graphPlotRect(const Size(20, 10));
     // 20 - 12 - 14 is negative; width must clamp to 0. Height 10 - 28 is

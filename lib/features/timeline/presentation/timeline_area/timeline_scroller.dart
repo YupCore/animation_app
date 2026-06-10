@@ -43,8 +43,8 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
   // sink; the ruler listens to it.
   final ValueNotifier<TimelineGraphValueRange> _yRangeNotifier =
       ValueNotifier<TimelineGraphValueRange>(
-    const TimelineGraphValueRange(min: -1, max: 1),
-  );
+        const TimelineGraphValueRange(min: -1, max: 1),
+      );
 
   @override
   void dispose() {
@@ -79,6 +79,9 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
     );
+    final graphContentWidth = (contentWidth - AppDims.timelineGraphYAxisWidth)
+        .clamp(0.0, double.infinity)
+        .toDouble();
     final colors = ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, viewportConstraints) {
@@ -141,8 +144,8 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                     ),
                                   ),
                                   Expanded(
-                                    child: viewMode ==
-                                            TimelineViewMode.graphEditor
+                                    child:
+                                        viewMode == TimelineViewMode.graphEditor
                                         ? Row(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.stretch,
@@ -153,7 +156,8 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                               ),
                                               Expanded(
                                                 child: TimelineGraphViewport(
-                                                  contentWidth: contentWidth,
+                                                  contentWidth:
+                                                      graphContentWidth,
                                                   controller: widget
                                                       .graphViewportController,
                                                   yRangeNotifier:
@@ -163,8 +167,8 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                             ],
                                           )
                                         : AnimatedBuilder(
-                                            animation:
-                                                widget.horizontalScrollController,
+                                            animation: widget
+                                                .horizontalScrollController,
                                             builder: (context, _) {
                                               final frameWindow =
                                                   timelineVisibleFrameWindow(
