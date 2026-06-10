@@ -63,7 +63,7 @@ The active native model is no longer just a loose canvas. `EngineCore` has `Proj
 
 The current bridge operations include project creation, composition settings, save/load, viewport resize, `setPreviewPlaybackActive`, raster-payload thumbnail requests, presentation events, binary brush settings/preset commands, and binary `pointerBatch` input. Older wording that mentions a direct `setBrushColor` channel method, project-level format settings, `setPreviewFrame`, `getPresentationStatus`, a `pointer` method, generic thumbnail source kinds, or composition thumbnail refresh queues is stale.
 
-Editor app data should stay under the app support area, not scattered through user folders. Current Windows paths use `%APPDATA%\AnimationAPP\` for `keybindings.ini`, native brush presets, and native brush asset cache (`brushes/`, `brush_cache/`).
+Editor app data should stay under the app support area, not scattered through user folders. Current Windows paths use `%APPDATA%\AnimationAPP\` for `keybindings.ini`, native brush presets, and native brush asset cache (`brushes/`).
 
 ## Required Reading Before Large Changes
 

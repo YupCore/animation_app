@@ -51,7 +51,7 @@ AssetResolver::AssetResolver() {
     // Initialize brush UID cache directory; media cache and disk frame cache
     // roots resolve on demand so test fixtures can swap docs base path between
     // calls without needing to rebuild the singleton.
-    m_cacheDir = Utilities::getPrefDir("brush_cache/");
+    m_cacheDir = Utilities::getPrefDir("cache/");
 
     // Build initial cache index from disk
     refreshCacheIndex();
@@ -205,28 +205,6 @@ bool AssetResolver::isCached(const AssetURI& uri) const {
     // Double-check filesystem in case index is stale
     std::string cachePath = getCachePath(uri.path);
     return fs::exists(cachePath);
-}
-
-std::future<std::string> AssetResolver::fetchAsync(const AssetURI& uri) {
-    return std::async(std::launch::async, [this, uri]() -> std::string {
-        if (render_debug_enabled()) {
-            ENGINE_LOG(
-                "AssetResolver: uid remote fetch deferred; cache-only mode for uid://%s",
-                uri.path.c_str());
-        }
-        return "";
-    });
-}
-
-std::future<std::string> AssetResolver::uploadAsset(const std::string& localPath) {
-    return std::async(std::launch::async, [localPath]() -> std::string {
-        if (render_debug_enabled()) {
-            ENGINE_LOG(
-                "AssetResolver: uid upload deferred; cache-only mode for: %s",
-                localPath.c_str());
-        }
-        return "";
-    });
 }
 
 void AssetResolver::clearCache() {

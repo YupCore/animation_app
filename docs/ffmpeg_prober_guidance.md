@@ -759,3 +759,287 @@ static FFmpeg wrapper exists
 ```
 
 That is the robust version. Anything less will eventually lie to you on someone’s machine.
+
+
+For your hardware capability cache, the clean path is:
+
+```text id="ieysl2"
+Create DXGI factory
+→ enumerate adapters
+→ get adapter desc: vendor/device/LUID/VRAM/name
+→ optionally create a dummy D3D11 device on that adapter
+→ query driver/runtime info
+→ hash that with FFmpeg version/config/probe schema
+```
+
+## You do not need a D3D11 device just to list GPUs
+
+For identity, this is enough:
+
+```cpp id="wxtvsc"
+CreateDXGIFactory1(...)
+IDXGIFactory6::EnumAdapterByGpuPreference(...)
+IDXGIAdapter1::GetDesc1(...)
+```
+
+`IDXGIFactory6::EnumAdapterByGpuPreference` is specifically meant to enumerate adapters ordered by a GPU preference, for example high-performance GPU first. Microsoft notes it is intended to be used with the D3D device creation functions that take an `IDXGIAdapter`. ([Microsoft Learn][1])
+
+The adapter desc gives you the useful stable-ish identity fields:
+
+```cpp id="wo79ik"
+DXGI_ADAPTER_DESC1 desc{};
+adapter->GetDesc1(&desc);
+
+// desc.Description
+// desc.VendorId
+// desc.DeviceId
+// desc.SubSysId
+// desc.Revision
+// desc.DedicatedVideoMemory
+// desc.AdapterLuid
+```
+
+Use those for your cache key.
+
+## You probably should create a dummy D3D11 device anyway
+
+Not because DXGI enumeration requires it, but because your prober benefits from knowing:
+
+```text id="odzl7t"
+Can D3D11 actually create a device on this adapter?
+What feature level is exposed?
+Can FFmpeg D3D11VA likely bind to this adapter?
+```
+
+Use:
+
+```cpp id="m3gxq7"
+D3D11CreateDevice(
+    adapter.Get(),
+    D3D_DRIVER_TYPE_UNKNOWN,
+    nullptr,
+    flags,
+    feature_levels,
+    feature_level_count,
+    D3D11_SDK_VERSION,
+    &device,
+    &created_feature_level,
+    &context);
+```
+
+Important: when you pass a concrete `IDXGIAdapter*`, use:
+
+```cpp id="a3q163"
+D3D_DRIVER_TYPE_UNKNOWN
+```
+
+not `D3D_DRIVER_TYPE_HARDWARE`.
+
+## Do not rely on `CheckInterfaceSupport` for D3D11 support
+
+Microsoft’s docs explicitly warn that `IDXGIAdapter::CheckInterfaceSupport` should not be used to check Direct3D 11.x+ interfaces; for D3D11 and later, you should try creating the interface/device instead. ([Microsoft Learn][2])
+
+So:
+
+```text id="zden6q"
+Bad:
+  adapter->CheckInterfaceSupport(__uuidof(ID3D11Device), ...)
+
+Good:
+  D3D11CreateDevice(adapter, ...)
+```
+
+You *can* still use adapter desc + device creation result as your practical fingerprint/probe input.
+
+## Minimal adapter enumeration skeleton
+
+```cpp id="77bode"
+#include <windows.h>
+#include <dxgi1_6.h>
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <vector>
+#include <string>
+
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3d11.lib")
+
+using Microsoft::WRL::ComPtr;
+
+struct GpuInfo {
+    std::wstring name;
+    UINT vendor_id = 0;
+    UINT device_id = 0;
+    UINT subsys_id = 0;
+    UINT revision = 0;
+    SIZE_T dedicated_vram = 0;
+    LUID luid{};
+    bool d3d11_device_created = false;
+    D3D_FEATURE_LEVEL feature_level{};
+};
+
+std::vector<GpuInfo> enumerate_gpus()
+{
+    std::vector<GpuInfo> out;
+
+    UINT flags = 0;
+
+#if defined(_DEBUG)
+    // Only if you have the debug layer installed.
+    // flags |= DXGI_CREATE_FACTORY_DEBUG;
+#endif
+
+    ComPtr<IDXGIFactory6> factory6;
+    HRESULT hr = CreateDXGIFactory2(
+        flags,
+        IID_PPV_ARGS(&factory6));
+
+    if (FAILED(hr)) {
+        ComPtr<IDXGIFactory1> factory1;
+        hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory1));
+        if (FAILED(hr)) {
+            return out;
+        }
+
+        for (UINT i = 0;; ++i) {
+            ComPtr<IDXGIAdapter1> adapter;
+            if (factory1->EnumAdapters1(i, &adapter) == DXGI_ERROR_NOT_FOUND) {
+                break;
+            }
+
+            DXGI_ADAPTER_DESC1 desc{};
+            adapter->GetDesc1(&desc);
+
+            if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
+                continue;
+            }
+
+            GpuInfo info{};
+            info.name = desc.Description;
+            info.vendor_id = desc.VendorId;
+            info.device_id = desc.DeviceId;
+            info.subsys_id = desc.SubSysId;
+            info.revision = desc.Revision;
+            info.dedicated_vram = desc.DedicatedVideoMemory;
+            info.luid = desc.AdapterLuid;
+
+            out.push_back(info);
+        }
+
+        return out;
+    }
+
+    for (UINT i = 0;; ++i) {
+        ComPtr<IDXGIAdapter1> adapter;
+
+        hr = factory6->EnumAdapterByGpuPreference(
+            i,
+            DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+            IID_PPV_ARGS(&adapter));
+
+        if (hr == DXGI_ERROR_NOT_FOUND) {
+            break;
+        }
+
+        if (FAILED(hr)) {
+            continue;
+        }
+
+        DXGI_ADAPTER_DESC1 desc{};
+        adapter->GetDesc1(&desc);
+
+        if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
+            continue;
+        }
+
+        GpuInfo info{};
+        info.name = desc.Description;
+        info.vendor_id = desc.VendorId;
+        info.device_id = desc.DeviceId;
+        info.subsys_id = desc.SubSysId;
+        info.revision = desc.Revision;
+        info.dedicated_vram = desc.DedicatedVideoMemory;
+        info.luid = desc.AdapterLuid;
+
+        D3D_FEATURE_LEVEL levels[] = {
+            D3D_FEATURE_LEVEL_12_1,
+            D3D_FEATURE_LEVEL_12_0,
+            D3D_FEATURE_LEVEL_11_1,
+            D3D_FEATURE_LEVEL_11_0,
+        };
+
+        ComPtr<ID3D11Device> device;
+        ComPtr<ID3D11DeviceContext> context;
+        D3D_FEATURE_LEVEL created_level{};
+
+        UINT device_flags = 0;
+
+        HRESULT d3d_hr = D3D11CreateDevice(
+            adapter.Get(),
+            D3D_DRIVER_TYPE_UNKNOWN,
+            nullptr,
+            device_flags,
+            levels,
+            ARRAYSIZE(levels),
+            D3D11_SDK_VERSION,
+            &device,
+            &created_level,
+            &context);
+
+        if (SUCCEEDED(d3d_hr)) {
+            info.d3d11_device_created = true;
+            info.feature_level = created_level;
+        }
+
+        out.push_back(info);
+    }
+
+    return out;
+}
+```
+
+## Threading / COM
+
+DXGI/D3D11 usage itself does not need you to render with D3D. In practice, call COM init on the thread that runs this probe:
+
+```cpp id="du6b2u"
+CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+```
+
+If your host already initialized COM differently, handle `RPC_E_CHANGED_MODE` as non-fatal for this use case.
+
+## How this ties into FFmpeg
+
+Use DXGI identity only for the cache key and UI display.
+
+Do **not** infer capability purely from DXGI. DXGI tells you:
+
+```text id="zxyqo8"
+which GPU exists
+which driver-ish identity exists
+whether D3D11 device creation works
+```
+
+FFmpeg hardware capability still requires real tests:
+
+```text id="ktrycy"
+av_hwdevice_ctx_create(D3D11VA/CUDA/QSV/...)
+avcodec_open2(...)
+decode/encode actual frames
+```
+
+So the final cache key should include:
+
+```text id="1dxz95"
+DXGI adapter LUID
+vendor ID
+device ID
+subsystem ID
+revision
+dedicated VRAM
+driver/runtime version if you query it
+FFmpeg avcodec/avformat/avutil versions
+FFmpeg configuration hash
+probe asset hash
+your probe schema version
+```

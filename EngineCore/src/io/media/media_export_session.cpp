@@ -1443,7 +1443,7 @@ bool MediaExportSession::poll(
             m_impl->fail_job(error_text);
         }
     }
-    m_impl->fill_progress(out_progress);
+    //m_impl->fill_progress(out_progress);
     return true;
 }
 

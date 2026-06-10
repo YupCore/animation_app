@@ -1,7 +1,5 @@
 #pragma once
 #include <cstdint>
-#include <future>
-#include <memory>
 #include <string>
 #include <unordered_set>
 #include "assets/asset_uri.h"
@@ -81,26 +79,6 @@ public:
      * @return true if available without network access
      */
     bool isCached(const AssetURI& uri) const;
-
-    /**
-     * @brief Async fetch for uid:// assets (deferred)
-     *
-     * Current behavior: returns empty string and logs deferred status.
-     *
-     * @param uri Parsed asset URI (must be uid:// scheme)
-     * @return Future containing local path when download completes
-     */
-    std::future<std::string> fetchAsync(const AssetURI& uri);
-
-    /**
-     * @brief Upload a local asset to get a uid:// (deferred)
-     *
-     * Current behavior: returns empty string and logs deferred status.
-     *
-     * @param localPath Path to local asset file
-     * @return Future containing uid:// URI string
-     */
-    std::future<std::string> uploadAsset(const std::string& localPath);
 
     /**
      * @brief Get the brush UID cache directory path.
