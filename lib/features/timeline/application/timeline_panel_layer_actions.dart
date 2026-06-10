@@ -19,88 +19,17 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     if (compositionId <= 0) {
       return;
     }
-
-    state = state.copyWith(loading: true);
-    late final int layerId;
-    try {
-      layerId = await ref
-          .read(engineServiceProvider.notifier)
-          .createRasterLayer(
-            compositionId: compositionId,
-            labelSlot: _defaultLabelSlot('paint'),
-          );
-      await ref
-          .read(engineServiceProvider.notifier)
-          .setActiveLayer(compositionId: compositionId, layerId: layerId);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Create raster layer failed: $error',
-      );
-      return;
-    }
-
-    final refreshed = await _refreshLayersAndTimelineAfter(
-      'create raster layer',
-      compositionId,
+    await _createLayerWithUndo(
+      compositionId: compositionId,
+      errorPrefix: 'Create raster layer',
+      refreshAction: 'create raster layer',
+      historyLabel: 'Create Layer',
+      requestInlineRename: true,
+      createLayer: (engine, compositionId) => engine.createRasterLayer(
+        compositionId: compositionId,
+        labelSlot: _defaultLabelSlot('paint'),
+      ),
     );
-    if (!refreshed) {
-      return;
-    }
-    if (state.activeCompositionId == compositionId &&
-        state.layers.any((layer) => layer.id == layerId)) {
-      state = state.copyWith(
-        activeLayerId: layerId,
-        inlineRenameLayerId: layerId,
-        inlineRenameRequestId: state.inlineRenameRequestId + 1,
-        errorMessage: () => null,
-      );
-    }
-    Uint8List? redoSnapshot;
-    ref
-        .read(editorHistoryControllerProvider.notifier)
-        .recordApplied(
-          CallbackHistoryCommand(
-            label: 'Create Layer',
-            undo: (ref) async {
-              releaseNativeUndoTokenBestEffort(
-                ref.read(engineServiceProvider.notifier),
-                redoSnapshot,
-              );
-              redoSnapshot = await ref
-                  .read(engineServiceProvider.notifier)
-                  .deleteLayerForUndo(
-                    compositionId: compositionId,
-                    layerId: layerId,
-                  );
-              await ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  ._refreshLayersAndTimelineAfter(
-                    'undo create layer',
-                    compositionId,
-                  );
-            },
-            redo: (ref) async {
-              final snapshot = redoSnapshot;
-              if (snapshot == null) {
-                throw StateError('Create layer redo snapshot is missing.');
-              }
-              await ref
-                  .read(engineServiceProvider.notifier)
-                  .restoreLayerFromUndoSnapshot(snapshot);
-              await ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  ._refreshLayersAndTimelineAfter(
-                    'redo create layer',
-                    compositionId,
-                  );
-            },
-            dispose: (ref) => releaseNativeUndoTokenBestEffort(
-              ref.read(engineServiceProvider.notifier),
-              redoSnapshot,
-            ),
-          ),
-        );
   }
 
   // Called by media panel controller. Keep provider facade stable.
@@ -134,29 +63,52 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         .read(viewportPanelControllerProvider)
         .activeCompositionId;
 
+    await _createLayerWithUndo(
+      compositionId: compositionId,
+      errorPrefix: 'Create composition layer',
+      refreshAction: 'create composition layer',
+      historyLabel: 'Create Layer',
+      createLayer: (engine, compositionId) => engine.createCompositionLayer(
+        compositionId: compositionId,
+        sourceCompositionId: sourceCompositionId,
+        labelSlot: _defaultLabelSlot('composition'),
+      ),
+    );
+  }
+
+  /// Shared flow for [createRasterLayerAndEditName] and
+  /// [createCompositionLayerFromMedia]: validate, create the layer,
+  /// activate it, refresh, optionally queue an inline rename, and
+  /// record a single history command. Refresh failures abort without
+  /// recording history, matching the previous behavior.
+  Future<void> _createLayerWithUndo({
+    required int compositionId,
+    required String errorPrefix,
+    required String refreshAction,
+    required String historyLabel,
+    required Future<int> Function(EngineService engine, int compositionId)
+    createLayer,
+    bool requestInlineRename = false,
+  }) async {
     state = state.copyWith(loading: true);
     late final int layerId;
     try {
-      layerId = await ref
-          .read(engineServiceProvider.notifier)
-          .createCompositionLayer(
-            compositionId: compositionId,
-            sourceCompositionId: sourceCompositionId,
-            labelSlot: _defaultLabelSlot('composition'),
-          );
-      await ref
-          .read(engineServiceProvider.notifier)
-          .setActiveLayer(compositionId: compositionId, layerId: layerId);
+      final engine = ref.read(engineServiceProvider.notifier);
+      layerId = await createLayer(engine, compositionId);
+      await engine.setActiveLayer(
+        compositionId: compositionId,
+        layerId: layerId,
+      );
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        errorMessage: () => 'Create composition layer failed: $error',
+        errorMessage: () => '$errorPrefix failed: $error',
       );
       return;
     }
 
     final refreshed = await _refreshLayersAndTimelineAfter(
-      'create composition layer',
+      refreshAction,
       compositionId,
     );
     if (!refreshed) {
@@ -164,14 +116,21 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     }
     if (state.activeCompositionId == compositionId &&
         state.layers.any((layer) => layer.id == layerId)) {
-      state = state.copyWith(activeLayerId: layerId, errorMessage: () => null);
+      state = state.copyWith(
+        activeLayerId: layerId,
+        errorMessage: () => null,
+        inlineRenameLayerId: requestInlineRename ? layerId : null,
+        inlineRenameRequestId: requestInlineRename
+            ? state.inlineRenameRequestId + 1
+            : null,
+      );
     }
     Uint8List? redoSnapshot;
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
           CallbackHistoryCommand(
-            label: 'Create Layer',
+            label: historyLabel,
             undo: (ref) async {
               releaseNativeUndoTokenBestEffort(
                 ref.read(engineServiceProvider.notifier),
@@ -193,7 +152,7 @@ extension TimelinePanelLayerActions on TimelinePanelController {
             redo: (ref) async {
               final snapshot = redoSnapshot;
               if (snapshot == null) {
-                throw StateError('Create layer redo snapshot is missing.');
+                throw StateError('$historyLabel redo snapshot is missing.');
               }
               await ref
                   .read(engineServiceProvider.notifier)
