@@ -176,9 +176,7 @@ class _TrackNamesPanelState extends widgets.State<TrackNamesPanel> {
           ),
           const SizedBox(
             key: ValueKey('timeline-layer-ruler-spacer'),
-            height:
-                AppDims.timelineNavigatorHeight +
-                AppDims.timelineTimecodeHeight,
+            height: AppDims.timelineTimecodeHeight,
           ),
           Expanded(
             child: ValueListenableBuilder<String>(
