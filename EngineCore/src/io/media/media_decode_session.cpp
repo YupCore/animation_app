@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,57 +26,6 @@ extern "C" {
 namespace AnimationAPP {
 
 namespace {
-
-constexpr double kTimeEpsilon = 1e-6;
-constexpr std::int64_t kMaxSequentialFrameAdvance = 120;
-
-bool rational_to_uint32(
-    const AVRational& rational,
-    std::uint32_t* out_num,
-    std::uint32_t* out_den) {
-  if (!out_num || !out_den || rational.num <= 0 || rational.den <= 0) {
-    return false;
-  }
-  if (static_cast<std::uint64_t>(rational.num) >
-          (std::numeric_limits<std::uint32_t>::max)() ||
-      static_cast<std::uint64_t>(rational.den) >
-          (std::numeric_limits<std::uint32_t>::max)()) {
-    return false;
-  }
-  *out_num = static_cast<std::uint32_t>(rational.num);
-  *out_den = static_cast<std::uint32_t>(rational.den);
-  return true;
-}
-
-double rational_to_double(std::uint32_t num, std::uint32_t den) {
-  if (num == 0u || den == 0u) {
-    return 0.0;
-  }
-  return static_cast<double>(num) / static_cast<double>(den);
-}
-
-std::int64_t seconds_to_frame_index(
-    double seconds,
-    std::uint32_t fps_num,
-    std::uint32_t fps_den) {
-  if (!std::isfinite(seconds) || seconds < 0.0 || fps_num == 0u ||
-      fps_den == 0u) {
-    return -1;
-  }
-  return static_cast<std::int64_t>(std::floor(
-      seconds * rational_to_double(fps_num, fps_den) + kTimeEpsilon));
-}
-
-double frame_index_to_seconds(
-    std::int64_t frame_index,
-    std::uint32_t fps_num,
-    std::uint32_t fps_den) {
-  if (frame_index < 0 || fps_num == 0u || fps_den == 0u) {
-    return 0.0;
-  }
-  return static_cast<double>(frame_index) /
-         rational_to_double(fps_num, fps_den);
-}
 
 using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
 using FfmpegCodecContext = ffmpeg_utils::FfmpegCodecContext;
@@ -98,16 +46,6 @@ struct VideoFrameCache {
     frame_index = -1;
   }
 };
-
-bool target_is_before_frame(
-    double target_seconds,
-    std::int64_t target_frame_index,
-    const VideoFrameCache& frame) {
-  return frame.valid &&
-         ((target_frame_index >= 0 && frame.frame_index >= 0)
-              ? target_frame_index < frame.frame_index
-              : target_seconds < frame.seconds - kTimeEpsilon);
-}
 
 struct HwBackendCandidate {
   MediaDecodeBackend backend = MediaDecodeBackend::None;
@@ -172,10 +110,6 @@ int chroma_plane_count(AVPixelFormat format) {
     default:
       return 0;
   }
-}
-
-bool is_planar_yuv_format(AVPixelFormat format) {
-  return chroma_plane_count(format) > 0;
 }
 
 int yuv_sample_bytes(AVPixelFormat format) {
@@ -676,7 +610,7 @@ struct MediaDecodeSession::Impl {
     if (source_fps.num <= 0 || source_fps.den <= 0) {
       source_fps = stream->r_frame_rate;
     }
-    rational_to_uint32(
+    ffmpeg_utils::rational_to_uint32(
         source_fps, &info.source_fps_num, &info.source_fps_den);
     stream_index = resolved_stream_index;
     stream_time_base = stream->time_base;
@@ -833,7 +767,7 @@ struct MediaDecodeSession::Impl {
       return false;
     }
     return decodeFrameAtSeconds(
-        frame_index_to_seconds(
+        ffmpeg_utils::frame_index_to_seconds(
             source_frame_index, info.source_fps_num, info.source_fps_den),
         out_frame);
   }
@@ -863,7 +797,7 @@ struct MediaDecodeSession::Impl {
     info.last_decode_millis = 0.0;
     info.last_wall_millis = 0.0;
     const double target_seconds = std::max(0.0, seconds);
-    const std::int64_t target_frame_index = seconds_to_frame_index(
+    const std::int64_t target_frame_index = ffmpeg_utils::seconds_to_frame_index(
         target_seconds, info.source_fps_num, info.source_fps_den);
 
     if (target_frame_index >= 0 &&
@@ -878,16 +812,21 @@ struct MediaDecodeSession::Impl {
     }
 
     const bool target_before_pending =
-        target_is_before_frame(target_seconds, target_frame_index, pending_frame);
+        pending_frame.valid &&
+         ((target_frame_index >= 0 && pending_frame.frame_index >= 0)
+              ? target_frame_index < pending_frame.frame_index
+              : target_seconds < pending_frame.seconds - ffmpeg_utils::kTimeEpsilon);
+
     if (target_before_pending &&
         current_frame.valid &&
-        target_seconds >= current_frame.seconds - kTimeEpsilon) {
-      *out_frame = current_frame.frame;
-      info.last_requested_seconds = target_seconds;
-      info.last_resolved_seconds = current_frame.seconds;
-      info.last_resolved_frame_index = current_frame.frame_index;
-      info.last_wall_millis = finish_wall_millis();
-      return true;
+        target_seconds >= current_frame.seconds - ffmpeg_utils::kTimeEpsilon) {
+
+          *out_frame = current_frame.frame;
+          info.last_requested_seconds = target_seconds;
+          info.last_resolved_seconds = current_frame.seconds;
+          info.last_resolved_frame_index = current_frame.frame_index;
+          info.last_wall_millis = finish_wall_millis();
+          return true;
     }
 
     if (pending_frame.valid && !target_before_pending) {
@@ -956,7 +895,7 @@ struct MediaDecodeSession::Impl {
       }
 
       if ((current_frame.valid || have_candidate) &&
-          frame_seconds > target_seconds + kTimeEpsilon) {
+          frame_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) {
         // Hand the decoded frame off to the pending stage; we'll extract
         // its plane data after the loop so we don't pay the conversion
         // cost for it more than once.
@@ -975,7 +914,7 @@ struct MediaDecodeSession::Impl {
       have_candidate = true;
       candidate_seconds = frame_seconds;
       candidate_frame_index = frame_index;
-      if (candidate_seconds > target_seconds + kTimeEpsilon) {
+      if (candidate_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) {
         break;
       }
     }
@@ -1084,14 +1023,14 @@ struct MediaDecodeSession::Impl {
   bool shouldSeek(double target_seconds, std::int64_t target_frame_index) const {
     if (!current_frame.valid) {
       return target_frame_index >= 0 &&
-             target_frame_index > kMaxSequentialFrameAdvance;
+             target_frame_index > ffmpeg_utils::kMaxSequentialFrameAdvance;
     }
-    if (target_seconds + kTimeEpsilon < current_frame.seconds) {
+    if (target_seconds + ffmpeg_utils::kTimeEpsilon < current_frame.seconds) {
       return true;
     }
     if (target_frame_index >= 0 && current_frame.frame_index >= 0) {
       return target_frame_index - current_frame.frame_index >
-             kMaxSequentialFrameAdvance;
+             ffmpeg_utils::kMaxSequentialFrameAdvance;
     }
     return false;
   }
@@ -1163,7 +1102,7 @@ struct MediaDecodeSession::Impl {
         ++info.last_decoded_frame_count;
         *out_frame = decode_frame.frame;
         *out_seconds = frameSeconds(*decode_frame.frame);
-        *out_frame_index = seconds_to_frame_index(
+        *out_frame_index = ffmpeg_utils::seconds_to_frame_index(
             *out_seconds, info.source_fps_num, info.source_fps_den);
         return FrameReadStatus::Frame;
       }
@@ -1317,7 +1256,7 @@ struct MediaDecodeSession::Impl {
       return false;
     }
 
-    if (is_planar_yuv_format(source_format)) {
+    if (chroma_plane_count(source_format) > 0) {
       if (!extract_planar_frame(*source, source_format, out)) {
         last_error_message = "planar frame extraction failed";
         return false;

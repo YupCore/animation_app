@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include <utility>
+#include <cmath>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -29,6 +29,57 @@ inline std::string error_string(int error_code) {
     return std::to_string(error_code);
   }
   return buffer;
+}
+
+constexpr double kTimeEpsilon = 1e-6;
+constexpr std::int64_t kMaxSequentialFrameAdvance = 120;
+
+inline bool rational_to_uint32(
+    const AVRational& rational,
+    std::uint32_t* out_num,
+    std::uint32_t* out_den) {
+  if (!out_num || !out_den || rational.num <= 0 || rational.den <= 0) {
+    return false;
+  }
+  if (static_cast<std::uint64_t>(rational.num) >
+          (std::numeric_limits<std::uint32_t>::max)() ||
+      static_cast<std::uint64_t>(rational.den) >
+          (std::numeric_limits<std::uint32_t>::max)()) {
+    return false;
+  }
+  *out_num = static_cast<std::uint32_t>(rational.num);
+  *out_den = static_cast<std::uint32_t>(rational.den);
+  return true;
+}
+
+inline double rational_to_double(std::uint32_t num, std::uint32_t den) {
+  if (num == 0u || den == 0u) {
+    return 0.0;
+  }
+  return static_cast<double>(num) / static_cast<double>(den);
+}
+
+inline std::int64_t seconds_to_frame_index(
+    double seconds,
+    std::uint32_t fps_num,
+    std::uint32_t fps_den) {
+  if (!std::isfinite(seconds) || seconds < 0.0 || fps_num == 0u ||
+      fps_den == 0u) {
+    return -1;
+  }
+  return static_cast<std::int64_t>(std::floor(
+      seconds * rational_to_double(fps_num, fps_den) + kTimeEpsilon));
+}
+
+inline double frame_index_to_seconds(
+    std::int64_t frame_index,
+    std::uint32_t fps_num,
+    std::uint32_t fps_den) {
+  if (frame_index < 0 || fps_num == 0u || fps_den == 0u) {
+    return 0.0;
+  }
+  return static_cast<double>(frame_index) /
+         rational_to_double(fps_num, fps_den);
 }
 
 struct FfmpegInputFormatContext {

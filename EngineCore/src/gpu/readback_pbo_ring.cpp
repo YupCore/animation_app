@@ -3,7 +3,7 @@
 #include "common/log.h"
 #include "gpu/framebuffer.h"
 #include "gpu/gl_helpers.h"
-#include "rendering/render_debug.h"
+//#include "rendering/render_debug.h"
 
 #include <chrono>
 #include <cstring>
@@ -167,12 +167,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     if (!ensureSize(w, h, pbo_row_bytes)) {
         ENGINE_LOG_ERROR("ReadbackPboRing - ensureSize failed");
         m_last_outcome = LastOutcome::SkipAllocFailed;
-        if (playback_trace_enabled()) {
-            ENGINE_LOG(
-                "[playback.trace] pbo_ring outcome=skip_alloc_failed w=%d h=%d",
-                w,
-                h);
-        }
+        // if (playback_trace_enabled()) {
+        //     ENGINE_LOG(
+        //         "[playback.trace] pbo_ring outcome=skip_alloc_failed w=%d h=%d",
+        //         w,
+        //         h);
+        // }
         return false;
     }
 
@@ -191,22 +191,22 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         w, h,
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
-    const auto blit_end = std::chrono::steady_clock::now();
-    if (render_debug_enabled() || playback_trace_enabled()) {
-        const GLenum blit_err = glGetError();
-        if (blit_err != 0) {
-            ENGINE_LOG_ERROR(
-                "ReadbackPboRing - glBlitFramebuffer failed err=0x%x src=%u dst=%u",
-                static_cast<unsigned>(blit_err),
-                static_cast<unsigned>(src.getID()),
-                static_cast<unsigned>(flipped_dst.getID()));
-            m_last_outcome = LastOutcome::SkipBlitFailed;
-            ENGINE_LOG(
-                "[playback.trace] pbo_ring outcome=skip_blit_failed err=0x%x",
-                static_cast<unsigned>(blit_err));
-            return false;
-        }
-    }
+    // const auto blit_end = std::chrono::steady_clock::now();
+    // if (render_debug_enabled() || playback_trace_enabled()) {
+    //     const GLenum blit_err = glGetError();
+    //     if (blit_err != 0) {
+    //         ENGINE_LOG_ERROR(
+    //             "ReadbackPboRing - glBlitFramebuffer failed err=0x%x src=%u dst=%u",
+    //             static_cast<unsigned>(blit_err),
+    //             static_cast<unsigned>(src.getID()),
+    //             static_cast<unsigned>(flipped_dst.getID()));
+    //         m_last_outcome = LastOutcome::SkipBlitFailed;
+    //         ENGINE_LOG(
+    //             "[playback.trace] pbo_ring outcome=skip_blit_failed err=0x%x",
+    //             static_cast<unsigned>(blit_err));
+    //         return false;
+    //     }
+    // }
 
     // Step 2: async PBO write. The "current" slot is the one we are
     // about to overwrite this frame; advance the index afterwards.
@@ -223,12 +223,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
             allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
         if (allow_frame_drop && wait == GL_TIMEOUT_EXPIRED) {
             m_last_outcome = LastOutcome::SkipFenceNotReady;
-            if (playback_trace_enabled()) {
-                ENGINE_LOG(
-                    "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=overwrite w=%d h=%d",
-                    w,
-                    h);
-            }
+            // if (playback_trace_enabled()) {
+            //     ENGINE_LOG(
+            //         "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=overwrite w=%d h=%d",
+            //         w,
+            //         h);
+            // }
             return false;
         }
         if (wait == GL_WAIT_FAILED) {
@@ -278,12 +278,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         // holds whatever the caller passed in, so we cannot return
         // success yet.
         m_last_outcome = LastOutcome::SkipNoFence;
-        if (playback_trace_enabled()) {
-            ENGINE_LOG(
-                "[playback.trace] pbo_ring outcome=skip_no_fence w=%d h=%d",
-                w,
-                h);
-        }
+        // if (playback_trace_enabled()) {
+        //     ENGINE_LOG(
+        //         "[playback.trace] pbo_ring outcome=skip_no_fence w=%d h=%d",
+        //         w,
+        //         h);
+        // }
         return false;
     }
     const GLenum wait_status = glClientWaitSync(
@@ -292,12 +292,12 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
     if (allow_frame_drop && wait_status == GL_TIMEOUT_EXPIRED) {
         m_last_outcome = LastOutcome::SkipFenceNotReady;
-        if (playback_trace_enabled()) {
-            ENGINE_LOG(
-                "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=read w=%d h=%d",
-                w,
-                h);
-        }
+        // if (playback_trace_enabled()) {
+        //     ENGINE_LOG(
+        //         "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=read w=%d h=%d",
+        //         w,
+        //         h);
+        // }
         return false;
     }
     if (wait_status == GL_WAIT_FAILED) {
@@ -341,23 +341,23 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     }
     read_slot.metadata = ReadbackPboMetadata{};
     m_last_outcome = LastOutcome::Ok;
-    if (playback_trace_enabled()) {
-        const auto micros = [](auto duration) {
-            return static_cast<unsigned long long>(
-                std::chrono::duration_cast<std::chrono::microseconds>(
-                    duration)
-                    .count());
-        };
-        ENGINE_LOG(
-            "[playback.trace] pbo_ring outcome=ok w=%d h=%d row_bytes=%d size_bytes=%llu blit_us=%llu read_enqueue_us=%llu map_copy_us=%llu",
-            w,
-            h,
-            pbo_row_bytes,
-            static_cast<unsigned long long>(copy_bytes),
-            micros(blit_end - blit_start),
-            micros(read_end - read_start),
-            micros(map_end - map_start));
-    }
+    // if (playback_trace_enabled()) {
+    //     const auto micros = [](auto duration) {
+    //         return static_cast<unsigned long long>(
+    //             std::chrono::duration_cast<std::chrono::microseconds>(
+    //                 duration)
+    //                 .count());
+    //     };
+    //     ENGINE_LOG(
+    //         "[playback.trace] pbo_ring outcome=ok w=%d h=%d row_bytes=%d size_bytes=%llu blit_us=%llu read_enqueue_us=%llu map_copy_us=%llu",
+    //         w,
+    //         h,
+    //         pbo_row_bytes,
+    //         static_cast<unsigned long long>(copy_bytes),
+    //         micros(blit_end - blit_start),
+    //         micros(read_end - read_start),
+    //         micros(map_end - map_start));
+    // }
     return true;
 }
 

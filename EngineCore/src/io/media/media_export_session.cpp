@@ -264,11 +264,6 @@ bool encoder_id_contains(const EncoderCandidateSpec& candidate, const char* text
     return candidate.id && std::strstr(candidate.id, text) != nullptr;
 }
 
-bool is_nvenc_encoder(const EncoderCandidateSpec& candidate)
-{
-    return encoder_id_contains(candidate, "_nvenc");
-}
-
 bool is_crf_encoder(const EncoderCandidateSpec& candidate)
 {
     return encoder_id_is(candidate, "libsvtav1") ||
@@ -315,7 +310,7 @@ void apply_encoder_defaults(
                encoder_id_is(candidate, "libvpx-vp9")) {
         av_opt_set(codec_context->priv_data, "deadline", "realtime", 0);
         av_opt_set_int(codec_context->priv_data, "cpu-used", 8, 0);
-    } else if (is_nvenc_encoder(candidate)) {
+    } else if (encoder_id_contains(candidate, "_nvenc")) {
         av_opt_set(codec_context->priv_data, "preset", "p4", 0);
     }
 }
@@ -343,19 +338,19 @@ void apply_rate_control(
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR:
         codec_context->rc_max_rate = bitrate;
         codec_context->rc_min_rate = bitrate;
-        if (is_nvenc_encoder(candidate)) {
+        if (encoder_id_contains(candidate, "_nvenc")) {
             av_opt_set(codec_context->priv_data, "rc", "cbr", 0);
         }
         break;
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_VBR:
         codec_context->rc_max_rate = bitrate;
-        if (is_nvenc_encoder(candidate)) {
+        if (encoder_id_contains(candidate, "_nvenc")) {
             av_opt_set(codec_context->priv_data, "rc", "vbr", 0);
         }
         break;
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ: {
         const int quality = cq_quality_value(codec_context->codec_id);
-        if (is_nvenc_encoder(candidate)) {
+        if (encoder_id_contains(candidate, "_nvenc")) {
             codec_context->bit_rate = bitrate;
             av_opt_set(codec_context->priv_data, "rc", "vbr", 0);
             av_opt_set_int(codec_context->priv_data, "cq", quality, 0);
