@@ -306,6 +306,64 @@ void main() {
     expect(flat.span, 0.0001);
   });
 
+  test('graph Y scroll returns positive delta for wheel up (dy < 0)', () {
+    const range = TimelineGraphValueRange(min: 0, max: 100);
+    // 120 px wheel up on a 200 px plot with the default factor 0.15
+    // should yield a delta of about +9 (15% of the 60 % of span covered
+    // by 120 / 200 of the plot).
+    final delta = graphYScrollDeltaValue(
+      scrollDeltaY: -120,
+      plotHeight: 200,
+      range: range,
+      scrollFactor: 0.15,
+    );
+    expect(delta, closeTo(9.0, 0.0001));
+  });
+
+  test('graph Y scroll returns negative delta for wheel down (dy > 0)', () {
+    const range = TimelineGraphValueRange(min: 0, max: 100);
+    final delta = graphYScrollDeltaValue(
+      scrollDeltaY: 80,
+      plotHeight: 200,
+      range: range,
+      scrollFactor: 0.15,
+    );
+    // 80 / 200 * 100 * 0.15 = 6, negated because dy > 0.
+    expect(delta, closeTo(-6.0, 0.0001));
+  });
+
+  test('graph Y scroll scales with the range span (zoom-adaptive)', () {
+    const zoomedIn = TimelineGraphValueRange(min: 0, max: 10);
+    const zoomedOut = TimelineGraphValueRange(min: 0, max: 1000);
+    final deltaZoomedIn = graphYScrollDeltaValue(
+      scrollDeltaY: -120,
+      plotHeight: 200,
+      range: zoomedIn,
+      scrollFactor: 0.15,
+    );
+    final deltaZoomedOut = graphYScrollDeltaValue(
+      scrollDeltaY: -120,
+      plotHeight: 200,
+      range: zoomedOut,
+      scrollFactor: 0.15,
+    );
+    // Same wheel notch: zoomed-out user covers 100x more value space.
+    expect(deltaZoomedOut / deltaZoomedIn, closeTo(100.0, 0.0001));
+  });
+
+  test('graph Y scroll returns zero when plot height is non-positive', () {
+    const range = TimelineGraphValueRange(min: 0, max: 100);
+    expect(
+      graphYScrollDeltaValue(
+        scrollDeltaY: -120,
+        plotHeight: 0,
+        range: range,
+        scrollFactor: 0.15,
+      ),
+      0,
+    );
+  });
+
   test('graph value range equality compares both bounds', () {
     const a = TimelineGraphValueRange(min: -1, max: 2);
     const b = TimelineGraphValueRange(min: -1, max: 2);

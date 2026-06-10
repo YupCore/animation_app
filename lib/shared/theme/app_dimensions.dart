@@ -53,4 +53,11 @@ class AppDims {
   static const double timelineBlendModeWidth = 65;
   static const double timelineFrameStartGutter = 12;
   static const double timelineGraphYAxisWidth = 36;
+
+  /// Fraction of the visible Y range a single wheel notch pans in the
+  /// graph editor. The full formula also multiplies by the current
+  /// range span, so a notch covers proportionally less value space when
+  /// the user is zoomed in and more when they are zoomed out — the
+  /// *visible* speed stays roughly constant across zoom levels.
+  static const double graphYScrollFactor = 0.15;
 }

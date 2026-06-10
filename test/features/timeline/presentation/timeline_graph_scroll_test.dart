@@ -1,5 +1,8 @@
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_editor.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_y_axis_ruler.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -10,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' as shadcn;
 
 import '../../../test_helpers/app_harness.dart';
 
@@ -193,4 +197,155 @@ void main() {
       pixelsPerFrameBefore,
     );
   });
+
+  // -------------------------------------------------------------------
+  // Direct-viewport tests for wheel speed + direction.
+  //
+  // The panel-level tests above are good for "no X zoom changes when
+  // the graph eats the wheel" but cannot read the Y range. To assert
+  // the wheel actually moved the Y range by the expected amount and
+  // in the expected direction, mount the viewport directly with a
+  // known notifier and a known size.
+  // -------------------------------------------------------------------
+
+  testWidgets(
+    'plain wheel up shifts the Y range to higher values with the configured factor',
+    (WidgetTester tester) async {
+      final notifier = ValueNotifier<TimelineGraphValueRange>(
+        const TimelineGraphValueRange(min: -100, max: 100),
+      );
+      addTearDown(notifier.dispose);
+      final controller = TimelineGraphViewportController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            readyEngineServiceOverride(
+              initialized: true,
+              timelineLayers: [_layer()],
+            ),
+          ],
+          child: shadcn.ShadcnApp(
+            home: shadcn.Scaffold(
+              child: Center(
+                child: SizedBox(
+                  width: 400,
+                  height: 200,
+                  child: TimelineGraphViewport(
+                    contentWidth: 400,
+                    controller: controller,
+                    yRangeNotifier: notifier,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The viewport's resolved range comes from the auto-range when
+      // no manual override is set, regardless of the notifier's
+      // initial value. Read whatever the viewport actually settled on
+      // and use that as the baseline for the expected delta.
+      final baseline = notifier.value;
+      expect(baseline.span, greaterThan(0));
+
+      final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+      final center = tester.getCenter(canvas);
+      // Derive the plot height from the real canvas size: the
+      // surrounding `ShadcnApp` + `Scaffold` + `Center` may impose a
+      // height different from the SizedBox's 200.
+      final canvasSize = tester.getSize(canvas);
+      final plotHeight = canvasSize.height - (graphPlotInset * 2);
+      final expectedDelta = graphYScrollDeltaValue(
+        scrollDeltaY: -120,
+        plotHeight: plotHeight,
+        range: baseline,
+        scrollFactor: AppDims.graphYScrollFactor,
+      );
+
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: center,
+          scrollDelta: const Offset(0, -120),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final after = notifier.value;
+      // Wheel up: range moves to higher values, NOT lower. The previous
+      // bug inverted this. A positive delta means the user sees
+      // higher numbers.
+      expect(expectedDelta, greaterThan(0));
+      expect(after.min, closeTo(baseline.min + expectedDelta, 0.0001));
+      expect(after.max, closeTo(baseline.max + expectedDelta, 0.0001));
+      // Both bounds shift by the same amount, so the span is preserved.
+      expect(after.span, closeTo(baseline.span, 0.0001));
+    },
+  );
+
+  testWidgets(
+    'plain wheel down shifts the Y range to lower values',
+    (WidgetTester tester) async {
+      final notifier = ValueNotifier<TimelineGraphValueRange>(
+        const TimelineGraphValueRange(min: -100, max: 100),
+      );
+      addTearDown(notifier.dispose);
+      final controller = TimelineGraphViewportController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            readyEngineServiceOverride(
+              initialized: true,
+              timelineLayers: [_layer()],
+            ),
+          ],
+          child: shadcn.ShadcnApp(
+            home: shadcn.Scaffold(
+              child: Center(
+                child: SizedBox(
+                  width: 400,
+                  height: 200,
+                  child: TimelineGraphViewport(
+                    contentWidth: 400,
+                    controller: controller,
+                    yRangeNotifier: notifier,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final baseline = notifier.value;
+      final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+      final center = tester.getCenter(canvas);
+      final canvasSize = tester.getSize(canvas);
+      final plotHeight = canvasSize.height - (graphPlotInset * 2);
+      final expectedDelta = graphYScrollDeltaValue(
+        scrollDeltaY: 80,
+        plotHeight: plotHeight,
+        range: baseline,
+        scrollFactor: AppDims.graphYScrollFactor,
+      );
+
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: center,
+          scrollDelta: const Offset(0, 80),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(expectedDelta, lessThan(0));
+      expect(notifier.value.min, closeTo(baseline.min + expectedDelta, 0.0001));
+      expect(notifier.value.max, closeTo(baseline.max + expectedDelta, 0.0001));
+    },
+  );
 }

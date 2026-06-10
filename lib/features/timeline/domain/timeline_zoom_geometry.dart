@@ -238,6 +238,39 @@ Rect graphPlotRect(Size size) {
   );
 }
 
+/// Pure math for the graph editor's Y pan response.
+///
+/// A positive return value means the Y range should shift to higher
+/// values (so the user sees what was previously above the plot). A
+/// negative return value means the range shifts to lower values.
+///
+/// Sign convention:
+///   * `scrollDelta.dy < 0` (wheel up)  -> positive delta (see higher
+///     values).
+///   * `scrollDelta.dy > 0` (wheel down) -> negative delta (see lower
+///     values).
+///
+/// The magnitude is:
+///   `|scrollDelta.dy| / plotHeight * range.span * scrollFactor`
+///
+/// multiplied by the [scrollFactor] (typically 0.15) so a single wheel
+/// notch (~120px on Windows) covers roughly `120 / plotHeight * 0.15`
+/// of the visible Y range — fast enough to be responsive, slow enough
+/// to feel precise. The `range.span` term keeps the visible speed
+/// roughly constant across zoom levels: a notch pans proportionally less
+/// value space when the user is zoomed in and more when zoomed out.
+double graphYScrollDeltaValue({
+  required double scrollDeltaY,
+  required double plotHeight,
+  required TimelineGraphValueRange range,
+  required double scrollFactor,
+}) {
+  if (plotHeight <= 0) {
+    return 0;
+  }
+  return -scrollDeltaY / plotHeight * range.span * scrollFactor;
+}
+
 TimelineScrollbarGeometry timelineScrollbarGeometry({
   required double contentWidth,
   required double viewportWidth,

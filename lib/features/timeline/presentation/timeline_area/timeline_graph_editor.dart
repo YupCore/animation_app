@@ -501,8 +501,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
 
   /// Plain wheel scroll: shift the manual Y range by the value-space delta
   /// implied by the wheel movement. `scrollDelta` is in screen pixels
-  /// (negative = up). The current `_manualMin` / `_manualMax` (or the auto
-  /// range if no manual override exists yet) is the base for the shift.
+  /// (negative dy = wheel up = show higher values). The current
+  /// `_manualMin` / `_manualMax` (or the auto range if no manual override
+  /// exists yet) is the base for the shift.
   void _panRangeBy(
     _GraphValueRange range,
     Offset scrollDelta,
@@ -511,11 +512,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     if (plot.height <= 0) {
       return;
     }
-    // Screen Y is down, so a wheel-up (negative dy) should make values
-    // appear higher in the plot, which means shifting the range down.
-    final deltaValue = scrollDelta.dy / plot.height * range.span;
-    final newMin = (range.min + deltaValue);
-    final newMax = (range.max + deltaValue);
+    final deltaValue = graphYScrollDeltaValue(
+      scrollDeltaY: scrollDelta.dy,
+      plotHeight: plot.height,
+      range: range,
+      scrollFactor: AppDims.graphYScrollFactor,
+    );
+    final newMin = range.min + deltaValue;
+    final newMax = range.max + deltaValue;
     _setManualRange(min: newMin, max: newMax);
   }
 
