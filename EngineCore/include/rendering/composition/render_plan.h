@@ -1,6 +1,7 @@
 #pragma once
 
 #include "project/layer.h"
+#include "rendering/composition/render_node_kind.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/layer_render_output.h"
 #include "rendering/plan_list.h"
@@ -11,14 +12,6 @@
 #include <vector>
 
 namespace AnimationAPP {
-
-enum class RenderNodeKind : std::uint8_t {
-    RenderLayer = 0u,
-    ApplyMask = 1u,
-    ApplyEffects = 2u,
-    ApplyAdjustments = 3u,
-    CompositeItem = 4u,
-};
 
 struct RenderPlanInfo {
     std::uint32_t composition_id = 0u;

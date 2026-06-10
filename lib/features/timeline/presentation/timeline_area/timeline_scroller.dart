@@ -138,21 +138,6 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                       ),
                                     ),
                                   ),
-                                  ColoredBox(
-                                    color: colors.tracksHeader,
-                                    child: SizedBox(
-                                      height: AppDims.timelineTrackHeaderHeight,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          border: Border(
-                                            bottom: BorderSide(
-                                              color: colors.border,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
                                   Expanded(
                                     child:
                                         viewMode == TimelineViewMode.graphEditor

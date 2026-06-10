@@ -108,7 +108,7 @@ bool MediaLayerRenderer::renderLayer(
 
     if (out_steps) {
         out_steps->push_back(LayerStepResult{
-            LayerStepKind::RenderLayer,
+            RenderNodeKind::RenderLayer,
             LayerRenderOutputPlacement::LayerContent,
             nullptr,
             source_for_layer,
@@ -174,7 +174,7 @@ bool MediaLayerRenderer::buildLayerOutput(
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     if (out_steps) {
         out_steps->push_back(LayerStepResult{
-            LayerStepKind::CompositeItem,
+            RenderNodeKind::CompositeItem,
             LayerRenderOutputPlacement::LayerContent,
             processed_source,
             nullptr,

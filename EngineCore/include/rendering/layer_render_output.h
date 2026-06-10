@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gpu/framebuffer.h"
+#include "rendering/composition/render_node_kind.h"
 #include "rendering/layer_composite_types.h"
 #include "rendering/visual_transform.h"
 
@@ -19,16 +20,11 @@ enum class LayerRenderOutputPlacement : std::uint8_t {
     OverlayAfterLayer = 2u,
 };
 
-enum class LayerStepKind : std::uint8_t {
-    RenderLayer = 0u,
-    ApplyMask = 1u,
-    ApplyEffects = 2u,
-    ApplyAdjustments = 3u,
-    CompositeItem = 4u,
-};
-
+// Step emitted by the per-layer renderers. The kind matches the
+// RenderNodeKind it will be appended to in the RenderPlan, so a layer step
+// can be folded into a plan node with a static_cast and no switch.
 struct LayerStepResult {
-    LayerStepKind kind = LayerStepKind::RenderLayer;
+    RenderNodeKind kind = RenderNodeKind::RenderLayer;
     LayerRenderOutputPlacement output_placement =
         LayerRenderOutputPlacement::LayerContent;
     const Framebuffer* input_framebuffer = nullptr;

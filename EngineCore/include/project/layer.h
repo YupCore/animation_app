@@ -888,6 +888,19 @@ inline bool is_paintable_layer(const Layer& layer) {
   return is_paintable_layer(layer.kind);
 }
 
+// A layer is composited into the active frame only when it is visible, has
+// non-zero opacity at the sampled frame, and is one of the layer kinds that
+// the composition renderer can produce a source framebuffer for.
+inline bool is_renderable_layer(const Layer& layer, FrameTime frame) {
+  const EvaluatedLayerProperties properties =
+      evaluate_layer_properties(layer, frame);
+  return layer.visible &&
+         properties.opacity > 0.0f &&
+         (layer.kind == LayerKind::Raster ||
+          layer.kind == LayerKind::Media ||
+          layer.kind == LayerKind::Composition);
+}
+
 inline CompositionLayerContent* composition_content(Layer& layer) {
   return layer.kind == LayerKind::Composition ? &layer.content.composition : nullptr;
 }

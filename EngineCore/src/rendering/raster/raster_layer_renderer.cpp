@@ -124,7 +124,7 @@ bool RasterLayerRenderer::renderLayer(
             out_outputs->push_back(output);
             if (out_steps) {
                 out_steps->push_back(LayerStepResult{
-                    LayerStepKind::CompositeItem,
+                    RenderNodeKind::CompositeItem,
                     output.placement,
                     output.source_framebuffer,
                     nullptr,
@@ -148,7 +148,7 @@ bool RasterLayerRenderer::renderLayer(
 
         if (out_steps) {
             out_steps->push_back(LayerStepResult{
-                LayerStepKind::RenderLayer,
+                RenderNodeKind::RenderLayer,
                 LayerRenderOutputPlacement::LayerContent,
                 nullptr,
                 source_for_layer,
@@ -170,7 +170,7 @@ bool RasterLayerRenderer::renderLayer(
         out_outputs->push_back(output);
         if (out_steps) {
             out_steps->push_back(LayerStepResult{
-                LayerStepKind::CompositeItem,
+                RenderNodeKind::CompositeItem,
                 LayerRenderOutputPlacement::LayerContent,
                 output.source_framebuffer,
                 nullptr,
@@ -197,7 +197,7 @@ bool RasterLayerRenderer::renderLayer(
             out_outputs->push_back(output);
             if (out_steps) {
                 out_steps->push_back(LayerStepResult{
-                    LayerStepKind::CompositeItem,
+                    RenderNodeKind::CompositeItem,
                     output.placement,
                     output.source_framebuffer,
                     nullptr,
