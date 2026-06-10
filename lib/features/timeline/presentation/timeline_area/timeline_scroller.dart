@@ -10,7 +10,6 @@ import 'package:animation_app/features/timeline/presentation/timeline_area/timel
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_tracks_view.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_zoom_navigator.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
-import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart' as widgets;
@@ -85,7 +84,6 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
       pixelsPerFrame: pixelsPerFrame,
       leadingInset: leadingInset,
     );
-    final colors = ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, viewportConstraints) {
         final viewportWidth = viewportConstraints.maxWidth;

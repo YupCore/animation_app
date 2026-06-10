@@ -1,5 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
+import 'package:animation_app/features/timeline/application/keyframes/timeline_channel_snapshot_io.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart';
@@ -107,7 +108,9 @@ class TimelineGraphController extends _$TimelineGraphController {
     if (state.focus.focusedCurve == address) {
       return;
     }
-    state = state.copyWith(focus: state.focus.copyWith(focusedCurve: () => address));
+    state = state.copyWith(
+      focus: state.focus.copyWith(focusedCurve: () => address),
+    );
   }
 
   void setCurveVisibility(
@@ -183,7 +186,10 @@ class TimelineGraphController extends _$TimelineGraphController {
       ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     var touched = false;
     for (final channel in desired) {
@@ -191,7 +197,9 @@ class TimelineGraphController extends _$TimelineGraphController {
         continue;
       }
       touched = true;
-      final current = List<EngineAnimationKeyframeSnapshot>.from(channel.keyframes);
+      final current = List<EngineAnimationKeyframeSnapshot>.from(
+        channel.keyframes,
+      );
       final existingIndex = current.indexWhere((k) => k.timeUnits == timeUnits);
       final newValue = timelineEvaluateChannelValueAtFrame(current, frameIndex);
       final newInterpolation = current.isEmpty
@@ -346,7 +354,10 @@ class TimelineGraphController extends _$TimelineGraphController {
         ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     final selectedFramesByProperty = _selectedKeyframesByProperty(
       selection.selectedKeyframes,
@@ -439,7 +450,10 @@ class TimelineGraphController extends _$TimelineGraphController {
         ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     final selectedFramesByProperty = _selectedKeyframesByProperty(
       selection.selectedKeyframes,
@@ -489,7 +503,10 @@ class TimelineGraphController extends _$TimelineGraphController {
         ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     final selectedFramesByProperty = _selectedKeyframesByProperty(
       selection.selectedKeyframes,
@@ -535,7 +552,10 @@ class TimelineGraphController extends _$TimelineGraphController {
       ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     var updated = false;
     for (final channel in desired) {
@@ -599,7 +619,10 @@ class TimelineGraphController extends _$TimelineGraphController {
         ),
     };
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(touchedProperties),
+      captureTimelineChannelSnapshots(
+        touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     final selectedFramesByProperty = _selectedKeyframesByProperty(
       selection.selectedKeyframes,
@@ -644,7 +667,9 @@ class TimelineGraphController extends _$TimelineGraphController {
       if (layer == null || layer.locked) {
         ref
             .read(timelinePanelControllerProvider.notifier)
-            .setErrorMessage('${operation.label} failed: invalid target layer.');
+            .setErrorMessage(
+              '${operation.label} failed: invalid target layer.',
+            );
         return null;
       }
       if (entry.keyframe.timeUnits < sourceAnchor) {
@@ -689,7 +714,10 @@ class TimelineGraphController extends _$TimelineGraphController {
       );
     }
     final desired = _cloneChannelSnapshots(
-      _captureSnapshotsForProperties(targetProperties),
+      captureTimelineChannelSnapshots(
+        targetProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+      ),
     );
     final desiredByAddress = {
       for (final snapshot in desired) snapshot.graphAddress: snapshot,
@@ -735,7 +763,9 @@ class TimelineGraphController extends _$TimelineGraphController {
         return null;
       }
     }
-    final firstSelection = nextSelection.isEmpty ? null : _selectionAnchorFrom(nextSelection);
+    final firstSelection = nextSelection.isEmpty
+        ? null
+        : _selectionAnchorFrom(nextSelection);
     final nextPrimary = firstSelection == null
         ? null
         : TimelineAnimatedPropertySelection(
@@ -765,20 +795,31 @@ class TimelineGraphController extends _$TimelineGraphController {
     required TimelineGraphWriteBatch batch,
   }) async {
     final beforeFocus = state.focus.focusedCurve;
-    final before = _captureSnapshotsForProperties(batch.touchedProperties);
+    final before = captureTimelineChannelSnapshots(
+      batch.touchedProperties,
+      readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+    );
     try {
-      await _applyChannelSnapshots(
+      await applyTimelineChannelSnapshots(
+        ref.read(engineServiceProvider.notifier),
         compositionId,
         batch.desired,
         touchedProperties: batch.touchedProperties,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
       );
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshTimelineSnapshot(compositionId);
     } catch (error) {
       ref
           .read(timelinePanelControllerProvider.notifier)
           .setErrorMessage('${batch.label} failed: $error');
       return;
     }
-    final after = _captureSnapshotsForProperties(batch.touchedProperties);
+    final after = captureTimelineChannelSnapshots(
+      batch.touchedProperties,
+      readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
+    );
     final afterFocus = _resolveFocusAfterEdit(
       selection: batch.nextSelection,
       preferred: beforeFocus,
@@ -789,13 +830,18 @@ class TimelineGraphController extends _$TimelineGraphController {
           CallbackHistoryCommand(
             label: batch.label,
             undo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                before,
+                touchedProperties: batch.touchedProperties,
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
               await ref
-                  .read(timelineGraphControllerProvider.notifier)
-                  ._applyChannelSnapshots(
-                    compositionId,
-                    before,
-                    touchedProperties: batch.touchedProperties,
-                  );
+                  .read(timelinePanelControllerProvider.notifier)
+                  .refreshTimelineSnapshot(compositionId);
               ref
                   .read(timelineSelectionControllerProvider.notifier)
                   .restoreState(beforeSelection);
@@ -804,13 +850,18 @@ class TimelineGraphController extends _$TimelineGraphController {
                   .setFocusedCurve(beforeFocus);
             },
             redo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                after,
+                touchedProperties: batch.touchedProperties,
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
               await ref
-                  .read(timelineGraphControllerProvider.notifier)
-                  ._applyChannelSnapshots(
-                    compositionId,
-                    after,
-                    touchedProperties: batch.touchedProperties,
-                  );
+                  .read(timelinePanelControllerProvider.notifier)
+                  .refreshTimelineSnapshot(compositionId);
               ref
                   .read(timelineSelectionControllerProvider.notifier)
                   .restoreState(batch.nextSelection);
@@ -825,123 +876,6 @@ class TimelineGraphController extends _$TimelineGraphController {
         .restoreState(batch.nextSelection);
     setFocusedCurve(afterFocus);
     ref.read(timelinePanelControllerProvider.notifier).setErrorMessage(null);
-  }
-
-  Future<void> _applyChannelSnapshots(
-    int compositionId,
-    List<TimelineGraphChannelSnapshot> desired, {
-    required Set<TimelineAnimatedPropertySelection> touchedProperties,
-  }) async {
-    final targetProperties = {
-      ...touchedProperties,
-      for (final channel in desired)
-        TimelineAnimatedPropertySelection(
-          layerId: channel.layerId,
-          propertyId: channel.propertyId,
-        ),
-    };
-    final current = _captureSnapshotsForProperties(targetProperties);
-    final currentByAddress = {
-      for (final channel in current) channel.graphAddress: channel,
-    };
-    final desiredByAddress = {
-      for (final channel in desired) channel.graphAddress: channel,
-    };
-    final allAddresses = {...currentByAddress.keys, ...desiredByAddress.keys};
-    for (final address in allAddresses) {
-      final currentFrames = {
-        for (final keyframe
-            in currentByAddress[address]?.keyframes ??
-                const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.timeUnits: keyframe,
-      };
-      final desiredFrames = {
-        for (final keyframe
-            in desiredByAddress[address]?.keyframes ??
-                const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.timeUnits: keyframe,
-      };
-      final deleteFrames = [
-        for (final frame in currentFrames.keys)
-          if (!desiredFrames.containsKey(frame)) frame,
-      ];
-      if (deleteFrames.isNotEmpty) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .deletePropertyKeyframes(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: deleteFrames,
-            );
-      }
-      for (final keyframe in desiredFrames.values) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setPropertyKeyframe(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: keyframe.timeUnits,
-              value: keyframe.value,
-            );
-      }
-      final framesByInterpolation =
-          <EngineAnimationInterpolationMode, List<int>>{};
-      final framesByTangents = <_TimelineTangentWrite, List<int>>{};
-      for (final keyframe in desiredFrames.values) {
-        framesByInterpolation
-            .putIfAbsent(keyframe.interpolation, () => <int>[])
-            .add(keyframe.timeUnits);
-        framesByTangents
-            .putIfAbsent(
-              _TimelineTangentWrite(
-                inTangentMode: keyframe.inTangentMode,
-                outTangentMode: keyframe.outTangentMode,
-                inTangentSlope: keyframe.inTangentSlope,
-                outTangentSlope: keyframe.outTangentSlope,
-              ),
-              () => <int>[],
-            )
-            .add(keyframe.timeUnits);
-      }
-      for (final entry in framesByInterpolation.entries) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setKeyframeInterpolation(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: entry.value,
-              interpolation: entry.key,
-            );
-      }
-      for (final entry in framesByTangents.entries) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setKeyframeTangents(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: entry.value,
-              inTangentMode: entry.key.inTangentMode,
-              outTangentMode: entry.key.outTangentMode,
-              inTangentSlope: entry.key.inTangentSlope,
-              outTangentSlope: entry.key.outTangentSlope,
-            );
-      }
-    }
-    await ref
-        .read(timelinePanelControllerProvider.notifier)
-        .refreshTimelineSnapshot(compositionId);
   }
 
   void _reconcileGraphState() {
@@ -997,48 +931,11 @@ class TimelineGraphController extends _$TimelineGraphController {
         layerId: keyframe.layerId,
         propertyId: keyframe.propertyId,
       );
-      grouped.putIfAbsent(propertySelection, () => <int>{}).add(
-        keyframe.timeUnits,
-      );
+      grouped
+          .putIfAbsent(propertySelection, () => <int>{})
+          .add(keyframe.timeUnits);
     }
     return grouped;
-  }
-
-  List<TimelineGraphChannelSnapshot> _captureSnapshotsForProperties(
-    Iterable<TimelineAnimatedPropertySelection> selections,
-  ) {
-    final snapshots = <TimelineGraphChannelSnapshot>[];
-    final visited = <TimelineAnimatedPropertySelection>{};
-    for (final selection in selections) {
-      if (!visited.add(selection)) {
-        continue;
-      }
-      snapshots.addAll(
-        _capturePropertyChannelSnapshots(selection.layerId, selection.propertyId),
-      );
-    }
-    return snapshots;
-  }
-
-  List<TimelineGraphChannelSnapshot> _capturePropertyChannelSnapshots(
-    int layerId,
-    TimelineAnimatedPropertyId propertyId,
-  ) {
-    final groups = _document.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    return [
-      for (final channel in timelineChannelsForProperty(
-        groups: groups,
-        propertyId: propertyId,
-      ))
-        TimelineGraphChannelSnapshot(
-          layerId: layerId,
-          propertyId: propertyId,
-          componentIndex: channel.componentIndex,
-          keyframes: List<EngineAnimationKeyframeSnapshot>.unmodifiable(
-            channel.keyframes,
-          ),
-        ),
-    ];
   }
 
   List<TimelineGraphChannelSnapshot> _cloneChannelSnapshots(
@@ -1286,9 +1183,10 @@ class TimelineGraphController extends _$TimelineGraphController {
     final grouped = _selectedKeyframesByProperty(selection);
     final snapshots = <TimelineGraphChannelSnapshot>[];
     for (final entry in grouped.entries) {
-      for (final channel in _capturePropertyChannelSnapshots(
-        entry.key.layerId,
-        entry.key.propertyId,
+      for (final channel in captureTimelinePropertyChannelSnapshots(
+        layerId: entry.key.layerId,
+        propertyId: entry.key.propertyId,
+        readGroupsByLayerId: () => _document.animatedPropertyGroupsByLayerId,
       )) {
         snapshots.add(
           TimelineGraphChannelSnapshot(
@@ -1360,37 +1258,6 @@ class TimelineGraphController extends _$TimelineGraphController {
 
   TimelineSelectionState get _selection =>
       ref.read(timelineSelectionControllerProvider);
-}
-
-class _TimelineTangentWrite {
-  const _TimelineTangentWrite({
-    required this.inTangentMode,
-    required this.outTangentMode,
-    required this.inTangentSlope,
-    required this.outTangentSlope,
-  });
-
-  final EngineAnimationTangentMode inTangentMode;
-  final EngineAnimationTangentMode outTangentMode;
-  final double inTangentSlope;
-  final double outTangentSlope;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _TimelineTangentWrite &&
-        other.inTangentMode == inTangentMode &&
-        other.outTangentMode == outTangentMode &&
-        other.inTangentSlope == inTangentSlope &&
-        other.outTangentSlope == outTangentSlope;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    inTangentMode,
-    outTangentMode,
-    inTangentSlope,
-    outTangentSlope,
-  );
 }
 
 class _TimelineClipboardWrite {

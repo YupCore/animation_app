@@ -77,7 +77,11 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     if (compositionId == null || layer.locked) {
       return;
     }
-    final before = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final before = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
     final transformProperty = propertyId.transformProperty;
     if (before.isEmpty && transformProperty == null) {
       state = state.copyWith(
@@ -126,36 +130,54 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       return;
     }
     await _refreshTimelineOnly(compositionId);
-    final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final after = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
     ref
         .read(editorHistoryControllerProvider.notifier)
         .recordApplied(
           CallbackHistoryCommand(
             label: before.isEmpty ? 'Enable Animation' : 'Disable Animation',
-            undo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  before,
-                  touchedProperties: {
-                    TimelineAnimatedPropertySelection(
-                      layerId: layer.id,
-                      propertyId: propertyId,
-                    ),
-                  },
-                ),
-            redo: (ref) => ref
-                .read(timelinePanelControllerProvider.notifier)
-                ._applyChannelSnapshots(
-                  compositionId,
-                  after,
-                  touchedProperties: {
-                    TimelineAnimatedPropertySelection(
-                      layerId: layer.id,
-                      propertyId: propertyId,
-                    ),
-                  },
-                ),
+            undo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                before,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(
+                    layerId: layer.id,
+                    propertyId: propertyId,
+                  ),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
+            redo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                after,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(
+                    layerId: layer.id,
+                    propertyId: propertyId,
+                  ),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
           ),
         );
     final nextProperty = after.isEmpty
@@ -249,7 +271,11 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       );
       return;
     }
-    final before = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final before = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
     final frames = [state.activeFrame];
     final existingChannels = before;
     try {
@@ -296,7 +322,11 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       return;
     }
     await _refreshTimelineOnly(compositionId);
-    final after = _capturePropertyChannelSnapshots(layer.id, propertyId);
+    final after = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
     final afterSelection = _keyframeSelectionsAtFrame(
       layerId: layer.id,
       propertyId: propertyId,
@@ -321,18 +351,23 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
           CallbackHistoryCommand(
             label: wasDelete ? 'Delete Keyframe' : 'Add Keyframe',
             undo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                before,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(
+                    layerId: layer.id,
+                    propertyId: propertyId,
+                  ),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
               await ref
                   .read(timelinePanelControllerProvider.notifier)
-                  ._applyChannelSnapshots(
-                    compositionId,
-                    before,
-                    touchedProperties: {
-                      TimelineAnimatedPropertySelection(
-                        layerId: layer.id,
-                        propertyId: propertyId,
-                      ),
-                    },
-                  );
+                  ._refreshTimelineOnly(compositionId);
               if (wasDelete) {
                 ref
                     .read(timelineSelectionControllerProvider.notifier)
@@ -363,18 +398,23 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
                   );
             },
             redo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                after,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(
+                    layerId: layer.id,
+                    propertyId: propertyId,
+                  ),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
               await ref
                   .read(timelinePanelControllerProvider.notifier)
-                  ._applyChannelSnapshots(
-                    compositionId,
-                    after,
-                    touchedProperties: {
-                      TimelineAnimatedPropertySelection(
-                        layerId: layer.id,
-                        propertyId: propertyId,
-                      ),
-                    },
-                  );
+                  ._refreshTimelineOnly(compositionId);
               if (wasDelete) {
                 ref
                     .read(timelineSelectionControllerProvider.notifier)
@@ -487,161 +527,6 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     );
   }
 
-  List<_TimelineChannelSnapshot> _captureSnapshotsForProperties(
-    Iterable<TimelineAnimatedPropertySelection> selections,
-  ) {
-    final snapshots = <_TimelineChannelSnapshot>[];
-    final visited = <TimelineAnimatedPropertySelection>{};
-    for (final selection in selections) {
-      if (!visited.add(selection)) {
-        continue;
-      }
-      snapshots.addAll(
-        _capturePropertyChannelSnapshots(
-          selection.layerId,
-          selection.propertyId,
-        ),
-      );
-    }
-    return snapshots;
-  }
-
-  List<_TimelineChannelSnapshot> _capturePropertyChannelSnapshots(
-    int layerId,
-    TimelineAnimatedPropertyId propertyId,
-  ) {
-    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
-    return [
-      for (final channel in timelineChannelsForProperty(
-        groups: groups,
-        propertyId: propertyId,
-      ))
-        _TimelineChannelSnapshot(
-          layerId: layerId,
-          propertyId: propertyId,
-          componentIndex: channel.componentIndex,
-          keyframes: List<EngineAnimationKeyframeSnapshot>.unmodifiable(
-            channel.keyframes,
-          ),
-        ),
-    ];
-  }
-
-  Future<void> _applyChannelSnapshots(
-    int compositionId,
-    List<_TimelineChannelSnapshot> desired, {
-    required Set<TimelineAnimatedPropertySelection> touchedProperties,
-  }) async {
-    final targetProperties = {
-      ...touchedProperties,
-      for (final channel in desired)
-        TimelineAnimatedPropertySelection(
-          layerId: channel.layerId,
-          propertyId: channel.propertyId,
-        ),
-    };
-    final current = _captureSnapshotsForProperties(targetProperties);
-    final currentByAddress = {
-      for (final channel in current) channel.address: channel,
-    };
-    final desiredByAddress = {
-      for (final channel in desired) channel.address: channel,
-    };
-    final allAddresses = {...currentByAddress.keys, ...desiredByAddress.keys};
-    for (final address in allAddresses) {
-      final currentFrames = {
-        for (final keyframe
-            in currentByAddress[address]?.keyframes ??
-                const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.timeUnits: keyframe,
-      };
-      final desiredFrames = {
-        for (final keyframe
-            in desiredByAddress[address]?.keyframes ??
-                const <EngineAnimationKeyframeSnapshot>[])
-          keyframe.timeUnits: keyframe,
-      };
-      final deleteFrames = [
-        for (final frame in currentFrames.keys)
-          if (!desiredFrames.containsKey(frame)) frame,
-      ];
-      if (deleteFrames.isNotEmpty) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .deletePropertyKeyframes(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: deleteFrames,
-            );
-      }
-      for (final keyframe in desiredFrames.values) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setPropertyKeyframe(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: keyframe.timeUnits,
-              value: keyframe.value,
-            );
-      }
-      final framesByInterpolation =
-          <EngineAnimationInterpolationMode, List<int>>{};
-      final framesByTangents = <_TimelineTangentWrite, List<int>>{};
-      for (final keyframe in desiredFrames.values) {
-        framesByInterpolation
-            .putIfAbsent(keyframe.interpolation, () => <int>[])
-            .add(keyframe.timeUnits);
-        framesByTangents
-            .putIfAbsent(
-              _TimelineTangentWrite(
-                inTangentMode: keyframe.inTangentMode,
-                outTangentMode: keyframe.outTangentMode,
-                inTangentSlope: keyframe.inTangentSlope,
-                outTangentSlope: keyframe.outTangentSlope,
-              ),
-              () => <int>[],
-            )
-            .add(keyframe.timeUnits);
-      }
-      for (final entry in framesByInterpolation.entries) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setKeyframeInterpolation(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: entry.value,
-              interpolation: entry.key,
-            );
-      }
-      for (final entry in framesByTangents.entries) {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setKeyframeTangents(
-              compositionId: compositionId,
-              layerId: address.layerId,
-              domain: address.propertyId.domain,
-              slotIndex: address.propertyId.slotIndex,
-              componentIndex: address.componentIndex,
-              timeUnits: entry.value,
-              inTangentMode: entry.key.inTangentMode,
-              outTangentMode: entry.key.outTangentMode,
-              inTangentSlope: entry.key.inTangentSlope,
-              outTangentSlope: entry.key.outTangentSlope,
-            );
-      }
-    }
-    await _refreshTimelineOnly(compositionId);
-  }
-
   Future<void> _jumpToAdjacentKeyframe({
     required int direction,
     TimelineAnimatedPropertySelection? propertySelection,
@@ -711,86 +596,6 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       frameIndex: state.activeFrame,
     );
   }
-}
-
-class _TimelineChannelSnapshot {
-  const _TimelineChannelSnapshot({
-    required this.layerId,
-    required this.propertyId,
-    required this.componentIndex,
-    required this.keyframes,
-  });
-
-  final int layerId;
-  final TimelineAnimatedPropertyId propertyId;
-  final int componentIndex;
-  final List<EngineAnimationKeyframeSnapshot> keyframes;
-
-  _TimelineChannelAddress get address => _TimelineChannelAddress(
-    layerId: layerId,
-    propertyId: propertyId,
-    componentIndex: componentIndex,
-  );
-
-  TimelineGraphChannelAddress get graphAddress => TimelineGraphChannelAddress(
-    layerId: layerId,
-    propertyId: propertyId,
-    componentIndex: componentIndex,
-  );
-}
-
-class _TimelineChannelAddress {
-  const _TimelineChannelAddress({
-    required this.layerId,
-    required this.propertyId,
-    required this.componentIndex,
-  });
-
-  final int layerId;
-  final TimelineAnimatedPropertyId propertyId;
-  final int componentIndex;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _TimelineChannelAddress &&
-        other.layerId == layerId &&
-        other.propertyId == propertyId &&
-        other.componentIndex == componentIndex;
-  }
-
-  @override
-  int get hashCode => Object.hash(layerId, propertyId, componentIndex);
-}
-
-class _TimelineTangentWrite {
-  const _TimelineTangentWrite({
-    required this.inTangentMode,
-    required this.outTangentMode,
-    required this.inTangentSlope,
-    required this.outTangentSlope,
-  });
-
-  final EngineAnimationTangentMode inTangentMode;
-  final EngineAnimationTangentMode outTangentMode;
-  final double inTangentSlope;
-  final double outTangentSlope;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _TimelineTangentWrite &&
-        other.inTangentMode == inTangentMode &&
-        other.outTangentMode == outTangentMode &&
-        other.inTangentSlope == inTangentSlope &&
-        other.outTangentSlope == outTangentSlope;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    inTangentMode,
-    outTangentMode,
-    inTangentSlope,
-    outTangentSlope,
-  );
 }
 
 int? _adjacentFrame(Iterable<int> frames, int activeFrame, int direction) {
