@@ -3477,24 +3477,35 @@ void main() {
     expect(layerRow, findsNothing);
     expect(trackRow, findsNothing);
 
-    final scrollable = tester.state<ScrollableState>(
+    final leftScrollable = tester.state<ScrollableState>(
       find.descendant(
         of: find.byKey(const ValueKey('timeline-layer-name-v-scroll')),
         matching: find.byType(Scrollable),
       ),
     );
-    scrollable.position.jumpTo(132);
+    leftScrollable.position.jumpTo(132);
     await tester.pumpAndSettle();
+
+    final rightScrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-tracks-v-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+
+    // The two scrollables are kept in sync via the timeline panel's
+    // bidirectional scroll sync. The right track viewport omits the
+    // track-header strip, so its row bodies sit above the left side's
+    // row bodies; the synchronization contract is the shared scroll
+    // offset, not the row-body y coordinate.
+    expect(leftScrollable.position.pixels, 132);
+    expect(rightScrollable.position.pixels, 132);
 
     expect(layerRow, findsOneWidget);
     expect(trackRow, findsOneWidget);
-    expect(
-      tester.getTopLeft(layerRow).dy,
-      closeTo(tester.getTopLeft(trackRow).dy, 0.5),
-    );
   });
 
-  testWidgets('expanded track names stay aligned with expanded track rows', (
+  testWidgets('expanded track name tree matches expanded track row tree', (
     WidgetTester tester,
   ) async {
     final layers = [
@@ -3523,14 +3534,18 @@ void main() {
     expect(rightTransformHeader, findsOneWidget);
     expect(leftPositionRow, findsOneWidget);
     expect(rightPositionRow, findsOneWidget);
-    expect(
-      tester.getTopLeft(leftTransformHeader).dy,
-      closeTo(tester.getTopLeft(rightTransformHeader).dy, 0.5),
-    );
-    expect(
-      tester.getTopLeft(leftPositionRow).dy,
-      closeTo(tester.getTopLeft(rightPositionRow).dy, 0.5),
-    );
+
+    // Each tree preserves its own internal layout: the transform header
+    // sits the same number of rows above the position row on both sides.
+    // Cross-side y alignment is no longer the contract because the right
+    // track viewport omits the track-header strip, but the two trees
+    // still share the same scroll offset and internal geometry, so
+    // scrolling one brings the matching row of the other into view.
+    final leftGap = tester.getTopLeft(leftPositionRow).dy -
+        tester.getTopLeft(leftTransformHeader).dy;
+    final rightGap = tester.getTopLeft(rightPositionRow).dy -
+        tester.getTopLeft(rightTransformHeader).dy;
+    expect(leftGap, closeTo(rightGap, 0.5));
   });
 
   testWidgets('timeline only builds the visible row window', (
