@@ -27,7 +27,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       requestInlineRename: true,
       createLayer: (engine, compositionId) => engine.createRasterLayer(
         compositionId: compositionId,
-        labelSlot: _defaultLabelSlot('paint'),
+        labelSlot: defaultLabelSlotForLayerKind(
+          ref.read(editorPreferencesValueProvider),
+          'paint',
+        ),
       ),
     );
   }
@@ -71,7 +74,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       createLayer: (engine, compositionId) => engine.createCompositionLayer(
         compositionId: compositionId,
         sourceCompositionId: sourceCompositionId,
-        labelSlot: _defaultLabelSlot('composition'),
+        labelSlot: defaultLabelSlotForLayerKind(
+          ref.read(editorPreferencesValueProvider),
+          'composition',
+        ),
       ),
     );
   }
@@ -702,7 +708,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     late final int newCompositionId;
     late final int layerId;
     try {
-      final defaultLabelSlot = _defaultLabelSlot('composition');
+      final defaultLabelSlot = defaultLabelSlotForLayerKind(
+        ref.read(editorPreferencesValueProvider),
+        'composition',
+      );
       final result = await ref
           .read(engineServiceProvider.notifier)
           .precomposeLayers(
@@ -755,25 +764,23 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       if (!refreshed) {
         return false;
       }
-      closePrecomposeDialog();
-      return true;
-    }
-
-    final refreshed = await _refreshLayersAndTimelineAfter(
-      'precompose layers',
-      compositionId,
-    );
-    if (!refreshed) {
-      return false;
-    }
-    if (state.activeCompositionId == compositionId &&
-        state.layers.any((layer) => layer.id == layerId)) {
-      state = state.copyWith(
-        activeLayerId: layerId,
-        selectedLayerIds: {layerId},
-        selectedCels: const {},
-        errorMessage: () => null,
+    } else {
+      final refreshed = await _refreshLayersAndTimelineAfter(
+        'precompose layers',
+        compositionId,
       );
+      if (!refreshed) {
+        return false;
+      }
+      if (state.activeCompositionId == compositionId &&
+          state.layers.any((layer) => layer.id == layerId)) {
+        state = state.copyWith(
+          activeLayerId: layerId,
+          selectedLayerIds: {layerId},
+          selectedCels: const {},
+          errorMessage: () => null,
+        );
+      }
     }
     closePrecomposeDialog();
     return true;
@@ -864,13 +871,6 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     state = state.copyWith(viewMode: viewMode, errorMessage: () => null);
   }
 
-  int _defaultLabelSlot(String key) {
-    return defaultLabelSlotForLayerKind(
-      ref.read(editorPreferencesValueProvider),
-      key,
-    );
-  }
-
   int? _activeCompositionIdForLayer(EngineLayerSnapshot layer) {
     final compositionId = state.activeCompositionId;
     if (compositionId != null && compositionId != layer.compositionId) {
@@ -879,6 +879,7 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     return compositionId ?? layer.compositionId;
   }
 
+  // Called by keyframe actions part. Keep provider facade stable.
   EngineLayerSnapshot? _layerById(int layerId) {
     for (final layer in state.layers) {
       if (layer.id == layerId) {

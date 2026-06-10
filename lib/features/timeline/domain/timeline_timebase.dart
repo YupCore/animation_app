@@ -1,5 +1,13 @@
 import 'dart:math' as math;
 
+/// Clamps [frameIndex] to the valid frame range `0..durationFrames - 1`.
+/// Returns 0 when [durationFrames] is non-positive. Centralized so the
+/// timeline panel refresh path and the playback driver agree.
+int clampTimelineFrame(int frameIndex, int durationFrames) {
+  final maxFrame = durationFrames <= 0 ? 0 : durationFrames - 1;
+  return frameIndex.clamp(0, maxFrame).toInt();
+}
+
 class CompositionTimebase {
   const CompositionTimebase({
     required this.fpsNumerator,

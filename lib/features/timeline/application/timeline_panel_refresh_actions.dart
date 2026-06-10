@@ -46,7 +46,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       loading: true,
     );
     if (!keepCurrentRows) {
-      stopNativePlayback();
+      _playback.stopNativePlayback();
     }
     try {
       await _refreshLayersAndTimeline(
@@ -104,7 +104,15 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         : <TimelineCelSelection>{};
     final durationFrames =
         timeline?.durationFrames ??
-        _durationFramesFromLayers(layerList.layers, state.durationFrames);
+        () {
+          var frames = state.durationFrames <= 0 ? 1 : state.durationFrames;
+          for (final layer in layerList.layers) {
+            if (layer.endFrameExclusive > frames) {
+              frames = layer.endFrameExclusive;
+            }
+          }
+          return frames;
+        }();
     state = state.copyWith(
       activeCompositionId: () => layerList.compositionId,
       activeLayerId: activeLayerId,
@@ -112,7 +120,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       expandedLayerIds: retainedExpanded,
       selectedCels: retainedCels,
       durationFrames: durationFrames,
-      activeFrame: _clampFrame(
+      activeFrame: clampTimelineFrame(
         timeline?.activeFrame ?? (sameComposition ? state.activeFrame : 0),
         durationFrames,
       ),
@@ -135,7 +143,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     );
     ref.invalidate(projectFrameLibraryProvider);
     _reconcileTimelineSubcontrollers();
-    syncNativePlaybackWithState();
+    _playback.syncNativePlaybackWithState();
     if (scheduleActiveCelSync) {
       unawaited(_syncActiveSourceInstanceTransform());
     }
@@ -213,7 +221,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
 
   // Called by timeline panel chrome and project session. Keep provider facade stable.
   void clearLayers() {
-    stopNativePlayback();
+    _playback.stopNativePlayback();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&
@@ -258,7 +266,10 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       activeLayerId: timeline.activeLayerId,
       selectedCels: retainedCels,
       durationFrames: timeline.durationFrames,
-      activeFrame: _clampFrame(timeline.activeFrame, timeline.durationFrames),
+      activeFrame: clampTimelineFrame(
+        timeline.activeFrame,
+        timeline.durationFrames,
+      ),
       fpsNumerator: timeline.fpsNumerator,
       fpsDenominator: timeline.fpsDenominator,
       onionSkin: timeline.onionSkin,
@@ -333,23 +344,5 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       );
       return false;
     }
-  }
-
-  int _clampFrame(int frameIndex, int durationFrames) {
-    final maxFrame = durationFrames <= 0 ? 0 : durationFrames - 1;
-    return frameIndex.clamp(0, maxFrame).toInt();
-  }
-
-  int _durationFramesFromLayers(
-    List<EngineLayerSnapshot> layers,
-    int fallback,
-  ) {
-    var durationFrames = fallback <= 0 ? 1 : fallback;
-    for (final layer in layers) {
-      if (layer.endFrameExclusive > durationFrames) {
-        durationFrames = layer.endFrameExclusive;
-      }
-    }
-    return durationFrames;
   }
 }

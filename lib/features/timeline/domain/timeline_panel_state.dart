@@ -272,12 +272,17 @@ class TimelineCelSelection {
   }
 
   bool matchesExposure(EngineExposureSpanSnapshot exposure) {
-    return compositionId == exposure.compositionId &&
-        layerId == exposure.layerId &&
-        start == exposure.start &&
-        length == exposure.length &&
-        payloadId == exposure.drawingId &&
-        isBlank == exposure.isBlank;
+    return timelineExposureEquals(
+      EngineExposureSpanSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        start: start,
+        length: length,
+        drawingId: payloadId,
+        isBlank: isBlank,
+      ),
+      exposure,
+    );
   }
 
   @override
@@ -294,4 +299,20 @@ class TimelineCelSelection {
   @override
   int get hashCode =>
       Object.hash(compositionId, layerId, start, length, payloadId, isBlank);
+}
+
+/// Returns true when [left] and [right] identify the same exposure span
+/// (same composition, layer, start, length, drawingId, and blank flag).
+/// Centralized so the cel editing, range editing, and cel selection
+/// equality checks all agree.
+bool timelineExposureEquals(
+  EngineExposureSpanSnapshot left,
+  EngineExposureSpanSnapshot right,
+) {
+  return left.compositionId == right.compositionId &&
+      left.layerId == right.layerId &&
+      left.start == right.start &&
+      left.length == right.length &&
+      left.drawingId == right.drawingId &&
+      left.isBlank == right.isBlank;
 }

@@ -445,11 +445,7 @@ class LiquifySettings {
         (value) => value.value,
         LiquifyMode.push,
       ),
-      strength: readParameter(
-        map,
-        LiquifyKeys.strength,
-        fallbackValue: 0.75,
-      ),
+      strength: readParameter(map, LiquifyKeys.strength, fallbackValue: 0.75),
       radius: readParameter(map, LiquifyKeys.radius, fallbackValue: 0.45),
     );
   }

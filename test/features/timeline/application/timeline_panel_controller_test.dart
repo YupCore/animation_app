@@ -5,6 +5,7 @@ import 'package:animation_app/features/editor_shell/application/editor_preferenc
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
+import 'package:animation_app/features/timeline/application/playback/timeline_playback_driver.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
@@ -3289,8 +3290,8 @@ void main() {
     // The trace logging is gated on a top-level bool with a test
     // override. With the override off, none of the trace points
     // should run, and playback must continue to work as before.
-    debugSetPlaybackTraceEnabled(false);
-    addTearDown(() => debugSetPlaybackTraceEnabled(null));
+    TimelinePlaybackDriver.debugSetTraceEnabled(false);
+    addTearDown(() => TimelinePlaybackDriver.debugSetTraceEnabled(null));
 
     final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
     final container = ProviderContainer.test(
@@ -3332,8 +3333,8 @@ void main() {
       // dart:developer and into the test runner's debug log. The
       // assertion is that the controller still drives playback
       // normally with the hook enabled.
-      debugSetPlaybackTraceEnabled(true);
-      addTearDown(() => debugSetPlaybackTraceEnabled(null));
+      TimelinePlaybackDriver.debugSetTraceEnabled(true);
+      addTearDown(() => TimelinePlaybackDriver.debugSetTraceEnabled(null));
 
       final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
       final container = ProviderContainer.test(

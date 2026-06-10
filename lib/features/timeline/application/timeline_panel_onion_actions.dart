@@ -29,21 +29,6 @@ extension TimelinePanelOnionActions on TimelinePanelController {
     return _setOnionSkinSettings(enabled: enabled);
   }
 
-  // Called by onion settings window. Keep provider facade stable.
-  Future<void> setOnionSkinPreviousCount(int previousCount) {
-    return _setOnionSkinSettings(previousCount: previousCount);
-  }
-
-  // Called by onion settings window. Keep provider facade stable.
-  Future<void> setOnionSkinNextCount(int nextCount) {
-    return _setOnionSkinSettings(nextCount: nextCount);
-  }
-
-  // Called by onion settings window. Keep provider facade stable.
-  Future<void> setOnionSkinSampling(EngineOnionSkinSampling sampling) {
-    return _setOnionSkinSettings(sampling: sampling);
-  }
-
   // Called by onion settings window apply. Keep provider facade stable.
   Future<void> applyOnionSkinSettings(
     EngineOnionSkinSettingsSnapshot settings,

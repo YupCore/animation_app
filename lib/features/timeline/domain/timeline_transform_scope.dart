@@ -65,8 +65,6 @@ bool timelineActiveArtworkTransformAvailable(
   TimelinePanelState state,
   int activeCompositionId,
 ) {
-  final layer = timelineActiveLayerForComposition(state, activeCompositionId);
-  return layer != null &&
-      layer.kind == EngineLayerKind.raster &&
+  return timelineActiveLayerAcceptsBrushInput(state, activeCompositionId) &&
       timelineActiveDrawingId(state) > 0;
 }

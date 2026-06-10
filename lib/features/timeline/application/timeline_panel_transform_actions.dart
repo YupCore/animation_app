@@ -175,8 +175,8 @@ extension TimelinePanelTransformActions on TimelinePanelController {
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      before: normalizeTimelineCelTransform(beforeTransform),
-      after: normalizeTimelineCelTransform(afterTransform),
+      before: beforeTransform,
+      after: afterTransform,
       alreadyApplied: true,
     );
   }
@@ -234,12 +234,12 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (before == null) {
       return;
     }
-    final after = normalizeTimelineCelTransform(transform);
+    final after = transform;
     await _recordActiveCelTransformChange(
       compositionId: compositionId,
       layerId: layerId,
       drawingId: drawingId,
-      before: normalizeTimelineCelTransform(before),
+      before: before,
       after: after,
     );
   }
@@ -317,7 +317,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     EngineLayerSnapshot layer, {
     TimelineLayerProperties? beforeProperties,
   }) async {
-    final defaults = defaultTimelineLayerPropertiesForLayer(
+    final defaults = TimelineLayerProperties.identityForLayer(
       layer,
       projectSnapshot: ref.read(engineServiceProvider).projectSnapshot,
     );
@@ -467,7 +467,6 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     required String operation,
     required bool refreshTimeline,
   }) async {
-    final normalized = normalizeTimelineCelTransform(transform);
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -479,18 +478,17 @@ extension TimelinePanelTransformActions on TimelinePanelController {
               sourceInstanceId: drawingId,
               anchorX: 0,
               anchorY: 0,
-              positionX: normalized.positionX,
-              positionY: normalized.positionY,
-              scaleX: normalized.scaleX,
-              scaleY: normalized.scaleY,
+              positionX: transform.positionX,
+              positionY: transform.positionY,
+              scaleX: transform.scaleX,
+              scaleY: transform.scaleY,
               rotationRadians:
-                  normalized.rotationDegrees * (3.141592653589793 / 180.0),
+                  transform.rotationDegrees * (3.141592653589793 / 180.0),
             ),
           );
     } catch (error) {
       state = state.copyWith(
-        errorMessage: () =>
-            '${capitalizeTimelineOperationLabel(operation)} failed: $error',
+        errorMessage: () => '${_capitalize(operation)} failed: $error',
       );
       return;
     }
@@ -498,7 +496,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
         state.activeLayerId == layerId &&
         state.activeCelDrawingId == drawingId) {
       state = state.copyWith(
-        activeCelTransform: () => normalized,
+        activeCelTransform: () => transform,
         errorMessage: () => null,
       );
     } else {
@@ -559,5 +557,12 @@ extension TimelinePanelTransformActions on TimelinePanelController {
         activeCelTransform: () => null,
       );
     }
+  }
+
+  String _capitalize(String value) {
+    if (value.isEmpty) {
+      return value;
+    }
+    return '${value[0].toUpperCase()}${value.substring(1)}';
   }
 }

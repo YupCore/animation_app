@@ -1,3 +1,4 @@
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
 class TimelineFrameRange {
@@ -112,7 +113,7 @@ TimelineFrameRange timelineExposureResizeBounds({
   var maxEnd = layerEnd;
 
   for (final entry in exposures) {
-    if (_sameExposure(entry, exposure)) {
+    if (timelineExposureEquals(entry, exposure)) {
       continue;
     }
     if (entry.endExclusive <= exposure.start) {
@@ -139,16 +140,4 @@ TimelineFrameRange timelineExposureResizeBounds({
   }
 
   return TimelineFrameRange(startFrame: minStart, endFrameExclusive: maxEnd);
-}
-
-bool _sameExposure(
-  EngineExposureSpanSnapshot left,
-  EngineExposureSpanSnapshot right,
-) {
-  return left.compositionId == right.compositionId &&
-      left.layerId == right.layerId &&
-      left.start == right.start &&
-      left.length == right.length &&
-      left.drawingId == right.drawingId &&
-      left.isBlank == right.isBlank;
 }

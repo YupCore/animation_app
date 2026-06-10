@@ -126,20 +126,6 @@ void main() {
     });
   });
 
-  group('normalizeTimelineCelTransform', () {
-    test('passes every field through unchanged', () {
-      const cel = TimelineCelTransform(
-        positionX: 10,
-        positionY: 20,
-        scaleX: 1.25,
-        scaleY: 0.75,
-        rotationDegrees: 30,
-      );
-      final normalized = normalizeTimelineCelTransform(cel);
-      expect(normalized, cel);
-    });
-  });
-
   group('defaultTimelineLayerAnchor', () {
     test('returns the layer anchor when no snapshot is provided', () {
       final layer = _layer(id: 1, anchorX: 7, anchorY: 9);
@@ -203,7 +189,7 @@ void main() {
     );
   });
 
-  group('defaultTimelineLayerPropertiesForLayer', () {
+  group('TimelineLayerProperties.identityForLayer', () {
     test('builds identity properties anchored at the composition center', () {
       final layer = _layer(
         id: 1,
@@ -213,7 +199,7 @@ void main() {
       final snapshot = _projectSnapshot([
         _composition(id: 4, width: 400, height: 200),
       ]);
-      final props = defaultTimelineLayerPropertiesForLayer(
+      final props = TimelineLayerProperties.identityForLayer(
         layer,
         projectSnapshot: snapshot,
       );
@@ -239,7 +225,7 @@ void main() {
           _composition(id: 4, width: 100, height: 100),
           _composition(id: 5, width: 800, height: 400),
         ]);
-        final props = defaultTimelineLayerPropertiesForLayer(
+        final props = TimelineLayerProperties.identityForLayer(
           layer,
           projectSnapshot: snapshot,
         );
@@ -250,7 +236,7 @@ void main() {
 
     test('uses the layer anchor when no snapshot is provided', () {
       final layer = _layer(id: 1, anchorX: 11, anchorY: 22);
-      final props = defaultTimelineLayerPropertiesForLayer(
+      final props = TimelineLayerProperties.identityForLayer(
         layer,
         projectSnapshot: null,
       );
@@ -273,30 +259,6 @@ void main() {
         viewportTransformTargetForTimelineTarget(TimelineTransformTarget.cel),
         ViewportTransformTarget.cel,
       );
-    });
-  });
-
-  group('capitalizeTimelineOperationLabel', () {
-    test('capitalizes the first letter of a lowercase string', () {
-      expect(
-        capitalizeTimelineOperationLabel('cel transform preview'),
-        'Cel transform preview',
-      );
-    });
-
-    test('keeps an already-capitalized string unchanged', () {
-      expect(
-        capitalizeTimelineOperationLabel('Cel Transform'),
-        'Cel Transform',
-      );
-    });
-
-    test('returns the empty string unchanged', () {
-      expect(capitalizeTimelineOperationLabel(''), '');
-    });
-
-    test('capitalizes a single character', () {
-      expect(capitalizeTimelineOperationLabel('a'), 'A');
     });
   });
 }

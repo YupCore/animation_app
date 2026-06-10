@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:animation_app/shared/env/env_truthy.dart';
 import 'package:flutter/services.dart';
 
 class BridgeTransportMetrics {
@@ -10,8 +11,8 @@ class BridgeTransportMetrics {
   static const _category = 'bridge.transport';
   static const _lifecycle = MethodChannel('engine/lifecycle');
   static final bool _enabled =
-      _envTruthy(Platform.environment['ANIMATIONAPP_INPUT_DEBUG']) ||
-      _envTruthy(Platform.environment['ANIMATIONAPP_UNDO_DEBUG']);
+      envTruthy(Platform.environment['ANIMATIONAPP_INPUT_DEBUG']) ||
+      envTruthy(Platform.environment['ANIMATIONAPP_UNDO_DEBUG']);
   static final BridgeTransportMetrics instance = BridgeTransportMetrics._();
   static const Set<int> _undoCommandTypes = <int>{
     24, // deleteLayerForUndo
@@ -130,20 +131,5 @@ class BridgeTransportMetrics {
           })
           .catchError((_) {}),
     );
-  }
-
-  static bool _envTruthy(String? value) {
-    if (value == null || value.isEmpty) {
-      return false;
-    }
-    switch (value.toLowerCase()) {
-      case '1':
-      case 'true':
-      case 'yes':
-      case 'on':
-        return true;
-      default:
-        return false;
-    }
   }
 }

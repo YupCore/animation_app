@@ -6,14 +6,18 @@
 //
 // All controller state access goes through the [getState]/[setState]
 // callbacks, and the engine is reached through Riverpod's
-// `engineServiceProvider`. Trace logging is delegated to the
-// controller's `_playbackTraceEnabled` / `_logPlaybackTrace` so the
-// hot-path trace flag stays in one place.
+// `engineServiceProvider`. The hot-path trace flag is owned here so
+// the controller does not need to wire trace callbacks.
 import 'dart:async';
+import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
 import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/env/env_truthy.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class TimelinePlaybackDriver {
@@ -21,17 +25,36 @@ class TimelinePlaybackDriver {
     required this.ref,
     required this.getState,
     required this.setState,
-    required this.isTraceEnabled,
-    required this.logTrace,
-  });
+  }) {
+    _subscribeToPresentationEvents();
+  }
 
   final Ref ref;
   final TimelinePanelState Function() getState;
   final void Function(TimelinePanelState Function(TimelinePanelState)) setState;
-  final bool Function() isTraceEnabled;
-  final void Function(String) logTrace;
 
   TimelinePanelState get _state => getState();
+
+  // Playback hot-path tracing. Mirrors ANIMATIONAPP_PLAYBACK_TRACE on
+  // the native side. When enabled, the driver logs native playback
+  // start/stop requests and presentation events. Off by default; flip
+  // it on in dev with:
+  //   flutter run --dart-define=ANIMATIONAPP_PLAYBACK_TRACE=true
+  // or set the env var on the host before launching the app. Tests
+  // override via [debugSetTraceEnabled].
+  static bool? _traceOverride;
+  @visibleForTesting
+  static void debugSetTraceEnabled(bool? value) {
+    _traceOverride = value;
+  }
+
+  static bool get _traceEnabled =>
+      _traceOverride ??
+      envTruthy(Platform.environment['ANIMATIONAPP_PLAYBACK_TRACE']);
+
+  static void _logTrace(String message) {
+    developer.log(message, name: 'playback.trace');
+  }
 
   StreamSubscription<EnginePresentationEvent>? _presentationEventsSub;
   EngineService? _engineService;
@@ -45,9 +68,9 @@ class TimelinePlaybackDriver {
   int? _queuedScrubFrame;
   int? _scrubRollbackFrame;
 
-  /// Subscribes to native presentation events. Must be called exactly
-  /// once when the controller is built.
-  void start() {
+  /// Subscribes to native presentation events. Called from the
+  /// constructor so callers cannot forget to initialize the driver.
+  void _subscribeToPresentationEvents() {
     final engineService = ref.read(engineServiceProvider.notifier);
     _engineService = engineService;
     _presentationEventsSub = engineService.presentationEvents.listen(
@@ -156,8 +179,8 @@ class TimelinePlaybackDriver {
       return;
     }
 
-    if (isTraceEnabled()) {
-      logTrace(
+    if (_traceEnabled) {
+      _logTrace(
         'playback.toggle active=$active '
         'active_frame=${_state.activeFrame} duration_frames=${_state.durationFrames}',
       );
@@ -197,8 +220,10 @@ class TimelinePlaybackDriver {
   }
 
   /// Stops the native playback pump without changing the public
-  /// playback state. Public so the refresh path can tear down the
-  /// pump before a full layer/timeline reload.
+  /// playback state. Called from the controller's refresh path
+  /// before a full layer/timeline reload. Kept public on the
+  /// driver because the refresh part file is a separate library
+  /// from this one and cannot access the private [_stopNativePlayback].
   Future<void> stopNativePlayback() {
     return _stopNativePlayback();
   }
@@ -216,15 +241,15 @@ class TimelinePlaybackDriver {
     if (compositionId == null || compositionId <= 0) {
       return false;
     }
-    if (isTraceEnabled()) {
-      logTrace(
+    if (_traceEnabled) {
+      _logTrace(
         'scrub.start from=${_state.activeFrame} to=$boundedFrame '
         'composition_id=$compositionId',
       );
     }
     final commitGeneration = ++_activeFrameCommitGeneration;
     setState((s) => s.copyWith(activeFrameCommitInFlight: true));
-    final scrubStart = isTraceEnabled() ? DateTime.now() : null;
+    final scrubStart = _traceEnabled ? DateTime.now() : null;
     try {
       await _sendActiveFrameToEngine(compositionId, boundedFrame);
       if (commitGeneration == _activeFrameCommitGeneration) {
@@ -238,8 +263,8 @@ class TimelinePlaybackDriver {
               : s.copyWith(activeFrameCommitInFlight: false),
         );
       }
-      if (isTraceEnabled() && scrubStart != null) {
-        logTrace(
+      if (_traceEnabled && scrubStart != null) {
+        _logTrace(
           'scrub.end from=${_state.activeFrame} to=$boundedFrame '
           'await_ms=${DateTime.now().difference(scrubStart).inMilliseconds}',
         );
@@ -254,8 +279,8 @@ class TimelinePlaybackDriver {
           ),
         );
       }
-      if (isTraceEnabled() && scrubStart != null) {
-        logTrace('scrub.error to=$boundedFrame error=$error');
+      if (_traceEnabled && scrubStart != null) {
+        _logTrace('scrub.error to=$boundedFrame error=$error');
       }
       return false;
     }
@@ -377,8 +402,7 @@ class TimelinePlaybackDriver {
   }
 
   Future<void> _startNativePlayback(int compositionId) async {
-    final engineService =
-        (_engineService ?? ref.read(engineServiceProvider.notifier))!;
+    final engineService = ref.read(engineServiceProvider.notifier);
     _nativePlaybackCompositionId = compositionId;
     try {
       await engineService.setPreviewPlaybackActive(
@@ -407,8 +431,7 @@ class TimelinePlaybackDriver {
     _nativePlaybackCompositionId = null;
     Future<void> stopFuture = Future<void>.value();
     if (compositionId != null && compositionId > 0) {
-      final engineService =
-          (_engineService ?? ref.read(engineServiceProvider.notifier))!;
+      final engineService = ref.read(engineServiceProvider.notifier);
       stopFuture = engineService
           .setPreviewPlaybackActive(
             compositionId: compositionId,
@@ -439,7 +462,10 @@ class TimelinePlaybackDriver {
     if (_state.activeCompositionId != event.compositionId) {
       return;
     }
-    final eventFrame = _clampFrame(event.frameIndex, _state.durationFrames);
+    final eventFrame = clampTimelineFrame(
+      event.frameIndex,
+      _state.durationFrames,
+    );
     var shouldMirrorFrame =
         _state.playbackActive && !_state.activeFrameCommitInFlight;
     var blockedByPlaybackResumeGate = false;
@@ -471,8 +497,8 @@ class TimelinePlaybackDriver {
         errorMessage: () => null,
       ),
     );
-    if (isTraceEnabled()) {
-      logTrace(
+    if (_traceEnabled) {
+      _logTrace(
         'playback.publish event composition_id=${event.compositionId} '
         'frame_index=${event.frameIndex} render_us=${event.renderTimeUs} '
         'readback_us=${event.readbackTimeUs} publish_us=${event.publishTimeUs}',
@@ -485,10 +511,5 @@ class TimelinePlaybackDriver {
       setState((s) => s.copyWith(errorMessage: () => error.toString()));
       setPlaybackActive(false);
     }
-  }
-
-  static int _clampFrame(int frameIndex, int durationFrames) {
-    final maxFrame = durationFrames <= 0 ? 0 : durationFrames - 1;
-    return frameIndex.clamp(0, maxFrame).toInt();
   }
 }

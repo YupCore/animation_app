@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:developer' as developer;
-import 'dart:io';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
@@ -17,6 +15,7 @@ import 'package:animation_app/features/timeline/domain/timeline_selection_state.
 import 'package:animation_app/features/timeline/domain/timeline_onion_skin_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
+import 'package:animation_app/features/timeline/domain/timeline_timebase.dart';
 import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_transform_scope.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
@@ -40,44 +39,6 @@ part 'keyframes/timeline_panel_keyframe_actions.dart';
 part 'timeline_panel_transform_actions.dart';
 part 'timeline_panel_onion_actions.dart';
 
-// Playback hot-path tracing. Mirrors ANIMATIONAPP_PLAYBACK_TRACE on the
-// native side. When enabled, the controller logs native playback start/stop
-// requests and presentation events. Off by default; flip it on in dev with:
-//   flutter run --dart-define=ANIMATIONAPP_PLAYBACK_TRACE=true
-// or set the env var on the host before launching the app.
-bool get _playbackTraceEnabled {
-  if (_playbackTraceOverride != null) {
-    return _playbackTraceOverride!;
-  }
-  return _envTruthy(Platform.environment['ANIMATIONAPP_PLAYBACK_TRACE']);
-}
-
-bool? _playbackTraceOverride;
-
-@visibleForTesting
-void debugSetPlaybackTraceEnabled(bool? value) {
-  _playbackTraceOverride = value;
-}
-
-void _logPlaybackTrace(String message) {
-  developer.log(message, name: 'playback.trace');
-}
-
-bool _envTruthy(String? value) {
-  if (value == null || value.isEmpty) {
-    return false;
-  }
-  switch (value.toLowerCase()) {
-    case '1':
-    case 'true':
-    case 'yes':
-    case 'on':
-      return true;
-    default:
-      return false;
-  }
-}
-
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
   late final TimelinePlaybackDriver _playback;
@@ -88,10 +49,7 @@ class TimelinePanelController extends _$TimelinePanelController {
       ref: ref,
       getState: () => state,
       setState: (updater) => state = updater(state),
-      isTraceEnabled: () => _playbackTraceEnabled,
-      logTrace: _logPlaybackTrace,
     );
-    _playback.start();
     ref.onDispose(_playback.dispose);
     return TimelinePanelState.initial();
   }
@@ -99,37 +57,23 @@ class TimelinePanelController extends _$TimelinePanelController {
   TimelineSelectionState get _selectionState =>
       ref.read(timelineSelectionControllerProvider);
 
-  // ---- Playback public facade. State machine lives in
-  // ---- `TimelinePlaybackDriver`; these methods just forward. Keep
-  // ---- the call sites stable.
+  // ---- Playback public facade. The state machine lives in
+  // ---- `TimelinePlaybackDriver`; these methods just forward so the
+  // ---- call sites can stay stable across refactors. ----
 
-  // Called by range blocks, drop target, timeline command popovers. Keep provider facade stable.
   Future<void> setActiveFrame(int frameIndex) =>
       _playback.setActiveFrame(frameIndex);
 
-  // Called by scroller pointer down. Keep provider facade stable.
   void beginScrub() => _playback.beginScrub();
 
-  // Called by scroller pointer move. Keep provider facade stable.
   void scrubToFrame(int frameIndex) => _playback.scrubToFrame(frameIndex);
 
-  // Called by scroller pointer up. Keep provider facade stable.
   void endScrub() => _playback.endScrub();
 
-  // Called by editor hotkeys. Keep provider facade stable.
   Future<void> stepActiveFrame(int delta) => _playback.stepActiveFrame(delta);
 
-  // Called by togglePlayback and timeline panel chrome. Keep provider facade stable.
+  @visibleForTesting
   void setPlaybackActive(bool active) => _playback.setPlaybackActive(active);
 
-  // Called by editor hotkeys. Keep provider facade stable.
   void togglePlayback() => _playback.togglePlayback();
-
-  /// Re-asserts the current playback state to the native engine. Called
-  /// from the refresh path when the active composition changes.
-  void syncNativePlaybackWithState() => _playback.syncNativePlaybackWithState();
-
-  /// Stops the native playback pump. Called from the refresh path
-  /// before a full layer/timeline reload.
-  Future<void> stopNativePlayback() => _playback.stopNativePlayback();
 }

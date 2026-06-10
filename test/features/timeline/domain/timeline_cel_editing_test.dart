@@ -526,17 +526,6 @@ void main() {
       expect(spans.single.targetStartFrame, 1);
     });
   });
-
-  group('timelineLayerIndexOf / timelineLayerAtIndex', () {
-    test('returns index / null for out-of-bounds', () {
-      final layers = _layers([_layer(id: 10), _layer(id: 20)]);
-      expect(timelineLayerIndexOf(layerId: 20, layers: layers), 1);
-      expect(timelineLayerIndexOf(layerId: 99, layers: layers), -1);
-      expect(timelineLayerAtIndex(index: 0, layers: layers)!.id, 10);
-      expect(timelineLayerAtIndex(index: 2, layers: layers), isNull);
-      expect(timelineLayerAtIndex(index: -1, layers: layers), isNull);
-    });
-  });
 }
 
 List<EngineLayerSnapshot> _layers(List<EngineLayerSnapshot> layers) =>

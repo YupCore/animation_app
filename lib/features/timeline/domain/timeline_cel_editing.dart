@@ -93,13 +93,11 @@ List<EngineRasterCelEditSpan> buildTimelinePasteSpans({
   final anchorSourceLayerId = clipboardAnchorLayerId == 0
       ? clipboard.first.layerId
       : clipboardAnchorLayerId;
-  final activeLayerIndex = timelineLayerIndexOf(
-    layerId: activeLayerId,
-    layers: layers,
+  final activeLayerIndex = layers.indexWhere(
+    (layer) => layer.id == activeLayerId,
   );
-  final anchorLayerIndex = timelineLayerIndexOf(
-    layerId: anchorSourceLayerId,
-    layers: layers,
+  final anchorLayerIndex = layers.indexWhere(
+    (layer) => layer.id == anchorSourceLayerId,
   );
   if (activeLayerIndex < 0 || anchorLayerIndex < 0) {
     return const [];
@@ -224,18 +222,18 @@ List<EngineRasterCelEditSpan> buildTimelineTargetSpans({
 }) {
   final spans = <EngineRasterCelEditSpan>[];
   for (final cel in cels) {
-    final sourceLayerIndex = timelineLayerIndexOf(
-      layerId: cel.layerId,
-      layers: layers,
+    final sourceLayerIndex = layers.indexWhere(
+      (layer) => layer.id == cel.layerId,
     );
     if (sourceLayerIndex < 0) {
       return const [];
     }
-    final targetLayer = timelineLayerAtIndex(
-      index: sourceLayerIndex + layerDelta,
-      layers: layers,
-    );
-    if (targetLayer == null || targetLayer.kind != EngineLayerKind.raster) {
+    final targetIndex = sourceLayerIndex + layerDelta;
+    if (targetIndex < 0 || targetIndex >= layers.length) {
+      return const [];
+    }
+    final targetLayer = layers[targetIndex];
+    if (targetLayer.kind != EngineLayerKind.raster) {
       return const [];
     }
     final targetStart = cel.start + frameDelta;
@@ -273,12 +271,17 @@ bool timelineCelTargetsFit({
     }
     for (final exposure in timeline.exposures) {
       final ignored = ignoredSources.any(
-        (source) =>
-            source.layerId == exposure.layerId &&
-            source.start == exposure.start &&
-            source.length == exposure.length &&
-            source.payloadId == exposure.drawingId &&
-            source.isBlank == exposure.isBlank,
+        (source) => timelineExposureEquals(
+          EngineExposureSpanSnapshot(
+            compositionId: source.compositionId,
+            layerId: source.layerId,
+            start: source.start,
+            length: source.length,
+            drawingId: source.payloadId,
+            isBlank: source.isBlank,
+          ),
+          exposure,
+        ),
       );
       if (ignored) {
         continue;
@@ -290,23 +293,4 @@ bool timelineCelTargetsFit({
     }
   }
   return true;
-}
-
-/// Returns the index of the layer with [layerId] in [layers], or -1.
-int timelineLayerIndexOf({
-  required int layerId,
-  required List<EngineLayerSnapshot> layers,
-}) {
-  return layers.indexWhere((layer) => layer.id == layerId);
-}
-
-/// Returns the layer at [index] in [layers], or null if out of bounds.
-EngineLayerSnapshot? timelineLayerAtIndex({
-  required int index,
-  required List<EngineLayerSnapshot> layers,
-}) {
-  if (index < 0 || index >= layers.length) {
-    return null;
-  }
-  return layers[index];
 }

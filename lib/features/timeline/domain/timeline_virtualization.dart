@@ -1,4 +1,6 @@
+import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 
@@ -270,6 +272,31 @@ class TimelineLayerProperties {
     rotationDegrees,
     opacity,
   );
+
+  /// Resets the layer to identity: anchored at the composition center
+  /// (or the source composition center for nested comps), with no
+  /// translation, no rotation, no scale, and full opacity. The anchor
+  /// is resolved by [defaultTimelineLayerAnchor] when [projectSnapshot]
+  /// is provided, otherwise the layer's own anchor is used.
+  factory TimelineLayerProperties.identityForLayer(
+    EngineLayerSnapshot layer, {
+    EngineProjectSnapshot? projectSnapshot,
+  }) {
+    final (anchorX, anchorY) = defaultTimelineLayerAnchor(
+      layer: layer,
+      projectSnapshot: projectSnapshot,
+    );
+    return TimelineLayerProperties(
+      anchorX: anchorX,
+      anchorY: anchorY,
+      positionX: 0,
+      positionY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotationDegrees: 0,
+      opacity: 1,
+    );
+  }
 }
 
 class TimelineCelTransform {
