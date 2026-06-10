@@ -56,7 +56,9 @@
       "Bash(git -C D:/source/animation_app stash)",
       "Bash(flutter test *)",
       "mcp__minimax__web_search",
-      "Bash(D:/source/FlutterSDK/flutter/bin/cache/dart-sdk/bin/dart.exe test *)"
+      "Bash(D:/source/FlutterSDK/flutter/bin/cache/dart-sdk/bin/dart.exe test *)",
+      "Bash(awk -F: '{print $1}')",
+      "Bash(grep -v ':0$')"
     ]
   },
   "enableAllProjectMcpServers": true,
