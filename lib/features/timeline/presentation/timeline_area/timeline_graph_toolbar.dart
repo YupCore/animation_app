@@ -31,8 +31,7 @@ const Object _timelineGraphToolbarPopoverRegion = Object();
 EngineAnimationInterpolationMode? timelineGraphActiveInterpolation(Ref ref) {
   final activeCurve = ref.watch(timelineActiveGraphCurveProvider);
   final selection = ref.watch(
-    timelineSelectionControllerProvider
-        .select((s) => s.selectedKeyframes),
+    timelineSelectionControllerProvider.select((s) => s.selectedKeyframes),
   );
   final groups = ref.watch(
     timelinePanelControllerProvider.select(
@@ -158,9 +157,8 @@ class TimelineGraphToolbar extends ConsumerWidget {
                   ? 'Selected properties only'
                   : 'All animated properties',
               selected: graph.$2,
-              onTap: () => graphController.setGraphViewState(
-                selectedOnly: !graph.$2,
-              ),
+              onTap: () =>
+                  graphController.setGraphViewState(selectedOnly: !graph.$2),
             ),
           ],
         ),
@@ -172,7 +170,8 @@ class TimelineGraphToolbar extends ConsumerWidget {
               key: const ValueKey('timeline-graph-fit-trigger'),
               icon: Icons.fit_screen,
               tooltip: 'Fit curve',
-              onTap: (buttonContext) => _showFitPopover(buttonContext, graphViewportController),
+              onTap: (buttonContext) =>
+                  _showFitPopover(buttonContext, graphViewportController),
             ),
           ],
         ),
@@ -182,14 +181,11 @@ class TimelineGraphToolbar extends ConsumerWidget {
           children: [
             _ToggleIconButton(
               key: const ValueKey('timeline-graph-snap-toggle'),
-              icon: graph.$3
-                  ? Icons.align_horizontal_left
-                  : Icons.gesture,
+              icon: graph.$3 ? Icons.align_horizontal_left : Icons.gesture,
               tooltip: graph.$3 ? 'Snap to frames' : 'Free move',
               selected: graph.$3,
-              onTap: () => graphController.setGraphViewState(
-                snapToFrames: !graph.$3,
-              ),
+              onTap: () =>
+                  graphController.setGraphViewState(snapToFrames: !graph.$3),
             ),
           ],
         ),
@@ -212,9 +208,7 @@ class TimelineGraphToolbar extends ConsumerWidget {
               icon: Icons.add_box_outlined,
               tooltip: 'Add keyframe at playhead',
               enabled: activeCurve != null,
-              onTap: () => unawaited(
-                graphController.addKeyframeAtPlayhead(),
-              ),
+              onTap: () => unawaited(graphController.addKeyframeAtPlayhead()),
             ),
             _IconActionButton(
               key: const ValueKey('timeline-graph-delete-key'),
@@ -242,17 +236,20 @@ class TimelineGraphToolbar extends ConsumerWidget {
                 key: ValueKey('timeline-graph-preset-${preset.name}'),
                 icon: _iconForPreset(preset),
                 tooltip: timelineGraphInlineTooltip(preset),
-                selected: activeInterpolation != null &&
+                selected:
+                    activeInterpolation != null &&
                     timelineGraphPresetToEngineMode(preset) ==
                         activeInterpolation,
                 enabled: hasAnyAnimatedChannel && !selectionEmpty,
-                onTap: () => unawaited(graphController.applyGraphPreset(preset)),
+                onTap: () =>
+                    unawaited(graphController.applyGraphPreset(preset)),
               ),
             _PopoverTriggerButton(
               key: const ValueKey('timeline-graph-interp-more'),
               icon: Icons.expand_more,
               tooltip: 'More interpolation',
-              onTap: (buttonContext) => _showInterpOverflowPopover(buttonContext),
+              onTap: (buttonContext) =>
+                  _showInterpOverflowPopover(buttonContext),
             ),
           ],
         ),
@@ -342,9 +339,7 @@ class TimelineGraphToolbar extends ConsumerWidget {
     );
   }
 
-  static void _showInterpOverflowPopover(
-    BuildContext context,
-  ) {
+  static void _showInterpOverflowPopover(BuildContext context) {
     final container = ProviderScope.containerOf(context, listen: false);
     unawaited(
       showPopover<void>(
@@ -388,22 +383,16 @@ class _ChannelsMenu extends ConsumerWidget {
       ),
     );
     final selectedOnly = ref.watch(
-      timelineGraphControllerProvider.select(
-        (s) => s.visibility.selectedOnly,
-      ),
+      timelineGraphControllerProvider.select((s) => s.visibility.selectedOnly),
     );
     final selectedProperty = ref.watch(
       timelineSelectionControllerProvider.select((s) => s.primaryProperty),
     );
     final selectedProperties = ref.watch(
-      timelineSelectionControllerProvider.select(
-        (s) => s.selectedProperties,
-      ),
+      timelineSelectionControllerProvider.select((s) => s.selectedProperties),
     );
     final selectedKeyframes = ref.watch(
-      timelineSelectionControllerProvider.select(
-        (s) => s.selectedKeyframes,
-      ),
+      timelineSelectionControllerProvider.select((s) => s.selectedKeyframes),
     );
     final hidden = ref.watch(
       timelineGraphControllerProvider.select(
@@ -491,9 +480,7 @@ class _ChannelRow extends StatelessWidget {
             Icon(
               hidden ? Icons.visibility_off_outlined : Icons.visibility,
               size: 13,
-              color: hidden
-                  ? colors.mutedForeground
-                  : colors.foreground,
+              color: hidden ? colors.mutedForeground : colors.foreground,
             ),
             const SizedBox(width: 6),
             Text(label).xSmall.foreground,
@@ -548,8 +535,8 @@ class _InterpOverflowMenu extends StatelessWidget {
                     TimelineGraphEditTransaction(
                       selection: selection,
                       operation: const TimelineGraphInterpolationModeOperation(
-                        interpolation: EngineAnimationInterpolationMode
-                            .manualBezier,
+                        interpolation:
+                            EngineAnimationInterpolationMode.manualBezier,
                       ),
                     ),
                   ),
@@ -679,8 +666,9 @@ class _ToggleIconButtonState extends State<_ToggleIconButton> {
 
   @override
   Widget build(BuildContext context) {
-    final hoverColor = ColorScheme.of(context).foreground
-        .withValues(alpha: 0.25);
+    final hoverColor = ColorScheme.of(
+      context,
+    ).foreground.withValues(alpha: 0.25);
     final colors = ColorScheme.of(context);
     final background = widget.selected
         ? Color.lerp(colors.editorControlSurfaceRaised, colors.primary, 0.5)!
@@ -755,8 +743,9 @@ class _IconActionButtonState extends State<_IconActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final hoverColor = ColorScheme.of(context).foreground
-        .withValues(alpha: 0.25);
+    final hoverColor = ColorScheme.of(
+      context,
+    ).foreground.withValues(alpha: 0.25);
     final colors = ColorScheme.of(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -845,11 +834,7 @@ class _PopoverTriggerButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 14, color: colors.foreground),
                 const SizedBox(width: 2),
-                Icon(
-                  Icons.expand_more,
-                  size: 11,
-                  color: colors.foreground,
-                ),
+                Icon(Icons.expand_more, size: 11, color: colors.foreground),
               ],
             ),
           ),

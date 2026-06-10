@@ -14,6 +14,8 @@ import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart'
 import 'package:animation_app/features/timeline/domain/timeline_selection_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
+import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
+import 'package:animation_app/features/timeline/domain/timeline_transform_scope.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';

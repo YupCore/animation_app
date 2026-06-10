@@ -1133,9 +1133,7 @@ List<TimelineGraphSeriesEntry> timelineGraphSeries({
   // properties on this layer. If nothing is selected, show no curves at
   // all (so the empty-state hint can prompt the user to pick a property
   // from the layer names panel).
-  final propertyFilter = selectedOnly
-      ? selectedPropertyIds
-      : null;
+  final propertyFilter = selectedOnly ? selectedPropertyIds : null;
   final built = <TimelineGraphSeriesEntry>[];
   for (final address in timelineGraphChannelAddresses(
     layerId: layerId,

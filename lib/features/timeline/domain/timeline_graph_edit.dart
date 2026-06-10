@@ -44,9 +44,7 @@ final class TimelineGraphInterpolationPresetOperation
 
 final class TimelineGraphInterpolationModeOperation
     extends TimelineGraphEditOperation {
-  const TimelineGraphInterpolationModeOperation({
-    required this.interpolation,
-  });
+  const TimelineGraphInterpolationModeOperation({required this.interpolation});
 
   final EngineAnimationInterpolationMode interpolation;
 

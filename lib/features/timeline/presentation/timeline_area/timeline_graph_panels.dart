@@ -28,10 +28,7 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final documentState = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => (
-          state.layers,
-          state.animatedPropertyGroupsByLayerId,
-        ),
+        (state) => (state.layers, state.animatedPropertyGroupsByLayerId),
       ),
     );
     final selectionState = ref.watch(
@@ -167,7 +164,8 @@ class _TimelineGraphSelectionSection extends StatelessWidget {
               label: 'Layer',
               value: summary.activeLayer!.name,
             ),
-          if (summary.activeChannel != null || summary.activePropertyLabel != null)
+          if (summary.activeChannel != null ||
+              summary.activePropertyLabel != null)
             _TimelineGraphInspectorReadout(
               label: 'Property',
               value:
@@ -1111,10 +1109,12 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
     activeChannel: activeChannel,
     activeChannelColor: activeChannel == null
         ? const Color(0x00000000)
-        : curveStyleResolver.resolve(
-            activeChannel,
-            emphasis: TimelineGraphCurveEmphasis.active,
-          ).swatchColor,
+        : curveStyleResolver
+              .resolve(
+                activeChannel,
+                emphasis: TimelineGraphCurveEmphasis.active,
+              )
+              .swatchColor,
     activeKeyframe: activeKeyframe,
     keyframeCount: activeChannelKeyframes.length,
     firstFrame: activeChannelFrames.isEmpty ? null : activeChannelFrames.first,

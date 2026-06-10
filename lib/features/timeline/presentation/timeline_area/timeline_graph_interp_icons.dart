@@ -56,7 +56,8 @@ EngineAnimationInterpolationMode? timelineGraphPresetToEngineMode(
       EngineAnimationInterpolationMode.continuousBezier,
     TimelineGraphPreset.easeIn ||
     TimelineGraphPreset.easeOut ||
-    TimelineGraphPreset.easeInOut => EngineAnimationInterpolationMode.manualBezier,
+    TimelineGraphPreset.easeInOut =>
+      EngineAnimationInterpolationMode.manualBezier,
   };
 }
 

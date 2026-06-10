@@ -710,23 +710,6 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     }
   }
 
-  int _resolveActiveDrawingIdFromState() {
-    final timeline = state.rasterLayerTimelinesByLayerId[state.activeLayerId];
-    if (timeline == null) {
-      return 0;
-    }
-    for (final exposure in timeline.exposures) {
-      if (exposure.isBlank) {
-        continue;
-      }
-      if (state.activeFrame >= exposure.start &&
-          state.activeFrame < exposure.endExclusive) {
-        return exposure.drawingId;
-      }
-    }
-    return 0;
-  }
-
   void _clearSelectedCels() {
     if (state.selectedCels.isEmpty) {
       return;

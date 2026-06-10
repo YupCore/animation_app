@@ -34,5 +34,4 @@ void main() {
       expect(timebase.elapsedAtFrame(300).inMicroseconds, 10010000);
     });
   });
-
 }

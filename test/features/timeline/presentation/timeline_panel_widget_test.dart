@@ -354,9 +354,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('timeline-graph-fit-trigger')),
     );
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-graph-fit-trigger')),
-    );
+    await tester.tap(find.byKey(const ValueKey('timeline-graph-fit-trigger')));
     await tester.pump(const Duration(milliseconds: 250));
     expect(
       find.byKey(const ValueKey('timeline-graph-fit-all')),
@@ -3541,9 +3539,11 @@ void main() {
     // track viewport omits the track-header strip, but the two trees
     // still share the same scroll offset and internal geometry, so
     // scrolling one brings the matching row of the other into view.
-    final leftGap = tester.getTopLeft(leftPositionRow).dy -
+    final leftGap =
+        tester.getTopLeft(leftPositionRow).dy -
         tester.getTopLeft(leftTransformHeader).dy;
-    final rightGap = tester.getTopLeft(rightPositionRow).dy -
+    final rightGap =
+        tester.getTopLeft(rightPositionRow).dy -
         tester.getTopLeft(rightTransformHeader).dy;
     expect(leftGap, closeTo(rightGap, 0.5));
   });
@@ -4943,67 +4943,64 @@ void main() {
     );
   });
 
-  testWidgets(
-    'graph toolbar interpolation overflow menu shows all 5 modes',
-    (WidgetTester tester) async {
-      await pumpAnimationApp(
-        tester,
-        initialized: true,
-        timelineLayers: [_layer(id: 21, name: 'Paint 21')],
-        animatedPropertyGroups: {
-          21: [
-            _animatedGroup(
-              layerId: 21,
-              domain: EngineAnimatedPropertyDomain.layerTransform,
-              slotIndex: 1,
-              channels: [
-                _animatedChannel(
-                  layerId: 21,
-                  domain: EngineAnimatedPropertyDomain.layerTransform,
-                  slotIndex: 1,
-                  componentIndex: 0,
-                  keyframes: [
-                    _animatedKeyframe(
-                      layerId: 21,
-                      domain: EngineAnimatedPropertyDomain.layerTransform,
-                      slotIndex: 1,
-                      componentIndex: 0,
-                      frameIndex: 12,
-                      value: 48,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        },
-      );
-      await tester.tap(find.text('Graph').first);
-      await tester.pumpAndSettle();
+  testWidgets('graph toolbar interpolation overflow menu shows all 5 modes', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: 1,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 48,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
 
-      final trigger = find.byKey(
-        const ValueKey('timeline-graph-interp-more'),
-      );
-      await tester.ensureVisible(trigger);
-      await tester.tap(trigger);
-      await tester.pump(const Duration(milliseconds: 250));
+    final trigger = find.byKey(const ValueKey('timeline-graph-interp-more'));
+    await tester.ensureVisible(trigger);
+    await tester.tap(trigger);
+    await tester.pump(const Duration(milliseconds: 250));
 
-      for (final preset in [
-        TimelineGraphPreset.continuousBezier,
-        TimelineGraphPreset.easeIn,
-        TimelineGraphPreset.easeOut,
-      ]) {
-        expect(
-          find.byKey(ValueKey('timeline-graph-preset-${preset.name}')),
-          findsOneWidget,
-        );
-      }
+    for (final preset in [
+      TimelineGraphPreset.continuousBezier,
+      TimelineGraphPreset.easeIn,
+      TimelineGraphPreset.easeOut,
+    ]) {
       expect(
-        find.byKey(const ValueKey('timeline-graph-preset-manualBezier')),
+        find.byKey(ValueKey('timeline-graph-preset-${preset.name}')),
         findsOneWidget,
       );
-    },
-  );
+    }
+    expect(
+      find.byKey(const ValueKey('timeline-graph-preset-manualBezier')),
+      findsOneWidget,
+    );
+  });
 }
 
 EngineLayerSnapshot _layer({

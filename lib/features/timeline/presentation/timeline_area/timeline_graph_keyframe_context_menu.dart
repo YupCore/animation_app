@@ -28,10 +28,7 @@ class TimelineGraphKeyframeContextMenu extends ConsumerWidget {
     if (!enabled) {
       return child;
     }
-    return ContextMenu(
-      items: _buildItems(ref),
-      child: child,
-    );
+    return ContextMenu(items: _buildItems(ref), child: child);
   }
 
   static List<MenuItem> _buildItems(WidgetRef ref) {
@@ -122,8 +119,7 @@ class TimelineGraphKeyframeContextMenu extends ConsumerWidget {
           ),
           MenuButton(
             leading: const Icon(TimelineGraphInterpIcons.continuousIcon),
-            onPressed: (_) =>
-                applyPreset(TimelineGraphPreset.continuousBezier),
+            onPressed: (_) => applyPreset(TimelineGraphPreset.continuousBezier),
             child: const Text('Continuous Bezier'),
           ),
           MenuButton(
@@ -218,7 +214,9 @@ class TimelineGraphKeyframeContextMenu extends ConsumerWidget {
       MenuButton(
         leading: const Icon(Icons.delete_outline),
         onPressed: (_) => unawaited(
-          ref.read(timelineGraphControllerProvider.notifier).applyGraphEdit(
+          ref
+              .read(timelineGraphControllerProvider.notifier)
+              .applyGraphEdit(
                 TimelineGraphEditTransaction(
                   selection: ref.read(timelineSelectionControllerProvider),
                   operation: const TimelineGraphDeleteOperation(),
@@ -250,7 +248,8 @@ class TimelineGraphKeyframeContextMenu extends ConsumerWidget {
     if (group.isEmpty) {
       return;
     }
-    ref.read(timelineSelectionControllerProvider.notifier)
+    ref
+        .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(group);
   }
 
@@ -271,14 +270,16 @@ class TimelineGraphKeyframeContextMenu extends ConsumerWidget {
       for (final k in selected)
         if (k.layerId == pivot.layerId &&
             k.propertyId == pivot.propertyId &&
-            (previous ? k.timeUnits <= pivot.timeUnits
-                      : k.timeUnits >= pivot.timeUnits))
+            (previous
+                ? k.timeUnits <= pivot.timeUnits
+                : k.timeUnits >= pivot.timeUnits))
           k,
     };
     if (group.isEmpty) {
       return;
     }
-    ref.read(timelineSelectionControllerProvider.notifier)
+    ref
+        .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(group);
   }
 }

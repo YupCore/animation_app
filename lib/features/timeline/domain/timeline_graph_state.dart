@@ -35,10 +35,8 @@ class TimelineGraphVisibility {
     required this.hiddenChannels,
   });
 
-  factory TimelineGraphVisibility.initial() => const TimelineGraphVisibility(
-    selectedOnly: true,
-    hiddenChannels: {},
-  );
+  factory TimelineGraphVisibility.initial() =>
+      const TimelineGraphVisibility(selectedOnly: true, hiddenChannels: {});
 
   final bool selectedOnly;
   final Set<TimelineGraphChannelAddress> hiddenChannels;

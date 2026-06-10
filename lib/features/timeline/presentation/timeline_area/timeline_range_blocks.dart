@@ -76,10 +76,7 @@ class TimelineLayerRangeBlockState
     final body = Stack(
       clipBehavior: Clip.none,
       children: [
-        if (widget.showBody)
-          Positioned.fill(
-            child: _buildBody(borderColor),
-          ),
+        if (widget.showBody) Positioned.fill(child: _buildBody(borderColor)),
         if (widget.showHandles)
           _RangeResizeHandles(
             startHandleKey: ValueKey(
@@ -191,11 +188,12 @@ class TimelineLayerRangeBlockState
   }
 
   void _setFrameFromLocalX(double localX) {
-    final frame = (_visualStart +
-            _previewFrameOffset +
-            (localX / widget.pixelsPerFrame).floor())
-        .clamp(0, widget.durationFrames - 1)
-        .toInt();
+    final frame =
+        (_visualStart +
+                _previewFrameOffset +
+                (localX / widget.pixelsPerFrame).floor())
+            .clamp(0, widget.durationFrames - 1)
+            .toInt();
     unawaited(
       ref.read(timelinePanelControllerProvider.notifier).setActiveFrame(frame),
     );

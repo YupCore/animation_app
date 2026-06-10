@@ -65,7 +65,9 @@ class TimelineSelectionController extends _$TimelineSelectionController {
       selectedKeyframes: const {},
       keyframeAnchor: () => null,
     );
-    ref.read(timelinePanelControllerProvider.notifier).clearSelectedCelsAndError();
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .clearSelectedCelsAndError();
     ref.read(timelineGraphControllerProvider.notifier).reconcileState();
   }
 
@@ -80,7 +82,9 @@ class TimelineSelectionController extends _$TimelineSelectionController {
     bool range = false,
   }) async {
     final resolvedTimeUnits = timeUnits ?? _frameIndexToTimeUnits(frameIndex!);
-    final documentController = ref.read(timelinePanelControllerProvider.notifier);
+    final documentController = ref.read(
+      timelinePanelControllerProvider.notifier,
+    );
     if (ref.read(timelinePanelControllerProvider).activeLayerId != layer.id) {
       await documentController.selectLayer(layer);
     }
@@ -146,12 +150,16 @@ class TimelineSelectionController extends _$TimelineSelectionController {
       selectedKeyframes: selection,
       keyframeAnchor: () => anchor ?? _selectionAnchorFrom(selection),
     );
-    ref.read(timelinePanelControllerProvider.notifier).clearSelectedCelsAndError();
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .clearSelectedCelsAndError();
     ref.read(timelineGraphControllerProvider.notifier).reconcileState();
   }
 
   void reconcileDocumentState([TimelinePanelState? document]) {
-    _reconcileWithDocument(document ?? ref.read(timelinePanelControllerProvider));
+    _reconcileWithDocument(
+      document ?? ref.read(timelinePanelControllerProvider),
+    );
   }
 
   Set<TimelineKeyframeSelection> keyframeSelectionsAtFrame({

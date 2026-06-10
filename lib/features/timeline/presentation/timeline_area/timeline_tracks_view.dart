@@ -800,10 +800,12 @@ class _TimelinePropertyTrackRowState
       onTap: () {
         final controller = ref.read(timelinePanelControllerProvider.notifier);
         unawaited(controller.selectLayer(widget.layer));
-        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
-          layerId: widget.layer.id,
-          propertyId: widget.propertyId,
-        );
+        ref
+            .read(timelineSelectionControllerProvider.notifier)
+            .selectProperty(
+              layerId: widget.layer.id,
+              propertyId: widget.propertyId,
+            );
       },
       child: Container(
         height: AppDims.timelineTransformTreeRowHeight,
@@ -862,7 +864,9 @@ class _TimelinePropertyTrackRowState
                         onTap: () {
                           unawaited(
                             ref
-                                .read(timelineSelectionControllerProvider.notifier)
+                                .read(
+                                  timelineSelectionControllerProvider.notifier,
+                                )
                                 .selectKeyframe(
                                   layer: widget.layer,
                                   propertyId: widget.propertyId,
@@ -951,8 +955,7 @@ class _TimelinePropertyTrackRowState
             TimelineGraphEditTransaction(
               selection: ref.read(timelineSelectionControllerProvider),
               operation: TimelineGraphMoveOperation(
-                timeDeltaUnits:
-                    frameDelta * engineAnimationTimeUnitsPerFrame,
+                timeDeltaUnits: frameDelta * engineAnimationTimeUnitsPerFrame,
               ),
             ),
           ),
