@@ -63,7 +63,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
           CallbackHistoryCommand(
             label: 'Create Layer',
             undo: (ref) async {
-              _releaseNativeUndoTokenBestEffort(ref, redoSnapshot);
+              releaseNativeUndoTokenBestEffort(
+                ref.read(engineServiceProvider.notifier),
+                redoSnapshot,
+              );
               redoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -92,8 +95,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
                     compositionId,
                   );
             },
-            dispose: (ref) =>
-                _releaseNativeUndoTokenBestEffort(ref, redoSnapshot),
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              redoSnapshot,
+            ),
           ),
         );
   }
@@ -168,7 +173,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
           CallbackHistoryCommand(
             label: 'Create Layer',
             undo: (ref) async {
-              _releaseNativeUndoTokenBestEffort(ref, redoSnapshot);
+              releaseNativeUndoTokenBestEffort(
+                ref.read(engineServiceProvider.notifier),
+                redoSnapshot,
+              );
               redoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -197,8 +205,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
                     compositionId,
                   );
             },
-            dispose: (ref) =>
-                _releaseNativeUndoTokenBestEffort(ref, redoSnapshot),
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              redoSnapshot,
+            ),
           ),
         );
   }
@@ -371,7 +381,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
                   );
             },
             redo: (ref) async {
-              _releaseNativeUndoTokenBestEffort(ref, undoSnapshot);
+              releaseNativeUndoTokenBestEffort(
+                ref.read(engineServiceProvider.notifier),
+                undoSnapshot,
+              );
               undoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteLayerForUndo(
@@ -385,8 +398,10 @@ extension TimelinePanelLayerActions on TimelinePanelController {
                     compositionId,
                   );
             },
-            dispose: (ref) =>
-                _releaseNativeUndoTokenBestEffort(ref, undoSnapshot),
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              undoSnapshot,
+            ),
           ),
         );
   }

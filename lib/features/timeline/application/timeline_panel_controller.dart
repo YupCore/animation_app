@@ -7,6 +7,7 @@ import 'package:animation_app/features/editor_shell/application/editor_history_c
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
+import 'package:animation_app/features/timeline/application/history/timeline_native_undo_token_history.dart';
 import 'package:animation_app/features/timeline/application/keyframes/timeline_channel_snapshot_io.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_cel_editing.dart';
@@ -127,18 +128,4 @@ class TimelinePanelController extends _$TimelinePanelController {
 
   TimelineSelectionState get _selectionState =>
       ref.read(timelineSelectionControllerProvider);
-}
-
-void _releaseNativeUndoTokenBestEffort(Ref ref, Uint8List? token) {
-  if (token == null || token.isEmpty) {
-    return;
-  }
-  try {
-    unawaited(
-      ref
-          .read(engineServiceProvider.notifier)
-          .releaseNativeUndoToken(token)
-          .catchError((Object _) {}),
-    );
-  } catch (_) {}
 }

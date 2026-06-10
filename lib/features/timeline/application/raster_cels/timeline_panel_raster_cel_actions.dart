@@ -383,16 +383,10 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
               }
               await controller._refreshTimelineOnly(compositionId);
             },
-            dispose: (ref) {
-              try {
-                unawaited(
-                  ref
-                      .read(engineServiceProvider.notifier)
-                      .releaseNativeUndoToken(undoToken)
-                      .catchError((Object _) {}),
-                );
-              } catch (_) {}
-            },
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              undoToken,
+            ),
           ),
         );
   }
@@ -505,16 +499,10 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
                   .read(timelinePanelControllerProvider.notifier)
                   ._refreshTimelineOnly(compositionId);
             },
-            dispose: (ref) {
-              try {
-                unawaited(
-                  ref
-                      .read(engineServiceProvider.notifier)
-                      .releaseNativeUndoToken(undoToken)
-                      .catchError((Object _) {}),
-                );
-              } catch (_) {}
-            },
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              undoToken,
+            ),
           ),
         );
   }
@@ -590,16 +578,10 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
                   ._refreshTimelineOnly(compositionId);
               ref.invalidate(projectFrameLibraryProvider);
             },
-            dispose: (ref) {
-              try {
-                unawaited(
-                  ref
-                      .read(engineServiceProvider.notifier)
-                      .releaseNativeUndoToken(snapshotPair)
-                      .catchError((Object _) {}),
-                );
-              } catch (_) {}
-            },
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              snapshotPair,
+            ),
           ),
         );
   }
