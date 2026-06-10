@@ -20,49 +20,34 @@ namespace {
 
 class RecursionStackScope {
 public:
-    RecursionStackScope(
-        std::vector<std::uint32_t>& stack,
-        std::uint32_t composition_id)
+    RecursionStackScope(std::vector<std::uint32_t>& stack, std::uint32_t composition_id)
         : m_stack(stack) {
-        if (std::find(m_stack.begin(), m_stack.end(), composition_id) != m_stack.end()) {
-            return;
-        }
+        if (std::find(m_stack.begin(), m_stack.end(), composition_id) != m_stack.end()) { return; }
         m_stack.push_back(composition_id);
         m_pushed = true;
     }
 
     ~RecursionStackScope() {
-        if (m_pushed) {
-            m_stack.pop_back();
-        }
+        if (m_pushed) { m_stack.pop_back(); }
     }
 
-    bool pushed() const {
-        return m_pushed;
-    }
+    bool pushed() const { return m_pushed; }
 
 private:
     std::vector<std::uint32_t>& m_stack;
     bool m_pushed = false;
 };
 
-} 
+}
 
-CompositionRenderer::CompositionRenderer(
-    LayerCompositePass* layer_composite_pass,
-    EffectPass* effect_pass)
+CompositionRenderer::CompositionRenderer(LayerCompositePass* layer_composite_pass, EffectPass* effect_pass)
     : m_layer_composite_pass(layer_composite_pass),
       m_raster_source_resolver(layer_composite_pass),
       m_media_source_resolver(),
       m_compositor(layer_composite_pass),
       m_layer_post_processor(effect_pass, &m_evaluated_effects_cache),
-      m_raster_layer_renderer(
-          &m_raster_source_resolver,
-          &m_layer_post_processor,
-          &m_overlay_planner),
-      m_composition_layer_renderer(
-          &m_composition_source_resolver,
-          &m_layer_post_processor),
+      m_raster_layer_renderer(&m_raster_source_resolver, &m_layer_post_processor, &m_overlay_planner),
+      m_composition_layer_renderer(&m_composition_source_resolver, &m_layer_post_processor),
       m_media_layer_renderer(
           &m_media_source_resolver,
           &m_layer_post_processor) {}
@@ -105,20 +90,13 @@ bool CompositionRenderer::renderComposition(
 }
 
 bool CompositionRenderer::renderDirect(const CompositionRenderRequest& request) {
-    if (!request.document || !request.runtime_lookup) {
-        return false;
-    }
-    const Composition* composition = find_composition_by_id(
-        *request.document, request.composition_id);
+    if (!request.document || !request.runtime_lookup) { return false; }
+    const Composition* composition = find_composition_by_id(*request.document, request.composition_id);
     if (!composition) {
-        ENGINE_LOG_ERROR(
-            "CompositionRenderer::renderComposition - composition %u not found",
-            request.composition_id);
+        ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - composition %u not found", request.composition_id);
         return false;
     }
-    if (!ensureOutputSize(
-            static_cast<int>(composition->width),
-            static_cast<int>(composition->height))) {
+    if (!ensureOutputSize(static_cast<int>(composition->width), static_cast<int>(composition->height))) {
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
@@ -151,27 +129,17 @@ bool CompositionRenderer::renderDirect(const CompositionRenderRequest& request) 
         m_recursion_stack);
 }
 
-bool CompositionRenderer::renderWithCache(
-    FrameCache* cache,
-    const CompositionRenderRequest& request) {
-    if (!request.document || !request.runtime_lookup) {
-        return false;
-    }
-    if (!cache || debug_force_render_enabled()) {
-        return renderDirect(request);
-    }
+bool CompositionRenderer::renderWithCache(FrameCache* cache, const CompositionRenderRequest& request) {
+    if (!request.document || !request.runtime_lookup) { return false; }
+    if (!cache || debug_force_render_enabled()) { return renderDirect(request); }
 
     const Composition* composition =
         find_composition_by_id(*request.document, request.composition_id);
     if (!composition) {
-        ENGINE_LOG_ERROR(
-            "CompositionRenderer::renderWithCache - composition %u not found",
-            request.composition_id);
+        ENGINE_LOG_ERROR("CompositionRenderer::renderWithCache - composition %u not found", request.composition_id);
         return false;
     }
-    if (composition->width == 0u || composition->height == 0u) {
-        return false;
-    }
+    if (composition->width == 0u || composition->height == 0u) { return false; }
 
     Framebuffer* target = nullptr;
     bool include_onion_skin = request.include_onion_skin;
@@ -227,8 +195,7 @@ bool CompositionRenderer::renderWithCache(
                     m_rolling_preview_slot,
                     "RollingPreviewSlot",
                     make_composition_output_desc(slot_w, slot_h))) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderWithCache - failed to allocate rolling preview slot");
+                ENGINE_LOG_ERROR("CompositionRenderer::renderWithCache - failed to allocate rolling preview slot");
                 return false;
             }
         }
@@ -266,9 +233,7 @@ bool CompositionRenderer::renderWithCache(
             key,
             static_cast<int>(composition->width),
             static_cast<int>(composition->height));
-        if (!target) {
-            return renderDirect(request);
-        }
+        if (!target) { return renderDirect(request); }
     }
 
     const std::size_t scratch_depth_count =
@@ -293,9 +258,7 @@ bool CompositionRenderer::renderWithCache(
             preserve_output_target,
             target_to_composition,
             nullptr,
-            m_recursion_stack)) {
-        return false;
-    }
+            m_recursion_stack)) { return false; }
 
     if (is_bypass) {
         m_compositor.setCurrentOutput(&m_rolling_preview_slot);
@@ -345,10 +308,7 @@ bool CompositionRenderer::renderChildComposition(
     const CompositionChildRenderRequest& request,
     Framebuffer& output_target,
     const Framebuffer** out_final_output) {
-    if (!request.document ||
-        !request.composition ||
-        !request.runtime_lookup ||
-        !request.recursion_stack) {
+    if (!request.document || !request.composition || !request.runtime_lookup || !request.recursion_stack) {
         return false;
     }
     return renderCompositionToTarget(
@@ -381,17 +341,11 @@ bool CompositionRenderer::renderCompositionToTarget(
     const glm::mat3& target_to_composition,
     const Framebuffer** out_final_output,
     std::vector<std::uint32_t>& recursion_stack) {
-    if (!m_layer_composite_pass) {
-        return false;
-    }
-    if (!output_target.isValid()) {
-        return false;
-    }
+    if (!m_layer_composite_pass) { return false; }
+    if (!output_target.isValid()) { return false; }
     if (composition.duration_frames == 0u ||
         frame.frame_index < 0 ||
-        frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) {
-        return false;
-    }
+        frame.frame_index >= static_cast<std::int64_t>(composition.duration_frames)) { return false; }
     RecursionStackScope recursion_scope(recursion_stack, composition.id);
     if (!recursion_scope.pushed()) {
         ENGINE_LOG_ERROR(
@@ -433,20 +387,13 @@ bool CompositionRenderer::renderCompositionToTarget(
         static_cast<std::uint32_t>(output_target.getWidth()),
         static_cast<std::uint32_t>(output_target.getHeight())});
     CompositionCompositor::Session composite_session;
-    if (!m_compositor.begin(
-            output_target,
-            background,
-            render_depth,
-            target_to_composition,
-            &composite_session)) {
+    if (!m_compositor.begin(output_target, background, render_depth, target_to_composition, &composite_session)) {
         return false;
     }
 
     for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
-        if (!is_renderable_layer(layer, frame)) {
-            continue;
-        }
+        if (!is_renderable_layer(layer, frame)) { continue; }
 
         std::vector<LayerRenderOutput> outputs;
         std::vector<LayerStepResult> steps;
@@ -468,12 +415,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         this,
                     },
                     &composition_output,
-                    &steps)) {
-                return false;
-            }
-            if (composition_output.source_framebuffer) {
-                outputs.push_back(composition_output);
-            }
+                    &steps)) { return false; }
+            if (composition_output.source_framebuffer) { outputs.push_back(composition_output); }
         } else if (layer.kind == LayerKind::Media) {
             LayerRenderOutput media_output;
             if (!m_media_layer_renderer.renderLayer(
@@ -485,12 +428,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         layer_cache_quality_tier,
                     },
                     &media_output,
-                    &steps)) {
-                return false;
-            }
-            if (media_output.source_framebuffer) {
-                outputs.push_back(media_output);
-            }
+                    &steps)) { return false; }
+            if (media_output.source_framebuffer) { outputs.push_back(media_output); }
         } else if (layer.kind == LayerKind::Raster) {
             if (!m_raster_layer_renderer.renderLayer(
                     RasterLayerRenderer::Request{
@@ -504,14 +443,11 @@ bool CompositionRenderer::renderCompositionToTarget(
                         layer_cache_quality_tier,
                     },
                     &outputs,
-                    &steps)) {
-                return false;
-            }
+                    &steps)) { return false; }
         }
 
         for (const LayerStepResult& step : steps) {
-            RenderNode& node = frame_plan.append(
-                static_cast<RenderNodeKind>(step.kind));
+            RenderNode& node = frame_plan.append(static_cast<RenderNodeKind>(step.kind));
             node.layer_index = layer_index;
             node.composition_id = composition.id;
             node.layer_id = layer.id;
@@ -534,9 +470,7 @@ bool CompositionRenderer::renderCompositionToTarget(
                     break;
                 }
             }
-            if (!output) {
-                continue;
-            }
+            if (!output) { continue; }
             if (!output->source_framebuffer || !output->source_framebuffer->isValid()) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - invalid layer output for layer %u",
@@ -561,44 +495,30 @@ bool CompositionRenderer::renderCompositionToTarget(
                     output->tint_mode,
                     output->tint,
                     &composite_session)) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderComposition - composite failed for layer %u",
-                    layer.id);
+                ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - composite failed for layer %u", layer.id);
                 return false;
             }
         }
     }
 
     const Framebuffer* final_output = nullptr;
-    m_compositor.finalize(
-        preserve_output_target,
-        output_target,
-        &composite_session,
-        &final_output);
-    if (out_final_output) {
-        *out_final_output = final_output;
-    }
+    m_compositor.finalize(preserve_output_target, output_target, &composite_session, &final_output);
+    if (out_final_output) { *out_final_output = final_output; }
 
     if (render_debug_enabled()) {
         const std::string executed_plan_dump = frame_plan.debugDump();
         ENGINE_LOG("[render.debug] executed %s", executed_plan_dump.c_str());
     }
 
-    if (render_depth == 0u) {
-        m_render_plan = std::move(frame_plan);
-    }
+    if (render_depth == 0u) { m_render_plan = std::move(frame_plan); }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
     return true;
 }
 
-const Framebuffer* CompositionRenderer::currentOutput() const {
-    return m_compositor.currentOutput();
-}
+const Framebuffer* CompositionRenderer::currentOutput() const { return m_compositor.currentOutput(); }
 
-const RenderPlan& CompositionRenderer::lastRenderPlan() const {
-    return m_render_plan;
-}
+const RenderPlan& CompositionRenderer::lastRenderPlan() const { return m_render_plan; }
 
 void CompositionRenderer::reloadMediaShaders() {
     ENGINE_LOG("CompositionRenderer::reloadMediaShaders - reloading media shaders");
@@ -613,9 +533,7 @@ void CompositionRenderer::setPreviewPlaybackActive(bool active) {
     m_media_source_resolver.setPreviewPlaybackActive(active);
 }
 
-bool CompositionRenderer::hasPendingMediaDecodeWork() const {
-    return m_media_source_resolver.hasPendingDecodeWork();
-}
+bool CompositionRenderer::hasPendingMediaDecodeWork() const { return m_media_source_resolver.hasPendingDecodeWork(); }
 
 }
 
@@ -634,8 +552,8 @@ layout(std140) uniform bufferBrushSettings {
     float bufferUniformSoftness;
     float bufferUniformSharpnessThreshold;
     float bufferUniformAntiAliasing;
-    vec4 bufferUniformTipShape0; 
-    vec4 bufferUniformTipShape1; 
+    vec4 bufferUniformTipShape0;
+    vec4 bufferUniformTipShape1;
 };
 
 in vec2 vOffset;
@@ -776,9 +694,7 @@ float shapeMetric(vec2 uv) {
 float shapeCoverage(vec2 uv) {
     float edgeMetric = shapeMetric(uv);
 
-    if (edgeMetric > 1.2) {
-        return 0.0;
-    }
+    if (edgeMetric > 1.2) { return 0.0; }
 
     float coverage = coverageFromEdgeMetric(edgeMetric, activeHardness());
     float hfade = clamp(bufferUniformTipShape0.x, 0.0, 1.0);
@@ -801,9 +717,7 @@ float softSegmentCoverage() {
     float radius = size * 0.5;
     float edgeMetric = length(p - center) / max(radius, 0.5);
 
-    if (edgeMetric > 1.2) {
-        return 0.0;
-    }
+    if (edgeMetric > 1.2) { return 0.0; }
 
     float coverage = coverageFromEdgeMetric(edgeMetric, activeHardness());
     vec2 opacityFlow = mix(vSegmentStartOpacityFlow, vSegmentEndOpacityFlow, h);
@@ -827,9 +741,7 @@ vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
         sumFast += sampleCanvasPremul(fragUv + stepUv * vec2(0.0, 1.0)) * 2.0;
         sumFast += sampleCanvasPremul(fragUv + stepUv * vec2(1.0, 1.0)) * 1.0;
         vec4 blurredFast = sumFast * (1.0 / 16.0);
-        if (blurredFast.a <= 1e-5) {
-            return vec4(fallback, 0.0);
-        }
+        if (blurredFast.a <= 1e-5) { return vec4(fallback, 0.0); }
         return vec4(clamp(blurredFast.rgb / blurredFast.a, 0.0, 1.0), blurredFast.a);
     }
 
@@ -865,9 +777,7 @@ vec4 sampleBlurColor(vec2 texelSize, float radiusFactor, vec3 fallback) {
     sum += sampleCanvasPremul(fragUv + stepUv * vec2( 2.0, 2.0)) * 1.0;
 
     vec4 blurred = sum * (1.0 / 256.0);
-    if (blurred.a <= 1e-5) {
-        return vec4(fallback, 0.0);
-    }
+    if (blurred.a <= 1e-5) { return vec4(fallback, 0.0); }
     return vec4(clamp(blurred.rgb / blurred.a, 0.0, 1.0), blurred.a);
 }
 
@@ -1013,11 +923,7 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out boo
     #if BRUSH_SMUDGE_MODE == 3
         vec2 srcUv = gl_FragCoord.xy * uCanvasTexelSize + targetUvVectorFromTopLeftVector(vPreviousDabOffset) * uCanvasTexelSize;
         vec4 previousPremul = sampleCanvasPremul(srcUv);
-        vec4 trailPremul = sampleSmearPremul(
-            uCanvasTexelSize,
-            lengthFactor,
-            radiusFactor,
-            vStrokeDirection);
+        vec4 trailPremul = sampleSmearPremul(uCanvasTexelSize, lengthFactor, radiusFactor, vStrokeDirection);
         vec4 smearedPremul = mix(previousPremul, trailPremul, 0.6);
         vec3 smeared = unpremulOr(smearedPremul, canvasColor);
         vec3 smudged = mix(canvasColor, smeared, pickup);
@@ -1025,11 +931,7 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out boo
         float colorT = colorRate * colorRate * brushAlpha;
         return vec4(mix(smudged, paintColor, colorT), mix(smudgedAlpha, brushAlpha, colorT));
     #elif BRUSH_SMUDGE_MODE == 4
-        vec4 dullPremul = sampleDirectionalDullPremul(
-            uCanvasTexelSize,
-            lengthFactor,
-            radiusFactor,
-            vStrokeDirection);
+        vec4 dullPremul = sampleDirectionalDullPremul(uCanvasTexelSize, lengthFactor, radiusFactor, vStrokeDirection);
         vec3 dull = unpremulOr(dullPremul, canvasColor);
         float dullStrength = clamp(pickup * 0.85, 0.0, 1.0);
         vec3 smudged = mix(canvasColor, dull, dullStrength);
@@ -1039,17 +941,9 @@ vec4 applySmudgeMode(vec3 paintColor, vec4 canvasPremul, float coverage, out boo
     #else
     vec4 sampledPremul;
         #if BRUSH_SMUDGE_MODE == 2
-        sampledPremul = sampleBlenderPremul(
-            uCanvasTexelSize,
-            lengthFactor,
-            radiusFactor,
-            vStrokeDirection);
+        sampledPremul = sampleBlenderPremul(uCanvasTexelSize, lengthFactor, radiusFactor, vStrokeDirection);
         #else
-        sampledPremul = sampleSmearPremul(
-            uCanvasTexelSize,
-            lengthFactor,
-            radiusFactor,
-            vStrokeDirection);
+        sampledPremul = sampleSmearPremul(uCanvasTexelSize, lengthFactor, radiusFactor, vStrokeDirection);
         #endif
     vec3 sampled = unpremulOr(sampledPremul, canvasColor);
 
@@ -1073,9 +967,7 @@ vec4 applyBlurTool(vec3 canvasColor, float canvasAlpha) {
     float colorDelta = max(
         max(abs(blurred.r - canvasColor.r), abs(blurred.g - canvasColor.g)),
         abs(blurred.b - canvasColor.b));
-    if (max(colorDelta, abs(blurred.a - canvasAlpha)) <= 1e-5) {
-        return vec4(canvasColor, canvasAlpha);
-    }
+    if (max(colorDelta, abs(blurred.a - canvasAlpha)) <= 1e-5) { return vec4(canvasColor, canvasAlpha); }
     return blurred;
 }
 
@@ -1106,9 +998,7 @@ vec4 applyLiquify(vec4 canvasPremul, float coverage) {
     if (mode == 1 || mode == 2) {
         vec2 delta = fragPoint - vInstanceCenterTargetTopLeft;
         float angle = coverage * strength * 3.14159265;
-        if (mode == 1) {
-            angle = -angle;
-        }
+        if (mode == 1) { angle = -angle; }
         float c = cos(angle);
         float s = sin(angle);
         samplePoint = vInstanceCenterTargetTopLeft + mat2(c, s, -s, c) * delta;
@@ -1136,13 +1026,10 @@ vec3 applyDarkenMix(vec3 paintColor, vec3 canvasColor, float darkenAmount, float
     return mix(darkened, canvasColor, mixFactor);
 }
 
-void main()
-{
+void main() {
 #if BRUSH_SOFT_SEGMENT
     float segmentAlphaOut = softSegmentCoverage();
-    if (segmentAlphaOut <= 0.0) {
-        discard;
-    }
+    if (segmentAlphaOut <= 0.0) { discard; }
     FragColor = vec4(segmentAlphaOut, 0.0, 0.0, 0.0);
     return;
 #endif
@@ -1172,14 +1059,10 @@ void main()
         }
         if (rawAlpha < threshold) {
             rawAlpha = 0.0;
-        } else if (threshold > 0.0) {
-            rawAlpha = (rawAlpha - threshold) / (1.0 - threshold);
-        }
+        } else if (threshold > 0.0) { rawAlpha = (rawAlpha - threshold) / (1.0 - threshold); }
         float gamma = 2.0 - hardness * 1.8;
         coverage = pow(clamp(rawAlpha, 0.0, 1.0), gamma);
-        if (softness > 0.0) {
-            coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), softness);
-        }
+        if (softness > 0.0) { coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), softness); }
     } else if (uUseTexture) {
         vec4 texColor = texture(uBrushTip, uv + 0.5);
         bool sourceColorTip =
@@ -1209,25 +1092,19 @@ void main()
         if (effectiveSoftness <= 0.0 && bufferUniformAntiAliasing > 0.0) {
              effectiveSoftness = bufferUniformAntiAliasing * 0.05;
         }
-        if (effectiveSoftness > 0.0) {
-            coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), effectiveSoftness);
-        }
+        if (effectiveSoftness > 0.0) { coverage = mix(coverage, smoothstep(0.0, 1.0, coverage), effectiveSoftness); }
     } else {
         coverage = shapeCoverage(uv);
     }
 
-    if (coverage <= 0.0) {
-        discard;
-    }
+    if (coverage <= 0.0) { discard; }
 
     float density = clamp(bufferUniformTipShape0.z, 0.0, 1.0);
     float randomness = clamp(bufferUniformTipShape0.w, 0.0, 1.0);
     if (randomness > 0.001 || density < 0.999) {
         float noiseValue = dabNoise(uv, vDabSeed);
         float grainMask = smoothstep(1.0 - density, 1.0, noiseValue);
-        if (grainMask <= 0.001) {
-            discard;
-        }
+        if (grainMask <= 0.001) { discard; }
         float dryGrain = mix(1.0, grainMask, 0.65 + randomness * 0.35);
         coverage *= mix(1.0, dryGrain, max(randomness, 1.0 - density));
     }
@@ -1251,16 +1128,12 @@ void main()
             coverage *= maskValue;
         } else if (uMaskCompositeOp == 1) {
             coverage = max(0.0, coverage - maskValue);
-        } else if (uMaskCompositeOp == 2) {
-            coverage = min(coverage, maskValue);
-        }
+        } else if (uMaskCompositeOp == 2) { coverage = min(coverage, maskValue); }
     }
 
     coverage *= vFlow * vOpacity;
 
-    if (coverage <= 0.0) {
-        discard;
-    }
+    if (coverage <= 0.0) { discard; }
 
     vec3 paintColor = useSourceTipColor ? sourceTipColor : vPaintColor.rgb;
 
@@ -1276,9 +1149,7 @@ void main()
     canvasFallback = vec3(0.0);
             #endif
     vec4 canvasPremul = sampleCanvasPremul(gl_FragCoord.xy * uCanvasTexelSize);
-    vec3 canvasColor = unpremulOr(
-        canvasPremul,
-        canvasFallback);
+    vec3 canvasColor = unpremulOr(canvasPremul, canvasFallback);
             #if BRUSH_TOOL == 1
     bool smudgeHasResult = true;
     vec4 smudgeResult = applySmudgeMode(paintColor, canvasPremul, coverage, smudgeHasResult);
@@ -1306,13 +1177,8 @@ void main()
     } else {
         float blurGateDelta =
             localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a);
-        if (uCanvasStatePremulLinear != 0) {
-            blurGateDelta = max(blurGateDelta, abs(blurResult.a - canvasPremul.a));
-        }
-        blurMask = coverage * blurStrength * smoothstep(
-            0.002,
-            0.08,
-            blurGateDelta);
+        if (uCanvasStatePremulLinear != 0) { blurGateDelta = max(blurGateDelta, abs(blurResult.a - canvasPremul.a)); }
+        blurMask = coverage * blurStrength * smoothstep(0.002, 0.08, blurGateDelta);
     }
     if (blurMask <= 0.0) {
         coverage = 0.0;
@@ -1325,12 +1191,7 @@ void main()
     return;
             #endif
             #if BRUSH_TOOL != 2 && BRUSH_TOOL != 3
-    paintColor = applyDarkenMix(
-        paintColor,
-        canvasColor,
-        vMixDarken.y,
-        vMixDarken.x,
-        coverage);
+    paintColor = applyDarkenMix(paintColor, canvasColor, vMixDarken.y, vMixDarken.x, coverage);
             #endif
         #endif
     #endif
@@ -1423,33 +1284,22 @@ const std::vector<HwBackendCandidate>& hw_backend_candidates() {
   return candidates;
 }
 
-const AVCodecHWConfig* find_hw_config_for_device(
-    const AVCodec* codec,
-    AVHWDeviceType device_type) {
-  if (!codec || device_type == AV_HWDEVICE_TYPE_NONE) {
-    return nullptr;
-  }
+const AVCodecHWConfig* find_hw_config_for_device(const AVCodec* codec, AVHWDeviceType device_type) {
+  if (!codec || device_type == AV_HWDEVICE_TYPE_NONE) { return nullptr; }
   for (int index = 0;; ++index) {
     const AVCodecHWConfig* config = avcodec_get_hw_config(codec, index);
-    if (!config) {
-      return nullptr;
-    }
-    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 &&
-        config->device_type == device_type) {
+    if (!config) { return nullptr; }
+    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 && config->device_type == device_type) {
       return config;
     }
   }
 }
 
 std::string join_failure_reasons(const std::vector<std::string>& reasons) {
-  if (reasons.empty()) {
-    return std::string();
-  }
+  if (reasons.empty()) { return std::string(); }
   std::string joined;
   for (std::size_t index = 0; index < reasons.size(); ++index) {
-    if (index > 0u) {
-      joined += "; ";
-    }
+    if (index > 0u) { joined += "; "; }
     joined += reasons[index];
   }
   return joined;
@@ -1461,11 +1311,11 @@ int chroma_plane_count(AVPixelFormat format) {
     case AV_PIX_FMT_NV21:
     case AV_PIX_FMT_P010LE:
     case AV_PIX_FMT_P010BE:
-      return 1; 
+      return 1;
     case AV_PIX_FMT_YUV420P:
     case AV_PIX_FMT_YUVJ420P:
     case AV_PIX_FMT_YUVA420P:
-      return 2; 
+      return 2;
     default:
       return 0;
   }
@@ -1512,9 +1362,7 @@ MediaColorRange map_color_range(AVColorRange range) {
 }
 
 MediaColorMatrix map_color_matrix(AVColorSpace space, AVPixelFormat format) {
-  if (format == AV_PIX_FMT_YUVJ420P) {
-    return MediaColorMatrix::BT601;
-  }
+  if (format == AV_PIX_FMT_YUVJ420P) { return MediaColorMatrix::BT601; }
   switch (space) {
     case AVCOL_SPC_BT470BG:
     case AVCOL_SPC_SMPTE170M:
@@ -1550,14 +1398,10 @@ bool copy_plane_tight(
     int src_stride,
     int row_bytes,
     int rows) {
-  if (row_bytes < 0 || rows < 0 || src_stride < row_bytes) {
-    return false;
-  }
+  if (row_bytes < 0 || rows < 0 || src_stride < row_bytes) { return false; }
   const std::size_t total = static_cast<std::size_t>(row_bytes) *
                             static_cast<std::size_t>(rows);
-  if (out.size() < out_offset + total) {
-    out.resize(out_offset + total);
-  }
+  if (out.size() < out_offset + total) { out.resize(out_offset + total); }
   if (src != nullptr && row_bytes > 0 && rows > 0) {
     if (src_stride == row_bytes) {
       std::memcpy(out.data() + out_offset, src, total);
@@ -1578,18 +1422,11 @@ bool copy_plane_tight(
   return true;
 }
 
-bool extract_planar_frame(
-    const AVFrame& source,
-    AVPixelFormat format,
-    DecodedVideoFrame* out) {
-  if (!out) {
-    return false;
-  }
+bool extract_planar_frame(const AVFrame& source, AVPixelFormat format, DecodedVideoFrame* out) {
+  if (!out) { return false; }
   const int width = source.width;
   const int height = source.height;
-  if (width <= 0 || height <= 0) {
-    return false;
-  }
+  if (width <= 0 || height <= 0) { return false; }
   out->width = width;
   out->height = height;
   out->source_format = static_cast<int>(format);
@@ -1632,9 +1469,7 @@ bool extract_planar_frame(
             source.data[0],
             source.linesize[0],
             y_row_bytes,
-            height)) {
-      return false;
-    }
+            height)) { return false; }
     out->plane_strides[1] = interleaved_chroma_row_bytes;
     out->plane_offsets[1] = out->plane_data.size();
     if (!copy_plane_tight(
@@ -1643,9 +1478,7 @@ bool extract_planar_frame(
         source.data[1],
         source.linesize[1],
         interleaved_chroma_row_bytes,
-        chroma_height)) {
-      return false;
-    }
+        chroma_height)) { return false; }
   } else {
     out->plane_widths[1] = chroma_width;
     out->plane_heights[1] = chroma_height;
@@ -1661,9 +1494,7 @@ bool extract_planar_frame(
             source.data[0],
             source.linesize[0],
             y_row_bytes,
-            height)) {
-      return false;
-    }
+            height)) { return false; }
     out->plane_offsets[1] = out->plane_data.size();
     if (!copy_plane_tight(
         out->plane_data,
@@ -1671,9 +1502,7 @@ bool extract_planar_frame(
         source.data[1],
         source.linesize[1],
         planar_chroma_row_bytes,
-        chroma_height)) {
-      return false;
-    }
+        chroma_height)) { return false; }
     out->plane_offsets[2] = out->plane_data.size();
     if (!copy_plane_tight(
         out->plane_data,
@@ -1681,25 +1510,16 @@ bool extract_planar_frame(
         source.data[2],
         source.linesize[2],
         planar_chroma_row_bytes,
-        chroma_height)) {
-      return false;
-    }
+        chroma_height)) { return false; }
   }
   return true;
 }
 
-bool extract_rgba_frame(
-    const AVFrame& source,
-    AVPixelFormat format,
-    DecodedVideoFrame* out) {
-  if (!out) {
-    return false;
-  }
+bool extract_rgba_frame(const AVFrame& source, AVPixelFormat format, DecodedVideoFrame* out) {
+  if (!out) { return false; }
   const int width = source.width;
   const int height = source.height;
-  if (width <= 0 || height <= 0) {
-    return false;
-  }
+  if (width <= 0 || height <= 0) { return false; }
   out->width = width;
   out->height = height;
   out->source_format = static_cast<int>(format);
@@ -1714,9 +1534,7 @@ bool extract_rgba_frame(
   out->plane_heights.fill(0);
 
   const int row_bytes = width * 4;
-  if (source.linesize[0] < row_bytes) {
-    return false;
-  }
+  if (source.linesize[0] < row_bytes) { return false; }
   const std::size_t total = static_cast<std::size_t>(row_bytes) *
                             static_cast<std::size_t>(height);
   out->pixels.resize(total);
@@ -1741,7 +1559,7 @@ bool extract_rgba_frame(
   return true;
 }
 
-}  
+}
 
 const char* media_decode_backend_name(MediaDecodeBackend backend) {
   switch (backend) {
@@ -1782,13 +1600,9 @@ bool read_image_sequence_frame_rgba8(
     const ImageSequenceSource& source,
     std::int64_t source_frame_index,
     ImageRgba8* out_image) {
-  if (!out_image || !source.isValid()) {
-    return false;
-  }
+  if (!out_image || !source.isValid()) { return false; }
   for (const ImageSequenceEntry& entry : source.entries) {
-    if (entry.index != source_frame_index) {
-      continue;
-    }
+    if (entry.index != source_frame_index) { continue; }
     return read_image_rgba8(entry.path.c_str(), out_image);
   }
   return false;
@@ -1848,19 +1662,11 @@ struct MediaDecodeSession::Impl {
            stream_index >= 0;
   }
 
-  static AVPixelFormat get_hw_format(
-      AVCodecContext* codec_context,
-      const AVPixelFormat* pixel_formats) {
-    if (!codec_context || !codec_context->opaque || !pixel_formats) {
-      return AV_PIX_FMT_NONE;
-    }
+  static AVPixelFormat get_hw_format(AVCodecContext* codec_context, const AVPixelFormat* pixel_formats) {
+    if (!codec_context || !codec_context->opaque || !pixel_formats) { return AV_PIX_FMT_NONE; }
     const Impl* self = static_cast<const Impl*>(codec_context->opaque);
-    for (const AVPixelFormat* pixel_format = pixel_formats;
-         *pixel_format != AV_PIX_FMT_NONE;
-         ++pixel_format) {
-      if (*pixel_format == self->selected_hw_format) {
-        return *pixel_format;
-      }
+    for (const AVPixelFormat* pixel_format = pixel_formats; *pixel_format != AV_PIX_FMT_NONE; ++pixel_format) {
+      if (*pixel_format == self->selected_hw_format) { return *pixel_format; }
     }
     ENGINE_LOG_WARN(
         "MediaDecodeSession::get_hw_format - requested hw format %d not offered by decoder",
@@ -1875,9 +1681,7 @@ struct MediaDecodeSession::Impl {
       const std::string& forced_fallback_reason = std::string()) {
     reset();
     ffmpeg_utils::init_once();
-    if (path.empty()) {
-      return false;
-    }
+    if (path.empty()) { return false; }
 
     const int open_ret =
         avformat_open_input(&format_context.ctx, path.c_str(), nullptr, nullptr);
@@ -1904,8 +1708,7 @@ struct MediaDecodeSession::Impl {
     const AVCodec* decoder = nullptr;
     if (requested_stream_index >= 0) {
       resolved_stream_index = static_cast<int>(requested_stream_index);
-      if (resolved_stream_index >=
-          static_cast<int>(format_context.ctx->nb_streams)) {
+      if (resolved_stream_index >= static_cast<int>(format_context.ctx->nb_streams)) {
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::openVideoFile - invalid stream index path=%s stream=%lld",
             path.c_str(),
@@ -1926,8 +1729,7 @@ struct MediaDecodeSession::Impl {
       }
       decoder = avcodec_find_decoder(requested_stream->codecpar->codec_id);
     } else {
-      resolved_stream_index = av_find_best_stream(
-          format_context.ctx, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+      resolved_stream_index = av_find_best_stream(format_context.ctx, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
       if (resolved_stream_index < 0) {
         ENGINE_LOG_ERROR(
             "MediaDecodeSession::openVideoFile - no video stream path=%s error=%s",
@@ -1959,11 +1761,8 @@ struct MediaDecodeSession::Impl {
                        ? static_cast<std::uint32_t>(stream->codecpar->height)
                        : 0u;
     AVRational source_fps = stream->avg_frame_rate;
-    if (source_fps.num <= 0 || source_fps.den <= 0) {
-      source_fps = stream->r_frame_rate;
-    }
-    ffmpeg_utils::rational_to_uint32(
-        source_fps, &info.source_fps_num, &info.source_fps_den);
+    if (source_fps.num <= 0 || source_fps.den <= 0) { source_fps = stream->r_frame_rate; }
+    ffmpeg_utils::rational_to_uint32(source_fps, &info.source_fps_num, &info.source_fps_den);
     stream_index = resolved_stream_index;
     stream_time_base = stream->time_base;
     stream_start_pts =
@@ -2006,8 +1805,7 @@ struct MediaDecodeSession::Impl {
               " codec allocation failed");
           continue;
         }
-        const int params_ret = avcodec_parameters_to_context(
-            candidate_context.ctx, stream->codecpar);
+        const int params_ret = avcodec_parameters_to_context(candidate_context.ctx, stream->codecpar);
         if (params_ret < 0) {
           failure_reasons.push_back(
               std::string(media_decode_backend_name(candidate.backend)) +
@@ -2020,9 +1818,7 @@ struct MediaDecodeSession::Impl {
         candidate_context.ctx->get_format = &Impl::get_hw_format;
         candidate_context.ctx->hw_device_ctx = av_buffer_ref(device_context.ref);
         if (!candidate_context.ctx->hw_device_ctx) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " device ref failed");
+          failure_reasons.push_back(std::string(media_decode_backend_name(candidate.backend)) + " device ref failed");
           continue;
         }
 
@@ -2076,9 +1872,7 @@ struct MediaDecodeSession::Impl {
         return false;
       }
       info.selected_backend = MediaDecodeBackend::Software;
-      if (!forced_fallback_reason.empty()) {
-        failure_reasons.push_back(forced_fallback_reason);
-      }
+      if (!forced_fallback_reason.empty()) { failure_reasons.push_back(forced_fallback_reason); }
       info.fallback_reason = join_failure_reasons(failure_reasons);
       selected_hw_format = AV_PIX_FMT_NONE;
     }
@@ -2092,9 +1886,7 @@ struct MediaDecodeSession::Impl {
     if (!packet.packet || !pending_packet.packet || !decode_frame.frame ||
         !transfer_frame.frame ||
         !candidate_stage.frame || !pending_stage.frame) {
-      ENGINE_LOG_ERROR(
-          "MediaDecodeSession::openVideoFile - packet/frame allocation failed path=%s",
-          path.c_str());
+      ENGINE_LOG_ERROR("MediaDecodeSession::openVideoFile - packet/frame allocation failed path=%s", path.c_str());
       reset();
       return false;
     }
@@ -2115,13 +1907,10 @@ struct MediaDecodeSession::Impl {
       double seconds,
       std::shared_ptr<const DecodedVideoFrame>* out_frame,
       bool allow_runtime_fallback = true) {
-    if (!isOpen() || !out_frame || !std::isfinite(seconds)) {
-      return false;
-    }
+    if (!isOpen() || !out_frame || !std::isfinite(seconds)) { return false; }
     const auto request_start = std::chrono::steady_clock::now();
     const auto finish_wall_millis = [&]() {
-      return std::chrono::duration<double, std::milli>(
-                 std::chrono::steady_clock::now() - request_start)
+      return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - request_start)
           .count();
     };
     info.last_decoded_frame_count = 0u;
@@ -2133,11 +1922,8 @@ struct MediaDecodeSession::Impl {
     const std::int64_t target_frame_index = ffmpeg_utils::seconds_to_frame_index(
         target_seconds, info.source_fps_num, info.source_fps_den);
 
-    if (target_frame_index >= 0 &&
-        current_frame.valid &&
-        current_frame.frame_index == target_frame_index) {
-      finishFrameRequestFromCache(
-          current_frame, target_seconds, finish_wall_millis(), out_frame);
+    if (target_frame_index >= 0 && current_frame.valid && current_frame.frame_index == target_frame_index) {
+      finishFrameRequestFromCache(current_frame, target_seconds, finish_wall_millis(), out_frame);
       return true;
     }
 
@@ -2150,26 +1936,20 @@ struct MediaDecodeSession::Impl {
 
     if (target_before_pending && current_frame.valid &&
         target_seconds >= current_frame.seconds - ffmpeg_utils::kTimeEpsilon) {
-      finishFrameRequestFromCache(
-          current_frame, target_seconds, finish_wall_millis(), out_frame);
+      finishFrameRequestFromCache(current_frame, target_seconds, finish_wall_millis(), out_frame);
       return true;
     }
 
     if (pending_frame.valid && !target_before_pending) {
       current_frame = std::move(pending_frame);
       pending_frame.clear();
-      if (target_frame_index >= 0 &&
-          current_frame.frame_index == target_frame_index) {
-        finishFrameRequestFromCache(
-            current_frame, target_seconds, finish_wall_millis(), out_frame);
+      if (target_frame_index >= 0 && current_frame.frame_index == target_frame_index) {
+        finishFrameRequestFromCache(current_frame, target_seconds, finish_wall_millis(), out_frame);
         return true;
       }
     }
 
-    if (shouldSeek(target_seconds, target_frame_index) &&
-        !seekToSeconds(target_seconds)) {
-      return false;
-    }
+    if (shouldSeek(target_seconds, target_frame_index) && !seekToSeconds(target_seconds)) { return false; }
 
     DecodedVideoFrame decoded_pending;
     bool have_pending = false;
@@ -2191,25 +1971,18 @@ struct MediaDecodeSession::Impl {
       const FrameReadStatus read_status =
           readNextDecodedFrame(&frame, &frame_seconds, &frame_index);
       decode_work_millis +=
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - read_start)
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - read_start)
               .count();
       if (read_status == FrameReadStatus::Error) {
         decoded_pending = DecodedVideoFrame{};
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
-        if (retryWithSoftwareAfterRuntimeFailure(
-                seconds, out_frame, allow_runtime_fallback)) {
-          return true;
-        }
+        if (retryWithSoftwareAfterRuntimeFailure(seconds, out_frame, allow_runtime_fallback)) { return true; }
         return false;
       }
-      if (read_status == FrameReadStatus::Eof) {
-        break;
-      }
+      if (read_status == FrameReadStatus::Eof) { break; }
 
-      if ((current_frame.valid || have_candidate) &&
-          frame_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) {
+      if ((current_frame.valid || have_candidate) && frame_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) {
         av_frame_unref(pending_stage.frame);
         av_frame_move_ref(pending_stage.frame, frame);
         pending_seconds = frame_seconds;
@@ -2223,9 +1996,7 @@ struct MediaDecodeSession::Impl {
       have_candidate = true;
       candidate_seconds = frame_seconds;
       candidate_frame_index = frame_index;
-      if (candidate_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) {
-        break;
-      }
+      if (candidate_seconds > target_seconds + ffmpeg_utils::kTimeEpsilon) { break; }
     }
 
     if (have_pending) {
@@ -2233,21 +2004,16 @@ struct MediaDecodeSession::Impl {
       const bool extracted_pending =
           extractDecodedFrame(*pending_stage.frame, &decoded_pending);
       decode_work_millis +=
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - extract_pending_start)
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - extract_pending_start)
               .count();
       if (!extracted_pending) {
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
-        if (retryWithSoftwareAfterRuntimeFailure(
-                seconds, out_frame, allow_runtime_fallback)) {
-          return true;
-        }
+        if (retryWithSoftwareAfterRuntimeFailure(seconds, out_frame, allow_runtime_fallback)) { return true; }
         return false;
       }
       pending_frame.valid = true;
-      pending_frame.frame = std::make_shared<DecodedVideoFrame>(
-          std::move(decoded_pending));
+      pending_frame.frame = std::make_shared<DecodedVideoFrame>(std::move(decoded_pending));
       pending_frame.seconds = pending_seconds;
       pending_frame.frame_index = pending_frame_index;
     } else {
@@ -2260,20 +2026,15 @@ struct MediaDecodeSession::Impl {
       const bool extracted_candidate =
           extractDecodedFrame(*candidate_stage.frame, &decoded_current);
       decode_work_millis +=
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - extract_candidate_start)
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - extract_candidate_start)
               .count();
       if (!extracted_candidate) {
         av_frame_unref(candidate_stage.frame);
-        if (retryWithSoftwareAfterRuntimeFailure(
-                seconds, out_frame, allow_runtime_fallback)) {
-          return true;
-        }
+        if (retryWithSoftwareAfterRuntimeFailure(seconds, out_frame, allow_runtime_fallback)) { return true; }
         return false;
       }
       current_frame.valid = true;
-      current_frame.frame = std::make_shared<DecodedVideoFrame>(
-          std::move(decoded_current));
+      current_frame.frame = std::make_shared<DecodedVideoFrame>(std::move(decoded_current));
       current_frame.seconds = candidate_seconds;
       current_frame.frame_index = candidate_frame_index;
       av_frame_unref(candidate_stage.frame);
@@ -2351,9 +2112,7 @@ struct MediaDecodeSession::Impl {
       return target_frame_index >= 0 &&
              target_frame_index > ffmpeg_utils::kMaxSequentialFrameAdvance;
     }
-    if (target_seconds + ffmpeg_utils::kTimeEpsilon < current_frame.seconds) {
-      return true;
-    }
+    if (target_seconds + ffmpeg_utils::kTimeEpsilon < current_frame.seconds) { return true; }
     if (target_frame_index >= 0 && current_frame.frame_index >= 0) {
       return target_frame_index - current_frame.frame_index >
              ffmpeg_utils::kMaxSequentialFrameAdvance;
@@ -2362,9 +2121,7 @@ struct MediaDecodeSession::Impl {
   }
 
   bool fallbackToSoftware(const std::string& reason) {
-    if (!is_hardware_media_decode_backend(info.selected_backend)) {
-      return false;
-    }
+    if (!is_hardware_media_decode_backend(info.selected_backend)) { return false; }
     const std::string source_path = info.source_path;
     const std::int64_t requested_stream = info.stream_index;
     ENGINE_LOG_WARN(
@@ -2375,15 +2132,12 @@ struct MediaDecodeSession::Impl {
   }
 
   bool seekToSeconds(double target_seconds) {
-    if (!format_context.ctx || !codec_context.ctx) {
-      return false;
-    }
+    if (!format_context.ctx || !codec_context.ctx) { return false; }
     const std::int64_t seek_target = stream_start_pts + av_rescale_q(
         static_cast<std::int64_t>(std::llround(target_seconds * 1000000.0)),
         AVRational{1, 1000000},
         stream_time_base);
-    const int seek_ret = av_seek_frame(
-        format_context.ctx, stream_index, seek_target, AVSEEK_FLAG_BACKWARD);
+    const int seek_ret = av_seek_frame(format_context.ctx, stream_index, seek_target, AVSEEK_FLAG_BACKWARD);
     if (seek_ret < 0) {
       ENGINE_LOG_ERROR(
           "MediaDecodeSession::seekToSeconds - seek failed path=%s target=%.6f error=%s",
@@ -2407,12 +2161,8 @@ struct MediaDecodeSession::Impl {
     return true;
   }
 
-  FrameReadStatus readNextDecodedFrame(
-      AVFrame** out_frame,
-      double* out_seconds,
-      std::int64_t* out_frame_index) {
-    if (!out_frame || !out_seconds || !out_frame_index || !codec_context.ctx ||
-        !format_context.ctx) {
+  FrameReadStatus readNextDecodedFrame(AVFrame** out_frame, double* out_seconds, std::int64_t* out_frame_index) {
+    if (!out_frame || !out_seconds || !out_frame_index || !codec_context.ctx || !format_context.ctx) {
       return FrameReadStatus::Error;
     }
 
@@ -2428,9 +2178,7 @@ struct MediaDecodeSession::Impl {
         return FrameReadStatus::Frame;
       }
       if (receive_ret != AVERROR(EAGAIN)) {
-        if (receive_ret == AVERROR_EOF) {
-          return FrameReadStatus::Eof;
-        }
+        if (receive_ret == AVERROR_EOF) { return FrameReadStatus::Eof; }
         last_error_message =
             "receive frame failed: " + ffmpeg_utils::error_string(receive_ret);
         ENGINE_LOG_ERROR(
@@ -2440,9 +2188,7 @@ struct MediaDecodeSession::Impl {
         return FrameReadStatus::Error;
       }
 
-      if (eof_sent) {
-        return FrameReadStatus::Eof;
-      }
+      if (eof_sent) { return FrameReadStatus::Eof; }
 
       while (true) {
         if (pending_packet_valid) {
@@ -2482,8 +2228,7 @@ struct MediaDecodeSession::Impl {
                 info.source_path.c_str());
             return FrameReadStatus::Error;
           }
-          if (flush_ret < 0 && flush_ret != AVERROR_EOF &&
-              flush_ret != AVERROR(EAGAIN)) {
+          if (flush_ret < 0 && flush_ret != AVERROR_EOF && flush_ret != AVERROR(EAGAIN)) {
             last_error_message =
                 "flush failed: " + ffmpeg_utils::error_string(flush_ret);
             ENGINE_LOG_ERROR(
@@ -2523,14 +2268,9 @@ struct MediaDecodeSession::Impl {
 
   double frameSeconds(const AVFrame& frame) const {
     std::int64_t timestamp = frame.best_effort_timestamp;
-    if (timestamp == AV_NOPTS_VALUE) {
-      timestamp = frame.pts;
-    }
-    if (timestamp == AV_NOPTS_VALUE) {
-      timestamp = frame.pkt_dts;
-    }
-    if (timestamp == AV_NOPTS_VALUE || stream_time_base.den <= 0 ||
-        stream_time_base.num <= 0) {
+    if (timestamp == AV_NOPTS_VALUE) { timestamp = frame.pts; }
+    if (timestamp == AV_NOPTS_VALUE) { timestamp = frame.pkt_dts; }
+    if (timestamp == AV_NOPTS_VALUE || stream_time_base.den <= 0 || stream_time_base.num <= 0) {
       return current_frame.valid ? current_frame.seconds : 0.0;
     }
     const double seconds =
@@ -2540,9 +2280,7 @@ struct MediaDecodeSession::Impl {
   }
 
   bool extractDecodedFrame(const AVFrame& frame, DecodedVideoFrame* out) {
-    if (!out) {
-      return false;
-    }
+    if (!out) { return false; }
     const bool is_hw =
         is_hardware_media_decode_backend(info.selected_backend) &&
         frame.format == selected_hw_format;
@@ -2597,23 +2335,18 @@ MediaDecodeSession::MediaDecodeSession(MediaDecodeSession&&) noexcept = default;
 MediaDecodeSession& MediaDecodeSession::operator=(MediaDecodeSession&&) noexcept =
     default;
 
-bool MediaDecodeSession::openVideoFile(
-    const std::string& path,
-    std::int64_t stream_index) {
+bool MediaDecodeSession::openVideoFile(const std::string& path, std::int64_t stream_index) {
   return m_impl->openVideoFile(path, stream_index, true);
 }
 
 bool MediaDecodeSession::decodeFrameAtSecondsShared(
     double seconds,
-    std::shared_ptr<const DecodedVideoFrame>* out_frame) {
-  return m_impl->decodeFrameAtSeconds(seconds, out_frame);
-}
+    std::shared_ptr<const DecodedVideoFrame>* out_frame) { return m_impl->decodeFrameAtSeconds(seconds, out_frame); }
 
 bool MediaDecodeSession::decodeFrameAtIndexShared(
     std::int64_t source_frame_index,
     std::shared_ptr<const DecodedVideoFrame>* out_frame) {
-  if (source_frame_index < 0 || m_impl->info.source_fps_num == 0u ||
-      m_impl->info.source_fps_den == 0u) {
+  if (source_frame_index < 0 || m_impl->info.source_fps_num == 0u || m_impl->info.source_fps_den == 0u) {
     return false;
   }
   return m_impl->decodeFrameAtSeconds(
@@ -2628,9 +2361,7 @@ void MediaDecodeSession::reset() { m_impl->reset(); }
 
 bool MediaDecodeSession::isOpen() const { return m_impl->isOpen(); }
 
-const MediaDecodeSessionInfo& MediaDecodeSession::info() const {
-  return m_impl->info;
-}
+const MediaDecodeSessionInfo& MediaDecodeSession::info() const { return m_impl->info; }
 
 }
 
@@ -2676,13 +2407,10 @@ namespace AnimationAPP {
 namespace {
 
 template <std::size_t N>
-void copy_export_text(char (&destination)[N], const std::string& source)
-{
+void copy_export_text(char (&destination)[N], const std::string& source) {
     static_assert(N > 0u, "destination must have room for a terminator");
     std::memset(destination, 0, sizeof(destination));
-    if (source.empty()) {
-        return;
-    }
+    if (source.empty()) { return; }
     const std::size_t count = (std::min)(source.size(), N - 1u);
     std::memcpy(destination, source.data(), count);
     destination[count] = '\0';
@@ -2778,40 +2506,35 @@ const EncoderCandidateSpec kLibAomAv1Spec{
     kYuv420PixelFormats,
 };
 
-constexpr std::array<ExportPairSpec, 5> kExportPairs{{
-    {
+constexpr std::array<ExportPairSpec, 5> kExportPairs{{ {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_H264),
         "mp4",
         AV_CODEC_ID_H264,
         &kH264NvencSpec,
         &kLibOpenH264Spec,
-    },
-    {
+    }, {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1),
         "mp4",
         AV_CODEC_ID_AV1,
         &kAv1NvencSpec,
         &kLibSvtAv1Spec,
-    },
-    {
+    }, {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP8),
         "webm",
         AV_CODEC_ID_VP8,
         nullptr,
         &kLibVpxSpec,
-    },
-    {
+    }, {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_VP9),
         "webm",
         AV_CODEC_ID_VP9,
         nullptr,
         &kLibVpxVp9Spec,
-    },
-    {
+    }, {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_WEBM),
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CODEC_AV1),
         "webm",
@@ -2821,61 +2544,39 @@ constexpr std::array<ExportPairSpec, 5> kExportPairs{{
     },
 }};
 
-const ExportPairSpec* find_export_pair(
-    std::uint32_t container,
-    std::uint32_t codec)
-{
+const ExportPairSpec* find_export_pair(std::uint32_t container, std::uint32_t codec) {
     for (const ExportPairSpec& pair : kExportPairs) {
-        if (pair.container == container && pair.codec == codec) {
-            return &pair;
-        }
+        if (pair.container == container && pair.codec == codec) { return &pair; }
     }
     return nullptr;
 }
 
-AVPixelFormat choose_pixel_format(
-    const AVCodec* codec,
-    const AVPixelFormat* preferred_formats)
-{
-    if (!codec) {
-        return AV_PIX_FMT_NONE;
-    }
+AVPixelFormat choose_pixel_format(const AVCodec* codec, const AVPixelFormat* preferred_formats) {
+    if (!codec) { return AV_PIX_FMT_NONE; }
     if (!codec->pix_fmts) {
         if (preferred_formats) {
-            for (const AVPixelFormat* next = preferred_formats;
-                 *next != AV_PIX_FMT_NONE;
-                 ++next) {
-                return *next;
-            }
+            for (const AVPixelFormat* next = preferred_formats; *next != AV_PIX_FMT_NONE; ++next) { return *next; }
         }
         return AV_PIX_FMT_YUV420P;
     }
     if (preferred_formats) {
-        for (const AVPixelFormat* preferred = preferred_formats;
-             *preferred != AV_PIX_FMT_NONE;
-             ++preferred) {
-            for (const AVPixelFormat* supported = codec->pix_fmts;
-                 *supported != AV_PIX_FMT_NONE;
-                 ++supported) {
-                if (*preferred == *supported) {
-                    return *preferred;
-                }
+        for (const AVPixelFormat* preferred = preferred_formats; *preferred != AV_PIX_FMT_NONE; ++preferred) {
+            for (const AVPixelFormat* supported = codec->pix_fmts; *supported != AV_PIX_FMT_NONE; ++supported) {
+                if (*preferred == *supported) { return *preferred; }
             }
         }
     }
     return codec->pix_fmts[0];
 }
 
-std::int64_t bitrate_bits_per_second(float bitrate_mbps)
-{
+std::int64_t bitrate_bits_per_second(float bitrate_mbps) {
     const double clamped_mbps =
         std::max(0.1, static_cast<double>(bitrate_mbps));
     const double bitrate_bps = clamped_mbps * 1000.0 * 1000.0;
     return static_cast<std::int64_t>(std::llround(bitrate_bps));
 }
 
-int cq_quality_value(const AVCodecID codec_id)
-{
+int cq_quality_value(const AVCodecID codec_id) {
     switch (codec_id) {
     case AV_CODEC_ID_H264:
         return 23;
@@ -2889,52 +2590,35 @@ int cq_quality_value(const AVCodecID codec_id)
     }
 }
 
-bool encoder_id_is(const EncoderCandidateSpec& candidate, const char* id)
-{
+bool encoder_id_is(const EncoderCandidateSpec& candidate, const char* id) {
     return candidate.id && std::strcmp(candidate.id, id) == 0;
 }
 
-bool encoder_id_contains(const EncoderCandidateSpec& candidate, const char* text)
-{
+bool encoder_id_contains(const EncoderCandidateSpec& candidate, const char* text) {
     return candidate.id && std::strstr(candidate.id, text) != nullptr;
 }
 
-bool is_crf_encoder(const EncoderCandidateSpec& candidate)
-{
+bool is_crf_encoder(const EncoderCandidateSpec& candidate) {
     return encoder_id_is(candidate, "libsvtav1") ||
            encoder_id_is(candidate, "libaom-av1") ||
            encoder_id_is(candidate, "libvpx") ||
            encoder_id_is(candidate, "libvpx-vp9");
 }
 
-bool supports_rate_control(
-    const EncoderCandidateSpec& candidate,
-    std::uint32_t rate_control)
-{
+bool supports_rate_control(const EncoderCandidateSpec& candidate, std::uint32_t rate_control) {
     if (encoder_id_is(candidate, "libsvtav1") &&
         rate_control !=
-            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ)) {
-        return false;
-    }
+            static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ)) { return false; }
     return true;
 }
 
-std::uint32_t probe_rate_control_for_candidate(
-    const EncoderCandidateSpec& candidate)
-{
-    if (is_crf_encoder(candidate)) {
-        return static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ);
-    }
+std::uint32_t probe_rate_control_for_candidate(const EncoderCandidateSpec& candidate) {
+    if (is_crf_encoder(candidate)) { return static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ); }
     return static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR);
 }
 
-void apply_encoder_defaults(
-    AVCodecContext* codec_context,
-    const EncoderCandidateSpec& candidate)
-{
-    if (!codec_context || !codec_context->priv_data) {
-        return;
-    }
+void apply_encoder_defaults(AVCodecContext* codec_context, const EncoderCandidateSpec& candidate) {
+    if (!codec_context || !codec_context->priv_data) { return; }
 
     if (encoder_id_is(candidate, "libsvtav1")) {
         av_opt_set_int(codec_context->priv_data, "preset", 12, 0);
@@ -2945,20 +2629,15 @@ void apply_encoder_defaults(
                encoder_id_is(candidate, "libvpx-vp9")) {
         av_opt_set(codec_context->priv_data, "deadline", "realtime", 0);
         av_opt_set_int(codec_context->priv_data, "cpu-used", 8, 0);
-    } else if (encoder_id_contains(candidate, "_nvenc")) {
-        av_opt_set(codec_context->priv_data, "preset", "p4", 0);
-    }
+    } else if (encoder_id_contains(candidate, "_nvenc")) { av_opt_set(codec_context->priv_data, "preset", "p4", 0); }
 }
 
 void apply_rate_control(
     AVCodecContext* codec_context,
     const EncoderCandidateSpec& candidate,
     std::uint32_t rate_control,
-    float bitrate_mbps)
-{
-    if (!codec_context) {
-        return;
-    }
+    float bitrate_mbps) {
+    if (!codec_context) { return; }
 
     const std::int64_t bitrate = bitrate_bits_per_second(bitrate_mbps);
     codec_context->bit_rate = bitrate;
@@ -2973,15 +2652,11 @@ void apply_rate_control(
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR:
         codec_context->rc_max_rate = bitrate;
         codec_context->rc_min_rate = bitrate;
-        if (encoder_id_contains(candidate, "_nvenc")) {
-            av_opt_set(codec_context->priv_data, "rc", "cbr", 0);
-        }
+        if (encoder_id_contains(candidate, "_nvenc")) { av_opt_set(codec_context->priv_data, "rc", "cbr", 0); }
         break;
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_VBR:
         codec_context->rc_max_rate = bitrate;
-        if (encoder_id_contains(candidate, "_nvenc")) {
-            av_opt_set(codec_context->priv_data, "rc", "vbr", 0);
-        }
+        if (encoder_id_contains(candidate, "_nvenc")) { av_opt_set(codec_context->priv_data, "rc", "vbr", 0); }
         break;
     case ENGINE_MEDIA_EXPORT_RATE_CONTROL_CQ: {
         const int quality = cq_quality_value(codec_context->codec_id);
@@ -3015,11 +2690,8 @@ bool prepare_encoder_context(
     int global_header_flags,
     CodecContextOwner* out_context,
     AVPixelFormat* out_pixel_format,
-    std::string* out_error)
-{
-    if (!out_context || !out_pixel_format) {
-        return false;
-    }
+    std::string* out_error) {
+    if (!out_context || !out_pixel_format) { return false; }
 
     if (!supports_rate_control(candidate, rate_control)) {
         if (out_error) {
@@ -3031,9 +2703,7 @@ bool prepare_encoder_context(
 
     const AVCodec* codec = avcodec_find_encoder_by_name(candidate.id);
     if (!codec) {
-        if (out_error) {
-            *out_error = std::string("encoder not found: ") + candidate.id;
-        }
+        if (out_error) { *out_error = std::string("encoder not found: ") + candidate.id; }
         return false;
     }
 
@@ -3046,9 +2716,7 @@ bool prepare_encoder_context(
         return false;
     }
 
-    const AVPixelFormat pixel_format = choose_pixel_format(
-        codec,
-        candidate.preferred_pixel_formats);
+    const AVPixelFormat pixel_format = choose_pixel_format(codec, candidate.preferred_pixel_formats);
     if (pixel_format == AV_PIX_FMT_NONE) {
         if (out_error) {
             *out_error = std::string("failed to choose pixel format for ") +
@@ -3064,19 +2732,13 @@ bool prepare_encoder_context(
     context.ctx->pix_fmt = pixel_format;
     context.ctx->time_base = time_base;
     context.ctx->framerate = AVRational{time_base.den, time_base.num};
-    context.ctx->gop_size = std::max(
-        1,
-        time_base.den / (time_base.num > 0 ? time_base.num : 1));
+    context.ctx->gop_size = std::max(1, time_base.den / (time_base.num > 0 ? time_base.num : 1));
     context.ctx->max_b_frames = 0;
     context.ctx->flags |= global_header_flags;
     context.ctx->color_range = AVCOL_RANGE_JPEG;
 
     apply_encoder_defaults(context.ctx, candidate);
-    apply_rate_control(
-        context.ctx,
-        candidate,
-        rate_control,
-        bitrate_mbps);
+    apply_rate_control(context.ctx, candidate, rate_control, bitrate_mbps);
 
     AVDictionary* options = nullptr;
     const int open_result = avcodec_open2(context.ctx, codec, &options);
@@ -3099,16 +2761,11 @@ bool allocate_video_frame(
     int width,
     int height,
     FrameOwner* out_frame,
-    std::string* out_error)
-{
-    if (!out_frame) {
-        return false;
-    }
+    std::string* out_error) {
+    if (!out_frame) { return false; }
     FrameOwner frame(av_frame_alloc());
     if (!frame.frame) {
-        if (out_error) {
-            *out_error = "failed to allocate video frame";
-        }
+        if (out_error) { *out_error = "failed to allocate video frame"; }
         return false;
     }
     frame.frame->format = static_cast<int>(pixel_format);
@@ -3131,17 +2788,12 @@ bool drain_encoder_packets(
     AVFormatContext* format_context,
     AVStream* stream,
     AVPacket* packet,
-    std::string* out_error)
-{
-    if (!codec_context || !format_context || !stream || !packet) {
-        return false;
-    }
+    std::string* out_error) {
+    if (!codec_context || !format_context || !stream || !packet) { return false; }
 
     while (true) {
         const int receive_result = avcodec_receive_packet(codec_context, packet);
-        if (receive_result == AVERROR(EAGAIN) || receive_result == AVERROR_EOF) {
-            return true;
-        }
+        if (receive_result == AVERROR(EAGAIN) || receive_result == AVERROR_EOF) { return true; }
         if (receive_result < 0) {
             if (out_error) {
                 *out_error = std::string("failed to receive encoded packet: ") +
@@ -3170,8 +2822,7 @@ bool probe_encoder_candidate(
     int height,
     std::uint32_t rate_control,
     float bitrate_mbps,
-    AVPixelFormat* out_pixel_format)
-{
+    AVPixelFormat* out_pixel_format) {
     CodecContextOwner codec_context;
     AVPixelFormat pixel_format = AV_PIX_FMT_NONE;
     std::string error;
@@ -3186,27 +2837,14 @@ bool probe_encoder_candidate(
             0,
             &codec_context,
             &pixel_format,
-            &error)) {
-        return false;
-    }
+            &error)) { return false; }
 
     FrameOwner frame;
-    if (!allocate_video_frame(
-            pixel_format,
-            width,
-            height,
-            &frame,
-            &error)) {
-        return false;
-    }
+    if (!allocate_video_frame(pixel_format, width, height, &frame, &error)) { return false; }
 
-    if (av_frame_make_writable(frame.frame) < 0) {
-        return false;
-    }
+    if (av_frame_make_writable(frame.frame) < 0) { return false; }
     for (int plane = 0; plane < AV_NUM_DATA_POINTERS; ++plane) {
-        if (!frame.frame->data[plane] || frame.frame->linesize[plane] <= 0) {
-            continue;
-        }
+        if (!frame.frame->data[plane] || frame.frame->linesize[plane] <= 0) { continue; }
         const int plane_height =
             plane == 0 ? frame.frame->height : std::max(1, frame.frame->height / 2);
         std::memset(
@@ -3218,25 +2856,17 @@ bool probe_encoder_candidate(
     frame.frame->pts = 0;
 
     const int send_result = avcodec_send_frame(codec_context.ctx, frame.frame);
-    if (send_result < 0) {
-        return false;
-    }
+    if (send_result < 0) { return false; }
 
     PacketOwner packet(av_packet_alloc());
-    if (!packet.packet) {
-        return false;
-    }
+    if (!packet.packet) { return false; }
 
     bool produced_packet = false;
     while (true) {
         const int receive_result =
             avcodec_receive_packet(codec_context.ctx, packet.packet);
-        if (receive_result == AVERROR(EAGAIN) || receive_result == AVERROR_EOF) {
-            break;
-        }
-        if (receive_result < 0) {
-            return false;
-        }
+        if (receive_result == AVERROR(EAGAIN) || receive_result == AVERROR_EOF) { break; }
+        if (receive_result < 0) { return false; }
         produced_packet = true;
         av_packet_unref(packet.packet);
         break;
@@ -3244,37 +2874,25 @@ bool probe_encoder_candidate(
 
     if (!produced_packet) {
         const int flush_result = avcodec_send_frame(codec_context.ctx, nullptr);
-        if (flush_result < 0 && flush_result != AVERROR_EOF) {
-            return false;
-        }
+        if (flush_result < 0 && flush_result != AVERROR_EOF) { return false; }
         while (true) {
             const int receive_result =
                 avcodec_receive_packet(codec_context.ctx, packet.packet);
-            if (receive_result == AVERROR(EAGAIN) ||
-                receive_result == AVERROR_EOF) {
-                break;
-            }
-            if (receive_result < 0) {
-                return false;
-            }
+            if (receive_result == AVERROR(EAGAIN) || receive_result == AVERROR_EOF) { break; }
+            if (receive_result < 0) { return false; }
             produced_packet = true;
             av_packet_unref(packet.packet);
             break;
         }
     }
 
-    if (!produced_packet) {
-        return false;
-    }
+    if (!produced_packet) { return false; }
 
-    if (out_pixel_format) {
-        *out_pixel_format = pixel_format;
-    }
+    if (out_pixel_format) { *out_pixel_format = pixel_format; }
     return true;
 }
 
-std::vector<CapabilitySnapshot> probe_capability_snapshots()
-{
+std::vector<CapabilitySnapshot> probe_capability_snapshots() {
     ffmpeg_utils::init_once();
 
     std::vector<CapabilitySnapshot> snapshots;
@@ -3316,8 +2934,7 @@ std::vector<CapabilitySnapshot> probe_capability_snapshots()
     return snapshots;
 }
 
-std::vector<CapabilitySnapshot> capability_snapshots()
-{
+std::vector<CapabilitySnapshot> capability_snapshots() {
     static const std::vector<CapabilitySnapshot> snapshots =
         probe_capability_snapshots();
     return snapshots;
@@ -3328,17 +2945,12 @@ bool resolve_encoder_for_request(
     int width,
     int height,
     std::string* out_error,
-    ResolvedEncoder* out_resolved)
-{
-    if (!out_resolved) {
-        return false;
-    }
+    ResolvedEncoder* out_resolved) {
+    if (!out_resolved) { return false; }
 
     const ExportPairSpec* pair = find_export_pair(request.container, request.codec);
     if (!pair) {
-        if (out_error) {
-            *out_error = "unsupported media export container/codec pair";
-        }
+        if (out_error) { *out_error = "unsupported media export container/codec pair"; }
         return false;
     }
 
@@ -3346,9 +2958,7 @@ bool resolve_encoder_for_request(
     resolved.pair = pair;
 
     const auto try_candidate = [&](const EncoderCandidateSpec* candidate) -> bool {
-        if (!candidate) {
-            return false;
-        }
+        if (!candidate) { return false; }
         AVPixelFormat pixel_format = AV_PIX_FMT_NONE;
         if (!probe_encoder_candidate(
                 *pair,
@@ -3357,9 +2967,7 @@ bool resolve_encoder_for_request(
                 height,
                 request.rate_control,
                 request.bitrate_mbps,
-                &pixel_format)) {
-            return false;
-        }
+                &pixel_format)) { return false; }
         resolved.candidate = candidate;
         resolved.pixel_format = pixel_format;
         return true;
@@ -3368,32 +2976,24 @@ bool resolve_encoder_for_request(
     switch (static_cast<EngineMediaExportEncoderMode>(request.encoder_mode)) {
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO:
         if (!try_candidate(pair->hardware) && !try_candidate(pair->software)) {
-            if (out_error) {
-                *out_error = "no usable encoder found for requested export";
-            }
+            if (out_error) { *out_error = "no usable encoder found for requested export"; }
             return false;
         }
         break;
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE:
         if (!try_candidate(pair->hardware)) {
-            if (out_error) {
-                *out_error = "requested encoder mode is unavailable for export";
-            }
+            if (out_error) { *out_error = "requested encoder mode is unavailable for export"; }
             return false;
         }
         break;
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE:
         if (!try_candidate(pair->software)) {
-            if (out_error) {
-                *out_error = "requested encoder mode is unavailable for export";
-            }
+            if (out_error) { *out_error = "requested encoder mode is unavailable for export"; }
             return false;
         }
         break;
     default:
-        if (out_error) {
-            *out_error = "unsupported encoder mode";
-        }
+        if (out_error) { *out_error = "unsupported encoder mode"; }
         return false;
     }
 
@@ -3401,22 +3001,15 @@ bool resolve_encoder_for_request(
     return true;
 }
 
-bool ensure_parent_directory(
-    const std::string& output_path,
-    std::string* out_error)
-{
+bool ensure_parent_directory(const std::string& output_path, std::string* out_error) {
     if (output_path.empty()) {
-        if (out_error) {
-            *out_error = "media export output path is empty";
-        }
+        if (out_error) { *out_error = "media export output path is empty"; }
         return false;
     }
 
     const fs::path path(output_path);
     const fs::path parent = path.parent_path();
-    if (parent.empty()) {
-        return true;
-    }
+    if (parent.empty()) { return true; }
 
     std::error_code error_code;
     fs::create_directories(parent, error_code);
@@ -3430,16 +3023,13 @@ bool ensure_parent_directory(
     return true;
 }
 
-void remove_output_file_if_present(const std::string& output_path)
-{
-    if (output_path.empty()) {
-        return;
-    }
+void remove_output_file_if_present(const std::string& output_path) {
+    if (output_path.empty()) { return; }
     std::error_code error_code;
     fs::remove(fs::path(output_path), error_code);
 }
 
-} 
+}
 
 struct MediaExportSession::Impl {
     struct Job {
@@ -3478,8 +3068,7 @@ struct MediaExportSession::Impl {
     Job job;
     bool render_stack_ready = false;
 
-    ~Impl()
-    {
+    ~Impl() {
         reset_runtime_resources();
         if (render_stack_ready) {
             frame_cache.shutdown();
@@ -3490,8 +3079,7 @@ struct MediaExportSession::Impl {
         }
     }
 
-    static FrameCacheConfig make_frame_cache_config()
-    {
+    static FrameCacheConfig make_frame_cache_config() {
         FrameCacheConfig config;
         config.max_entries = 8u;
         config.max_megapixels_per_entry = 64u;
@@ -3502,8 +3090,7 @@ struct MediaExportSession::Impl {
         return config;
     }
 
-    void reset_runtime_resources()
-    {
+    void reset_runtime_resources() {
         sws_context = SwsContextOwner{};
         packet = PacketOwner{};
         frame = FrameOwner{};
@@ -3513,23 +3100,17 @@ struct MediaExportSession::Impl {
         rgba8_pixels.clear();
     }
 
-    void fail_job(const std::string& error_text)
-    {
-        if (!error_text.empty()) {
-            ENGINE_LOG_ERROR("MediaExportSession - %s", error_text.c_str());
-        }
+    void fail_job(const std::string& error_text) {
+        if (!error_text.empty()) { ENGINE_LOG_ERROR("MediaExportSession - %s", error_text.c_str()); }
         job.active = false;
         job.state = static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_FAILED);
         job.error_text = error_text;
         const std::string output_path = job.output_path;
         reset_runtime_resources();
-        if (!output_path.empty()) {
-            remove_output_file_if_present(output_path);
-        }
+        if (!output_path.empty()) { remove_output_file_if_present(output_path); }
     }
 
-    void cancel_active_job()
-    {
+    void cancel_active_job() {
         if (!job.active) {
             reset_runtime_resources();
             return;
@@ -3539,16 +3120,11 @@ struct MediaExportSession::Impl {
         job.error_text = "media export was cancelled";
         const std::string output_path = job.output_path;
         reset_runtime_resources();
-        if (!output_path.empty()) {
-            remove_output_file_if_present(output_path);
-        }
+        if (!output_path.empty()) { remove_output_file_if_present(output_path); }
     }
 
-    bool ensure_render_stack_ready()
-    {
-        if (render_stack_ready) {
-            return true;
-        }
+    bool ensure_render_stack_ready() {
+        if (render_stack_ready) { return true; }
         if (!layer_composite_pass.initialize()) {
             ENGINE_LOG_ERROR("MediaExportSession - layer composite pass init failed");
             return false;
@@ -3576,20 +3152,15 @@ struct MediaExportSession::Impl {
     bool begin_job(
         const RendererProjectSession& project_session,
         const EngineMediaExportRequest& request,
-        std::string* out_error)
-    {
+        std::string* out_error) {
         ffmpeg_utils::init_once();
 
         if (job.active) {
-            if (out_error) {
-                *out_error = "media export already active";
-            }
+            if (out_error) { *out_error = "media export already active"; }
             return false;
         }
         if (!project_session.hasActiveProject()) {
-            if (out_error) {
-                *out_error = "media export requires an active project";
-            }
+            if (out_error) { *out_error = "media export requires an active project"; }
             return false;
         }
 
@@ -3597,17 +3168,13 @@ struct MediaExportSession::Impl {
         const Composition* composition =
             find_composition_by_id(document, request.composition_id);
         if (!composition) {
-            if (out_error) {
-                *out_error = "media export composition was not found";
-            }
+            if (out_error) { *out_error = "media export composition was not found"; }
             return false;
         }
         if (composition->width == 0u || composition->height == 0u ||
             composition->fps_num == 0u || composition->fps_den == 0u ||
             composition->duration_frames == 0u) {
-            if (out_error) {
-                *out_error = "media export composition has invalid settings";
-            }
+            if (out_error) { *out_error = "media export composition has invalid settings"; }
             return false;
         }
         if ((composition->width % 2u) != 0u || (composition->height % 2u) != 0u) {
@@ -3624,17 +3191,11 @@ struct MediaExportSession::Impl {
                 static_cast<int>(composition->width),
                 static_cast<int>(composition->height),
                 out_error,
-                &resolved)) {
-            return false;
-        }
+                &resolved)) { return false; }
 
-        if (!ensure_parent_directory(request.output_path ? request.output_path : "", out_error)) {
-            return false;
-        }
+        if (!ensure_parent_directory(request.output_path ? request.output_path : "", out_error)) { return false; }
         if (!ensure_render_stack_ready()) {
-            if (out_error) {
-                *out_error = "failed to initialize media export render stack";
-            }
+            if (out_error) { *out_error = "failed to initialize media export render stack"; }
             return false;
         }
 
@@ -3647,9 +3208,7 @@ struct MediaExportSession::Impl {
                 0,
                 static_cast<int>(composition->width),
                 static_cast<int>(composition->height))) {
-            if (out_error) {
-                *out_error = "failed to allocate export presentation target";
-            }
+            if (out_error) { *out_error = "failed to allocate export presentation target"; }
             return false;
         }
         presentation.setSamplingMode(ViewportSamplingMode::Pixelated);
@@ -3677,9 +3236,7 @@ struct MediaExportSession::Impl {
         AVStream* created_stream =
             avformat_new_stream(next_format_context.ctx, nullptr);
         if (!created_stream) {
-            if (out_error) {
-                *out_error = "failed to create export stream";
-            }
+            if (out_error) { *out_error = "failed to create export stream"; }
             return false;
         }
 
@@ -3702,9 +3259,7 @@ struct MediaExportSession::Impl {
                     : 0,
                 &next_codec_context,
                 &encoder_pixel_format,
-                out_error)) {
-            return false;
-        }
+                out_error)) { return false; }
 
         const int parameters_result = avcodec_parameters_from_context(
             created_stream->codecpar,
@@ -3719,10 +3274,7 @@ struct MediaExportSession::Impl {
         created_stream->time_base = next_codec_context.ctx->time_base;
 
         if (!(next_format_context.ctx->oformat->flags & AVFMT_NOFILE)) {
-            const int open_result = avio_open(
-                &next_format_context.ctx->pb,
-                request.output_path,
-                AVIO_FLAG_WRITE);
+            const int open_result = avio_open(&next_format_context.ctx->pb, request.output_path, AVIO_FLAG_WRITE);
             if (open_result < 0) {
                 if (out_error) {
                     *out_error = std::string("failed to open export output path: ") +
@@ -3747,9 +3299,7 @@ struct MediaExportSession::Impl {
                 static_cast<int>(composition->width),
                 static_cast<int>(composition->height),
                 &next_frame,
-                out_error)) {
-            return false;
-        }
+                out_error)) { return false; }
 
         SwsContext* raw_sws_context = sws_getContext(
             static_cast<int>(composition->width),
@@ -3763,17 +3313,13 @@ struct MediaExportSession::Impl {
             nullptr,
             nullptr);
         if (!raw_sws_context) {
-            if (out_error) {
-                *out_error = "failed to allocate export color converter";
-            }
+            if (out_error) { *out_error = "failed to allocate export color converter"; }
             return false;
         }
 
         PacketOwner next_packet(av_packet_alloc());
         if (!next_packet.packet) {
-            if (out_error) {
-                *out_error = "failed to allocate export packet";
-            }
+            if (out_error) { *out_error = "failed to allocate export packet"; }
             return false;
         }
 
@@ -3805,20 +3351,15 @@ struct MediaExportSession::Impl {
         return true;
     }
 
-    bool encode_current_frame(std::string* out_error)
-    {
+    bool encode_current_frame(std::string* out_error) {
         if (!codec_context.ctx || !frame.frame || !packet.packet || !sws_context.ctx ||
             !stream || rgba8_pixels.empty()) {
-            if (out_error) {
-                *out_error = "export session is not initialized";
-            }
+            if (out_error) { *out_error = "export session is not initialized"; }
             return false;
         }
 
         if (av_frame_make_writable(frame.frame) < 0) {
-            if (out_error) {
-                *out_error = "failed to make export frame writable";
-            }
+            if (out_error) { *out_error = "failed to make export frame writable"; }
             return false;
         }
 
@@ -3843,9 +3384,7 @@ struct MediaExportSession::Impl {
             frame.frame->data,
             frame.frame->linesize);
         if (scaled_rows != static_cast<int>(job.height)) {
-            if (out_error) {
-                *out_error = "failed to convert export frame to encoder format";
-            }
+            if (out_error) { *out_error = "failed to convert export frame to encoder format"; }
             return false;
         }
 
@@ -3859,12 +3398,7 @@ struct MediaExportSession::Impl {
             return false;
         }
 
-        if (!drain_encoder_packets(
-                codec_context.ctx,
-                format_context.ctx,
-                stream,
-                packet.packet,
-                out_error)) {
+        if (!drain_encoder_packets(codec_context.ctx, format_context.ctx, stream, packet.packet, out_error)) {
             return false;
         }
 
@@ -3872,14 +3406,9 @@ struct MediaExportSession::Impl {
         return true;
     }
 
-    bool flush_encoder(std::string* out_error)
-    {
-        if (!codec_context.ctx || !format_context.ctx || !stream || !packet.packet) {
-            return false;
-        }
-        if (job.trailer_written) {
-            return true;
-        }
+    bool flush_encoder(std::string* out_error) {
+        if (!codec_context.ctx || !format_context.ctx || !stream || !packet.packet) { return false; }
+        if (job.trailer_written) { return true; }
 
         const int send_result = avcodec_send_frame(codec_context.ctx, nullptr);
         if (send_result < 0 && send_result != AVERROR_EOF) {
@@ -3889,12 +3418,7 @@ struct MediaExportSession::Impl {
             }
             return false;
         }
-        if (!drain_encoder_packets(
-                codec_context.ctx,
-                format_context.ctx,
-                stream,
-                packet.packet,
-                out_error)) {
+        if (!drain_encoder_packets(codec_context.ctx, format_context.ctx, stream, packet.packet, out_error)) {
             return false;
         }
 
@@ -3910,10 +3434,7 @@ struct MediaExportSession::Impl {
         return true;
     }
 
-    bool render_current_frame(
-        const RendererProjectSession& project_session,
-        std::string* out_error)
-    {
+    bool render_current_frame(const RendererProjectSession& project_session, std::string* out_error) {
         const RasterLayerRuntimeLookup lookup =
             project_session.rasterLayerRuntimes().lookup();
 
@@ -3928,49 +3449,32 @@ struct MediaExportSession::Impl {
 
         frame_cache.beginFrameTick();
         if (!composition_renderer.renderWithCache(&frame_cache, request)) {
-            if (out_error) {
-                *out_error = "failed to render export composition frame";
-            }
+            if (out_error) { *out_error = "failed to render export composition frame"; }
             return false;
         }
 
         const Framebuffer* composition_output = composition_renderer.currentOutput();
         if (!composition_output) {
-            if (out_error) {
-                *out_error = "export composition output was not available";
-            }
+            if (out_error) { *out_error = "export composition output was not available"; }
             return false;
         }
 
         if (!presentation.presentComposition(*composition_output, nullptr)) {
-            if (out_error) {
-                *out_error = "failed to flatten export frame background";
-            }
+            if (out_error) { *out_error = "failed to flatten export frame background"; }
             return false;
         }
 
-        if (!presentation.readPixelsSync(
-                rgba8_pixels.data(),
-                static_cast<int>(job.width * 4u))) {
-            if (out_error) {
-                *out_error = "failed to read export frame pixels";
-            }
+        if (!presentation.readPixelsSync(rgba8_pixels.data(), static_cast<int>(job.width * 4u))) {
+            if (out_error) { *out_error = "failed to read export frame pixels"; }
             return false;
         }
         return true;
     }
 
-    bool step(
-        const RendererProjectSession& project_session,
-        std::string* out_error)
-    {
-        if (!job.active) {
-            return true;
-        }
+    bool step(const RendererProjectSession& project_session, std::string* out_error) {
+        if (!job.active) { return true; }
         if (job.completed_frames >= static_cast<std::int64_t>(job.duration_frames)) {
-            if (!flush_encoder(out_error)) {
-                return false;
-            }
+            if (!flush_encoder(out_error)) { return false; }
             job.active = false;
             job.state = static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED);
             job.error_text.clear();
@@ -3978,17 +3482,11 @@ struct MediaExportSession::Impl {
             return true;
         }
 
-        if (!render_current_frame(project_session, out_error)) {
-            return false;
-        }
-        if (!encode_current_frame(out_error)) {
-            return false;
-        }
+        if (!render_current_frame(project_session, out_error)) { return false; }
+        if (!encode_current_frame(out_error)) { return false; }
 
         if (job.completed_frames >= static_cast<std::int64_t>(job.duration_frames)) {
-            if (!flush_encoder(out_error)) {
-                return false;
-            }
+            if (!flush_encoder(out_error)) { return false; }
             job.active = false;
             job.state = static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED);
             job.error_text.clear();
@@ -3999,14 +3497,9 @@ struct MediaExportSession::Impl {
 };
 
 MediaExportSession::MediaExportSession()
-    : m_impl(std::make_unique<Impl>())
-{
-}
+    : m_impl(std::make_unique<Impl>()) {}
 
-MediaExportSession::~MediaExportSession()
-{
-    cancelActiveExport();
-}
+MediaExportSession::~MediaExportSession() { cancelActiveExport(); }
 
 MediaExportSession::MediaExportSession(MediaExportSession&&) noexcept = default;
 
@@ -4015,23 +3508,16 @@ MediaExportSession& MediaExportSession::operator=(MediaExportSession&&) noexcept
 bool MediaExportSession::getCapabilities(
     EngineMediaExportCapabilities* out_capabilities,
     EngineMediaExportCapability* out_entries,
-    std::uint32_t entry_capacity) const
-{
-    if (!out_capabilities) {
-        return false;
-    }
+    std::uint32_t entry_capacity) const {
+    if (!out_capabilities) { return false; }
 
     const std::vector<CapabilitySnapshot> snapshots = capability_snapshots();
     *out_capabilities = engine_media_export_capabilities_defaults_v1();
     out_capabilities->capability_count =
         static_cast<std::uint32_t>(snapshots.size());
 
-    if (!out_entries) {
-        return entry_capacity == 0u;
-    }
-    if (entry_capacity < out_capabilities->capability_count) {
-        return false;
-    }
+    if (!out_entries) { return entry_capacity == 0u; }
+    if (entry_capacity < out_capabilities->capability_count) { return false; }
 
     for (std::uint32_t index = 0u; index < out_capabilities->capability_count; ++index) {
         const CapabilitySnapshot& snapshot = snapshots[index];
@@ -4043,7 +3529,7 @@ bool MediaExportSession::getCapabilities(
             snapshot.hardware_id.empty() ? 0u : 1u;
         capability.has_software_encoder =
             snapshot.software_id.empty() ? 0u : 1u;
-            
+
         copy_export_text(capability.hardware_encoder_id, snapshot.hardware_id);
         copy_export_text(capability.hardware_encoder_name, snapshot.hardware_name);
         copy_export_text(capability.software_encoder_id, snapshot.software_id);
@@ -4057,12 +3543,9 @@ bool MediaExportSession::getCapabilities(
 bool MediaExportSession::start(
     const RendererProjectSession& project_session,
     const EngineMediaExportRequest& request,
-    std::string* out_error)
-{
+    std::string* out_error) {
     if (!m_impl) {
-        if (out_error) {
-            *out_error = "media export session is unavailable";
-        }
+        if (out_error) { *out_error = "media export session is unavailable"; }
         return false;
     }
     return m_impl->begin_job(project_session, request, out_error);
@@ -4070,32 +3553,21 @@ bool MediaExportSession::start(
 
 bool MediaExportSession::poll(
     const RendererProjectSession& project_session,
-    EngineMediaExportProgress* out_progress)
-{
-    if (!m_impl || !out_progress) {
-        return false;
-    }
+    EngineMediaExportProgress* out_progress) {
+    if (!m_impl || !out_progress) { return false; }
 
     if (m_impl->job.active) {
         std::string error_text;
-        if (!m_impl->step(project_session, &error_text)) {
-            m_impl->fail_job(error_text);
-        }
+        if (!m_impl->step(project_session, &error_text)) { m_impl->fail_job(error_text); }
     }
     m_impl->fill_progress(out_progress);
     return true;
 }
 
-bool MediaExportSession::isActive() const
-{
-    return m_impl && m_impl->job.active;
-}
+bool MediaExportSession::isActive() const { return m_impl && m_impl->job.active; }
 
-void MediaExportSession::cancelActiveExport()
-{
-    if (m_impl) {
-        m_impl->cancel_active_job();
-    }
+void MediaExportSession::cancelActiveExport() {
+    if (m_impl) { m_impl->cancel_active_job(); }
 }
 
 }
@@ -4111,19 +3583,17 @@ out vec4 FragColor;
 uniform sampler2D uYTexture;
 uniform sampler2D uUvTexture;
 uniform sampler2D uVTexture;
-uniform int uPlanarChroma; 
-uniform int uColorRange; 
-uniform int uColorMatrix; 
-uniform int uUvSwapped; 
-uniform int uBitsPerSample; 
-uniform int uColorTransfer; 
+uniform int uPlanarChroma;
+uniform int uColorRange;
+uniform int uColorMatrix;
+uniform int uUvSwapped;
+uniform int uBitsPerSample;
+uniform int uColorTransfer;
 
 #include "color_space.glsl"
 
 float normalizeYuvSample(float sampleValue) {
-    if (uBitsPerSample == 10) {
-        return clamp(sampleValue * (65535.0 / 65472.0), 0.0, 1.0);
-    }
+    if (uBitsPerSample == 10) { return clamp(sampleValue * (65535.0 / 65472.0), 0.0, 1.0); }
     return sampleValue;
 }
 
@@ -4143,9 +3613,7 @@ void main() {
             normalizeYuvSample(texture(uUvTexture, uv_sample).r),
             normalizeYuvSample(texture(uUvTexture, uv_sample).g));
     }
-    if (uUvSwapped != 0) {
-        uv_sample_value = uv_sample_value.gr;
-    }
+    if (uUvSwapped != 0) { uv_sample_value = uv_sample_value.gr; }
 
     float y_scaled;
     vec2 c_scaled;
@@ -4205,60 +3673,40 @@ namespace {
 
 constexpr GLbitfield kMapReadBits = GL_MAP_READ_BIT;
 
-} 
+}
 
 ReadbackPboRing::ReadbackPboRing() = default;
 
-ReadbackPboRing::~ReadbackPboRing() {
-    flush();
-}
+ReadbackPboRing::~ReadbackPboRing() { flush(); }
 
 bool ReadbackPboRing::isReady() const {
-    if (m_width <= 0 || m_height <= 0 || m_row_bytes < m_width * 4) {
-        return false;
-    }
+    if (m_width <= 0 || m_height <= 0 || m_row_bytes < m_width * 4) { return false; }
     for (const Slot& slot : m_slots) {
-        if (slot.pbo == 0u) {
-            return false;
-        }
+        if (slot.pbo == 0u) { return false; }
     }
     return true;
 }
 
 bool ReadbackPboRing::isPrimed() const {
-    if (!isReady()) {
-        return false;
-    }
+    if (!isReady()) { return false; }
     for (const Slot& slot : m_slots) {
-        if (slot.fence != nullptr) {
-            return true;
-        }
+        if (slot.fence != nullptr) { return true; }
     }
     return false;
 }
 
 bool ReadbackPboRing::hasPendingValidReadback() const {
-    if (!isReady()) {
-        return false;
-    }
+    if (!isReady()) { return false; }
     for (const Slot& slot : m_slots) {
-        if (slot.fence != nullptr && slot.metadata.valid) {
-            return true;
-        }
+        if (slot.fence != nullptr && slot.metadata.valid) { return true; }
     }
     return false;
 }
 
-bool ReadbackPboRing::allocateSlot(
-    Slot& slot,
-    int width,
-    int height,
-    int row_bytes) {
+bool ReadbackPboRing::allocateSlot(Slot& slot, int width, int height, int row_bytes) {
     destroySlot(slot);
     glGenBuffers(1, &slot.pbo);
-    if (slot.pbo == 0u) {
-        return false;
-    }
+    if (slot.pbo == 0u) { return false; }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
     glBufferData(
         GL_PIXEL_PACK_BUFFER,
@@ -4284,9 +3732,7 @@ void ReadbackPboRing::destroySlot(Slot& slot) {
 
 void ReadbackPboRing::flush() {
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
-    for (Slot& slot : m_slots) {
-        destroySlot(slot);
-    }
+    for (Slot& slot : m_slots) { destroySlot(slot); }
     m_write_index = 0u;
     m_width = 0;
     m_height = 0;
@@ -4294,17 +3740,10 @@ void ReadbackPboRing::flush() {
 }
 
 bool ReadbackPboRing::ensureSize(int width, int height, int row_bytes) {
-    if (width <= 0 || height <= 0) {
-        return false;
-    }
+    if (width <= 0 || height <= 0) { return false; }
     const int resolved_row_bytes = row_bytes > 0 ? row_bytes : width * 4;
-    if (resolved_row_bytes < width * 4) {
-        return false;
-    }
-    if (m_width == width && m_height == height &&
-        m_row_bytes == resolved_row_bytes && isReady()) {
-        return true;
-    }
+    if (resolved_row_bytes < width * 4) { return false; }
+    if (m_width == width && m_height == height && m_row_bytes == resolved_row_bytes && isReady()) { return true; }
     flush();
     m_width = width;
     m_height = height;
@@ -4365,28 +3804,18 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
-    glBlitFramebuffer(
-        0, h,
-        w, 0,
-        0, 0,
-        w, h,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
+    glBlitFramebuffer(0, h, w, 0, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
     const std::uint32_t just_written_index = m_write_index;
     Slot& write_slot = m_slots[just_written_index];
     if (write_slot.fence) {
-        const GLenum wait = glClientWaitSync(
-            write_slot.fence,
-            0,
-            allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
+        const GLenum wait = glClientWaitSync(write_slot.fence, 0, allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
         if (allow_frame_drop && wait == GL_TIMEOUT_EXPIRED) {
             m_last_outcome = LastOutcome::SkipFenceNotReady;
             return false;
         }
         if (wait == GL_WAIT_FAILED) {
-            ENGINE_LOG_ERROR(
-                "ReadbackPboRing - glClientWaitSync failed on overwrite");
+            ENGINE_LOG_ERROR("ReadbackPboRing - glClientWaitSync failed on overwrite");
             m_last_outcome = LastOutcome::WaitFailed;
             return false;
         }
@@ -4394,17 +3823,14 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         write_slot.fence = nullptr;
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
-    const auto read_start = std::chrono::steady_clock::now();
-    {
+    const auto read_start = std::chrono::steady_clock::now(); {
         const ScopedPackAlignment pack_alignment(1);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, write_slot.pbo);
         if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
             glPixelStorei(GL_PACK_ROW_LENGTH, pbo_row_bytes / 4);
         }
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
-            glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-        }
+        if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) { glPixelStorei(GL_PACK_ROW_LENGTH, 0); }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     }
     const auto read_end = std::chrono::steady_clock::now();
@@ -4423,17 +3849,13 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         m_last_outcome = LastOutcome::SkipNoFence;
         return false;
     }
-    const GLenum wait_status = glClientWaitSync(
-        read_slot.fence,
-        0,
-        allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
+    const GLenum wait_status = glClientWaitSync(read_slot.fence, 0, allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
     if (allow_frame_drop && wait_status == GL_TIMEOUT_EXPIRED) {
         m_last_outcome = LastOutcome::SkipFenceNotReady;
         return false;
     }
     if (wait_status == GL_WAIT_FAILED) {
-        ENGINE_LOG_ERROR(
-            "ReadbackPboRing - glClientWaitSync failed on read");
+        ENGINE_LOG_ERROR("ReadbackPboRing - glClientWaitSync failed on read");
         m_last_outcome = LastOutcome::WaitFailed;
         return false;
     }
@@ -4444,8 +3866,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     const std::size_t copy_bytes =
         static_cast<std::size_t>(pbo_row_bytes) * static_cast<std::size_t>(h);
     const auto map_start = std::chrono::steady_clock::now();
-    void* mapped = glMapBufferRange(
-        GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
+    void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
     if (!mapped) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
         ENGINE_LOG_ERROR("ReadbackPboRing - glMapBufferRange returned null");
@@ -4467,9 +3888,7 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     const auto map_end = std::chrono::steady_clock::now();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
-    if (out_published_metadata) {
-        *out_published_metadata = read_slot.metadata;
-    }
+    if (out_published_metadata) { *out_published_metadata = read_slot.metadata; }
     read_slot.metadata = ReadbackPboMetadata{};
     m_last_outcome = LastOutcome::Ok;
     return true;
@@ -4478,9 +3897,470 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
 }
 
 
-Лістинг А.7 – timeline_panel_keyframe_actions.dart (lib/features/timeline/application)
+Лістинг А.7 – timeline_panel_keyframe_actions.dart (lib/features/timeline/application/keyframes)
 
-[ФАЙЛ НЕ ЗНАЙДЕНО: lib/features/timeline/application/timeline_panel_keyframe_actions.dart]
+part of '../timeline_panel_controller.dart';
+
+extension TimelinePanelKeyframeActions on TimelinePanelController {
+  void revealAnimatedPropertiesForActiveLayer() {
+    final layerId = state.activeLayerId;
+    if (layerId <= 0) { return; }
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    if (groups.isEmpty) { return; }
+    final animatedProperties = timelineAnimatedPropertiesForGroups(groups: groups);
+    final firstAnimatedProperty = animatedProperties.isEmpty
+        ? TimelineTransformPropertyId.position.animatedProperty
+        : animatedProperties.first;
+    final firstGraphChannel = timelineFirstGraphChannelForProperty(
+      layerId: layerId,
+      groups: groups,
+      propertyId: firstAnimatedProperty,
+    );
+    final expandedLayerIds = Set<int>.from(state.expandedLayerIds)
+      ..add(layerId);
+    state = state.copyWith(expandedLayerIds: expandedLayerIds, errorMessage: () => null);
+    ref
+        .read(timelineSelectionControllerProvider.notifier)
+        .replaceSelectedKeyframes(
+          _keyframeSelectionsAtFrame(
+            layerId: layerId,
+            propertyId: firstAnimatedProperty,
+            frameIndex: state.activeFrame,
+          ),
+          anchor: TimelineKeyframeSelection(
+            layerId: layerId,
+            propertyId: firstAnimatedProperty,
+            frameIndex: state.activeFrame,
+          ),
+          primaryProperty: TimelineAnimatedPropertySelection(layerId: layerId, propertyId: firstAnimatedProperty),
+        );
+    ref
+        .read(timelineGraphControllerProvider.notifier)
+        .setFocusedCurve(firstGraphChannel);
+  }
+
+  Future<void> togglePropertyAnimationForLayer({
+    required EngineLayerSnapshot layer,
+    required TimelineTransformPropertyId propertyId,
+  }) async { await toggleAnimatedPropertyForLayer(layer: layer, propertyId: propertyId.animatedProperty); }
+
+  Future<void> toggleAnimatedPropertyForLayer({
+    required EngineLayerSnapshot layer,
+    required TimelineAnimatedPropertyId propertyId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || layer.locked) { return; }
+    final before = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
+    final transformProperty = propertyId.transformProperty;
+    if (before.isEmpty && transformProperty == null) {
+      state = state.copyWith(errorMessage: () => 'Effect animation needs an existing animated channel.');
+      return;
+    }
+    if (state.activeLayerId != layer.id) { await selectLayer(layer); }
+    try {
+      if (before.isEmpty && transformProperty != null) {
+        for (var componentIndex = 0; componentIndex < transformProperty.componentCount; componentIndex += 1) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .togglePropertyAnimation(
+                compositionId: compositionId,
+                layerId: layer.id,
+                domain: propertyId.domain,
+                slotIndex: propertyId.slotIndex,
+                componentIndex: componentIndex,
+              );
+        }
+      } else {
+        for (final channel in before) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .togglePropertyAnimation(
+                compositionId: compositionId,
+                layerId: layer.id,
+                domain: propertyId.domain,
+                slotIndex: propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Property animation command failed: $error');
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: before.isEmpty ? 'Enable Animation' : 'Disable Animation',
+            undo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                before,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
+            redo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                after,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+            },
+          ),
+        );
+    final nextProperty = after.isEmpty
+        ? null
+        : TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId);
+    final nextSelection = after.isEmpty
+        ? const <TimelineKeyframeSelection>{}
+        : _keyframeSelectionsAtFrame(layerId: layer.id, propertyId: propertyId, frameIndex: state.activeFrame);
+    ref
+        .read(timelineSelectionControllerProvider.notifier)
+        .replaceSelectedKeyframes(
+          nextSelection,
+          anchor: after.isEmpty
+              ? null
+              : TimelineKeyframeSelection(layerId: layer.id, propertyId: propertyId, frameIndex: state.activeFrame),
+          primaryProperty: nextProperty,
+        );
+    ref
+        .read(timelineGraphControllerProvider.notifier)
+        .setFocusedCurve(nextProperty == null ? null : _resolveGraphChannelForProperty(nextProperty));
+    state = state.copyWith(errorMessage: () => null);
+  }
+
+  Future<void> toggleSelectedPropertyKeyAtCurrentFrame() async {
+    final selection = _selectionState.primaryProperty;
+    if (selection == null) { return; }
+    final layer = _layerById(selection.layerId);
+    if (layer == null) { return; }
+    await togglePropertyKeyAtCurrentFrame(layer: layer, propertyId: selection.propertyId);
+  }
+
+  Future<void> togglePropertyKeyAtCurrentFrame({
+    required EngineLayerSnapshot layer,
+    required TimelineAnimatedPropertyId propertyId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || layer.locked) { return; }
+    final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
+    final operationFrame = state.activeFrame;
+    final beforeSelection = _selectionState.selectedKeyframes;
+    final beforeAnchor = _selectionState.keyframeAnchor;
+    final beforeProperty = _selectionState.primaryProperty;
+    final wasDelete = timelinePropertyHasKeyAtFrame(
+      groups: groups,
+      propertyId: propertyId,
+      frameIndex: operationFrame,
+    );
+    final operationSelection = _keyframeSelectionsAtFrame(
+      layerId: layer.id,
+      propertyId: propertyId,
+      frameIndex: operationFrame,
+    );
+    if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
+      final transformProperty = propertyId.transformProperty;
+      if (transformProperty == null) {
+        state = state.copyWith(errorMessage: () => 'Effect keyframe creation needs an existing animated channel.');
+        return;
+      }
+      await togglePropertyAnimationForLayer(layer: layer, propertyId: transformProperty);
+      return;
+    }
+    final before = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
+    final frames = [state.activeFrame];
+    final existingChannels = before;
+    try {
+      if (timelinePropertyHasKeyAtFrame(groups: groups, propertyId: propertyId, frameIndex: state.activeFrame)) {
+        for (final channel in existingChannels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .deletePropertyKeyframes(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frames: frames,
+              );
+        }
+      } else {
+        for (final channel in existingChannels) {
+          await ref
+              .read(engineServiceProvider.notifier)
+              .setPropertyKeyframe(
+                compositionId: compositionId,
+                layerId: channel.layerId,
+                domain: channel.propertyId.domain,
+                slotIndex: channel.propertyId.slotIndex,
+                componentIndex: channel.componentIndex,
+                frameIndex: state.activeFrame,
+                value: _propertyComponentValueAtActiveFrame(layer, propertyId, channel.componentIndex),
+              );
+        }
+      }
+    } catch (error) {
+      state = state.copyWith(errorMessage: () => 'Keyframe command failed: $error');
+      return;
+    }
+    await _refreshTimelineOnly(compositionId);
+    final after = captureTimelinePropertyChannelSnapshots(
+      layerId: layer.id,
+      propertyId: propertyId,
+      readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
+    );
+    final afterSelection = _keyframeSelectionsAtFrame(
+      layerId: layer.id,
+      propertyId: propertyId,
+      frameIndex: state.activeFrame,
+    );
+    final afterAnchor = afterSelection.isEmpty
+        ? null
+        : TimelineKeyframeSelection(layerId: layer.id, propertyId: propertyId, frameIndex: state.activeFrame);
+    final afterProperty = afterSelection.isEmpty
+        ? null
+        : TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId);
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
+          CallbackHistoryCommand(
+            label: wasDelete ? 'Delete Keyframe' : 'Add Keyframe',
+            undo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                before,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+              if (wasDelete) {
+                ref
+                    .read(timelineSelectionControllerProvider.notifier)
+                    .replaceSelectedKeyframes(
+                      operationSelection,
+                      anchor: operationSelection.isEmpty
+                          ? null
+                          : TimelineKeyframeSelection(
+                              layerId: layer.id,
+                              propertyId: propertyId,
+                              frameIndex: operationFrame,
+                            ),
+                      primaryProperty: operationSelection.isEmpty
+                          ? null
+                          : TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+                    );
+                return;
+              }
+              ref
+                  .read(timelineSelectionControllerProvider.notifier)
+                  .replaceSelectedKeyframes(beforeSelection, anchor: beforeAnchor, primaryProperty: beforeProperty);
+            },
+            redo: (ref) async {
+              await applyTimelineChannelSnapshots(
+                ref.read(engineServiceProvider.notifier),
+                compositionId,
+                after,
+                touchedProperties: {
+                  TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+                },
+                readGroupsByLayerId: () => ref
+                    .read(timelinePanelControllerProvider)
+                    .animatedPropertyGroupsByLayerId,
+              );
+              await ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  ._refreshTimelineOnly(compositionId);
+              if (wasDelete) {
+                ref
+                    .read(timelineSelectionControllerProvider.notifier)
+                    .replaceSelectedKeyframes(
+                      const {},
+                      anchor: null,
+                      primaryProperty: null,
+                    );
+                return;
+              }
+              ref
+                  .read(timelineSelectionControllerProvider.notifier)
+                  .replaceSelectedKeyframes(afterSelection, anchor: afterAnchor, primaryProperty: afterProperty);
+            },
+          ),
+        );
+    ref
+        .read(timelineSelectionControllerProvider.notifier)
+        .replaceSelectedKeyframes(
+          _keyframeSelectionsAtFrame(layerId: layer.id, propertyId: propertyId, frameIndex: state.activeFrame),
+          anchor: TimelineKeyframeSelection(layerId: layer.id, propertyId: propertyId, frameIndex: state.activeFrame),
+          primaryProperty: TimelineAnimatedPropertySelection(layerId: layer.id, propertyId: propertyId),
+        );
+    state = state.copyWith(errorMessage: () => null);
+  }
+
+  Future<void> jumpToPreviousKeyframe() async { await _jumpToAdjacentKeyframe(direction: -1); }
+
+  Future<void> jumpToNextKeyframe() async { await _jumpToAdjacentKeyframe(direction: 1); }
+
+  Future<void> jumpToPropertyKeyframe({
+    required int layerId,
+    required TimelineAnimatedPropertyId propertyId,
+    required int direction,
+  }) async {
+    await _jumpToAdjacentKeyframe(
+      direction: direction,
+      propertySelection: TimelineAnimatedPropertySelection(layerId: layerId, propertyId: propertyId),
+    );
+  }
+
+  Set<TimelineKeyframeSelection> _keyframeSelectionsAtFrame({
+    required int layerId,
+    required TimelineAnimatedPropertyId propertyId,
+    required int frameIndex,
+  }) {
+    final groups = state.animatedPropertyGroupsByLayerId[layerId] ?? const [];
+    return timelineKeyframeSelectionsAtFrame(
+      layerId: layerId,
+      groups: groups,
+      propertyId: propertyId,
+      frameIndex: frameIndex,
+    );
+  }
+
+  TimelineGraphChannelAddress? _resolveGraphChannelForProperty(TimelineAnimatedPropertySelection? selection) {
+    if (selection == null) { return null; }
+    final current = ref
+        .read(timelineGraphControllerProvider)
+        .focus
+        .focusedCurve;
+    if (current != null &&
+        current.layerId == selection.layerId &&
+        current.propertyId == selection.propertyId &&
+        _graphChannelExistsInState(current)) { return current; }
+    final groups =
+        state.animatedPropertyGroupsByLayerId[selection.layerId] ?? const [];
+    return timelineFirstGraphChannelForProperty(
+      layerId: selection.layerId,
+      groups: groups,
+      propertyId: selection.propertyId,
+    );
+  }
+
+  bool _graphChannelExistsInState(TimelineGraphChannelAddress address) {
+    return timelineGraphChannelExists(address: address, groupsByLayerId: state.animatedPropertyGroupsByLayerId);
+  }
+
+  Future<void> _jumpToAdjacentKeyframe({
+    required int direction,
+    TimelineAnimatedPropertySelection? propertySelection,
+  }) async {
+    final targetProperty = propertySelection ?? _selectionState.primaryProperty;
+    if (targetProperty != null) {
+      final groups =
+          state.animatedPropertyGroupsByLayerId[targetProperty.layerId] ??
+          const [];
+      final frames = timelineKeyframesByFrame(groups: groups, propertyId: targetProperty.propertyId).keys;
+      final targetFrame = _adjacentFrame(frames, state.activeFrame, direction);
+      if (targetFrame != null) {
+        ref
+            .read(timelineSelectionControllerProvider.notifier)
+            .replaceSelectedKeyframes(
+              _keyframeSelectionsAtFrame(
+                layerId: targetProperty.layerId,
+                propertyId: targetProperty.propertyId,
+                frameIndex: targetFrame,
+              ),
+              anchor: TimelineKeyframeSelection(
+                layerId: targetProperty.layerId,
+                propertyId: targetProperty.propertyId,
+                frameIndex: targetFrame,
+              ),
+              primaryProperty: targetProperty,
+            );
+        state = state.copyWith(errorMessage: () => null);
+        await setActiveFrame(targetFrame);
+      }
+      return;
+    }
+    final activeLayerId = state.activeLayerId;
+    if (activeLayerId <= 0) { return; }
+    final groups =
+        state.animatedPropertyGroupsByLayerId[activeLayerId] ?? const [];
+    final frames = <int>{};
+    for (final propertyId in timelineAnimatedPropertiesForGroups(groups: groups)) {
+      frames.addAll(timelineKeyframesByFrame(groups: groups, propertyId: propertyId).keys);
+    }
+    final targetFrame = _adjacentFrame(frames, state.activeFrame, direction);
+    if (targetFrame != null) { await setActiveFrame(targetFrame); }
+  }
+
+  double _propertyComponentValueAtActiveFrame(
+    EngineLayerSnapshot layer,
+    TimelineAnimatedPropertyId propertyId,
+    int componentIndex,
+  ) {
+    final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
+    return timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: propertyId,
+      componentIndex: componentIndex,
+      frameIndex: state.activeFrame,
+    );
+  }
+}
+
+int? _adjacentFrame(Iterable<int> frames, int activeFrame, int direction) {
+  int? candidate;
+  for (final frame in frames) {
+    if (direction < 0) {
+      if (frame >= activeFrame) { continue; }
+      if (candidate == null || frame > candidate) { candidate = frame; }
+      continue;
+    }
+    if (frame <= activeFrame) { continue; }
+    if (candidate == null || frame < candidate) { candidate = frame; }
+  }
+  return candidate;
+}
+
 
 Лістинг А.8 – project_io.cpp (EngineCore/src/io/project)
 
@@ -4501,7 +4381,7 @@ namespace AnimationAPP {
 
 namespace {
 
-constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; 
+constexpr std::uint32_t kProjectFileMagic = 0x4A525041u;
 constexpr std::uint32_t kProjectFileVersion = 14u;
 
 struct RasterChunkHeader {
@@ -4526,17 +4406,9 @@ bool write_u32(std::ofstream& stream, std::uint32_t value) {
     return static_cast<bool>(stream);
 }
 
-bool read_u32(
-    const std::vector<std::uint8_t>& bytes,
-    std::size_t* cursor,
-    std::uint32_t* out_value) {
-    if (!cursor || !out_value) {
-        return false;
-    }
-    if (*cursor > bytes.size() ||
-        bytes.size() - *cursor < sizeof(std::uint32_t)) {
-        return false;
-    }
+bool read_u32(const std::vector<std::uint8_t>& bytes, std::size_t* cursor, std::uint32_t* out_value) {
+    if (!cursor || !out_value) { return false; }
+    if (*cursor > bytes.size() || bytes.size() - *cursor < sizeof(std::uint32_t)) { return false; }
     std::uint32_t value = 0u;
     std::memcpy(&value, bytes.data() + *cursor, sizeof(value));
     *cursor += sizeof(value);
@@ -4549,17 +4421,9 @@ bool write_u64(std::ofstream& stream, std::uint64_t value) {
     return static_cast<bool>(stream);
 }
 
-bool read_u64(
-    const std::vector<std::uint8_t>& bytes,
-    std::size_t* cursor,
-    std::uint64_t* out_value) {
-    if (!cursor || !out_value) {
-        return false;
-    }
-    if (*cursor > bytes.size() ||
-        bytes.size() - *cursor < sizeof(std::uint64_t)) {
-        return false;
-    }
+bool read_u64(const std::vector<std::uint8_t>& bytes, std::size_t* cursor, std::uint64_t* out_value) {
+    if (!cursor || !out_value) { return false; }
+    if (*cursor > bytes.size() || bytes.size() - *cursor < sizeof(std::uint64_t)) { return false; }
     std::uint64_t value = 0u;
     std::memcpy(&value, bytes.data() + *cursor, sizeof(value));
     *cursor += sizeof(value);
@@ -4568,9 +4432,7 @@ bool read_u64(
 }
 
 bool document_has_valid_active_ids(const ProjectDocument& document) {
-    if (!find_default_composition(document)) {
-        return false;
-    }
+    if (!find_default_composition(document)) { return false; }
     const Composition* active_composition = nullptr;
     for (const Composition& composition : document.compositions) {
         if (composition.id == document.active_composition_id) {
@@ -4578,21 +4440,13 @@ bool document_has_valid_active_ids(const ProjectDocument& document) {
             break;
         }
     }
-    if (!active_composition) {
-        return false;
-    }
-    if (active_composition->duration_frames == 0u) {
-        return false;
-    }
+    if (!active_composition) { return false; }
+    if (active_composition->duration_frames == 0u) { return false; }
     if (active_composition->active_frame.to_frame_units() < 0 ||
         active_composition->active_frame.to_frame_units() >=
             static_cast<std::int64_t>(active_composition->duration_frames) *
-                static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
-        return false;
-    }
-    if (active_composition->active_layer_id == 0u) {
-        return true;
-    }
+                static_cast<std::int64_t>(FrameTime::kSubframeResolution)) { return false; }
+    if (active_composition->active_layer_id == 0u) { return true; }
     return find_layer_by_id(*active_composition, active_composition->active_layer_id) != nullptr;
 }
 
@@ -4605,38 +4459,22 @@ bool find_raster_dimensions(
     std::uint32_t* out_height) {
     if (composition_id == 0u && layer_id == 0u) {
         for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
-            if (payload.drawing_id != drawing_id) {
-                continue;
-            }
-            if (payload.width == 0u || payload.height == 0u) {
-                return false;
-            }
-            if (out_width) {
-                *out_width = payload.width;
-            }
-            if (out_height) {
-                *out_height = payload.height;
-            }
+            if (payload.drawing_id != drawing_id) { continue; }
+            if (payload.width == 0u || payload.height == 0u) { return false; }
+            if (out_width) { *out_width = payload.width; }
+            if (out_height) { *out_height = payload.height; }
             return true;
         }
         return false;
     }
     for (const Composition& composition : document.compositions) {
-        if (composition.id != composition_id) {
-            continue;
-        }
+        if (composition.id != composition_id) { continue; }
         for (const Layer& layer : composition.layers) {
-            if (layer.id != layer_id || layer.kind != LayerKind::Raster) {
-                continue;
-            }
+            if (layer.id != layer_id || layer.kind != LayerKind::Raster) { continue; }
             const RasterLayer* raster =
                 find_raster_layer_by_layer_id(composition, layer_id);
-            if (!raster) {
-                return false;
-            }
-            if (raster->width == 0u || raster->height == 0u) {
-                return false;
-            }
+            if (!raster) { return false; }
+            if (raster->width == 0u || raster->height == 0u) { return false; }
             bool payload_found = false;
             for (const ExposureSpan& exposure : raster->exposures) {
                 if (exposure.drawing_id == drawing_id) {
@@ -4644,15 +4482,9 @@ bool find_raster_dimensions(
                     break;
                 }
             }
-            if (!payload_found) {
-                return false;
-            }
-            if (out_width) {
-                *out_width = raster->width;
-            }
-            if (out_height) {
-                *out_height = raster->height;
-            }
+            if (!payload_found) { return false; }
+            if (out_width) { *out_width = raster->width; }
+            if (out_height) { *out_height = raster->height; }
             return true;
         }
         return false;
@@ -4661,69 +4493,40 @@ bool find_raster_dimensions(
 }
 
 bool document_raster_topology_valid(const ProjectDocument& document) {
-    if (document.compositions.empty()) {
-        return false;
-    }
-    if (!document_has_valid_active_ids(document)) {
-        return false;
-    }
-    if (!validate_raster_layer_schema(document)) {
-        return false;
-    }
+    if (document.compositions.empty()) { return false; }
+    if (!document_has_valid_active_ids(document)) { return false; }
+    if (!validate_raster_layer_schema(document)) { return false; }
     std::vector<RasterPayloadDescriptor> payloads;
-    if (!collect_raster_payload_descriptors(document, &payloads)) {
-        return false;
-    }
+    if (!collect_raster_payload_descriptors(document, &payloads)) { return false; }
     for (const Composition& composition : document.compositions) {
-        if (composition.width == 0u || composition.height == 0u) {
-            return false;
-        }
-        if (composition.fps_num == 0u || composition.fps_den == 0u) {
-            return false;
-        }
-        if (composition.duration_frames == 0u) {
-            return false;
-        }
+        if (composition.width == 0u || composition.height == 0u) { return false; }
+        if (composition.fps_num == 0u || composition.fps_den == 0u) { return false; }
+        if (composition.duration_frames == 0u) { return false; }
         if (composition.active_frame.to_frame_units() < 0 ||
             composition.active_frame.to_frame_units() >=
                 static_cast<std::int64_t>(composition.duration_frames) *
-                    static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
-            return false;
-        }
-        if (composition.active_layer_id != 0u &&
-            !find_layer_by_id(composition, composition.active_layer_id)) {
+                    static_cast<std::int64_t>(FrameTime::kSubframeResolution)) { return false; }
+        if (composition.active_layer_id != 0u && !find_layer_by_id(composition, composition.active_layer_id)) {
             return false;
         }
         for (const Layer& layer : composition.layers) {
-            if (!is_supported_layer_kind(layer.kind)) {
-                return false;
-            }
-            if (!layer.frame_range.is_valid()) {
-                return false;
-            }
+            if (!is_supported_layer_kind(layer.kind)) { return false; }
+            if (!layer.frame_range.is_valid()) { return false; }
             if (layer.frame_range.start_frame < 0 ||
                 layer.frame_range.end_frame_exclusive > static_cast<std::int64_t>(composition.duration_frames)) {
                 return false;
             }
             if (const CompositionLayerContent* content = composition_content(layer)) {
-                if (!find_composition_by_id(document, content->source_composition_id)) {
-                    return false;
-                }
+                if (!find_composition_by_id(document, content->source_composition_id)) { return false; }
                 continue;
             }
             if (const MediaLayerContent* content = media_content(layer)) {
-                if (!media_content_schema_valid(*content)) {
-                    return false;
-                }
+                if (!media_content_schema_valid(*content)) { return false; }
                 continue;
             }
             const RasterLayer* canonical = raster_content(layer);
-            if (!canonical) {
-                continue;
-            }
-            if (canonical->width == 0u || canonical->height == 0u) {
-                return false;
-            }
+            if (!canonical) { continue; }
+            if (canonical->width == 0u || canonical->height == 0u) { return false; }
             for (const ExposureSpan& exposure : canonical->exposures) {
                 if (exposure.start < 0 ||
                     exposure.length <= 0 ||
@@ -4736,13 +4539,8 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
             const CompositionLayerContent* content = composition_content(layer);
-            if (!content || content->source_composition_id == 0u) {
-                continue;
-            }
-            if (composition_reference_would_cycle(
-                    document,
-                    composition.id,
-                    content->source_composition_id)) {
+            if (!content || content->source_composition_id == 0u) { continue; }
+            if (composition_reference_would_cycle(document, composition.id, content->source_composition_id)) {
                 return false;
             }
         }
@@ -4758,42 +4556,27 @@ bool payload_key_already_seen(
     for (const auto& entry : seen) {
         if (std::get<0>(entry) == composition_id &&
             std::get<1>(entry) == layer_id &&
-            std::get<2>(entry) == drawing_id) {
-            return true;
-        }
+            std::get<2>(entry) == drawing_id) { return true; }
     }
     return false;
 }
 
-bool collect_raster_payload_refs(
-    const ProjectDocument& document,
-    std::vector<RasterPayloadRef>* out_payloads) {
-    if (!out_payloads) {
-        return false;
-    }
+bool collect_raster_payload_refs(const ProjectDocument& document, std::vector<RasterPayloadRef>* out_payloads) {
+    if (!out_payloads) { return false; }
 
     out_payloads->clear();
     std::vector<DrawingId> seen_drawing_ids;
     for (const Composition& composition : document.compositions) {
         for (const Layer& layer : composition.layers) {
             const RasterLayer* canonical = raster_content(layer);
-            if (!canonical) {
-                continue;
-            }
-            if (canonical->width == 0u || canonical->height == 0u) {
-                return false;
-            }
+            if (!canonical) { continue; }
+            if (canonical->width == 0u || canonical->height == 0u) { return false; }
 
             std::vector<DrawingId> drawing_ids;
-            if (!collect_raster_drawing_ids(*canonical, &drawing_ids)) {
-                return false;
-            }
+            if (!collect_raster_drawing_ids(*canonical, &drawing_ids)) { return false; }
 
             for (const DrawingId drawing_id : drawing_ids) {
-                auto seen_it = std::find(
-                    seen_drawing_ids.begin(),
-                    seen_drawing_ids.end(),
-                    drawing_id);
+                auto seen_it = std::find(seen_drawing_ids.begin(), seen_drawing_ids.end(), drawing_id);
                 if (seen_it != seen_drawing_ids.end()) {
                     auto payload_it = std::find_if(
                         out_payloads->begin(),
@@ -4803,9 +4586,7 @@ bool collect_raster_payload_refs(
                         });
                     if (payload_it == out_payloads->end() ||
                         payload_it->width != canonical->width ||
-                        payload_it->height != canonical->height) {
-                        return false;
-                    }
+                        payload_it->height != canonical->height) { return false; }
                     continue;
                 }
                 seen_drawing_ids.push_back(drawing_id);
@@ -4815,17 +4596,11 @@ bool collect_raster_payload_refs(
         }
     }
     for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
-        if (payload.drawing_id == kInvalidDrawingId ||
-            payload.width == 0u ||
-            payload.height == 0u) {
-            return false;
-        }
+        if (payload.drawing_id == kInvalidDrawingId || payload.width == 0u || payload.height == 0u) { return false; }
         if (std::find(
                 seen_drawing_ids.begin(),
                 seen_drawing_ids.end(),
-                payload.drawing_id) != seen_drawing_ids.end()) {
-            continue;
-        }
+                payload.drawing_id) != seen_drawing_ids.end()) { continue; }
         seen_drawing_ids.push_back(payload.drawing_id);
         out_payloads->push_back(
             {0u, 0u, payload.drawing_id, payload.width, payload.height});
@@ -4835,90 +4610,57 @@ bool collect_raster_payload_refs(
 
 template <typename TValue>
 bool serialize_to_bytes(const TValue& value, std::vector<std::uint8_t>* out_bytes) {
-    if (!out_bytes) {
-        return false;
-    }
+    if (!out_bytes) { return false; }
     try {
         std::vector<unsigned char> buffer;
         zpp::serializer::memory_output_archive archive(buffer);
         archive(value);
         out_bytes->assign(buffer.begin(), buffer.end());
         return true;
-    } catch (...) {
-        return false;
-    }
+    } catch (...) { return false; }
 }
 
 template <typename TValue>
-bool deserialize_from_bytes(
-    const std::uint8_t* bytes,
-    std::size_t size,
-    TValue* out_value) {
-    if (!bytes || !out_value) {
-        return false;
-    }
+bool deserialize_from_bytes(const std::uint8_t* bytes, std::size_t size, TValue* out_value) {
+    if (!bytes || !out_value) { return false; }
     try {
         const auto* archive_bytes = reinterpret_cast<const unsigned char*>(bytes);
         zpp::serializer::memory_view_input_archive archive(archive_bytes, size);
         archive(*out_value);
         return archive.offset() == size;
-    } catch (...) {
-        return false;
-    }
+    } catch (...) { return false; }
 }
 
-} 
+}
 
 bool save_project(
     const ProjectDocument& document,
     const ProjectRuntimeRasterSource& raster_source,
     const char* path) {
-    if (!path || !*path) {
-        return false;
-    }
-    if (!raster_source.read_layer_linear_rgba16f) {
-        return false;
-    }
-    if (!document_raster_topology_valid(document)) {
-        return false;
-    }
+    if (!path || !*path) { return false; }
+    if (!raster_source.read_layer_linear_rgba16f) { return false; }
+    if (!document_raster_topology_valid(document)) { return false; }
     std::vector<RasterPayloadRef> payload_refs;
-    if (!collect_raster_payload_refs(document, &payload_refs)) {
-        return false;
-    }
+    if (!collect_raster_payload_refs(document, &payload_refs)) { return false; }
 
     std::vector<std::uint8_t> document_bytes;
-    if (!serialize_to_bytes(document, &document_bytes)) {
-        return false;
-    }
-    if (document_bytes.size() >
-        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
-        return false;
-    }
+    if (!serialize_to_bytes(document, &document_bytes)) { return false; }
+    if (document_bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) { return false; }
 
-    if (payload_refs.size() >
-        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
-        return false;
-    }
+    if (payload_refs.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) { return false; }
     const std::uint32_t raster_count =
         static_cast<std::uint32_t>(payload_refs.size());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    if (!stream.is_open()) {
-        return false;
-    }
+    if (!stream.is_open()) { return false; }
 
     if (!write_u32(stream, kProjectFileMagic) ||
         !write_u32(stream, kProjectFileVersion) ||
         !write_u32(stream, static_cast<std::uint32_t>(document_bytes.size())) ||
-        !write_u32(stream, raster_count)) {
-        return false;
-    }
+        !write_u32(stream, raster_count)) { return false; }
     stream.write(
         reinterpret_cast<const char*>(document_bytes.data()),
         static_cast<std::streamsize>(document_bytes.size()));
-    if (!stream.good()) {
-        return false;
-    }
+    if (!stream.good()) { return false; }
 
     for (const RasterPayloadRef& payload_ref : payload_refs) {
         LinearRgba16Image image;
@@ -4927,16 +4669,11 @@ bool save_project(
                 payload_ref.composition_id,
                 payload_ref.layer_id,
                 payload_ref.drawing_id,
-                &image)) {
-            return false;
-        }
+                &image)) { return false; }
         if (!linear_rgba16_image_layout_valid(image) ||
             image.width != static_cast<int>(payload_ref.width) ||
-            image.height != static_cast<int>(payload_ref.height)) {
-            return false;
-        }
-        if (image.pixels.size() >
-            static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
+            image.height != static_cast<int>(payload_ref.height)) { return false; }
+        if (image.pixels.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
         }
 
@@ -4953,46 +4690,29 @@ bool save_project(
             !write_u64(stream, chunk.drawing_id) ||
             !write_u32(stream, chunk.width) ||
             !write_u32(stream, chunk.height) ||
-            !write_u32(stream, chunk.pixel_words)) {
-            return false;
-        }
+            !write_u32(stream, chunk.pixel_words)) { return false; }
         stream.write(
             reinterpret_cast<const char*>(image.pixels.data()),
             static_cast<std::streamsize>(
                 image.pixels.size() * sizeof(std::uint16_t)));
-        if (!stream.good()) {
-            return false;
-        }
+        if (!stream.good()) { return false; }
     }
 
     return true;
 }
 
-bool load_project(
-    ProjectDocument* document,
-    const ProjectRuntimeRasterSink& raster_sink,
-    const char* path) {
-    if (!document || !path || !*path) {
-        return false;
-    }
-    if (!raster_sink.write_layer_linear_rgba16f) {
-        return false;
-    }
+bool load_project(ProjectDocument* document, const ProjectRuntimeRasterSink& raster_sink, const char* path) {
+    if (!document || !path || !*path) { return false; }
+    if (!raster_sink.write_layer_linear_rgba16f) { return false; }
 
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream.is_open()) {
-        return false;
-    }
+    if (!stream.is_open()) { return false; }
     const std::streamsize size = stream.tellg();
-    if (size <= 0) {
-        return false;
-    }
+    if (size <= 0) { return false; }
     stream.seekg(0, std::ios::beg);
 
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    if (!stream.read(reinterpret_cast<char*>(bytes.data()), size)) {
-        return false;
-    }
+    if (!stream.read(reinterpret_cast<char*>(bytes.data()), size)) { return false; }
 
     std::size_t cursor = 0u;
     std::uint32_t magic = 0u;
@@ -5002,35 +4722,20 @@ bool load_project(
     if (!read_u32(bytes, &cursor, &magic) ||
         !read_u32(bytes, &cursor, &version) ||
         !read_u32(bytes, &cursor, &document_size) ||
-        !read_u32(bytes, &cursor, &raster_count)) {
-        return false;
-    }
-    if (magic != kProjectFileMagic || version != kProjectFileVersion) {
-        return false;
-    }
-    if (cursor > bytes.size() || bytes.size() - cursor < document_size) {
-        return false;
-    }
+        !read_u32(bytes, &cursor, &raster_count)) { return false; }
+    if (magic != kProjectFileMagic || version != kProjectFileVersion) { return false; }
+    if (cursor > bytes.size() || bytes.size() - cursor < document_size) { return false; }
 
     ProjectDocument loaded_document;
-    if (!deserialize_from_bytes(
-            bytes.data() + cursor,
-            static_cast<std::size_t>(document_size),
-            &loaded_document)) {
+    if (!deserialize_from_bytes(bytes.data() + cursor, static_cast<std::size_t>(document_size), &loaded_document)) {
         return false;
     }
     cursor += static_cast<std::size_t>(document_size);
 
-    if (!document_raster_topology_valid(loaded_document)) {
-        return false;
-    }
+    if (!document_raster_topology_valid(loaded_document)) { return false; }
     std::vector<RasterPayloadRef> expected_payloads;
-    if (!collect_raster_payload_refs(loaded_document, &expected_payloads)) {
-        return false;
-    }
-    if (expected_payloads.size() != raster_count) {
-        return false;
-    }
+    if (!collect_raster_payload_refs(loaded_document, &expected_payloads)) { return false; }
+    if (expected_payloads.size() != raster_count) { return false; }
 
     std::vector<std::tuple<std::uint32_t, std::uint32_t, DrawingId>> seen_payloads;
     seen_payloads.reserve(raster_count);
@@ -5042,14 +4747,8 @@ bool load_project(
             !read_u64(bytes, &cursor, &chunk.drawing_id) ||
             !read_u32(bytes, &cursor, &chunk.width) ||
             !read_u32(bytes, &cursor, &chunk.height) ||
-            !read_u32(bytes, &cursor, &chunk.pixel_words)) {
-            return false;
-        }
-        if (payload_key_already_seen(
-                seen_payloads,
-                chunk.composition_id,
-                chunk.layer_id,
-                chunk.drawing_id)) {
+            !read_u32(bytes, &cursor, &chunk.pixel_words)) { return false; }
+        if (payload_key_already_seen(seen_payloads, chunk.composition_id, chunk.layer_id, chunk.drawing_id)) {
             return false;
         }
         seen_payloads.push_back(
@@ -5063,24 +4762,16 @@ bool load_project(
                 chunk.layer_id,
                 chunk.drawing_id,
                 &expected_width,
-                &expected_height)) {
-            return false;
-        }
-        if (chunk.width != expected_width || chunk.height != expected_height) {
-            return false;
-        }
+                &expected_height)) { return false; }
+        if (chunk.width != expected_width || chunk.height != expected_height) { return false; }
 
         const std::size_t expected_pixel_words =
             static_cast<std::size_t>(chunk.width) *
             static_cast<std::size_t>(chunk.height) *
             4u;
-        if (chunk.pixel_words != expected_pixel_words) {
-            return false;
-        }
+        if (chunk.pixel_words != expected_pixel_words) { return false; }
         const std::size_t pixel_bytes = expected_pixel_words * sizeof(std::uint16_t);
-        if (cursor > bytes.size() || bytes.size() - cursor < pixel_bytes) {
-            return false;
-        }
+        if (cursor > bytes.size() || bytes.size() - cursor < pixel_bytes) { return false; }
         LinearRgba16Image image;
         image.width = static_cast<int>(chunk.width);
         image.height = static_cast<int>(chunk.height);
@@ -5093,14 +4784,10 @@ bool load_project(
                 chunk.composition_id,
                 chunk.layer_id,
                 chunk.drawing_id,
-                image)) {
-            return false;
-        }
+                image)) { return false; }
     }
 
-    if (cursor != bytes.size()) {
-        return false;
-    }
+    if (cursor != bytes.size()) { return false; }
 
     *document = std::move(loaded_document);
     return true;
@@ -5194,10 +4881,7 @@ class _ViewportPanelState extends ConsumerState<ViewportPanel> {
                                 if (hostFrame.projectReady)
                                   Positioned.fill(
                                     child: hostFrame.textureId != -1
-                                        ? Texture(
-                                            textureId: hostFrame.textureId,
-                                            filterQuality: FilterQuality.none,
-                                          )
+                                        ? Texture(textureId: hostFrame.textureId, filterQuality: FilterQuality.none)
                                         : const SizedBox.expand(),
                                   )
                                 else
@@ -5240,12 +4924,7 @@ class _ViewportControlBar extends StatelessWidget {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: const Row(
-        children: [
-          _ViewportSamplingSelect(),
-          SizedBox(width: 12),
-          _ViewportFrameDropToggle(),
-          Spacer(),
-        ],
+        children: [_ViewportSamplingSelect(), SizedBox(width: 12), _ViewportFrameDropToggle(), Spacer()],
       ),
     );
   }
@@ -5257,9 +4936,7 @@ class _ViewportFrameDropToggle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final allowFrameDropping = ref.watch(
-      editorPreferencesValueProvider.select(
-        (preferences) => preferences.allowPreviewFrameDropping,
-      ),
+      editorPreferencesValueProvider.select((preferences) => preferences.allowPreviewFrameDropping),
     );
     final colors = ColorScheme.of(context);
     return AppTooltip(
@@ -5271,12 +4948,7 @@ class _ViewportFrameDropToggle extends ConsumerWidget {
         children: [
           Text(
             'Drop Frames',
-            style: TextStyle(
-              color: colors.mutedForeground,
-              fontSize: 11,
-              height: 1,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: colors.mutedForeground, fontSize: 11, height: 1, fontWeight: FontWeight.w700),
           ),
           const SizedBox(width: 6),
           EditorSwitch(
@@ -5301,21 +4973,14 @@ class _ViewportSamplingSelect extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(
-      viewportPanelControllerProvider.select((state) => state.samplingMode),
-    );
+    final mode = ref.watch(viewportPanelControllerProvider.select((state) => state.samplingMode));
     final colors = ColorScheme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           'Sampling',
-          style: TextStyle(
-            color: colors.mutedForeground,
-            fontSize: 11,
-            height: 1,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(color: colors.mutedForeground, fontSize: 11, height: 1, fontWeight: FontWeight.w700),
         ),
         const SizedBox(width: 6),
         SizedBox(
@@ -5336,10 +5001,7 @@ class _ViewportSamplingSelect extends ConsumerWidget {
               items: SelectItemList(
                 children: [
                   for (final item in EngineViewportSamplingMode.values)
-                    SelectItemButton(
-                      value: item,
-                      child: Text(_viewportSamplingModeLabel(item)),
-                    ),
+                    SelectItemButton(value: item, child: Text(_viewportSamplingModeLabel(item))),
                 ],
               ),
             ).call,
@@ -5409,42 +5071,29 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
   }
 
   Future<void> _ensureEngineInitialized(int width, int height) async {
-    if (width <= 0 || height <= 0) {
-      return;
-    }
-    if (ref.read(engineServiceProvider).initialized) {
-      return;
-    }
+    if (width <= 0 || height <= 0) { return; }
+    if (ref.read(engineServiceProvider).initialized) { return; }
     try {
       await _engine.init(width, height);
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> _ensureViewportOutputSize(int width, int height) async {
-    if (width <= 0 || height <= 0) {
-      return;
-    }
+    if (width <= 0 || height <= 0) { return; }
     _pendingOutputWidth = width;
     _pendingOutputHeight = height;
-    if (_outputResizeInFlight) {
-      return;
-    }
+    if (_outputResizeInFlight) { return; }
 
     _outputResizeInFlight = true;
     try {
       while (mounted) {
         final nextWidth = _pendingOutputWidth;
         final nextHeight = _pendingOutputHeight;
-        if (nextWidth == null || nextHeight == null) {
-          break;
-        }
+        if (nextWidth == null || nextHeight == null) { break; }
         _pendingOutputWidth = null;
         _pendingOutputHeight = null;
 
-        if (_lastOutputWidth == nextWidth && _lastOutputHeight == nextHeight) {
-          continue;
-        }
+        if (_lastOutputWidth == nextWidth && _lastOutputHeight == nextHeight) { continue; }
 
         try {
           await _engine.resizeOutput(nextWidth, nextHeight);
@@ -5453,9 +5102,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
         } catch (_) {
           _lastOutputWidth = null;
           _lastOutputHeight = null;
-          if (_pendingOutputWidth == null || _pendingOutputHeight == null) {
-            break;
-          }
+          if (_pendingOutputWidth == null || _pendingOutputHeight == null) { break; }
         }
       }
     } finally {
@@ -5465,32 +5112,18 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
 
   @override
   Widget build(BuildContext context) {
-    final textureId = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.textureId),
-    );
-    final engineInitialized = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.initialized),
-    );
-    final projectReady = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.projectReady),
-    );
+    final textureId = ref.watch(engineServiceProvider.select((engineState) => engineState.textureId));
+    final engineInitialized = ref.watch(engineServiceProvider.select((engineState) => engineState.initialized));
+    final projectReady = ref.watch(engineServiceProvider.select((engineState) => engineState.projectReady));
     final viewportDebugState = ref.watch(
-      engineServiceProvider.select(
-        (engineState) => engineState.viewportDebugState,
-      ),
+      engineServiceProvider.select((engineState) => engineState.viewportDebugState),
     );
     final viewportDebugMode = ref.watch(viewportDebugModeProvider);
-    final selectedTool = ref.watch(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-    );
+    final selectedTool = ref.watch(toolbarControllerProvider.select((state) => state.selectedTool));
     final activeCompositionId = ref.watch(
-      viewportPanelControllerProvider.select(
-        (state) => state.activeCompositionId,
-      ),
+      viewportPanelControllerProvider.select((state) => state.activeCompositionId),
     );
-    final transformToolState = ref.watch(
-      viewportPanelControllerProvider.select((state) => state.transformTool),
-    );
+    final transformToolState = ref.watch(viewportPanelControllerProvider.select((state) => state.transformTool));
     final activeLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.activeCompositionId == activeCompositionId
@@ -5500,10 +5133,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
     );
     final activeLayerAcceptsInput = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => _activeLayerAcceptsInputForTimelineState(
-          state,
-          activeCompositionId,
-        ),
+        (state) => _activeLayerAcceptsInputForTimelineState(state, activeCompositionId),
       ),
     );
     final activeLayerAcceptsTransform = ref.watch(
@@ -5532,10 +5162,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
                 .toDouble();
         final viewportSize = Size(constraints.maxWidth, viewportHeight);
         final devicePixelRatio = View.of(context).devicePixelRatio;
-        final outputSize = computeViewportOutputSize(
-          viewportSize: viewportSize,
-          devicePixelRatio: devicePixelRatio,
-        );
+        final outputSize = computeViewportOutputSize(viewportSize: viewportSize, devicePixelRatio: devicePixelRatio);
         _viewportController.rememberViewportMetrics(
           viewportSize: viewportSize,
           outputSize: outputSize,
@@ -5546,9 +5173,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
           final forceOverlaySync =
               engineInitialized && !_overlaySyncEngineInitialized;
           _overlaySyncEngineInitialized = engineInitialized;
-          unawaited(
-            _ensureEngineInitialized(outputSize.width, outputSize.height),
-          );
+          unawaited(_ensureEngineInitialized(outputSize.width, outputSize.height));
           if (engineInitialized) {
             final overlayEnabled =
                 projectReady &&
@@ -5575,16 +5200,10 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
                 ),
               ),
             );
-            if (viewportDebugMode) {
-              unawaited(_engine.refreshViewportDebugState());
-            }
+            if (viewportDebugMode) { unawaited(_engine.refreshViewportDebugState()); }
           }
           if (projectReady) {
-            if (!viewportDebugMode) {
-              unawaited(
-                _ensureViewportOutputSize(outputSize.width, outputSize.height),
-              );
-            }
+            if (!viewportDebugMode) { unawaited(_ensureViewportOutputSize(outputSize.width, outputSize.height)); }
             unawaited(_viewportController.syncViewportCameraContext());
           }
         });
@@ -5670,48 +5289,35 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
 
   @override
   void didChangeViewFocus(ViewFocusEvent event) {
-    if (event.state == ViewFocusState.unfocused) {
-      _cancelTransientInput();
-    }
+    if (event.state == ViewFocusState.unfocused) { _cancelTransientInput(); }
   }
 
   void _cancelTransientInput() {
-    _inputSession.cancelTransientInput(
-      engineInitialized: _engineReadyForInput,
-      postPointer: _postPointer,
-    );
+    _inputSession.cancelTransientInput(engineInitialized: _engineReadyForInput, postPointer: _postPointer);
     _clearTransformDragBaseline();
   }
 
   KeyEventResult _onKeyEvent(KeyEvent event) {
     final hotkeyResult = ref.read(editorHotkeyDispatcherProvider).handle(event);
-    if (hotkeyResult == KeyEventResult.handled) {
-      return hotkeyResult;
-    }
+    if (hotkeyResult == KeyEventResult.handled) { return hotkeyResult; }
     return _inputSession.handleKeyEvent(event)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;
   }
 
   void _postPointer(EnginePointerEvent event) {
-    if (_disposed) {
-      return;
-    }
+    if (_disposed) { return; }
     _engine.postPointerUnawaited(event);
   }
 
   Future<void> _postPointerAwaited(EnginePointerEvent event) async {
-    if (_disposed) {
-      return;
-    }
+    if (_disposed) { return; }
     await _engine.postPointerAwaited(event);
   }
 
   Future<void> _recordCommittedBrushStroke(ToolId selectedTool) async {
     final snapshot = await _engine.takeCommittedBrushStrokeUndo();
-    if (_disposed || snapshot == null || snapshot.isEmpty) {
-      return;
-    }
+    if (_disposed || snapshot == null || snapshot.isEmpty) { return; }
     final historyPayload = Uint8List.fromList(snapshot);
     ref
         .read(editorHistoryControllerProvider.notifier)
@@ -5751,37 +5357,24 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     required ToolId selectedTool,
     required int activeCompositionId,
   }) {
-    if (!_isTransformGestureTool(selectedTool)) {
-      return;
-    }
-    if (_transformDragBeforeLayerProperties != null ||
-        _transformDragBeforeCelTransform != null) {
-      return;
-    }
+    if (!_isTransformGestureTool(selectedTool)) { return; }
+    if (_transformDragBeforeLayerProperties != null || _transformDragBeforeCelTransform != null) { return; }
     final timelineState = ref.read(timelinePanelControllerProvider);
-    if (timelineState.activeCompositionId != activeCompositionId) {
-      return;
-    }
-    if (timelineState.activeLayerId <= 0) {
-      return;
-    }
+    if (timelineState.activeCompositionId != activeCompositionId) { return; }
+    if (timelineState.activeLayerId <= 0) { return; }
     final activeLayers = timelineState.layers.where(
       (layer) =>
           layer.id == timelineState.activeLayerId &&
           layer.visible &&
           !layer.locked,
     );
-    if (activeLayers.isEmpty) {
-      return;
-    }
+    if (activeLayers.isEmpty) { return; }
     final layer = activeLayers.first;
     _transformDragTarget = timelineState.transformTarget;
     if (_transformDragTarget == TimelineTransformTarget.cel) {
       final before = timelineState.activeCelTransform;
       final drawingId = timelineState.activeCelDrawingId;
-      if (before == null || drawingId <= 0) {
-        return;
-      }
+      if (before == null || drawingId <= 0) { return; }
       _transformDragBeforeCelTransform = before;
       _transformDragDrawingId = drawingId;
     } else {
@@ -5821,19 +5414,13 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         (target == TimelineTransformTarget.cel && beforeCel == null) ||
         compositionId <= 0 ||
         layerId <= 0 ||
-        _disposed) {
-      return;
-    }
+        _disposed) { return; }
     await ref
         .read(timelinePanelControllerProvider.notifier)
         .refreshActiveCompositionLayers();
-    if (_disposed) {
-      return;
-    }
+    if (_disposed) { return; }
     if (target == TimelineTransformTarget.cel) {
-      if (drawingId <= 0) {
-        return;
-      }
+      if (drawingId <= 0) { return; }
       await ref
           .read(timelinePanelControllerProvider.notifier)
           .commitExternalCelTransform(
@@ -5846,23 +5433,13 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     }
     await ref
         .read(timelinePanelControllerProvider.notifier)
-        .commitExternalLayerTransform(
-          compositionId: compositionId,
-          layerId: layerId,
-          beforeProperties: beforeLayer!,
-        );
+        .commitExternalLayerTransform(compositionId: compositionId, layerId: layerId, beforeProperties: beforeLayer!);
   }
 
-  Future<void> _finishPointerStroke(
-    Future<bool> terminalPointer,
-    ToolId selectedTool,
-    bool terminalWasCancel,
-  ) async {
+  Future<void> _finishPointerStroke(Future<bool> terminalPointer, ToolId selectedTool, bool terminalWasCancel) async {
     try {
       final postedTerminalPointer = await terminalPointer;
-      if (!postedTerminalPointer) {
-        return;
-      }
+      if (!postedTerminalPointer) { return; }
       if (isEngineBrushTool(selectedTool)) {
         await _recordCommittedBrushStroke(selectedTool);
       } else if (_isTransformGestureTool(selectedTool) && !terminalWasCancel) {
@@ -5884,22 +5461,12 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
 
   @override
   Widget build(BuildContext context) {
-    final selectedTool = ref.watch(
-      toolbarControllerProvider.select((state) => state.selectedTool),
-    );
-    final engineInitialized = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.initialized),
-    );
-    final projectReady = ref.watch(
-      engineServiceProvider.select((engineState) => engineState.projectReady),
-    );
-    final historyBusy = ref.watch(
-      editorHistoryControllerProvider.select((state) => state.busy),
-    );
+    final selectedTool = ref.watch(toolbarControllerProvider.select((state) => state.selectedTool));
+    final engineInitialized = ref.watch(engineServiceProvider.select((engineState) => engineState.initialized));
+    final projectReady = ref.watch(engineServiceProvider.select((engineState) => engineState.projectReady));
+    final historyBusy = ref.watch(editorHistoryControllerProvider.select((state) => state.busy));
     final activeCompositionId = ref.watch(
-      viewportPanelControllerProvider.select(
-        (state) => state.activeCompositionId,
-      ),
+      viewportPanelControllerProvider.select((state) => state.activeCompositionId),
     );
     final timelineBrushInputEnabled = ref.watch(
       timelinePanelControllerProvider.select(
@@ -5921,18 +5488,12 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
-        if (_isTransformGestureTool(previous) &&
-            !_isTransformGestureTool(next)) {
-          _clearTransformDragBaseline();
-        }
+        if (_isTransformGestureTool(previous) && !_isTransformGestureTool(next)) { _clearTransformDragBaseline(); }
       },
     );
     ref.listen(
       timelinePanelControllerProvider.select(
-        (state) => _activeLayerAcceptsInputForTimelineState(
-          state,
-          activeCompositionId,
-        ),
+        (state) => _activeLayerAcceptsInputForTimelineState(state, activeCompositionId),
       ),
       (previous, next) {
         _inputSession.handleInputTargetChange(
@@ -5941,9 +5502,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
-        if (!next) {
-          _clearTransformDragBaseline();
-        }
+        if (!next) { _clearTransformDragBaseline(); }
       },
     );
     ref.listen(
@@ -5953,15 +5512,11 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             : 0;
       }),
       (previous, next) {
-        if (next <= 0) {
-          _clearTransformDragBaseline();
-        }
+        if (next <= 0) { _clearTransformDragBaseline(); }
       },
     );
     ref.listen(
-      viewportPanelControllerProvider.select(
-        (state) => state.activeCompositionId,
-      ),
+      viewportPanelControllerProvider.select((state) => state.activeCompositionId),
       (previous, next) {
         _inputSession.handleInputTargetChange(
           activeCompositionId: next,
@@ -5969,18 +5524,14 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           engineInitialized: _engineReadyForInput,
           postPointer: _postPointer,
         );
-        if (previous != next) {
-          _clearTransformDragBaseline();
-        }
+        if (previous != next) { _clearTransformDragBaseline(); }
       },
     );
 
     return Focus(
       focusNode: _focusNode,
       onFocusChange: (hasFocus) {
-        if (!hasFocus) {
-          _cancelTransientInput();
-        }
+        if (!hasFocus) { _cancelTransientInput(); }
       },
       onKeyEvent: (_, event) => _onKeyEvent(event),
       child: MouseRegion(
@@ -5994,30 +5545,19 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           key: ValueKey('viewport-input-listener-$activeCompositionId'),
           behavior: HitTestBehavior.opaque,
           onPointerSignal: (event) {
-            if (_disposed || event is! PointerScrollEvent) {
-              return;
-            }
+            if (_disposed || event is! PointerScrollEvent) { return; }
             GestureBinding.instance.pointerSignalResolver.register(event, (
               signalEvent,
             ) {
               if (_disposed ||
                   signalEvent is! PointerScrollEvent ||
-                  !_inputSession.shouldHandleScrollZoom(signalEvent)) {
-                return;
-              }
-              final zoomFactor = _viewportController.zoomFactorFromScrollDelta(
-                signalEvent.scrollDelta.dy,
-              );
-              _viewportController.zoomAt(
-                anchorLogical: signalEvent.localPosition,
-                zoomFactor: zoomFactor,
-              );
+                  !_inputSession.shouldHandleScrollZoom(signalEvent)) { return; }
+              final zoomFactor = _viewportController.zoomFactorFromScrollDelta(signalEvent.scrollDelta.dy);
+              _viewportController.zoomAt(anchorLogical: signalEvent.localPosition, zoomFactor: zoomFactor);
             });
           },
           onPointerDown: (event) {
-            if (_disposed) {
-              return;
-            }
+            if (_disposed) { return; }
             _focusNode.requestFocus();
             if (selectedTool == ToolId.transform &&
                 !_inputSession.shouldStartPan(event) &&
@@ -6031,10 +5571,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
               );
               return;
             }
-            _captureTransformDragBaseline(
-              selectedTool: selectedTool,
-              activeCompositionId: activeCompositionId,
-            );
+            _captureTransformDragBaseline(selectedTool: selectedTool, activeCompositionId: activeCompositionId);
             _inputSession.handlePointerDown(
               event,
               context: _buildInputContext(
@@ -6046,9 +5583,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             );
           },
           onPointerMove: (event) {
-            if (_disposed) {
-              return;
-            }
+            if (_disposed) { return; }
             _inputSession.handlePointerMove(
               event,
               context: _buildInputContext(
@@ -6061,9 +5596,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             );
           },
           onPointerHover: (event) {
-            if (_disposed) {
-              return;
-            }
+            if (_disposed) { return; }
             _inputSession.handlePointerHover(
               event,
               context: _buildInputContext(
@@ -6075,12 +5608,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             );
           },
           onPointerUp: (event) {
-            if (_disposed) {
-              return;
-            }
-            if (_pendingCursorPickPointer == event.pointer) {
-              _pendingCursorPickPointer = null;
-            }
+            if (_disposed) { return; }
+            if (_pendingCursorPickPointer == event.pointer) { _pendingCursorPickPointer = null; }
             unawaited(
               _finishPointerStroke(
                 _inputSession.handlePointerUp(
@@ -6098,12 +5627,8 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             );
           },
           onPointerCancel: (event) {
-            if (_disposed) {
-              return;
-            }
-            if (_pendingCursorPickPointer == event.pointer) {
-              _pendingCursorPickPointer = null;
-            }
+            if (_disposed) { return; }
+            if (_pendingCursorPickPointer == event.pointer) { _pendingCursorPickPointer = null; }
             unawaited(
               _finishPointerStroke(
                 _inputSession.handlePointerCancel(
@@ -6147,9 +5672,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     required int activeCompositionId,
     required bool activeLayerAcceptsInput,
   }) async {
-    if (!_engineReadyForInput ||
-        _pendingCursorPickPointer != null ||
-        (event.buttons & kPrimaryButton) == 0) {
+    if (!_engineReadyForInput || _pendingCursorPickPointer != null || (event.buttons & kPrimaryButton) == 0) {
       return;
     }
     final outputPoint = logicalViewportToOutputPixel(
@@ -6171,17 +5694,13 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         x: outputPoint.dx,
         y: outputPoint.dy,
       );
-      if (_disposed || _pendingCursorPickPointer != event.pointer) {
-        return;
-      }
+      if (_disposed || _pendingCursorPickPointer != event.pointer) { return; }
       if (pick == null) {
         _clearTransformDragBaseline();
         return;
       }
 
-      final timelineController = ref.read(
-        timelinePanelControllerProvider.notifier,
-      );
+      final timelineController = ref.read(timelinePanelControllerProvider.notifier);
       final timelineState = ref.read(timelinePanelControllerProvider);
       EngineLayerSnapshot? pickedLayer;
       for (final layer in timelineState.layers) {
@@ -6190,15 +5709,11 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
           break;
         }
       }
-      if (pickedLayer == null) {
-        return;
-      }
+      if (pickedLayer == null) { return; }
 
       if (timelineState.activeLayerId != pick.layerId) {
         await timelineController.selectLayer(pickedLayer);
-        if (_disposed || _pendingCursorPickPointer != event.pointer) {
-          return;
-        }
+        if (_disposed || _pendingCursorPickPointer != event.pointer) { return; }
       }
 
       await timelineController.setTransformTarget(
@@ -6206,9 +5721,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             ? TimelineTransformTarget.cel
             : TimelineTransformTarget.layer,
       );
-      if (_disposed || _pendingCursorPickPointer != event.pointer) {
-        return;
-      }
+      if (_disposed || _pendingCursorPickPointer != event.pointer) { return; }
 
       final transformTool = ref
           .read(viewportPanelControllerProvider)
@@ -6219,14 +5732,9 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         transformTool: transformTool,
         force: true,
       );
-      if (_disposed || _pendingCursorPickPointer != event.pointer) {
-        return;
-      }
+      if (_disposed || _pendingCursorPickPointer != event.pointer) { return; }
 
-      _captureTransformDragBaseline(
-        selectedTool: ToolId.transform,
-        activeCompositionId: activeCompositionId,
-      );
+      _captureTransformDragBaseline(selectedTool: ToolId.transform, activeCompositionId: activeCompositionId);
       _inputSession.handlePointerDown(
         event,
         context: _buildInputContext(
@@ -6237,9 +5745,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         postPointer: _postPointer,
       );
     } finally {
-      if (_pendingCursorPickPointer == event.pointer) {
-        _pendingCursorPickPointer = null;
-      }
+      if (_pendingCursorPickPointer == event.pointer) { _pendingCursorPickPointer = null; }
     }
   }
 }
@@ -6258,11 +5764,7 @@ class _DetachedViewportPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final status = switch ((
-      engineInitialized,
-      projectReady,
-      debugState.focused,
-    )) {
+    final status = switch ((engineInitialized, projectReady, debugState.focused)) {
       (false, _, _) => 'Initializing detached native viewport',
       (true, false, _) => 'Detached native viewport ready',
       (true, true, true) => 'Detached native viewport focused',
@@ -6289,26 +5791,15 @@ class _DetachedViewportPlaceholder extends StatelessWidget {
                 Text(
                   'Viewport detached to native debug window',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: colors.foreground,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(color: colors.foreground, fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: AppDims.gapMd),
-                Text(
-                  status,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.mutedForeground),
-                ),
+                Text(status, textAlign: TextAlign.center, style: TextStyle(color: colors.mutedForeground)),
                 const SizedBox(height: AppDims.gapSm),
                 Text(
                   sizeLabel,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: colors.foreground,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: TextStyle(color: colors.foreground, fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ],
             ),
@@ -6324,12 +5815,8 @@ MouseCursor _viewportCursor({
   required bool engineReady,
   required bool activeLayerAcceptsInput,
 }) {
-  if (!engineReady) {
-    return SystemMouseCursors.basic;
-  }
-  if (selectedTool == ToolId.transform) {
-    return SystemMouseCursors.move;
-  }
+  if (!engineReady) { return SystemMouseCursors.basic; }
+  if (selectedTool == ToolId.transform) { return SystemMouseCursors.move; }
   if (isEngineBrushTool(selectedTool)) {
     return activeLayerAcceptsInput
         ? SystemMouseCursors.precise
@@ -6338,9 +5825,7 @@ MouseCursor _viewportCursor({
   return SystemMouseCursors.basic;
 }
 
-bool _isTransformGestureTool(ToolId? tool) {
-  return tool == ToolId.transform;
-}
+bool _isTransformGestureTool(ToolId? tool) { return tool == ToolId.transform; }
 
 class _ViewportEmptyProjectSurface extends ConsumerWidget {
   const _ViewportEmptyProjectSurface({required this.engineInitialized});
@@ -6351,27 +5836,16 @@ class _ViewportEmptyProjectSurface extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ViewportEmptyProjectActions(
       engineInitialized: engineInitialized,
-      busy: ref.watch(
-        projectStartupControllerProvider.select((state) => state.busy),
-      ),
+      busy: ref.watch(projectStartupControllerProvider.select((state) => state.busy)),
       restoreCandidateLoading: ref.watch(
-        projectStartupControllerProvider.select(
-          (state) => state.restoreCandidateLoading,
-        ),
+        projectStartupControllerProvider.select((state) => state.restoreCandidateLoading),
       ),
-      lastProjectPath: ref.watch(
-        projectStartupControllerProvider.select(
-          (state) => state.lastProjectPath,
-        ),
-      ),
+      lastProjectPath: ref.watch(projectStartupControllerProvider.select((state) => state.lastProjectPath)),
     );
   }
 }
 
-bool _activeLayerAcceptsInputForTimelineState(
-  TimelinePanelState state,
-  int activeCompositionId,
-) {
+bool _activeLayerAcceptsInputForTimelineState(TimelinePanelState state, int activeCompositionId) {
   return timelineActiveLayerAcceptsBrushInput(state, activeCompositionId);
 }
 
@@ -6412,20 +5886,14 @@ class _ViewportCompositionDropTargetState
                     .canCreateMediaLayerFromImport(),
           _ => false,
         };
-        if (canDrop && !_hovered) {
-          setState(() => _hovered = true);
-        }
+        if (canDrop && !_hovered) { setState(() => _hovered = true); }
         return canDrop;
       },
       onLeave: (_) {
-        if (_hovered) {
-          setState(() => _hovered = false);
-        }
+        if (_hovered) { setState(() => _hovered = false); }
       },
       onAcceptWithDetails: (details) {
-        if (_hovered) {
-          setState(() => _hovered = false);
-        }
+        if (_hovered) { setState(() => _hovered = false); }
         final data = details.data;
         if (data is EngineCompositionSnapshot) {
           unawaited(
@@ -6454,10 +5922,7 @@ class _ViewportCompositionDropTargetState
                   child: DecoratedBox(
                     key: const ValueKey('viewport-composition-drop-indicator'),
                     decoration: BoxDecoration(
-                      border: Border.all(
-                        color: colors.primary.withValues(alpha: 0.88),
-                        width: 2,
-                      ),
+                      border: Border.all(color: colors.primary.withValues(alpha: 0.88), width: 2),
                       color: colors.primary.withValues(alpha: 0.08),
                     ),
                   ),
@@ -6579,11 +6044,7 @@ class _ViewportProjectActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final background = enabled
-        ? Color.lerp(
-            colors.editorControlSurfaceRaised,
-            colors.foreground,
-            0.04,
-          )!
+        ? Color.lerp(colors.editorControlSurfaceRaised, colors.foreground, 0.04)!
         : colors.editorControlSurface.withValues(alpha: 0.44);
     final border = enabled
         ? colors.editorControlBorderStrong.withValues(alpha: 0.82)
@@ -6621,21 +6082,14 @@ class _ViewportProjectActionTile extends StatelessWidget {
                 child: Column(
                   spacing: 2,
                   children: [
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: foreground),
-                    ).small(),
+                    Text(label, textAlign: TextAlign.center, style: TextStyle(color: foreground)).small(),
                     if (subtitle != null)
                       Text(
                         subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: foreground.withValues(alpha: 0.74),
-                          fontSize: 11,
-                        ),
+                        style: TextStyle(color: foreground.withValues(alpha: 0.74), fontSize: 11),
                       ),
                   ],
                 ),
@@ -6646,9 +6100,7 @@ class _ViewportProjectActionTile extends StatelessWidget {
       ),
     );
     final message = tooltip;
-    if (message == null || message.isEmpty) {
-      return tile;
-    }
+    if (message == null || message.isEmpty) { return tile; }
     return AppTooltip(message: message, child: tile);
   }
 }

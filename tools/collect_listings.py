@@ -23,7 +23,7 @@ LISTING_FILES: list[tuple[str, str]] = [
     ("EngineCore/src/gpu/readback_pbo_ring.cpp", "readback_pbo_ring.cpp"),
 
     # Flutter UI / timeline
-    ("lib/features/timeline/application/timeline_panel_keyframe_actions.dart", "timeline_panel_keyframe_actions.dart"),
+    ("lib/features/timeline/application/keyframes/timeline_panel_keyframe_actions.dart", "timeline_panel_keyframe_actions.dart"),
 
     # Project persistence
     ("EngineCore/src/io/project/project_io.cpp", "project_io.cpp"),
