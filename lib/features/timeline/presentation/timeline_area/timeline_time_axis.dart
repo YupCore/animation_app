@@ -4,9 +4,14 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
 class TimelineRuler extends StatelessWidget {
-  const TimelineRuler({required this.metrics, super.key});
+  const TimelineRuler({
+    required this.metrics,
+    this.leadingInset = 0,
+    super.key,
+  });
 
   final TimelineMetrics metrics;
+  final double leadingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +26,7 @@ class TimelineRuler extends StatelessWidget {
         key: const ValueKey('timeline-ruler-labels'),
         painter: TimelineRulerPainter(
           metrics: metrics,
-          startGutter: AppDims.timelineFrameStartGutter,
+          startGutter: leadingInset + AppDims.timelineFrameStartGutter,
           timeColor: colors.foreground.withValues(alpha: 0.86),
           frameColor: colors.mutedForeground.withValues(alpha: 0.92),
           timeTickColor: colors.foreground.withValues(alpha: 0.62),
@@ -178,9 +183,10 @@ double _rightOfTickLabelX({
 }
 
 class TimelineGrid extends StatelessWidget {
-  const TimelineGrid({required this.metrics, super.key});
+  const TimelineGrid({required this.metrics, this.leadingInset = 0, super.key});
 
   final TimelineMetrics metrics;
+  final double leadingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +195,7 @@ class TimelineGrid extends StatelessWidget {
       key: const ValueKey('timeline-frame-grid'),
       painter: TimelineGridPainter(
         metrics: metrics,
-        startGutter: AppDims.timelineFrameStartGutter,
+        startGutter: leadingInset + AppDims.timelineFrameStartGutter,
         minorColor: colors.border.withValues(alpha: 0.54),
         frameMajorColor: colors.mutedForeground.withValues(alpha: 0.44),
         timeMajorColor: colors.foreground.withValues(alpha: 0.58),

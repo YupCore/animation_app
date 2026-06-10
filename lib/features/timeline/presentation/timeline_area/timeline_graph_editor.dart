@@ -173,7 +173,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             // The X timeline zoom is owned by the panel-level Ctrl+wheel
             // handler; it only fires when the wheel lands outside the
             // graph viewport because we consume the event here.
-            final plot = _graphViewportPlotRect(constraints.biggest);
+            final plot = graphPlotRect(constraints.biggest);
             GestureBinding.instance.pointerSignalResolver.register(event, (
               resolvedEvent,
             ) {
@@ -240,7 +240,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             child: TimelineGraphKeyframeContextMenu(
               child: ClipRect(
                 clipper: _GraphPlotClipper(
-                  plot: _graphViewportPlotRect(constraints.biggest),
+                  plot: graphPlotRect(constraints.biggest),
                 ),
                 child: CustomPaint(
                   painter: _TimelineGraphPainter(
@@ -618,7 +618,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   ) {
     final tangentDrag = _tangentDragState;
     if (tangentDrag != null) {
-      final plot = _graphViewportPlotRect(size);
+      final plot = graphPlotRect(size);
       final anchor = _pointOffset(
         tangentDrag.keyframe.frameTime,
         graphView == TimelineGraphView.speed
@@ -655,8 +655,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return;
     }
     if (dragState.isPan) {
-      final valueDelta =
-          -delta.dy / _graphViewportPlotRect(size).height * range.span;
+      final valueDelta = -delta.dy / graphPlotRect(size).height * range.span;
       final nextMin = (_manualMin ?? range.min) + valueDelta;
       final nextMax = (_manualMax ?? range.max) + valueDelta;
       _setManualRange(min: nextMin, max: nextMax);
@@ -673,7 +672,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         : (frameDeltaRaw * engineAnimationTimeUnitsPerFrame).round();
     final valueDelta =
         (dragState.origin.dy - localPosition.dy) /
-        _graphViewportPlotRect(size).height *
+        graphPlotRect(size).height *
         range.span;
     setState(() {
       _dragState = dragState.copyWith(
@@ -787,7 +786,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return const <TimelineKeyframeSelection>{};
     }
     final rect = selectionBoxState.rect;
-    final plot = _graphViewportPlotRect(size);
+    final plot = graphPlotRect(size);
     final selected = <TimelineKeyframeSelection>{};
     final graphView = ref.read(timelineGraphControllerProvider).view;
     final pixelsPerFrame = ref
@@ -838,7 +837,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = _graphViewportPlotRect(size);
+    final plot = graphPlotRect(size);
     _GraphPointHit? best;
     var bestDistance = _graphPointHitRadius;
     for (final entry in series) {
@@ -872,7 +871,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = _graphViewportPlotRect(size);
+    final plot = graphPlotRect(size);
     for (final entry in series) {
       for (final keyframe in entry.keyframes) {
         final selectionKey = _GraphSelectionKey(
@@ -981,7 +980,7 @@ class _TimelineGraphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final plot = _graphViewportPlotRect(size);
+    final plot = graphPlotRect(size);
     final border = Paint()
       ..color = colors.border
       ..style = PaintingStyle.stroke;
@@ -1483,13 +1482,6 @@ class _GraphTangentDragState {
       Object.hash(series, keyframe, draggingInHandle, previewSlope);
 }
 
-Rect _graphViewportPlotRect(Size size) {
-  return graphPlotRect(
-    size,
-    contentLeftOffset: AppDims.timelineGraphYAxisWidth,
-  );
-}
-
 Offset _pointOffset(
   double frame,
   double value,
@@ -1503,10 +1495,9 @@ Offset _pointOffset(
   // to the plot rect, so values outside the range render off the plot
   // instead of stacking on its edges.
   //
-  // The X axis uses the plot rect's own left edge as the origin for
-  // frame 0. The graph viewport's plot rect already compensates for the
-  // Y-axis ruler that sits before the curve canvas, so adding either the
-  // gutter or the ruler width here would reintroduce zoom-dependent drift.
+  // The X axis uses the plot rect's own left edge as the origin for frame 0.
+  // The scroller gives graph mode a real leading Y-axis lane, so graph-local
+  // coordinates stay positive and still align globally with the ruler.
   final x = plot.left + frame * pixelsPerFrame;
   final y = plot.bottom - ((value - range.min) / range.span) * plot.height;
   return Offset(x, y);

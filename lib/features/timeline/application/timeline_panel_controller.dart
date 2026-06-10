@@ -21,6 +21,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
+import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -1123,11 +1124,16 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (visibleWidth <= 0 || state.durationFrames <= 0) {
       return;
     }
+    final leadingInset = timelineLeadingInsetForViewMode(state.viewMode);
+    final fitWidth = leadingInset > 0
+        ? visibleWidth - leadingInset - AppDims.timelineFrameStartGutter
+        : visibleWidth;
     setPixelsPerFrame(
-      visibleWidth / state.durationFrames,
+      fitWidth / state.durationFrames,
       minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
         durationFrames: state.durationFrames,
         viewportWidth: visibleWidth,
+        leadingInset: leadingInset,
       ),
     );
   }

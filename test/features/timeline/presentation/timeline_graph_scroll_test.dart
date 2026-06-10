@@ -90,26 +90,27 @@ List<EngineAnimatedPropertyGroupSnapshot> _opacityGroup() {
 }
 
 void main() {
-  testWidgets('Y axis ruler is absent in dope sheet mode and present in graph mode', (
-    WidgetTester tester,
-  ) async {
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [_layer()],
-    );
-    expect(find.byType(TimelineGraphYAxisRuler), findsNothing);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(TimelinePanel)),
-    );
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .setViewMode(TimelineViewMode.graphEditor);
-    await tester.pumpAndSettle();
-    expect(find.byType(TimelineGraphYAxisRuler), findsOneWidget);
-    final width = tester.getSize(find.byType(TimelineGraphYAxisRuler)).width;
-    expect(width, AppDims.timelineGraphYAxisWidth);
-  });
+  testWidgets(
+    'Y axis ruler is absent in dope sheet mode and present in graph mode',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [_layer()],
+      );
+      expect(find.byType(TimelineGraphYAxisRuler), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TimelinePanel)),
+      );
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .setViewMode(TimelineViewMode.graphEditor);
+      await tester.pumpAndSettle();
+      expect(find.byType(TimelineGraphYAxisRuler), findsOneWidget);
+      final width = tester.getSize(find.byType(TimelineGraphYAxisRuler)).width;
+      expect(width, AppDims.timelineGraphYAxisWidth);
+    },
+  );
 
   testWidgets('plain wheel scrolls Y range without changing X pixelsPerFrame', (
     WidgetTester tester,
@@ -155,14 +156,57 @@ void main() {
     expect(pixelsPerFrameAfter, pixelsPerFrameBefore);
   });
 
-  testWidgets('Ctrl+wheel zooms the Y range without changing X pixelsPerFrame', (
+  testWidgets(
+    'Ctrl+wheel zooms the Y range without changing X pixelsPerFrame',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [_layer()],
+        animatedPropertyGroups: {_kLayerId: _opacityGroup()},
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TimelinePanel)),
+      );
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .setViewMode(TimelineViewMode.graphEditor);
+      await tester.pumpAndSettle();
+
+      final pixelsPerFrameBefore = container
+          .read(timelinePanelControllerProvider)
+          .pixelsPerFrame;
+      final viewportRect = tester.getRect(
+        find.byKey(const ValueKey('timeline-graph-canvas')),
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: viewportRect.center,
+          scrollDelta: const Offset(0, -120),
+        ),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      // X-axis pixelsPerFrame is owned by the panel-level Ctrl handler. The
+      // graph viewport now claims the wheel first, so the panel handler
+      // does not fire and the X zoom is preserved.
+      expect(
+        container.read(timelinePanelControllerProvider).pixelsPerFrame,
+        pixelsPerFrameBefore,
+      );
+    },
+  );
+
+  testWidgets('graph mode offsets frame zero after the Y axis ruler', (
     WidgetTester tester,
   ) async {
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [_layer()],
-      animatedPropertyGroups: {_kLayerId: _opacityGroup()},
     );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(TimelinePanel)),
@@ -172,29 +216,18 @@ void main() {
         .setViewMode(TimelineViewMode.graphEditor);
     await tester.pumpAndSettle();
 
-    final pixelsPerFrameBefore = container
-        .read(timelinePanelControllerProvider)
-        .pixelsPerFrame;
-    final viewportRect = tester.getRect(
+    final yAxisRect = tester.getRect(find.byType(TimelineGraphYAxisRuler));
+    final graphRect = tester.getRect(
       find.byKey(const ValueKey('timeline-graph-canvas')),
     );
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position: viewportRect.center,
-        scrollDelta: const Offset(0, -120),
-      ),
+    final playheadLineRect = tester.getRect(
+      find.byKey(const ValueKey('timeline-playhead-line')),
     );
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
 
-    // X-axis pixelsPerFrame is owned by the panel-level Ctrl handler. The
-    // graph viewport now claims the wheel first, so the panel handler
-    // does not fire and the X zoom is preserved.
+    expect(graphRect.left, yAxisRect.right);
     expect(
-      container.read(timelinePanelControllerProvider).pixelsPerFrame,
-      pixelsPerFrameBefore,
+      playheadLineRect.left,
+      graphRect.left + AppDims.timelineFrameStartGutter,
     );
   });
 
@@ -286,66 +319,62 @@ void main() {
     },
   );
 
-  testWidgets(
-    'plain wheel down shifts the Y range to lower values',
-    (WidgetTester tester) async {
-      final notifier = ValueNotifier<TimelineGraphValueRange>(
-        const TimelineGraphValueRange(min: -100, max: 100),
-      );
-      addTearDown(notifier.dispose);
-      final controller = TimelineGraphViewportController();
-      addTearDown(controller.dispose);
+  testWidgets('plain wheel down shifts the Y range to lower values', (
+    WidgetTester tester,
+  ) async {
+    final notifier = ValueNotifier<TimelineGraphValueRange>(
+      const TimelineGraphValueRange(min: -100, max: 100),
+    );
+    addTearDown(notifier.dispose);
+    final controller = TimelineGraphViewportController();
+    addTearDown(controller.dispose);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            readyEngineServiceOverride(
-              initialized: true,
-              timelineLayers: [_layer()],
-            ),
-          ],
-          child: shadcn.ShadcnApp(
-            home: shadcn.Scaffold(
-              child: Center(
-                child: SizedBox(
-                  width: 400,
-                  height: 200,
-                  child: TimelineGraphViewport(
-                    contentWidth: 400,
-                    controller: controller,
-                    yRangeNotifier: notifier,
-                  ),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [_layer()],
+          ),
+        ],
+        child: shadcn.ShadcnApp(
+          home: shadcn.Scaffold(
+            child: Center(
+              child: SizedBox(
+                width: 400,
+                height: 200,
+                child: TimelineGraphViewport(
+                  contentWidth: 400,
+                  controller: controller,
+                  yRangeNotifier: notifier,
                 ),
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final baseline = notifier.value;
-      final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
-      final center = tester.getCenter(canvas);
-      final canvasSize = tester.getSize(canvas);
-      final plotHeight = canvasSize.height - (graphPlotInset * 2);
-      final expectedDelta = graphYScrollDeltaValue(
-        scrollDeltaY: 80,
-        plotHeight: plotHeight,
-        range: baseline,
-        scrollFactor: AppDims.graphYScrollFactor,
-      );
+    final baseline = notifier.value;
+    final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
+    final center = tester.getCenter(canvas);
+    final canvasSize = tester.getSize(canvas);
+    final plotHeight = canvasSize.height - (graphPlotInset * 2);
+    final expectedDelta = graphYScrollDeltaValue(
+      scrollDeltaY: 80,
+      plotHeight: plotHeight,
+      range: baseline,
+      scrollFactor: AppDims.graphYScrollFactor,
+    );
 
-      await tester.sendEventToBinding(
-        PointerScrollEvent(
-          position: center,
-          scrollDelta: const Offset(0, 80),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: center, scrollDelta: const Offset(0, 80)),
+    );
+    await tester.pumpAndSettle();
 
-      expect(expectedDelta, lessThan(0));
-      expect(notifier.value.min, closeTo(baseline.min + expectedDelta, 0.0001));
-      expect(notifier.value.max, closeTo(baseline.max + expectedDelta, 0.0001));
-    },
-  );
+    expect(expectedDelta, lessThan(0));
+    expect(notifier.value.min, closeTo(baseline.min + expectedDelta, 0.0001));
+    expect(notifier.value.max, closeTo(baseline.max + expectedDelta, 0.0001));
+  });
 }

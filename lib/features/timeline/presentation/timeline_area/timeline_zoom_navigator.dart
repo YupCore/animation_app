@@ -29,9 +29,10 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
   Widget build(BuildContext context) {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => (state.durationFrames, state.pixelsPerFrame),
+        (state) => (state.durationFrames, state.pixelsPerFrame, state.viewMode),
       ),
     );
+    final leadingInset = timelineLeadingInsetForViewMode(timeline.$3);
     return widgets.AnimatedBuilder(
       animation: widget.horizontalScrollController,
       builder: (context, _) {
@@ -43,10 +44,12 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
           pixelsPerFrame: timeline.$2,
           viewportWidth: widget.viewportWidth,
           scrollOffset: scrollOffset,
+          leadingInset: leadingInset,
           onShowRange: (startFrame, endFrame) {
             _showTimelineRange(
               durationFrames: timeline.$1,
               viewportWidth: widget.viewportWidth,
+              leadingInset: leadingInset,
               startFrame: startFrame,
               endFrame: endFrame,
             );
@@ -56,6 +59,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
               durationFrames: timeline.$1,
               pixelsPerFrame: timeline.$2,
               viewportWidth: widget.viewportWidth,
+              leadingInset: leadingInset,
               startFrame: startFrame,
             );
           },
@@ -67,32 +71,34 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
   void _showTimelineRange({
     required int durationFrames,
     required double viewportWidth,
+    required double leadingInset,
     required double startFrame,
     required double endFrame,
   }) {
+    final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
+      durationFrames: durationFrames,
+      viewportWidth: viewportWidth,
+      leadingInset: leadingInset,
+    );
     final pixelsPerFrame = timelinePixelsPerFrameForRange(
       durationFrames: durationFrames,
       visibleStartFrame: startFrame,
       visibleEndFrame: endFrame,
       viewportWidth: viewportWidth,
-      minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
-        durationFrames: durationFrames,
-        viewportWidth: viewportWidth,
-      ),
+      minPixelsPerFrame: minPixelsPerFrame,
+      leadingInset: leadingInset,
     );
     ref
         .read(timelinePanelControllerProvider.notifier)
         .setPixelsPerFrame(
           pixelsPerFrame,
-          minPixelsPerFrame: timelineMinPixelsPerFrameForViewport(
-            durationFrames: durationFrames,
-            viewportWidth: viewportWidth,
-          ),
+          minPixelsPerFrame: minPixelsPerFrame,
         );
     _scheduleTimelineScrollToStartFrame(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
       viewportWidth: viewportWidth,
+      leadingInset: leadingInset,
       startFrame: startFrame,
     );
   }
@@ -101,6 +107,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
     required int durationFrames,
     required double pixelsPerFrame,
     required double viewportWidth,
+    required double leadingInset,
     required double startFrame,
   }) {
     final serial = ++_scrollJumpSerial;
@@ -112,6 +119,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
         durationFrames: durationFrames,
         pixelsPerFrame: pixelsPerFrame,
         viewportWidth: viewportWidth,
+        leadingInset: leadingInset,
         startFrame: startFrame,
       );
     });
@@ -121,6 +129,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
     required int durationFrames,
     required double pixelsPerFrame,
     required double viewportWidth,
+    required double leadingInset,
     required double startFrame,
   }) {
     if (!widget.horizontalScrollController.hasClients) {
@@ -131,6 +140,7 @@ class _TimelineZoomNavigatorState extends ConsumerState<TimelineZoomNavigator> {
       pixelsPerFrame: pixelsPerFrame,
       viewportWidth: viewportWidth,
       startFrame: startFrame,
+      leadingInset: leadingInset,
     );
     timelineJumpScrollControllerTo(widget.horizontalScrollController, offset);
   }
@@ -142,6 +152,7 @@ class _TimelineZoomNavigatorSurface extends StatefulWidget {
     required this.pixelsPerFrame,
     required this.viewportWidth,
     required this.scrollOffset,
+    required this.leadingInset,
     required this.onShowRange,
     required this.onPanRange,
   });
@@ -150,6 +161,7 @@ class _TimelineZoomNavigatorSurface extends StatefulWidget {
   final double pixelsPerFrame;
   final double viewportWidth;
   final double scrollOffset;
+  final double leadingInset;
   final void Function(double startFrame, double endFrame) onShowRange;
   final ValueChanged<double> onPanRange;
 
@@ -180,6 +192,7 @@ class _TimelineZoomNavigatorSurfaceState
           pixelsPerFrame: widget.pixelsPerFrame,
           viewportWidth: widget.viewportWidth,
           horizontalScrollOffset: widget.scrollOffset,
+          leadingInset: widget.leadingInset,
         );
         final range = _dragDisplayRange ?? currentRange;
         final totalFrames = widget.durationFrames <= 0

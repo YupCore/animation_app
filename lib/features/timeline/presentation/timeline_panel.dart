@@ -238,8 +238,9 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       currentPixelsPerFrame: timeline.pixelsPerFrame,
       nextPixelsPerFrame: timeline.pixelsPerFrame * factor,
       viewportWidth: trackViewportWidth,
-      anchorFraction: ((panelLocalPosition.dx - leftInset) / trackViewportWidth)
-          .clamp(0.0, 1.0)
+      leadingInset: timelineLeadingInsetForViewMode(timeline.viewMode),
+      anchorLocalX: (panelLocalPosition.dx - leftInset)
+          .clamp(0.0, trackViewportWidth)
           .toDouble(),
     );
   }
@@ -249,11 +250,13 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
     required double currentPixelsPerFrame,
     required double nextPixelsPerFrame,
     required double viewportWidth,
-    required double anchorFraction,
+    required double leadingInset,
+    required double anchorLocalX,
   }) {
     final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
       durationFrames: durationFrames,
       viewportWidth: viewportWidth,
+      leadingInset: leadingInset,
     );
     final clampedNextPixelsPerFrame = nextPixelsPerFrame
         .clamp(minPixelsPerFrame, TimelinePanelState.maxPixelsPerFrame)
@@ -279,7 +282,21 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       pixelsPerFrame: currentPixelsPerFrame,
       viewportWidth: viewportWidth,
       horizontalScrollOffset: scrollOffset,
+      leadingInset: leadingInset,
     );
+    final anchorFrame =
+        ((scrollOffset +
+                    anchorLocalX -
+                    leadingInset -
+                    AppDims.timelineFrameStartGutter) /
+                currentPixelsPerFrame)
+            .clamp(range.startFrame, range.endFrame)
+            .toDouble();
+    final anchorFraction = range.frameSpan <= 0
+        ? 0.0
+        : ((anchorFrame - range.startFrame) / range.frameSpan)
+              .clamp(0.0, 1.0)
+              .toDouble();
     final nextRange = timelineZoomVisibleRangeAtAnchor(
       durationFrames: durationFrames,
       currentRange: range,
@@ -301,6 +318,7 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
       pixelsPerFrame: clampedNextPixelsPerFrame,
       viewportWidth: viewportWidth,
       startFrame: nextRange.startFrame,
+      leadingInset: leadingInset,
     );
     timelineJumpScrollControllerTo(_timelineHorizontalController, offset);
   }

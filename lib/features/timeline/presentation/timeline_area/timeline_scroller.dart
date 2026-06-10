@@ -75,13 +75,16 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
     final viewMode = ref.watch(
       timelinePanelControllerProvider.select((state) => state.viewMode),
     );
-    final contentWidth = timelineContentWidth(
+    final leadingInset = timelineLeadingInsetForViewMode(viewMode);
+    final frameContentWidth = timelineContentWidth(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
     );
-    final graphContentWidth = (contentWidth - AppDims.timelineGraphYAxisWidth)
-        .clamp(0.0, double.infinity)
-        .toDouble();
+    final contentWidth = timelineContentWidth(
+      durationFrames: durationFrames,
+      pixelsPerFrame: pixelsPerFrame,
+      leadingInset: leadingInset,
+    );
     final colors = ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, viewportConstraints) {
@@ -117,7 +120,10 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                child: TimelineGrid(metrics: metrics),
+                                child: TimelineGrid(
+                                  metrics: metrics,
+                                  leadingInset: leadingInset,
+                                ),
                               ),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,7 +131,11 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                   SizedBox(
                                     height: AppDims.timelineTimecodeHeight,
                                     child: TimelineScrubSurface(
-                                      child: TimelineRuler(metrics: metrics),
+                                      leadingInset: leadingInset,
+                                      child: TimelineRuler(
+                                        metrics: metrics,
+                                        leadingInset: leadingInset,
+                                      ),
                                     ),
                                   ),
                                   ColoredBox(
@@ -157,7 +167,7 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                               Expanded(
                                                 child: TimelineGraphViewport(
                                                   contentWidth:
-                                                      graphContentWidth,
+                                                      frameContentWidth,
                                                   controller: widget
                                                       .graphViewportController,
                                                   yRangeNotifier:
@@ -195,7 +205,11 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                   ),
                                 ],
                               ),
-                              const Positioned.fill(child: TimelinePlayhead()),
+                              Positioned.fill(
+                                child: TimelinePlayhead(
+                                  leadingInset: leadingInset,
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -225,9 +239,11 @@ void _clampHorizontalScrollAfterLayout(
       return;
     }
     final timeline = ref.read(timelinePanelControllerProvider);
+    final leadingInset = timelineLeadingInsetForViewMode(timeline.viewMode);
     final contentWidth = timelineContentWidth(
       durationFrames: timeline.durationFrames,
       pixelsPerFrame: timeline.pixelsPerFrame,
+      leadingInset: leadingInset,
     );
     final maxScroll = (contentWidth - viewportWidth).clamp(
       0.0,
@@ -241,9 +257,14 @@ void _clampHorizontalScrollAfterLayout(
 }
 
 class TimelineScrubSurface extends ConsumerStatefulWidget {
-  const TimelineScrubSurface({required this.child, super.key});
+  const TimelineScrubSurface({
+    required this.child,
+    this.leadingInset = 0,
+    super.key,
+  });
 
   final widgets.Widget child;
+  final double leadingInset;
 
   @override
   ConsumerState<TimelineScrubSurface> createState() =>
@@ -290,7 +311,8 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
   void _setFrameFromLocalX(double localX) {
     final state = ref.read(timelinePanelControllerProvider);
     final frame =
-        ((localX - AppDims.timelineFrameStartGutter) / state.pixelsPerFrame)
+        ((localX - widget.leadingInset - AppDims.timelineFrameStartGutter) /
+                state.pixelsPerFrame)
             .floor()
             .clamp(0, state.durationFrames - 1)
             .toInt();
@@ -312,9 +334,14 @@ class TimelineScrubSurfaceState extends ConsumerState<TimelineScrubSurface> {
 }
 
 class TimelinePlayhead extends ConsumerWidget {
-  const TimelinePlayhead({this.topOffset = 0, super.key});
+  const TimelinePlayhead({
+    this.topOffset = 0,
+    this.leadingInset = 0,
+    super.key,
+  });
 
   final double topOffset;
+  final double leadingInset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -326,7 +353,9 @@ class TimelinePlayhead extends ConsumerWidget {
     );
     final colors = ColorScheme.of(context);
     final left =
-        AppDims.timelineFrameStartGutter + activeFrame * pixelsPerFrame;
+        leadingInset +
+        AppDims.timelineFrameStartGutter +
+        activeFrame * pixelsPerFrame;
     return ClipRect(
       child: IgnorePointer(
         child: Stack(

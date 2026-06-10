@@ -12,6 +12,12 @@ const double timelineScrollbarMinThumbWidth = 32;
 /// with the curve plot.
 const double graphPlotInset = 14;
 
+double timelineLeadingInsetForViewMode(TimelineViewMode viewMode) {
+  return viewMode == TimelineViewMode.graphEditor
+      ? AppDims.timelineGraphYAxisWidth
+      : 0;
+}
+
 class TimelineVisibleFrameRange {
   const TimelineVisibleFrameRange({
     required this.startFrame,
@@ -38,21 +44,25 @@ class TimelineScrollbarGeometry {
 double timelineContentWidth({
   required int durationFrames,
   required double pixelsPerFrame,
+  double leadingInset = 0,
 }) {
   final frameContentWidth = durationFrames * pixelsPerFrame;
-  return AppDims.timelineFrameStartGutter +
+  return leadingInset +
+      AppDims.timelineFrameStartGutter +
       frameContentWidth.clamp(timelineMinFrameContentWidth, double.infinity);
 }
 
 double timelineMinPixelsPerFrameForViewport({
   required int durationFrames,
   required double viewportWidth,
+  double leadingInset = 0,
 }) {
   if (durationFrames <= 0 || viewportWidth <= 0) {
     return TimelinePanelState.minPixelsPerFrame;
   }
   final fitPixelsPerFrame =
-      (viewportWidth - AppDims.timelineFrameStartGutter) / durationFrames;
+      (viewportWidth - leadingInset - AppDims.timelineFrameStartGutter) /
+      durationFrames;
   return fitPixelsPerFrame
       .clamp(
         TimelinePanelState.absoluteMinPixelsPerFrame,
@@ -66,17 +76,21 @@ TimelineVisibleFrameRange timelineVisibleFrameRange({
   required double pixelsPerFrame,
   required double viewportWidth,
   required double horizontalScrollOffset,
+  double leadingInset = 0,
 }) {
   if (durationFrames <= 0 || pixelsPerFrame <= 0 || viewportWidth <= 0) {
     return const TimelineVisibleFrameRange(startFrame: 0, endFrame: 0);
   }
   final start =
-      ((horizontalScrollOffset - AppDims.timelineFrameStartGutter) /
+      ((horizontalScrollOffset -
+                  leadingInset -
+                  AppDims.timelineFrameStartGutter) /
               pixelsPerFrame)
           .clamp(0.0, durationFrames.toDouble());
   final end =
       ((horizontalScrollOffset +
                   viewportWidth -
+                  leadingInset -
                   AppDims.timelineFrameStartGutter) /
               pixelsPerFrame)
           .clamp(start, durationFrames.toDouble());
@@ -143,6 +157,7 @@ double timelinePixelsPerFrameForRange({
   required double visibleEndFrame,
   required double viewportWidth,
   double minPixelsPerFrame = TimelinePanelState.minPixelsPerFrame,
+  double leadingInset = 0,
 }) {
   final minPixels = minPixelsPerFrame
       .clamp(
@@ -163,7 +178,7 @@ double timelinePixelsPerFrameForRange({
     durationFrames.toDouble(),
   );
   final availableWidth = boundedStart <= 0
-      ? viewportWidth - AppDims.timelineFrameStartGutter
+      ? viewportWidth - leadingInset - AppDims.timelineFrameStartGutter
       : viewportWidth;
   return (availableWidth / span)
       .clamp(minPixels, TimelinePanelState.maxPixelsPerFrame)
@@ -175,15 +190,19 @@ double timelineScrollOffsetForStartFrame({
   required double pixelsPerFrame,
   required double viewportWidth,
   required double startFrame,
+  double leadingInset = 0,
 }) {
   final contentWidth = timelineContentWidth(
     durationFrames: durationFrames,
     pixelsPerFrame: pixelsPerFrame,
+    leadingInset: leadingInset,
   );
   final maxScroll = (contentWidth - viewportWidth).clamp(0.0, double.infinity);
   final rawOffset = startFrame <= 0
       ? 0.0
-      : AppDims.timelineFrameStartGutter + startFrame * pixelsPerFrame;
+      : leadingInset +
+            AppDims.timelineFrameStartGutter +
+            startFrame * pixelsPerFrame;
   return rawOffset.clamp(0.0, maxScroll).toDouble();
 }
 
@@ -192,13 +211,16 @@ double timelineScrollOffsetForCenteredFrame({
   required double pixelsPerFrame,
   required double viewportWidth,
   required double centerFrame,
+  double leadingInset = 0,
 }) {
   final contentWidth = timelineContentWidth(
     durationFrames: durationFrames,
     pixelsPerFrame: pixelsPerFrame,
+    leadingInset: leadingInset,
   );
   final maxScroll = (contentWidth - viewportWidth).clamp(0.0, double.infinity);
   final rawOffset =
+      leadingInset +
       AppDims.timelineFrameStartGutter +
       centerFrame * pixelsPerFrame -
       viewportWidth / 2;
@@ -224,7 +246,7 @@ class TimelineGraphValueRange {
   int get hashCode => Object.hash(min, max);
 }
 
-/// Plot rect used by both the graph editor and its Y axis ruler.
+/// Plot rect used by the graph editor.
 ///
 /// The rect is inset from the widget edges so the curve and the ruler
 /// never paint on top of the surrounding scroll track or the next lane.
@@ -232,15 +254,8 @@ class TimelineGraphValueRange {
 /// the X axis here is byte-identical to the X axis of the dope sheet
 /// (ruler, playhead, keyframe diamonds). Top, right and bottom keep
 /// the standard `graphPlotInset` margin.
-///
-/// [contentLeftOffset] is the amount of timeline content that exists to the
-/// left of the local graph viewport. The graph editor reserves a fixed Y-axis
-/// ruler before the curve canvas, so its local canvas origin is shifted right
-/// from timeline-content origin by that ruler width. Subtracting the omitted
-/// content keeps frame X positions aligned with the shared timeline ruler and
-/// playhead at every zoom level.
-Rect graphPlotRect(Size size, {double contentLeftOffset = 0}) {
-  final left = AppDims.timelineFrameStartGutter - contentLeftOffset;
+Rect graphPlotRect(Size size) {
+  final left = AppDims.timelineFrameStartGutter;
   final inset = graphPlotInset;
   final right = size.width - inset;
   final bottom = size.height - inset;

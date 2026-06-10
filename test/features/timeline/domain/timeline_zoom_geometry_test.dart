@@ -299,29 +299,40 @@ void main() {
     },
   );
 
-  test(
-    'graph plot rect compensates when a local viewport omits left content',
-    () {
-      final rect = graphPlotRect(
-        const Size(364, 200),
-        contentLeftOffset: AppDims.timelineGraphYAxisWidth,
-      );
+  test('graph leading inset offsets full timeline content', () {
+    const leadingInset = AppDims.timelineGraphYAxisWidth;
+    const pixelsPerFrame = 10.0;
 
-      expect(rect.left, -24);
-      expect(rect.top, graphPlotInset);
-      expect(rect.right, 350);
-      expect(rect.height, 172);
+    expect(
+      timelineContentWidth(
+        durationFrames: 60,
+        pixelsPerFrame: pixelsPerFrame,
+        leadingInset: leadingInset,
+      ),
+      leadingInset + AppDims.timelineFrameStartGutter + 60 * pixelsPerFrame,
+    );
 
-      const pixelsPerFrame = 10.0;
-      const frame = 13;
-      final graphLocalX = rect.left + frame * pixelsPerFrame;
-      final graphGlobalX = graphLocalX + AppDims.timelineGraphYAxisWidth;
-      final timelineGlobalX =
-          AppDims.timelineFrameStartGutter + frame * pixelsPerFrame;
+    final visible = timelineVisibleFrameRange(
+      durationFrames: 60,
+      pixelsPerFrame: pixelsPerFrame,
+      viewportWidth: 248,
+      horizontalScrollOffset: 0,
+      leadingInset: leadingInset,
+    );
+    expect(visible.startFrame, 0);
+    expect(visible.endFrame, 20);
 
-      expect(graphGlobalX, timelineGlobalX);
-    },
-  );
+    expect(
+      timelineScrollOffsetForStartFrame(
+        durationFrames: 60,
+        pixelsPerFrame: pixelsPerFrame,
+        viewportWidth: 248,
+        startFrame: 13,
+        leadingInset: leadingInset,
+      ),
+      leadingInset + AppDims.timelineFrameStartGutter + 13 * pixelsPerFrame,
+    );
+  });
 
   test('graph plot rect clamps width and height to zero on tiny widgets', () {
     final rect = graphPlotRect(const Size(20, 10));

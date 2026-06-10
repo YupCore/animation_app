@@ -182,12 +182,14 @@ class _TimelineFooterScaleControlState
   Widget build(BuildContext context) {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => (state.durationFrames, state.pixelsPerFrame),
+        (state) => (state.durationFrames, state.pixelsPerFrame, state.viewMode),
       ),
     );
+    final leadingInset = timelineLeadingInsetForViewMode(timeline.$3);
     final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
       durationFrames: timeline.$1,
       viewportWidth: widget.viewportWidth,
+      leadingInset: leadingInset,
     );
     final colors = ColorScheme.of(context);
     return Padding(
@@ -211,10 +213,12 @@ class _TimelineFooterScaleControlState
                 onChangeStart: () => _startScaleDrag(
                   durationFrames: timeline.$1,
                   pixelsPerFrame: timeline.$2,
+                  leadingInset: leadingInset,
                 ),
                 onChanged: (next) => _setTimelineScale(
                   durationFrames: timeline.$1,
                   pixelsPerFrame: timeline.$2,
+                  leadingInset: leadingInset,
                   nextPixelsPerFrame: next,
                 ),
                 onChangeEnd: _endScaleDrag,
@@ -236,11 +240,13 @@ class _TimelineFooterScaleControlState
   void _startScaleDrag({
     required int durationFrames,
     required double pixelsPerFrame,
+    required double leadingInset,
   }) {
     _dragBasePixelsPerFrame = pixelsPerFrame;
     _dragBaseRange = _visibleRange(
       durationFrames: durationFrames,
       pixelsPerFrame: pixelsPerFrame,
+      leadingInset: leadingInset,
     );
     _dragAnchoredLeft = (_dragBaseRange?.startFrame ?? 0) <= 0.0001;
   }
@@ -248,11 +254,13 @@ class _TimelineFooterScaleControlState
   void _setTimelineScale({
     required int durationFrames,
     required double pixelsPerFrame,
+    required double leadingInset,
     required double nextPixelsPerFrame,
   }) {
     final minPixelsPerFrame = timelineMinPixelsPerFrameForViewport(
       durationFrames: durationFrames,
       viewportWidth: widget.viewportWidth,
+      leadingInset: leadingInset,
     );
     if (durationFrames <= 0 || widget.viewportWidth <= 0) {
       ref
@@ -268,6 +276,7 @@ class _TimelineFooterScaleControlState
         _visibleRange(
           durationFrames: durationFrames,
           pixelsPerFrame: pixelsPerFrame,
+          leadingInset: leadingInset,
         );
     final basePixelsPerFrame = _dragBasePixelsPerFrame ?? pixelsPerFrame;
     final targetSpan =
@@ -291,6 +300,7 @@ class _TimelineFooterScaleControlState
     _jumpScrollToRangeStart(
       durationFrames: durationFrames,
       pixelsPerFrame: nextPixelsPerFrame,
+      leadingInset: leadingInset,
       startFrame: nextRange.startFrame,
     );
   }
@@ -298,6 +308,7 @@ class _TimelineFooterScaleControlState
   TimelineVisibleFrameRange _visibleRange({
     required int durationFrames,
     required double pixelsPerFrame,
+    required double leadingInset,
   }) {
     final scrollOffset = timelineScrollControllerOffset(
       widget.horizontalScrollController,
@@ -307,12 +318,14 @@ class _TimelineFooterScaleControlState
       pixelsPerFrame: pixelsPerFrame,
       viewportWidth: widget.viewportWidth,
       horizontalScrollOffset: scrollOffset,
+      leadingInset: leadingInset,
     );
   }
 
   void _jumpScrollToRangeStart({
     required int durationFrames,
     required double pixelsPerFrame,
+    required double leadingInset,
     required double startFrame,
   }) {
     if (!widget.horizontalScrollController.hasClients) {
@@ -323,6 +336,7 @@ class _TimelineFooterScaleControlState
       pixelsPerFrame: pixelsPerFrame,
       viewportWidth: widget.viewportWidth,
       startFrame: startFrame,
+      leadingInset: leadingInset,
     );
     timelineJumpScrollControllerTo(widget.horizontalScrollController, offset);
   }
@@ -437,9 +451,10 @@ class TimelineFooterScrollbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final timeline = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => (state.durationFrames, state.pixelsPerFrame),
+        (state) => (state.durationFrames, state.pixelsPerFrame, state.viewMode),
       ),
     );
+    final leadingInset = timelineLeadingInsetForViewMode(timeline.$3);
     return widgets.AnimatedBuilder(
       animation: horizontalScrollController,
       builder: (context, _) {
@@ -449,6 +464,7 @@ class TimelineFooterScrollbar extends ConsumerWidget {
         final contentWidth = timelineContentWidth(
           durationFrames: timeline.$1,
           pixelsPerFrame: timeline.$2,
+          leadingInset: leadingInset,
         );
         return _TimelineFooterScrollbarSurface(
           contentWidth: contentWidth,
