@@ -545,7 +545,7 @@ bool probe_encoder_candidate(
             candidate,
             width,
             height,
-            AVRational{1, kProbeFps},
+            AVRational{1, ffmpeg_utils::kProbeFps},
             rate_control,
             bitrate_mbps,
             0,
@@ -654,8 +654,8 @@ std::vector<CapabilitySnapshot> probe_capability_snapshots()
             probe_encoder_candidate(
                 pair,
                 *pair.hardware,
-                kProbeWidth,
-                kProbeHeight,
+                ffmpeg_utils::kProbeWidth,
+                ffmpeg_utils::kProbeHeight,
                 probe_rate_control_for_candidate(*pair.hardware),
                 4.0f,
                 &ignored)) {
@@ -666,8 +666,8 @@ std::vector<CapabilitySnapshot> probe_capability_snapshots()
             probe_encoder_candidate(
                 pair,
                 *pair.software,
-                kProbeWidth,
-                kProbeHeight,
+                ffmpeg_utils::kProbeWidth,
+                ffmpeg_utils::kProbeHeight,
                 probe_rate_control_for_candidate(*pair.software),
                 4.0f,
                 &ignored)) {
@@ -1361,25 +1361,6 @@ struct MediaExportSession::Impl {
         }
         return true;
     }
-
-    void fill_progress(EngineMediaExportProgress* out_progress) const
-    {
-        if (!out_progress) {
-            return;
-        }
-
-        EngineMediaExportProgress progress =
-            engine_media_export_progress_defaults_v1();
-        progress.state = job.state;
-        progress.composition_id = job.composition_id;
-        progress.total_frames = static_cast<std::int64_t>(job.duration_frames);
-        progress.completed_frames = job.completed_frames;
-        copy_export_text(progress.output_path, job.output_path);
-        copy_export_text(progress.resolved_encoder_id, job.resolved_encoder_id);
-        copy_export_text(progress.resolved_encoder_name, job.resolved_encoder_name);
-        copy_export_text(progress.error_text, job.error_text);
-        *out_progress = progress;
-    }
 };
 
 MediaExportSession::MediaExportSession()
@@ -1427,10 +1408,12 @@ bool MediaExportSession::getCapabilities(
             snapshot.hardware_id.empty() ? 0u : 1u;
         capability.has_software_encoder =
             snapshot.software_id.empty() ? 0u : 1u;
+            
         copy_export_text(capability.hardware_encoder_id, snapshot.hardware_id);
         copy_export_text(capability.hardware_encoder_name, snapshot.hardware_name);
         copy_export_text(capability.software_encoder_id, snapshot.software_id);
         copy_export_text(capability.software_encoder_name, snapshot.software_name);
+
         out_entries[index] = capability;
     }
     return true;

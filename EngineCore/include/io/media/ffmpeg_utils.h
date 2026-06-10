@@ -30,6 +30,9 @@ inline std::string error_string(int error_code) {
   }
   return buffer;
 }
+constexpr int kProbeWidth = 256;
+constexpr int kProbeHeight = 256;
+constexpr int kProbeFps = 30;
 
 constexpr double kTimeEpsilon = 1e-6;
 constexpr std::int64_t kMaxSequentialFrameAdvance = 120;
