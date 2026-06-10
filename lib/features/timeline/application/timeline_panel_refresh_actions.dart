@@ -46,7 +46,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       loading: true,
     );
     if (!keepCurrentRows) {
-      _stopNativePlayback();
+      stopNativePlayback();
     }
     try {
       await _refreshLayersAndTimeline(
@@ -135,7 +135,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     );
     ref.invalidate(projectFrameLibraryProvider);
     _reconcileTimelineSubcontrollers();
-    _syncNativePlaybackWithState();
+    syncNativePlaybackWithState();
     if (scheduleActiveCelSync) {
       unawaited(_syncActiveSourceInstanceTransform());
     }
@@ -213,7 +213,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
 
   // Called by timeline panel chrome and project session. Keep provider facade stable.
   void clearLayers() {
-    _stopNativePlayback();
+    stopNativePlayback();
     if (state.activeCompositionId == null &&
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&

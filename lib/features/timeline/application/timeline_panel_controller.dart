@@ -9,6 +9,7 @@ import 'package:animation_app/features/editor_shell/domain/editor_preferences_mo
 import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/history/timeline_native_undo_token_history.dart';
 import 'package:animation_app/features/timeline/application/keyframes/timeline_channel_snapshot_io.dart';
+import 'package:animation_app/features/timeline/application/playback/timeline_playback_driver.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_cel_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
@@ -24,7 +25,6 @@ import 'package:animation_app/features/viewport/application/viewport_panel_contr
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -35,7 +35,6 @@ part 'timeline_panel_controller.g.dart';
 
 part 'timeline_panel_refresh_actions.dart';
 part 'timeline_panel_layer_actions.dart';
-part 'playback/timeline_panel_playback_actions.dart';
 part 'raster_cels/timeline_panel_raster_cel_actions.dart';
 part 'keyframes/timeline_panel_keyframe_actions.dart';
 part 'timeline_panel_transform_actions.dart';
@@ -81,51 +80,56 @@ bool _envTruthy(String? value) {
 
 @Riverpod(keepAlive: true)
 class TimelinePanelController extends _$TimelinePanelController {
-  StreamSubscription<EnginePresentationEvent>? _presentationEventsSub;
-  EngineService? _engineService;
-  int? _nativePlaybackCompositionId;
-  int _activeFrameCommitGeneration = 0;
-  bool _scrubActive = false;
-  bool _scrubCommitInFlight = false;
-  bool _resumePlaybackAfterScrub = false;
-  Future<void>? _nativePlaybackStopFuture;
-  int? _playbackResumeFrameGate;
-  int? _queuedScrubFrame;
-  int? _scrubRollbackFrame;
+  late final TimelinePlaybackDriver _playback;
 
   @override
   TimelinePanelState build() {
-    final engineService = ref.read(engineServiceProvider.notifier);
-    _engineService = engineService;
-    _presentationEventsSub = engineService.presentationEvents.listen(
-      _handlePresentationEvent,
-      onError: (Object error, StackTrace stackTrace) {
-        if (state.playbackActive) {
-          state = state.copyWith(errorMessage: () => error.toString());
-          setPlaybackActive(false);
-        }
-      },
+    _playback = TimelinePlaybackDriver(
+      ref: ref,
+      getState: () => state,
+      setState: (updater) => state = updater(state),
+      isTraceEnabled: () => _playbackTraceEnabled,
+      logTrace: _logPlaybackTrace,
     );
-    ref.onDispose(() {
-      unawaited(_presentationEventsSub?.cancel());
-      _presentationEventsSub = null;
-      final compositionId = _nativePlaybackCompositionId;
-      _nativePlaybackCompositionId = null;
-      _engineService = null;
-      if (compositionId != null && compositionId > 0) {
-        unawaited(
-          engineService
-              .setPreviewPlaybackActive(
-                compositionId: compositionId,
-                playing: false,
-              )
-              .catchError((Object _) {}),
-        );
-      }
-    });
+    _playback.start();
+    ref.onDispose(_playback.dispose);
     return TimelinePanelState.initial();
   }
 
   TimelineSelectionState get _selectionState =>
       ref.read(timelineSelectionControllerProvider);
+
+  // ---- Playback public facade. State machine lives in
+  // ---- `TimelinePlaybackDriver`; these methods just forward. Keep
+  // ---- the call sites stable.
+
+  // Called by range blocks, drop target, timeline command popovers. Keep provider facade stable.
+  Future<void> setActiveFrame(int frameIndex) =>
+      _playback.setActiveFrame(frameIndex);
+
+  // Called by scroller pointer down. Keep provider facade stable.
+  void beginScrub() => _playback.beginScrub();
+
+  // Called by scroller pointer move. Keep provider facade stable.
+  void scrubToFrame(int frameIndex) => _playback.scrubToFrame(frameIndex);
+
+  // Called by scroller pointer up. Keep provider facade stable.
+  void endScrub() => _playback.endScrub();
+
+  // Called by editor hotkeys. Keep provider facade stable.
+  Future<void> stepActiveFrame(int delta) => _playback.stepActiveFrame(delta);
+
+  // Called by togglePlayback and timeline panel chrome. Keep provider facade stable.
+  void setPlaybackActive(bool active) => _playback.setPlaybackActive(active);
+
+  // Called by editor hotkeys. Keep provider facade stable.
+  void togglePlayback() => _playback.togglePlayback();
+
+  /// Re-asserts the current playback state to the native engine. Called
+  /// from the refresh path when the active composition changes.
+  void syncNativePlaybackWithState() => _playback.syncNativePlaybackWithState();
+
+  /// Stops the native playback pump. Called from the refresh path
+  /// before a full layer/timeline reload.
+  Future<void> stopNativePlayback() => _playback.stopNativePlayback();
 }
