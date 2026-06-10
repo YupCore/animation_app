@@ -1491,8 +1491,15 @@ Offset _pointOffset(
   // bug). The painter and the enclosing ClipRect clip the visual output
   // to the plot rect, so values outside the range render off the plot
   // instead of stacking on its edges.
-  final x =
-      plot.left + AppDims.timelineFrameStartGutter + frame * pixelsPerFrame;
+  //
+  // The X axis uses the plot rect's own left edge as the origin for
+  // frame 0. The plot rect is built by `graphPlotRect` so that its left
+  // edge already sits at `AppDims.timelineFrameStartGutter`, which is
+  // the same origin the dope sheet ruler, playhead, and keyframe
+  // diamonds share. Adding the gutter a second time here would double
+  // the offset and make the curve visibly drift to the right of the
+  // playhead.
+  final x = plot.left + frame * pixelsPerFrame;
   final y = plot.bottom - ((value - range.min) / range.span) * plot.height;
   return Offset(x, y);
 }

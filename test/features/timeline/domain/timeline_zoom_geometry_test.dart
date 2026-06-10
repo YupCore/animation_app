@@ -287,16 +287,24 @@ void main() {
     expect(full.thumbLeft, 0);
   });
 
-  test('graph plot rect insets the widget on every side', () {
-    final rect = graphPlotRect(const Size(400, 200));
-    expect(rect, const Rect.fromLTWH(14, 14, 372, 172));
-  });
+  test(
+    'graph plot rect aligns the X origin with the timeline frame gutter',
+    () {
+      final rect = graphPlotRect(const Size(400, 200));
+      // Left edge equals the timeline frame gutter so the graph X axis
+      // shares the same origin as the dope sheet ruler, the playhead
+      // and the keyframe diamonds. Top, right and bottom still get the
+      // standard graph plot inset.
+      expect(rect, const Rect.fromLTWH(12, 14, 374, 172));
+    },
+  );
 
-  test('graph plot rect clamps to zero when widget is smaller than 2x inset', () {
-    final rect = graphPlotRect(const Size(10, 10));
-    // 10 - 2*14 is negative on each axis; width/height must not go below 0.
-    expect(rect.left, 14);
-    expect(rect.top, 14);
+  test('graph plot rect clamps width and height to zero on tiny widgets', () {
+    final rect = graphPlotRect(const Size(20, 10));
+    // 20 - 12 - 14 is negative; width must clamp to 0. Height 10 - 28 is
+    // negative; height must clamp to 0.
+    expect(rect.left, AppDims.timelineFrameStartGutter);
+    expect(rect.top, graphPlotInset);
     expect(rect.width, 0);
     expect(rect.height, 0);
   });

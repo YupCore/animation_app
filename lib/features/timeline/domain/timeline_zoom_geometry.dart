@@ -226,15 +226,20 @@ class TimelineGraphValueRange {
 
 /// Plot rect used by both the graph editor and its Y axis ruler.
 ///
-/// The rect sits `graphPlotInset` pixels inside the widget on every side.
-/// Keeping this in one place guarantees the ruler ticks and the curve
-/// agree on what "on plot" means.
+/// The rect is inset from the widget edges so the curve and the ruler
+/// never paint on top of the surrounding scroll track or the next lane.
+/// The left edge uses the timeline's `timelineFrameStartGutter` so that
+/// the X axis here is byte-identical to the X axis of the dope sheet
+/// (ruler, playhead, keyframe diamonds). Top, right and bottom keep
+/// the standard `graphPlotInset` margin.
 Rect graphPlotRect(Size size) {
+  final left = AppDims.timelineFrameStartGutter;
+  final inset = graphPlotInset;
   return Rect.fromLTWH(
-    graphPlotInset,
-    graphPlotInset,
-    math.max(0, size.width - (graphPlotInset * 2)),
-    math.max(0, size.height - (graphPlotInset * 2)),
+    left,
+    inset,
+    math.max(0, size.width - left - inset),
+    math.max(0, size.height - (inset * 2)),
   );
 }
 
