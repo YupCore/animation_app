@@ -910,30 +910,18 @@ class _TimelineGraphPainter extends CustomPainter {
     if (entry.keyframes.isEmpty) {
       return;
     }
-    final path = Path();
-    final first = _previewPoint(entry, entry.keyframes.first, plot);
-    path.moveTo(first.dx, first.dy);
-    for (var index = 0; index < entry.keyframes.length - 1; index += 1) {
-      final current = _previewKeyframe(entry, entry.keyframes[index]);
-      final next = _previewKeyframe(entry, entry.keyframes[index + 1]);
-      for (var step = 1; step <= 18; step += 1) {
-        final t = step / 18;
-        final frame =
-            current.frameTime + (next.frameTime - current.frameTime) * t;
-        final value = graphView == TimelineGraphView.speed
-            ? _segmentSpeed(current, next, t).abs()
-            : _segmentValue(current, next, t);
-        final point = _pointOffset(frame, value, plot, range, pixelsPerFrame);
-        path.lineTo(point.dx, point.dy);
-      }
-    }
     final active = activeChannel == null || activeChannel == entry.address;
     final curve = Paint()
       ..color = active ? entry.color : entry.color.withValues(alpha: 0.42)
       ..style = PaintingStyle.stroke
       ..strokeWidth = active ? 2.4 : 1.5
       ..strokeCap = StrokeCap.round;
-    canvas.drawPath(path, curve);
+
+    if (graphView == TimelineGraphView.value) {
+      _paintValueCurve(canvas, plot, entry, curve);
+    } else {
+      _paintSpeedCurve(canvas, plot, entry, curve);
+    }
 
     for (final keyframe in entry.keyframes) {
       final preview = _previewKeyframe(entry, keyframe);
@@ -944,11 +932,15 @@ class _TimelineGraphPainter extends CustomPainter {
           timeUnits: keyframe.timeUnits,
         ),
       );
+      // Dot y matches the curve at the keyframe: the sampled value in value
+      // view, the speed of the incoming segment (or 0 for first/hold) in
+      // speed view. This keeps dots visually anchored to the curve.
+      final dotY = graphView == TimelineGraphView.speed
+          ? _keyframeIncomingSpeed(entry, keyframe)
+          : preview.value;
       final point = _pointOffset(
         preview.frameTime,
-        graphView == TimelineGraphView.speed
-            ? preview.outTangentSlope.abs()
-            : preview.value,
+        dotY,
         plot,
         range,
         pixelsPerFrame,
@@ -980,6 +972,101 @@ class _TimelineGraphPainter extends CustomPainter {
         stroke,
       );
     }
+  }
+
+  void _paintValueCurve(
+    Canvas canvas,
+    Rect plot,
+    _GraphSeries entry,
+    Paint curve,
+  ) {
+    final path = Path();
+    final first = _previewPoint(entry, entry.keyframes.first, plot);
+    path.moveTo(first.dx, first.dy);
+    for (var index = 0; index < entry.keyframes.length - 1; index += 1) {
+      final current = _previewKeyframe(entry, entry.keyframes[index]);
+      final next = _previewKeyframe(entry, entry.keyframes[index + 1]);
+      for (var step = 1; step <= 18; step += 1) {
+        final t = step / 18;
+        final frame =
+            current.frameTime + (next.frameTime - current.frameTime) * t;
+        final value = _segmentValue(current, next, t);
+        final point = _pointOffset(frame, value, plot, range, pixelsPerFrame);
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    canvas.drawPath(path, curve);
+  }
+
+  void _paintSpeedCurve(
+    Canvas canvas,
+    Rect plot,
+    _GraphSeries entry,
+    Paint curve,
+  ) {
+    // Speed graph is a step function: the speed within a segment is the
+    // slope of the segment (constant for hold/linear; shown as the average
+    // for bezier). At each keyframe boundary, the speed jumps to the next
+    // segment's speed, producing a vertical line.
+    final keyframes = entry.keyframes;
+    if (keyframes.length < 2) {
+      return;
+    }
+    final path = Path();
+    var lastSpeed = _keyframeIncomingSpeed(entry, keyframes.first);
+    final first = _previewKeyframe(entry, keyframes.first);
+    final firstPoint = _pointOffset(
+      first.frameTime,
+      lastSpeed,
+      plot,
+      range,
+      pixelsPerFrame,
+    );
+    path.moveTo(firstPoint.dx, firstPoint.dy);
+    for (var index = 0; index < keyframes.length - 1; index += 1) {
+      final current = _previewKeyframe(entry, keyframes[index]);
+      final next = _previewKeyframe(entry, keyframes[index + 1]);
+      // Hold the current speed until the next keyframe boundary.
+      final currentPoint = _pointOffset(
+        current.frameTime,
+        lastSpeed,
+        plot,
+        range,
+        pixelsPerFrame,
+      );
+      if (index > 0) {
+        path.lineTo(currentPoint.dx, currentPoint.dy);
+      }
+      // Compute the next segment's speed (slope of value change between
+      // current and next keyframes). For hold interpolation, the segment
+      // speed is 0 because the value doesn't change.
+      final nextSpeed = _segmentSpeed(current, next, 0.5).abs();
+      final nextPoint = _pointOffset(
+        next.frameTime,
+        nextSpeed,
+        plot,
+        range,
+        pixelsPerFrame,
+      );
+      // Vertical jump at the keyframe boundary.
+      path.lineTo(nextPoint.dx, currentPoint.dy);
+      path.lineTo(nextPoint.dx, nextPoint.dy);
+      lastSpeed = nextSpeed;
+    }
+    canvas.drawPath(path, curve);
+  }
+
+  double _keyframeIncomingSpeed(
+    _GraphSeries entry,
+    EngineAnimationKeyframeSnapshot keyframe,
+  ) {
+    final keyframes = entry.keyframes;
+    final index = keyframes.indexOf(keyframe);
+    if (index <= 0) {
+      return 0.0;
+    }
+    final previous = keyframes[index - 1];
+    return _segmentSpeed(previous, keyframe, 0.5).abs();
   }
 
   void _paintTangentHandles(
