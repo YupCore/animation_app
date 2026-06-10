@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
@@ -283,5 +285,33 @@ void main() {
 
     expect(full.thumbWidth, 400);
     expect(full.thumbLeft, 0);
+  });
+
+  test('graph plot rect insets the widget on every side', () {
+    final rect = graphPlotRect(const Size(400, 200));
+    expect(rect, const Rect.fromLTWH(14, 14, 372, 172));
+  });
+
+  test('graph plot rect clamps to zero when widget is smaller than 2x inset', () {
+    final rect = graphPlotRect(const Size(10, 10));
+    // 10 - 2*14 is negative on each axis; width/height must not go below 0.
+    expect(rect.left, 14);
+    expect(rect.top, 14);
+    expect(rect.width, 0);
+    expect(rect.height, 0);
+  });
+
+  test('graph value range span floors at a positive minimum', () {
+    const flat = TimelineGraphValueRange(min: 5, max: 5);
+    expect(flat.span, 0.0001);
+  });
+
+  test('graph value range equality compares both bounds', () {
+    const a = TimelineGraphValueRange(min: -1, max: 2);
+    const b = TimelineGraphValueRange(min: -1, max: 2);
+    const c = TimelineGraphValueRange(min: -1, max: 3);
+    expect(a, b);
+    expect(a, isNot(c));
+    expect(a.hashCode, b.hashCode);
   });
 }

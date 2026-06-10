@@ -1,8 +1,16 @@
+import 'dart:math' as math;
+import 'dart:ui' show Rect, Size;
+
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 
 const double timelineMinFrameContentWidth = 360;
 const double timelineScrollbarMinThumbWidth = 32;
+
+/// Uniform inset applied to the value-vs-time plot rect used by the graph
+/// editor and its Y axis ruler. Sharing this keeps the ruler ticks aligned
+/// with the curve plot.
+const double graphPlotInset = 14;
 
 class TimelineVisibleFrameRange {
   const TimelineVisibleFrameRange({
@@ -195,6 +203,39 @@ double timelineScrollOffsetForCenteredFrame({
       centerFrame * pixelsPerFrame -
       viewportWidth / 2;
   return rawOffset.clamp(0.0, maxScroll).toDouble();
+}
+
+class TimelineGraphValueRange {
+  const TimelineGraphValueRange({required this.min, required this.max});
+
+  final double min;
+  final double max;
+
+  /// Vertical span of the value range. Floors at 0.0001 so a degenerate
+  /// range (or one that becomes degenerate through zooming) never divides
+  /// by zero when the painter maps values to screen pixels.
+  double get span => math.max(0.0001, max - min);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TimelineGraphValueRange && other.min == min && other.max == max;
+
+  @override
+  int get hashCode => Object.hash(min, max);
+}
+
+/// Plot rect used by both the graph editor and its Y axis ruler.
+///
+/// The rect sits `graphPlotInset` pixels inside the widget on every side.
+/// Keeping this in one place guarantees the ruler ticks and the curve
+/// agree on what "on plot" means.
+Rect graphPlotRect(Size size) {
+  return Rect.fromLTWH(
+    graphPlotInset,
+    graphPlotInset,
+    math.max(0, size.width - (graphPlotInset * 2)),
+    math.max(0, size.height - (graphPlotInset * 2)),
+  );
 }
 
 TimelineScrollbarGeometry timelineScrollbarGeometry({

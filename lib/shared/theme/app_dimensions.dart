@@ -52,4 +52,5 @@ class AppDims {
   static const double timelineIconSlotHeight = 16;
   static const double timelineBlendModeWidth = 65;
   static const double timelineFrameStartGutter = 12;
+  static const double timelineGraphYAxisWidth = 36;
 }

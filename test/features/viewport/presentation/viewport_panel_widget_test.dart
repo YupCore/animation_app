@@ -192,7 +192,7 @@ void main() {
     expect(preferencesStore.preferences.allowPreviewFrameDropping, isFalse);
   });
 
-  testWidgets('transform tool shows floating transform controls by default', (
+  testWidgets('transform tool shows floating transform controls when selected', (
     WidgetTester tester,
   ) async {
     final container = ProviderContainer.test(
@@ -200,6 +200,19 @@ void main() {
     );
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
+
+    // The default tool is now Selection (cursor); the floating transform
+    // window only appears once the user explicitly switches to the
+    // transform tool.
+    expect(
+      find.byKey(const ValueKey('viewport-transform-floating-window')),
+      findsNothing,
+    );
+
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
 
     expect(
       find.byKey(const ValueKey('viewport-transform-floating-window')),
@@ -752,6 +765,13 @@ void main() {
             ),
             timeline: _rasterTimelineWithDrawing(layer, drawingId: 42),
           );
+      // The default tool is now Selection (cursor); the test exercises
+      // the transform tool's retarget-to-artwork behaviour, so we must
+      // switch the tool explicitly.
+      container
+          .read(toolbarControllerProvider.notifier)
+          .selectTool(ToolId.transform);
+      await tester.pumpAndSettle();
       await container
           .read(editorToolCoordinatorProvider)
           .selectTool(ToolId.transform);

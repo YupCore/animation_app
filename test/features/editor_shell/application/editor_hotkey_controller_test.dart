@@ -282,9 +282,12 @@ void main() {
     await tester.pump();
     await _sendShortcut(tester, LogicalKeyboardKey.keyT);
 
+    // T is the transform tool shortcut; with editable text focused it is
+    // suppressed, so the toolbar selection stays at the default
+    // (Selection / cursor).
     expect(
       container.read(toolbarControllerProvider).selectedTool,
-      ToolId.transform,
+      ToolId.cursor,
     );
   });
 

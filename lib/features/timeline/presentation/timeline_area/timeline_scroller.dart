@@ -5,6 +5,7 @@ import 'package:animation_app/features/timeline/domain/timeline_virtualization.d
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_editor.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_y_axis_ruler.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_time_axis.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_tracks_view.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_zoom_navigator.dart';
@@ -16,7 +17,7 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
 
-class TimelineScroller extends ConsumerWidget {
+class TimelineScroller extends ConsumerStatefulWidget {
   const TimelineScroller({
     required this.verticalScrollController,
     required this.horizontalScrollController,
@@ -33,7 +34,26 @@ class TimelineScroller extends ConsumerWidget {
   final void Function(PointerSignalEvent event)? onPointerSignal;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TimelineScroller> createState() => _TimelineScrollerState();
+}
+
+class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
+  // Owned by the scroller so the Y axis ruler and the graph viewport share
+  // one stable notifier. The viewport writes its resolved range into this
+  // sink; the ruler listens to it.
+  final ValueNotifier<TimelineGraphValueRange> _yRangeNotifier =
+      ValueNotifier<TimelineGraphValueRange>(
+    const TimelineGraphValueRange(min: -1, max: 1),
+  );
+
+  @override
+  void dispose() {
+    _yRangeNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final durationFrames = ref.watch(
       timelinePanelControllerProvider.select((state) => state.durationFrames),
     );
@@ -65,7 +85,7 @@ class TimelineScroller extends ConsumerWidget {
         final viewportWidth = viewportConstraints.maxWidth;
         _clampHorizontalScrollAfterLayout(
           ref,
-          horizontalScrollController,
+          widget.horizontalScrollController,
           viewportWidth,
         );
         return Column(
@@ -73,18 +93,18 @@ class TimelineScroller extends ConsumerWidget {
             SizedBox(
               height: AppDims.timelineNavigatorHeight,
               child: TimelineZoomNavigator(
-                horizontalScrollController: horizontalScrollController,
+                horizontalScrollController: widget.horizontalScrollController,
                 viewportWidth: viewportWidth,
               ),
             ),
             Expanded(
               child: SingleChildScrollView(
                 key: const ValueKey('timeline-horizontal-scroll'),
-                controller: horizontalScrollController,
+                controller: widget.horizontalScrollController,
                 scrollDirection: Axis.horizontal,
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
-                  onPointerSignal: onPointerSignal,
+                  onPointerSignal: widget.onPointerSignal,
                   child: SizedBox(
                     width: contentWidth,
                     child: LayoutBuilder(
@@ -121,15 +141,30 @@ class TimelineScroller extends ConsumerWidget {
                                     ),
                                   ),
                                   Expanded(
-                                    child:
-                                        viewMode == TimelineViewMode.graphEditor
-                                        ? TimelineGraphViewport(
-                                            contentWidth: contentWidth,
-                                            controller: graphViewportController,
+                                    child: viewMode ==
+                                            TimelineViewMode.graphEditor
+                                        ? Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              TimelineGraphYAxisRuler(
+                                                yRangeListenable:
+                                                    _yRangeNotifier,
+                                              ),
+                                              Expanded(
+                                                child: TimelineGraphViewport(
+                                                  contentWidth: contentWidth,
+                                                  controller: widget
+                                                      .graphViewportController,
+                                                  yRangeNotifier:
+                                                      _yRangeNotifier,
+                                                ),
+                                              ),
+                                            ],
                                           )
                                         : AnimatedBuilder(
                                             animation:
-                                                horizontalScrollController,
+                                                widget.horizontalScrollController,
                                             builder: (context, _) {
                                               final frameWindow =
                                                   timelineVisibleFrameWindow(
@@ -141,13 +176,14 @@ class TimelineScroller extends ConsumerWidget {
                                                         viewportWidth,
                                                     horizontalScrollOffset:
                                                         timelineScrollControllerOffset(
-                                                          horizontalScrollController,
+                                                          widget
+                                                              .horizontalScrollController,
                                                         ),
                                                   );
                                               return TimelineTrackViewport(
-                                                controller:
-                                                    verticalScrollController,
-                                                searchQuery: searchQuery,
+                                                controller: widget
+                                                    .verticalScrollController,
+                                                searchQuery: widget.searchQuery,
                                                 visibleFrameWindow: frameWindow,
                                               );
                                             },

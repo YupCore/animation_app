@@ -19,7 +19,7 @@ class ToolbarState {
 
   factory ToolbarState.initial() {
     return ToolbarState(
-      selectedTool: ToolId.transform,
+      selectedTool: ToolId.cursor,
       primary: EditorColor.black,
       secondary: EditorColor.white,
       activeSlot: ColorSlot.primary,

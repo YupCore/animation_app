@@ -8,6 +8,7 @@ import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_keyframe_context_menu.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -24,17 +25,23 @@ const double _graphPointHitRadius = 11;
 const double _graphPointRadius = 4.5;
 const double _graphSelectedPointRadius = 5.5;
 const double _graphHandlePixels = 28;
-const double _graphPlotPadding = 14;
 
 class TimelineGraphViewport extends ConsumerStatefulWidget {
   const TimelineGraphViewport({
     required this.contentWidth,
     required this.controller,
+    this.yRangeNotifier,
     super.key,
   });
 
   final double contentWidth;
   final TimelineGraphViewportController controller;
+
+  /// Optional sink the viewport writes the resolved Y range into on every
+  /// change. The Y axis ruler (and any other widget that needs the
+  /// current visible range) listens to this. Ownership stays with the
+  /// caller so the notifier outlives the viewport.
+  final ValueNotifier<TimelineGraphValueRange>? yRangeNotifier;
 
   @override
   ConsumerState<TimelineGraphViewport> createState() =>
@@ -75,6 +82,8 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     widget.controller.removeListener(_handleViewportCommand);
     super.dispose();
   }
+
+  ValueNotifier<TimelineGraphValueRange>? get _sink => widget.yRangeNotifier;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +148,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         final range = _resolvedRange(
           autoRange: _autoGraphRange(series, graphState.$1),
         );
+        _publishRange(range);
         final selectedFrames = {
           for (final selection in selectionState.$3)
             _GraphSelectionKey(
@@ -150,16 +160,35 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         return Listener(
           behavior: HitTestBehavior.opaque,
           onPointerSignal: (event) {
-            if (event is PointerScrollEvent) {
-              final factor =
-                  event.scrollDelta.dy < 0 ? 0.9 : 1 / 0.9;
-              _zoomRangeAtY(
-                range,
-                event.localPosition.dy,
-                _graphPlotRect(constraints.biggest),
-                factor,
-              );
+            if (event is! PointerScrollEvent) {
+              return;
             }
+            // Graph mode is a free 2D canvas for the value-vs-time plot.
+            // Claim the wheel event so the parent horizontal scroll view
+            // does not also react, then branch on the Ctrl modifier:
+            //   Ctrl + wheel  -> cursor-anchored Y zoom (intensity 0.9)
+            //   plain wheel   -> scroll the Y range up/down
+            // The X timeline zoom is owned by the panel-level Ctrl+wheel
+            // handler; it only fires when the wheel lands outside the
+            // graph viewport because we consume the event here.
+            final plot = graphPlotRect(constraints.biggest);
+            GestureBinding.instance.pointerSignalResolver.register(
+              event,
+              (resolvedEvent) {
+                if (resolvedEvent is! PointerScrollEvent) {
+                  return;
+                }
+                resolvedEvent.respond(allowPlatformDefault: false);
+                if (HardwareKeyboard.instance.isControlPressed) {
+                  final factor = resolvedEvent.scrollDelta.dy < 0
+                      ? 0.9
+                      : 1 / 0.9;
+                  _zoomRangeAtY(range, resolvedEvent.localPosition.dy, plot, factor);
+                  return;
+                }
+                _panRangeBy(range, resolvedEvent.scrollDelta, plot);
+              },
+            );
           },
           onPointerDown: (event) {
             if ((event.buttons & kPrimaryMouseButton) == 0) {
@@ -205,28 +234,31 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             key: const ValueKey('timeline-graph-canvas'),
             width: widget.contentWidth,
             child: TimelineGraphKeyframeContextMenu(
-              child: CustomPaint(
-                painter: _TimelineGraphPainter(
-                  colors: ColorScheme.of(context),
-                  graphView: graphState.$1,
-                  series: series,
-                  activeChannel: activeCurve,
-                  range: range,
-                  pixelsPerFrame: documentState.$3,
-                  selectedFrames: selectedFrames,
-                  dragState: _dragState,
-                  tangentDragState: _tangentDragState,
-                  selectionBoxState: _selectionBoxState,
+              child: ClipRect(
+                clipper: _GraphPlotClipper(plot: graphPlotRect(constraints.biggest)),
+                child: CustomPaint(
+                  painter: _TimelineGraphPainter(
+                    colors: ColorScheme.of(context),
+                    graphView: graphState.$1,
+                    series: series,
+                    activeChannel: activeCurve,
+                    range: range,
+                    pixelsPerFrame: documentState.$3,
+                    selectedFrames: selectedFrames,
+                    dragState: _dragState,
+                    tangentDragState: _tangentDragState,
+                    selectionBoxState: _selectionBoxState,
+                  ),
+                  child: series.isEmpty
+                      ? Center(
+                          child: Text(
+                            documentState.$1.isEmpty
+                                ? 'Select a layer to edit curves.'
+                                : 'No animated channels visible in graph editor.',
+                          ).small.muted,
+                        )
+                      : const SizedBox.expand(),
                 ),
-                child: series.isEmpty
-                    ? Center(
-                        child: Text(
-                          documentState.$1.isEmpty
-                              ? 'Select a layer to edit curves.'
-                              : 'No animated channels visible in graph editor.',
-                        ).small.muted,
-                      )
-                    : const SizedBox.expand(),
               ),
             ),
           ),
@@ -290,7 +322,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     TimelineGraphView graphView,
   ) {
     if (series.isEmpty) {
-      return const _GraphValueRange(min: -1, max: 1);
+      return const TimelineGraphValueRange(min: -1, max: 1);
     }
     var minValue = double.infinity;
     var maxValue = double.negativeInfinity;
@@ -308,14 +340,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       }
     }
     if (!minValue.isFinite || !maxValue.isFinite) {
-      return const _GraphValueRange(min: -1, max: 1);
+      return const TimelineGraphValueRange(min: -1, max: 1);
     }
     if ((maxValue - minValue).abs() < 0.001) {
       final pad = maxValue.abs() < 1 ? 1.0 : maxValue.abs() * 0.2;
-      return _GraphValueRange(min: minValue - pad, max: maxValue + pad);
+      return TimelineGraphValueRange(min: minValue - pad, max: maxValue + pad);
     }
     final pad = (maxValue - minValue) * 0.12;
-    return _GraphValueRange(min: minValue - pad, max: maxValue + pad);
+    return TimelineGraphValueRange(min: minValue - pad, max: maxValue + pad);
   }
 
   Iterable<double> _speedSamples(
@@ -345,14 +377,63 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     if (minValue == null || maxValue == null || minValue >= maxValue) {
       return autoRange;
     }
-    return _GraphValueRange(min: minValue, max: maxValue);
+    return TimelineGraphValueRange(min: minValue, max: maxValue);
+  }
+
+  void _publishRange(_GraphValueRange range) {
+    final sink = _sink;
+    if (sink == null) {
+      return;
+    }
+    final next = TimelineGraphValueRange(min: range.min, max: range.max);
+    if (sink.value == next) {
+      return;
+    }
+    // Publishing during `build` would notify the ruler's
+    // `ValueListenableBuilder` synchronously while the viewport is still
+    // building, which Flutter rejects. Defer to the next frame so the
+    // ruler (and any other listener) rebuilds after the viewport settles.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (sink.value == next) {
+        return;
+      }
+      sink.value = next;
+    });
+  }
+
+  void _setManualRange({
+    required double min,
+    required double max,
+  }) {
+    if (min >= max) {
+      return;
+    }
+    setState(() {
+      _manualMin = min;
+      _manualMax = max;
+    });
+    final sink = _sink;
+    if (sink != null) {
+      sink.value = TimelineGraphValueRange(min: min, max: max);
+    }
   }
 
   void _fitRange(_GraphValueRange range) {
+    if (range.min >= range.max) {
+      return;
+    }
     setState(() {
       _manualMin = range.min;
       _manualMax = range.max;
     });
+    final sink = _sink;
+    if (sink != null) {
+      sink.value =
+          TimelineGraphValueRange(min: range.min, max: range.max);
+    }
   }
 
   void _fitSelection(
@@ -386,16 +467,15 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     final pad = (maxValue - minValue).abs() < 0.001
         ? 1.0
         : (maxValue - minValue) * 0.18;
-    _fitRange(_GraphValueRange(min: minValue - pad, max: maxValue + pad));
+    _fitRange(
+      TimelineGraphValueRange(min: minValue - pad, max: maxValue + pad),
+    );
   }
 
   void _zoomRange(_GraphValueRange range, double factor) {
     final center = (range.min + range.max) / 2;
     final halfSpan = (range.max - range.min) * factor / 2;
-    setState(() {
-      _manualMin = center - halfSpan;
-      _manualMax = center + halfSpan;
-    });
+    _setManualRange(min: center - halfSpan, max: center + halfSpan);
   }
 
   /// Cursor-anchored Y-axis zoom: the data value at [cursorY] stays fixed
@@ -416,10 +496,27 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     final cursorValue = range.max - normalizedY * range.span;
     final newMin = cursorValue - (cursorValue - range.min) * factor;
     final newMax = cursorValue + (range.max - cursorValue) * factor;
-    setState(() {
-      _manualMin = newMin;
-      _manualMax = newMax;
-    });
+    _setManualRange(min: newMin, max: newMax);
+  }
+
+  /// Plain wheel scroll: shift the manual Y range by the value-space delta
+  /// implied by the wheel movement. `scrollDelta` is in screen pixels
+  /// (negative = up). The current `_manualMin` / `_manualMax` (or the auto
+  /// range if no manual override exists yet) is the base for the shift.
+  void _panRangeBy(
+    _GraphValueRange range,
+    Offset scrollDelta,
+    Rect plot,
+  ) {
+    if (plot.height <= 0) {
+      return;
+    }
+    // Screen Y is down, so a wheel-up (negative dy) should make values
+    // appear higher in the plot, which means shifting the range down.
+    final deltaValue = scrollDelta.dy / plot.height * range.span;
+    final newMin = (range.min + deltaValue);
+    final newMax = (range.max + deltaValue);
+    _setManualRange(min: newMin, max: newMax);
   }
 
   void _handlePointerDown(
@@ -522,7 +619,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   ) {
     final tangentDrag = _tangentDragState;
     if (tangentDrag != null) {
-      final plot = _graphPlotRect(size);
+      final plot = graphPlotRect(size);
       final anchor = _pointOffset(
         tangentDrag.keyframe.frameTime,
         graphView == TimelineGraphView.speed
@@ -559,11 +656,10 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return;
     }
     if (dragState.isPan) {
-      final valueDelta = -delta.dy / _graphPlotRect(size).height * range.span;
-      setState(() {
-        _manualMin = (_manualMin ?? range.min) + valueDelta;
-        _manualMax = (_manualMax ?? range.max) + valueDelta;
-      });
+      final valueDelta = -delta.dy / graphPlotRect(size).height * range.span;
+      final nextMin = (_manualMin ?? range.min) + valueDelta;
+      final nextMax = (_manualMax ?? range.max) + valueDelta;
+      _setManualRange(min: nextMin, max: nextMax);
       return;
     }
     final pixelsPerFrame = ref
@@ -577,7 +673,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         : (frameDeltaRaw * engineAnimationTimeUnitsPerFrame).round();
     final valueDelta =
         (dragState.origin.dy - localPosition.dy) /
-        _graphPlotRect(size).height *
+        graphPlotRect(size).height *
         range.span;
     setState(() {
       _dragState = dragState.copyWith(
@@ -691,7 +787,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       return const <TimelineKeyframeSelection>{};
     }
     final rect = selectionBoxState.rect;
-    final plot = _graphPlotRect(size);
+    final plot = graphPlotRect(size);
     final selected = <TimelineKeyframeSelection>{};
     final graphView = ref.read(timelineGraphControllerProvider).view;
     final pixelsPerFrame = ref
@@ -740,7 +836,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = _graphPlotRect(size);
+    final plot = graphPlotRect(size);
     _GraphPointHit? best;
     var bestDistance = _graphPointHitRadius;
     for (final entry in series) {
@@ -774,7 +870,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     _GraphValueRange range,
     Set<_GraphSelectionKey> selectedFrames,
   ) {
-    final plot = _graphPlotRect(size);
+    final plot = graphPlotRect(size);
     for (final entry in series) {
       for (final keyframe in entry.keyframes) {
         final selectionKey = _GraphSelectionKey(
@@ -848,15 +944,6 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     );
   }
 
-  Rect _graphPlotRect(Size size) {
-    return Rect.fromLTWH(
-      _graphPlotPadding,
-      _graphPlotPadding,
-      math.max(0, size.width - (_graphPlotPadding * 2)),
-      math.max(0, size.height - (_graphPlotPadding * 2)),
-    );
-  }
-
   EngineLayerSnapshot _layerForGraphSeries(_GraphSeries series) {
     return ref
         .read(timelinePanelControllerProvider)
@@ -892,12 +979,7 @@ class _TimelineGraphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final plot = Rect.fromLTWH(
-      _graphPlotPadding,
-      _graphPlotPadding,
-      math.max(0, size.width - (_graphPlotPadding * 2)),
-      math.max(0, size.height - (_graphPlotPadding * 2)),
-    );
+    final plot = graphPlotRect(size);
     final border = Paint()
       ..color = colors.border
       ..style = PaintingStyle.stroke;
@@ -1228,20 +1310,23 @@ class _GraphSeries {
   final List<EngineAnimationKeyframeSnapshot> keyframes;
 }
 
-class _GraphValueRange {
-  const _GraphValueRange({required this.min, required this.max});
+/// Internal alias so existing call sites that say `_GraphValueRange` keep
+/// compiling without dragging the public `TimelineGraphValueRange` name
+/// into every helper signature.
+typedef _GraphValueRange = TimelineGraphValueRange;
 
-  final double min;
-  final double max;
+class _GraphPlotClipper extends CustomClipper<Rect> {
+  const _GraphPlotClipper({required this.plot});
 
-  double get span => math.max(0.0001, max - min);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _GraphValueRange && other.min == min && other.max == max;
+  final Rect plot;
 
   @override
-  int get hashCode => Object.hash(min, max);
+  Rect getClip(Size size) => plot;
+
+  @override
+  bool shouldReclip(covariant _GraphPlotClipper oldClipper) {
+    return oldClipper.plot != plot;
+  }
 }
 
 class _GraphSelectionKey {
@@ -1397,10 +1482,15 @@ Offset _pointOffset(
   _GraphValueRange range,
   double pixelsPerFrame,
 ) {
+  // Y is intentionally NOT clamped to the plot rect here. Clamping makes
+  // off-range points pile up on the top or bottom edge ("sticky" lines
+  // bug). The painter and the enclosing ClipRect clip the visual output
+  // to the plot rect, so values outside the range render off the plot
+  // instead of stacking on its edges.
   final x =
       plot.left + AppDims.timelineFrameStartGutter + frame * pixelsPerFrame;
   final y = plot.bottom - ((value - range.min) / range.span) * plot.height;
-  return Offset(x, y.clamp(plot.top, plot.bottom));
+  return Offset(x, y);
 }
 
 double _segmentValue(
