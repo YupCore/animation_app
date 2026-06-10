@@ -20,3 +20,10 @@ vec4 straightToPremul(vec4 c) {
     float alpha = clamp(c.a, 0.0, 1.0);
     return vec4(c.rgb * alpha, alpha);
 }
+
+vec3 unpremulOr(vec4 c, vec3 fallback) {
+    if (c.a <= 1e-5) {
+        return fallback;
+    }
+    return c.rgb / c.a;
+}
