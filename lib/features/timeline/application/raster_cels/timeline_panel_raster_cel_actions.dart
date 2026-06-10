@@ -196,7 +196,13 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
           .copySelectedKeyframesToClipboard();
       return;
     }
-    final cels = _effectiveCelSelection();
+    final cels = effectiveTimelineCelSelection(
+      selectedCels: state.selectedCels,
+      activeLayerId: state.activeLayerId,
+      activeFrame: state.activeFrame,
+      timelinesByLayerId: state.rasterLayerTimelinesByLayerId,
+      layers: state.layers,
+    );
     if (cels.isEmpty) {
       state = state.copyWith(
         errorMessage: () => 'Copy cels failed: no cel selected.',
@@ -204,8 +210,12 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
       return;
     }
     state = state.copyWith(
-      celClipboard: _sortCelsForTimeline(cels),
-      celClipboardAnchorLayerId: _clipboardAnchorLayerId(cels),
+      celClipboard: sortTimelineCels(cels: cels, layers: state.layers),
+      celClipboardAnchorLayerId: timelineCelClipboardAnchorLayerId(
+        cels: cels,
+        activeLayerId: state.activeLayerId,
+        layers: state.layers,
+      ),
       errorMessage: () => null,
     );
   }
@@ -231,7 +241,15 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     if (compositionId == null || state.celClipboard.isEmpty) {
       return;
     }
-    final spans = _buildPasteSpans(state.activeFrame);
+    final spans = buildTimelinePasteSpans(
+      clipboard: state.celClipboard,
+      clipboardAnchorLayerId: state.celClipboardAnchorLayerId,
+      activeLayerId: state.activeLayerId,
+      targetFrame: state.activeFrame,
+      durationFrames: state.durationFrames,
+      layers: state.layers,
+      timelinesByLayerId: state.rasterLayerTimelinesByLayerId,
+    );
     if (spans.isEmpty) {
       state = state.copyWith(
         errorMessage: () => 'Paste cels failed: no valid target.',
@@ -254,7 +272,7 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     if (compositionId == null || selected.isEmpty) {
       return;
     }
-    final spans = _deleteSpansForSelections(selected);
+    final spans = buildTimelineDeleteSpans(cels: selected);
     await _runUndoableRasterCelBatchEdit(
       label: 'Delete Cels',
       compositionId: compositionId,
@@ -279,10 +297,12 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     final selected = state.selectedCels.contains(anchorCel)
         ? state.selectedCels
         : {anchorCel};
-    final spans = _buildMoveSpans(
-      selected,
+    final spans = buildTimelineMoveSpans(
+      cels: selected,
       frameDelta: frameDelta,
       layerDelta: layerDelta,
+      layers: state.layers,
+      timelinesByLayerId: state.rasterLayerTimelinesByLayerId,
     );
     if (spans.isEmpty) {
       return;
@@ -741,218 +761,5 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
       rasterLayerTimelinesByLayerId: timelines,
       errorMessage: () => null,
     );
-  }
-
-  List<TimelineCelSelection> _effectiveCelSelection() {
-    if (state.selectedCels.isNotEmpty) {
-      return _sortCelsForTimeline(state.selectedCels);
-    }
-    final timeline = state.rasterLayerTimelinesByLayerId[state.activeLayerId];
-    if (timeline == null) {
-      return const [];
-    }
-    for (final exposure in timeline.exposures) {
-      if (exposure.start <= state.activeFrame &&
-          exposure.endExclusive > state.activeFrame) {
-        return [TimelineCelSelection.fromExposure(exposure)];
-      }
-    }
-    return const [];
-  }
-
-  List<TimelineCelSelection> _sortCelsForTimeline(
-    Iterable<TimelineCelSelection> cels,
-  ) {
-    final layerOrder = {
-      for (var index = 0; index < state.layers.length; index += 1)
-        state.layers[index].id: index,
-    };
-    final sorted = cels.toList();
-    sorted.sort((left, right) {
-      final layerCompare = (layerOrder[left.layerId] ?? 999999).compareTo(
-        layerOrder[right.layerId] ?? 999999,
-      );
-      if (layerCompare != 0) {
-        return layerCompare;
-      }
-      return left.start.compareTo(right.start);
-    });
-    return List.unmodifiable(sorted);
-  }
-
-  int _clipboardAnchorLayerId(Iterable<TimelineCelSelection> cels) {
-    if (cels.any((cel) => cel.layerId == state.activeLayerId)) {
-      return state.activeLayerId;
-    }
-    final sorted = _sortCelsForTimeline(cels);
-    return sorted.isEmpty ? 0 : sorted.first.layerId;
-  }
-
-  List<EngineRasterCelEditSpan> _buildPasteSpans(int targetFrame) {
-    final clipboard = state.celClipboard;
-    if (clipboard.isEmpty || state.activeLayerId == 0) {
-      return const [];
-    }
-    final minStart = clipboard
-        .map((cel) => cel.start)
-        .reduce((left, right) => left < right ? left : right);
-    final anchorSourceLayerId = state.celClipboardAnchorLayerId == 0
-        ? clipboard.first.layerId
-        : state.celClipboardAnchorLayerId;
-    final activeLayerIndex = _layerIndexOf(state.activeLayerId);
-    final anchorLayerIndex = _layerIndexOf(anchorSourceLayerId);
-    if (activeLayerIndex < 0 || anchorLayerIndex < 0) {
-      return const [];
-    }
-    final initialFrameDelta = targetFrame - minStart;
-    for (final frameDelta in _nearbyFrameDeltas(initialFrameDelta)) {
-      final spans = _buildTargetSpans(
-        clipboard,
-        frameDelta: frameDelta,
-        layerDelta: activeLayerIndex - anchorLayerIndex,
-        moving: false,
-      );
-      if (spans.isNotEmpty && _celTargetsFit(spans, const {})) {
-        return spans;
-      }
-    }
-    return const [];
-  }
-
-  List<EngineRasterCelEditSpan> _buildMoveSpans(
-    Iterable<TimelineCelSelection> cels, {
-    required int frameDelta,
-    required int layerDelta,
-  }) {
-    final selected = Set<TimelineCelSelection>.of(cels);
-    for (final candidateDelta in _moveFrameDeltas(frameDelta)) {
-      final spans = _buildTargetSpans(
-        selected,
-        frameDelta: candidateDelta,
-        layerDelta: layerDelta,
-        moving: true,
-      );
-      if (spans.isNotEmpty && _celTargetsFit(spans, selected)) {
-        return spans;
-      }
-    }
-    return const [];
-  }
-
-  List<EngineRasterCelEditSpan> _deleteSpansForSelections(
-    Iterable<TimelineCelSelection> cels,
-  ) {
-    return [
-      for (final cel in cels)
-        EngineRasterCelEditSpan(
-          sourceLayerId: cel.layerId,
-          sourceStartFrame: cel.start,
-          sourceLength: cel.length,
-          drawingId: cel.payloadId,
-          targetLayerId: 0,
-          targetStartFrame: 0,
-          targetLength: cel.length,
-        ),
-    ];
-  }
-
-  Iterable<int> _moveFrameDeltas(int preferred) sync* {
-    yield preferred;
-    if (preferred > 0) {
-      for (var delta = preferred - 1; delta >= 0; delta -= 1) {
-        yield delta;
-      }
-      return;
-    }
-    if (preferred < 0) {
-      for (var delta = preferred + 1; delta <= 0; delta += 1) {
-        yield delta;
-      }
-    }
-  }
-
-  Iterable<int> _nearbyFrameDeltas(int preferred) sync* {
-    yield preferred;
-    final limit = state.durationFrames + 1;
-    for (var distance = 1; distance <= limit; distance += 1) {
-      yield preferred - distance;
-      yield preferred + distance;
-    }
-  }
-
-  List<EngineRasterCelEditSpan> _buildTargetSpans(
-    Iterable<TimelineCelSelection> cels, {
-    required int frameDelta,
-    required int layerDelta,
-    required bool moving,
-  }) {
-    final spans = <EngineRasterCelEditSpan>[];
-    for (final cel in cels) {
-      final sourceLayerIndex = _layerIndexOf(cel.layerId);
-      if (sourceLayerIndex < 0) {
-        return const [];
-      }
-      final targetLayer = _layerAtIndex(sourceLayerIndex + layerDelta);
-      if (targetLayer == null || targetLayer.kind != EngineLayerKind.raster) {
-        return const [];
-      }
-      final targetStart = cel.start + frameDelta;
-      if (targetStart < targetLayer.startFrame ||
-          targetStart + cel.length > targetLayer.endFrameExclusive) {
-        return const [];
-      }
-      spans.add(
-        EngineRasterCelEditSpan(
-          sourceLayerId: cel.layerId,
-          sourceStartFrame: cel.start,
-          sourceLength: cel.length,
-          drawingId: cel.payloadId,
-          targetLayerId: targetLayer.id,
-          targetStartFrame: targetStart,
-          targetLength: cel.length,
-        ),
-      );
-    }
-    return spans;
-  }
-
-  bool _celTargetsFit(
-    List<EngineRasterCelEditSpan> spans,
-    Set<TimelineCelSelection> ignoredSources,
-  ) {
-    for (final span in spans) {
-      final timeline = state.rasterLayerTimelinesByLayerId[span.targetLayerId];
-      if (timeline == null) {
-        return false;
-      }
-      for (final exposure in timeline.exposures) {
-        final ignored = ignoredSources.any(
-          (source) =>
-              source.layerId == exposure.layerId &&
-              source.start == exposure.start &&
-              source.length == exposure.length &&
-              source.payloadId == exposure.drawingId &&
-              source.isBlank == exposure.isBlank,
-        );
-        if (ignored) {
-          continue;
-        }
-        if (span.targetStartFrame < exposure.endExclusive &&
-            span.targetStartFrame + span.targetLength > exposure.start) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  int _layerIndexOf(int layerId) =>
-      state.layers.indexWhere((layer) => layer.id == layerId);
-
-  EngineLayerSnapshot? _layerAtIndex(int index) {
-    if (index < 0 || index >= state.layers.length) {
-      return null;
-    }
-    return state.layers[index];
   }
 }
