@@ -1129,7 +1129,11 @@ List<TimelineGraphSeriesEntry> timelineGraphSeries({
     for (final selection in selectedKeyframes)
       if (selection.layerId == layerId) selection.propertyId,
   };
-  final propertyFilter = selectedOnly && selectedPropertyIds.isNotEmpty
+  // "Selected properties only" mode: filter to the explicitly selected
+  // properties on this layer. If nothing is selected, show no curves at
+  // all (so the empty-state hint can prompt the user to pick a property
+  // from the layer names panel).
+  final propertyFilter = selectedOnly
       ? selectedPropertyIds
       : null;
   final built = <TimelineGraphSeriesEntry>[];

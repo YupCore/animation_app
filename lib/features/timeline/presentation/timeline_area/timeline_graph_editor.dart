@@ -596,6 +596,15 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
 
     final dragState = _dragState;
     if (_selectionBoxState != null) {
+      // A tiny marquee (effectively a click on empty space) should NOT
+      // clear the existing keyframe selection. Only commit a selection
+      // change if the user actually dragged.
+      final box = _selectionBoxState!;
+      final dragDistance = (box.current - box.origin).distance;
+      if (dragDistance < 4.0) {
+        _clearLocalDragState();
+        return;
+      }
       final selection = _selectionFromRect(series, size, range);
       _applyGraphSelection(selection);
       _clearLocalDragState();

@@ -750,7 +750,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final selectedToggle = find.byKey(
-      const ValueKey('timeline-graph-show-toggle'),
+      const ValueKey('timeline-graph-show-all'),
     );
     await tester.ensureVisible(selectedToggle);
     await tester.tap(selectedToggle);
@@ -4831,7 +4831,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('timeline-graph-show-toggle')),
+      find.byKey(const ValueKey('timeline-graph-show-selected')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-show-all')),
       findsOneWidget,
     );
     expect(
