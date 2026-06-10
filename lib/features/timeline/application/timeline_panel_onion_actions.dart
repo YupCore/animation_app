@@ -79,40 +79,18 @@ extension TimelinePanelOnionActions on TimelinePanelController {
       return;
     }
     final current = state.onionSkin;
-    final nextEnabled = enabled ?? current.enabled;
-    final nextPreviousCount = (previousCount ?? current.previousCount)
-        .clamp(0, 8)
-        .toInt();
-    final nextNextCount = (nextCount ?? current.nextCount).clamp(0, 8).toInt();
-    final nextColorMode = colorMode ?? current.colorMode;
-    final nextOpacityLevelsEnabled =
-        opacityLevelsEnabled ?? current.opacityLevelsEnabled;
-    final nextOpacityStart = (opacityStart ?? current.opacityStart)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    final nextOpacityStep = (opacityStep ?? current.opacityStep)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    final nextPreviousTintRgba = _normalizedRgba(
-      previousTintRgba ?? current.previousTintRgba,
-      fallback: current.previousTintRgba,
-    );
-    final nextNextTintRgba = _normalizedRgba(
-      nextTintRgba ?? current.nextTintRgba,
-      fallback: current.nextTintRgba,
-    );
-    final nextSampling = sampling ?? current.sampling;
-    final next = EngineOnionSkinSettingsSnapshot(
-      enabled: nextEnabled,
-      previousCount: nextPreviousCount,
-      nextCount: nextNextCount,
-      colorMode: nextColorMode,
-      opacityLevelsEnabled: nextOpacityLevelsEnabled,
-      opacityStart: nextOpacityStart,
-      opacityStep: nextOpacityStep,
-      previousTintRgba: nextPreviousTintRgba,
-      nextTintRgba: nextNextTintRgba,
-      sampling: nextSampling,
+    final next = resolveTimelineOnionSkinSettings(
+      current: current,
+      enabled: enabled,
+      previousCount: previousCount,
+      nextCount: nextCount,
+      colorMode: colorMode,
+      opacityLevelsEnabled: opacityLevelsEnabled,
+      opacityStart: opacityStart,
+      opacityStep: opacityStep,
+      previousTintRgba: previousTintRgba,
+      nextTintRgba: nextTintRgba,
+      sampling: sampling,
     );
     await ref
         .read(editorHistoryControllerProvider.notifier)
@@ -168,15 +146,5 @@ extension TimelinePanelOnionActions on TimelinePanelController {
             'Timeline refresh failed after onion skin command: $error',
       );
     }
-  }
-
-  List<double> _normalizedRgba(
-    List<double> rgba, {
-    required List<double> fallback,
-  }) {
-    final source = rgba.length == 4 ? rgba : fallback;
-    return List<double>.unmodifiable(
-      source.map((value) => value.clamp(0.0, 1.0).toDouble()),
-    );
   }
 }

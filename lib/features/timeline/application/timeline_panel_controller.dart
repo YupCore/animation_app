@@ -12,6 +12,7 @@ import 'package:animation_app/features/timeline/application/timeline_selection_c
 import 'package:animation_app/features/timeline/domain/timeline_cel_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_selection_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_onion_skin_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
