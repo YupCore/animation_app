@@ -36,10 +36,6 @@ namespace AnimationAPP {
 
 namespace {
 
-constexpr int kProbeWidth = 256;
-constexpr int kProbeHeight = 256;
-constexpr int kProbeFps = 30;
-
 template <std::size_t N>
 void copy_export_text(char (&destination)[N], const std::string& source)
 {
