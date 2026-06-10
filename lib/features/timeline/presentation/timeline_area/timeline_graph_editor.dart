@@ -151,7 +151,14 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           behavior: HitTestBehavior.opaque,
           onPointerSignal: (event) {
             if (event is PointerScrollEvent) {
-              _zoomRange(range, event.scrollDelta.dy < 0 ? 0.9 : 1 / 0.9);
+              final factor =
+                  event.scrollDelta.dy < 0 ? 0.9 : 1 / 0.9;
+              _zoomRangeAtY(
+                range,
+                event.localPosition.dy,
+                _graphPlotRect(constraints.biggest),
+                factor,
+              );
             }
           },
           onPointerDown: (event) {
@@ -388,6 +395,30 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
     setState(() {
       _manualMin = center - halfSpan;
       _manualMax = center + halfSpan;
+    });
+  }
+
+  /// Cursor-anchored Y-axis zoom: the data value at [cursorY] stays fixed
+  /// while the range scales by [factor]. Falls back to center-anchored zoom
+  /// if the cursor is outside the plot.
+  void _zoomRangeAtY(
+    _GraphValueRange range,
+    double cursorY,
+    Rect plot,
+    double factor,
+  ) {
+    if (cursorY < plot.top || cursorY > plot.bottom || plot.height <= 0) {
+      _zoomRange(range, factor);
+      return;
+    }
+    final normalizedY = (cursorY - plot.top) / plot.height;
+    // Y axis: top of plot = range.max, bottom = range.min (screen Y is down).
+    final cursorValue = range.max - normalizedY * range.span;
+    final newMin = cursorValue - (cursorValue - range.min) * factor;
+    final newMax = cursorValue + (range.max - cursorValue) * factor;
+    setState(() {
+      _manualMin = newMin;
+      _manualMax = newMax;
     });
   }
 
