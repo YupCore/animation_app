@@ -8,6 +8,7 @@ import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_keyframe_context_menu.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -196,28 +197,30 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           child: SizedBox(
             key: const ValueKey('timeline-graph-canvas'),
             width: widget.contentWidth,
-            child: CustomPaint(
-              painter: _TimelineGraphPainter(
-                colors: ColorScheme.of(context),
-                graphView: graphState.$1,
-                series: series,
-                activeChannel: activeCurve,
-                range: range,
-                pixelsPerFrame: documentState.$3,
-                selectedFrames: selectedFrames,
-                dragState: _dragState,
-                tangentDragState: _tangentDragState,
-                selectionBoxState: _selectionBoxState,
+            child: TimelineGraphKeyframeContextMenu(
+              child: CustomPaint(
+                painter: _TimelineGraphPainter(
+                  colors: ColorScheme.of(context),
+                  graphView: graphState.$1,
+                  series: series,
+                  activeChannel: activeCurve,
+                  range: range,
+                  pixelsPerFrame: documentState.$3,
+                  selectedFrames: selectedFrames,
+                  dragState: _dragState,
+                  tangentDragState: _tangentDragState,
+                  selectionBoxState: _selectionBoxState,
+                ),
+                child: series.isEmpty
+                    ? Center(
+                        child: Text(
+                          documentState.$1.isEmpty
+                              ? 'Select a layer to edit curves.'
+                              : 'No animated channels visible in graph editor.',
+                        ).small.muted,
+                      )
+                    : const SizedBox.expand(),
               ),
-              child: series.isEmpty
-                  ? Center(
-                      child: Text(
-                        documentState.$1.isEmpty
-                            ? 'Select a layer to edit curves.'
-                            : 'No animated channels visible in graph editor.',
-                      ).small.muted,
-                    )
-                  : const SizedBox.expand(),
             ),
           ),
         );
@@ -241,9 +244,38 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           _latestGraphView,
         );
         return;
+      case TimelineGraphViewportCommand.fitActiveCurve:
+        _fitActiveCurve(_latestSeries, _latestGraphView);
+        return;
       case null:
         return;
     }
+  }
+
+  void _fitActiveCurve(
+    List<_GraphSeries> series,
+    TimelineGraphView graphView,
+  ) {
+    if (series.isEmpty) {
+      return;
+    }
+    final active = ref.read(timelineActiveGraphCurveProvider);
+    if (active == null) {
+      _fitRange(_autoGraphRange(series, graphView));
+      return;
+    }
+    _GraphSeries? match;
+    for (final entry in series) {
+      if (entry.address == active) {
+        match = entry;
+        break;
+      }
+    }
+    if (match == null) {
+      _fitRange(_autoGraphRange(series, graphView));
+      return;
+    }
+    _fitRange(_autoGraphRange([match], graphView));
   }
 
   _GraphValueRange _autoGraphRange(

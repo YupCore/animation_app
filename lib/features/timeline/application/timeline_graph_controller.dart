@@ -150,6 +150,119 @@ class TimelineGraphController extends _$TimelineGraphController {
     );
   }
 
+  /// Insert (or overwrite) a keyframe on the active curve at the playhead.
+  ///
+  /// The new keyframe's value is the channel's evaluated value at the playhead
+  /// (so adding a key while scrubbed mid-segment does not visually jump the
+  /// curve). The interpolation mode inherits the channel's existing mode, or
+  /// `linear` if the channel was empty.
+  ///
+  /// Note: the active curve is resolved directly from the document and
+  /// selection instead of via `timelineActiveGraphCurveProvider`, because
+  /// that provider watches this controller and would form a circular
+  /// dependency when read from inside a controller method.
+  Future<void> addKeyframeAtPlayhead() async {
+    final address = resolveTimelineActiveGraphCurve(
+      groupsByLayerId: _document.animatedPropertyGroupsByLayerId,
+      selection: _selection,
+      graphState: state,
+    );
+    if (address == null) {
+      return;
+    }
+    final compositionId = _document.activeCompositionId;
+    if (compositionId == null || compositionId <= 0) {
+      return;
+    }
+    final frameIndex = _document.activeFrame;
+    final timeUnits = frameIndex * engineAnimationTimeUnitsPerFrame;
+    final touchedProperties = {
+      TimelineAnimatedPropertySelection(
+        layerId: address.layerId,
+        propertyId: address.propertyId,
+      ),
+    };
+    final desired = _cloneChannelSnapshots(
+      _captureSnapshotsForProperties(touchedProperties),
+    );
+    var touched = false;
+    for (final channel in desired) {
+      if (channel.graphAddress != address) {
+        continue;
+      }
+      touched = true;
+      final current = List<EngineAnimationKeyframeSnapshot>.from(channel.keyframes);
+      final existingIndex = current.indexWhere((k) => k.timeUnits == timeUnits);
+      final newValue = timelineEvaluateChannelValueAtFrame(current, frameIndex);
+      final newInterpolation = current.isEmpty
+          ? EngineAnimationInterpolationMode.linear
+          : current.first.interpolation;
+      final newKeyframe = existingIndex >= 0
+          ? EngineAnimationKeyframeSnapshot(
+              compositionId: current[existingIndex].compositionId,
+              layerId: current[existingIndex].layerId,
+              domain: current[existingIndex].domain,
+              slotIndex: current[existingIndex].slotIndex,
+              componentIndex: current[existingIndex].componentIndex,
+              timeUnits: timeUnits,
+              value: newValue,
+              interpolation: newInterpolation,
+              inTangentMode: current[existingIndex].inTangentMode,
+              outTangentMode: current[existingIndex].outTangentMode,
+              inTangentSlope: current[existingIndex].inTangentSlope,
+              outTangentSlope: current[existingIndex].outTangentSlope,
+            )
+          : EngineAnimationKeyframeSnapshot(
+              compositionId: 0,
+              layerId: address.layerId,
+              domain: address.propertyId.domain,
+              slotIndex: address.propertyId.slotIndex,
+              componentIndex: address.componentIndex,
+              timeUnits: timeUnits,
+              value: newValue,
+              interpolation: newInterpolation,
+              inTangentMode: EngineAnimationTangentMode.manual,
+              outTangentMode: EngineAnimationTangentMode.manual,
+              inTangentSlope: 0.0,
+              outTangentSlope: 0.0,
+            );
+      if (existingIndex >= 0) {
+        current[existingIndex] = newKeyframe;
+      } else {
+        current.add(newKeyframe);
+        current.sort(
+          (left, right) => left.timeUnits.compareTo(right.timeUnits),
+        );
+      }
+      channel.keyframes
+        ..clear()
+        ..addAll(current);
+    }
+    if (!touched) {
+      return;
+    }
+    final newSelection = TimelineKeyframeSelection(
+      layerId: address.layerId,
+      propertyId: address.propertyId,
+      timeUnits: timeUnits,
+    );
+    final nextSelection = _selection.copyWith(
+      selectedKeyframes: {newSelection},
+      keyframeAnchor: () => newSelection,
+    );
+    final batch = TimelineGraphWriteBatch(
+      label: 'Add Keyframe',
+      touchedProperties: touchedProperties,
+      desired: desired,
+      nextSelection: nextSelection,
+    );
+    await _commitWriteBatch(
+      compositionId: compositionId,
+      beforeSelection: _selection,
+      batch: batch,
+    );
+  }
+
   Future<void> copySelectedKeyframesToClipboard() async {
     if (_selection.selectedKeyframes.isEmpty) {
       return;

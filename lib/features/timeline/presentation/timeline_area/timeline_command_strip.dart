@@ -1,16 +1,10 @@
-import 'dart:async';
-
-import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
-import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
-import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
-import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_popovers.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_toolbar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,30 +33,9 @@ class TimelineCommandStrip extends ConsumerWidget {
           state.fpsNumerator,
           state.fpsDenominator,
           state.durationFrames,
-          state.animatedPropertyGroupsByLayerId,
         ),
       ),
     );
-    final selection = ref.watch(
-      timelineSelectionControllerProvider.select(
-        (state) => (
-          state.primaryProperty,
-          state.selectedProperties,
-          state.selectedKeyframes,
-        ),
-      ),
-    );
-    final graph = ref.watch(
-      timelineGraphControllerProvider.select(
-        (state) => (
-          state.view,
-          state.visibility.selectedOnly,
-          state.snapToFrames,
-          state.visibility.hiddenChannels,
-        ),
-      ),
-    );
-    final activeCurve = ref.watch(timelineActiveGraphCurveProvider);
     final activeLayer = timeline.$3.where((layer) => layer.id == timeline.$2);
     final rasterTimeline = timeline.$4[timeline.$2];
     final layer = activeLayer.isEmpty ? null : activeLayer.first;
@@ -72,18 +45,6 @@ class TimelineCommandStrip extends ConsumerWidget {
     final celEnabled = enabled && frameInLayer;
     final graphMode = timeline.$1 == TimelineViewMode.graphEditor;
     final controller = ref.read(timelinePanelControllerProvider.notifier);
-    final graphController = ref.read(timelineGraphControllerProvider.notifier);
-    final graphSeries = graphMode
-        ? timelineGraphSeriesForLayers(
-            layers: timeline.$3,
-            groupsByLayerId: timeline.$11,
-            selectedProperty: selection.$1,
-            selectedProperties: selection.$2,
-            selectedKeyframes: selection.$3,
-            selectedOnly: graph.$2,
-            hiddenChannels: graph.$4,
-          )
-        : const <TimelineGraphSeriesEntry>[];
 
     return DecoratedBox(
       key: const ValueKey('timeline-command-strip'),
@@ -95,7 +56,7 @@ class TimelineCommandStrip extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.all(3),
         child: SizedBox(
-          height: 24,
+          height: 30,
           child: Row(
             children: [
               Expanded(
@@ -110,7 +71,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                           TimelineModeButton(
                             key: const ValueKey('timeline-view-dope'),
                             label: 'Dope',
-                            selected: timeline.$1 == TimelineViewMode.dopeSheet,
+                            selected: !graphMode,
                             enabled: true,
                             onTap: () async => controller.setViewMode(
                               TimelineViewMode.dopeSheet,
@@ -142,90 +103,11 @@ class TimelineCommandStrip extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      if (graphMode) ...[
-                        TimelineCommandGroup(
-                          label: 'Graph',
-                          children: [
-                            TimelineModeButton(
-                              label: 'Value',
-                              selected: graph.$1 == TimelineGraphView.value,
-                              enabled: true,
-                              onTap: () async =>
-                                  graphController.setGraphViewState(
-                                    view: TimelineGraphView.value,
-                                  ),
-                            ),
-                            TimelineModeButton(
-                              label: 'Speed',
-                              selected: graph.$1 == TimelineGraphView.speed,
-                              enabled: true,
-                              onTap: () async =>
-                                  graphController.setGraphViewState(
-                                    view: TimelineGraphView.speed,
-                                  ),
-                            ),
-                            TimelineModeButton(
-                              key: const ValueKey(
-                                'timeline-graph-selected-toggle',
-                              ),
-                              label: graph.$2 ? 'Selected' : 'All',
-                              selected: graph.$2,
-                              enabled: true,
-                              onTap: () async => graphController
-                                  .setGraphViewState(selectedOnly: !graph.$2),
-                            ),
-                            TimelineModeButton(
-                              key: const ValueKey('timeline-graph-snap-toggle'),
-                              label: graph.$3 ? 'Snap' : 'Free',
-                              selected: graph.$3,
-                              enabled: true,
-                              onTap: () async => graphController
-                                  .setGraphViewState(snapToFrames: !graph.$3),
-                            ),
-                          ],
-                        ),
-                        TimelineCommandGroup(
-                          label: 'Fit',
-                          children: [
-                            TimelineTinyButton(
-                              key: const ValueKey('timeline-graph-fit-all'),
-                              label: 'All',
-                              enabled: graphSeries.isNotEmpty,
-                              selected: false,
-                              onTap: graphViewportController.requestFitAll,
-                            ),
-                            TimelineTinyButton(
-                              key: const ValueKey(
-                                'timeline-graph-fit-selection',
-                              ),
-                              label: 'Sel',
-                              enabled: selection.$3.isNotEmpty,
-                              selected: false,
-                              onTap:
-                                  graphViewportController.requestFitSelection,
-                            ),
-                          ],
-                        ),
-                        TimelineCommandGroup(
-                          label: 'Interp',
-                          children: [
-                            for (final preset in TimelineGraphPreset.values)
-                              TimelineTinyButton(
-                                key: ValueKey(
-                                  'timeline-graph-preset-${preset.name}',
-                                ),
-                                label: _presetLabel(preset),
-                                enabled: selection.$3.isNotEmpty,
-                                selected: false,
-                                onTap: () {
-                                  unawaited(
-                                    graphController.applyGraphPreset(preset),
-                                  );
-                                },
-                              ),
-                          ],
-                        ),
-                      ] else ...[
+                      if (graphMode)
+                        TimelineGraphToolbar(
+                          graphViewportController: graphViewportController,
+                        )
+                      else ...[
                         if (paintLayerSelected)
                           TimelineCommandGroup(
                             label: 'Cel',
@@ -289,14 +171,6 @@ class TimelineCommandStrip extends ConsumerWidget {
                   child: TimelineOnionSkinHeaderControls(
                     onionSkin: timeline.$6,
                   ),
-                )
-              else if (graphMode)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 4),
-                  child: Text(
-                    _selectedReadout(graphSeries, activeCurve, selection.$3) ??
-                        '',
-                  ).xSmall.muted,
                 ),
             ],
           ),
@@ -304,47 +178,4 @@ class TimelineCommandStrip extends ConsumerWidget {
       ),
     );
   }
-}
-
-String? _selectedReadout(
-  List<TimelineGraphSeriesEntry> series,
-  TimelineGraphChannelAddress? selectedGraphChannel,
-  Set<TimelineKeyframeSelection> selectedKeyframes,
-) {
-  for (final entry in series) {
-    if (selectedGraphChannel != null && entry.address != selectedGraphChannel) {
-      continue;
-    }
-    for (final keyframe in entry.keyframes) {
-      if (selectedKeyframes.contains(
-        TimelineKeyframeSelection(
-          layerId: entry.address.layerId,
-          propertyId: entry.address.propertyId,
-          timeUnits: keyframe.timeUnits,
-        ),
-      )) {
-        return '${entry.label}  ${_formatGraphFrameLabel(keyframe)}  ${keyframe.value.toStringAsFixed(2)}';
-      }
-    }
-  }
-  return null;
-}
-
-String _formatGraphFrameLabel(EngineAnimationKeyframeSnapshot keyframe) {
-  if (keyframe.timeUnits % engineAnimationTimeUnitsPerFrame == 0) {
-    return 'F${keyframe.frameIndex + 1}';
-  }
-  return 'F${keyframe.frameTime.toStringAsFixed(2)}';
-}
-
-String _presetLabel(TimelineGraphPreset preset) {
-  return switch (preset) {
-    TimelineGraphPreset.hold => 'Hold',
-    TimelineGraphPreset.linear => 'Linear',
-    TimelineGraphPreset.autoBezier => 'Auto',
-    TimelineGraphPreset.continuousBezier => 'Cont',
-    TimelineGraphPreset.easeIn => 'In',
-    TimelineGraphPreset.easeOut => 'Out',
-    TimelineGraphPreset.easeInOut => 'In/Out',
-  };
 }

@@ -141,7 +141,7 @@ final class TimelineGraphControllerProvider
 }
 
 String _$timelineGraphControllerHash() =>
-    r'31c3f621884e3787a7b1b0f5bb195dd469b72be8';
+    r'436bfdf6b9648af35f33d79e55f6a4a34bdcd66e';
 
 abstract class _$TimelineGraphController extends $Notifier<TimelineGraphState> {
   TimelineGraphState build();

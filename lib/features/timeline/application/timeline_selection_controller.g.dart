@@ -44,7 +44,7 @@ final class TimelineSelectionControllerProvider
 }
 
 String _$timelineSelectionControllerHash() =>
-    r'f7f231ee29a5f0fbb649b3c608de1ca65daed15b';
+    r'8efb1714a784b3fa2558f6510eb044f7c0429428';
 
 abstract class _$TimelineSelectionController
     extends $Notifier<TimelineSelectionState> {

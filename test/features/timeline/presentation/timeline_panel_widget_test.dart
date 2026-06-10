@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_interp_icons.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
@@ -345,6 +347,17 @@ void main() {
       find.byKey(const ValueKey('timeline-graph-inspector-panel')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-trigger')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('timeline-graph-fit-trigger')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-graph-fit-trigger')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
     expect(
       find.byKey(const ValueKey('timeline-graph-fit-all')),
       findsOneWidget,
@@ -737,12 +750,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final selectedToggle = find.byKey(
-      const ValueKey('timeline-graph-selected-toggle'),
+      const ValueKey('timeline-graph-show-toggle'),
     );
-    await tester.widget<TimelineModeButton>(selectedToggle).onTap.call();
+    await tester.ensureVisible(selectedToggle);
+    await tester.tap(selectedToggle);
     await tester.pumpAndSettle();
     final snapToggle = find.byKey(const ValueKey('timeline-graph-snap-toggle'));
-    await tester.widget<TimelineModeButton>(snapToggle).onTap.call();
+    await tester.ensureVisible(snapToggle);
+    await tester.tap(snapToggle);
     await tester.pumpAndSettle();
 
     final interpolationSelect = tester
@@ -4760,6 +4775,220 @@ void main() {
       'RightMediaPanel',
     ]);
   });
+
+  testWidgets('graph toolbar renders icon buttons in the new layout', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: 1,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 48,
+                  ),
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 24,
+                    value: 96,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('timeline-graph-view-value')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-view-speed')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-show-toggle')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-trigger')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-snap-toggle')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-channels-trigger')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-add-key')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-delete-key')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-interp-more')),
+      findsOneWidget,
+    );
+    // Inline preset keys are visible (overflow presets require popover).
+    for (final preset in timelineGraphInlinePresets) {
+      expect(
+        find.byKey(ValueKey('timeline-graph-preset-${preset.name}')),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('graph toolbar fit menu opens popover with all fit actions', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: 1,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: 1,
+                componentIndex: 0,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: 1,
+                    componentIndex: 0,
+                    frameIndex: 12,
+                    value: 48,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+    );
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+
+    final trigger = find.byKey(const ValueKey('timeline-graph-fit-trigger'));
+    await tester.ensureVisible(trigger);
+    await tester.tap(trigger);
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-all')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-selection')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-active')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-graph-fit-reset')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'graph toolbar interpolation overflow menu shows all 5 modes',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+        animatedPropertyGroups: {
+          21: [
+            _animatedGroup(
+              layerId: 21,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: 1,
+              channels: [
+                _animatedChannel(
+                  layerId: 21,
+                  domain: EngineAnimatedPropertyDomain.layerTransform,
+                  slotIndex: 1,
+                  componentIndex: 0,
+                  keyframes: [
+                    _animatedKeyframe(
+                      layerId: 21,
+                      domain: EngineAnimatedPropertyDomain.layerTransform,
+                      slotIndex: 1,
+                      componentIndex: 0,
+                      frameIndex: 12,
+                      value: 48,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        },
+      );
+      await tester.tap(find.text('Graph').first);
+      await tester.pumpAndSettle();
+
+      final trigger = find.byKey(
+        const ValueKey('timeline-graph-interp-more'),
+      );
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pump(const Duration(milliseconds: 250));
+
+      for (final preset in [
+        TimelineGraphPreset.continuousBezier,
+        TimelineGraphPreset.easeIn,
+        TimelineGraphPreset.easeOut,
+      ]) {
+        expect(
+          find.byKey(ValueKey('timeline-graph-preset-${preset.name}')),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.byKey(const ValueKey('timeline-graph-preset-manualBezier')),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 EngineLayerSnapshot _layer({

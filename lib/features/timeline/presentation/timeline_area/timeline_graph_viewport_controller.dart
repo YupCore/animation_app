@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum TimelineGraphViewportCommand { fitAll, fitSelection }
+enum TimelineGraphViewportCommand { fitAll, fitSelection, fitActiveCurve }
 
 class TimelineGraphViewportController extends ChangeNotifier {
   TimelineGraphViewportCommand? _pendingCommand;
@@ -18,6 +18,12 @@ class TimelineGraphViewportController extends ChangeNotifier {
 
   void requestFitSelection() {
     _pendingCommand = TimelineGraphViewportCommand.fitSelection;
+    _commandVersion += 1;
+    notifyListeners();
+  }
+
+  void requestFitActiveCurve() {
+    _pendingCommand = TimelineGraphViewportCommand.fitActiveCurve;
     _commandVersion += 1;
     notifyListeners();
   }
