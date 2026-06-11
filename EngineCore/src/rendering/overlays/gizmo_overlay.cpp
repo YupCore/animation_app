@@ -161,7 +161,7 @@ bool point_inside_parallelogram(
     return pu >= 0.0f && pu <= uu && pv >= 0.0f && pv <= vv;
 }
 
-TransformOverlayRectTarget hit_test_rect_corners(
+TransformOverlayRectTarget hit_test_rect_handles_and_pivot(
     const std::array<float, 8>& corners_xy,
     float handle_size_px,
     bool pivot_visible,
@@ -210,12 +210,6 @@ TransformOverlayRectTarget hit_test_rect_corners(
             kPivotHitRadiusPx)) {
         return TransformOverlayRectTarget::Pivot;
     }
-    if (point_inside_parallelogram(
-            output_x,
-            output_y,
-            corners_xy)) {
-        return TransformOverlayRectTarget::MoveRegion;
-    }
     return TransformOverlayRectTarget::None;
 }
 
@@ -234,7 +228,7 @@ TransformOverlayRectTarget hit_test_transform_overlay_rect(
         return TransformOverlayRectTarget::None;
     }
 
-    const TransformOverlayRectTarget primary_hit = hit_test_rect_corners(
+    const TransformOverlayRectTarget primary_hit = hit_test_rect_handles_and_pivot(
         geometry.corners_xy,
         geometry.handle_size_px,
         geometry.pivot_visible,
@@ -242,24 +236,45 @@ TransformOverlayRectTarget hit_test_transform_overlay_rect(
         geometry.pivot_y,
         output_x,
         output_y);
-    if (primary_hit != TransformOverlayRectTarget::None ||
-        !include_secondary ||
-        !geometry.secondary_visible) {
+    if (primary_hit != TransformOverlayRectTarget::None) {
         return primary_hit;
     }
 
-    const TransformOverlayRectTarget secondary_hit = hit_test_rect_corners(
-        geometry.secondary_corners_xy,
-        geometry.handle_size_px,
-        false,
-        0.0f,
-        0.0f,
-        output_x,
-        output_y);
-    if (out_secondary && secondary_hit != TransformOverlayRectTarget::None) {
-        *out_secondary = true;
+    if (include_secondary && geometry.secondary_visible) {
+        const TransformOverlayRectTarget secondary_hit =
+            hit_test_rect_handles_and_pivot(
+                geometry.secondary_corners_xy,
+                geometry.handle_size_px,
+                false,
+                0.0f,
+                0.0f,
+                output_x,
+                output_y);
+        if (secondary_hit != TransformOverlayRectTarget::None) {
+            if (out_secondary) {
+                *out_secondary = true;
+            }
+            return secondary_hit;
+        }
+
+        if (point_inside_parallelogram(
+                output_x,
+                output_y,
+                geometry.secondary_corners_xy)) {
+            if (out_secondary) {
+                *out_secondary = true;
+            }
+            return TransformOverlayRectTarget::MoveRegion;
+        }
     }
-    return secondary_hit;
+
+    if (point_inside_parallelogram(
+            output_x,
+            output_y,
+            geometry.corners_xy)) {
+        return TransformOverlayRectTarget::MoveRegion;
+    }
+    return TransformOverlayRectTarget::None;
 }
 
 bool GizmoOverlay::initialize() {

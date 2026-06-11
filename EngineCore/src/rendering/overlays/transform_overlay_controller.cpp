@@ -1,7 +1,5 @@
 #include "rendering/overlays/transform_overlay_controller.h"
 
-#include "common/log.h"
-#include "common/time.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/renderer.h"
 #include "rendering/overlays/viewport_overlay.h"
@@ -10,12 +8,10 @@
 #include "rendering/renderer_brush_input.h"
 #include "rendering/visual_transform.h"
 #include "rendering/viewport_camera_controller.h"
-#include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <limits>
 #include <vector>
 
 namespace AnimationAPP {
