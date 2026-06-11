@@ -115,12 +115,15 @@ class _TestingBody extends StatelessWidget {
         constraints: const widgets.BoxConstraints(maxWidth: 420),
         child: widgets.Column(
           mainAxisSize: widgets.MainAxisSize.min,
+          crossAxisAlignment: widgets.CrossAxisAlignment.stretch,
           children: [
-            SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                color: colors.primary,
+            widgets.Center(
+              child: SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: colors.primary,
+                ),
               ),
             ),
             const widgets.SizedBox(height: 14),
