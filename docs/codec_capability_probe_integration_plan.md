@@ -35,7 +35,7 @@ Scope: integrate the existing `codec_capability_probe.cpp` decode/encode probing
 2. Windows host glue owns async orchestration and event forwarding only. It must not own probe policy.
 3. Flutter owns progress UI and the manual re-check command only.
 4. Startup probing is triggered after `EngineService.init(...)` succeeds, not hidden inside `init()`. This lets Flutter show UI first.
-5. Use explicit lifecycle bridge methods plus one dedicated event channel for capability-check progress. Do not overload binary `engineCommand`, async methods deserve their own ABI.
+5. Use `engineCommand` for capability control operations plus one dedicated event channel for capability-check progress.
 6. Place the manual action in `Edit > Re-check Hardware Capabilities...`.
 7. Initial integration fully implements Tier 0, Tier 1, Tier 2, and Tier 4.
 8. Tier 3 reason detection is implemented immediately, but v1 execution only supports these scopes:
@@ -296,7 +296,7 @@ Tests:
 - decoder/hwdevice-only change -> `decode_only`
 - soft OS/GPU changes -> Tier 2 full probe
 
-## Phase 3 — Bridge and async orchestration
+## Phase 3 — Bridge, async orchestration, and native consumer cutover
 
 Primary files:
 
@@ -306,27 +306,33 @@ Primary files:
 - `EngineCore/src/engine/engine_instance.cpp`
 - `windows/runner/engine_plugin.cpp`
 - `lib/shared/engine/engine_service.dart`
+- `EngineCore/src/io/media/media_export_session.cpp`
+- `EngineCore/include/io/media/media_export_session.h`
+- `EngineCore/src/io/media/media_decode_session.cpp`
 
 Bridge choice:
 
-- do not use `engineCommand`
-- add explicit lifecycle methods and one dedicated event channel
+- use `engineCommand` for control operations
+- add one dedicated event channel for progress/completion
 
 Reason:
 
 - this is app-global async work, not a project mutation command
 - it needs progress and completion events
 - it returns structured state plus a cached snapshot
-- typed methods keep the bridge honest and debuggable
+- repo already treats `engineCommand` as the low-frequency native command lane
+- control path and event path should stay separate
 
 Recommended bridge surface:
 
-- lifecycle method: `getHardwareCapabilityStatus`
+- `engineCommand` command: `hardwareCapsGetStatus`
   - returns cached status, last decision, whether a probe is running, and optionally the current snapshot summary
-- lifecycle method: `recheckHardwareCapabilities`
-  - starts a forced full probe
-- lifecycle method: `getHardwareCapabilities`
-  - returns the current snapshot JSON or typed map
+- `engineCommand` command: `hardwareCapsGetSnapshot`
+  - returns the current snapshot JSON or typed payload
+- `engineCommand` command: `hardwareCapsStartReprobe`
+  - starts a forced re-probe with requested scope
+- `engineCommand` command: `hardwareCapsClearCache`
+  - deletes cache and returns status
 - event channel: `engine/hardware_capability_events`
   - event kinds: `started`, `completed`, `failed`
 
@@ -342,7 +348,7 @@ This is the clean split:
 - EngineCore owns logic and persistence
 - plugin owns background execution and event delivery
 
-Minimal C ABI additions are still worth it here. Low-speed communication is not a reason to tunnel this through unrelated generic payload paths.
+This keeps low-frequency control traffic on the repo's existing command lane without forcing progress events through a request/response payload.
 
 Fallback behavior:
 
@@ -350,6 +356,41 @@ Fallback behavior:
   - export falls back to software-safe capability exposure
   - decode falls back to current backend iteration order
 - still surface the failure to Flutter so the user sees that capabilities are unverified
+
+### Native consumer cutover
+
+Do this in the same phase, not later.
+
+#### Export
+
+Current problem:
+
+- native `MediaExportSession::getCapabilities()` still probes live
+
+Plan:
+
+- make `MediaExportSession::getCapabilities()` read cached probe results
+- remove the current static `capability_snapshots()` path from capability advertisement
+- keep real verification during actual export start; the cache only decides what gets advertised and preferred
+- if the probe cache is unavailable or invalid, use a conservative fallback path and report that status upstream
+
+#### Decode
+
+Current problem:
+
+- `MediaDecodeSession::openVideoFile()` always tries a fixed backend order
+
+Plan:
+
+- consult cached decode rows for the file codec
+- try cached-supported backends first
+- if no valid cache exists, keep the current backend order
+- log whether decode used:
+  - verified cache order
+  - stale-cache fallback
+  - legacy fallback with no cache
+
+This consumer cutover belongs here because it is part of the native contract change. Waiting for another phase only spreads one ownership change across two patches.
 
 ## Phase 4 — Flutter controller, startup hook, popup, and top-bar action
 
@@ -365,6 +406,9 @@ Primary files:
 - `lib/features/editor_shell/presentation/main_window.dart`
 - `lib/features/editor_shell/domain/top_menu_models.dart`
 - `lib/features/editor_shell/application/top_menu_controller.dart`
+- `lib/features/export/application/composition_export_controller.dart`
+- `lib/features/export/domain/composition_export_models.dart`
+- `lib/features/export/domain/composition_export_state.dart`
 - optional hotkey files only if a shortcut is added
 
 Startup hook:
@@ -420,54 +464,32 @@ Tests:
   - top menu item dispatches the controller action
   - unrelated top-bar widgets do not rebuild when only popup state changes
 
-## Phase 5 — Cut over real consumers and add Tier 4 self-healing
-
-Primary native files:
-
-- `EngineCore/src/io/media/media_export_session.cpp`
-- `EngineCore/include/io/media/media_export_session.h`
-- `EngineCore/src/io/media/media_decode_session.cpp`
-
-Primary Flutter files:
-
-- `lib/features/export/application/composition_export_controller.dart`
-- `lib/features/export/domain/composition_export_models.dart`
-- `lib/features/export/domain/composition_export_state.dart`
-
-### Export consumer cutover
+### Export UI hookup
 
 Current problem:
 
-- native `MediaExportSession::getCapabilities()` still probes live
 - Flutter export UI still relies on hardcoded `CompositionExportCapability.defaults`
 
 Plan:
 
-- make `MediaExportSession::getCapabilities()` read the cached probe result instead of running a one-time static capability probe
-- remove the static `capability_snapshots()` cache path from export capability exposure
-- keep real encoder verification during actual export start; the capability cache only advertises viable rows
-- when the export window opens, fetch real `EngineMediaExportCapabilities` through `EngineService.getMediaExportCapabilities()`
-- replace hardcoded Flutter defaults with data derived from native results
+- fetch real `EngineMediaExportCapabilities` when the export window opens
+- populate export state from native capability data
+- remove hardcoded defaults as the real source of truth
+- keep any local defaults only as temporary placeholder values before native data arrives
 
-### Decode consumer cutover
+This belongs in the Flutter phase because it is a UI/data-flow cleanup after the native consumer contract is already in place.
 
-Current problem:
+## Optional follow-up — Tier 4 runtime self-healing
 
-- `MediaDecodeSession::openVideoFile()` always tries a fixed backend order
+This is useful, but it does not need to block the main integration.
+
+Primary native files:
+
+- `EngineCore/src/io/media/media_export_session.cpp`
+- `EngineCore/src/io/media/media_decode_session.cpp`
+- cache helper module from Phase 2
 
 Plan:
-
-- consult cached decode rows for the incoming codec
-- reorder candidate backends so confirmed-good rows are tried first
-- if no valid cache exists, keep the current fallback chain
-- log whether the session used:
-  - verified cached order
-  - stale-cache fallback
-  - legacy fallback with no cache
-
-### Tier 4 self-healing
-
-Add one small native stale-row patch path:
 
 - export:
   - if cached `supported == true` but encoder open/send/flush fails, mark that encoder row stale
@@ -490,7 +512,7 @@ Recommended guard:
 
 - debounce self-heal probes per row for the life of the process so one bad backend does not retrigger full probing repeatedly during the same session
 
-## Phase 6 — Verification and cutover rules
+## Verification and cutover rules
 
 Native verification:
 
@@ -524,10 +546,10 @@ Manual verification checklist:
 
 ## Recommended implementation order
 
-1. Phase 1 first. Get fingerprint capture and compare right before touching bridge/UI.
+1. Phase 1 first. Get fingerprint capture and comparison right before touching bridge/UI.
 2. Phase 2 second. The cache and tier rules are the core contract.
-3. Phase 3 third. Add explicit bridge methods and plugin worker orchestration.
-4. Phase 4 fourth. Add the controller, popup, and top-bar action.
-5. Phase 5 last. Cut over export/decode consumers and add Tier 4 stale-row handling.
+3. Phase 3 third. Add `engineCommand` control ops, async worker orchestration, and native consumer cutover together.
+4. Phase 4 fourth. Add the controller, popup, menu action, and export UI hookup.
+5. Optional follow-up: Tier 4 runtime self-heal.
 
-This order keeps the core probe logic stable while integrating it cleanly into the app.
+This order is smaller and cleaner: infrastructure first, native cutover second, Flutter hookup third, runtime healing last if needed.
