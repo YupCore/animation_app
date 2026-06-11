@@ -57,6 +57,13 @@ struct TransformOverlayRectGeometry {
     float handle_size_px = 10.0f;
 };
 
+TransformOverlayRectTarget hit_test_transform_overlay_rect(
+    const TransformOverlayRectGeometry& geometry,
+    float output_x,
+    float output_y,
+    bool include_secondary = false,
+    bool* out_secondary = nullptr);
+
 struct TransformOverlayGizmoGeometry {
     bool visible = false;
     bool pivot_visible = true;
@@ -124,16 +131,6 @@ private:
     bool ensureContext();
     void shutdownContext();
     TransformOverlayRectTarget hitTestRect(float output_x, float output_y) const;
-    static bool pointInsideParallelogram(
-        float px,
-        float py,
-        const std::array<float, 8>& corners_xy);
-    static bool pointNear(
-        float px,
-        float py,
-        float tx,
-        float ty,
-        float radius);
     void drawBoundsGuideOverlay();
     void drawRectOverlay();
     void drawGizmoOverlay();

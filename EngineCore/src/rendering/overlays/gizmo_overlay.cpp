@@ -124,7 +124,143 @@ void configure_imgui_style() {
         ImVec4(1.00f, 0.70f, 0.28f, 0.95f);
 }
 
+bool point_near(
+    float px,
+    float py,
+    float tx,
+    float ty,
+    float radius) {
+    const float dx = px - tx;
+    const float dy = py - ty;
+    return dx * dx + dy * dy <= radius * radius;
+}
+
+bool point_inside_parallelogram(
+    float px,
+    float py,
+    const std::array<float, 8>& corners_xy) {
+    const float tlx = corners_xy[0];
+    const float tly = corners_xy[1];
+    const float trx = corners_xy[2];
+    const float try_ = corners_xy[3];
+    const float blx = corners_xy[6];
+    const float bly = corners_xy[7];
+    const float ux = trx - tlx;
+    const float uy = try_ - tly;
+    const float vx = blx - tlx;
+    const float vy = bly - tly;
+    const float px_rel = px - tlx;
+    const float py_rel = py - tly;
+    const float uu = ux * ux + uy * uy;
+    const float vv = vx * vx + vy * vy;
+    const float pu = px_rel * ux + py_rel * uy;
+    const float pv = px_rel * vx + py_rel * vy;
+    if (uu <= 0.0f || vv <= 0.0f) {
+        return false;
+    }
+    return pu >= 0.0f && pu <= uu && pv >= 0.0f && pv <= vv;
+}
+
+TransformOverlayRectTarget hit_test_rect_corners(
+    const std::array<float, 8>& corners_xy,
+    float handle_size_px,
+    bool pivot_visible,
+    float pivot_x,
+    float pivot_y,
+    float output_x,
+    float output_y) {
+    std::array<ImVec2, 8> handles = {};
+    handles[0] = ImVec2(corners_xy[0], corners_xy[1]);
+    handles[2] = ImVec2(corners_xy[2], corners_xy[3]);
+    handles[4] = ImVec2(corners_xy[4], corners_xy[5]);
+    handles[6] = ImVec2(corners_xy[6], corners_xy[7]);
+    handles[1] = ImVec2(
+        0.5f * (handles[0].x + handles[2].x),
+        0.5f * (handles[0].y + handles[2].y));
+    handles[3] = ImVec2(
+        0.5f * (handles[2].x + handles[4].x),
+        0.5f * (handles[2].y + handles[4].y));
+    handles[5] = ImVec2(
+        0.5f * (handles[4].x + handles[6].x),
+        0.5f * (handles[4].y + handles[6].y));
+    handles[7] = ImVec2(
+        0.5f * (handles[6].x + handles[0].x),
+        0.5f * (handles[6].y + handles[0].y));
+
+    const float hit_radius =
+        std::max(2.0f, 0.5f * handle_size_px + kRectHandleHitPaddingPx);
+    for (int i = 0; i < 8; ++i) {
+        if (point_near(
+                output_x,
+                output_y,
+                handles[i].x,
+                handles[i].y,
+                hit_radius)) {
+            return static_cast<TransformOverlayRectTarget>(
+                static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) + i);
+        }
+    }
+
+    if (pivot_visible &&
+        point_near(
+            output_x,
+            output_y,
+            pivot_x,
+            pivot_y,
+            kPivotHitRadiusPx)) {
+        return TransformOverlayRectTarget::Pivot;
+    }
+    if (point_inside_parallelogram(
+            output_x,
+            output_y,
+            corners_xy)) {
+        return TransformOverlayRectTarget::MoveRegion;
+    }
+    return TransformOverlayRectTarget::None;
+}
+
 } // namespace
+
+TransformOverlayRectTarget hit_test_transform_overlay_rect(
+    const TransformOverlayRectGeometry& geometry,
+    float output_x,
+    float output_y,
+    bool include_secondary,
+    bool* out_secondary) {
+    if (out_secondary) {
+        *out_secondary = false;
+    }
+    if (!geometry.visible) {
+        return TransformOverlayRectTarget::None;
+    }
+
+    const TransformOverlayRectTarget primary_hit = hit_test_rect_corners(
+        geometry.corners_xy,
+        geometry.handle_size_px,
+        geometry.pivot_visible,
+        geometry.pivot_x,
+        geometry.pivot_y,
+        output_x,
+        output_y);
+    if (primary_hit != TransformOverlayRectTarget::None ||
+        !include_secondary ||
+        !geometry.secondary_visible) {
+        return primary_hit;
+    }
+
+    const TransformOverlayRectTarget secondary_hit = hit_test_rect_corners(
+        geometry.secondary_corners_xy,
+        geometry.handle_size_px,
+        false,
+        0.0f,
+        0.0f,
+        output_x,
+        output_y);
+    if (out_secondary && secondary_hit != TransformOverlayRectTarget::None) {
+        *out_secondary = true;
+    }
+    return secondary_hit;
+}
 
 bool GizmoOverlay::initialize() {
     shutdown();
@@ -437,98 +573,15 @@ void GizmoOverlay::shutdownContext() {
     m_context = nullptr;
 }
 
-bool GizmoOverlay::pointNear(
-    float px,
-    float py,
-    float tx,
-    float ty,
-    float radius) {
-    const float dx = px - tx;
-    const float dy = py - ty;
-    return dx * dx + dy * dy <= radius * radius;
-}
-
-bool GizmoOverlay::pointInsideParallelogram(
-    float px,
-    float py,
-    const std::array<float, 8>& corners_xy) {
-    const float tlx = corners_xy[0];
-    const float tly = corners_xy[1];
-    const float trx = corners_xy[2];
-    const float try_ = corners_xy[3];
-    const float blx = corners_xy[6];
-    const float bly = corners_xy[7];
-    const float ux = trx - tlx;
-    const float uy = try_ - tly;
-    const float vx = blx - tlx;
-    const float vy = bly - tly;
-    const float px_rel = px - tlx;
-    const float py_rel = py - tly;
-    const float uu = ux * ux + uy * uy;
-    const float vv = vx * vx + vy * vy;
-    const float pu = px_rel * ux + py_rel * uy;
-    const float pv = px_rel * vx + py_rel * vy;
-    if (uu <= 0.0f || vv <= 0.0f) {
-        return false;
-    }
-    return pu >= 0.0f && pu <= uu && pv >= 0.0f && pv <= vv;
-}
-
 TransformOverlayRectTarget GizmoOverlay::hitTestRect(
     float output_x,
     float output_y) const {
-    if (!m_rectGeometry.visible) {
-        return TransformOverlayRectTarget::None;
-    }
-
-    std::array<ImVec2, 8> handles = {};
-    handles[0] = ImVec2(m_rectGeometry.corners_xy[0], m_rectGeometry.corners_xy[1]);
-    handles[2] = ImVec2(m_rectGeometry.corners_xy[2], m_rectGeometry.corners_xy[3]);
-    handles[4] = ImVec2(m_rectGeometry.corners_xy[4], m_rectGeometry.corners_xy[5]);
-    handles[6] = ImVec2(m_rectGeometry.corners_xy[6], m_rectGeometry.corners_xy[7]);
-    handles[1] = ImVec2(
-        0.5f * (handles[0].x + handles[2].x),
-        0.5f * (handles[0].y + handles[2].y));
-    handles[3] = ImVec2(
-        0.5f * (handles[2].x + handles[4].x),
-        0.5f * (handles[2].y + handles[4].y));
-    handles[5] = ImVec2(
-        0.5f * (handles[4].x + handles[6].x),
-        0.5f * (handles[4].y + handles[6].y));
-    handles[7] = ImVec2(
-        0.5f * (handles[6].x + handles[0].x),
-        0.5f * (handles[6].y + handles[0].y));
-
-    const float hit_radius =
-        std::max(2.0f, 0.5f * m_rectGeometry.handle_size_px + kRectHandleHitPaddingPx);
-    for (int i = 0; i < 8; ++i) {
-        if (pointNear(
-                output_x,
-                output_y,
-                handles[i].x,
-                handles[i].y,
-                hit_radius)) {
-            return static_cast<TransformOverlayRectTarget>(
-                static_cast<std::uint8_t>(TransformOverlayRectTarget::Handle0) + i);
-        }
-    }
-
-    if (m_rectGeometry.pivot_visible &&
-        pointNear(
-            output_x,
-            output_y,
-            m_rectGeometry.pivot_x,
-            m_rectGeometry.pivot_y,
-            kPivotHitRadiusPx)) {
-        return TransformOverlayRectTarget::Pivot;
-    }
-    if (pointInsideParallelogram(
-            output_x,
-            output_y,
-            m_rectGeometry.corners_xy)) {
-        return TransformOverlayRectTarget::MoveRegion;
-    }
-    return TransformOverlayRectTarget::None;
+    return hit_test_transform_overlay_rect(
+        m_rectGeometry,
+        output_x,
+        output_y,
+        false,
+        nullptr);
 }
 
 void GizmoOverlay::drawRectOverlay() {
