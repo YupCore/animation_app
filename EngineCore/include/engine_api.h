@@ -1803,6 +1803,13 @@ EngineStatus engine_get_media_export_capabilities(
 EngineStatus engine_hardware_caps_reprobe(
     void* handle,
     EngineHardwareCapsReprobeResult* out_result);
+EngineStatus engine_hardware_caps_initialize(
+    void* handle,
+    EngineHardwareCapsReprobeResult* out_result);
+size_t engine_hardware_caps_json(
+    void* handle,
+    char* out_buffer,
+    size_t out_buffer_size);
 EngineStatus engine_start_media_export(
     void* handle,
     const EngineMediaExportRequest* request);

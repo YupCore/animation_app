@@ -1,6 +1,7 @@
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
+import 'package:animation_app/features/editor_shell/application/hardware_capability_controller.dart';
 import 'package:animation_app/features/editor_shell/application/project_file_dialog_client.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
@@ -25,12 +26,16 @@ final topMenuGroupsProvider = Provider<List<TopMenuGroup>>((ref) {
     ),
   );
   final history = ref.watch(editorHistoryControllerProvider);
+  final hardwareProbeBusy = ref.watch(
+    hardwareCapabilityControllerProvider.select((state) => state.busy),
+  );
   return buildTopMenuGroups(
     engineInitialized: engineInitialized,
     projectReady: projectReady,
     hasActiveComposition: hasActiveComposition,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
+    hardwareProbeBusy: hardwareProbeBusy,
   );
 });
 
@@ -44,6 +49,9 @@ class TopMenuController {
 
   bool isActionEnabled(TopMenuActionId action) {
     final engineState = _ref.read(engineServiceProvider);
+    final hardwareProbeBusy = _ref
+        .read(hardwareCapabilityControllerProvider)
+        .busy;
     return isTopMenuActionEnabled(
       action,
       engineInitialized: engineState.initialized,
@@ -52,6 +60,7 @@ class TopMenuController {
           (engineState.projectSnapshot?.activeCompositionId ?? 0) > 0,
       canUndo: _ref.read(editorHistoryControllerProvider).canUndo,
       canRedo: _ref.read(editorHistoryControllerProvider).canRedo,
+      hardwareProbeBusy: hardwareProbeBusy,
     );
   }
 
@@ -65,6 +74,10 @@ class TopMenuController {
         await _ref.read(editorHistoryControllerProvider.notifier).undo();
       case TopMenuActionId.redo:
         await _ref.read(editorHistoryControllerProvider.notifier).redo();
+      case TopMenuActionId.recheckHardwareCapabilities:
+        await _ref
+            .read(hardwareCapabilityControllerProvider.notifier)
+            .recheckHardwareCapabilities();
       case TopMenuActionId.newProject:
         _ref.read(projectStartupControllerProvider.notifier).openCreateWindow();
       case TopMenuActionId.openProject:

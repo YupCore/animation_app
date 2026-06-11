@@ -265,6 +265,37 @@ static flutter::EncodableValue StatusOkValue() {
   return flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK));
 }
 
+static std::string ReadHardwareCapsJson(void* engine) {
+  if (!engine) {
+    return std::string();
+  }
+  const size_t needed = engine_hardware_caps_json(engine, nullptr, 0u);
+  if (needed == 0u) {
+    return std::string();
+  }
+  std::vector<char> buffer(needed + 1u, '\0');
+  engine_hardware_caps_json(engine, buffer.data(), buffer.size());
+  return std::string(buffer.data());
+}
+
+static flutter::EncodableValue HardwareCapsProbeResultValue(
+    EngineStatus status,
+    const EngineHardwareCapsReprobeResult& probe_result,
+    const std::string& capabilities_json) {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("statusCode"),
+       flutter::EncodableValue(static_cast<int>(status))},
+      {flutter::EncodableValue("cacheUsed"),
+       flutter::EncodableValue(probe_result.cache_used != 0u)},
+      {flutter::EncodableValue("reprobed"),
+       flutter::EncodableValue(probe_result.reprobed != 0u)},
+      {flutter::EncodableValue("reason"),
+       flutter::EncodableValue(std::string(probe_result.reason))},
+      {flutter::EncodableValue("capabilitiesJson"),
+       flutter::EncodableValue(capabilities_json)},
+  });
+}
+
 static bool ReadNumber(const flutter::EncodableValue& value, double* out) {
   if (const auto* number = std::get_if<int32_t>(&value)) {
     *out = static_cast<double>(*number);
@@ -2177,6 +2208,7 @@ EnginePlugin::EnginePlugin(flutter::PluginRegistrarWindows* registrar)
         }
         DrainPresentationEvents();
         DrainExportEvents();
+        DrainHardwareCapsProbeResults();
         return 0;
       });
 
@@ -3024,6 +3056,25 @@ void EnginePlugin::DrainExportEvents() {
           flutter::EncodableValue(metadata.error_text);
     }
     export_event_sink_->Success(flutter::EncodableValue(std::move(event_map)));
+  }
+}
+
+void EnginePlugin::DrainHardwareCapsProbeResults() {
+  std::deque<HardwareCapsProbeCompletion> completions;
+  {
+    std::lock_guard<std::mutex> lock(hardware_caps_probe_result_mutex_);
+    completions.swap(pending_hardware_caps_probe_results_);
+  }
+  while (!completions.empty()) {
+    auto completion = std::move(completions.front());
+    completions.pop_front();
+    if (!completion.result) {
+      continue;
+    }
+    completion.result->Success(HardwareCapsProbeResultValue(
+        completion.status,
+        completion.probe_result,
+        completion.capabilities_json));
   }
 }
 
@@ -6150,42 +6201,58 @@ void EnginePlugin::HandleLifecycleCall(
     engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
 
-  } else if (name == "hardwareCapsReprobe") {
+  } else if (name == "hardwareCapsStartupProbe" || name == "hardwareCapsReprobe") {
     if (!engine_) {
       result->Error(
-          "HARDWARE_CAPS_REPROBE_FAILED", "missing engine instance");
+          "HARDWARE_CAPS_PROBE_FAILED", "missing engine instance");
       return;
     }
 
-    EngineHardwareCapsReprobeResult reprobe_result =
-        engine_hardware_caps_reprobe_result_defaults_v1();
-    EngineStatus status = ENGINE_STATUS_OK;
-    try {
-      RunEngineTaskSync([this, &reprobe_result, &status]() {
-        status = engine_ ? engine_hardware_caps_reprobe(
-                               engine_,
-                               &reprobe_result)
-                         : ENGINE_STATUS_INVALID_HANDLE;
-      });
-    } catch (const std::exception& e) {
-      result->Error("HARDWARE_CAPS_REPROBE_FAILED", e.what());
+    const bool manual_reset = name == "hardwareCapsReprobe";
+    HWND target = flutter_hwnd_ ? GetAncestor(flutter_hwnd_, GA_ROOT) : nullptr;
+    if (!target) {
+      target = flutter_hwnd_;
+    }
+    if (!target) {
+      result->Error(
+          "HARDWARE_CAPS_PROBE_FAILED", "missing Flutter window handle");
       return;
     }
-
-    std::string reason(reprobe_result.reason);
-    if (status != ENGINE_STATUS_OK && reason.empty()) {
-      reason = ReadEngineLastError();
-    }
-    result->Success(flutter::EncodableValue(flutter::EncodableMap{
-        {flutter::EncodableValue("statusCode"),
-         flutter::EncodableValue(static_cast<int>(status))},
-        {flutter::EncodableValue("cacheUsed"),
-         flutter::EncodableValue(reprobe_result.cache_used != 0u)},
-        {flutter::EncodableValue("reprobed"),
-         flutter::EncodableValue(reprobe_result.reprobed != 0u)},
-        {flutter::EncodableValue("reason"),
-         flutter::EncodableValue(reason)},
-    }));
+    std::thread([this,
+                 manual_reset,
+                 target,
+                 result = std::move(result)]() mutable {
+      EngineHardwareCapsReprobeResult probe_result =
+          engine_hardware_caps_reprobe_result_defaults_v1();
+      const EngineStatus status = engine_
+          ? (manual_reset
+                 ? engine_hardware_caps_reprobe(engine_, &probe_result)
+                 : engine_hardware_caps_initialize(engine_, &probe_result))
+          : ENGINE_STATUS_INVALID_HANDLE;
+      if (status != ENGINE_STATUS_OK && probe_result.reason[0] == '\0') {
+        const std::string error = ReadEngineLastError();
+        const std::size_t copy_len =
+            (std::min)(
+                error.size(),
+                static_cast<std::size_t>(
+                    ENGINE_HARDWARE_CAPS_REPROBE_REASON_MAX - 1u));
+        std::memcpy(probe_result.reason, error.data(), copy_len);
+        probe_result.reason[copy_len] = '\0';
+      }
+      HardwareCapsProbeCompletion completion;
+      completion.result = std::move(result);
+      completion.status = status;
+      completion.probe_result = probe_result;
+      completion.capabilities_json =
+          status == ENGINE_STATUS_OK ? ReadHardwareCapsJson(engine_)
+                                     : std::string();
+      {
+        std::lock_guard<std::mutex> lock(hardware_caps_probe_result_mutex_);
+        pending_hardware_caps_probe_results_.push_back(std::move(completion));
+      }
+      PostMessage(target, kPresentationEventMessage, 0, 0);
+    }).detach();
+    return;
 
   } else if (name == "getMediaExportCapabilities") {
     if (!engine_) {

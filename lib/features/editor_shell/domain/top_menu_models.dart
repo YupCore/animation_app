@@ -24,6 +24,7 @@ class TopMenuItem {
 enum TopMenuActionId {
   undo,
   redo,
+  recheckHardwareCapabilities,
   newProject,
   openProject,
   saveProject,
@@ -48,12 +49,15 @@ bool isTopMenuActionEnabled(
   required bool hasActiveComposition,
   bool canUndo = false,
   bool canRedo = false,
+  bool hardwareProbeBusy = false,
 }) {
   switch (action) {
     case TopMenuActionId.undo:
       return canUndo;
     case TopMenuActionId.redo:
       return canRedo;
+    case TopMenuActionId.recheckHardwareCapabilities:
+      return engineInitialized && !hardwareProbeBusy;
     case TopMenuActionId.newProject:
     case TopMenuActionId.openProject:
       return engineInitialized;
@@ -83,6 +87,7 @@ List<TopMenuGroup> buildTopMenuGroups({
   required bool hasActiveComposition,
   bool canUndo = false,
   bool canRedo = false,
+  bool hardwareProbeBusy = false,
 }) {
   return [
     TopMenuGroup(
@@ -174,6 +179,19 @@ List<TopMenuGroup> buildTopMenuGroups({
             hasActiveComposition: hasActiveComposition,
             canUndo: canUndo,
             canRedo: canRedo,
+            hardwareProbeBusy: hardwareProbeBusy,
+          ),
+        ),
+        const TopMenuItem(divider: true),
+        TopMenuItem(
+          action: TopMenuActionId.recheckHardwareCapabilities,
+          label: 'Re-check Hardware Capabilities',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.recheckHardwareCapabilities,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+            hardwareProbeBusy: hardwareProbeBusy,
           ),
         ),
         const TopMenuItem(divider: true),

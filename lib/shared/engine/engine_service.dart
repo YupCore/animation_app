@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -141,12 +142,14 @@ class EngineHardwareCapsReprobeResult {
     required this.cacheUsed,
     required this.reprobed,
     required this.reason,
+    required this.capabilities,
   });
 
   final int statusCode;
   final bool cacheUsed;
   final bool reprobed;
   final String reason;
+  final EngineHardwareCapabilities? capabilities;
 
   bool get succeeded => statusCode == 0;
 
@@ -165,10 +168,12 @@ class EngineHardwareCapsReprobeResult {
     final cacheUsed = result['cacheUsed'];
     final reprobed = result['reprobed'];
     final reason = result['reason'];
+    final capabilitiesJson = result['capabilitiesJson'];
     if (statusCode is! int ||
         cacheUsed is! bool ||
         reprobed is! bool ||
-        reason is! String) {
+        reason is! String ||
+        capabilitiesJson is! String) {
       throw PlatformException(
         code: 'ENGINE_INVALID_RESPONSE',
         message: 'Engine hardwareCapsReprobe response missing fields.',
@@ -181,8 +186,123 @@ class EngineHardwareCapsReprobeResult {
       cacheUsed: cacheUsed,
       reprobed: reprobed,
       reason: reason,
+      capabilities: capabilitiesJson.trim().isEmpty
+          ? null
+          : EngineHardwareCapabilities.fromJsonString(capabilitiesJson),
     );
   }
+}
+
+class EngineHardwareCapabilities {
+  const EngineHardwareCapabilities({
+    required this.decode,
+    required this.encode,
+    required this.cpuArch,
+    required this.capturedAtUnixMs,
+  });
+
+  final List<EngineDecodeCapabilityRow> decode;
+  final List<EngineEncodeCapabilityRow> encode;
+  final String cpuArch;
+  final int capturedAtUnixMs;
+
+  static EngineHardwareCapabilities fromJsonString(String source) {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Hardware capabilities JSON must be a map.');
+    }
+    final decodeRows = decoded['decode'];
+    final encodeRows = decoded['encode'];
+    return EngineHardwareCapabilities(
+      decode: decodeRows is List
+          ? List<EngineDecodeCapabilityRow>.unmodifiable(
+              decodeRows.whereType<Map>().map(
+                (row) => EngineDecodeCapabilityRow.fromJson(
+                  row.cast<String, dynamic>(),
+                ),
+              ),
+            )
+          : const <EngineDecodeCapabilityRow>[],
+      encode: encodeRows is List
+          ? List<EngineEncodeCapabilityRow>.unmodifiable(
+              encodeRows.whereType<Map>().map(
+                (row) => EngineEncodeCapabilityRow.fromJson(
+                  row.cast<String, dynamic>(),
+                ),
+              ),
+            )
+          : const <EngineEncodeCapabilityRow>[],
+      cpuArch: decoded['cpu_arch'] is String
+          ? decoded['cpu_arch'] as String
+          : '',
+      capturedAtUnixMs: decoded['captured_at_unix_ms'] is int
+          ? decoded['captured_at_unix_ms'] as int
+          : 0,
+    );
+  }
+}
+
+class EngineDecodeCapabilityRow {
+  const EngineDecodeCapabilityRow({
+    required this.codecId,
+    required this.backend,
+    required this.decoderId,
+    required this.supported,
+    required this.failureReason,
+    required this.hwPixFmt,
+    required this.sampleAsset,
+  });
+
+  final String codecId;
+  final String backend;
+  final String decoderId;
+  final bool supported;
+  final String failureReason;
+  final String hwPixFmt;
+  final String sampleAsset;
+
+  factory EngineDecodeCapabilityRow.fromJson(Map<String, dynamic> json) {
+    return EngineDecodeCapabilityRow(
+      codecId: _readString(json, 'codec_id'),
+      backend: _readString(json, 'backend'),
+      decoderId: _readString(json, 'decoder_id'),
+      supported: json['supported'] == true,
+      failureReason: _readString(json, 'failure_reason'),
+      hwPixFmt: _readString(json, 'hw_pix_fmt'),
+      sampleAsset: _readString(json, 'sample_asset'),
+    );
+  }
+}
+
+class EngineEncodeCapabilityRow {
+  const EngineEncodeCapabilityRow({
+    required this.encoderId,
+    required this.codecId,
+    required this.supported,
+    required this.failureReason,
+    required this.chosenPixFmt,
+  });
+
+  final String encoderId;
+  final String codecId;
+  final bool supported;
+  final String failureReason;
+  final String chosenPixFmt;
+
+  factory EngineEncodeCapabilityRow.fromJson(Map<String, dynamic> json) {
+    return EngineEncodeCapabilityRow(
+      encoderId: _readString(json, 'encoder_id'),
+      codecId: _readString(json, 'codec_id'),
+      supported: json['supported'] == true,
+      failureReason: _readString(json, 'failure_reason'),
+      chosenPixFmt: _readString(json, 'chosen_pix_fmt'),
+    );
+  }
+}
+
+String _readString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  return value is String ? value : '';
 }
 
 class EngineViewportCameraContext {
@@ -990,6 +1110,29 @@ class EngineService extends _$EngineService {
             : result.reason,
         details: <String, Object?>{
           'operation': 'hardwareCapsReprobe',
+          'statusCode': result.statusCode,
+          'cacheUsed': result.cacheUsed,
+          'reprobed': result.reprobed,
+          'reason': result.reason,
+        },
+      );
+    }
+    return result;
+  }
+
+  Future<EngineHardwareCapsReprobeResult> hardwareCapsStartupProbe() async {
+    _requireInitialized();
+    final result = EngineHardwareCapsReprobeResult.fromMethodChannelResult(
+      await _lifecycle.invokeMethod<Object>('hardwareCapsStartupProbe'),
+    );
+    if (!result.succeeded) {
+      throw PlatformException(
+        code: 'ENGINE_STATUS_${result.statusCode}',
+        message: result.reason.isEmpty
+            ? 'Engine hardwareCapsStartupProbe failed with status=${result.statusCode}'
+            : result.reason,
+        details: <String, Object?>{
+          'operation': 'hardwareCapsStartupProbe',
           'statusCode': result.statusCode,
           'cacheUsed': result.cacheUsed,
           'reprobed': result.reprobed,

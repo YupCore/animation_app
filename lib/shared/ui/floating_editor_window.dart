@@ -17,6 +17,7 @@ class FloatingEditorWindow extends StatefulWidget {
     this.minSize = const Size(360, 360),
     this.margin = const EdgeInsets.all(24),
     this.shrinkWrapHeight = false,
+    this.closable = true,
     this.initialPlacement = FloatingEditorWindowInitialPlacement.center,
     this.surfaceKey,
     this.titleBarKey,
@@ -31,6 +32,7 @@ class FloatingEditorWindow extends StatefulWidget {
   final Size minSize;
   final EdgeInsets margin;
   final bool shrinkWrapHeight;
+  final bool closable;
   final FloatingEditorWindowInitialPlacement initialPlacement;
   final Key? surfaceKey;
   final Key? titleBarKey;
@@ -172,6 +174,7 @@ class _FloatingEditorWindowState extends State<FloatingEditorWindow>
       titleIcon: widget.titleIcon,
       titleBarHeight: _titleBarHeight,
       expand: !widget.shrinkWrapHeight,
+      closable: widget.closable,
       onClose: widget.onClose,
       onDrag: onDrag ?? (_) {},
       child: widget.child,
@@ -261,6 +264,7 @@ class _WindowSurface extends StatelessWidget {
     required this.titleIcon,
     required this.titleBarHeight,
     required this.expand,
+    required this.closable,
     required this.onClose,
     required this.onDrag,
     required this.child,
@@ -273,6 +277,7 @@ class _WindowSurface extends StatelessWidget {
   final Key? titleBarKey;
   final double titleBarHeight;
   final bool expand;
+  final bool closable;
   final VoidCallback onClose;
   final ValueChanged<Offset> onDrag;
   final Widget child;
@@ -321,24 +326,27 @@ class _WindowSurface extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SizedBox.square(
-                    dimension: titleBarHeight,
-                    child: Button(
-                      onPressed: onClose,
-                      style: ButtonStyle(
-                        variance: ButtonVariance.ghost.copyWith(
-                          padding: (context, states, padding) =>
-                              EdgeInsets.zero,
+                  if (closable)
+                    SizedBox.square(
+                      dimension: titleBarHeight,
+                      child: Button(
+                        onPressed: onClose,
+                        style: ButtonStyle(
+                          variance: ButtonVariance.ghost.copyWith(
+                            padding: (context, states, padding) =>
+                                EdgeInsets.zero,
+                          ),
+                          density: ButtonDensity.icon,
                         ),
-                        density: ButtonDensity.icon,
+                        child: m.Icon(
+                          m.Icons.close,
+                          size: 16,
+                          color: colors.foreground,
+                        ),
                       ),
-                      child: m.Icon(
-                        m.Icons.close,
-                        size: 16,
-                        color: colors.foreground,
-                      ),
-                    ),
-                  ),
+                    )
+                  else
+                    SizedBox.square(dimension: titleBarHeight),
                 ],
               ),
             ),

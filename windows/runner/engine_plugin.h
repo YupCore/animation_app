@@ -153,6 +153,13 @@ class EnginePlugin : public flutter::Plugin {
   };
   void EmitExportEvent(const ExportEventMetadata& metadata);
   void DrainExportEvents();
+  struct HardwareCapsProbeCompletion {
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result;
+    EngineStatus status = ENGINE_STATUS_ENGINE_FAILURE;
+    EngineHardwareCapsReprobeResult probe_result{};
+    std::string capabilities_json;
+  };
+  void DrainHardwareCapsProbeResults();
 
   void AllocateBuffers(
       HostTextureRecord& record,
@@ -185,6 +192,8 @@ class EnginePlugin : public flutter::Plugin {
       export_event_sink_;
   std::deque<ExportEventMetadata> pending_export_events_;
   std::mutex export_event_mutex_;
+  std::deque<HardwareCapsProbeCompletion> pending_hardware_caps_probe_results_;
+  std::mutex hardware_caps_probe_result_mutex_;
 
   struct ExportJobState {
     bool active = false;

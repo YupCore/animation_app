@@ -6,6 +6,7 @@ import 'package:animation_app/features/editor_shell/application/editor_history_c
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/editor_shell/application/hardware_capability_controller.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
@@ -303,7 +304,9 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
       return;
     }
     try {
-      await _engine.init(width, height);
+      await ref
+          .read(hardwareCapabilityControllerProvider.notifier)
+          .initializeEngineAndProbe(width, height);
     } catch (_) {
       // Next frame retries; native resize/init errors are platform-visible.
     }

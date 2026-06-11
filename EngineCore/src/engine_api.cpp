@@ -4,6 +4,7 @@
 #include "engine/engine_instance.h"
 #include "engine/media_batch_abi.h"
 #include "common/log.h"
+#include "io/media/codec_capability_probe.h"
 #include "rendering/render_debug.h"
 
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -761,6 +763,82 @@ EngineStatus engine_hardware_caps_reprobe(
 
     ClearLastError();
     return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_hardware_caps_initialize(
+    void* handle,
+    EngineHardwareCapsReprobeResult* out_result)
+{
+    if (!handle) {
+        SetLastError("engine_hardware_caps_initialize: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_result ||
+        out_result->struct_size != sizeof(EngineHardwareCapsReprobeResult) ||
+        out_result->version != ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1) {
+        SetLastError("engine_hardware_caps_initialize: invalid output result");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_hardware_caps_initialize: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    AnimationAPP::media::HardwareCapsStartupResult startup =
+        engine->initializeHardwareCapabilities(false);
+    out_result->cache_used = startup.cache_used ? 1u : 0u;
+    out_result->reprobed = startup.reprobed ? 1u : 0u;
+    CopyBoundedText(
+        out_result->reason,
+        sizeof(out_result->reason),
+        startup.reason);
+
+    if (!startup.success) {
+        SetLastError(
+            startup.reason.empty()
+                ? "engine_hardware_caps_initialize: probe failed"
+                : "engine_hardware_caps_initialize: " + startup.reason);
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+size_t engine_hardware_caps_json(
+    void* handle,
+    char* out_buffer,
+    size_t out_buffer_size)
+{
+    if (!handle) {
+        SetLastError("engine_hardware_caps_json: null engine handle");
+        return 0u;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_hardware_caps_json: invalid renderer handle");
+        return 0u;
+    }
+
+    const std::optional<AnimationAPP::media::HardwareCapabilities> caps =
+        engine->hardwareCapabilitiesSnapshot();
+    if (!caps) {
+        ClearLastError();
+        if (out_buffer && out_buffer_size > 0u) {
+            out_buffer[0] = '\0';
+        }
+        return 0u;
+    }
+
+    const std::string text = AnimationAPP::media::to_json(*caps);
+    if (out_buffer && out_buffer_size > 0u) {
+        CopyBoundedText(out_buffer, out_buffer_size, text);
+    }
+    ClearLastError();
+    return text.size();
 }
 
 EngineStatus engine_start_media_export(

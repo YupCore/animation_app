@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:animation_app/features/editor_shell/domain/hardware_capability_state.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final hardwareCapabilityControllerProvider =
+    NotifierProvider<HardwareCapabilityController, HardwareCapabilityState>(
+      HardwareCapabilityController.new,
+    );
+
+class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
+  Completer<void>? _activeOperation;
+  bool _startupProbeCompleted = false;
+
+  @override
+  HardwareCapabilityState build() => const HardwareCapabilityState();
+
+  Future<void> initializeEngineAndProbe(int width, int height) async {
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    final existing = _activeOperation;
+    if (existing != null) {
+      return existing.future;
+    }
+    final engineState = ref.read(engineServiceProvider);
+    if (engineState.initialized && _startupProbeCompleted) {
+      return;
+    }
+    return _runProbe(HardwareCapabilityProbeSource.startup, () async {
+      final engine = ref.read(engineServiceProvider.notifier);
+      if (!ref.read(engineServiceProvider).initialized) {
+        await engine.init(width, height);
+      }
+      return engine.hardwareCapsStartupProbe();
+    }).then((_) {
+      _startupProbeCompleted = true;
+    });
+  }
+
+  Future<void> recheckHardwareCapabilities() async {
+    if (!ref.read(engineServiceProvider).initialized) {
+      return;
+    }
+    final existing = _activeOperation;
+    if (existing != null) {
+      return existing.future;
+    }
+    return _runProbe(
+      HardwareCapabilityProbeSource.manual,
+      () => ref.read(engineServiceProvider.notifier).hardwareCapsReprobe(),
+    );
+  }
+
+  void closeWindow() {
+    if (!state.canClose) {
+      return;
+    }
+    state = state.copyWith(windowOpen: false);
+  }
+
+  Future<void> _runProbe(
+    HardwareCapabilityProbeSource source,
+    Future<EngineHardwareCapsReprobeResult> Function() action,
+  ) async {
+    final completer = Completer<void>();
+    _activeOperation = completer;
+    state = HardwareCapabilityState.testing(source);
+    await Future<void>.delayed(Duration.zero);
+    try {
+      final result = await action();
+      state = state.copyWith(
+        busy: false,
+        result: () => result,
+        errorMessage: () => null,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        busy: false,
+        result: () => null,
+        errorMessage: () => error.toString(),
+      );
+    } finally {
+      _activeOperation = null;
+      completer.complete();
+    }
+  }
+}

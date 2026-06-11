@@ -1,6 +1,7 @@
 import 'package:animation_app/shared/theme/editor_scale.dart';
 import 'package:animation_app/features/editor_shell/presentation/docked_editor_shell.dart';
 import 'package:animation_app/features/editor_shell/presentation/editor_preferences_window.dart';
+import 'package:animation_app/features/editor_shell/presentation/hardware_capability_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/project_window.dart';
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
 import 'package:animation_app/features/export/presentation/composition_export_window.dart';
@@ -15,20 +16,25 @@ class MainWindow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = EditorScale.fromSize(constraints.biggest);
-        return Column(
+        return Stack(
           children: [
-            TopPanel(scale: scale),
-            Expanded(
-              child: Stack(
-                children: [
-                  const DockedEditorShell(),
-                  const ProjectWindowHost(),
-                  const EditorPreferencesWindowHost(),
-                  const TimelineOnionSkinSettingsWindowHost(),
-                  const CompositionExportWindowHost(),
-                ],
-              ),
+            Column(
+              children: [
+                TopPanel(scale: scale),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      const DockedEditorShell(),
+                      const ProjectWindowHost(),
+                      const EditorPreferencesWindowHost(),
+                      const TimelineOnionSkinSettingsWindowHost(),
+                      const CompositionExportWindowHost(),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            const HardwareCapabilityWindowHost(),
           ],
         );
       },

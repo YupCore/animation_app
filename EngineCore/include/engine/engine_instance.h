@@ -8,6 +8,7 @@
 #include "rendering/renderer.h"
 
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,7 +32,8 @@ public:
 
     bool initEngine(const EngineInitParams* params);
     void shutdown();
-    bool initializeHardwareCapabilities(bool manual_reset_requested);
+    media::HardwareCapsStartupResult initializeHardwareCapabilities(
+        bool manual_reset_requested);
 
     Renderer& renderer();
     const Renderer& renderer() const;
@@ -93,6 +95,7 @@ public:
         EngineMediaExportCapability* out_entries,
         std::uint32_t entry_capacity) const;
     const media::HardwareCapabilities* hardwareCapabilities() const;
+    std::optional<media::HardwareCapabilities> hardwareCapabilitiesSnapshot() const;
     void setHardwareCapabilities(media::HardwareCapabilities caps);
     media::HardwareCapsStartupResult reprobeHardwareCapabilities();
     bool startMediaExport(
@@ -414,6 +417,7 @@ private:
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
     MediaExportSession m_media_export_session;
+    mutable std::mutex m_hardwareCapsMutex;
     std::optional<media::HardwareCapabilities> m_hardwareCaps;
     std::string m_hardwareCapsTestMediaDir;
 };

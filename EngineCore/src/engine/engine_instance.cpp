@@ -104,10 +104,10 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
     if (!m_renderer->initEngine(params)) {
         return false;
     }
-    return initializeHardwareCapabilities(false);
+    return true;
 }
 
-bool EngineInstance::initializeHardwareCapabilities(
+media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
     bool manual_reset_requested)
 {
     const std::string test_media_dir =
@@ -127,13 +127,13 @@ bool EngineInstance::initializeHardwareCapabilities(
             startup.cache_used ? 1 : 0,
             startup.reprobed ? 1 : 0,
             startup.reason.c_str());
-        return true;
+        return startup;
     }
 
     ENGINE_LOG_ERROR(
         "hardware_caps: startup failed reason=%s",
         startup.reason.c_str());
-    return false;
+    return startup;
 }
 
 media::HardwareCapsStartupResult EngineInstance::reprobeHardwareCapabilities()
@@ -178,7 +178,10 @@ media::HardwareCapsStartupResult EngineInstance::reprobeHardwareCapabilities()
 void EngineInstance::shutdown()
 {
     m_media_export_session.cancelActiveExport();
-    m_hardwareCaps.reset();
+    {
+        std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+        m_hardwareCaps.reset();
+    }
     m_hardwareCapsTestMediaDir.clear();
     if (m_renderer) {
         m_renderer->shutdown();
@@ -385,11 +388,13 @@ bool EngineInstance::getMediaExportCapabilities(
     EngineMediaExportCapability* out_entries,
     std::uint32_t entry_capacity) const
 {
+    const std::optional<media::HardwareCapabilities> caps =
+        hardwareCapabilitiesSnapshot();
     return m_media_export_session.getCapabilities(
         out_capabilities,
         out_entries,
         entry_capacity,
-        hardwareCapabilities());
+        caps ? &*caps : nullptr);
 }
 
 const media::HardwareCapabilities* EngineInstance::hardwareCapabilities() const
@@ -397,11 +402,24 @@ const media::HardwareCapabilities* EngineInstance::hardwareCapabilities() const
     return m_hardwareCaps ? &*m_hardwareCaps : nullptr;
 }
 
+std::optional<media::HardwareCapabilities>
+EngineInstance::hardwareCapabilitiesSnapshot() const
+{
+    std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+    return m_hardwareCaps;
+}
+
 void EngineInstance::setHardwareCapabilities(media::HardwareCapabilities caps)
 {
-    m_hardwareCaps = std::move(caps);
+    std::optional<media::HardwareCapabilities> renderer_caps;
+    {
+        std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+        m_hardwareCaps = std::move(caps);
+        renderer_caps = m_hardwareCaps;
+    }
     if (m_renderer) {
-        m_renderer->setHardwareCapabilities(hardwareCapabilities());
+        m_renderer->setHardwareCapabilities(
+            renderer_caps ? &*renderer_caps : nullptr);
     }
 }
 
