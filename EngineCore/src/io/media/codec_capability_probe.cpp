@@ -314,6 +314,7 @@ namespace AnimationAPP::media {
 		return enc_caps_arr;
 	}
 
+#pragma region ffmpeg_boilerplate
 	namespace {
 		constexpr int kMaxDecodeProbePackets = 192;
 
@@ -840,9 +841,434 @@ namespace AnimationAPP::media {
 				"; expected hardware format " + cap.hw_pix_fmt;
 		}
 
-	}  // namespace
+		constexpr int kEncodeProbeFrames = 8;
 
-	[[nodiscard]] std::vector<DecodeCapability>& run_decode_pass(
+		bool string_ends_with(std::string_view value, std::string_view suffix) {
+			return value.size() >= suffix.size() &&
+				value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+		}
+
+		bool is_software_encoder_id(std::string_view encoder_id) {
+			return encoder_id == "libopenh264" ||
+				encoder_id == "libvpx" ||
+				encoder_id == "libvpx-vp9" ||
+				encoder_id == "libaom-av1" ||
+				encoder_id == "libsvtav1";
+		}
+
+		bool should_dynamic_probe_encoder(const EncodeCapability& cap) {
+			return !is_software_encoder_id(cap.encoder_id);
+		}
+
+		const AVCodec* find_encoder(const EncodeCapability& cap) {
+			if (cap.encoder_id.empty()) {
+				return nullptr;
+			}
+			return avcodec_find_encoder_by_name(cap.encoder_id.c_str());
+		}
+
+		bool encoder_supports_pix_fmt(
+			const AVCodec* encoder,
+			AVPixelFormat wanted_pix_fmt,
+			std::string* out_error) {
+			if (!encoder || wanted_pix_fmt == AV_PIX_FMT_NONE) {
+				if (out_error) {
+					*out_error = "invalid encoder or pixel format";
+				}
+				return false;
+			}
+
+			const void* configs = nullptr;
+			int num_configs = 0;
+
+			const int ret = avcodec_get_supported_config(
+				nullptr,
+				encoder,
+				AV_CODEC_CONFIG_PIX_FORMAT,
+				0,
+				&configs,
+				&num_configs);
+
+			if (ret < 0) {
+				if (out_error) {
+					*out_error =
+						"avcodec_get_supported_config(PIX_FORMAT) failed: " +
+						ffmpeg_utils::error_string(ret);
+				}
+				return false;
+			}
+
+			// FFmpeg API meaning: NULL config list means all values are supported.
+			if (!configs) {
+				return true;
+			}
+
+			const auto* pix_fmts = static_cast<const AVPixelFormat*>(configs);
+
+			if (num_configs > 0) {
+				for (int i = 0; i < num_configs; ++i) {
+					if (pix_fmts[i] == wanted_pix_fmt) {
+						return true;
+					}
+				}
+			}
+			else {
+				for (const AVPixelFormat* p = pix_fmts;
+					p && *p != AV_PIX_FMT_NONE;
+					++p) {
+					if (*p == wanted_pix_fmt) {
+						return true;
+					}
+				}
+			}
+
+			if (out_error) {
+				const char* wanted_name = av_get_pix_fmt_name(wanted_pix_fmt);
+				*out_error =
+					std::string("encoder does not advertise chosen pixel format: ") +
+					(wanted_name ? wanted_name : "unknown");
+			}
+			return false;
+		}
+
+		void fill_nv12_probe_frame(AVFrame* frame, int frame_index) {
+			const int width = frame->width;
+			const int height = frame->height;
+
+			std::uint8_t* y = frame->data[0];
+			std::uint8_t* uv = frame->data[1];
+
+			const int y_stride = frame->linesize[0];
+			const int uv_stride = frame->linesize[1];
+
+			for (int row = 0; row < height; ++row) {
+				for (int col = 0; col < width; ++col) {
+					y[row * y_stride + col] =
+						static_cast<std::uint8_t>((col + row + frame_index * 3) & 0xff);
+				}
+			}
+
+			for (int row = 0; row < height / 2; ++row) {
+				for (int col = 0; col < width; col += 2) {
+					uv[row * uv_stride + col + 0] =
+						static_cast<std::uint8_t>(96 + ((row + frame_index) & 31));
+					uv[row * uv_stride + col + 1] =
+						static_cast<std::uint8_t>(144 + (((col / 2) + frame_index) & 31));
+				}
+			}
+		}
+
+		void fill_yuv420p_probe_frame(AVFrame* frame, int frame_index) {
+			const int width = frame->width;
+			const int height = frame->height;
+
+			std::uint8_t* y = frame->data[0];
+			std::uint8_t* u = frame->data[1];
+			std::uint8_t* v = frame->data[2];
+
+			const int y_stride = frame->linesize[0];
+			const int u_stride = frame->linesize[1];
+			const int v_stride = frame->linesize[2];
+
+			for (int row = 0; row < height; ++row) {
+				for (int col = 0; col < width; ++col) {
+					y[row * y_stride + col] =
+						static_cast<std::uint8_t>((col + row + frame_index * 3) & 0xff);
+				}
+			}
+
+			for (int row = 0; row < height / 2; ++row) {
+				for (int col = 0; col < width / 2; ++col) {
+					u[row * u_stride + col] =
+						static_cast<std::uint8_t>(96 + ((row + frame_index) & 31));
+					v[row * v_stride + col] =
+						static_cast<std::uint8_t>(144 + ((col + frame_index) & 31));
+				}
+			}
+		}
+
+		bool fill_encode_probe_frame(AVFrame* frame, int frame_index, std::string* out_error) {
+			if (!frame) {
+				if (out_error) {
+					*out_error = "internal error: null encode probe frame";
+				}
+				return false;
+			}
+
+			const auto pix_fmt = static_cast<AVPixelFormat>(frame->format);
+
+			switch (pix_fmt) {
+			case AV_PIX_FMT_NV12:
+				fill_nv12_probe_frame(frame, frame_index);
+				return true;
+
+			case AV_PIX_FMT_YUV420P:
+				fill_yuv420p_probe_frame(frame, frame_index);
+				return true;
+
+			default:
+				if (out_error) {
+					const char* name = av_get_pix_fmt_name(pix_fmt);
+					*out_error =
+						std::string("encode probe frame filler does not support pixel format: ") +
+						(name ? name : std::to_string(frame->format));
+				}
+				return false;
+			}
+		}
+
+		bool receive_encode_packets(
+			AVCodecContext* codec,
+			AVPacket* packet,
+			bool& produced_packet,
+			std::string& out_error) {
+			for (;;) {
+				const int ret = avcodec_receive_packet(codec, packet);
+
+				if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+					return true;
+				}
+
+				if (ret < 0) {
+					out_error =
+						"avcodec_receive_packet failed: " +
+						ffmpeg_utils::error_string(ret);
+					return false;
+				}
+
+				produced_packet = true;
+				av_packet_unref(packet);
+			}
+		}
+
+		void run_static_encode_check(EncodeCapability& cap) {
+			cap.supported = false;
+			cap.failure_reason.clear();
+
+			if (cap.encoder_id.empty()) {
+				cap.failure_reason = "missing encoder id";
+				return;
+			}
+
+			if (cap.codec_id == CodecId::None) {
+				cap.failure_reason = "invalid codec id";
+				return;
+			}
+
+			const AVCodec* encoder = find_encoder(cap);
+			if (!encoder) {
+				cap.failure_reason =
+					"FFmpeg encoder missing: " + cap.encoder_id;
+				return;
+			}
+
+			const AVPixelFormat chosen_pix_fmt =
+				av_get_pix_fmt(cap.chosen_pix_fmt.c_str());
+
+			if (chosen_pix_fmt == AV_PIX_FMT_NONE) {
+				cap.failure_reason =
+					"unknown chosen encode pixel format: " + cap.chosen_pix_fmt;
+				return;
+			}
+
+			std::string pix_fmt_error;
+			if (!encoder_supports_pix_fmt(encoder, chosen_pix_fmt, &pix_fmt_error)) {
+				cap.failure_reason = pix_fmt_error;
+				return;
+			}
+
+			if (!should_dynamic_probe_encoder(cap)) {
+				// Software encoders are treated as build-available.
+				// Do not waste startup time running libaom/libsvt/libvpx probes.
+				cap.supported = true;
+				cap.failure_reason.clear();
+				return;
+			}
+
+			cap.failure_reason = "dynamic probe pending";
+		}
+
+		void apply_encoder_probe_options(AVCodecContext* ctx, const EncodeCapability& cap) {
+			if (!ctx) {
+				return;
+			}
+
+			ctx->width = ffmpeg_utils::kProbeWidth;
+			ctx->height = ffmpeg_utils::kProbeHeight;
+			ctx->time_base = AVRational{ 1, ffmpeg_utils::kProbeFps };
+			ctx->framerate = AVRational{ ffmpeg_utils::kProbeFps, 1 };
+			ctx->sample_aspect_ratio = AVRational{ 1, 1 };
+
+			ctx->bit_rate = 1'000'000;
+			ctx->gop_size = ffmpeg_utils::kProbeFps;
+			ctx->max_b_frames = 0;
+			ctx->pix_fmt = av_get_pix_fmt(cap.chosen_pix_fmt.c_str());
+
+			ctx->color_range = AVCOL_RANGE_MPEG;
+			ctx->colorspace = AVCOL_SPC_BT709;
+			ctx->color_primaries = AVCOL_PRI_BT709;
+			ctx->color_trc = AVCOL_TRC_BT709;
+
+			// Keep the startup probe small and deterministic.
+			// Export-time settings can still fail later and should be validated there.
+			ctx->thread_count = 1;
+		}
+
+		void run_dynamic_encode_check(EncodeCapability& cap) {
+			if (cap.failure_reason != "dynamic probe pending") {
+				return;
+			}
+
+			cap.supported = false;
+
+			const AVCodec* encoder = find_encoder(cap);
+			if (!encoder) {
+				cap.failure_reason =
+					"encoder disappeared after static pass: " + cap.encoder_id;
+				return;
+			}
+
+			ffmpeg_utils::FfmpegCodecContext codec_ctx(avcodec_alloc_context3(encoder));
+			if (!codec_ctx.ctx) {
+				cap.failure_reason = "avcodec_alloc_context3 failed";
+				return;
+			}
+
+			apply_encoder_probe_options(codec_ctx.ctx, cap);
+
+			if (codec_ctx.ctx->pix_fmt == AV_PIX_FMT_NONE) {
+				cap.failure_reason =
+					"unknown chosen encode pixel format: " + cap.chosen_pix_fmt;
+				return;
+			}
+
+			const int open_ret = avcodec_open2(codec_ctx.ctx, encoder, nullptr);
+			if (open_ret < 0) {
+				cap.failure_reason =
+					"avcodec_open2 failed for encoder " + cap.encoder_id +
+					": " + ffmpeg_utils::error_string(open_ret);
+				return;
+			}
+
+			ffmpeg_utils::FfmpegFrame frame(av_frame_alloc());
+			ffmpeg_utils::FfmpegPacket packet(av_packet_alloc());
+
+			if (!frame.frame || !packet.packet) {
+				cap.failure_reason = "failed to allocate AVFrame or AVPacket";
+				return;
+			}
+
+			frame.frame->format = codec_ctx.ctx->pix_fmt;
+			frame.frame->width = codec_ctx.ctx->width;
+			frame.frame->height = codec_ctx.ctx->height;
+			frame.frame->sample_aspect_ratio = codec_ctx.ctx->sample_aspect_ratio;
+			frame.frame->color_range = codec_ctx.ctx->color_range;
+			frame.frame->colorspace = codec_ctx.ctx->colorspace;
+			frame.frame->color_primaries = codec_ctx.ctx->color_primaries;
+			frame.frame->color_trc = codec_ctx.ctx->color_trc;
+
+			int ret = av_frame_get_buffer(frame.frame, 32);
+			if (ret < 0) {
+				cap.failure_reason =
+					"av_frame_get_buffer failed: " +
+					ffmpeg_utils::error_string(ret);
+				return;
+			}
+
+			bool accepted_frame = false;
+			bool produced_packet = false;
+			std::string packet_error;
+
+			for (int i = 0; i < kEncodeProbeFrames; ++i) {
+				ret = av_frame_make_writable(frame.frame);
+				if (ret < 0) {
+					cap.failure_reason =
+						"av_frame_make_writable failed: " +
+						ffmpeg_utils::error_string(ret);
+					return;
+				}
+
+				std::string fill_error;
+				if (!fill_encode_probe_frame(frame.frame, i, &fill_error)) {
+					cap.failure_reason = fill_error;
+					return;
+				}
+
+				frame.frame->pts = i;
+
+				int send_ret = avcodec_send_frame(codec_ctx.ctx, frame.frame);
+
+				if (send_ret == AVERROR(EAGAIN)) {
+					if (!receive_encode_packets(
+						codec_ctx.ctx,
+						packet.packet,
+						produced_packet,
+						packet_error)) {
+						cap.failure_reason = packet_error;
+						return;
+					}
+
+					send_ret = avcodec_send_frame(codec_ctx.ctx, frame.frame);
+				}
+
+				if (send_ret < 0) {
+					cap.failure_reason =
+						"avcodec_send_frame failed: " +
+						ffmpeg_utils::error_string(send_ret);
+					return;
+				}
+
+				accepted_frame = true;
+
+				if (!receive_encode_packets(
+					codec_ctx.ctx,
+					packet.packet,
+					produced_packet,
+					packet_error)) {
+					cap.failure_reason = packet_error;
+					return;
+				}
+			}
+
+			const int flush_ret = avcodec_send_frame(codec_ctx.ctx, nullptr);
+			if (flush_ret < 0 && flush_ret != AVERROR_EOF) {
+				cap.failure_reason =
+					"encoder flush failed: " +
+					ffmpeg_utils::error_string(flush_ret);
+				return;
+			}
+
+			if (!receive_encode_packets(
+				codec_ctx.ctx,
+				packet.packet,
+				produced_packet,
+				packet_error)) {
+				cap.failure_reason = packet_error;
+				return;
+			}
+
+			if (!accepted_frame) {
+				cap.failure_reason = "encoder opened but accepted no probe frames";
+				return;
+			}
+
+			if (!produced_packet) {
+				cap.failure_reason = "encoder opened but produced no packets";
+				return;
+			}
+
+			cap.supported = true;
+			cap.failure_reason.clear();
+
+			if (const char* pix_fmt_name = av_get_pix_fmt_name(codec_ctx.ctx->pix_fmt)) {
+				cap.chosen_pix_fmt = pix_fmt_name;
+			}
+		}
+
+	}  // namespace
+#pragma endregion ffmpeg_boilerplate
+
+	[[nodiscard]] std::vector<DecodeCapability> run_decode_pass(
 		const std::string& test_media_dir) {
 		std::vector<DecodeCapability> dec_caps_arr = make_default_decode_capabilities();
 
@@ -859,10 +1285,19 @@ namespace AnimationAPP::media {
 		return dec_caps_arr;
 	}
 
-	[[nodiscard]] std::vector<EncodeCapability>& run_encode_pass() {
+	[[nodiscard]] std::vector<EncodeCapability> run_encode_pass() {
+		std::vector<EncodeCapability> enc_caps_arr = make_default_encode_capabilities();
 
+		for (EncodeCapability& cap : enc_caps_arr) {
+			run_static_encode_check(cap);
+		}
+
+		for (EncodeCapability& cap : enc_caps_arr) {
+			run_dynamic_encode_check(cap);
+		}
+
+		return enc_caps_arr;
 	}
-
 
 	HardwareCapabilities probe_hardware_caps(
 		const std::string& test_media_dir,
