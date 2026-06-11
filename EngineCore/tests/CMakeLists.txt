@@ -8,6 +8,7 @@ set(CORE_SUPPORT_SOURCES
     ../src/assets/asset_resolver.cpp
     ../src/common/crc32.cpp
     ../src/io/media/codec_capability_probe.cpp
+    ../src/io/media/hardware_capability_cache.cpp
     ../src/io/media/media_decode_session.cpp
     ../src/io/media/ffmpeg_memory_format.cpp
     ../src/io/media/image_sequence_source.cpp

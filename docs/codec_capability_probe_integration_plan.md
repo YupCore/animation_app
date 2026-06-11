@@ -302,7 +302,7 @@ Do not touch Flutter UI yet.
 
 ---
 
-## Phase 6 — Minimal manual reset command
+## Phase 5 — Minimal manual reset command
 
 ### Files
 

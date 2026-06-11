@@ -1,10 +1,59 @@
 #include "engine/engine_instance.h"
 
+#include "gpu/dxgi_factory.h"
+#include "io/media/hardware_capability_cache.h"
 #include "project/project_document.h"
 #include "rendering/renderer.h"
 #include "common/utilities.h"
+#include "common/log.h"
+
+#include <cstdio>
+#include <utility>
 
 namespace AnimationAPP {
+namespace {
+#ifdef _WIN32
+std::string adapter_luid_to_hex_string(const LUID& luid)
+{
+    char buffer[17] = {};
+    std::snprintf(
+        buffer,
+        sizeof(buffer),
+        "%08x%08x",
+        static_cast<unsigned>(static_cast<std::uint32_t>(luid.HighPart)),
+        static_cast<unsigned>(luid.LowPart));
+    return std::string(buffer);
+}
+
+media::GpuIdentity to_media_gpu_identity(const gpu::GpuAdapter& adapter)
+{
+    media::GpuIdentity identity;
+    identity.adapter_luid = adapter_luid_to_hex_string(adapter.adapter_luid);
+    identity.name = adapter.name;
+    identity.vendor_id = adapter.vendor_id;
+    identity.device_id = adapter.device_id;
+    identity.subsys_id = adapter.subsys_id;
+    identity.revision = adapter.revision;
+    identity.dedicated_vram = adapter.dedicated_video_memory;
+    identity.driver_version = adapter.driver_version;
+    identity.d3d11_device_created = adapter.d3d11_device_created;
+    return identity;
+}
+#endif
+
+std::vector<media::GpuIdentity> collect_gpu_identities()
+{
+    std::vector<media::GpuIdentity> identities;
+#ifdef _WIN32
+    const std::vector<gpu::GpuAdapter> adapters = gpu::enumerate_gpu_adapters();
+    identities.reserve(adapters.size());
+    for (const gpu::GpuAdapter& adapter : adapters) {
+        identities.push_back(to_media_gpu_identity(adapter));
+    }
+#endif
+    return identities;
+}
+} // namespace
 
 std::unique_ptr<EngineInstance> EngineInstance::create(const EngineInitParams* params)
 {
@@ -21,7 +70,7 @@ std::unique_ptr<EngineInstance> EngineInstance::create(const EngineInitParams* p
         params->docs_path ? params->docs_path : "");
 
     auto instance = std::make_unique<EngineInstance>();
-    if (!instance->m_renderer->initEngine(params)) {
+    if (!instance->initEngine(params)) {
         return nullptr;
     }
     return instance;
@@ -50,12 +99,44 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
     if (!m_renderer) {
         m_renderer = std::make_unique<Renderer>(m_projectSession);
     }
-    return m_renderer->initEngine(params);
+    if (!m_renderer->initEngine(params)) {
+        return false;
+    }
+    return initializeHardwareCapabilities(params, false);
+}
+
+bool EngineInstance::initializeHardwareCapabilities(
+    const EngineInitParams* params,
+    bool manual_reset_requested)
+{
+    const std::string test_media_dir =
+        params && params->assets_path ? params->assets_path : Utilities::getAssetsBasePath();
+    const std::vector<media::GpuIdentity> gpus = collect_gpu_identities();
+    media::HardwareCapsStartupResult startup =
+        media::load_or_probe_hardware_caps(
+            test_media_dir,
+            gpus,
+            manual_reset_requested);
+    if (startup.success) {
+        setHardwareCapabilities(std::move(startup.caps));
+        ENGINE_LOG(
+            "hardware_caps: cache_used=%d reprobed=%d reason=%s",
+            startup.cache_used ? 1 : 0,
+            startup.reprobed ? 1 : 0,
+            startup.reason.c_str());
+        return true;
+    }
+
+    ENGINE_LOG_ERROR(
+        "hardware_caps: startup failed reason=%s",
+        startup.reason.c_str());
+    return false;
 }
 
 void EngineInstance::shutdown()
 {
     m_media_export_session.cancelActiveExport();
+    m_hardwareCaps.reset();
     if (m_renderer) {
         m_renderer->shutdown();
         m_renderer.reset();
@@ -265,6 +346,16 @@ bool EngineInstance::getMediaExportCapabilities(
         out_capabilities,
         out_entries,
         entry_capacity);
+}
+
+const media::HardwareCapabilities* EngineInstance::hardwareCapabilities() const
+{
+    return m_hardwareCaps ? &*m_hardwareCaps : nullptr;
+}
+
+void EngineInstance::setHardwareCapabilities(media::HardwareCapabilities caps)
+{
+    m_hardwareCaps = std::move(caps);
 }
 
 bool EngineInstance::startMediaExport(

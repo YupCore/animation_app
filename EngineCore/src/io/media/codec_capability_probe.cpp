@@ -16,6 +16,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -1318,6 +1319,90 @@ namespace AnimationAPP::media {
 		fingerprint.gpus = gpus;
 
 		return fingerprint;
+	}
+
+	namespace {
+		std::string gpu_identity_key(const GpuIdentity& gpu) {
+			return
+				std::to_string(gpu.vendor_id) + ":" +
+				std::to_string(gpu.device_id) + ":" +
+				std::to_string(gpu.subsys_id) + ":" +
+				std::to_string(gpu.revision);
+		}
+
+		std::string gpu_driver_key(const GpuIdentity& gpu) {
+			return gpu_identity_key(gpu) + ":" + gpu.driver_version;
+		}
+
+		std::vector<std::string> sorted_gpu_keys(
+			const std::vector<GpuIdentity>& gpus,
+			bool include_driver) {
+			std::vector<std::string> keys;
+			keys.reserve(gpus.size());
+			for (const GpuIdentity& gpu : gpus) {
+				keys.push_back(include_driver ? gpu_driver_key(gpu) : gpu_identity_key(gpu));
+			}
+			std::sort(keys.begin(), keys.end());
+			return keys;
+		}
+
+		HardwareCapsCacheDecision use_cache_decision() {
+			return HardwareCapsCacheDecision{
+				HardwareCapsCacheDecisionKind::UseCache,
+				"cache valid"
+			};
+		}
+
+		HardwareCapsCacheDecision reprobe_decision(std::string reason) {
+			return HardwareCapsCacheDecision{
+				HardwareCapsCacheDecisionKind::Reprobe,
+				std::move(reason)
+			};
+		}
+	}
+
+	HardwareCapsCacheDecision decide_hardware_caps_cache(
+		const HardwareCapabilities* cached_caps,
+		const HardwareCapsFingerprint& current,
+		bool manual_reset_requested) {
+
+		if (manual_reset_requested) {
+			return reprobe_decision("manual reset requested");
+		}
+
+		if (!cached_caps) {
+			return reprobe_decision("cache missing");
+		}
+
+		if (cached_caps->schema_version != current.schema_version) {
+			return reprobe_decision("schema version changed");
+		}
+
+		if (cached_caps->probe_version != current.probe_version) {
+			return reprobe_decision("probe version changed");
+		}
+
+		if (cached_caps->ffmpeg_configuration_hash != current.ffmpeg_configuration_hash) {
+			return reprobe_decision("FFmpeg configuration hash changed");
+		}
+
+		if (cached_caps->probe_assets_hash != current.probe_assets_hash) {
+			return reprobe_decision("probe assets hash changed");
+		}
+
+		if (cached_caps->gpus.size() != current.gpus.size()) {
+			return reprobe_decision("GPU count changed");
+		}
+
+		if (sorted_gpu_keys(cached_caps->gpus, false) != sorted_gpu_keys(current.gpus, false)) {
+			return reprobe_decision("GPU identity changed");
+		}
+
+		if (sorted_gpu_keys(cached_caps->gpus, true) != sorted_gpu_keys(current.gpus, true)) {
+			return reprobe_decision("GPU driver version changed");
+		}
+
+		return use_cache_decision();
 	}
 
 

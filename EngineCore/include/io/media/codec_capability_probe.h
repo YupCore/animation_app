@@ -151,6 +151,16 @@ namespace AnimationAPP::media {
 		std::int64_t captured_at_unix_ms = 0;
 	};
 
+	enum class HardwareCapsCacheDecisionKind : std::uint8_t {
+		UseCache,
+		Reprobe,
+	};
+
+	struct HardwareCapsCacheDecision {
+		HardwareCapsCacheDecisionKind kind = HardwareCapsCacheDecisionKind::Reprobe;
+		std::string reason;
+	};
+
 	std::string to_json(const HardwareCapabilities& caps);
 	bool from_json(const std::string& text, HardwareCapabilities* out);
 
@@ -161,5 +171,10 @@ namespace AnimationAPP::media {
 	HardwareCapsFingerprint collect_hardware_caps_fingerprint(
 		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus);
+
+	HardwareCapsCacheDecision decide_hardware_caps_cache(
+		const HardwareCapabilities* cached_caps,
+		const HardwareCapsFingerprint& current,
+		bool manual_reset_requested);
 
 } // namespace AnimationAPP::media

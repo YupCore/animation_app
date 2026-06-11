@@ -1,11 +1,13 @@
 #pragma once
 
 #include "engine_api.h"
+#include "io/media/codec_capability_probe.h"
 #include "io/media/media_export_session.h"
 #include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +30,9 @@ public:
 
     bool initEngine(const EngineInitParams* params);
     void shutdown();
+    bool initializeHardwareCapabilities(
+        const EngineInitParams* params,
+        bool manual_reset_requested);
 
     Renderer& renderer();
     const Renderer& renderer() const;
@@ -88,6 +93,8 @@ public:
         EngineMediaExportCapabilities* out_capabilities,
         EngineMediaExportCapability* out_entries,
         std::uint32_t entry_capacity) const;
+    const media::HardwareCapabilities* hardwareCapabilities() const;
+    void setHardwareCapabilities(media::HardwareCapabilities caps);
     bool startMediaExport(
         const EngineMediaExportRequest& request,
         std::string* out_error);
@@ -407,6 +414,7 @@ private:
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
     MediaExportSession m_media_export_session;
+    std::optional<media::HardwareCapabilities> m_hardwareCaps;
 };
 
 } // namespace AnimationAPP
