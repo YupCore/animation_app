@@ -39,11 +39,12 @@ class HardwareCapabilityState {
     );
   }
 
-  factory HardwareCapabilityState.testing(
-    HardwareCapabilityProbeSource source,
-  ) {
+  factory HardwareCapabilityState.testing({
+    required HardwareCapabilityProbeSource source,
+    required bool windowOpen,
+  }) {
     return HardwareCapabilityState(
-      windowOpen: true,
+      windowOpen: windowOpen,
       busy: true,
       source: source,
       progress: 0.0,

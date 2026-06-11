@@ -28,15 +28,19 @@ class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
     if (engineState.initialized && _startupProbeCompleted) {
       return;
     }
-    return _runProbe(HardwareCapabilityProbeSource.startup, () async {
-      final engine = ref.read(engineServiceProvider.notifier);
-      if (!ref.read(engineServiceProvider).initialized) {
-        await engine.init(width, height);
-      }
-      return engine.hardwareCapsStartupProbe();
-    }).then((_) {
-      _startupProbeCompleted = true;
-    });
+    final engine = ref.read(engineServiceProvider.notifier);
+    if (!ref.read(engineServiceProvider).initialized) {
+      await engine.init(width, height);
+    }
+    if (_startupProbeCompleted) {
+      return;
+    }
+    await _runProbe(
+      HardwareCapabilityProbeSource.startup,
+      windowOpen: false,
+      action: () => engine.hardwareCapsStartupProbe(),
+    );
+    _startupProbeCompleted = true;
   }
 
   Future<void> recheckHardwareCapabilities() async {
@@ -49,7 +53,9 @@ class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
     }
     return _runProbe(
       HardwareCapabilityProbeSource.manual,
-      () => ref.read(engineServiceProvider.notifier).hardwareCapsReprobe(),
+      windowOpen: true,
+      action: () =>
+          ref.read(engineServiceProvider.notifier).hardwareCapsReprobe(),
     );
   }
 
@@ -61,12 +67,16 @@ class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
   }
 
   Future<void> _runProbe(
-    HardwareCapabilityProbeSource source,
-    Future<EngineHardwareCapsReprobeResult> Function() action,
-  ) async {
+    HardwareCapabilityProbeSource source, {
+    required bool windowOpen,
+    required Future<EngineHardwareCapsReprobeResult> Function() action,
+  }) async {
     final completer = Completer<void>();
     _activeOperation = completer;
-    state = HardwareCapabilityState.testing(source);
+    state = HardwareCapabilityState.testing(
+      source: source,
+      windowOpen: windowOpen,
+    );
     unawaited(_pollProgress(completer));
     await Future<void>.delayed(Duration.zero);
     try {
