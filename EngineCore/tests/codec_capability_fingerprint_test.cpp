@@ -38,7 +38,7 @@ namespace {
 	{
 		AnimationAPP::media::HardwareCapsFingerprint fingerprint;
 		fingerprint.schema_version = 1u;
-		fingerprint.probe_version = 1u;
+		fingerprint.probe_version = 2u;
 		fingerprint.ffmpeg_configuration_hash = 100u;
 		fingerprint.probe_assets_hash = 200u;
 		fingerprint.windows_version =
@@ -83,7 +83,7 @@ TEST(CodecCapabilityFingerprintTest, CollectsCheapMetadataAndGpuIdentity)
 			gpus);
 
 	EXPECT_EQ(fingerprint.schema_version, 1u);
-	EXPECT_EQ(fingerprint.probe_version, 1u);
+	EXPECT_EQ(fingerprint.probe_version, 2u);
 	EXPECT_NE(fingerprint.ffmpeg_configuration_hash, 0u);
 	EXPECT_NE(fingerprint.probe_assets_hash, 0u);
 	EXPECT_FALSE(fingerprint.cpu_arch.empty());

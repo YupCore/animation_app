@@ -294,11 +294,14 @@ class _DecodeMatrix extends StatelessWidget {
             supported: row.supported,
             cells: [
               '',
-              _fallback(row.codecId),
+              _decodeCodecText(row.codecId, row.sampleAsset),
               _fallback(row.backend),
               _fallback(row.decoderId),
               _fallback(row.hwPixFmt),
-              _detailText(row.failureReason, row.sampleAsset),
+              _detailText(
+                supported: row.supported,
+                failureReason: row.failureReason,
+              ),
             ],
           ),
       ],
@@ -518,11 +521,28 @@ String _fallback(String value) {
   return trimmed.isEmpty ? '-' : trimmed;
 }
 
-String _detailText(String failureReason, String sampleAsset) {
+String _decodeCodecText(String codecId, String sampleAsset) {
+  final codec = _fallback(codecId);
+  final sample = sampleAsset.trim().toLowerCase();
+  if (sample.contains('main10')) {
+    return '$codec Main10';
+  }
+  if (sample.contains('profile2')) {
+    return '$codec Profile 2';
+  }
+  if (sample.contains('main')) {
+    return '$codec Main';
+  }
+  if (sample.contains('profile0')) {
+    return '$codec Profile 0';
+  }
+  return codec;
+}
+
+String _detailText({required bool supported, required String failureReason}) {
   final failure = failureReason.trim();
   if (failure.isNotEmpty) {
     return failure;
   }
-  final sample = sampleAsset.trim();
-  return sample.isEmpty ? '-' : sample;
+  return supported ? 'Success!' : '-';
 }

@@ -182,7 +182,6 @@ namespace AnimationAPP::media {
 		add(CodecId::H264, DecodeBackend::DXVA2, "h264", "dxva2_vld", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::QSV, "h264_qsv", "qsv", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::CUDA, "h264", "cuda", "probe_h264_8bit_420.mp4");
-		add(CodecId::H264, DecodeBackend::CUDA, "h264_cuvid", "cuda", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::Vulkan, "h264", "vulkan", "probe_h264_8bit_420.mp4");
 
 		// HEVC Main 8-bit 4:2:0
@@ -191,7 +190,6 @@ namespace AnimationAPP::media {
 		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main_8bit_420.mp4");
-		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc_cuvid", "cuda", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main_8bit_420.mp4");
 
 		// HEVC Main10 10-bit 4:2:0
@@ -200,16 +198,10 @@ namespace AnimationAPP::media {
 		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main10_10bit_420.mp4");
-		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc_cuvid", "cuda", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main10_10bit_420.mp4");
 
 		// VP8 8-bit 4:2:0
-		add(CodecId::VP8, DecodeBackend::D3D11VA, "vp8", "d3d11", "probe_vp8_8bit_420.webm");
-		add(CodecId::VP8, DecodeBackend::D3D12VA, "vp8", "d3d12", "probe_vp8_8bit_420.webm");
-		add(CodecId::VP8, DecodeBackend::DXVA2, "vp8", "dxva2_vld", "probe_vp8_8bit_420.webm");
 		add(CodecId::VP8, DecodeBackend::CUDA, "vp8", "cuda", "probe_vp8_8bit_420.webm");
-		add(CodecId::VP8, DecodeBackend::CUDA, "vp8_cuvid", "cuda", "probe_vp8_8bit_420.webm");
-		add(CodecId::VP8, DecodeBackend::Vulkan, "vp8", "vulkan", "probe_vp8_8bit_420.webm");
 
 		// VP9 Profile 0, 8-bit 4:2:0
 		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile0_8bit_420.webm");
@@ -217,7 +209,6 @@ namespace AnimationAPP::media {
 		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile0_8bit_420.webm");
-		add(CodecId::VP9, DecodeBackend::CUDA, "vp9_cuvid", "cuda", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile0_8bit_420.webm");
 
 		// VP9 Profile 2, 10-bit 4:2:0
@@ -226,7 +217,6 @@ namespace AnimationAPP::media {
 		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile2_10bit_420.webm");
-		add(CodecId::VP9, DecodeBackend::CUDA, "vp9_cuvid", "cuda", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile2_10bit_420.webm");
 
 		// AV1 Main 8-bit 4:2:0
@@ -234,7 +224,6 @@ namespace AnimationAPP::media {
 		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main_8bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main_8bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main_8bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::CUDA, "av1_cuvid", "cuda", "probe_av1_main_8bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main_8bit_420.mkv");
 
 		// AV1 Main10 10-bit 4:2:0
@@ -242,7 +231,6 @@ namespace AnimationAPP::media {
 		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main10_10bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main10_10bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main10_10bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::CUDA, "av1_cuvid", "cuda", "probe_av1_main10_10bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main10_10bit_420.mkv");
 
 		return dec_caps_arr;
@@ -370,6 +358,21 @@ namespace AnimationAPP::media {
 
 		bool is_generic_decoder_row(const DecodeCapability& cap) {
 			return cap.decoder_id.empty() || cap.decoder_id == codec_name(cap.codec_id);
+		}
+
+		const char* cuvid_decoder_name(CodecId codec) {
+			switch (codec) {
+			case CodecId::H264: return "h264_cuvid";
+			case CodecId::HEVC: return "hevc_cuvid";
+			case CodecId::VP8:  return "vp8_cuvid";
+			case CodecId::VP9:  return "vp9_cuvid";
+			case CodecId::AV1:  return "av1_cuvid";
+			default:            return nullptr;
+			}
+		}
+
+		bool should_try_cuvid_fallback(const DecodeCapability& cap) {
+			return cap.backend == DecodeBackend::CUDA && is_generic_decoder_row(cap);
 		}
 
 		const AVCodec* find_decoder(const DecodeCapability& cap) {
@@ -821,6 +824,52 @@ namespace AnimationAPP::media {
 				"; expected hardware format " + cap.hw_pix_fmt;
 		}
 
+		bool try_cuvid_fallback_static(DecodeCapability& cap) {
+			if (!should_try_cuvid_fallback(cap)) {
+				return false;
+			}
+
+			const char* fallback_decoder = cuvid_decoder_name(cap.codec_id);
+			if (!fallback_decoder) {
+				return false;
+			}
+
+			DecodeCapability fallback = cap;
+			fallback.decoder_id = fallback_decoder;
+			run_static_decode_check(fallback);
+			if (fallback.failure_reason == "dynamic probe pending") {
+				cap = std::move(fallback);
+				return true;
+			}
+
+			return false;
+		}
+
+		void try_cuvid_fallback_dynamic(
+			const std::filesystem::path& test_media_dir,
+			DecodeCapability& cap) {
+			if (!should_try_cuvid_fallback(cap) || cap.supported) {
+				return;
+			}
+
+			const char* fallback_decoder = cuvid_decoder_name(cap.codec_id);
+			if (!fallback_decoder) {
+				return;
+			}
+
+			DecodeCapability fallback = cap;
+			fallback.decoder_id = fallback_decoder;
+			run_static_decode_check(fallback);
+			if (fallback.failure_reason != "dynamic probe pending") {
+				return;
+			}
+
+			run_dynamic_decode_check(test_media_dir, fallback);
+			if (fallback.supported) {
+				cap = std::move(fallback);
+			}
+		}
+
 		constexpr int kEncodeProbeFrames = 8;
 
 		bool string_ends_with(std::string_view value, std::string_view suffix) {
@@ -1254,12 +1303,14 @@ namespace AnimationAPP::media {
 
 		for (DecodeCapability& cap : dec_caps_arr) {
 			run_static_decode_check(cap);
+			try_cuvid_fallback_static(cap);
 		}
 
 		const std::filesystem::path media_dir(test_media_dir);
 
 		for (DecodeCapability& cap : dec_caps_arr) {
 			run_dynamic_decode_check(media_dir, cap);
+			try_cuvid_fallback_dynamic(media_dir, cap);
 		}
 
 		return dec_caps_arr;
@@ -1311,7 +1362,7 @@ namespace AnimationAPP::media {
 
 		HardwareCapsFingerprint fingerprint;
 		fingerprint.schema_version = 1u;
-		fingerprint.probe_version = 1u;
+		fingerprint.probe_version = 2u;
 		fingerprint.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
 		fingerprint.probe_assets_hash = query_probe_assets_hash(fs::path(test_media_dir));
 		fingerprint.windows_version = query_windows_version();

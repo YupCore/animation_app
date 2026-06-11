@@ -125,7 +125,7 @@ namespace AnimationAPP::media {
 
 	struct HardwareCapsFingerprint {
 		std::uint32_t schema_version = 1;
-		std::uint32_t probe_version = 1;
+		std::uint32_t probe_version = 2;
 
 		std::uint64_t ffmpeg_configuration_hash = 0;
 		std::uint64_t probe_assets_hash = 0;
@@ -140,7 +140,7 @@ namespace AnimationAPP::media {
 	// all the static + dynamic probe results, plus system info and the GPU list for cache key purposes. 
 	struct HardwareCapabilities {
 		std::uint32_t schema_version = 1;
-		std::uint32_t probe_version = 1;
+		std::uint32_t probe_version = 2;
 		std::uint64_t ffmpeg_configuration_hash = 0;
 		WinVerInfo os_version;
 		std::string cpu_arch; // e.g. "x86_64"
