@@ -1,555 +1,446 @@
-# Codec Capability Probe Integration Plan
-
-Scope: integrate the existing `codec_capability_probe.cpp` decode/encode probing into startup, cache invalidation, Flutter UI, and runtime consumers without rewriting the current probe verdict logic.
+# Codec Capability Cache Integration Plan — Simplified Native v1
 
 ## Goal
 
-- Run a cheap fingerprint check on every startup.
-- Reuse cached `hardware_caps.json` when nothing meaningful changed.
-- Run a full re-probe only when required by explicit invalidators.
-- Show Flutter UI only when a real re-probe is happening.
-- Replace current ad hoc capability consumers with the cached probe result.
-- Add runtime self-healing so stale cache rows do not keep lying after real failures.
+Integrate `hardware_caps.json` caching around the existing codec capability probe.
 
-## Non-goals
+The first implementation should be native-side only:
 
-- Do not redesign the decode/encode probe matrix.
-- Do not move probe logic into Flutter or `windows/runner`.
-- Do not hide this behind `engineCommand` payload blobs.
+* collect a cheap startup fingerprint;
+* reuse cached `HardwareCapabilities` when hard invalidators match;
+* run a full re-probe only when required;
+* save/load `hardware_caps.json`;
+* expose a minimal manual re-probe command;
+* let native decode/export consumers start reading cached results.
 
-## Current seams to reuse
+Do **not** implement Flutter progress UI, event channels, targeted re-probes, or runtime self-healing in v1.
 
-- Native probe logic already lives in `EngineCore/src/io/media/codec_capability_probe.cpp`.
-- GPU identity already lives in `EngineCore/src/gpu/dxgi_factory.cpp`.
-- Native export capability query currently goes through `EngineInstance::getMediaExportCapabilities()` and `MediaExportSession::getCapabilities()`.
-- Hardware decode fallback order currently lives in `EngineCore/src/io/media/media_decode_session.cpp`.
-- Engine startup currently begins from `ViewportPanel` via `EngineService.init(...)`.
-- Global top-bar actions already route through:
-  - `lib/features/editor_shell/domain/top_menu_models.dart`
-  - `lib/features/editor_shell/application/top_menu_controller.dart`
-- Popup-style editor windows already use `FloatingEditorWindow` hosts from `MainWindow`.
+## Explicit policy decision
 
-## Key decisions
+Windows version changes are **not** hard re-probe invalidators.
 
-1. Native owns fingerprint capture, cache load/save, tier comparison, probe execution, and runtime stale-row updates.
-2. Windows host glue owns async orchestration and event forwarding only. It must not own probe policy.
-3. Flutter owns progress UI and the manual re-check command only.
-4. Startup probing is triggered after `EngineService.init(...)` succeeds, not hidden inside `init()`. This lets Flutter show UI first.
-5. Use `engineCommand` for capability control operations plus one dedicated event channel for capability-check progress.
-6. Place the manual action in `Edit > Re-check Hardware Capabilities...`.
-7. Initial integration fully implements Tier 0, Tier 1, Tier 2, and Tier 4.
-8. Tier 3 reason detection is implemented immediately, but v1 execution only supports these scopes:
-   - `none`
-   - `decode_only`
-   - `encode_only`
-   - `full`
-9. Vendor-specific targeted re-probes stay future-ready in the API, but v1 may collapse them to `full` where targeted execution would add too much branching.
-
-## Tier model
-
-### Tier 0
-
-Always run on startup after engine init:
-
-- enumerate GPUs
-- query normalized GPU driver versions
-- query normalized OS version
-- query FFmpeg library versions
-- query FFmpeg configuration hash
-- query probe schema version
-- query probe implementation version
-- query probe asset hash
-- query encoder list hash
-- query decoder list hash
-- query hwdevice list hash
-- load cached `hardware_caps.json`
-- compare current fingerprint against cached fingerprint
-
-If fingerprints match, use cache and show no UI.
-
-### Tier 1
-
-Run a full probe and show the modal progress popup when any of these change:
-
-- cache missing
-- cache JSON invalid
-- probe schema version changed
-- probe implementation version changed
-- FFmpeg `avcodec` / `avformat` / `avutil` version changed
-- FFmpeg configuration hash changed
-- GPU count changed
-- GPU `vendor_id` / `device_id` / `subsys_id` / `revision` changed
-- GPU driver version changed
-- probe asset hash changed and v1 chooses not to narrow to decode-only
-- manual reset requested
-
-### Tier 2
-
-Run a full probe and show the same modal popup when any of these change:
-
-- Windows major/minor/build changed
-- `d3d11_device_created` changed
-- dedicated VRAM changed
-- adapter name changed
-- adapter ordering changed
-
-Normalize Windows version to numeric `major.minor.build` only. Do not include localized service-pack text in the fingerprint.
-
-### Tier 3
-
-Reason detection is stored now so the cache contract is future-proof. Initial v1 actions:
-
-- `probe_assets_hash` changed
-  - action: `decode_only`
-- FFmpeg encoder list hash changed
-  - action: `encode_only`
-- FFmpeg decoder list hash changed
-  - action: `decode_only`
-- FFmpeg hwdevice list hash changed
-  - action: `decode_only`
-- NVIDIA / Intel / AMD driver-only row targeting
-  - v1 action: `full`
-- `d3d11_device_created` changed for only one adapter
-  - v1 action: `full`
-
-This keeps the comparison logic clean now while avoiding a half-finished per-vendor execution matrix in the first cut.
-
-### Tier 4
-
-If real runtime use fails after cached support said yes:
-
-- mark that row stale in memory immediately
-- fall back to the next backend or software path immediately
-- persist the stale row back to disk
-- schedule a targeted re-probe if supported
-- otherwise schedule a full probe
-
-Tier 4 does not show the blocking startup/manual popup by default. It should self-heal silently unless the fallback also fails and user-facing work is blocked.
-
-## Phase 1 — Refactor the probe contract around fingerprints and decisions
-
-Primary files:
-
-- `EngineCore/include/io/media/codec_capability_probe.h`
-- `EngineCore/src/io/media/codec_capability_probe.cpp`
-- `EngineCore/include/gpu/dxgi_factory.h`
-- `EngineCore/src/gpu/dxgi_factory.cpp`
-
-Changes:
-
-- Keep the current decode/encode pass logic intact.
-- Split environment capture from full probing.
-- Add structured fingerprint types instead of relying on only a few top-level hash fields.
-- Add decision helpers that explain why a cache entry is stale.
-
-Recommended header shape:
+Use the new structure:
 
 ```cpp
-enum class ProbeTier : std::uint8_t {
-  None,
-  FullHard,
-  FullSoft,
-  Targeted,
-  RuntimeSelfHeal,
-};
-
-enum class ProbeScope : std::uint8_t {
-  None,
-  DecodeOnly,
-  EncodeOnly,
-  Full,
-};
-
-enum class ProbeInvalidationKind : std::uint16_t {
-  CacheMissing,
-  CacheJsonInvalid,
-  SchemaVersionChanged,
-  ProbeVersionChanged,
-  FfmpegVersionChanged,
-  FfmpegConfigChanged,
-  DecoderListChanged,
-  EncoderListChanged,
-  HwdeviceListChanged,
-  OsVersionChanged,
-  GpuCountChanged,
-  GpuIdentityChanged,
-  GpuDriverChanged,
-  GpuNameChanged,
-  GpuOrderChanged,
-  DedicatedVramChanged,
-  D3d11DeviceCreationChanged,
-  ProbeAssetsChanged,
-  ManualResetRequested,
-  RuntimeFailure,
-};
-
-struct FfmpegFingerprint {
-  std::uint32_t avcodec_version = 0;
-  std::uint32_t avformat_version = 0;
-  std::uint32_t avutil_version = 0;
-  std::uint64_t configuration_hash = 0;
-  std::uint64_t decoder_list_hash = 0;
-  std::uint64_t encoder_list_hash = 0;
-  std::uint64_t hwdevice_list_hash = 0;
-};
-
-struct ProbeFingerprint {
-  std::uint32_t schema_version = 0;
-  std::uint32_t probe_version = 0;
-  std::string os_name;
-  std::string os_version;
-  std::string cpu_arch;
-  std::uint64_t probe_assets_hash = 0;
-  FfmpegFingerprint ffmpeg;
-  std::vector<GpuIdentity> gpus;
-  std::uint64_t startup_hash = 0;
-  std::uint64_t decode_hash = 0;
-  std::uint64_t encode_hash = 0;
-};
-
-struct ProbeDecision {
-  ProbeTier tier = ProbeTier::None;
-  ProbeScope scope = ProbeScope::None;
-  std::vector<ProbeInvalidationKind> reasons;
-  bool show_startup_ui = false;
+struct WinVerInfo {
+	std::uint32_t major;
+	std::uint32_t minor;
+	std::uint32_t build;
+	std::string szCSDVersion;
 };
 ```
 
-Recommended functions:
+Store `major`, `minor`, `build`, and optionally `szCSDVersion` in the cache for diagnostics, but do not re-probe just because Windows version changed.
 
-- `ProbeFingerprint collect_probe_fingerprint(...)`
-- `ProbeDecision compare_probe_fingerprints(const ProbeFingerprint& cached, const ProbeFingerprint& current, ProbeManualRequest request)`
-- `HardwareCapabilities run_full_probe(...)`
-- `HardwareCapabilities run_decode_probe_only(...)`
-- `HardwareCapabilities run_encode_probe_only(...)`
+Hard re-probe should be driven by GPU identity, GPU driver version, FFmpeg build/config, probe assets, schema/probe version, or manual reset.
 
-Specific cleanup in `codec_capability_probe.cpp`:
+---
 
-- `query_windows_version()` must return only `major.minor.build`.
-- Stop treating `av_version_info()` as a substitute for real library versions.
-- Keep `run_decode_pass(...)` and `run_encode_pass()` as the reusable execution units for targeted decode-only / encode-only work.
+## Phase 1 — Add cache load/save
 
-Specific `dxgi_factory` changes:
+### Files
 
-- Keep adapter enumeration and D3D11 creation probe where they are.
-- Ensure adapter order is preserved exactly as returned by DXGI so Tier 2 can detect ordering changes.
-- Keep driver version normalized as one stable fingerprint string.
-- Add one conversion helper from `gpu::GpuAdapter` to `media::GpuIdentity` if it removes duplicate field mapping elsewhere.
+Preferred new helper files:
 
-Tests to add or update:
+* `EngineCore/include/io/media/hardware_capability_cache.h`
+* `EngineCore/src/io/media/hardware_capability_cache.cpp`
 
-- probe fingerprint equality / inequality by field
-- Windows version normalization
-- adapter order comparison
-- decision mapping from reason list to tier + scope
+Existing files touched:
 
-## Phase 2 — Add cache file ownership and tiered startup evaluation
+* `EngineCore/src/io/media/codec_capability_probe.cpp`
+* `EngineCore/include/io/media/codec_capability_probe.h`
+* `common/utilities.h` only if needed for `Utilities::getPrefDir()`
 
-Primary files:
+### Tasks
 
-- `EngineCore/src/io/media/codec_capability_probe.cpp`
-- one focused sibling for cache I/O if needed, for example:
-  - `EngineCore/include/io/media/hardware_capability_cache.h`
-  - `EngineCore/src/io/media/hardware_capability_cache.cpp`
+* Save `HardwareCapabilities` to:
 
-Do not add a big manager hierarchy. One helper module for file I/O is enough if `codec_capability_probe.cpp` would otherwise become bloated.
+```text
+Utilities::getPrefDir() / hardware_caps.json
+```
 
-Responsibilities:
+* Load `hardware_caps.json` on startup.
+* Treat missing file as cache miss.
+* Treat corrupt/invalid JSON as cache miss.
+* Write atomically:
 
-- load cached `hardware_caps.json`
-- parse JSON
-- compare cached fingerprint vs current fingerprint
-- classify Tier 0/1/2/3
-- write updated JSON atomically
-- patch stale runtime rows back to disk
+  * write `hardware_caps.json.tmp`;
+  * flush/close;
+  * rename/replace as `hardware_caps.json`.
 
-Cache path:
+### Suggested API
 
-- use `Utilities::getPrefDir()` so the file lands under `%APPDATA%/AnimationAPP/`
-- canonical file name: `hardware_caps.json`
+```cpp
+struct HardwareCapsCacheLoadResult {
+	bool loaded = false;
+	HardwareCapabilities caps;
+	std::string error;
+};
 
-Atomic write:
+std::filesystem::path hardware_caps_cache_path();
 
-- write `hardware_caps.json.tmp`
-- flush
-- rename over `hardware_caps.json`
+HardwareCapsCacheLoadResult load_hardware_caps_cache();
+
+bool save_hardware_caps_cache(
+	const HardwareCapabilities& caps,
+	std::string* out_error);
+
+bool delete_hardware_caps_cache(std::string* out_error);
+```
+
+Keep this helper simple. Do not create a manager hierarchy.
+
+---
+
+## Phase 2 — Add current fingerprint collection
+
+### Files
+
+* `EngineCore/include/io/media/codec_capability_probe.h`
+* `EngineCore/src/io/media/codec_capability_probe.cpp`
+* `EngineCore/include/gpu/dxgi_factory.h`
+* `EngineCore/src/gpu/dxgi_factory.cpp`
+
+### Tasks
+
+Add a cheap “fingerprint only” collection path.
+
+It should collect:
+
+* `schema_version`;
+* optional `probe_version`;
+* `ffmpeg_configuration_hash`;
+* `probe_assets_hash`;
+* GPU identities;
+* `WinVerInfo`;
+* OS name;
+* CPU arch.
+
+It must **not** run:
+
+* `run_decode_pass(...)`;
+* `run_encode_pass()`.
+
+### Suggested type
+
+```cpp
+struct HardwareCapsFingerprint {
+	std::uint32_t schema_version = 1;
+	std::uint32_t probe_version = 1;
+
+	std::uint64_t ffmpeg_configuration_hash = 0;
+	std::uint64_t probe_assets_hash = 0;
+
+	std::string os_name;
+	WinVerInfo windows_version;
+	std::string cpu_arch;
+
+	std::vector<GpuIdentity> gpus;
+};
+```
+
+### Suggested function
+
+```cpp
+HardwareCapsFingerprint collect_hardware_caps_fingerprint(
+	const std::string& test_media_dir,
+	const std::vector<GpuIdentity>& gpus);
+```
+
+### GPU identity rule
+
+For hard invalidation, compare:
+
+```text
+vendor_id
+device_id
+subsys_id
+revision
+driver_version
+```
+
+Do **not** hard-invalidate on these alone:
+
+```text
+adapter_luid
+adapter name
+adapter order
+dedicated_vram
+```
+
+Those can be logged as soft differences.
+
+---
+
+## Phase 3 — Add simple cache decision
+
+### Files
+
+* `EngineCore/include/io/media/codec_capability_probe.h`
+* `EngineCore/src/io/media/codec_capability_probe.cpp`
+* or `EngineCore/include/io/media/hardware_capability_cache.h`
+* or `EngineCore/src/io/media/hardware_capability_cache.cpp`
+
+### Tasks
+
+Implement a dumb v1 decision, not a tier system.
+
+### Suggested types
+
+```cpp
+enum class HardwareCapsCacheDecisionKind : std::uint8_t {
+	UseCache,
+	Reprobe,
+};
+
+struct HardwareCapsCacheDecision {
+	HardwareCapsCacheDecisionKind kind = HardwareCapsCacheDecisionKind::Reprobe;
+	std::string reason;
+};
+```
+
+### Re-probe if
+
+* cache missing;
+* JSON invalid;
+* manual reset requested;
+* `schema_version` changed;
+* `probe_version` changed, if added;
+* `ffmpeg_configuration_hash` changed;
+* `probe_assets_hash` changed;
+* GPU count changed;
+* GPU `vendor_id/device_id/subsys_id/revision` changed;
+* GPU `driver_version` changed.
+
+### Do not re-probe only because
+
+* Windows `major/minor/build` changed;
+* Windows `szCSDVersion` changed;
+* GPU `adapter_luid` changed;
+* GPU display name changed;
+* adapter order changed;
+* dedicated VRAM changed.
+
+### Suggested function
+
+```cpp
+HardwareCapsCacheDecision decide_hardware_caps_cache(
+	const HardwareCapabilities* cached_caps,
+	const HardwareCapsFingerprint& current,
+	bool manual_reset_requested);
+```
+
+Keep the result to one reason string for now. Do not add a giant invalidation enum in v1.
+
+---
+
+## Phase 4 — Wire native startup cache flow
+
+### Files
+
+* `EngineCore/include/engine/engine_instance.h`
+* `EngineCore/src/engine/engine_instance.cpp`
+* `EngineCore/include/engine_api.h`
+* `EngineCore/src/engine_api.cpp`
+* `windows/runner/engine_plugin.cpp`
+* `EngineCore/include/io/media/codec_capability_probe.h`
+* `EngineCore/src/io/media/codec_capability_probe.cpp`
+* `EngineCore/include/io/media/hardware_capability_cache.h`
+* `EngineCore/src/io/media/hardware_capability_cache.cpp`
+
+### Tasks
+
+Add one native startup function that does:
+
+```text
+1. collect fingerprint
+2. load hardware_caps.json
+3. decide UseCache/Reprobe
+4. if UseCache:
+     store cached caps in EngineInstance
+5. if Reprobe:
+     run full probe
+     save hardware_caps.json
+     store fresh caps in EngineInstance
+```
+
+### Suggested API
+
+```cpp
+struct HardwareCapsStartupResult {
+	bool cache_used = false;
+	bool reprobed = false;
+	bool success = false;
+	std::string reason;
+	HardwareCapabilities caps;
+};
+
+HardwareCapsStartupResult load_or_probe_hardware_caps(
+	const std::string& test_media_dir,
+	const std::vector<GpuIdentity>& gpus,
+	bool manual_reset_requested);
+```
+
+### EngineInstance storage
+
+Add:
+
+```cpp
+std::optional<media::HardwareCapabilities> m_hardwareCaps;
+```
+
+or equivalent.
+
+Add accessors:
+
+```cpp
+const media::HardwareCapabilities* hardwareCapabilities() const;
+void setHardwareCapabilities(media::HardwareCapabilities caps);
+```
+
+Do not touch Flutter UI yet.
+
+---
+
+## Phase 6 — Minimal manual reset command
+
+### Files
+
+* `EngineCore/include/engine_api.h`
+* `EngineCore/src/engine_api.cpp`
+* `windows/runner/engine_plugin.cpp`
+* `lib/shared/engine/engine_service.dart`
+
+### Tasks
+
+Add one control command:
+
+```text
+hardwareCapsReprobe
+```
 
 Behavior:
 
-- startup path always performs cheap fingerprint collection
-- if cache matches, use cached data immediately
-- if cache is invalid or stale, do not guess; return a concrete `ProbeDecision`
-- cache parse failure is Tier 1, not a silent fallback
+* ignore/delete existing cache;
+* run full probe;
+* save fresh `hardware_caps.json`;
+* update `EngineInstance` cached capabilities;
+* return success/failure and reason.
 
-Important contract:
+Do not add a dedicated event channel in v1.
 
-- store both structured fields and derived hashes
-- use hashes only as fast equality short-circuits
-- use field-level comparison for reason reporting and tier selection
+Acceptable v1 behavior:
 
-Tests:
+* command blocks native worker, not render thread;
+* Flutter can call it manually later;
+* no popup/progress UI yet.
 
-- valid save/load round-trip
-- corrupt JSON -> Tier 1
-- missing file -> Tier 1
-- encoder-list-only change -> `encode_only`
-- decoder/hwdevice-only change -> `decode_only`
-- soft OS/GPU changes -> Tier 2 full probe
+---
 
-## Phase 3 — Bridge, async orchestration, and native consumer cutover
+## Phase 6 — Native consumer cutover
 
-Primary files:
+### Export capability consumer
 
-- `EngineCore/include/engine_api.h`
-- `EngineCore/src/engine_api.cpp`
-- `EngineCore/include/engine/engine_instance.h`
-- `EngineCore/src/engine/engine_instance.cpp`
-- `windows/runner/engine_plugin.cpp`
-- `lib/shared/engine/engine_service.dart`
-- `EngineCore/src/io/media/media_export_session.cpp`
-- `EngineCore/include/io/media/media_export_session.h`
-- `EngineCore/src/io/media/media_decode_session.cpp`
+#### Files
 
-Bridge choice:
+* `EngineCore/src/io/media/media_export_session.cpp`
+* `EngineCore/include/io/media/media_export_session.h`
+* `EngineCore/src/engine/engine_instance.cpp`
+* `EngineCore/include/engine/engine_instance.h`
 
-- use `engineCommand` for control operations
-- add one dedicated event channel for progress/completion
+#### Tasks
 
-Reason:
+* Make export capability query read from cached `HardwareCapabilities.encode`.
+* Advertise encoders where `supported == true`.
+* If cache is missing/unavailable, return conservative software/default capabilities.
+* Keep real export-time error handling. The cache is not a guarantee that every export setting will work.
 
-- this is app-global async work, not a project mutation command
-- it needs progress and completion events
-- it returns structured state plus a cached snapshot
-- repo already treats `engineCommand` as the low-frequency native command lane
-- control path and event path should stay separate
+### Decode backend consumer
 
-Recommended bridge surface:
+#### Files
 
-- `engineCommand` command: `hardwareCapsGetStatus`
-  - returns cached status, last decision, whether a probe is running, and optionally the current snapshot summary
-- `engineCommand` command: `hardwareCapsGetSnapshot`
-  - returns the current snapshot JSON or typed payload
-- `engineCommand` command: `hardwareCapsStartReprobe`
-  - starts a forced re-probe with requested scope
-- `engineCommand` command: `hardwareCapsClearCache`
-  - deletes cache and returns status
-- event channel: `engine/hardware_capability_events`
-  - event kinds: `started`, `completed`, `failed`
+* `EngineCore/src/io/media/media_decode_session.cpp`
+* `EngineCore/include/io/media/media_decode_session.h`
+* `EngineCore/src/engine/engine_instance.cpp`
+* `EngineCore/include/engine/engine_instance.h`
 
-Native execution model:
+#### Tasks
 
-- keep probing synchronous inside EngineCore helpers
-- run that synchronous work on a dedicated worker owned by `engine_plugin.cpp`
-- do not run full probing on the render thread
-- do not block the Flutter UI thread
+* When opening media, detect codec.
+* If cached decode rows exist for that codec:
 
-This is the clean split:
+  * try `supported == true` backends first;
+  * keep current fallback order after cached-supported backends.
+* If cache is missing/unavailable:
 
-- EngineCore owns logic and persistence
-- plugin owns background execution and event delivery
+  * keep current backend order.
+* If real decode fails:
 
-This keeps low-frequency control traffic on the repo's existing command lane without forcing progress events through a request/response payload.
+  * log and continue fallback.
+* Do not implement stale-row persistence/self-healing in v1.
 
-Fallback behavior:
+---
 
-- if startup probe fails, retain current safe behavior:
-  - export falls back to software-safe capability exposure
-  - decode falls back to current backend iteration order
-- still surface the failure to Flutter so the user sees that capabilities are unverified
+## Phase 7 — Flutter hook later, not first
 
-### Native consumer cutover
+### Files for later
 
-Do this in the same phase, not later.
+* `lib/shared/engine/engine_service.dart`
+* `lib/features/editor_shell/application/top_menu_controller.dart`
+* `lib/features/editor_shell/domain/top_menu_models.dart`
+* optional future:
 
-#### Export
+  * `lib/features/editor_shell/application/hardware_capability_controller.dart`
+  * `lib/features/editor_shell/presentation/hardware_capability_window.dart`
 
-Current problem:
+### v1 limit
 
-- native `MediaExportSession::getCapabilities()` still probes live
+For now, Flutter only needs a minimal command surface for manual re-probe later.
 
-Plan:
+Do not implement:
 
-- make `MediaExportSession::getCapabilities()` read cached probe results
-- remove the current static `capability_snapshots()` path from capability advertisement
-- keep real verification during actual export start; the cache only decides what gets advertised and preferred
-- if the probe cache is unavailable or invalid, use a conservative fallback path and report that status upstream
+* modal popup;
+* progress window;
+* event stream;
+* Riverpod capability controller;
+* export UI migration.
 
-#### Decode
+Those belong after native cache behavior is proven stable.
 
-Current problem:
-
-- `MediaDecodeSession::openVideoFile()` always tries a fixed backend order
+---
 
-Plan:
+## Out of scope for v1
 
-- consult cached decode rows for the file codec
-- try cached-supported backends first
-- if no valid cache exists, keep the current backend order
-- log whether decode used:
-  - verified cache order
-  - stale-cache fallback
-  - legacy fallback with no cache
+* Tier 3 targeted re-probes.
+* Tier 4 runtime self-healing.
+* Dedicated Flutter progress UI.
+* Event channel.
+* Vendor-specific row targeting.
+* Encoder/decoder/hwdevice list hashes.
+* Large `ProbeTier` / `ProbeScope` / `ProbeInvalidationKind` enum system.
+* Full test matrix.
+* Export UI rewrite.
+* Flutter popup/controller.
 
-This consumer cutover belongs here because it is part of the native contract change. Waiting for another phase only spreads one ownership change across two patches.
+---
 
-## Phase 4 — Flutter controller, startup hook, popup, and top-bar action
+## Manual verification checklist
 
-Primary files:
-
-- `lib/features/editor_shell/application/`
-  - new `hardware_capability_controller.dart`
-- `lib/features/editor_shell/domain/`
-  - new `hardware_capability_state.dart`
-- `lib/features/editor_shell/presentation/`
-  - new `hardware_capability_window.dart`
-  - one tiny startup host widget
-- `lib/features/editor_shell/presentation/main_window.dart`
-- `lib/features/editor_shell/domain/top_menu_models.dart`
-- `lib/features/editor_shell/application/top_menu_controller.dart`
-- `lib/features/export/application/composition_export_controller.dart`
-- `lib/features/export/domain/composition_export_models.dart`
-- `lib/features/export/domain/composition_export_state.dart`
-- optional hotkey files only if a shortcut is added
-
-Startup hook:
-
-- do not bury this inside `ViewportPanel`
-- add a tiny app-global host mounted from `MainWindow`
-- it listens for `engineService.initialized == true`
-- it calls `HardwareCapabilityController.ensureStartupCheckRan()`
-
-Riverpod shape:
-
-- use one keep-alive notifier for shared app-level state
-- keep only durable app-global state there:
-  - `idle/checking/ready/failed`
-  - last tier
-  - reason list
-  - whether the popup should be visible
-  - last loaded snapshot summary
-- keep transient widget animation state local to the popup widget
-
-Popup design:
-
-- modal overlay in the `MainWindow` stack
-- reuse `FloatingEditorWindow` styling so it feels like the rest of the editor
-- title: `Checking Hardware Capabilities`
-- body text: `Testing system capabilities...`
-- body also shows concise reasons when the probe was triggered by a mismatch
-- first-startup and manual re-check popups are blocking
-- Tier 4 self-heal is non-blocking by default
-
-Top bar placement:
-
-- add `Edit > Re-check Hardware Capabilities...`
-- place it directly above `Preferences...`
-- reason: this is app-level diagnostic/configuration behavior, not project/file behavior and not a panel toggle
-
-Menu behavior:
-
-- enabled when the engine is initialized
-- disabled while a check is already running
-- no default hotkey in v1
-- if a shortcut is later wanted, route it through the existing hotkey system instead of adding local keyboard handlers
-
-Tests:
-
-- controller unit tests for:
-  - startup check with cache hit
-  - startup check with Tier 1 mismatch
-  - manual re-check
-  - failed probe
-- widget tests for:
-  - popup appears only while checking
-  - top menu item dispatches the controller action
-  - unrelated top-bar widgets do not rebuild when only popup state changes
-
-### Export UI hookup
-
-Current problem:
-
-- Flutter export UI still relies on hardcoded `CompositionExportCapability.defaults`
-
-Plan:
-
-- fetch real `EngineMediaExportCapabilities` when the export window opens
-- populate export state from native capability data
-- remove hardcoded defaults as the real source of truth
-- keep any local defaults only as temporary placeholder values before native data arrives
-
-This belongs in the Flutter phase because it is a UI/data-flow cleanup after the native consumer contract is already in place.
-
-## Optional follow-up — Tier 4 runtime self-healing
-
-This is useful, but it does not need to block the main integration.
-
-Primary native files:
-
-- `EngineCore/src/io/media/media_export_session.cpp`
-- `EngineCore/src/io/media/media_decode_session.cpp`
-- cache helper module from Phase 2
-
-Plan:
-
-- export:
-  - if cached `supported == true` but encoder open/send/flush fails, mark that encoder row stale
-  - fall back immediately to next viable encoder
-  - persist the stale mark
-  - schedule `encode_only` re-probe if possible, otherwise `full`
-- decode:
-  - if cached backend opens but produces software frames or fails during open, mark that row stale
-  - fall back immediately to next backend or software decode
-  - persist the stale mark
-  - schedule `decode_only` or `full`
-
-Recommended cache metadata additions per row:
-
-- `stale`
-- `last_runtime_failure`
-- `last_runtime_failure_at_unix_ms`
-
-Recommended guard:
-
-- debounce self-heal probes per row for the life of the process so one bad backend does not retrigger full probing repeatedly during the same session
-
-## Verification and cutover rules
-
-Native verification:
-
-- fingerprint diff unit tests
-- cache round-trip and corruption tests
-- export capability tests seeded from cached probe data
-- decode backend ordering tests seeded from cached probe data
-- stale-row self-heal tests
-
-Flutter verification:
-
-- controller tests for cache hit vs re-probe
-- menu dispatch tests
-- popup visibility tests
-- export window test proving it consumes native capabilities instead of hardcoded defaults
-
-Manual verification checklist:
-
-1. Delete `%APPDATA%/AnimationAPP/hardware_caps.json`.
+1. Delete `hardware_caps.json`.
 2. Launch app.
-3. After `EngineService.init(...)`, the controller runs Tier 0 fingerprint capture.
-4. Because cache is missing, modal popup appears.
-5. Probe completes, popup closes, cache file is written.
-6. Relaunch app with no hardware/software changes.
-7. No popup appears; cache is reused.
-8. Change one Tier 2 input on a test build or synthetic test seam.
-9. Relaunch app; popup appears and full probe reruns.
-10. Trigger manual `Edit > Re-check Hardware Capabilities...`; popup appears immediately.
-11. Force an export/backend runtime failure on a row marked supported.
-12. App falls back, stale row is persisted, and a self-heal re-probe is scheduled without blocking the whole shell.
-
-## Recommended implementation order
-
-1. Phase 1 first. Get fingerprint capture and comparison right before touching bridge/UI.
-2. Phase 2 second. The cache and tier rules are the core contract.
-3. Phase 3 third. Add `engineCommand` control ops, async worker orchestration, and native consumer cutover together.
-4. Phase 4 fourth. Add the controller, popup, menu action, and export UI hookup.
-5. Optional follow-up: Tier 4 runtime self-heal.
-
-This order is smaller and cleaner: infrastructure first, native cutover second, Flutter hookup third, runtime healing last if needed.
+3. Native startup detects cache miss.
+4. Full probe runs.
+5. `hardware_caps.json` is written.
+6. Relaunch app.
+7. Cache is reused; no full probe runs.
+8. Change FFmpeg config/hash in a test seam.
+9. Relaunch; full probe reruns.
+10. Change GPU driver version in a test seam.
+11. Relaunch; full probe reruns.
+12. Change only `WinVerInfo.major/minor/build` in a test seam.
+13. Relaunch; cache is reused.
+14. Trigger manual `hardwareCapsReprobe`.
+15. Cache is refreshed.
+16. Export capability query reads cached encode rows.
+17. Decode session prefers cached-supported decode backends.
+18. If cache is unavailable, export/decode still use conservative fallback behavior.

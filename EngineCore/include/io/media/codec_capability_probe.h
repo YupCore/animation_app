@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace AnimationAPP::media {
@@ -114,13 +116,19 @@ namespace AnimationAPP::media {
 		bool d3d11_device_created = false;
 	};
 
+	struct WinVerInfo {
+		std::uint32_t major;
+		std::uint32_t minor;
+		std::uint32_t build;
+		std::string szCSDVersion;
+	};
+
 	// Snapshot of the FFmpeg hardware capabilities. This is the single data structure that the prober produces and the engine consumes. It contains
 	// all the static + dynamic probe results, plus system info and the GPU list for cache key purposes. 
 	struct HardwareCapabilities {
 		std::uint32_t schema_version = 1;
 		std::uint64_t ffmpeg_configuration_hash;
-		std::string os_name; // e.g. "windows"
-		std::string os_version; // e.g. "10.0.26200"
+		WinVerInfo os_version;
 		std::string cpu_arch; // e.g. "x86_64"
 		std::uint64_t probe_assets_hash;
 		std::vector <GpuIdentity> gpus;
@@ -133,7 +141,7 @@ namespace AnimationAPP::media {
 	bool from_json(const std::string& text, HardwareCapabilities* out);
 
 	HardwareCapabilities probe_hardware_caps(
-		const std::filesystem::path& test_media_dir,
-		const std::vector < GpuIdentity >& gpus);
+		const std::string& test_media_dir,
+		const std::vector<GpuIdentity>& gpus);
 
 } // namespace AnimationAPP::media

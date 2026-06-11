@@ -1,10 +1,15 @@
 #include "io/media/codec_capability_probe.h"
+#include <common/utilities.h>
+#include <winternl.h>
 
 #include "io/media/ffmpeg_memory_format.h"
 #include "io/media/ffmpeg_utils.h"
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -31,20 +36,13 @@ namespace AnimationAPP::media {
 
 	// --- system info gathering ---
 
-#ifdef _WIN32
-#include <common/utilities.h>
-#include <winternl.h>
-#ifndef NT_SUCCESS
-#define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
-#endif
-
-	std::string query_windows_version()
+	WinVerInfo query_windows_version()
 	{
 		using RtlGetVersionFn = NTSTATUS(WINAPI*)(PRTL_OSVERSIONINFOW);
 
 		HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
 		if (!ntdll) {
-			return "unknown";
+			return WinVerInfo{ 0, 0, 0, "unknown" };
 		}
 
 		auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
@@ -52,7 +50,7 @@ namespace AnimationAPP::media {
 			);
 
 		if (!rtl_get_version) {
-			return "unknown";
+			return WinVerInfo{ 0, 0, 0, "unknown" };
 		}
 
 		RTL_OSVERSIONINFOW info{};
@@ -60,31 +58,19 @@ namespace AnimationAPP::media {
 
 		NTSTATUS status = rtl_get_version(&info);
 		if (!NT_SUCCESS(status)) {
-			return "unknown";
+			return WinVerInfo{ 0, 0, 0, "unknown" };
 		}
 
-		return std::to_string(info.dwMajorVersion) + "." +
-			std::to_string(info.dwMinorVersion) + "." +
-			std::to_string(info.dwBuildNumber) + " " +
-			AnimationAPP::Utilities::WideToUtf8(info.szCSDVersion);
+		return WinVerInfo{
+			info.dwMajorVersion,
+			info.dwMinorVersion,
+			info.dwBuildNumber,
+			AnimationAPP::Utilities::WideToUtf8(info.szCSDVersion)
+		};
 	}
-
-#endif
 
 	std::string query_os_name() {
-#ifdef _WIN32
 		return "windows";
-#else
-		return "unknown";
-#endif
-	}
-
-	std::string query_os_version() {
-#ifdef _WIN32
-		return query_windows_version();
-#else
-		return "unknown";
-#endif
 	}
 
 	std::string query_cpu_arch() {
@@ -107,9 +93,6 @@ namespace AnimationAPP::media {
 	}
 
 	std::uint64_t query_ffmpeg_config_hash() {
-		// Hash over a concatenation of the three FFmpeg configuration
-		// strings. The 64-char hex digest is part of the cache key, so a
-		// rebuild of FFmpeg itself invalidates the cache.
 		std::string combined;
 		combined.reserve(1024);
 		if (const char* s = avformat_configuration()) {
@@ -120,7 +103,7 @@ namespace AnimationAPP::media {
 			combined.append("|avcodec:");
 			combined.append(s);
 		}
-		if (const char* s = av_version_info()) {
+		if (const char* s = avutil_configuration()) {
 			combined.append("|avutil:");
 			combined.append(s);
 		}
@@ -1307,8 +1290,7 @@ namespace AnimationAPP::media {
 		HardwareCapabilities snap;
 		snap.schema_version = 1u;
 		snap.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
-		snap.os_name = query_os_name();
-		snap.os_version = query_os_version();
+		snap.os_version = query_windows_version();
 		snap.cpu_arch = query_cpu_arch();
 		snap.probe_assets_hash = query_probe_assets_hash(test_media_dir);
 		snap.gpus = gpus;
@@ -1377,7 +1359,7 @@ namespace AnimationAPP::media {
 	// 2. Struct serialization (plain free functions)
 	// ---------------------------------------------------------------------------
 
-	inline void to_json(nlohmann::json& j, const DecodeCapability& d) {
+	void to_json(nlohmann::json& j, const DecodeCapability& d) {
 		j = nlohmann::json{
 			{"codec_id",       d.codec_id},
 			{"backend",        d.backend},
@@ -1389,7 +1371,7 @@ namespace AnimationAPP::media {
 		};
 	}
 
-	inline void from_json(const nlohmann::json& j, DecodeCapability& d) {
+	void from_json(const nlohmann::json& j, DecodeCapability& d) {
 		j.at("codec_id").get_to(d.codec_id);
 		j.at("backend").get_to(d.backend);
 		j.at("decoder_id").get_to(d.decoder_id);
@@ -1400,7 +1382,7 @@ namespace AnimationAPP::media {
 	}
 
 	// ---------------------------------------------------------------------------
-	inline void to_json(nlohmann::json& j, const EncodeCapability& e) {
+	void to_json(nlohmann::json& j, const EncodeCapability& e) {
 		j = nlohmann::json{
 			{"encoder_id",     e.encoder_id},
 			{"codec_id",       e.codec_id},
@@ -1410,7 +1392,7 @@ namespace AnimationAPP::media {
 		};
 	}
 
-	inline void from_json(const nlohmann::json& j, EncodeCapability& e) {
+	void from_json(const nlohmann::json& j, EncodeCapability& e) {
 		j.at("encoder_id").get_to(e.encoder_id);
 		j.at("codec_id").get_to(e.codec_id);
 		j.at("supported").get_to(e.supported);
@@ -1419,7 +1401,7 @@ namespace AnimationAPP::media {
 	}
 
 	// ---------------------------------------------------------------------------
-	inline void to_json(nlohmann::json& j, const GpuIdentity& g) {
+	void to_json(nlohmann::json& j, const GpuIdentity& g) {
 		j = nlohmann::json{
 			{"adapter_luid",          g.adapter_luid},
 			{"name",                  g.name},
@@ -1433,7 +1415,7 @@ namespace AnimationAPP::media {
 		};
 	}
 
-	inline void from_json(const nlohmann::json& j, GpuIdentity& g) {
+	void from_json(const nlohmann::json& j, GpuIdentity& g) {
 		j.at("adapter_luid").get_to(g.adapter_luid);
 		j.at("name").get_to(g.name);
 		j.at("vendor_id").get_to(g.vendor_id);
@@ -1445,12 +1427,27 @@ namespace AnimationAPP::media {
 		j.at("d3d11_device_created").get_to(g.d3d11_device_created);
 	}
 
+	void to_json(nlohmann::json& j, const WinVerInfo& v) {
+		j = nlohmann::json{
+			{"major", v.major},
+			{"minor", v.minor},
+			{"build", v.build},
+			{"szCSDVersion", v.szCSDVersion}
+		};
+	}
+
+	void from_json(const nlohmann::json& j, WinVerInfo& v) {
+		j.at("major").get_to(v.major);
+		j.at("minor").get_to(v.minor);
+		j.at("build").get_to(v.build);
+		j.at("szCSDVersion").get_to(v.szCSDVersion);
+	}
+
 	// ---------------------------------------------------------------------------
 	void to_json(nlohmann::json& j, const HardwareCapabilities& h) {
 		j = nlohmann::json{
 			{"schema_version",            h.schema_version},
 			{"ffmpeg_configuration_hash", h.ffmpeg_configuration_hash},
-			{"os_name",                   h.os_name},
 			{"os_version",                h.os_version},
 			{"cpu_arch",                  h.cpu_arch},
 			{"probe_assets_hash",         h.probe_assets_hash},
@@ -1464,7 +1461,6 @@ namespace AnimationAPP::media {
 	void from_json(const nlohmann::json& j, HardwareCapabilities& h) {
 		j.at("schema_version").get_to(h.schema_version);
 		j.at("ffmpeg_configuration_hash").get_to(h.ffmpeg_configuration_hash);
-		j.at("os_name").get_to(h.os_name);
 		j.at("os_version").get_to(h.os_version);
 		j.at("cpu_arch").get_to(h.cpu_arch);
 		j.at("probe_assets_hash").get_to(h.probe_assets_hash);
