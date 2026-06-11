@@ -257,15 +257,31 @@ TransformOverlayRectTarget hit_test_transform_overlay_rect(
             return secondary_hit;
         }
 
-        if (point_inside_parallelogram(
-                output_x,
-                output_y,
-                geometry.secondary_corners_xy)) {
+        const bool primary_body_hit = point_inside_parallelogram(
+            output_x,
+            output_y,
+            geometry.corners_xy);
+        const bool secondary_body_hit = point_inside_parallelogram(
+            output_x,
+            output_y,
+            geometry.secondary_corners_xy);
+        const bool primary_is_frame = geometry.pivot_visible;
+        if (primary_is_frame && secondary_body_hit) {
             if (out_secondary) {
                 *out_secondary = true;
             }
             return TransformOverlayRectTarget::MoveRegion;
         }
+        if (primary_body_hit) {
+            return TransformOverlayRectTarget::MoveRegion;
+        }
+        if (secondary_body_hit) {
+            if (out_secondary) {
+                *out_secondary = true;
+            }
+            return TransformOverlayRectTarget::MoveRegion;
+        }
+        return TransformOverlayRectTarget::None;
     }
 
     if (point_inside_parallelogram(

@@ -6563,7 +6563,7 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersRasterArtworkBeforeFram
     EXPECT_EQ(frame_pick.source_instance_id, 0u);
 }
 
-TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkHandle) {
+TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkRegion) {
     create_engine();
     ASSERT_EQ(engine_resize(m_handle, 64, 64), ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
@@ -6664,6 +6664,27 @@ TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkHan
         pick.target_kind,
         static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE));
     EXPECT_EQ(pick.drawing_id, drawing_id);
+
+    EngineViewportTransformPickResult body_pick =
+        engine_viewport_transform_pick_result_defaults_v1();
+    ASSERT_EQ(
+        engine_pick_viewport_transform_target(
+            m_handle,
+            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
+            24.0f,
+            24.0f,
+            &body_pick),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(body_pick.hit, 1u);
+    EXPECT_EQ(body_pick.layer_id, layer_id);
+    EXPECT_EQ(
+        body_pick.scope,
+        static_cast<std::uint32_t>(ENGINE_VIEWPORT_TRANSFORM_PICK_SCOPE_ARTWORK));
+    EXPECT_EQ(
+        body_pick.target_kind,
+        static_cast<std::uint32_t>(ENGINE_TRANSFORM_TARGET_SOURCE_INSTANCE));
+    EXPECT_EQ(body_pick.drawing_id, drawing_id);
 }
 
 TEST_F(EngineCommandFixture, TransformOverlayRectMoveDragUpdatesArtworkTransform) {
