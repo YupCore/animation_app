@@ -7,6 +7,8 @@ file(GLOB_RECURSE ALL_TEST_SOURCES CONFIGURE_DEPENDS
 set(CORE_SUPPORT_SOURCES
     ../src/assets/asset_resolver.cpp
     ../src/common/crc32.cpp
+    ../src/common/sha256.cpp
+    ../src/io/media/codec_capability_probe.cpp
     ../src/io/media/media_decode_session.cpp
     ../src/io/media/ffmpeg_memory_format.cpp
     ../src/io/media/image_sequence_source.cpp
