@@ -449,42 +449,22 @@ enum CompositionExportJobStatus { idle, running, completed, failed }
 class CompositionExportJobState {
   const CompositionExportJobState({
     this.status = CompositionExportJobStatus.idle,
-    this.totalFrames = 0,
-    this.completedFrames = 0,
-    this.resolvedEncoderId = '',
-    this.resolvedEncoderName = '',
+    this.progress = 0,
     this.errorText,
   });
 
   final CompositionExportJobStatus status;
-  final int totalFrames;
-  final int completedFrames;
-  final String resolvedEncoderId;
-  final String resolvedEncoderName;
+  final double progress;
   final String? errorText;
-
-  double get progress {
-    if (totalFrames <= 0) {
-      return 0;
-    }
-    final clamped = completedFrames.clamp(0, totalFrames);
-    return clamped / totalFrames;
-  }
 
   CompositionExportJobState copyWith({
     CompositionExportJobStatus? status,
-    int? totalFrames,
-    int? completedFrames,
-    String? resolvedEncoderId,
-    String? resolvedEncoderName,
+    double? progress,
     String? Function()? errorText,
   }) {
     return CompositionExportJobState(
       status: status ?? this.status,
-      totalFrames: totalFrames ?? this.totalFrames,
-      completedFrames: completedFrames ?? this.completedFrames,
-      resolvedEncoderId: resolvedEncoderId ?? this.resolvedEncoderId,
-      resolvedEncoderName: resolvedEncoderName ?? this.resolvedEncoderName,
+      progress: progress ?? this.progress,
       errorText: errorText != null ? errorText() : this.errorText,
     );
   }

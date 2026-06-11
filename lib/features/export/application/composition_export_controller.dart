@@ -127,19 +127,10 @@ class CompositionExportController extends _$CompositionExportController {
     if (error != null) {
       throw StateError(error);
     }
-    final composition = lookupComposition(state.compositionId);
-    final totalFrames = composition?.durationFrames ?? 0;
-    final summary = resolveCompositionExportEncoderSummary(
-      draft: draft,
-      capabilities: state.capabilities,
-    );
     state = state.copyWith(
       jobState: CompositionExportJobState(
         status: CompositionExportJobStatus.running,
-        totalFrames: totalFrames,
-        completedFrames: 0,
-        resolvedEncoderId: summary.encoderId,
-        resolvedEncoderName: summary.encoderName,
+        progress: 0,
         errorText: null,
       ),
     );
@@ -148,28 +139,15 @@ class CompositionExportController extends _$CompositionExportController {
       await submitter.run(
         compositionId: state.compositionId,
         draft: draft,
-        totalFrames: totalFrames,
         onEvent: (event) {
           final current = state.jobState;
-          final nextTotalFrames = event.totalFrames > 0
-              ? event.totalFrames
-              : current.totalFrames;
-          final nextResolvedEncoderId = event.resolvedEncoderId.isNotEmpty
-              ? event.resolvedEncoderId
-              : current.resolvedEncoderId;
-          final nextResolvedEncoderName = event.resolvedEncoderName.isNotEmpty
-              ? event.resolvedEncoderName
-              : current.resolvedEncoderName;
           switch (event.kind) {
             case EngineMediaExportEventKind.started:
             case EngineMediaExportEventKind.progress:
               state = state.copyWith(
                 jobState: current.copyWith(
                   status: CompositionExportJobStatus.running,
-                  totalFrames: nextTotalFrames,
-                  completedFrames: event.completedFrames,
-                  resolvedEncoderId: nextResolvedEncoderId,
-                  resolvedEncoderName: nextResolvedEncoderName,
+                  progress: event.progress,
                   errorText: () => null,
                 ),
               );
@@ -178,24 +156,17 @@ class CompositionExportController extends _$CompositionExportController {
               state = state.copyWith(
                 jobState: current.copyWith(
                   status: CompositionExportJobStatus.completed,
-                  totalFrames: nextTotalFrames,
-                  completedFrames: event.completedFrames,
-                  resolvedEncoderId: nextResolvedEncoderId,
-                  resolvedEncoderName: nextResolvedEncoderName,
+                  progress: 1.0,
                   errorText: () => null,
                 ),
               );
               return;
             case EngineMediaExportEventKind.failed:
-              final failure = event as EngineMediaExportFailedEvent;
               state = state.copyWith(
                 jobState: current.copyWith(
                   status: CompositionExportJobStatus.failed,
-                  totalFrames: nextTotalFrames,
-                  completedFrames: event.completedFrames,
-                  resolvedEncoderId: nextResolvedEncoderId,
-                  resolvedEncoderName: nextResolvedEncoderName,
-                  errorText: () => failure.failure.errorText,
+                  progress: event.progress,
+                  errorText: () => event.errorText ?? 'Export failed.',
                 ),
               );
               return;
@@ -205,7 +176,7 @@ class CompositionExportController extends _$CompositionExportController {
       state = state.copyWith(
         jobState: state.jobState.copyWith(
           status: CompositionExportJobStatus.completed,
-          completedFrames: totalFrames,
+          progress: 1.0,
         ),
       );
     } catch (error) {
@@ -232,7 +203,6 @@ abstract class ExportSubmitter {
   Future<void> run({
     required int compositionId,
     required CompositionExportDraft draft,
-    required int totalFrames,
     required void Function(EngineMediaExportEvent event) onEvent,
   });
 }
@@ -246,7 +216,6 @@ class NativeExportSubmitter extends ExportSubmitter {
   Future<void> run({
     required int compositionId,
     required CompositionExportDraft draft,
-    required int totalFrames,
     required void Function(EngineMediaExportEvent event) onEvent,
   }) async {
     final completer = Completer<void>();
@@ -269,8 +238,9 @@ class NativeExportSubmitter extends ExportSubmitter {
             return;
           case EngineMediaExportEventKind.failed:
             if (!completer.isCompleted) {
-              final failure = event as EngineMediaExportFailedEvent;
-              completer.completeError(StateError(failure.failure.errorText));
+              completer.completeError(
+                StateError(event.errorText ?? 'Export failed.'),
+              );
             }
             return;
         }

@@ -104,16 +104,12 @@ class _HardwareCapabilityBody extends ConsumerWidget {
 class _TestingBody extends StatelessWidget {
   const _TestingBody({required this.progress});
 
-  final EngineHardwareCapsProgress? progress;
+  final double? progress;
 
   @override
   widgets.Widget build(widgets.BuildContext context) {
     final colors = ColorScheme.of(context);
-    final fraction = progress?.fraction;
-    final phase = progress?.phase.trim();
-    final detail = progress?.detail.trim();
-    final completedSteps = progress?.completedSteps ?? 0;
-    final totalSteps = progress?.totalSteps ?? 0;
+    final fraction = progress?.clamp(0.0, 1.0);
     return widgets.Center(
       child: widgets.ConstrainedBox(
         constraints: const widgets.BoxConstraints(maxWidth: 420),
@@ -148,29 +144,10 @@ class _TestingBody extends StatelessWidget {
             ),
             const widgets.SizedBox(height: 8),
             Text(
-              phase == null || phase.isEmpty ? 'Preparing probe' : phase,
-              textAlign: widgets.TextAlign.center,
-              style: TextStyle(
-                color: colors.foreground,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const widgets.SizedBox(height: 4),
-            Text(
-              detail == null || detail.isEmpty
-                  ? 'Decode and encode support will appear here when the probe finishes.'
-                  : detail,
+              'Decode and encode support will appear here when the probe finishes.',
               textAlign: widgets.TextAlign.center,
               style: TextStyle(color: colors.mutedForeground, fontSize: 11),
             ),
-            if (totalSteps > 0) ...[
-              const widgets.SizedBox(height: 6),
-              Text(
-                '$completedSteps / $totalSteps steps',
-                style: TextStyle(color: colors.mutedForeground, fontSize: 10),
-              ),
-            ],
           ],
         ),
       ),

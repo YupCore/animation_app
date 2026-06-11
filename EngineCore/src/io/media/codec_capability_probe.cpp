@@ -344,33 +344,17 @@ namespace AnimationAPP::media {
 
 		void report_progress(
 			const HardwareCapsProgressCallback& callback,
-			bool active,
 			std::uint32_t completed_steps,
-			std::uint32_t total_steps,
-			std::string phase,
-			std::string detail) {
+			std::uint32_t total_steps) {
 			if (!callback) {
 				return;
 			}
-
-			HardwareCapsProbeProgress progress;
-			progress.active = active;
-			progress.completed_steps = completed_steps;
-			progress.total_steps = total_steps;
-			progress.phase = std::move(phase);
-			progress.detail = std::move(detail);
-			callback(progress);
-		}
-
-		std::string describe_decode_progress(const DecodeCapability& cap) {
-			return std::string(codec_name(cap.codec_id)) + " / " +
-				backend_name(cap.backend);
-		}
-
-		std::string describe_encode_progress(const EncodeCapability& cap) {
-			return cap.encoder_id.empty()
-				? std::string(codec_name(cap.codec_id))
-				: cap.encoder_id;
+			if (total_steps == 0u) {
+				callback(0.0);
+				return;
+			}
+			const double clamped_completed = static_cast<double>((std::min)(completed_steps, total_steps));
+			callback(clamped_completed / static_cast<double>(total_steps));
 		}
 
 		bool is_hwdevice_type_available(AVHWDeviceType wanted) {
@@ -1339,11 +1323,8 @@ namespace AnimationAPP::media {
 		for (DecodeCapability& cap : dec_caps_arr) {
 			report_progress(
 				progress_callback,
-				true,
 				*completed_steps,
-				total_steps,
-				"Decode probe",
-				"Static check: " + describe_decode_progress(cap));
+				total_steps);
 			run_static_decode_check(cap);
 			try_cuvid_fallback_static(cap);
 			++(*completed_steps);
@@ -1354,11 +1335,8 @@ namespace AnimationAPP::media {
 		for (DecodeCapability& cap : dec_caps_arr) {
 			report_progress(
 				progress_callback,
-				true,
 				*completed_steps,
-				total_steps,
-				"Decode probe",
-				"Dynamic check: " + describe_decode_progress(cap));
+				total_steps);
 			run_dynamic_decode_check(media_dir, cap);
 			try_cuvid_fallback_dynamic(media_dir, cap);
 			++(*completed_steps);
@@ -1390,11 +1368,8 @@ namespace AnimationAPP::media {
 		for (EncodeCapability& cap : enc_caps_arr) {
 			report_progress(
 				progress_callback,
-				true,
 				*completed_steps,
-				total_steps,
-				"Encode probe",
-				"Static check: " + describe_encode_progress(cap));
+				total_steps);
 			run_static_encode_check(cap);
 			++(*completed_steps);
 		}
@@ -1402,11 +1377,8 @@ namespace AnimationAPP::media {
 		for (EncodeCapability& cap : enc_caps_arr) {
 			report_progress(
 				progress_callback,
-				true,
 				*completed_steps,
-				total_steps,
-				"Encode probe",
-				"Dynamic check: " + describe_encode_progress(cap));
+				total_steps);
 			run_dynamic_encode_check(cap);
 			++(*completed_steps);
 		}
@@ -1428,11 +1400,8 @@ namespace AnimationAPP::media {
 
 		report_progress(
 			progress_callback,
-			true,
 			completed_steps,
-			total_steps,
-			"Preparing probe",
-			"Collecting hardware capability inputs");
+			total_steps);
 
 		HardwareCapabilities snap;
 		const HardwareCapsFingerprint fingerprint =
@@ -1461,11 +1430,8 @@ namespace AnimationAPP::media {
 
 		report_progress(
 			progress_callback,
-			true,
 			total_steps - 1u,
-			total_steps,
-			"Saving results",
-			"Writing hardware capability cache");
+			total_steps);
 
 		return snap;
 	}

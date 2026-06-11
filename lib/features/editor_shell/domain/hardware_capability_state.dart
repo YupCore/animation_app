@@ -17,7 +17,7 @@ class HardwareCapabilityState {
   final HardwareCapabilityProbeSource source;
   final EngineHardwareCapsReprobeResult? result;
   final String? errorMessage;
-  final EngineHardwareCapsProgress? progress;
+  final double? progress;
 
   bool get canClose => windowOpen && !busy;
 
@@ -27,7 +27,7 @@ class HardwareCapabilityState {
     HardwareCapabilityProbeSource? source,
     EngineHardwareCapsReprobeResult? Function()? result,
     String? Function()? errorMessage,
-    EngineHardwareCapsProgress? Function()? progress,
+    double? Function()? progress,
   }) {
     return HardwareCapabilityState(
       windowOpen: windowOpen ?? this.windowOpen,
@@ -46,13 +46,7 @@ class HardwareCapabilityState {
       windowOpen: true,
       busy: true,
       source: source,
-      progress: const EngineHardwareCapsProgress(
-        active: true,
-        completedSteps: 0,
-        totalSteps: 0,
-        phase: 'Preparing probe',
-        detail: 'Waiting for hardware capability progress...',
-      ),
+      progress: 0.0,
     );
   }
 }

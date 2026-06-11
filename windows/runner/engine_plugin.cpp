@@ -296,20 +296,20 @@ static flutter::EncodableValue HardwareCapsProbeResultValue(
   });
 }
 
+static double NormalizeExportProgress(const EngineMediaExportProgress& progress) {
+  if (progress.total_frames <= 0) {
+    return progress.state == static_cast<uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED)
+        ? 1.0
+        : 0.0;
+  }
+  const double ratio = static_cast<double>(progress.completed_frames) /
+      static_cast<double>(progress.total_frames);
+  return (std::clamp)(ratio, 0.0, 1.0);
+}
+
 static flutter::EncodableValue HardwareCapsProgressValue(
     const EngineHardwareCapsProgress& progress) {
-  return flutter::EncodableValue(flutter::EncodableMap{
-      {flutter::EncodableValue("active"),
-       flutter::EncodableValue(progress.active != 0u)},
-      {flutter::EncodableValue("completedSteps"),
-       flutter::EncodableValue(static_cast<int>(progress.completed_steps))},
-      {flutter::EncodableValue("totalSteps"),
-       flutter::EncodableValue(static_cast<int>(progress.total_steps))},
-      {flutter::EncodableValue("phase"),
-       flutter::EncodableValue(std::string(progress.phase))},
-      {flutter::EncodableValue("detail"),
-       flutter::EncodableValue(std::string(progress.detail))},
-  });
+  return flutter::EncodableValue(progress.value);
 }
 
 static bool ReadNumber(const flutter::EncodableValue& value, double* out) {
@@ -3058,14 +3058,8 @@ void EnginePlugin::DrainExportEvents() {
              static_cast<int64_t>(metadata.composition_id))},
         {flutter::EncodableValue("outputPath"),
          flutter::EncodableValue(metadata.output_path)},
-        {flutter::EncodableValue("totalFrames"),
-         flutter::EncodableValue(metadata.total_frames)},
-        {flutter::EncodableValue("completedFrames"),
-         flutter::EncodableValue(metadata.completed_frames)},
-        {flutter::EncodableValue("resolvedEncoderId"),
-         flutter::EncodableValue(metadata.resolved_encoder_id)},
-        {flutter::EncodableValue("resolvedEncoderName"),
-         flutter::EncodableValue(metadata.resolved_encoder_name)},
+        {flutter::EncodableValue("progress"),
+         flutter::EncodableValue(metadata.progress)},
     };
     if (!metadata.error_text.empty()) {
       event_map[flutter::EncodableValue("errorText")] =
@@ -6418,10 +6412,7 @@ void EnginePlugin::HandleLifecycleCall(
             "failed",
             accepted_composition_id,
             accepted_output_path,
-            0,
-            0,
-            std::string(),
-            std::string(),
+            0.0,
             error.empty() ? EngineStatusMessage(status) : error,
         });
         std::lock_guard<std::mutex> lock(export_job_mutex_);
@@ -6445,10 +6436,7 @@ void EnginePlugin::HandleLifecycleCall(
               "failed",
               accepted_composition_id,
               accepted_output_path,
-              0,
-              0,
-              std::string(),
-              std::string(),
+              0.0,
               error.empty() ? EngineStatusMessage(status) : error,
           });
           break;
@@ -6478,10 +6466,7 @@ void EnginePlugin::HandleLifecycleCall(
             progress.output_path[0] != '\0'
                 ? std::string(progress.output_path)
                 : accepted_output_path,
-            progress.total_frames,
-            progress.completed_frames,
-            std::string(progress.resolved_encoder_id),
-            std::string(progress.resolved_encoder_name),
+            NormalizeExportProgress(progress),
             std::string(progress.error_text),
         });
 
@@ -6498,10 +6483,7 @@ void EnginePlugin::HandleLifecycleCall(
                 progress.output_path[0] != '\0'
                     ? std::string(progress.output_path)
                     : accepted_output_path,
-                progress.total_frames,
-                progress.completed_frames,
-                std::string(progress.resolved_encoder_id),
-                std::string(progress.resolved_encoder_name),
+                1.0,
                 std::string(),
             });
           }

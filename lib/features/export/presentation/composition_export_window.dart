@@ -838,16 +838,11 @@ class _ProgressBar extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(2),
           child: LinearProgressIndicator(
-            value: jobState.totalFrames > 0 ? jobState.progress : null,
+            value: jobState.progress.clamp(0.0, 1.0),
             minHeight: 4,
             backgroundColor: colors.editorControlSurface,
             color: colors.primary,
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '${jobState.completedFrames}/${jobState.totalFrames} frames',
-          style: TextStyle(color: colors.mutedForeground, fontSize: 10),
         ),
       ],
     );

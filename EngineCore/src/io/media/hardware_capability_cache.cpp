@@ -179,33 +179,18 @@ namespace AnimationAPP::media {
 		const HardwareCapsProgressCallback& progress_callback)
 	{
 		HardwareCapsStartupResult result;
-		HardwareCapsProbeProgress last_progress;
-		const auto report_progress =
-			[&](const HardwareCapsProbeProgress& progress) {
-				last_progress = progress;
-				if (progress_callback) {
-					progress_callback(progress);
-				}
-			};
+		double last_progress = 0.0;
+		const auto report_progress = [&](double progress) {
+			last_progress = progress;
+			if (progress_callback) {
+				progress_callback(progress);
+			}
+		};
 
-		report_progress(HardwareCapsProbeProgress{
-			true,
-			0u,
-			0u,
-			"Preparing probe",
-			"Collecting hardware capability fingerprint",
-		});
+		report_progress(0.0);
 
 		const HardwareCapsFingerprint fingerprint =
 			collect_hardware_caps_fingerprint(test_media_dir, gpus);
-
-		report_progress(HardwareCapsProbeProgress{
-			true,
-			0u,
-			0u,
-			"Checking cache",
-			"Reading saved hardware capabilities",
-		});
 
 		HardwareCapsCacheLoadResult cache = load_hardware_caps_cache();
 		const HardwareCapabilities* cached_caps = cache.loaded ? &cache.caps : nullptr;
@@ -223,13 +208,7 @@ namespace AnimationAPP::media {
 			result.success = true;
 			result.reason = decision.reason;
 			result.caps = std::move(cache.caps);
-			report_progress(HardwareCapsProbeProgress{
-				false,
-				1u,
-				1u,
-				"Complete",
-				decision.reason,
-			});
+			report_progress(1.0);
 			return result;
 		}
 
@@ -242,16 +221,7 @@ namespace AnimationAPP::media {
 		if (!save_hardware_caps_cache(result.caps, &save_error) && !save_error.empty()) {
 			result.reason += "; cache save failed: " + save_error;
 		}
-
-		const std::uint32_t total_steps =
-			last_progress.total_steps == 0u ? 1u : last_progress.total_steps;
-		report_progress(HardwareCapsProbeProgress{
-			false,
-			total_steps,
-			total_steps,
-			"Complete",
-			result.reason,
-		});
+		report_progress((std::max)(last_progress, 1.0));
 
 		return result;
 	}

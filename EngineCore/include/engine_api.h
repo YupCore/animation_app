@@ -1488,8 +1488,6 @@ typedef enum {
 #define ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1 1u
 #define ENGINE_HARDWARE_CAPS_REPROBE_REASON_MAX 512u
 #define ENGINE_HARDWARE_CAPS_PROGRESS_VERSION_1 1u
-#define ENGINE_HARDWARE_CAPS_PROGRESS_PHASE_MAX 64u
-#define ENGINE_HARDWARE_CAPS_PROGRESS_DETAIL_MAX 160u
 
 typedef struct {
     uint32_t struct_size;
@@ -1605,14 +1603,11 @@ engine_hardware_caps_reprobe_result_defaults_v1(void) {
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
-    uint32_t active;
-    uint32_t completed_steps;
-    uint32_t total_steps;
+    double value;
     uint32_t reserved0;
-    char phase[ENGINE_HARDWARE_CAPS_PROGRESS_PHASE_MAX];
-    char detail[ENGINE_HARDWARE_CAPS_PROGRESS_DETAIL_MAX];
-    uint64_t reserved1;
+    uint32_t reserved1;
     uint64_t reserved2;
+    uint64_t reserved3;
 } EngineHardwareCapsProgress;
 
 static inline EngineHardwareCapsProgress

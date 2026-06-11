@@ -342,19 +342,15 @@ sealed class EngineMediaExportEvent {
     required this.kind,
     required this.compositionId,
     required this.outputPath,
-    required this.totalFrames,
-    required this.completedFrames,
-    required this.resolvedEncoderId,
-    required this.resolvedEncoderName,
+    required this.progress,
+    this.errorText,
   });
 
   final EngineMediaExportEventKind kind;
   final int compositionId;
   final String outputPath;
-  final int totalFrames;
-  final int completedFrames;
-  final String resolvedEncoderId;
-  final String resolvedEncoderName;
+  final double progress;
+  final String? errorText;
 
   static EngineMediaExportEvent fromEvent(Object? event) {
     if (event is! Map) {
@@ -384,87 +380,45 @@ sealed class EngineMediaExportEvent {
       code: 'ENGINE_INVALID_EXPORT_EVENT',
       context: 'Export event',
     );
-    final totalFrames = _readIntField(
+    final progress = _readDoubleField(
       event,
-      key: 'totalFrames',
+      key: 'progress',
       code: 'ENGINE_INVALID_EXPORT_EVENT',
       context: 'Export event',
-    );
-    final completedFrames = _readIntField(
-      event,
-      key: 'completedFrames',
-      code: 'ENGINE_INVALID_EXPORT_EVENT',
-      context: 'Export event',
-    );
-    final resolvedEncoderId = _readStringField(
-      event,
-      key: 'resolvedEncoderId',
-      code: 'ENGINE_INVALID_EXPORT_EVENT',
-      context: 'Export event',
-    );
-    final resolvedEncoderName = _readStringField(
-      event,
-      key: 'resolvedEncoderName',
-      code: 'ENGINE_INVALID_EXPORT_EVENT',
-      context: 'Export event',
-    );
+    ).clamp(0.0, 1.0);
+    final errorText = kind == EngineMediaExportEventKind.failed
+        ? _readStringField(
+            event,
+            key: 'errorText',
+            code: 'ENGINE_INVALID_EXPORT_EVENT',
+            context: 'Export event',
+          )
+        : null;
     switch (kind) {
       case EngineMediaExportEventKind.started:
         return EngineMediaExportStartedEvent(
           compositionId: compositionId,
           outputPath: outputPath,
-          totalFrames: totalFrames,
-          completedFrames: completedFrames,
-          resolvedEncoderId: resolvedEncoderId,
-          resolvedEncoderName: resolvedEncoderName,
+          progress: progress,
         );
       case EngineMediaExportEventKind.progress:
         return EngineMediaExportProgressEvent(
           compositionId: compositionId,
           outputPath: outputPath,
-          totalFrames: totalFrames,
-          completedFrames: completedFrames,
-          resolvedEncoderId: resolvedEncoderId,
-          resolvedEncoderName: resolvedEncoderName,
+          progress: progress,
         );
       case EngineMediaExportEventKind.completed:
         return EngineMediaExportCompletedEvent(
           compositionId: compositionId,
           outputPath: outputPath,
-          totalFrames: totalFrames,
-          completedFrames: completedFrames,
-          resolvedEncoderId: resolvedEncoderId,
-          resolvedEncoderName: resolvedEncoderName,
-          completion: EngineMediaExportCompletedPayload(
-            compositionId: compositionId,
-            outputPath: outputPath,
-            totalFrames: totalFrames,
-            resolvedEncoderId: resolvedEncoderId,
-            resolvedEncoderName: resolvedEncoderName,
-          ),
+          progress: 1.0,
         );
       case EngineMediaExportEventKind.failed:
         return EngineMediaExportFailedEvent(
           compositionId: compositionId,
           outputPath: outputPath,
-          totalFrames: totalFrames,
-          completedFrames: completedFrames,
-          resolvedEncoderId: resolvedEncoderId,
-          resolvedEncoderName: resolvedEncoderName,
-          failure: EngineMediaExportFailedPayload(
-            compositionId: compositionId,
-            outputPath: outputPath,
-            totalFrames: totalFrames,
-            completedFrames: completedFrames,
-            resolvedEncoderId: resolvedEncoderId,
-            resolvedEncoderName: resolvedEncoderName,
-            errorText: _readStringField(
-              event,
-              key: 'errorText',
-              code: 'ENGINE_INVALID_EXPORT_EVENT',
-              context: 'Export event',
-            ),
-          ),
+          progress: progress,
+          errorText: errorText,
         );
     }
   }
@@ -474,10 +428,7 @@ class EngineMediaExportStartedEvent extends EngineMediaExportEvent {
   const EngineMediaExportStartedEvent({
     required super.compositionId,
     required super.outputPath,
-    required super.totalFrames,
-    required super.completedFrames,
-    required super.resolvedEncoderId,
-    required super.resolvedEncoderName,
+    required super.progress,
   }) : super(kind: EngineMediaExportEventKind.started);
 }
 
@@ -485,75 +436,25 @@ class EngineMediaExportProgressEvent extends EngineMediaExportEvent {
   const EngineMediaExportProgressEvent({
     required super.compositionId,
     required super.outputPath,
-    required super.totalFrames,
-    required super.completedFrames,
-    required super.resolvedEncoderId,
-    required super.resolvedEncoderName,
+    required super.progress,
   }) : super(kind: EngineMediaExportEventKind.progress);
-}
-
-class EngineMediaExportCompletedPayload {
-  const EngineMediaExportCompletedPayload({
-    required this.compositionId,
-    required this.outputPath,
-    required this.totalFrames,
-    required this.resolvedEncoderId,
-    required this.resolvedEncoderName,
-  });
-
-  final int compositionId;
-  final String outputPath;
-  final int totalFrames;
-  final String resolvedEncoderId;
-  final String resolvedEncoderName;
 }
 
 class EngineMediaExportCompletedEvent extends EngineMediaExportEvent {
   const EngineMediaExportCompletedEvent({
     required super.compositionId,
     required super.outputPath,
-    required super.totalFrames,
-    required super.completedFrames,
-    required super.resolvedEncoderId,
-    required super.resolvedEncoderName,
-    required this.completion,
+    required super.progress,
   }) : super(kind: EngineMediaExportEventKind.completed);
-
-  final EngineMediaExportCompletedPayload completion;
-}
-
-class EngineMediaExportFailedPayload {
-  const EngineMediaExportFailedPayload({
-    required this.compositionId,
-    required this.outputPath,
-    required this.totalFrames,
-    required this.completedFrames,
-    required this.resolvedEncoderId,
-    required this.resolvedEncoderName,
-    required this.errorText,
-  });
-
-  final int compositionId;
-  final String outputPath;
-  final int totalFrames;
-  final int completedFrames;
-  final String resolvedEncoderId;
-  final String resolvedEncoderName;
-  final String errorText;
 }
 
 class EngineMediaExportFailedEvent extends EngineMediaExportEvent {
   const EngineMediaExportFailedEvent({
     required super.compositionId,
     required super.outputPath,
-    required super.totalFrames,
-    required super.completedFrames,
-    required super.resolvedEncoderId,
-    required super.resolvedEncoderName,
-    required this.failure,
+    required super.progress,
+    String? super.errorText,
   }) : super(kind: EngineMediaExportEventKind.failed);
-
-  final EngineMediaExportFailedPayload failure;
 }
 
 List<EngineMediaExportEncoderDescriptor> _readEncoderList(
@@ -597,6 +498,26 @@ int _readIntField(
     );
   }
   return value;
+}
+
+double _readDoubleField(
+  Map<dynamic, dynamic> map, {
+  required String key,
+  required String code,
+  required String context,
+}) {
+  final rawValue = map[key];
+  if (rawValue is int) {
+    return rawValue.toDouble();
+  }
+  if (rawValue is double) {
+    return rawValue;
+  }
+  throw PlatformException(
+    code: code,
+    message: '$context field "$key" must be numeric.',
+    details: rawValue,
+  );
 }
 
 String _readStringField(

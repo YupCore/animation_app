@@ -117,7 +117,6 @@ media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
     {
         std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
         m_hardwareCapsProgress = engine_hardware_caps_progress_defaults_v1();
-        m_hardwareCapsProgress.active = 1u;
     }
 
     const std::string test_media_dir =
@@ -130,21 +129,9 @@ media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
             test_media_dir,
             gpus,
             manual_reset_requested,
-            [this](const media::HardwareCapsProbeProgress& progress) {
+            [this](double progress) {
                 std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
-                m_hardwareCapsProgress.active = progress.active ? 1u : 0u;
-                m_hardwareCapsProgress.completed_steps = progress.completed_steps;
-                m_hardwareCapsProgress.total_steps = progress.total_steps;
-                std::snprintf(
-                    m_hardwareCapsProgress.phase,
-                    sizeof(m_hardwareCapsProgress.phase),
-                    "%s",
-                    progress.phase.c_str());
-                std::snprintf(
-                    m_hardwareCapsProgress.detail,
-                    sizeof(m_hardwareCapsProgress.detail),
-                    "%s",
-                    progress.detail.c_str());
+                m_hardwareCapsProgress.value = progress;
             });
     if (startup.success) {
         setHardwareCapabilities(std::move(startup.caps));

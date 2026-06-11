@@ -145,10 +145,7 @@ class EnginePlugin : public flutter::Plugin {
     std::string type;
     uint32_t composition_id = 0u;
     std::string output_path;
-    int64_t total_frames = 0;
-    int64_t completed_frames = 0;
-    std::string resolved_encoder_id;
-    std::string resolved_encoder_name;
+    double progress = 0.0;
     std::string error_text;
   };
   void EmitExportEvent(const ExportEventMetadata& metadata);
