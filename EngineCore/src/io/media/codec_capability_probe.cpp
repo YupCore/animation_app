@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+namespace fs = std::filesystem;
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -126,14 +128,14 @@ namespace AnimationAPP::media {
 	}
 
 	std::uint64_t query_probe_assets_hash(
-		const std::filesystem::path& test_media_dir) {
+		const fs::path& test_media_dir) {
 		std::uint64_t hash = AnimationAPP::kHashSeed64;
 
 		// Version the hash layout so future changes invalidate old cache entries.
 		hash = AnimationAPP::hash_combine(hash, 1u);
 
 		for (const char* name : kAssetFilenames) {
-			const std::filesystem::path asset_path = test_media_dir / name;
+			const fs::path asset_path = test_media_dir / name;
 
 			// Keep asset identity/order explicit instead of hashing one ambiguous
 			// concatenated byte stream.
@@ -312,18 +314,558 @@ namespace AnimationAPP::media {
 		return enc_caps_arr;
 	}
 
+	namespace {
+		constexpr int kMaxDecodeProbePackets = 192;
 
-	std::vector<DecodeCapability> run_decode_pass() {
+		struct DecodeProbeFormatState {
+			AVPixelFormat wanted_pix_fmt = AV_PIX_FMT_NONE;
+		};
 
+		const char* codec_name(CodecId codec) {
+			switch (codec) {
+			case CodecId::H264: return "h264";
+			case CodecId::HEVC: return "hevc";
+			case CodecId::VP8:  return "vp8";
+			case CodecId::VP9:  return "vp9";
+			case CodecId::AV1:  return "av1";
+			default:            return "unknown";
+			}
+		}
+
+		AVCodecID to_av_codec_id(CodecId codec) {
+			switch (codec) {
+			case CodecId::H264: return AV_CODEC_ID_H264;
+			case CodecId::HEVC: return AV_CODEC_ID_HEVC;
+			case CodecId::VP8:  return AV_CODEC_ID_VP8;
+			case CodecId::VP9:  return AV_CODEC_ID_VP9;
+			case CodecId::AV1:  return AV_CODEC_ID_AV1;
+			default:            return AV_CODEC_ID_NONE;
+			}
+		}
+
+		AVHWDeviceType to_av_hwdevice_type(DecodeBackend backend) {
+			switch (backend) {
+			case DecodeBackend::D3D11VA: return AV_HWDEVICE_TYPE_D3D11VA;
+			case DecodeBackend::D3D12VA: return AV_HWDEVICE_TYPE_D3D12VA;
+			case DecodeBackend::DXVA2:   return AV_HWDEVICE_TYPE_DXVA2;
+			case DecodeBackend::QSV:     return AV_HWDEVICE_TYPE_QSV;
+			case DecodeBackend::CUDA:    return AV_HWDEVICE_TYPE_CUDA;
+			case DecodeBackend::Vulkan:  return AV_HWDEVICE_TYPE_VULKAN;
+			default:                     return AV_HWDEVICE_TYPE_NONE;
+			}
+		}
+
+		const char* backend_name(DecodeBackend backend) {
+			switch (backend) {
+			case DecodeBackend::D3D11VA: return "d3d11va";
+			case DecodeBackend::D3D12VA: return "d3d12va";
+			case DecodeBackend::DXVA2:   return "dxva2";
+			case DecodeBackend::QSV:     return "qsv";
+			case DecodeBackend::CUDA:    return "cuda";
+			case DecodeBackend::Vulkan:  return "vulkan";
+			default:                     return "none";
+			}
+		}
+
+		const char* hwdevice_type_name(AVHWDeviceType type) {
+			const char* name = av_hwdevice_get_type_name(type);
+			return name ? name : "unknown";
+		}
+
+		bool is_hwdevice_type_available(AVHWDeviceType wanted) {
+			if (wanted == AV_HWDEVICE_TYPE_NONE) {
+				return false;
+			}
+
+			AVHWDeviceType current = AV_HWDEVICE_TYPE_NONE;
+			while ((current = av_hwdevice_iterate_types(current)) != AV_HWDEVICE_TYPE_NONE) {
+				if (current == wanted) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		bool is_generic_decoder_row(const DecodeCapability& cap) {
+			return cap.decoder_id.empty() || cap.decoder_id == codec_name(cap.codec_id);
+		}
+
+		const AVCodec* find_decoder(const DecodeCapability& cap) {
+			if (!cap.decoder_id.empty()) {
+				return avcodec_find_decoder_by_name(cap.decoder_id.c_str());
+			}
+			return avcodec_find_decoder(to_av_codec_id(cap.codec_id));
+		}
+
+		const AVCodecHWConfig* find_hw_device_config(
+			const AVCodec* decoder,
+			AVHWDeviceType wanted_type) {
+			if (!decoder || wanted_type == AV_HWDEVICE_TYPE_NONE) {
+				return nullptr;
+			}
+
+			for (int i = 0;; ++i) {
+				const AVCodecHWConfig* config = avcodec_get_hw_config(decoder, i);
+				if (!config) {
+					return nullptr;
+				}
+
+				const bool device_type_matches = config->device_type == wanted_type;
+				const bool supports_hw_device_ctx =
+					(config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0;
+
+				if (device_type_matches && supports_hw_device_ctx) {
+					return config;
+				}
+			}
+		}
+
+		AVPixelFormat get_decode_probe_hw_format(
+			AVCodecContext* ctx,
+			const AVPixelFormat* pix_fmts) {
+			const auto* state =
+				static_cast<const DecodeProbeFormatState*>(ctx ? ctx->opaque : nullptr);
+
+			if (!state || state->wanted_pix_fmt == AV_PIX_FMT_NONE) {
+				return AV_PIX_FMT_NONE;
+			}
+
+			for (const AVPixelFormat* p = pix_fmts; p && *p != AV_PIX_FMT_NONE; ++p) {
+				if (*p == state->wanted_pix_fmt) {
+					return *p;
+				}
+			}
+
+			return AV_PIX_FMT_NONE;
+		}
+
+		bool load_probe_asset(
+			const std::filesystem::path& test_media_dir,
+			const std::string& sample_asset,
+			std::vector<std::uint8_t>* out,
+			std::string* out_error) {
+			if (!out) {
+				if (out_error) {
+					*out_error = "internal error: missing output buffer";
+				}
+				return false;
+			}
+
+			out->clear();
+
+			if (sample_asset.empty()) {
+				if (out_error) {
+					*out_error = "empty probe asset name";
+				}
+				return false;
+			}
+
+			const std::filesystem::path path = test_media_dir / sample_asset;
+
+			std::ifstream file(path, std::ios::binary | std::ios::ate);
+			if (!file) {
+				if (out_error) {
+					*out_error = "failed to open probe asset: " + path.string();
+				}
+				return false;
+			}
+
+			const std::streamsize size = file.tellg();
+			if (size <= 0) {
+				if (out_error) {
+					*out_error = "empty probe asset: " + path.string();
+				}
+				return false;
+			}
+
+			file.seekg(0, std::ios::beg);
+			out->resize(static_cast<std::size_t>(size));
+
+			if (!file.read(
+				reinterpret_cast<char*>(out->data()),
+				static_cast<std::streamsize>(out->size()))) {
+				if (out_error) {
+					*out_error = "failed to read probe asset: " + path.string();
+				}
+				out->clear();
+				return false;
+			}
+
+			return true;
+		}
+
+		int find_video_stream_index(AVFormatContext* fmt) {
+			if (!fmt) {
+				return AVERROR(EINVAL);
+			}
+
+			return av_find_best_stream(
+				fmt,
+				AVMEDIA_TYPE_VIDEO,
+				-1,
+				-1,
+				nullptr,
+				0);
+		}
+
+		bool receive_probe_frames(
+			AVCodecContext* codec,
+			AVFrame* frame,
+			DecodeCapability& cap,
+			AVPixelFormat wanted_pix_fmt,
+			bool& saw_any_frame,
+			std::string& first_frame_format,
+			std::string& out_error) {
+			for (;;) {
+				const int ret = avcodec_receive_frame(codec, frame);
+
+				if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+					return true;
+				}
+
+				if (ret < 0) {
+					out_error =
+						"avcodec_receive_frame failed: " +
+						ffmpeg_utils::error_string(ret);
+					return false;
+				}
+
+				saw_any_frame = true;
+
+				const auto frame_pix_fmt = static_cast<AVPixelFormat>(frame->format);
+				const char* frame_pix_fmt_name = av_get_pix_fmt_name(frame_pix_fmt);
+
+				if (first_frame_format.empty()) {
+					first_frame_format =
+						frame_pix_fmt_name ? frame_pix_fmt_name : std::to_string(frame->format);
+				}
+
+				if (frame_pix_fmt == wanted_pix_fmt) {
+					cap.supported = true;
+					cap.failure_reason.clear();
+
+					if (frame_pix_fmt_name) {
+						cap.hw_pix_fmt = frame_pix_fmt_name;
+					}
+
+					av_frame_unref(frame);
+					return true;
+				}
+
+				av_frame_unref(frame);
+			}
+		}
+
+		void run_static_decode_check(DecodeCapability& cap) {
+			cap.supported = false;
+			cap.failure_reason.clear();
+
+			if (cap.codec_id == CodecId::None) {
+				cap.failure_reason = "invalid codec id";
+				return;
+			}
+
+			if (cap.backend == DecodeBackend::None) {
+				cap.failure_reason = "invalid decode backend";
+				return;
+			}
+
+			if (cap.sample_asset.empty()) {
+				cap.failure_reason = "missing probe sample asset name";
+				return;
+			}
+
+			const AVCodec* decoder = find_decoder(cap);
+			if (!decoder) {
+				cap.failure_reason =
+					!cap.decoder_id.empty()
+					? "FFmpeg decoder missing: " + cap.decoder_id
+					: std::string("FFmpeg decoder missing for codec: ") + codec_name(cap.codec_id);
+				return;
+			}
+
+			const AVHWDeviceType hw_type = to_av_hwdevice_type(cap.backend);
+			if (hw_type == AV_HWDEVICE_TYPE_NONE) {
+				cap.failure_reason =
+					std::string("no AVHWDeviceType mapping for backend: ") +
+					backend_name(cap.backend);
+				return;
+			}
+
+			if (!is_hwdevice_type_available(hw_type)) {
+				cap.failure_reason =
+					std::string("FFmpeg build does not expose hardware device type: ") +
+					hwdevice_type_name(hw_type);
+				return;
+			}
+
+			if (const AVCodecHWConfig* hw_config = find_hw_device_config(decoder, hw_type)) {
+				if (const char* pix_fmt_name = av_get_pix_fmt_name(hw_config->pix_fmt)) {
+					cap.hw_pix_fmt = pix_fmt_name;
+				}
+			}
+			else if (is_generic_decoder_row(cap)) {
+				cap.failure_reason =
+					std::string("decoder does not advertise HW_DEVICE_CTX config for ") +
+					codec_name(cap.codec_id) + " + " + backend_name(cap.backend);
+				return;
+			}
+
+			cap.failure_reason = "dynamic probe pending";
+		}
+
+		void run_dynamic_decode_check(
+			const std::filesystem::path& test_media_dir,
+			DecodeCapability& cap) {
+			if (cap.failure_reason != "dynamic probe pending") {
+				return;
+			}
+
+			cap.supported = false;
+
+			const AVPixelFormat wanted_pix_fmt = av_get_pix_fmt(cap.hw_pix_fmt.c_str());
+			if (wanted_pix_fmt == AV_PIX_FMT_NONE) {
+				cap.failure_reason =
+					"unknown expected hardware pixel format: " + cap.hw_pix_fmt;
+				return;
+			}
+
+			const AVHWDeviceType hw_type = to_av_hwdevice_type(cap.backend);
+			if (hw_type == AV_HWDEVICE_TYPE_NONE) {
+				cap.failure_reason =
+					std::string("missing AVHWDeviceType for backend: ") +
+					backend_name(cap.backend);
+				return;
+			}
+
+			const AVCodec* decoder = find_decoder(cap);
+			if (!decoder) {
+				cap.failure_reason =
+					"decoder disappeared after static pass: " + cap.decoder_id;
+				return;
+			}
+
+			std::vector<std::uint8_t> sample_bytes;
+			std::string load_error;
+			if (!load_probe_asset(test_media_dir, cap.sample_asset, &sample_bytes, &load_error)) {
+				cap.failure_reason = load_error;
+				return;
+			}
+
+			FfmpegMemoryFormat input;
+			std::string input_error;
+
+			if (!input.open(
+				sample_bytes.data(),
+				sample_bytes.size(),
+				cap.sample_asset.c_str(),
+				&input_error)) {
+				cap.failure_reason =
+					"failed to open probe asset through FFmpeg: " + input_error;
+				return;
+			}
+
+			AVFormatContext* fmt = input.context();
+			const int stream_index = find_video_stream_index(fmt);
+
+			if (stream_index < 0) {
+				cap.failure_reason =
+					"probe asset has no video stream: " + cap.sample_asset;
+				return;
+			}
+
+			AVStream* stream = fmt->streams[stream_index];
+			if (!stream || !stream->codecpar) {
+				cap.failure_reason =
+					"probe asset has invalid video stream: " + cap.sample_asset;
+				return;
+			}
+
+			AVBufferRef* raw_device = nullptr;
+			int ret = av_hwdevice_ctx_create(&raw_device, hw_type, nullptr, nullptr, 0);
+			ffmpeg_utils::FfmpegBufferRef hw_device(raw_device);
+
+			if (ret < 0) {
+				cap.failure_reason =
+					std::string("failed to create HW device ") +
+					hwdevice_type_name(hw_type) + ": " +
+					ffmpeg_utils::error_string(ret);
+				return;
+			}
+
+			ffmpeg_utils::FfmpegCodecContext codec_ctx(avcodec_alloc_context3(decoder));
+			if (!codec_ctx.ctx) {
+				cap.failure_reason = "avcodec_alloc_context3 failed";
+				return;
+			}
+
+			ret = avcodec_parameters_to_context(codec_ctx.ctx, stream->codecpar);
+			if (ret < 0) {
+				cap.failure_reason =
+					"avcodec_parameters_to_context failed: " +
+					ffmpeg_utils::error_string(ret);
+				return;
+			}
+
+			DecodeProbeFormatState format_state;
+			format_state.wanted_pix_fmt = wanted_pix_fmt;
+
+			codec_ctx.ctx->pkt_timebase = stream->time_base;
+			codec_ctx.ctx->opaque = &format_state;
+			codec_ctx.ctx->get_format = get_decode_probe_hw_format;
+			codec_ctx.ctx->hw_device_ctx = av_buffer_ref(hw_device.ref);
+
+			if (!codec_ctx.ctx->hw_device_ctx) {
+				cap.failure_reason = "failed to reference HW device context";
+				return;
+			}
+
+			ret = avcodec_open2(codec_ctx.ctx, decoder, nullptr);
+			if (ret < 0) {
+				cap.failure_reason =
+					std::string("avcodec_open2 failed for decoder ") +
+					(cap.decoder_id.empty() ? decoder->name : cap.decoder_id) +
+					": " + ffmpeg_utils::error_string(ret);
+				return;
+			}
+
+			ffmpeg_utils::FfmpegPacket packet(av_packet_alloc());
+			ffmpeg_utils::FfmpegFrame frame(av_frame_alloc());
+
+			if (!packet.packet || !frame.frame) {
+				cap.failure_reason = "failed to allocate AVPacket or AVFrame";
+				return;
+			}
+
+			bool saw_any_frame = false;
+			std::string first_frame_format;
+			std::string decode_error;
+
+			for (int packets_read = 0; packets_read < kMaxDecodeProbePackets && !cap.supported;) {
+				ret = av_read_frame(fmt, packet.packet);
+				if (ret < 0) {
+					break;
+				}
+
+				if (packet.packet->stream_index != stream_index) {
+					av_packet_unref(packet.packet);
+					continue;
+				}
+
+				++packets_read;
+
+				int send_ret = avcodec_send_packet(codec_ctx.ctx, packet.packet);
+
+				if (send_ret == AVERROR(EAGAIN)) {
+					if (!receive_probe_frames(
+						codec_ctx.ctx,
+						frame.frame,
+						cap,
+						wanted_pix_fmt,
+						saw_any_frame,
+						first_frame_format,
+						decode_error)) {
+						cap.failure_reason = decode_error;
+						av_packet_unref(packet.packet);
+						return;
+					}
+
+					if (!cap.supported) {
+						send_ret = avcodec_send_packet(codec_ctx.ctx, packet.packet);
+					}
+				}
+
+				av_packet_unref(packet.packet);
+
+				if (cap.supported) {
+					return;
+				}
+
+				if (send_ret < 0) {
+					cap.failure_reason =
+						"avcodec_send_packet failed: " +
+						ffmpeg_utils::error_string(send_ret);
+					return;
+				}
+
+				if (!receive_probe_frames(
+					codec_ctx.ctx,
+					frame.frame,
+					cap,
+					wanted_pix_fmt,
+					saw_any_frame,
+					first_frame_format,
+					decode_error)) {
+					cap.failure_reason = decode_error;
+					return;
+				}
+			}
+
+			if (!cap.supported) {
+				const int flush_ret = avcodec_send_packet(codec_ctx.ctx, nullptr);
+				if (flush_ret < 0 && flush_ret != AVERROR_EOF) {
+					cap.failure_reason =
+						"decoder flush failed: " +
+						ffmpeg_utils::error_string(flush_ret);
+					return;
+				}
+
+				if (!receive_probe_frames(
+					codec_ctx.ctx,
+					frame.frame,
+					cap,
+					wanted_pix_fmt,
+					saw_any_frame,
+					first_frame_format,
+					decode_error)) {
+					cap.failure_reason = decode_error;
+					return;
+				}
+			}
+
+			if (cap.supported) {
+				return;
+			}
+
+			if (!saw_any_frame) {
+				cap.failure_reason =
+					"decoder opened but produced no frames from probe asset";
+				return;
+			}
+
+			cap.failure_reason =
+				"decoded frames, but first frame format was " +
+				(first_frame_format.empty() ? std::string("unknown") : first_frame_format) +
+				"; expected hardware format " + cap.hw_pix_fmt;
+		}
+
+	}  // namespace
+
+	[[nodiscard]] std::vector<DecodeCapability>& run_decode_pass(
+		const std::string& test_media_dir) {
+		std::vector<DecodeCapability> dec_caps_arr = make_default_decode_capabilities();
+
+		for (DecodeCapability& cap : dec_caps_arr) {
+			run_static_decode_check(cap);
+		}
+
+		const std::filesystem::path media_dir(test_media_dir);
+
+		for (DecodeCapability& cap : dec_caps_arr) {
+			run_dynamic_decode_check(media_dir, cap);
+		}
+
+		return dec_caps_arr;
 	}
 
-	std::vector<EncodeCapability> run_encode_pass() {
+	[[nodiscard]] std::vector<EncodeCapability>& run_encode_pass() {
 
 	}
 
 
 	HardwareCapabilities probe_hardware_caps(
-		const std::filesystem::path& test_media_dir,
+		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus) {
 
 		ffmpeg_utils::init_once();
@@ -337,7 +879,7 @@ namespace AnimationAPP::media {
 		snap.gpus = gpus;
 		snap.captured_at_unix_ms = query_unix_ms_now();
 
-		snap.decode = run_decode_pass();
+		snap.decode = run_decode_pass(test_media_dir);
 
 		snap.encode = run_encode_pass();
 
