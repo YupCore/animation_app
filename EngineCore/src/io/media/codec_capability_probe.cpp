@@ -1,556 +1,522 @@
 #include "io/media/codec_capability_probe.h"
 
+#include "io/media/ffmpeg_memory_format.h"
 #include "io/media/ffmpeg_utils.h"
 
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/frame.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/pixfmt.h>
 }
 
 namespace AnimationAPP::media {
 
-namespace {
+	using nlohmann::json;
 
-using nlohmann::json;
+	// --- system info gathering ---
 
-// --- string labels for enums ---
+#ifdef _WIN32
+#include <common/utilities.h>
+#include <winternl.h>
+#ifndef NT_SUCCESS
+#define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
+#endif
 
-constexpr const char* kBackendStrings[] = {
-    "none",       // ProbeBackend::None
-    "d3d11va",    // ProbeBackend::D3D11VA
-    "d3d12va",    // ProbeBackend::D3D12VA
-    "dxva2",      // ProbeBackend::DXVA2
-    "qsv",        // ProbeBackend::QSV
-    "cuda",       // ProbeBackend::CUDA
-    "vulkan",     // ProbeBackend::Vulkan
-};
+	std::string query_windows_version()
+	{
+		using RtlGetVersionFn = NTSTATUS(WINAPI*)(PRTL_OSVERSIONINFOW);
 
-const char* backend_label(ProbeBackend b) {
-  const auto index = static_cast<std::size_t>(b);
-  if (index >= sizeof(kBackendStrings) / sizeof(kBackendStrings[0])) {
-    return "none";
-  }
-  return kBackendStrings[index];
-}
+		HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+		if (!ntdll) {
+			return "unknown";
+		}
 
-bool backend_from_string(std::string_view s, ProbeBackend* out) {
-  for (std::size_t i = 0; i < sizeof(kBackendStrings) / sizeof(kBackendStrings[0]); ++i) {
-    if (s == kBackendStrings[i]) {
-      *out = static_cast<ProbeBackend>(i);
-      return true;
-    }
-  }
-  return false;
-}
+		auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
+			GetProcAddress(ntdll, "RtlGetVersion")
+			);
 
-constexpr const char* kStageStrings[] = {
-    "none",                  // ProbeStage::None
-    "codec_found",           // ProbeStage::CodecFound
-    "hw_config_advertised",  // ProbeStage::HwConfigAdvertised
-    "hw_device_created",     // ProbeStage::HwDeviceCreated
-    "codec_opened",          // ProbeStage::CodecOpened
-    "hw_frame_received",     // ProbeStage::HwFrameReceived
-    "encoded_packet_produced", // ProbeStage::EncodedPacketProduced
-};
+		if (!rtl_get_version) {
+			return "unknown";
+		}
 
-const char* stage_label(ProbeStage s) {
-  const auto index = static_cast<std::size_t>(s);
-  if (index >= sizeof(kStageStrings) / sizeof(kStageStrings[0])) {
-    return "none";
-  }
-  return kStageStrings[index];
-}
+		RTL_OSVERSIONINFOW info{};
+		info.dwOSVersionInfoSize = sizeof(info);
 
-bool stage_from_string(std::string_view s, ProbeStage* out) {
-  for (std::size_t i = 0; i < sizeof(kStageStrings) / sizeof(kStageStrings[0]); ++i) {
-    if (s == kStageStrings[i]) {
-      *out = static_cast<ProbeStage>(i);
-      return true;
-    }
-  }
-  return false;
-}
+		NTSTATUS status = rtl_get_version(&info);
+		if (!NT_SUCCESS(status)) {
+			return "unknown";
+		}
 
-const char* probe_backend_to_string_impl(ProbeBackend b) { return backend_label(b); }
-const char* probe_stage_to_string_impl(ProbeStage s) { return stage_label(s); }
+		return std::to_string(info.dwMajorVersion) + "." +
+			std::to_string(info.dwMinorVersion) + "." +
+			std::to_string(info.dwBuildNumber) + " " +
+			AnimationAPP::Utilities::WideToUtf8(info.szCSDVersion);
+	}
 
-// --- static pass: decode matrix ---
+#endif
 
-struct DecodeCandidate {
-  std::string codec_id;
-  AVCodecID codec_id_enum = AV_CODEC_ID_NONE;
-  ProbeBackend backend = ProbeBackend::None;
-  AVHWDeviceType device_type = AV_HWDEVICE_TYPE_NONE;
-  std::string sample_asset;
-};
+	std::string query_os_name() {
+#ifdef _WIN32
+		return "windows";
+#else
+		return "unknown";
+#endif
+	}
 
-const std::vector<DecodeCandidate>& decode_candidate_table() {
-  static const std::vector<DecodeCandidate> table = {
-      // h264
-      {"h264", AV_CODEC_ID_H264, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_h264_8bit_420.mp4"},
-      {"h264", AV_CODEC_ID_H264, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_h264_8bit_420.mp4"},
-      {"h264", AV_CODEC_ID_H264, ProbeBackend::QSV, AV_HWDEVICE_TYPE_QSV,
-       "probe_h264_8bit_420.mp4"},
-      {"h264", AV_CODEC_ID_H264, ProbeBackend::DXVA2, AV_HWDEVICE_TYPE_DXVA2,
-       "probe_h264_8bit_420.mp4"},
-      // hevc 8-bit
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_hevc_main_8bit_420.mp4"},
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_hevc_main_8bit_420.mp4"},
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::QSV, AV_HWDEVICE_TYPE_QSV,
-       "probe_hevc_main_8bit_420.mp4"},
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::DXVA2, AV_HWDEVICE_TYPE_DXVA2,
-       "probe_hevc_main_8bit_420.mp4"},
-      // hevc 10-bit
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_hevc_main10_10bit_420.mp4"},
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_hevc_main10_10bit_420.mp4"},
-      {"hevc", AV_CODEC_ID_HEVC, ProbeBackend::QSV, AV_HWDEVICE_TYPE_QSV,
-       "probe_hevc_main10_10bit_420.mp4"},
-      // vp8
-      {"vp8", AV_CODEC_ID_VP8, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_vp8_8bit_420.webm"},
-      {"vp8", AV_CODEC_ID_VP8, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_vp8_8bit_420.webm"},
-      // vp9 profile 0 (8-bit)
-      {"vp9", AV_CODEC_ID_VP9, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_vp9_profile0_8bit_420.webm"},
-      {"vp9", AV_CODEC_ID_VP9, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_vp9_profile0_8bit_420.webm"},
-      {"vp9", AV_CODEC_ID_VP9, ProbeBackend::QSV, AV_HWDEVICE_TYPE_QSV,
-       "probe_vp9_profile0_8bit_420.webm"},
-      // vp9 profile 2 (10-bit)
-      {"vp9", AV_CODEC_ID_VP9, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_vp9_profile2_10bit_420.webm"},
-      {"vp9", AV_CODEC_ID_VP9, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_vp9_profile2_10bit_420.webm"},
-      // av1 8-bit
-      {"av1", AV_CODEC_ID_AV1, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_av1_main_8bit_420.mkv"},
-      {"av1", AV_CODEC_ID_AV1, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_av1_main_8bit_420.mkv"},
-      {"av1", AV_CODEC_ID_AV1, ProbeBackend::QSV, AV_HWDEVICE_TYPE_QSV,
-       "probe_av1_main_8bit_420.mkv"},
-      // av1 10-bit
-      {"av1", AV_CODEC_ID_AV1, ProbeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA,
-       "probe_av1_main10_10bit_420.mkv"},
-      {"av1", AV_CODEC_ID_AV1, ProbeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA,
-       "probe_av1_main10_10bit_420.mkv"},
-  };
-  return table;
-}
+	std::string query_os_version() {
+#ifdef _WIN32
+		return query_windows_version();
+#else
+		return "unknown";
+#endif
+	}
 
-// Find a hw config matching (device_type). Returns nullptr if the
-// decoder does not advertise a matching hardware config.
-const AVCodecHWConfig* find_hw_config(const AVCodec* codec, AVHWDeviceType device_type) {
-  if (!codec || device_type == AV_HWDEVICE_TYPE_NONE) {
-    return nullptr;
-  }
-  for (int index = 0;; ++index) {
-    const AVCodecHWConfig* config = avcodec_get_hw_config(codec, index);
-    if (!config) {
-      return nullptr;
-    }
-    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 &&
-        config->device_type == device_type) {
-      return config;
-    }
-  }
-}
+	std::string query_cpu_arch() {
+#if defined(_M_X64) || defined(__x86_64__) || defined(__amd64__)
+		return "x86_64";
+#elif defined(_M_ARM64) || defined(__aarch64__)
+		return "arm64";
+#elif defined(_M_IX86) || defined(__i386__)
+		return "x86";
+#else
+		return "unknown";
+#endif
+	}
 
-DecodeCapability probe_decode_candidate(const DecodeCandidate& c) {
-  DecodeCapability cap;
-  cap.codec_id = c.codec_id;
-  cap.backend = c.backend;
-  cap.sample_asset = c.sample_asset;
-  cap.supported = std::nullopt;  // static pass leaves verdicts open
-  cap.last_successful_stage = ProbeStage::None;
-  cap.failure_reason.clear();
-  cap.hw_pix_fmt.clear();
+	std::int64_t query_unix_ms_now() {
+		using namespace std::chrono;
+		return duration_cast<milliseconds>(
+			system_clock::now().time_since_epoch())
+			.count();
+	}
 
-  const AVCodec* decoder = avcodec_find_decoder(c.codec_id_enum);
-  if (!decoder) {
-    cap.failure_reason = "decoder not found";
-    return cap;
-  }
-  cap.last_successful_stage = ProbeStage::CodecFound;
+	std::uint64_t query_ffmpeg_config_hash() {
+		// Hash over a concatenation of the three FFmpeg configuration
+		// strings. The 64-char hex digest is part of the cache key, so a
+		// rebuild of FFmpeg itself invalidates the cache.
+		std::string combined;
+		combined.reserve(1024);
+		if (const char* s = avformat_configuration()) {
+			combined.append("avformat:");
+			combined.append(s);
+		}
+		if (const char* s = avcodec_configuration()) {
+			combined.append("|avcodec:");
+			combined.append(s);
+		}
+		if (const char* s = av_version_info()) {
+			combined.append("|avutil:");
+			combined.append(s);
+		}
+		return AnimationAPP::hash_string(std::string_view(combined.data(), combined.size()));
+	}
 
-  const AVCodecHWConfig* hw_config = find_hw_config(decoder, c.device_type);
-  if (!hw_config) {
-    cap.failure_reason = "no matching FFmpeg hardware config";
-    return cap;
-  }
-  cap.last_successful_stage = ProbeStage::HwConfigAdvertised;
-  const char* pix_name = av_get_pix_fmt_name(hw_config->pix_fmt);
-  cap.hw_pix_fmt = pix_name ? pix_name : "";
-  return cap;
-}
+	std::uint64_t query_probe_assets_hash(
+		const std::filesystem::path& test_media_dir) {
+		std::uint64_t hash = AnimationAPP::kHashSeed64;
 
-// --- static pass: encode candidate list ---
+		// Version the hash layout so future changes invalidate old cache entries.
+		hash = AnimationAPP::hash_combine(hash, 1u);
 
-struct EncodeCandidate {
-  const char* encoder_id = nullptr;
-  std::string codec_id;
-  AVPixelFormat preferred_first_pix_fmt = AV_PIX_FMT_NONE;
-};
+		for (const char* name : kAssetFilenames) {
+			const std::filesystem::path asset_path = test_media_dir / name;
 
-const std::vector<EncodeCandidate>& encode_candidate_table() {
-  static const std::vector<EncodeCandidate> table = {
-      // h264
-      {"h264_nvenc", "h264", AV_PIX_FMT_NV12},
-      {"h264_qsv", "h264", AV_PIX_FMT_NV12},
-      {"h264_amf", "h264", AV_PIX_FMT_NV12},
-      {"h264_mf", "h264", AV_PIX_FMT_NV12},
-      {"libopenh264", "h264", AV_PIX_FMT_YUV420P},
-      // hevc
-      {"hevc_nvenc", "hevc", AV_PIX_FMT_NV12},
-      {"hevc_qsv", "hevc", AV_PIX_FMT_NV12},
-      {"hevc_amf", "hevc", AV_PIX_FMT_NV12},
-      {"hevc_mf", "hevc", AV_PIX_FMT_NV12},
-      // av1
-      {"av1_nvenc", "av1", AV_PIX_FMT_NV12},
-      {"av1_qsv", "av1", AV_PIX_FMT_NV12},
-      {"av1_amf", "av1", AV_PIX_FMT_NV12},
-      {"libsvtav1", "av1", AV_PIX_FMT_YUV420P},
-      {"libaom-av1", "av1", AV_PIX_FMT_YUV420P},
-      // vp8
-      {"libvpx", "vp8", AV_PIX_FMT_YUV420P},
-      // vp9
-      {"vp9_qsv", "vp9", AV_PIX_FMT_NV12},
-      {"libvpx-vp9", "vp9", AV_PIX_FMT_YUV420P},
-  };
-  return table;
-}
+			// Keep asset identity/order explicit instead of hashing one ambiguous
+			// concatenated byte stream.
+			hash = AnimationAPP::hash_combine_string(hash, name);
 
-EncodeCapability probe_encode_candidate(const EncodeCandidate& c) {
-  EncodeCapability cap;
-  cap.encoder_id = c.encoder_id ? c.encoder_id : "";
-  cap.codec_id = c.codec_id;
-  cap.supported = std::nullopt;
-  cap.last_successful_stage = ProbeStage::None;
-  cap.failure_reason.clear();
+			std::ifstream file(asset_path, std::ios::binary);
+			if (!file) {
+				// Missing/unreadable asset participates in the hash.
+				hash = AnimationAPP::hash_combine(hash, 0u);
+				continue;
+			}
 
-  const AVCodec* encoder = c.encoder_id
-      ? avcodec_find_encoder_by_name(c.encoder_id)
-      : nullptr;
-  if (!encoder) {
-    cap.failure_reason = "encoder not found";
-    return cap;
-  }
-  cap.last_successful_stage = ProbeStage::CodecFound;
+			hash = AnimationAPP::hash_combine(hash, 1u);
 
-  const char* pix_name = av_get_pix_fmt_name(c.preferred_first_pix_fmt);
-  cap.chosen_pix_fmt = pix_name ? pix_name : "yuv420p";
-  return cap;
-}
+			constexpr std::size_t kChunk = 64 * 1024;
+			std::array<std::uint8_t, kChunk> buffer{};
 
-// --- JSON (de)serialization ---
+			std::uint64_t total_bytes = 0;
 
-// nlohmann::json is std::map-backed by default -> keys are emitted
-// in sorted order. The fields below are written in the same order
-// they appear in the schema, but readers must not depend on order
-// either way.
+			while (file) {
+				file.read(
+					reinterpret_cast<char*>(buffer.data()),
+					static_cast<std::streamsize>(buffer.size()));
 
-json verdict_to_json(const std::optional<bool>& v) {
-  if (!v.has_value()) {
-    return json(nullptr);
-  }
-  return json(*v);
-}
+				const std::streamsize got = file.gcount();
+				if (got > 0) {
+					const auto got_size = static_cast<std::size_t>(got);
 
-bool verdict_from_json(const json& j, std::optional<bool>* out) {
-  if (j.is_null()) {
-    *out = std::nullopt;
-    return true;
-  }
-  if (j.is_boolean()) {
-    *out = j.get<bool>();
-    return true;
-  }
-  return false;
-}
+					hash = AnimationAPP::hash_bytes(buffer.data(), got_size, hash);
+					total_bytes += static_cast<std::uint64_t>(got_size);
+				}
+			}
 
-json decode_capability_to_json(const DecodeCapability& c) {
-  json j = json::object();
-  j["codec_id"] = c.codec_id;
-  j["backend"] = backend_label(c.backend);
-  j["supported"] = verdict_to_json(c.supported);
-  j["last_successful_stage"] = stage_label(c.last_successful_stage);
-  j["failure_reason"] = c.failure_reason;
-  j["hw_pix_fmt"] = c.hw_pix_fmt;
-  j["sample_asset"] = c.sample_asset;
-  return j;
-}
+			// Boundary marker. Prevents accidental ambiguity between differently
+			// split asset contents.
+			hash = AnimationAPP::hash_combine(hash, total_bytes);
+		}
 
-bool decode_capability_from_json(const json& j, DecodeCapability* out) {
-  if (!j.is_object() || !out) {
-    return false;
-  }
-  out->codec_id = j.value("codec_id", std::string());
-  std::string backend_str = j.value("backend", std::string("none"));
-  if (!backend_from_string(backend_str, &out->backend)) {
-    out->backend = ProbeBackend::None;
-  }
-  if (!verdict_from_json(j.at("supported"), &out->supported)) {
-    return false;
-  }
-  std::string stage_str = j.value("last_successful_stage", std::string("none"));
-  if (!stage_from_string(stage_str, &out->last_successful_stage)) {
-    out->last_successful_stage = ProbeStage::None;
-  }
-  out->failure_reason = j.value("failure_reason", std::string());
-  out->hw_pix_fmt = j.value("hw_pix_fmt", std::string());
-  out->sample_asset = j.value("sample_asset", std::string());
-  return true;
-}
+		return hash;
+	}
 
-json encode_capability_to_json(const EncodeCapability& c) {
-  json j = json::object();
-  j["encoder_id"] = c.encoder_id;
-  j["codec_id"] = c.codec_id;
-  j["supported"] = verdict_to_json(c.supported);
-  j["last_successful_stage"] = stage_label(c.last_successful_stage);
-  j["failure_reason"] = c.failure_reason;
-  j["chosen_pix_fmt"] = c.chosen_pix_fmt;
-  return j;
-}
+	std::vector<DecodeCapability> make_default_decode_capabilities() {
+		std::vector<DecodeCapability> dec_caps_arr;
 
-bool encode_capability_from_json(const json& j, EncodeCapability* out) {
-  if (!j.is_object() || !out) {
-    return false;
-  }
-  out->encoder_id = j.value("encoder_id", std::string());
-  out->codec_id = j.value("codec_id", std::string());
-  if (!verdict_from_json(j.at("supported"), &out->supported)) {
-    return false;
-  }
-  std::string stage_str = j.value("last_successful_stage", std::string("none"));
-  if (!stage_from_string(stage_str, &out->last_successful_stage)) {
-    out->last_successful_stage = ProbeStage::None;
-  }
-  out->failure_reason = j.value("failure_reason", std::string());
-  out->chosen_pix_fmt = j.value("chosen_pix_fmt", std::string());
-  return true;
-}
+		auto add = [&](CodecId codec,
+			DecodeBackend backend,
+			const char* decoder_id,
+			const char* hw_pix_fmt,
+			const char* sample_asset) {
+				DecodeCapability cap;
+				cap.codec_id = codec;
+				cap.backend = backend;
+				cap.decoder_id = decoder_id ? decoder_id : "";
+				cap.supported = false;
+				cap.failure_reason = "not probed yet";
+				cap.hw_pix_fmt = hw_pix_fmt ? hw_pix_fmt : "";
+				cap.sample_asset = sample_asset ? sample_asset : "";
+				dec_caps_arr.push_back(std::move(cap));
+			};
 
-json gpu_identity_to_json(const GpuIdentity& g) {
-  json j = json::object();
-  j["adapter_luid"] = g.adapter_luid;
-  j["name"] = g.name;
-  // Hex-formatted so the JSON is human-readable. The adapter_luid
-  // string is already a hex fingerprint; the id fields follow the
-  // same convention for consistency.
-  char buffer[16] = {};
-  std::snprintf(buffer, sizeof(buffer), "0x%04x", g.vendor_id);
-  j["vendor_id"] = buffer;
-  std::snprintf(buffer, sizeof(buffer), "0x%04x", g.device_id);
-  j["device_id"] = buffer;
-  std::snprintf(buffer, sizeof(buffer), "0x%04x", g.subsys_id);
-  j["subsys_id"] = buffer;
-  std::snprintf(buffer, sizeof(buffer), "0x%04x", g.revision);
-  j["revision"] = buffer;
-  j["dedicated_vram"] = g.dedicated_vram;
-  j["driver_version"] = g.driver_version;
-  j["d3d11_device_created"] = g.d3d11_device_created;
-  return j;
-}
+		// H.264 8-bit 4:2:0
+		add(CodecId::H264, DecodeBackend::D3D11VA, "h264", "d3d11", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::D3D12VA, "h264", "d3d12", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::DXVA2, "h264", "dxva2_vld", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::QSV, "h264_qsv", "qsv", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::CUDA, "h264", "cuda", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::CUDA, "h264_cuvid", "cuda", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::Vulkan, "h264", "vulkan", "probe_h264_8bit_420.mp4");
 
-bool gpu_identity_from_json(const json& j, GpuIdentity* out) {
-  if (!j.is_object() || !out) {
-    return false;
-  }
-  out->adapter_luid = j.value("adapter_luid", std::string());
-  out->name = j.value("name", std::string());
-  // The serialization layer formats these as `"0x1234"` so the JSON
-  // is human-readable; parse the hex on read.
-  auto parse_hex = [](const json& value, std::uint32_t fallback) {
-    if (value.is_string()) {
-      const std::string& s = value.get_ref<const std::string&>();
-      // Skip the optional "0x" / "0X" prefix.
-      const char* start = s.c_str();
-      if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        start += 2;
-      }
-      try {
-        return static_cast<std::uint32_t>(std::stoul(start, nullptr, 16));
-      } catch (...) {
-        return fallback;
-      }
-    }
-    if (value.is_number_unsigned()) {
-      return static_cast<std::uint32_t>(value.get<std::uint64_t>());
-    }
-    if (value.is_number_integer()) {
-      return static_cast<std::uint32_t>(value.get<std::int64_t>());
-    }
-    return fallback;
-  };
-  out->vendor_id = parse_hex(j.value("vendor_id", json(0)), 0);
-  out->device_id = parse_hex(j.value("device_id", json(0)), 0);
-  out->subsys_id = parse_hex(j.value("subsys_id", json(0)), 0);
-  out->revision = parse_hex(j.value("revision", json(0)), 0);
-  out->dedicated_vram = j.value("dedicated_vram", std::uint64_t{0});
-  out->driver_version = j.value("driver_version", std::string());
-  out->d3d11_device_created = j.value("d3d11_device_created", false);
-  return true;
-}
+		// HEVC Main 8-bit 4:2:0
+		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::D3D12VA, "hevc", "d3d12", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc_cuvid", "cuda", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main_8bit_420.mp4");
 
-}  // namespace
+		// HEVC Main10 10-bit 4:2:0
+		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::D3D12VA, "hevc", "d3d12", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc_cuvid", "cuda", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main10_10bit_420.mp4");
 
-// --- public to_json / from_json ---
+		// VP8 8-bit 4:2:0
+		add(CodecId::VP8, DecodeBackend::D3D11VA, "vp8", "d3d11", "probe_vp8_8bit_420.webm");
+		add(CodecId::VP8, DecodeBackend::D3D12VA, "vp8", "d3d12", "probe_vp8_8bit_420.webm");
+		add(CodecId::VP8, DecodeBackend::DXVA2, "vp8", "dxva2_vld", "probe_vp8_8bit_420.webm");
+		add(CodecId::VP8, DecodeBackend::CUDA, "vp8", "cuda", "probe_vp8_8bit_420.webm");
+		add(CodecId::VP8, DecodeBackend::CUDA, "vp8_cuvid", "cuda", "probe_vp8_8bit_420.webm");
+		add(CodecId::VP8, DecodeBackend::Vulkan, "vp8", "vulkan", "probe_vp8_8bit_420.webm");
 
-std::string to_json(const HardwareCapsSnapshot& snap) {
-  json j = json::object();
-  j["schema_version"] = snap.schema_version;
-  json ffmpeg = json::object();
-  ffmpeg["avcodec_version"] = snap.ffmpeg_avcodec_version;
-  ffmpeg["avformat_version"] = snap.ffmpeg_avformat_version;
-  ffmpeg["avutil_version"] = snap.ffmpeg_avutil_version;
-  ffmpeg["configuration_hash"] = snap.ffmpeg_configuration_hash;
-  j["ffmpeg"] = std::move(ffmpeg);
-  json system = json::object();
-  system["os"] = snap.os_name;
-  system["os_version"] = snap.os_version;
-  system["arch"] = snap.cpu_arch;
-  j["system"] = std::move(system);
-  j["probe_assets_hash"] = snap.probe_assets_hash;
-  j["app_version"] = snap.app_version;
+		// VP9 Profile 0, 8-bit 4:2:0
+		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::D3D12VA, "vp9", "d3d12", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9_cuvid", "cuda", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile0_8bit_420.webm");
 
-  json gpus = json::array();
-  for (const GpuIdentity& g : snap.gpus) {
-    gpus.push_back(gpu_identity_to_json(g));
-  }
-  j["gpus"] = std::move(gpus);
+		// VP9 Profile 2, 10-bit 4:2:0
+		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::D3D12VA, "vp9", "d3d12", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9_cuvid", "cuda", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile2_10bit_420.webm");
 
-  json results = json::object();
-  json decode = json::array();
-  for (const DecodeCapability& c : snap.decode) {
-    decode.push_back(decode_capability_to_json(c));
-  }
-  results["decode"] = std::move(decode);
-  json encode = json::array();
-  for (const EncodeCapability& c : snap.encode) {
-    encode.push_back(encode_capability_to_json(c));
-  }
-  results["encode"] = std::move(encode);
-  j["results"] = std::move(results);
+		// AV1 Main 8-bit 4:2:0
+		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::CUDA, "av1_cuvid", "cuda", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main_8bit_420.mkv");
 
-  j["captured_at_unix_ms"] = snap.captured_at_unix_ms;
-  return j.dump();
-}
+		// AV1 Main10 10-bit 4:2:0
+		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::CUDA, "av1_cuvid", "cuda", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main10_10bit_420.mkv");
 
-bool from_json(const std::string& text, HardwareCapsSnapshot* out) {
-  if (!out) {
-    return false;
-  }
-  json j;
-  try {
-    j = json::parse(text);
-  } catch (const json::exception&) {
-    return false;
-  }
-  if (!j.is_object()) {
-    return false;
-  }
-  out->schema_version = j.value("schema_version", 0u);
-  if (out->schema_version != 1u) {
-    return false;
-  }
-  out->app_version = j.value("app_version", std::string());
-  out->probe_assets_hash = j.value("probe_assets_hash", std::string());
-  out->captured_at_unix_ms = j.value("captured_at_unix_ms", std::int64_t{0});
+		return dec_caps_arr;
+	}
 
-  if (j.contains("ffmpeg") && j["ffmpeg"].is_object()) {
-    const json& ffmpeg = j["ffmpeg"];
-    out->ffmpeg_avcodec_version = ffmpeg.value("avcodec_version", std::string());
-    out->ffmpeg_avformat_version = ffmpeg.value("avformat_version", std::string());
-    out->ffmpeg_avutil_version = ffmpeg.value("avutil_version", std::string());
-    out->ffmpeg_configuration_hash = ffmpeg.value("configuration_hash", std::string());
-  }
+	std::vector<EncodeCapability> make_default_encode_capabilities() {
+		std::vector<EncodeCapability> enc_caps_arr;
 
-  if (j.contains("system") && j["system"].is_object()) {
-    const json& system = j["system"];
-    out->os_name = system.value("os", std::string());
-    out->os_version = system.value("os_version", std::string());
-    out->cpu_arch = system.value("arch", std::string());
-  }
+		auto add = [&](const char* encoder_id,
+			CodecId codec,
+			const char* chosen_pix_fmt) {
+				EncodeCapability cap;
+				cap.encoder_id = encoder_id ? encoder_id : "";
+				cap.codec_id = codec;
+				cap.supported = false;
+				cap.failure_reason = "not probed yet";
+				cap.chosen_pix_fmt = chosen_pix_fmt ? chosen_pix_fmt : "";
+				enc_caps_arr.push_back(std::move(cap));
+			};
 
-  out->gpus.clear();
-  if (j.contains("gpus") && j["gpus"].is_array()) {
-    for (const json& g : j["gpus"]) {
-      GpuIdentity identity;
-      if (gpu_identity_from_json(g, &identity)) {
-        out->gpus.push_back(std::move(identity));
-      }
-    }
-  }
+		// NVIDIA NVENC
+		add("h264_nvenc", CodecId::H264, "nv12");
+		add("hevc_nvenc", CodecId::HEVC, "nv12");
+		add("av1_nvenc", CodecId::AV1, "nv12");
 
-  out->decode.clear();
-  out->encode.clear();
-  if (j.contains("results") && j["results"].is_object()) {
-    const json& results = j["results"];
-    if (results.contains("decode") && results["decode"].is_array()) {
-      for (const json& c : results["decode"]) {
-        DecodeCapability cap;
-        if (decode_capability_from_json(c, &cap)) {
-          out->decode.push_back(std::move(cap));
-        }
-      }
-    }
-    if (results.contains("encode") && results["encode"].is_array()) {
-      for (const json& c : results["encode"]) {
-        EncodeCapability cap;
-        if (encode_capability_from_json(c, &cap)) {
-          out->encode.push_back(std::move(cap));
-        }
-      }
-    }
-  }
+		// Intel QSV
+		add("h264_qsv", CodecId::H264, "nv12");
+		add("hevc_qsv", CodecId::HEVC, "nv12");
+		add("vp9_qsv", CodecId::VP9, "nv12");
+		add("av1_qsv", CodecId::AV1, "nv12");
 
-  return true;
-}
+		// AMD AMF
+		add("h264_amf", CodecId::H264, "nv12");
+		add("hevc_amf", CodecId::HEVC, "nv12");
+		add("av1_amf", CodecId::AV1, "nv12");
 
-const char* probe_backend_to_string(ProbeBackend backend) {
-  return probe_backend_to_string_impl(backend);
-}
+		// Windows Media Foundation
+		add("h264_mf", CodecId::H264, "nv12");
+		add("hevc_mf", CodecId::HEVC, "nv12");
+		add("av1_mf", CodecId::AV1, "nv12");
 
-const char* probe_stage_to_string(ProbeStage stage) {
-  return probe_stage_to_string_impl(stage);
-}
+		// Software encoders: static availability only, no startup dynamic probe needed.
+		add("libopenh264", CodecId::H264, "yuv420p");
+		add("libvpx", CodecId::VP8, "yuv420p");
+		add("libvpx-vp9", CodecId::VP9, "yuv420p");
+		add("libaom-av1", CodecId::AV1, "yuv420p");
+		add("libsvtav1", CodecId::AV1, "yuv420p");
 
-// --- public static pass entry points ---
+		return enc_caps_arr;
+	}
 
-std::vector<DecodeCapability> run_decode_static_pass() {
-  ffmpeg_utils::init_once();
-  std::vector<DecodeCapability> results;
-  results.reserve(decode_candidate_table().size());
-  for (const DecodeCandidate& c : decode_candidate_table()) {
-    results.push_back(probe_decode_candidate(c));
-  }
-  return results;
-}
 
-std::vector<EncodeCapability> run_encode_static_pass() {
-  ffmpeg_utils::init_once();
-  std::vector<EncodeCapability> results;
-  results.reserve(encode_candidate_table().size());
-  for (const EncodeCandidate& c : encode_candidate_table()) {
-    results.push_back(probe_encode_candidate(c));
-  }
-  return results;
-}
+	std::vector<DecodeCapability> run_decode_pass() {
+
+	}
+
+	std::vector<EncodeCapability> run_encode_pass() {
+
+	}
+
+
+	HardwareCapabilities probe_hardware_caps(
+		const std::filesystem::path& test_media_dir,
+		const std::vector<GpuIdentity>& gpus) {
+
+		ffmpeg_utils::init_once();
+		HardwareCapabilities snap;
+		snap.schema_version = 1u;
+		snap.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
+		snap.os_name = query_os_name();
+		snap.os_version = query_os_version();
+		snap.cpu_arch = query_cpu_arch();
+		snap.probe_assets_hash = query_probe_assets_hash(test_media_dir);
+		snap.gpus = gpus;
+		snap.captured_at_unix_ms = query_unix_ms_now();
+
+		snap.decode = run_decode_pass();
+
+		snap.encode = run_encode_pass();
+
+		return snap;
+	}
+
+
+#pragma region JSON
+	NLOHMANN_JSON_SERIALIZE_ENUM(DecodeBackend, {
+		{DecodeBackend::None,    "None"},
+		{DecodeBackend::D3D11VA, "D3D11VA"},
+		{DecodeBackend::D3D12VA, "D3D12VA"},
+		{DecodeBackend::DXVA2,   "DXVA2"},
+		{DecodeBackend::QSV,     "QSV"},
+		{DecodeBackend::CUDA,    "CUDA"},
+		{DecodeBackend::Vulkan,  "Vulkan"},
+		});
+
+	NLOHMANN_JSON_SERIALIZE_ENUM(CodecId, {
+		{CodecId::None, "None"},
+		{CodecId::H264, "H264"},
+		{CodecId::HEVC, "HEVC"},
+		{CodecId::VP8,  "VP8"},
+		{CodecId::VP9,  "VP9"},
+		{CodecId::AV1,  "AV1"},
+		});
+
+	NLOHMANN_JSON_SERIALIZE_ENUM(EncodeBackend, {
+		{EncodeBackend::None,             "None"},
+		{EncodeBackend::Software,         "Software"},
+		{EncodeBackend::NVENC,            "NVENC"},
+		{EncodeBackend::QSV,              "QSV"},
+		{EncodeBackend::AMF,              "AMF"},
+		{EncodeBackend::MediaFoundation,  "MediaFoundation"},
+		});
+
+	NLOHMANN_JSON_SERIALIZE_ENUM(EncoderId, {
+		{EncoderId::None,        "None"},
+		{EncoderId::LibOpenH264, "LibOpenH264"},
+		{EncoderId::LibVpxVp8,   "LibVpxVp8"},
+		{EncoderId::LibVpxVp9,   "LibVpxVp9"},
+		{EncoderId::LibAomAv1,   "LibAomAv1"},
+		{EncoderId::LibSvtAv1,   "LibSvtAv1"},
+		{EncoderId::H264Nvenc,   "H264Nvenc"},
+		{EncoderId::HevcNvenc,   "HevcNvenc"},
+		{EncoderId::Av1Nvenc,    "Av1Nvenc"},
+		{EncoderId::H264Qsv,     "H264Qsv"},
+		{EncoderId::HevcQsv,     "HevcQsv"},
+		{EncoderId::Vp9Qsv,      "Vp9Qsv"},
+		{EncoderId::Av1Qsv,      "Av1Qsv"},
+		{EncoderId::H264Amf,     "H264Amf"},
+		{EncoderId::HevcAmf,     "HevcAmf"},
+		{EncoderId::Av1Amf,      "Av1Amf"},
+		{EncoderId::H264Mf,      "H264Mf"},
+		{EncoderId::HevcMf,      "HevcMf"},
+		{EncoderId::Av1Mf,       "Av1Mf"},
+		});
+
+	// ---------------------------------------------------------------------------
+	// 2. Struct serialization (plain free functions)
+	// ---------------------------------------------------------------------------
+
+	inline void to_json(nlohmann::json& j, const DecodeCapability& d) {
+		j = nlohmann::json{
+			{"codec_id",       d.codec_id},
+			{"backend",        d.backend},
+			{"decoder_id",     d.decoder_id},
+			{"supported",      d.supported},
+			{"failure_reason", d.failure_reason},
+			{"hw_pix_fmt",     d.hw_pix_fmt},
+			{"sample_asset",   d.sample_asset}
+		};
+	}
+
+	inline void from_json(const nlohmann::json& j, DecodeCapability& d) {
+		j.at("codec_id").get_to(d.codec_id);
+		j.at("backend").get_to(d.backend);
+		j.at("decoder_id").get_to(d.decoder_id);
+		j.at("supported").get_to(d.supported);
+		j.at("failure_reason").get_to(d.failure_reason);
+		j.at("hw_pix_fmt").get_to(d.hw_pix_fmt);
+		j.at("sample_asset").get_to(d.sample_asset);
+	}
+
+	// ---------------------------------------------------------------------------
+	inline void to_json(nlohmann::json& j, const EncodeCapability& e) {
+		j = nlohmann::json{
+			{"encoder_id",     e.encoder_id},
+			{"codec_id",       e.codec_id},
+			{"supported",      e.supported},
+			{"failure_reason", e.failure_reason},
+			{"chosen_pix_fmt", e.chosen_pix_fmt}
+		};
+	}
+
+	inline void from_json(const nlohmann::json& j, EncodeCapability& e) {
+		j.at("encoder_id").get_to(e.encoder_id);
+		j.at("codec_id").get_to(e.codec_id);
+		j.at("supported").get_to(e.supported);
+		j.at("failure_reason").get_to(e.failure_reason);
+		j.at("chosen_pix_fmt").get_to(e.chosen_pix_fmt);
+	}
+
+	// ---------------------------------------------------------------------------
+	inline void to_json(nlohmann::json& j, const GpuIdentity& g) {
+		j = nlohmann::json{
+			{"adapter_luid",          g.adapter_luid},
+			{"name",                  g.name},
+			{"vendor_id",             g.vendor_id},
+			{"device_id",             g.device_id},
+			{"subsys_id",             g.subsys_id},
+			{"revision",              g.revision},
+			{"dedicated_vram",        g.dedicated_vram},
+			{"driver_version",        g.driver_version},
+			{"d3d11_device_created",  g.d3d11_device_created}
+		};
+	}
+
+	inline void from_json(const nlohmann::json& j, GpuIdentity& g) {
+		j.at("adapter_luid").get_to(g.adapter_luid);
+		j.at("name").get_to(g.name);
+		j.at("vendor_id").get_to(g.vendor_id);
+		j.at("device_id").get_to(g.device_id);
+		j.at("subsys_id").get_to(g.subsys_id);
+		j.at("revision").get_to(g.revision);
+		j.at("dedicated_vram").get_to(g.dedicated_vram);
+		j.at("driver_version").get_to(g.driver_version);
+		j.at("d3d11_device_created").get_to(g.d3d11_device_created);
+	}
+
+	// ---------------------------------------------------------------------------
+	void to_json(nlohmann::json& j, const HardwareCapabilities& h) {
+		j = nlohmann::json{
+			{"schema_version",            h.schema_version},
+			{"ffmpeg_configuration_hash", h.ffmpeg_configuration_hash},
+			{"os_name",                   h.os_name},
+			{"os_version",                h.os_version},
+			{"cpu_arch",                  h.cpu_arch},
+			{"probe_assets_hash",         h.probe_assets_hash},
+			{"gpus",                      h.gpus},
+			{"decode",                    h.decode},
+			{"encode",                    h.encode},
+			{"captured_at_unix_ms",       h.captured_at_unix_ms}
+		};
+	}
+
+	void from_json(const nlohmann::json& j, HardwareCapabilities& h) {
+		j.at("schema_version").get_to(h.schema_version);
+		j.at("ffmpeg_configuration_hash").get_to(h.ffmpeg_configuration_hash);
+		j.at("os_name").get_to(h.os_name);
+		j.at("os_version").get_to(h.os_version);
+		j.at("cpu_arch").get_to(h.cpu_arch);
+		j.at("probe_assets_hash").get_to(h.probe_assets_hash);
+		j.at("gpus").get_to(h.gpus);
+		j.at("decode").get_to(h.decode);
+		j.at("encode").get_to(h.encode);
+		j.at("captured_at_unix_ms").get_to(h.captured_at_unix_ms);
+	}
+
+
+	std::string to_json(const HardwareCapabilities& caps)
+	{
+		nlohmann::json j = caps;
+		std::string json_str = j.dump();
+		return json_str;
+	}
+
+	bool from_json(const std::string& text, HardwareCapabilities* out)
+	{
+		try {
+			nlohmann::json j = nlohmann::json::parse(text);
+			*out = j.get<HardwareCapabilities>();
+			return true;
+		}
+		catch (const std::exception& e) {
+			// Handle parsing errors if necessary
+			return false;
+		}
+	}
+#pragma endregion JSON
 
 }  // namespace AnimationAPP::media

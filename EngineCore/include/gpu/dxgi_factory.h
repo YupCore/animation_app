@@ -18,7 +18,7 @@ namespace AnimationAPP::gpu {
 // on this adapter with a 12_1..11_0 feature level list. It is not a
 // capability guarantee for any specific FFmpeg D3D11VA backend.
 struct GpuAdapter {
-  std::wstring name;
+  std::string name;
   std::uint32_t vendor_id = 0;
   std::uint32_t device_id = 0;
   std::uint32_t subsys_id = 0;

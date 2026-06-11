@@ -1,40 +1,139 @@
 #pragma once
 
-#include "io/media/hardware_caps_types.h"
-
-#include <string>
+#include <filesystem>
 #include <vector>
 
-// Static-pass capability scan plus JSON serialization for the hardware
-// capabilities snapshot. The static pass is non-destructive: it only
-// looks up codecs and hardware configs; it never opens a device or
-// reads a frame. Each `DecodeCapability` / `EncodeCapability` leaves
-// `supported` as `std::nullopt` and `last_successful_stage` set to the
-// furthest stage the static pass reached. Phase 3 fills in the
-// verdict.
-
 namespace AnimationAPP::media {
+	// we assume this list will not change or change so rarely this assumption might be acceptable
+	static constexpr const char* kAssetFilenames[] = {
+	  "probe_h264_8bit_420.mp4",
+	  "probe_hevc_main_8bit_420.mp4",
+	  "probe_hevc_main10_10bit_420.mp4",
+	  "probe_vp8_8bit_420.webm",
+	  "probe_vp9_profile0_8bit_420.webm",
+	  "probe_vp9_profile2_10bit_420.webm",
+	  "probe_av1_main_8bit_420.mkv",
+	  "probe_av1_main10_10bit_420.mkv",
+	};
 
-// Decode matrix coverage: at least one row per (codec_id, backend)
-// combination called out in docs/ffmpeg_prober_guidance.md §2:
-//   H.264 × D3D11VA, CUDA, QSV, DXVA2
-//   HEVC 8-bit × D3D11VA, CUDA, QSV, DXVA2
-//   HEVC 10-bit × D3D11VA, CUDA, QSV, DXVA2
-//   VP8 × D3D11VA, CUDA
-//   VP9 profile 0 × D3D11VA, CUDA, QSV
-//   VP9 profile 2 × D3D11VA, CUDA
-//   AV1 8-bit × D3D11VA, CUDA, QSV
-//   AV1 10-bit × D3D11VA, CUDA
-std::vector<DecodeCapability> run_decode_static_pass();
+	enum class DecodeBackend : std::uint8_t {
+		None = 0,
+		D3D11VA = 1,
+		D3D12VA = 2,
+		DXVA2 = 3,
+		QSV = 4,
+		CUDA = 5,
+		Vulkan = 6,
+	};
 
-// Encode candidate list per docs/ffmpeg_prober_guidance.md §4.
-//   h264_nvenc, h264_qsv, h264_amf, h264_mf, libopenh264
-//   hevc_nvenc, hevc_qsv, hevc_amf, hevc_mf
-//   av1_nvenc, av1_qsv, av1_amf, libsvtav1, libaom-av1
-//   vp8_mf, libvpx
-//   vp9_qsv, libvpx-vp9
-// `chosen_pix_fmt` is the first entry of the candidate's preferred
-// format list. Phase 3 verifies that the encoder actually accepts it.
-std::vector<EncodeCapability> run_encode_static_pass();
+	enum class CodecId : std::uint8_t {
+		None = 0,
+		H264 = 1,
+		HEVC = 2,
+		VP8 = 3,
+		VP9 = 4,
+		AV1 = 5,
+	};
 
-}  // namespace AnimationAPP::media
+	enum class EncodeBackend : std::uint8_t {
+		None = 0,
+		Software = 1,
+		NVENC = 2,
+		QSV = 3,
+		AMF = 4,
+		MediaFoundation = 5,
+	};
+
+	enum class EncoderId : std::uint8_t {
+		None = 0,
+
+		// Software
+		LibOpenH264,
+		LibVpxVp8,
+		LibVpxVp9,
+		LibAomAv1,
+		LibSvtAv1,
+
+		// NVIDIA
+		H264Nvenc,
+		HevcNvenc,
+		Av1Nvenc,
+
+		// Intel
+		H264Qsv,
+		HevcQsv,
+		Vp9Qsv,
+		Av1Qsv,
+
+		// AMD
+		H264Amf,
+		HevcAmf,
+		Av1Amf,
+
+		// Windows Media Foundation
+		H264Mf,
+		HevcMf,
+		Av1Mf,
+	};
+
+	// One row of the decode capability matrix (codec x backend). The
+	// `sample_asset` field is the relative filename inside
+	struct DecodeCapability {
+		CodecId codec_id = CodecId::None;
+		DecodeBackend backend = DecodeBackend::None;
+
+		// Empty means "use generic decoder from AVCodecID".
+		// Non-empty means "use avcodec_find_decoder_by_name(decoder_id.c_str())".
+		std::string decoder_id;
+
+		bool supported = false;
+		std::string failure_reason;
+		std::string hw_pix_fmt;
+		std::string sample_asset;
+	};
+
+	struct EncodeCapability {
+		std::string encoder_id; // e.g. "h264_nvenc", "libsvtav1"
+		CodecId codec_id = CodecId::None; // e.g. "h264", "av1"
+		bool supported = false;
+		std::string failure_reason;
+		std::string chosen_pix_fmt;
+	};
+
+	// GPU identity used as a cache key. `driver_version` is the UMD version
+	// hex from IDXGIAdapter::CheckInterfaceSupport(__uuidof(IDXGIDevice)).
+	struct GpuIdentity {
+		std::string adapter_luid; // 16-char lowercase hex
+		std::string name;
+		std::uint32_t vendor_id = 0;
+		std::uint32_t device_id = 0;
+		std::uint32_t subsys_id = 0;
+		std::uint32_t revision = 0;
+		std::uint64_t dedicated_vram = 0; // bytes
+		std::string driver_version;
+		bool d3d11_device_created = false;
+	};
+
+	// Snapshot of the FFmpeg hardware capabilities. This is the single data structure that the prober produces and the engine consumes. It contains
+	// all the static + dynamic probe results, plus system info and the GPU list for cache key purposes. 
+	struct HardwareCapabilities {
+		std::uint32_t schema_version = 1;
+		std::uint64_t ffmpeg_configuration_hash;
+		std::string os_name; // e.g. "windows"
+		std::string os_version; // e.g. "10.0.26200"
+		std::string cpu_arch; // e.g. "x86_64"
+		std::uint64_t probe_assets_hash;
+		std::vector <GpuIdentity> gpus;
+		std::vector <DecodeCapability> decode;
+		std::vector <EncodeCapability> encode;
+		std::int64_t captured_at_unix_ms = 0;
+	};
+
+	std::string to_json(const HardwareCapabilities& caps);
+	bool from_json(const std::string& text, HardwareCapabilities* out);
+
+	HardwareCapabilities probe_hardware_caps(
+		const std::filesystem::path& test_media_dir,
+		const std::vector < GpuIdentity >& gpus);
+
+} // namespace AnimationAPP::media
