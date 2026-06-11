@@ -98,6 +98,7 @@ public:
     std::optional<media::HardwareCapabilities> hardwareCapabilitiesSnapshot() const;
     void setHardwareCapabilities(media::HardwareCapabilities caps);
     media::HardwareCapsStartupResult reprobeHardwareCapabilities();
+    bool pollHardwareCapsProgress(EngineHardwareCapsProgress* out_progress) const;
     bool startMediaExport(
         const EngineMediaExportRequest& request,
         std::string* out_error);
@@ -419,6 +420,8 @@ private:
     MediaExportSession m_media_export_session;
     mutable std::mutex m_hardwareCapsMutex;
     std::optional<media::HardwareCapabilities> m_hardwareCaps;
+    EngineHardwareCapsProgress m_hardwareCapsProgress =
+        engine_hardware_caps_progress_defaults_v1();
     std::string m_hardwareCapsTestMediaDir;
 };
 

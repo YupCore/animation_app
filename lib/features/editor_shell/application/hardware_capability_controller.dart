@@ -67,6 +67,7 @@ class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
     final completer = Completer<void>();
     _activeOperation = completer;
     state = HardwareCapabilityState.testing(source);
+    unawaited(_pollProgress(completer));
     await Future<void>.delayed(Duration.zero);
     try {
       final result = await action();
@@ -74,16 +75,34 @@ class HardwareCapabilityController extends Notifier<HardwareCapabilityState> {
         busy: false,
         result: () => result,
         errorMessage: () => null,
+        progress: () => state.progress,
       );
     } catch (error) {
       state = state.copyWith(
         busy: false,
         result: () => null,
         errorMessage: () => error.toString(),
+        progress: () => state.progress,
       );
     } finally {
       _activeOperation = null;
       completer.complete();
+    }
+  }
+
+  Future<void> _pollProgress(Completer<void> operation) async {
+    final engine = ref.read(engineServiceProvider.notifier);
+    while (_activeOperation == operation && !operation.isCompleted) {
+      try {
+        final progress = await engine.pollHardwareCapsProgress();
+        if (_activeOperation != operation || operation.isCompleted) {
+          return;
+        }
+        state = state.copyWith(progress: () => progress);
+      } catch (_) {
+        // Keep the probe running even if one progress poll fails.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 140));
     }
   }
 }

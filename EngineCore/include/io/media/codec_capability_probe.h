@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -161,12 +162,24 @@ namespace AnimationAPP::media {
 		std::string reason;
 	};
 
+	struct HardwareCapsProbeProgress {
+		bool active = false;
+		std::uint32_t completed_steps = 0;
+		std::uint32_t total_steps = 0;
+		std::string phase;
+		std::string detail;
+	};
+
+	using HardwareCapsProgressCallback =
+		std::function<void(const HardwareCapsProbeProgress&)>;
+
 	std::string to_json(const HardwareCapabilities& caps);
 	bool from_json(const std::string& text, HardwareCapabilities* out);
 
 	HardwareCapabilities probe_hardware_caps(
 		const std::string& test_media_dir,
-		const std::vector<GpuIdentity>& gpus);
+		const std::vector<GpuIdentity>& gpus,
+		const HardwareCapsProgressCallback& progress_callback = {});
 
 	HardwareCapsFingerprint collect_hardware_caps_fingerprint(
 		const std::string& test_media_dir,

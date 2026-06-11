@@ -1487,6 +1487,9 @@ typedef enum {
 #define ENGINE_MEDIA_EXPORT_ERROR_TEXT_MAX 256u
 #define ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1 1u
 #define ENGINE_HARDWARE_CAPS_REPROBE_REASON_MAX 512u
+#define ENGINE_HARDWARE_CAPS_PROGRESS_VERSION_1 1u
+#define ENGINE_HARDWARE_CAPS_PROGRESS_PHASE_MAX 64u
+#define ENGINE_HARDWARE_CAPS_PROGRESS_DETAIL_MAX 160u
 
 typedef struct {
     uint32_t struct_size;
@@ -1597,6 +1600,27 @@ engine_hardware_caps_reprobe_result_defaults_v1(void) {
     result.struct_size = (uint32_t)sizeof(EngineHardwareCapsReprobeResult);
     result.version = ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1;
     return result;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t active;
+    uint32_t completed_steps;
+    uint32_t total_steps;
+    uint32_t reserved0;
+    char phase[ENGINE_HARDWARE_CAPS_PROGRESS_PHASE_MAX];
+    char detail[ENGINE_HARDWARE_CAPS_PROGRESS_DETAIL_MAX];
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineHardwareCapsProgress;
+
+static inline EngineHardwareCapsProgress
+engine_hardware_caps_progress_defaults_v1(void) {
+    EngineHardwareCapsProgress progress = {0};
+    progress.struct_size = (uint32_t)sizeof(EngineHardwareCapsProgress);
+    progress.version = ENGINE_HARDWARE_CAPS_PROGRESS_VERSION_1;
+    return progress;
 }
 
 typedef enum {
@@ -1803,6 +1827,9 @@ EngineStatus engine_get_media_export_capabilities(
 EngineStatus engine_hardware_caps_reprobe(
     void* handle,
     EngineHardwareCapsReprobeResult* out_result);
+EngineStatus engine_poll_hardware_caps_progress(
+    void* handle,
+    EngineHardwareCapsProgress* out_progress);
 EngineStatus engine_hardware_caps_initialize(
     void* handle,
     EngineHardwareCapsReprobeResult* out_result);

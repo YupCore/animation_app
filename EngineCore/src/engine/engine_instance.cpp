@@ -114,6 +114,12 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
 media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
     bool manual_reset_requested)
 {
+    {
+        std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+        m_hardwareCapsProgress = engine_hardware_caps_progress_defaults_v1();
+        m_hardwareCapsProgress.active = 1u;
+    }
+
     const std::string test_media_dir =
         m_hardwareCapsTestMediaDir.empty()
             ? (std::filesystem::path(Utilities::getAssetsBasePath()) / "test_media").string()
@@ -123,7 +129,23 @@ media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
         media::load_or_probe_hardware_caps(
             test_media_dir,
             gpus,
-            manual_reset_requested);
+            manual_reset_requested,
+            [this](const media::HardwareCapsProbeProgress& progress) {
+                std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+                m_hardwareCapsProgress.active = progress.active ? 1u : 0u;
+                m_hardwareCapsProgress.completed_steps = progress.completed_steps;
+                m_hardwareCapsProgress.total_steps = progress.total_steps;
+                std::snprintf(
+                    m_hardwareCapsProgress.phase,
+                    sizeof(m_hardwareCapsProgress.phase),
+                    "%s",
+                    progress.phase.c_str());
+                std::snprintf(
+                    m_hardwareCapsProgress.detail,
+                    sizeof(m_hardwareCapsProgress.detail),
+                    "%s",
+                    progress.detail.c_str());
+            });
     if (startup.success) {
         setHardwareCapabilities(std::move(startup.caps));
         ENGINE_LOG(
@@ -185,6 +207,7 @@ void EngineInstance::shutdown()
     {
         std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
         m_hardwareCaps.reset();
+        m_hardwareCapsProgress = engine_hardware_caps_progress_defaults_v1();
     }
     m_hardwareCapsTestMediaDir.clear();
     if (m_renderer) {
@@ -425,6 +448,20 @@ void EngineInstance::setHardwareCapabilities(media::HardwareCapabilities caps)
         m_renderer->setHardwareCapabilities(
             renderer_caps ? &*renderer_caps : nullptr);
     }
+}
+
+bool EngineInstance::pollHardwareCapsProgress(
+    EngineHardwareCapsProgress* out_progress) const
+{
+    if (!out_progress ||
+        out_progress->struct_size != sizeof(EngineHardwareCapsProgress) ||
+        out_progress->version != ENGINE_HARDWARE_CAPS_PROGRESS_VERSION_1) {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
+    *out_progress = m_hardwareCapsProgress;
+    return true;
 }
 
 bool EngineInstance::startMediaExport(

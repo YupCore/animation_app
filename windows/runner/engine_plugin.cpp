@@ -296,6 +296,22 @@ static flutter::EncodableValue HardwareCapsProbeResultValue(
   });
 }
 
+static flutter::EncodableValue HardwareCapsProgressValue(
+    const EngineHardwareCapsProgress& progress) {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("active"),
+       flutter::EncodableValue(progress.active != 0u)},
+      {flutter::EncodableValue("completedSteps"),
+       flutter::EncodableValue(static_cast<int>(progress.completed_steps))},
+      {flutter::EncodableValue("totalSteps"),
+       flutter::EncodableValue(static_cast<int>(progress.total_steps))},
+      {flutter::EncodableValue("phase"),
+       flutter::EncodableValue(std::string(progress.phase))},
+      {flutter::EncodableValue("detail"),
+       flutter::EncodableValue(std::string(progress.detail))},
+  });
+}
+
 static bool ReadNumber(const flutter::EncodableValue& value, double* out) {
   if (const auto* number = std::get_if<int32_t>(&value)) {
     *out = static_cast<double>(*number);
@@ -6252,6 +6268,28 @@ void EnginePlugin::HandleLifecycleCall(
       }
       PostMessage(target, kPresentationEventMessage, 0, 0);
     }).detach();
+    return;
+
+  } else if (name == "pollHardwareCapsProgress") {
+    if (!engine_) {
+      result->Error(
+          "HARDWARE_CAPS_PROGRESS_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineHardwareCapsProgress progress =
+        engine_hardware_caps_progress_defaults_v1();
+    const EngineStatus status =
+        engine_poll_hardware_caps_progress(engine_, &progress);
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "HARDWARE_CAPS_PROGRESS_FAILED",
+          "engine_poll_hardware_caps_progress",
+          status);
+      return;
+    }
+    result->Success(HardwareCapsProgressValue(progress));
     return;
 
   } else if (name == "getMediaExportCapabilities") {

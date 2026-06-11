@@ -765,6 +765,35 @@ EngineStatus engine_hardware_caps_reprobe(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_poll_hardware_caps_progress(
+    void* handle,
+    EngineHardwareCapsProgress* out_progress)
+{
+    if (!handle) {
+        SetLastError("engine_poll_hardware_caps_progress: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_progress ||
+        out_progress->struct_size != sizeof(EngineHardwareCapsProgress) ||
+        out_progress->version != ENGINE_HARDWARE_CAPS_PROGRESS_VERSION_1) {
+        SetLastError("engine_poll_hardware_caps_progress: invalid output progress");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_poll_hardware_caps_progress: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->pollHardwareCapsProgress(out_progress)) {
+        SetLastError("engine_poll_hardware_caps_progress: renderer failed to read progress");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_hardware_caps_initialize(
     void* handle,
     EngineHardwareCapsReprobeResult* out_result)

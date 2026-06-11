@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -339,6 +340,37 @@ namespace AnimationAPP::media {
 		const char* hwdevice_type_name(AVHWDeviceType type) {
 			const char* name = av_hwdevice_get_type_name(type);
 			return name ? name : "unknown";
+		}
+
+		void report_progress(
+			const HardwareCapsProgressCallback& callback,
+			bool active,
+			std::uint32_t completed_steps,
+			std::uint32_t total_steps,
+			std::string phase,
+			std::string detail) {
+			if (!callback) {
+				return;
+			}
+
+			HardwareCapsProbeProgress progress;
+			progress.active = active;
+			progress.completed_steps = completed_steps;
+			progress.total_steps = total_steps;
+			progress.phase = std::move(phase);
+			progress.detail = std::move(detail);
+			callback(progress);
+		}
+
+		std::string describe_decode_progress(const DecodeCapability& cap) {
+			return std::string(codec_name(cap.codec_id)) + " / " +
+				backend_name(cap.backend);
+		}
+
+		std::string describe_encode_progress(const EncodeCapability& cap) {
+			return cap.encoder_id.empty()
+				? std::string(codec_name(cap.codec_id))
+				: cap.encoder_id;
 		}
 
 		bool is_hwdevice_type_available(AVHWDeviceType wanted) {
@@ -1298,19 +1330,38 @@ namespace AnimationAPP::media {
 #pragma endregion ffmpeg_boilerplate
 
 	[[nodiscard]] std::vector<DecodeCapability> run_decode_pass(
-		const std::string& test_media_dir) {
+		const std::string& test_media_dir,
+		const HardwareCapsProgressCallback& progress_callback,
+		std::uint32_t* completed_steps,
+		std::uint32_t total_steps) {
 		std::vector<DecodeCapability> dec_caps_arr = make_default_decode_capabilities();
 
 		for (DecodeCapability& cap : dec_caps_arr) {
+			report_progress(
+				progress_callback,
+				true,
+				*completed_steps,
+				total_steps,
+				"Decode probe",
+				"Static check: " + describe_decode_progress(cap));
 			run_static_decode_check(cap);
 			try_cuvid_fallback_static(cap);
+			++(*completed_steps);
 		}
 
 		const std::filesystem::path media_dir(test_media_dir);
 
 		for (DecodeCapability& cap : dec_caps_arr) {
+			report_progress(
+				progress_callback,
+				true,
+				*completed_steps,
+				total_steps,
+				"Decode probe",
+				"Dynamic check: " + describe_decode_progress(cap));
 			run_dynamic_decode_check(media_dir, cap);
 			try_cuvid_fallback_dynamic(media_dir, cap);
+			++(*completed_steps);
 		}
 
 		return dec_caps_arr;
@@ -1330,9 +1381,58 @@ namespace AnimationAPP::media {
 		return enc_caps_arr;
 	}
 
+	[[nodiscard]] std::vector<EncodeCapability> run_encode_pass(
+		const HardwareCapsProgressCallback& progress_callback,
+		std::uint32_t* completed_steps,
+		std::uint32_t total_steps) {
+		std::vector<EncodeCapability> enc_caps_arr = make_default_encode_capabilities();
+
+		for (EncodeCapability& cap : enc_caps_arr) {
+			report_progress(
+				progress_callback,
+				true,
+				*completed_steps,
+				total_steps,
+				"Encode probe",
+				"Static check: " + describe_encode_progress(cap));
+			run_static_encode_check(cap);
+			++(*completed_steps);
+		}
+
+		for (EncodeCapability& cap : enc_caps_arr) {
+			report_progress(
+				progress_callback,
+				true,
+				*completed_steps,
+				total_steps,
+				"Encode probe",
+				"Dynamic check: " + describe_encode_progress(cap));
+			run_dynamic_encode_check(cap);
+			++(*completed_steps);
+		}
+
+		return enc_caps_arr;
+	}
+
 	HardwareCapabilities probe_hardware_caps(
 		const std::string& test_media_dir,
-		const std::vector<GpuIdentity>& gpus) {
+		const std::vector<GpuIdentity>& gpus,
+		const HardwareCapsProgressCallback& progress_callback) {
+
+		const std::uint32_t decode_rows =
+			static_cast<std::uint32_t>(make_default_decode_capabilities().size());
+		const std::uint32_t encode_rows =
+			static_cast<std::uint32_t>(make_default_encode_capabilities().size());
+		const std::uint32_t total_steps = 1u + (decode_rows * 2u) + (encode_rows * 2u) + 1u;
+		std::uint32_t completed_steps = 0u;
+
+		report_progress(
+			progress_callback,
+			true,
+			completed_steps,
+			total_steps,
+			"Preparing probe",
+			"Collecting hardware capability inputs");
 
 		HardwareCapabilities snap;
 		const HardwareCapsFingerprint fingerprint =
@@ -1347,9 +1447,25 @@ namespace AnimationAPP::media {
 		snap.gpus = fingerprint.gpus;
 		snap.captured_at_unix_ms = query_unix_ms_now();
 
-		snap.decode = run_decode_pass(test_media_dir);
+		++completed_steps;
+		snap.decode = run_decode_pass(
+			test_media_dir,
+			progress_callback,
+			&completed_steps,
+			total_steps);
 
-		snap.encode = run_encode_pass();
+		snap.encode = run_encode_pass(
+			progress_callback,
+			&completed_steps,
+			total_steps);
+
+		report_progress(
+			progress_callback,
+			true,
+			total_steps - 1u,
+			total_steps,
+			"Saving results",
+			"Writing hardware capability cache");
 
 		return snap;
 	}

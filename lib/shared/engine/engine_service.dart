@@ -193,6 +193,68 @@ class EngineHardwareCapsReprobeResult {
   }
 }
 
+class EngineHardwareCapsProgress {
+  const EngineHardwareCapsProgress({
+    required this.active,
+    required this.completedSteps,
+    required this.totalSteps,
+    required this.phase,
+    required this.detail,
+  });
+
+  final bool active;
+  final int completedSteps;
+  final int totalSteps;
+  final String phase;
+  final String detail;
+
+  double? get fraction {
+    if (totalSteps <= 0) {
+      return null;
+    }
+    final value = completedSteps / totalSteps;
+    if (value.isNaN) {
+      return null;
+    }
+    return value.clamp(0.0, 1.0);
+  }
+
+  static EngineHardwareCapsProgress fromMethodChannelResult(Object? result) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine pollHardwareCapsProgress response has unexpected shape.',
+        details: result,
+      );
+    }
+
+    final active = result['active'];
+    final completedSteps = result['completedSteps'];
+    final totalSteps = result['totalSteps'];
+    final phase = result['phase'];
+    final detail = result['detail'];
+    if (active is! bool ||
+        completedSteps is! int ||
+        totalSteps is! int ||
+        phase is! String ||
+        detail is! String) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine pollHardwareCapsProgress response missing fields.',
+        details: result,
+      );
+    }
+
+    return EngineHardwareCapsProgress(
+      active: active,
+      completedSteps: completedSteps,
+      totalSteps: totalSteps,
+      phase: phase,
+      detail: detail,
+    );
+  }
+}
+
 class EngineHardwareCapabilities {
   const EngineHardwareCapabilities({
     required this.decode,
@@ -1141,6 +1203,13 @@ class EngineService extends _$EngineService {
       );
     }
     return result;
+  }
+
+  Future<EngineHardwareCapsProgress> pollHardwareCapsProgress() async {
+    _requireInitialized();
+    return EngineHardwareCapsProgress.fromMethodChannelResult(
+      await _lifecycle.invokeMethod<Object>('pollHardwareCapsProgress'),
+    );
   }
 
   Future<void> startMediaExport(EngineMediaExportRequest request) async {

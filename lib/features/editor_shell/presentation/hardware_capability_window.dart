@@ -69,7 +69,7 @@ class _HardwareCapabilityBody extends ConsumerWidget {
   @override
   widgets.Widget build(widgets.BuildContext context, WidgetRef ref) {
     if (state.busy) {
-      return const _TestingBody();
+      return _TestingBody(progress: state.progress);
     }
 
     final result = state.result;
@@ -102,38 +102,77 @@ class _HardwareCapabilityBody extends ConsumerWidget {
 }
 
 class _TestingBody extends StatelessWidget {
-  const _TestingBody();
+  const _TestingBody({required this.progress});
+
+  final EngineHardwareCapsProgress? progress;
 
   @override
   widgets.Widget build(widgets.BuildContext context) {
     final colors = ColorScheme.of(context);
+    final fraction = progress?.fraction;
+    final phase = progress?.phase.trim();
+    final detail = progress?.detail.trim();
+    final completedSteps = progress?.completedSteps ?? 0;
+    final totalSteps = progress?.totalSteps ?? 0;
     return widgets.Center(
-      child: widgets.Column(
-        mainAxisSize: widgets.MainAxisSize.min,
-        children: [
-          SizedBox.square(
-            dimension: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              color: colors.primary,
+      child: widgets.ConstrainedBox(
+        constraints: const widgets.BoxConstraints(maxWidth: 420),
+        child: widgets.Column(
+          mainAxisSize: widgets.MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 28,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: colors.primary,
+              ),
             ),
-          ),
-          const widgets.SizedBox(height: 14),
-          Text(
-            'Testing hardware capabilities',
-            style: TextStyle(
-              color: colors.foreground,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+            const widgets.SizedBox(height: 14),
+            Text(
+              'Testing hardware capabilities',
+              style: TextStyle(
+                color: colors.foreground,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          const widgets.SizedBox(height: 6),
-          Text(
-            'Decode and encode support will appear here when the probe finishes.',
-            textAlign: widgets.TextAlign.center,
-            style: TextStyle(color: colors.mutedForeground, fontSize: 11),
-          ),
-        ],
+            const widgets.SizedBox(height: 10),
+            widgets.ClipRRect(
+              borderRadius: widgets.BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: fraction,
+                minHeight: 5,
+                backgroundColor: colors.editorControlSurface,
+                color: colors.primary,
+              ),
+            ),
+            const widgets.SizedBox(height: 8),
+            Text(
+              phase == null || phase.isEmpty ? 'Preparing probe' : phase,
+              textAlign: widgets.TextAlign.center,
+              style: TextStyle(
+                color: colors.foreground,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const widgets.SizedBox(height: 4),
+            Text(
+              detail == null || detail.isEmpty
+                  ? 'Decode and encode support will appear here when the probe finishes.'
+                  : detail,
+              textAlign: widgets.TextAlign.center,
+              style: TextStyle(color: colors.mutedForeground, fontSize: 11),
+            ),
+            if (totalSteps > 0) ...[
+              const widgets.SizedBox(height: 6),
+              Text(
+                '$completedSteps / $totalSteps steps',
+                style: TextStyle(color: colors.mutedForeground, fontSize: 10),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

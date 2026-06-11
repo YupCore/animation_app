@@ -175,12 +175,37 @@ namespace AnimationAPP::media {
 	HardwareCapsStartupResult load_or_probe_hardware_caps(
 		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus,
-		bool manual_reset_requested)
+		bool manual_reset_requested,
+		const HardwareCapsProgressCallback& progress_callback)
 	{
 		HardwareCapsStartupResult result;
+		HardwareCapsProbeProgress last_progress;
+		const auto report_progress =
+			[&](const HardwareCapsProbeProgress& progress) {
+				last_progress = progress;
+				if (progress_callback) {
+					progress_callback(progress);
+				}
+			};
+
+		report_progress(HardwareCapsProbeProgress{
+			true,
+			0u,
+			0u,
+			"Preparing probe",
+			"Collecting hardware capability fingerprint",
+		});
 
 		const HardwareCapsFingerprint fingerprint =
 			collect_hardware_caps_fingerprint(test_media_dir, gpus);
+
+		report_progress(HardwareCapsProbeProgress{
+			true,
+			0u,
+			0u,
+			"Checking cache",
+			"Reading saved hardware capabilities",
+		});
 
 		HardwareCapsCacheLoadResult cache = load_hardware_caps_cache();
 		const HardwareCapabilities* cached_caps = cache.loaded ? &cache.caps : nullptr;
@@ -198,11 +223,18 @@ namespace AnimationAPP::media {
 			result.success = true;
 			result.reason = decision.reason;
 			result.caps = std::move(cache.caps);
+			report_progress(HardwareCapsProbeProgress{
+				false,
+				1u,
+				1u,
+				"Complete",
+				decision.reason,
+			});
 			return result;
 		}
 
 		result.reprobed = true;
-		result.caps = probe_hardware_caps(test_media_dir, gpus);
+		result.caps = probe_hardware_caps(test_media_dir, gpus, report_progress);
 		result.success = true;
 		result.reason = decision.reason;
 
@@ -210,6 +242,16 @@ namespace AnimationAPP::media {
 		if (!save_hardware_caps_cache(result.caps, &save_error) && !save_error.empty()) {
 			result.reason += "; cache save failed: " + save_error;
 		}
+
+		const std::uint32_t total_steps =
+			last_progress.total_steps == 0u ? 1u : last_progress.total_steps;
+		report_progress(HardwareCapsProbeProgress{
+			false,
+			total_steps,
+			total_steps,
+			"Complete",
+			result.reason,
+		});
 
 		return result;
 	}

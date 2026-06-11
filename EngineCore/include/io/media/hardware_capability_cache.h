@@ -35,6 +35,7 @@ namespace AnimationAPP::media {
 	HardwareCapsStartupResult load_or_probe_hardware_caps(
 		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus,
-		bool manual_reset_requested);
+		bool manual_reset_requested,
+		const HardwareCapsProgressCallback& progress_callback = {});
 
 } // namespace AnimationAPP::media
