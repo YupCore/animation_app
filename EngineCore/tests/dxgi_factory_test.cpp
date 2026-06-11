@@ -82,20 +82,30 @@ TEST(DxgiFactory, AdapterFingerprintIsStable) {
   }
 }
 
-TEST(DxgiFactory, AdapterFingerprintChangesWhenLuidChanges) {
+TEST(DxgiFactory, AdapterFingerprintIgnoresSoftAdapterDifferences) {
   const auto adapters = AnimationAPP::gpu::enumerate_gpu_adapters();
-  if (adapters.size() < 2u) {
-    GTEST_SKIP() << "single-adapter system; cannot compare LUIDs";
-  }
   const std::string a =
       AnimationAPP::gpu::adapter_fingerprint(adapters[0]);
-  // Mutate the LUID on the second copy to a value that should never
-  // match the real one. The fingerprint format uses hex with no
-  // separators; force a LowPart collision.
-  auto mutated = adapters[1];
-  mutated.adapter_luid.LowPart = adapters[1].adapter_luid.LowPart ^ 0xFFFFFFFFu;
+  auto mutated = adapters[0];
+  mutated.name = "Renamed GPU";
+  mutated.adapter_luid.LowPart ^= 0xFFFFFFFFu;
+  mutated.adapter_luid.HighPart ^= 0x7FFFFFFF;
+  mutated.dedicated_video_memory += 1024u;
   const std::string b = AnimationAPP::gpu::adapter_fingerprint(mutated);
-  EXPECT_NE(a, b) << "fingerprint must reflect LUID changes";
+  EXPECT_EQ(a, b) << "soft adapter differences must not hard-invalidate cache";
+}
+
+TEST(DxgiFactory, AdapterFingerprintChangesWhenHardIdentityChanges) {
+  const auto adapters = AnimationAPP::gpu::enumerate_gpu_adapters();
+  ASSERT_FALSE(adapters.empty());
+
+  const std::string a =
+      AnimationAPP::gpu::adapter_fingerprint(adapters[0]);
+  auto mutated = adapters[0];
+  mutated.driver_version += ".changed";
+  const std::string b = AnimationAPP::gpu::adapter_fingerprint(mutated);
+
+  EXPECT_NE(a, b) << "driver version changes must hard-invalidate cache";
 }
 
 #endif  // _WIN32

@@ -69,10 +69,6 @@ namespace AnimationAPP::media {
 		};
 	}
 
-	std::string query_os_name() {
-		return "windows";
-	}
-
 	std::string query_cpu_arch() {
 #if defined(_M_X64) || defined(__x86_64__) || defined(__amd64__)
 		return "x86_64";
@@ -1286,14 +1282,17 @@ namespace AnimationAPP::media {
 		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus) {
 
-		ffmpeg_utils::init_once();
 		HardwareCapabilities snap;
-		snap.schema_version = 1u;
-		snap.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
-		snap.os_version = query_windows_version();
-		snap.cpu_arch = query_cpu_arch();
-		snap.probe_assets_hash = query_probe_assets_hash(test_media_dir);
-		snap.gpus = gpus;
+		const HardwareCapsFingerprint fingerprint =
+			collect_hardware_caps_fingerprint(test_media_dir, gpus);
+
+		snap.schema_version = fingerprint.schema_version;
+		snap.probe_version = fingerprint.probe_version;
+		snap.ffmpeg_configuration_hash = fingerprint.ffmpeg_configuration_hash;
+		snap.os_version = fingerprint.windows_version;
+		snap.cpu_arch = fingerprint.cpu_arch;
+		snap.probe_assets_hash = fingerprint.probe_assets_hash;
+		snap.gpus = fingerprint.gpus;
 		snap.captured_at_unix_ms = query_unix_ms_now();
 
 		snap.decode = run_decode_pass(test_media_dir);
@@ -1301,6 +1300,24 @@ namespace AnimationAPP::media {
 		snap.encode = run_encode_pass();
 
 		return snap;
+	}
+
+	HardwareCapsFingerprint collect_hardware_caps_fingerprint(
+		const std::string& test_media_dir,
+		const std::vector<GpuIdentity>& gpus) {
+
+		ffmpeg_utils::init_once();
+
+		HardwareCapsFingerprint fingerprint;
+		fingerprint.schema_version = 1u;
+		fingerprint.probe_version = 1u;
+		fingerprint.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
+		fingerprint.probe_assets_hash = query_probe_assets_hash(test_media_dir);
+		fingerprint.windows_version = query_windows_version();
+		fingerprint.cpu_arch = query_cpu_arch();
+		fingerprint.gpus = gpus;
+
+		return fingerprint;
 	}
 
 
@@ -1447,6 +1464,7 @@ namespace AnimationAPP::media {
 	void to_json(nlohmann::json& j, const HardwareCapabilities& h) {
 		j = nlohmann::json{
 			{"schema_version",            h.schema_version},
+			{"probe_version",             h.probe_version},
 			{"ffmpeg_configuration_hash", h.ffmpeg_configuration_hash},
 			{"os_version",                h.os_version},
 			{"cpu_arch",                  h.cpu_arch},
@@ -1460,6 +1478,7 @@ namespace AnimationAPP::media {
 
 	void from_json(const nlohmann::json& j, HardwareCapabilities& h) {
 		j.at("schema_version").get_to(h.schema_version);
+		j.at("probe_version").get_to(h.probe_version);
 		j.at("ffmpeg_configuration_hash").get_to(h.ffmpeg_configuration_hash);
 		j.at("os_version").get_to(h.os_version);
 		j.at("cpu_arch").get_to(h.cpu_arch);

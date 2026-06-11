@@ -51,8 +51,9 @@ struct GpuAdapter {
 // throws.
 std::vector<GpuAdapter> enumerate_gpu_adapters();
 
-// Stable, lowercase-hex fingerprint suitable for use as a cache key
-// component. Format: "vvvv:dddd:ssss:rrrr:vram:luidlow:luidhigh".
+// Stable, lowercase-hex fingerprint for hardware-capability hard invalidation.
+// Format: "vvvv:dddd:ssss:rrrr:driver_version".
+// Adapter LUID, display name, order, and VRAM are intentionally excluded.
 // Two calls with the same adapter identity return equal strings.
 std::string adapter_fingerprint(const GpuAdapter& adapter);
 

@@ -260,21 +260,18 @@ namespace AnimationAPP::gpu {
 	}
 
 	std::string adapter_fingerprint(const GpuAdapter& adapter) {
-		// Format: "vvvv:dddd:ssss:rrrr:vram:luidhigh:luidlow".
-		// Width 56 chars max, well under the 128-byte buffer.
+		// Hard invalidator fields only. LUID, adapter order/name, and VRAM can
+		// move around without requiring a codec capability re-probe.
 		char buffer[128] = {};
 		std::snprintf(
 			buffer,
 			sizeof(buffer),
-			"%04x:%04x:%04x:%04x:%016llx:%08llx:%08llx",
+			"%04x:%04x:%04x:%04x:%s",
 			static_cast<unsigned>(adapter.vendor_id),
 			static_cast<unsigned>(adapter.device_id),
 			static_cast<unsigned>(adapter.subsys_id),
 			static_cast<unsigned>(adapter.revision),
-			static_cast<unsigned long long>(adapter.dedicated_video_memory),
-			static_cast<unsigned long long>(
-				static_cast<std::uint32_t>(adapter.adapter_luid.HighPart)),
-			static_cast<unsigned long long>(adapter.adapter_luid.LowPart));
+			adapter.driver_version.c_str());
 		return std::string(buffer);
 	}
 

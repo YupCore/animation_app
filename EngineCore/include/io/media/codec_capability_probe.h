@@ -117,20 +117,34 @@ namespace AnimationAPP::media {
 	};
 
 	struct WinVerInfo {
-		std::uint32_t major;
-		std::uint32_t minor;
-		std::uint32_t build;
+		std::uint32_t major = 0;
+		std::uint32_t minor = 0;
+		std::uint32_t build = 0;
 		std::string szCSDVersion;
+	};
+
+	struct HardwareCapsFingerprint {
+		std::uint32_t schema_version = 1;
+		std::uint32_t probe_version = 1;
+
+		std::uint64_t ffmpeg_configuration_hash = 0;
+		std::uint64_t probe_assets_hash = 0;
+
+		WinVerInfo windows_version;
+		std::string cpu_arch;
+
+		std::vector<GpuIdentity> gpus;
 	};
 
 	// Snapshot of the FFmpeg hardware capabilities. This is the single data structure that the prober produces and the engine consumes. It contains
 	// all the static + dynamic probe results, plus system info and the GPU list for cache key purposes. 
 	struct HardwareCapabilities {
 		std::uint32_t schema_version = 1;
-		std::uint64_t ffmpeg_configuration_hash;
+		std::uint32_t probe_version = 1;
+		std::uint64_t ffmpeg_configuration_hash = 0;
 		WinVerInfo os_version;
 		std::string cpu_arch; // e.g. "x86_64"
-		std::uint64_t probe_assets_hash;
+		std::uint64_t probe_assets_hash = 0;
 		std::vector <GpuIdentity> gpus;
 		std::vector <DecodeCapability> decode;
 		std::vector <EncodeCapability> encode;
@@ -141,6 +155,10 @@ namespace AnimationAPP::media {
 	bool from_json(const std::string& text, HardwareCapabilities* out);
 
 	HardwareCapabilities probe_hardware_caps(
+		const std::string& test_media_dir,
+		const std::vector<GpuIdentity>& gpus);
+
+	HardwareCapsFingerprint collect_hardware_caps_fingerprint(
 		const std::string& test_media_dir,
 		const std::vector<GpuIdentity>& gpus);
 
