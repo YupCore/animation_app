@@ -2,8 +2,6 @@
 
 Scope: integrate the existing `codec_capability_probe.cpp` decode/encode probing into startup, cache invalidation, Flutter UI, and runtime consumers without rewriting the current probe verdict logic.
 
-This plan complements [docs/hardware_caps_prober_plan.md](D:\source\animation_app\docs\hardware_caps_prober_plan.md). That document covers probe implementation details. This document covers app integration, tiered invalidation, bridge shape, UI, and consumer cutover.
-
 ## Goal
 
 - Run a cheap fingerprint check on every startup.
@@ -18,7 +16,6 @@ This plan complements [docs/hardware_caps_prober_plan.md](D:\source\animation_ap
 - Do not redesign the decode/encode probe matrix.
 - Do not move probe logic into Flutter or `windows/runner`.
 - Do not hide this behind `engineCommand` payload blobs.
-- Do not implement vendor-specific targeted probes in v1 unless the existing pass split already makes them trivial.
 
 ## Current seams to reuse
 
@@ -38,7 +35,7 @@ This plan complements [docs/hardware_caps_prober_plan.md](D:\source\animation_ap
 2. Windows host glue owns async orchestration and event forwarding only. It must not own probe policy.
 3. Flutter owns progress UI and the manual re-check command only.
 4. Startup probing is triggered after `EngineService.init(...)` succeeds, not hidden inside `init()`. This lets Flutter show UI first.
-5. Use explicit lifecycle bridge methods plus one dedicated event channel for capability-check progress. Do not overload binary `engineCommand`.
+5. Use explicit lifecycle bridge methods plus one dedicated event channel for capability-check progress. Do not overload binary `engineCommand`, async methods deserve their own ABI.
 6. Place the manual action in `Edit > Re-check Hardware Capabilities...`.
 7. Initial integration fully implements Tier 0, Tier 1, Tier 2, and Tier 4.
 8. Tier 3 reason detection is implemented immediately, but v1 execution only supports these scopes:
