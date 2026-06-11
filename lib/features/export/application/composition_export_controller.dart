@@ -149,6 +149,58 @@ class CompositionExportController extends _$CompositionExportController {
         compositionId: state.compositionId,
         draft: draft,
         totalFrames: totalFrames,
+        onEvent: (event) {
+          final current = state.jobState;
+          final nextTotalFrames = event.totalFrames > 0
+              ? event.totalFrames
+              : current.totalFrames;
+          final nextResolvedEncoderId = event.resolvedEncoderId.isNotEmpty
+              ? event.resolvedEncoderId
+              : current.resolvedEncoderId;
+          final nextResolvedEncoderName = event.resolvedEncoderName.isNotEmpty
+              ? event.resolvedEncoderName
+              : current.resolvedEncoderName;
+          switch (event.kind) {
+            case EngineMediaExportEventKind.started:
+            case EngineMediaExportEventKind.progress:
+              state = state.copyWith(
+                jobState: current.copyWith(
+                  status: CompositionExportJobStatus.running,
+                  totalFrames: nextTotalFrames,
+                  completedFrames: event.completedFrames,
+                  resolvedEncoderId: nextResolvedEncoderId,
+                  resolvedEncoderName: nextResolvedEncoderName,
+                  errorText: () => null,
+                ),
+              );
+              return;
+            case EngineMediaExportEventKind.completed:
+              state = state.copyWith(
+                jobState: current.copyWith(
+                  status: CompositionExportJobStatus.completed,
+                  totalFrames: nextTotalFrames,
+                  completedFrames: event.completedFrames,
+                  resolvedEncoderId: nextResolvedEncoderId,
+                  resolvedEncoderName: nextResolvedEncoderName,
+                  errorText: () => null,
+                ),
+              );
+              return;
+            case EngineMediaExportEventKind.failed:
+              final failure = event as EngineMediaExportFailedEvent;
+              state = state.copyWith(
+                jobState: current.copyWith(
+                  status: CompositionExportJobStatus.failed,
+                  totalFrames: nextTotalFrames,
+                  completedFrames: event.completedFrames,
+                  resolvedEncoderId: nextResolvedEncoderId,
+                  resolvedEncoderName: nextResolvedEncoderName,
+                  errorText: () => failure.failure.errorText,
+                ),
+              );
+              return;
+          }
+        },
       );
       state = state.copyWith(
         jobState: state.jobState.copyWith(
@@ -181,6 +233,7 @@ abstract class ExportSubmitter {
     required int compositionId,
     required CompositionExportDraft draft,
     required int totalFrames,
+    required void Function(EngineMediaExportEvent event) onEvent,
   });
 }
 
@@ -194,6 +247,7 @@ class NativeExportSubmitter extends ExportSubmitter {
     required int compositionId,
     required CompositionExportDraft draft,
     required int totalFrames,
+    required void Function(EngineMediaExportEvent event) onEvent,
   }) async {
     final completer = Completer<void>();
     late final StreamSubscription<EngineMediaExportEvent> subscription;
@@ -203,6 +257,7 @@ class NativeExportSubmitter extends ExportSubmitter {
             event.outputPath != draft.outputPath) {
           return;
         }
+        onEvent(event);
         switch (event.kind) {
           case EngineMediaExportEventKind.started:
           case EngineMediaExportEventKind.progress:

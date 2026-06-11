@@ -875,6 +875,31 @@ struct MediaExportSession::Impl {
     Job job;
     bool render_stack_ready = false;
 
+    void fill_progress(EngineMediaExportProgress* out_progress) const
+    {
+        if (!out_progress) {
+            return;
+        }
+
+        *out_progress = engine_media_export_progress_defaults_v1();
+        out_progress->state = job.state;
+        out_progress->composition_id = job.composition_id;
+        out_progress->total_frames = static_cast<std::int64_t>(job.duration_frames);
+        out_progress->completed_frames = (std::max)(
+            std::int64_t{0},
+            (std::min)(
+                job.completed_frames,
+                static_cast<std::int64_t>(job.duration_frames)));
+        copy_export_text(out_progress->output_path, job.output_path);
+        copy_export_text(
+            out_progress->resolved_encoder_id,
+            job.resolved_encoder_id);
+        copy_export_text(
+            out_progress->resolved_encoder_name,
+            job.resolved_encoder_name);
+        copy_export_text(out_progress->error_text, job.error_text);
+    }
+
     ~Impl()
     {
         reset_runtime_resources();
@@ -1481,7 +1506,7 @@ bool MediaExportSession::poll(
             m_impl->fail_job(error_text);
         }
     }
-    //m_impl->fill_progress(out_progress);
+    m_impl->fill_progress(out_progress);
     return true;
 }
 
