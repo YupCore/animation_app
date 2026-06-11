@@ -1,6 +1,7 @@
 #include "rendering/media/media_decode_worker.h"
 
 #include "common/log.h"
+#include "io/media/codec_capability_probe.h"
 #include "rendering/render_debug.h"
 
 #include <algorithm>
@@ -304,6 +305,20 @@ MediaDecodeWorkerStats MediaDecodeWorker::stats() const {
     return stats;
 }
 
+void MediaDecodeWorker::setHardwareCapabilities(
+    const media::HardwareCapabilities* hardware_caps) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_hardware_caps = hardware_caps
+        ? std::make_shared<media::HardwareCapabilities>(*hardware_caps)
+        : nullptr;
+    for (const FailedEntry& failed : m_failed_cache) {
+        if (!failed.ready_signal_consumed && m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+    }
+    m_failed_cache.clear();
+}
+
 void MediaDecodeWorker::shutdown() {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -424,9 +439,16 @@ MediaDecodeSession* MediaDecodeWorker::acquireVideoSession(
         target = &(*victim_it);
     }
 
+    std::shared_ptr<const media::HardwareCapabilities> hardware_caps;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        hardware_caps = m_hardware_caps;
+    }
+
     if (!target->session.openVideoFile(
             key.resolved_path,
-            static_cast<std::int64_t>(key.stream_index))) {
+            static_cast<std::int64_t>(key.stream_index),
+            hardware_caps.get())) {
         ENGINE_LOG_ERROR(
             "MediaDecodeWorker::acquireVideoSession - failed to open %s",
             key.resolved_path.c_str());

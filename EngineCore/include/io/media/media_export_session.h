@@ -8,6 +8,7 @@
 namespace AnimationAPP {
 
 class RendererProjectSession;
+namespace media { struct HardwareCapabilities; }
 
 class MediaExportSession {
 public:
@@ -23,7 +24,8 @@ public:
     bool getCapabilities(
         EngineMediaExportCapabilities* out_capabilities,
         EngineMediaExportCapability* out_entries,
-        std::uint32_t entry_capacity) const;
+        std::uint32_t entry_capacity,
+        const media::HardwareCapabilities* hardware_caps = nullptr) const;
     bool start(
         const RendererProjectSession& project_session,
         const EngineMediaExportRequest& request,

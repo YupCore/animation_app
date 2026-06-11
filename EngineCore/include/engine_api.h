@@ -1485,6 +1485,8 @@ typedef enum {
 #define ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX 64u
 #define ENGINE_MEDIA_EXPORT_PATH_MAX 1024u
 #define ENGINE_MEDIA_EXPORT_ERROR_TEXT_MAX 256u
+#define ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1 1u
+#define ENGINE_HARDWARE_CAPS_REPROBE_REASON_MAX 512u
 
 typedef struct {
     uint32_t struct_size;
@@ -1577,6 +1579,24 @@ engine_media_export_progress_defaults_v1(void) {
     progress.version = ENGINE_MEDIA_EXPORT_PROGRESS_VERSION_1;
     progress.state = (uint32_t)ENGINE_MEDIA_EXPORT_STATE_IDLE;
     return progress;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t cache_used;
+    uint32_t reprobed;
+    char reason[ENGINE_HARDWARE_CAPS_REPROBE_REASON_MAX];
+    uint64_t reserved0;
+    uint64_t reserved1;
+} EngineHardwareCapsReprobeResult;
+
+static inline EngineHardwareCapsReprobeResult
+engine_hardware_caps_reprobe_result_defaults_v1(void) {
+    EngineHardwareCapsReprobeResult result = {0};
+    result.struct_size = (uint32_t)sizeof(EngineHardwareCapsReprobeResult);
+    result.version = ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1;
+    return result;
 }
 
 typedef enum {
@@ -1780,6 +1800,9 @@ EngineStatus engine_get_media_export_capabilities(
     EngineMediaExportCapabilities* out_capabilities,
     EngineMediaExportCapability* out_entries,
     uint32_t entry_capacity);
+EngineStatus engine_hardware_caps_reprobe(
+    void* handle,
+    EngineHardwareCapsReprobeResult* out_result);
 EngineStatus engine_start_media_export(
     void* handle,
     const EngineMediaExportRequest* request);

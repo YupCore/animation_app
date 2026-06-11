@@ -882,6 +882,11 @@ void MediaSourceResolver::setPreviewPlaybackActive(bool active) {
     m_preview_playback_active = active;
 }
 
+void MediaSourceResolver::setHardwareCapabilities(
+    const media::HardwareCapabilities* hardware_caps) {
+    m_decode_worker.setHardwareCapabilities(hardware_caps);
+}
+
 bool MediaSourceResolver::hasPendingDecodeWork() const {
     for (const MediaDecodeWorkerKey& key : m_current_video_decode_keys) {
         if (m_decode_worker.hasReadyResultFor(key)) {

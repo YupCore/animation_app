@@ -11,6 +11,8 @@
 
 namespace AnimationAPP {
 
+namespace media { struct HardwareCapabilities; }
+
 enum class MediaDecodeBackend : std::uint8_t {
   None = 0u,
   Software = 1u,
@@ -142,7 +144,10 @@ class MediaDecodeSession {
   MediaDecodeSession(const MediaDecodeSession&) = delete;
   MediaDecodeSession& operator=(const MediaDecodeSession&) = delete;
 
-  bool openVideoFile(const std::string& path, std::int64_t stream_index = -1);
+  bool openVideoFile(
+      const std::string& path,
+      std::int64_t stream_index = -1,
+      const media::HardwareCapabilities* hardware_caps = nullptr);
   bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame);
   bool decodeFrameAtIndex(std::int64_t source_frame_index, DecodedVideoFrame* out_frame);
   bool decodeFrameAtSecondsShared(

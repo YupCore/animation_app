@@ -56,6 +56,17 @@ void ClearLastError()
     g_last_error.clear();
 }
 
+void CopyBoundedText(char* out_buffer, size_t out_buffer_size, const std::string& text)
+{
+    if (!out_buffer || out_buffer_size == 0) {
+        return;
+    }
+    const size_t copy_len =
+        text.size() < out_buffer_size - 1 ? text.size() : out_buffer_size - 1;
+    std::memcpy(out_buffer, text.data(), copy_len);
+    out_buffer[copy_len] = '\0';
+}
+
 } // namespace
 extern "C" {
 
@@ -706,6 +717,48 @@ EngineStatus engine_get_media_export_capabilities(
         SetLastError("engine_get_media_export_capabilities: renderer failed to write capabilities");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_hardware_caps_reprobe(
+    void* handle,
+    EngineHardwareCapsReprobeResult* out_result)
+{
+    if (!handle) {
+        SetLastError("engine_hardware_caps_reprobe: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_result ||
+        out_result->struct_size != sizeof(EngineHardwareCapsReprobeResult) ||
+        out_result->version != ENGINE_HARDWARE_CAPS_REPROBE_VERSION_1) {
+        SetLastError("engine_hardware_caps_reprobe: invalid output result");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_hardware_caps_reprobe: invalid renderer handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+
+    AnimationAPP::media::HardwareCapsStartupResult startup =
+        engine->reprobeHardwareCapabilities();
+    out_result->cache_used = startup.cache_used ? 1u : 0u;
+    out_result->reprobed = startup.reprobed ? 1u : 0u;
+    CopyBoundedText(
+        out_result->reason,
+        sizeof(out_result->reason),
+        startup.reason);
+
+    if (!startup.success) {
+        SetLastError(
+            startup.reason.empty()
+                ? "engine_hardware_caps_reprobe: probe failed"
+                : "engine_hardware_caps_reprobe: " + startup.reason);
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

@@ -1,6 +1,7 @@
 #include "io/media/media_export_session.h"
 
 #include "io/media/ffmpeg_utils.h"
+#include "io/media/codec_capability_probe.h"
 #include "common/log.h"
 #include "project/renderer_project_session.h"
 #include "rendering/composition/composition_renderer.h"
@@ -192,6 +193,43 @@ const ExportPairSpec* find_export_pair(
         }
     }
     return nullptr;
+}
+
+media::CodecId codec_id_for_export_codec(std::uint32_t codec)
+{
+    switch (static_cast<EngineMediaExportCodec>(codec)) {
+    case ENGINE_MEDIA_EXPORT_CODEC_H264:
+        return media::CodecId::H264;
+    case ENGINE_MEDIA_EXPORT_CODEC_AV1:
+        return media::CodecId::AV1;
+    case ENGINE_MEDIA_EXPORT_CODEC_VP8:
+        return media::CodecId::VP8;
+    case ENGINE_MEDIA_EXPORT_CODEC_VP9:
+        return media::CodecId::VP9;
+    }
+    return media::CodecId::None;
+}
+
+bool cached_encoder_supported(
+    const media::HardwareCapabilities& hardware_caps,
+    std::uint32_t codec,
+    const EncoderCandidateSpec* candidate)
+{
+    if (!candidate || !candidate->id) {
+        return false;
+    }
+    const media::CodecId codec_id = codec_id_for_export_codec(codec);
+    if (codec_id == media::CodecId::None) {
+        return false;
+    }
+    for (const media::EncodeCapability& cap : hardware_caps.encode) {
+        if (cap.codec_id == codec_id &&
+            cap.encoder_id == candidate->id &&
+            cap.supported) {
+            return true;
+        }
+    }
+    return false;
 }
 
 AVPixelFormat choose_pixel_format(
@@ -634,9 +672,31 @@ bool probe_encoder_candidate(
     return true;
 }
 
-std::vector<CapabilitySnapshot> probe_capability_snapshots()
+std::vector<CapabilitySnapshot> conservative_capability_snapshots()
 {
-    ffmpeg_utils::init_once();
+    std::vector<CapabilitySnapshot> snapshots;
+    snapshots.reserve(kExportPairs.size());
+    for (const ExportPairSpec& pair : kExportPairs) {
+        CapabilitySnapshot snapshot;
+        snapshot.container = pair.container;
+        snapshot.codec = pair.codec;
+        if (pair.software) {
+            snapshot.software_id = pair.software->id;
+            snapshot.software_name = pair.software->name;
+        }
+        if (!snapshot.software_id.empty()) {
+            snapshots.push_back(std::move(snapshot));
+        }
+    }
+    return snapshots;
+}
+
+std::vector<CapabilitySnapshot> cached_capability_snapshots(
+    const media::HardwareCapabilities* hardware_caps)
+{
+    if (!hardware_caps || hardware_caps->encode.empty()) {
+        return conservative_capability_snapshots();
+    }
 
     std::vector<CapabilitySnapshot> snapshots;
     snapshots.reserve(kExportPairs.size());
@@ -645,28 +705,11 @@ std::vector<CapabilitySnapshot> probe_capability_snapshots()
         snapshot.container = pair.container;
         snapshot.codec = pair.codec;
 
-        AVPixelFormat ignored = AV_PIX_FMT_NONE;
-        if (pair.hardware &&
-            probe_encoder_candidate(
-                pair,
-                *pair.hardware,
-                ffmpeg_utils::kProbeWidth,
-                ffmpeg_utils::kProbeHeight,
-                probe_rate_control_for_candidate(*pair.hardware),
-                4.0f,
-                &ignored)) {
+        if (cached_encoder_supported(*hardware_caps, pair.codec, pair.hardware)) {
             snapshot.hardware_id = pair.hardware->id;
             snapshot.hardware_name = pair.hardware->name;
         }
-        if (pair.software &&
-            probe_encoder_candidate(
-                pair,
-                *pair.software,
-                ffmpeg_utils::kProbeWidth,
-                ffmpeg_utils::kProbeHeight,
-                probe_rate_control_for_candidate(*pair.software),
-                4.0f,
-                &ignored)) {
+        if (cached_encoder_supported(*hardware_caps, pair.codec, pair.software)) {
             snapshot.software_id = pair.software->id;
             snapshot.software_name = pair.software->name;
         }
@@ -674,13 +717,6 @@ std::vector<CapabilitySnapshot> probe_capability_snapshots()
             snapshots.push_back(std::move(snapshot));
         }
     }
-    return snapshots;
-}
-
-std::vector<CapabilitySnapshot> capability_snapshots()
-{
-    static const std::vector<CapabilitySnapshot> snapshots =
-        probe_capability_snapshots();
     return snapshots;
 }
 
@@ -1376,13 +1412,15 @@ MediaExportSession& MediaExportSession::operator=(MediaExportSession&&) noexcept
 bool MediaExportSession::getCapabilities(
     EngineMediaExportCapabilities* out_capabilities,
     EngineMediaExportCapability* out_entries,
-    std::uint32_t entry_capacity) const
+    std::uint32_t entry_capacity,
+    const media::HardwareCapabilities* hardware_caps) const
 {
     if (!out_capabilities) {
         return false;
     }
 
-    const std::vector<CapabilitySnapshot> snapshots = capability_snapshots();
+    const std::vector<CapabilitySnapshot> snapshots =
+        cached_capability_snapshots(hardware_caps);
     *out_capabilities = engine_media_export_capabilities_defaults_v1();
     out_capabilities->capability_count =
         static_cast<std::uint32_t>(snapshots.size());

@@ -21,6 +21,8 @@
 
 namespace AnimationAPP {
 
+namespace media { struct HardwareCapabilities; }
+
 struct CompositionRenderRequest {
     const ProjectDocument* document = nullptr;
     std::uint32_t composition_id = 0u;
@@ -70,6 +72,7 @@ public:
     void reloadMediaShaders();
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
+    void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
     bool hasPendingMediaDecodeWork() const;
 
 private:

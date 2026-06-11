@@ -28,6 +28,7 @@ namespace AnimationAPP
 {
 
 class EngineCommandHandler;
+namespace media { struct HardwareCapabilities; }
 
 struct RenderFrameResult {
     enum Value {
@@ -115,6 +116,7 @@ public:
     bool presentOutputToCurrentSurface(int surface_width, int surface_height);
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
+    void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
 
     bool needsContinuousRendering() const; // Call this instead of frameDirty
     void requestCompositionRender();

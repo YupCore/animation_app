@@ -16,6 +16,8 @@
 
 namespace AnimationAPP {
 
+namespace media { struct HardwareCapabilities; }
+
 struct MediaDecodeWorkerCacheConfig {
     std::size_t max_frames = 12u;
     std::size_t max_bytes = 384u * 1024u * 1024u;
@@ -76,6 +78,7 @@ public:
     bool hasPendingOrReadyWork() const;
     bool hasReadyResultFor(const MediaDecodeWorkerKey& key) const;
     MediaDecodeWorkerStats stats() const;
+    void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
     void shutdown();
 
 private:
@@ -144,6 +147,7 @@ private:
     std::vector<DecodedEntry> m_decoded_cache;
     std::vector<FailedEntry> m_failed_cache;
     std::vector<VideoSessionEntry> m_video_sessions;
+    std::shared_ptr<const media::HardwareCapabilities> m_hardware_caps;
     std::uint64_t m_generation = 0u;
     std::uint64_t m_latest_drop_generation = 0u;
     std::uint64_t m_ready_signal_count = 0u;

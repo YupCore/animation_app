@@ -614,6 +614,11 @@ void CompositionRenderer::setPreviewPlaybackActive(bool active) {
     m_media_source_resolver.setPreviewPlaybackActive(active);
 }
 
+void CompositionRenderer::setHardwareCapabilities(
+    const media::HardwareCapabilities* hardware_caps) {
+    m_media_source_resolver.setHardwareCapabilities(hardware_caps);
+}
+
 bool CompositionRenderer::hasPendingMediaDecodeWork() const {
     return m_media_source_resolver.hasPendingDecodeWork();
 }

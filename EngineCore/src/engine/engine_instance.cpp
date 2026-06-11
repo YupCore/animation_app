@@ -95,6 +95,8 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
         Utilities::setBasePaths(
             params->assets_path ? params->assets_path : "assets/",
             params->docs_path ? params->docs_path : "");
+        m_hardwareCapsTestMediaDir =
+            params->assets_path ? params->assets_path : Utilities::getAssetsBasePath();
     }
     if (!m_renderer) {
         m_renderer = std::make_unique<Renderer>(m_projectSession);
@@ -102,15 +104,16 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
     if (!m_renderer->initEngine(params)) {
         return false;
     }
-    return initializeHardwareCapabilities(params, false);
+    return initializeHardwareCapabilities(false);
 }
 
 bool EngineInstance::initializeHardwareCapabilities(
-    const EngineInitParams* params,
     bool manual_reset_requested)
 {
     const std::string test_media_dir =
-        params && params->assets_path ? params->assets_path : Utilities::getAssetsBasePath();
+        m_hardwareCapsTestMediaDir.empty()
+            ? Utilities::getAssetsBasePath()
+            : m_hardwareCapsTestMediaDir;
     const std::vector<media::GpuIdentity> gpus = collect_gpu_identities();
     media::HardwareCapsStartupResult startup =
         media::load_or_probe_hardware_caps(
@@ -133,10 +136,50 @@ bool EngineInstance::initializeHardwareCapabilities(
     return false;
 }
 
+media::HardwareCapsStartupResult EngineInstance::reprobeHardwareCapabilities()
+{
+    std::string delete_error;
+    const bool deleted_cache = media::delete_hardware_caps_cache(&delete_error);
+
+    const std::string test_media_dir =
+        m_hardwareCapsTestMediaDir.empty()
+            ? Utilities::getAssetsBasePath()
+            : m_hardwareCapsTestMediaDir;
+    const std::vector<media::GpuIdentity> gpus = collect_gpu_identities();
+    media::HardwareCapsStartupResult startup =
+        media::load_or_probe_hardware_caps(
+            test_media_dir,
+            gpus,
+            true);
+
+    if (!deleted_cache && !delete_error.empty()) {
+        if (!startup.reason.empty()) {
+            startup.reason += "; ";
+        }
+        startup.reason += "cache delete failed: " + delete_error;
+    }
+
+    if (startup.success) {
+        setHardwareCapabilities(startup.caps);
+        ENGINE_LOG(
+            "hardware_caps: manual reset cache_used=%d reprobed=%d reason=%s",
+            startup.cache_used ? 1 : 0,
+            startup.reprobed ? 1 : 0,
+            startup.reason.c_str());
+    } else {
+        ENGINE_LOG_ERROR(
+            "hardware_caps: manual reset failed reason=%s",
+            startup.reason.c_str());
+    }
+
+    return startup;
+}
+
 void EngineInstance::shutdown()
 {
     m_media_export_session.cancelActiveExport();
     m_hardwareCaps.reset();
+    m_hardwareCapsTestMediaDir.clear();
     if (m_renderer) {
         m_renderer->shutdown();
         m_renderer.reset();
@@ -345,7 +388,8 @@ bool EngineInstance::getMediaExportCapabilities(
     return m_media_export_session.getCapabilities(
         out_capabilities,
         out_entries,
-        entry_capacity);
+        entry_capacity,
+        hardwareCapabilities());
 }
 
 const media::HardwareCapabilities* EngineInstance::hardwareCapabilities() const
@@ -356,6 +400,9 @@ const media::HardwareCapabilities* EngineInstance::hardwareCapabilities() const
 void EngineInstance::setHardwareCapabilities(media::HardwareCapabilities caps)
 {
     m_hardwareCaps = std::move(caps);
+    if (m_renderer) {
+        m_renderer->setHardwareCapabilities(hardwareCapabilities());
+    }
 }
 
 bool EngineInstance::startMediaExport(

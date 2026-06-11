@@ -308,6 +308,12 @@ void Renderer::setPreviewPlaybackActive(bool active)
     m_compositionRenderer.setPreviewPlaybackActive(active);
 }
 
+void Renderer::setHardwareCapabilities(
+    const media::HardwareCapabilities* hardware_caps)
+{
+    m_compositionRenderer.setHardwareCapabilities(hardware_caps);
+}
+
 void Renderer::setTransparencyBackground(
     TransparencyBackgroundMode mode,
     float r,

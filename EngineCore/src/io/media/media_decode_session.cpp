@@ -1,6 +1,7 @@
 #include "io/media/media_decode_session.h"
 
 #include "io/media/ffmpeg_utils.h"
+#include "io/media/codec_capability_probe.h"
 #include "common/log.h"
 
 #include <algorithm>
@@ -62,6 +63,101 @@ const std::vector<HwBackendCandidate>& hw_backend_candidates() {
       {MediaDecodeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA, nullptr},
   };
   return candidates;
+}
+
+media::CodecId codec_id_from_av(AVCodecID codec_id) {
+  switch (codec_id) {
+    case AV_CODEC_ID_H264:
+      return media::CodecId::H264;
+    case AV_CODEC_ID_HEVC:
+      return media::CodecId::HEVC;
+    case AV_CODEC_ID_VP8:
+      return media::CodecId::VP8;
+    case AV_CODEC_ID_VP9:
+      return media::CodecId::VP9;
+    case AV_CODEC_ID_AV1:
+      return media::CodecId::AV1;
+    default:
+      return media::CodecId::None;
+  }
+}
+
+media::DecodeBackend capability_backend_for_decode_backend(
+    MediaDecodeBackend backend) {
+  switch (backend) {
+    case MediaDecodeBackend::D3D11VA:
+      return media::DecodeBackend::D3D11VA;
+    case MediaDecodeBackend::D3D12VA:
+      return media::DecodeBackend::D3D12VA;
+    case MediaDecodeBackend::DXVA2:
+      return media::DecodeBackend::DXVA2;
+    case MediaDecodeBackend::QSV:
+      return media::DecodeBackend::QSV;
+    case MediaDecodeBackend::CUDA:
+      return media::DecodeBackend::CUDA;
+    case MediaDecodeBackend::None:
+    case MediaDecodeBackend::Software:
+      return media::DecodeBackend::None;
+  }
+  return media::DecodeBackend::None;
+}
+
+bool has_backend(
+    const std::vector<HwBackendCandidate>& candidates,
+    MediaDecodeBackend backend) {
+  return std::any_of(
+      candidates.begin(),
+      candidates.end(),
+      [&](const HwBackendCandidate& candidate) {
+        return candidate.backend == backend;
+      });
+}
+
+std::vector<HwBackendCandidate> ordered_hw_backend_candidates(
+    const media::HardwareCapabilities* hardware_caps,
+    media::CodecId codec_id) {
+  const std::vector<HwBackendCandidate>& defaults = hw_backend_candidates();
+  if (!hardware_caps || codec_id == media::CodecId::None) {
+    return defaults;
+  }
+
+  bool has_rows_for_codec = false;
+  std::vector<media::DecodeBackend> supported_backends;
+  for (const media::DecodeCapability& cap : hardware_caps->decode) {
+    if (cap.codec_id != codec_id) {
+      continue;
+    }
+    has_rows_for_codec = true;
+    if (cap.supported &&
+        std::find(
+            supported_backends.begin(),
+            supported_backends.end(),
+            cap.backend) == supported_backends.end()) {
+      supported_backends.push_back(cap.backend);
+    }
+  }
+  if (!has_rows_for_codec) {
+    return defaults;
+  }
+
+  std::vector<HwBackendCandidate> ordered;
+  ordered.reserve(defaults.size());
+  for (const HwBackendCandidate& candidate : defaults) {
+    const media::DecodeBackend backend =
+        capability_backend_for_decode_backend(candidate.backend);
+    if (std::find(
+            supported_backends.begin(),
+            supported_backends.end(),
+            backend) != supported_backends.end()) {
+      ordered.push_back(candidate);
+    }
+  }
+  for (const HwBackendCandidate& candidate : defaults) {
+    if (!has_backend(ordered, candidate.backend)) {
+      ordered.push_back(candidate);
+    }
+  }
+  return ordered;
 }
 
 const AVCodecHWConfig* find_hw_config_for_device(
@@ -520,6 +616,7 @@ struct MediaDecodeSession::Impl {
       const std::string& path,
       std::int64_t requested_stream_index,
       bool allow_hardware,
+      const media::HardwareCapabilities* hardware_caps,
       const std::string& forced_fallback_reason = std::string()) {
     reset();
     ffmpeg_utils::init_once();
@@ -622,13 +719,26 @@ struct MediaDecodeSession::Impl {
     std::vector<std::string> failure_reasons;
     bool opened_codec = false;
     if (allow_hardware) {
-      for (const HwBackendCandidate& candidate : hw_backend_candidates()) {
+      const media::CodecId codec_id = codec_id_from_av(stream->codecpar->codec_id);
+      const std::vector<HwBackendCandidate> candidates =
+          ordered_hw_backend_candidates(hardware_caps, codec_id);
+      const auto record_backend_failure =
+          [&](const HwBackendCandidate& candidate, const std::string& reason) {
+            const std::string backend_name =
+                media_decode_backend_name(candidate.backend);
+            failure_reasons.push_back(backend_name + " " + reason);
+            ENGINE_LOG_WARN(
+                "MediaDecodeSession::openVideoFile - backend failed path=%s codec=%s backend=%s reason=%s",
+                path.c_str(),
+                info.codec_name.c_str(),
+                backend_name.c_str(),
+                reason.c_str());
+          };
+      for (const HwBackendCandidate& candidate : candidates) {
         const AVCodecHWConfig* config =
             find_hw_config_for_device(decoder, candidate.device_type);
         if (!config) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " unsupported by decoder");
+          record_backend_failure(candidate, "unsupported by decoder");
           continue;
         }
 
@@ -640,26 +750,24 @@ struct MediaDecodeSession::Impl {
             nullptr,
             0);
         if (device_ret < 0) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " device init failed: " + ffmpeg_utils::error_string(device_ret));
+          record_backend_failure(
+              candidate,
+              "device init failed: " + ffmpeg_utils::error_string(device_ret));
           continue;
         }
 
         FfmpegCodecContext candidate_context;
         candidate_context.ctx = avcodec_alloc_context3(decoder);
         if (!candidate_context.ctx) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " codec allocation failed");
+          record_backend_failure(candidate, "codec allocation failed");
           continue;
         }
         const int params_ret = avcodec_parameters_to_context(
             candidate_context.ctx, stream->codecpar);
         if (params_ret < 0) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " codec params failed: " + ffmpeg_utils::error_string(params_ret));
+          record_backend_failure(
+              candidate,
+              "codec params failed: " + ffmpeg_utils::error_string(params_ret));
           continue;
         }
         candidate_context.ctx->pkt_timebase = stream->time_base;
@@ -668,18 +776,16 @@ struct MediaDecodeSession::Impl {
         candidate_context.ctx->get_format = &Impl::get_hw_format;
         candidate_context.ctx->hw_device_ctx = av_buffer_ref(device_context.ref);
         if (!candidate_context.ctx->hw_device_ctx) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " device ref failed");
+          record_backend_failure(candidate, "device ref failed");
           continue;
         }
 
         const int codec_open_ret =
             avcodec_open2(candidate_context.ctx, decoder, nullptr);
         if (codec_open_ret < 0) {
-          failure_reasons.push_back(
-              std::string(media_decode_backend_name(candidate.backend)) +
-              " codec open failed: " + ffmpeg_utils::error_string(codec_open_ret));
+          record_backend_failure(
+              candidate,
+              "codec open failed: " + ffmpeg_utils::error_string(codec_open_ret));
           continue;
         }
 
@@ -1050,7 +1156,7 @@ struct MediaDecodeSession::Impl {
         "MediaDecodeSession::fallbackToSoftware - reopening path=%s reason=%s",
         source_path.c_str(),
         reason.c_str());
-    return openVideoFile(source_path, requested_stream, false, reason);
+    return openVideoFile(source_path, requested_stream, false, nullptr, reason);
   }
 
   bool seekToSeconds(double target_seconds) {
@@ -1288,8 +1394,9 @@ MediaDecodeSession& MediaDecodeSession::operator=(MediaDecodeSession&&) noexcept
 
 bool MediaDecodeSession::openVideoFile(
     const std::string& path,
-    std::int64_t stream_index) {
-  return m_impl->openVideoFile(path, stream_index, true);
+    std::int64_t stream_index,
+    const media::HardwareCapabilities* hardware_caps) {
+  return m_impl->openVideoFile(path, stream_index, true, hardware_caps);
 }
 
 bool MediaDecodeSession::decodeFrameAtSeconds(

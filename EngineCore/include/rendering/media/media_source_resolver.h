@@ -13,6 +13,8 @@
 
 namespace AnimationAPP {
 
+namespace media { struct HardwareCapabilities; }
+
 enum class MediaLayerRuntimeStatus : std::uint8_t {
     Empty = 0u,
     Ready = 1u,
@@ -72,6 +74,7 @@ public:
     void reloadShaders();
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
+    void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
     bool hasPendingDecodeWork() const;
 
 private:

@@ -135,6 +135,56 @@ class EngineRasterPayloadThumbnailHandle {
   }
 }
 
+class EngineHardwareCapsReprobeResult {
+  const EngineHardwareCapsReprobeResult({
+    required this.statusCode,
+    required this.cacheUsed,
+    required this.reprobed,
+    required this.reason,
+  });
+
+  final int statusCode;
+  final bool cacheUsed;
+  final bool reprobed;
+  final String reason;
+
+  bool get succeeded => statusCode == 0;
+
+  static EngineHardwareCapsReprobeResult fromMethodChannelResult(
+    Object? result,
+  ) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine hardwareCapsReprobe response has unexpected shape.',
+        details: result,
+      );
+    }
+
+    final statusCode = result['statusCode'];
+    final cacheUsed = result['cacheUsed'];
+    final reprobed = result['reprobed'];
+    final reason = result['reason'];
+    if (statusCode is! int ||
+        cacheUsed is! bool ||
+        reprobed is! bool ||
+        reason is! String) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine hardwareCapsReprobe response missing fields.',
+        details: result,
+      );
+    }
+
+    return EngineHardwareCapsReprobeResult(
+      statusCode: statusCode,
+      cacheUsed: cacheUsed,
+      reprobed: reprobed,
+      reason: reason,
+    );
+  }
+}
+
 class EngineViewportCameraContext {
   const EngineViewportCameraContext({
     required this.viewportWidth,
@@ -925,6 +975,29 @@ class EngineService extends _$EngineService {
       'getMediaExportCapabilities',
     );
     return EngineMediaExportCapabilities.fromMethodChannelResult(result);
+  }
+
+  Future<EngineHardwareCapsReprobeResult> hardwareCapsReprobe() async {
+    _requireInitialized();
+    final result = EngineHardwareCapsReprobeResult.fromMethodChannelResult(
+      await _lifecycle.invokeMethod<Object>('hardwareCapsReprobe'),
+    );
+    if (!result.succeeded) {
+      throw PlatformException(
+        code: 'ENGINE_STATUS_${result.statusCode}',
+        message: result.reason.isEmpty
+            ? 'Engine hardwareCapsReprobe failed with status=${result.statusCode}'
+            : result.reason,
+        details: <String, Object?>{
+          'operation': 'hardwareCapsReprobe',
+          'statusCode': result.statusCode,
+          'cacheUsed': result.cacheUsed,
+          'reprobed': result.reprobed,
+          'reason': result.reason,
+        },
+      );
+    }
+    return result;
   }
 
   Future<void> startMediaExport(EngineMediaExportRequest request) async {

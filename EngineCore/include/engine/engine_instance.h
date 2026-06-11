@@ -2,6 +2,7 @@
 
 #include "engine_api.h"
 #include "io/media/codec_capability_probe.h"
+#include "io/media/hardware_capability_cache.h"
 #include "io/media/media_export_session.h"
 #include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
@@ -30,9 +31,7 @@ public:
 
     bool initEngine(const EngineInitParams* params);
     void shutdown();
-    bool initializeHardwareCapabilities(
-        const EngineInitParams* params,
-        bool manual_reset_requested);
+    bool initializeHardwareCapabilities(bool manual_reset_requested);
 
     Renderer& renderer();
     const Renderer& renderer() const;
@@ -95,6 +94,7 @@ public:
         std::uint32_t entry_capacity) const;
     const media::HardwareCapabilities* hardwareCapabilities() const;
     void setHardwareCapabilities(media::HardwareCapabilities caps);
+    media::HardwareCapsStartupResult reprobeHardwareCapabilities();
     bool startMediaExport(
         const EngineMediaExportRequest& request,
         std::string* out_error);
@@ -415,6 +415,7 @@ private:
     std::unique_ptr<Renderer> m_renderer;
     MediaExportSession m_media_export_session;
     std::optional<media::HardwareCapabilities> m_hardwareCaps;
+    std::string m_hardwareCapsTestMediaDir;
 };
 
 } // namespace AnimationAPP

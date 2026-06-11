@@ -6150,6 +6150,43 @@ void EnginePlugin::HandleLifecycleCall(
     engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
 
+  } else if (name == "hardwareCapsReprobe") {
+    if (!engine_) {
+      result->Error(
+          "HARDWARE_CAPS_REPROBE_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineHardwareCapsReprobeResult reprobe_result =
+        engine_hardware_caps_reprobe_result_defaults_v1();
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &reprobe_result, &status]() {
+        status = engine_ ? engine_hardware_caps_reprobe(
+                               engine_,
+                               &reprobe_result)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("HARDWARE_CAPS_REPROBE_FAILED", e.what());
+      return;
+    }
+
+    std::string reason(reprobe_result.reason);
+    if (status != ENGINE_STATUS_OK && reason.empty()) {
+      reason = ReadEngineLastError();
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(status))},
+        {flutter::EncodableValue("cacheUsed"),
+         flutter::EncodableValue(reprobe_result.cache_used != 0u)},
+        {flutter::EncodableValue("reprobed"),
+         flutter::EncodableValue(reprobe_result.reprobed != 0u)},
+        {flutter::EncodableValue("reason"),
+         flutter::EncodableValue(reason)},
+    }));
+
   } else if (name == "getMediaExportCapabilities") {
     if (!engine_) {
       result->Error(
