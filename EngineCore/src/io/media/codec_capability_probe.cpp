@@ -447,7 +447,7 @@ namespace AnimationAPP::media {
 			std::ifstream file(path, std::ios::binary | std::ios::ate);
 			if (!file) {
 				if (out_error) {
-					*out_error = "failed to open probe asset: " + path.string();
+					*out_error = "failed to open probe asset: " + sample_asset;
 				}
 				return false;
 			}
@@ -455,7 +455,7 @@ namespace AnimationAPP::media {
 			const std::streamsize size = file.tellg();
 			if (size <= 0) {
 				if (out_error) {
-					*out_error = "empty probe asset: " + path.string();
+					*out_error = "empty probe asset: " + sample_asset;
 				}
 				return false;
 			}
@@ -467,7 +467,7 @@ namespace AnimationAPP::media {
 				reinterpret_cast<char*>(out->data()),
 				static_cast<std::streamsize>(out->size()))) {
 				if (out_error) {
-					*out_error = "failed to read probe asset: " + path.string();
+					*out_error = "failed to read probe asset: " + sample_asset;
 				}
 				out->clear();
 				return false;
@@ -1313,7 +1313,7 @@ namespace AnimationAPP::media {
 		fingerprint.schema_version = 1u;
 		fingerprint.probe_version = 1u;
 		fingerprint.ffmpeg_configuration_hash = query_ffmpeg_config_hash();
-		fingerprint.probe_assets_hash = query_probe_assets_hash(test_media_dir);
+		fingerprint.probe_assets_hash = query_probe_assets_hash(fs::path(test_media_dir));
 		fingerprint.windows_version = query_windows_version();
 		fingerprint.cpu_arch = query_cpu_arch();
 		fingerprint.gpus = gpus;

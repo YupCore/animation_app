@@ -8,6 +8,7 @@
 #include "common/log.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <utility>
 
 namespace AnimationAPP {
@@ -96,7 +97,10 @@ bool EngineInstance::initEngine(const EngineInitParams* params)
             params->assets_path ? params->assets_path : "assets/",
             params->docs_path ? params->docs_path : "");
         m_hardwareCapsTestMediaDir =
-            params->assets_path ? params->assets_path : Utilities::getAssetsBasePath();
+            (std::filesystem::path(
+                 params->assets_path ? params->assets_path : Utilities::getAssetsBasePath()) /
+             "test_media")
+                .string();
     }
     if (!m_renderer) {
         m_renderer = std::make_unique<Renderer>(m_projectSession);
@@ -112,7 +116,7 @@ media::HardwareCapsStartupResult EngineInstance::initializeHardwareCapabilities(
 {
     const std::string test_media_dir =
         m_hardwareCapsTestMediaDir.empty()
-            ? Utilities::getAssetsBasePath()
+            ? (std::filesystem::path(Utilities::getAssetsBasePath()) / "test_media").string()
             : m_hardwareCapsTestMediaDir;
     const std::vector<media::GpuIdentity> gpus = collect_gpu_identities();
     media::HardwareCapsStartupResult startup =
@@ -143,7 +147,7 @@ media::HardwareCapsStartupResult EngineInstance::reprobeHardwareCapabilities()
 
     const std::string test_media_dir =
         m_hardwareCapsTestMediaDir.empty()
-            ? Utilities::getAssetsBasePath()
+            ? (std::filesystem::path(Utilities::getAssetsBasePath()) / "test_media").string()
             : m_hardwareCapsTestMediaDir;
     const std::vector<media::GpuIdentity> gpus = collect_gpu_identities();
     media::HardwareCapsStartupResult startup =

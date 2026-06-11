@@ -124,6 +124,36 @@ TEST(CodecCapabilityFingerprintTest, ProbeAssetHashChangesWhenProbeAssetChanges)
 	fs::remove_all(media_dir);
 }
 
+TEST(CodecCapabilityFingerprintTest, UsesDirectTestMediaDirectoryContract)
+{
+	const fs::path media_dir =
+		fs::temp_directory_path() / "animation_app_codec_fingerprint_direct_media_dir_test";
+	fs::remove_all(media_dir);
+	fs::create_directories(media_dir);
+
+	const std::vector<AnimationAPP::media::GpuIdentity> gpus{ make_gpu() };
+	const AnimationAPP::media::HardwareCapsFingerprint before =
+		AnimationAPP::media::collect_hardware_caps_fingerprint(
+			media_dir.string(),
+			gpus);
+
+	{
+		std::ofstream file(
+			media_dir / AnimationAPP::media::kAssetFilenames[0],
+			std::ios::binary | std::ios::trunc);
+		file << "nested asset bytes";
+	}
+
+	const AnimationAPP::media::HardwareCapsFingerprint after =
+		AnimationAPP::media::collect_hardware_caps_fingerprint(
+			media_dir.string(),
+			gpus);
+
+	EXPECT_NE(before.probe_assets_hash, after.probe_assets_hash);
+
+	fs::remove_all(media_dir);
+}
+
 TEST(CodecCapabilityCacheDecisionTest, ReprobesWhenCacheMissing)
 {
 	const AnimationAPP::media::HardwareCapsFingerprint fingerprint = make_fingerprint();

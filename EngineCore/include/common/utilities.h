@@ -10,7 +10,22 @@
 #include <string>
 #include <vector>
 // TODO: future compatibility with other platforms require platform-specific APIs
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#ifdef min
+#undef min
+#endif
+#ifdef max
+#undef max
+#endif
+#ifdef LoadIcon
+#undef LoadIcon
+#endif
 
 namespace fs = std::filesystem;
 

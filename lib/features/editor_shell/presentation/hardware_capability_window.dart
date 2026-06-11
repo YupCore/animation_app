@@ -38,8 +38,8 @@ class HardwareCapabilityWindowHost extends ConsumerWidget {
                 color: ColorScheme.of(context).mutedForeground,
               ),
             ),
-            preferredSize: const widgets.Size(720, 520),
-            minSize: const widgets.Size(460, 360),
+            preferredSize: const widgets.Size(980, 560),
+            minSize: const widgets.Size(760, 400),
             margin: const widgets.EdgeInsets.all(32),
             closable: state.canClose,
             surfaceKey: const widgets.ValueKey(
