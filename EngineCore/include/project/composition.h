@@ -122,4 +122,24 @@ struct Composition {
   }
 };
 
+inline double composition_fps(const Composition& composition) {
+  if (composition.fps_num == 0u || composition.fps_den == 0u) {
+    return 0.0;
+  }
+  return static_cast<double>(composition.fps_num) /
+         static_cast<double>(composition.fps_den);
+}
+
+inline std::uint64_t composition_frame_interval_us(
+    const Composition& composition) {
+  if (composition.fps_num == 0u || composition.fps_den == 0u) {
+    return 0u;
+  }
+  constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000ull;
+  return (kMicrosecondsPerSecond *
+              static_cast<std::uint64_t>(composition.fps_den) +
+          static_cast<std::uint64_t>(composition.fps_num / 2u)) /
+         static_cast<std::uint64_t>(composition.fps_num);
+}
+
 }  // namespace AnimationAPP

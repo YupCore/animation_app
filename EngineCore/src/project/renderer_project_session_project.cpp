@@ -270,15 +270,6 @@ namespace AnimationAPP
         return document.compositions.empty() ? nullptr : &document.compositions.front();
     }
 
-    double composition_fps(const Composition& composition)
-    {
-        if (composition.fps_num == 0u || composition.fps_den == 0u) {
-            return 0.0;
-        }
-        return static_cast<double>(composition.fps_num) /
-               static_cast<double>(composition.fps_den);
-    }
-
     std::uint32_t source_frame_count(const MediaLayerContent& content)
     {
         if (content.source_out_frame_exclusive <= content.source_in_frame) {

@@ -131,7 +131,8 @@ public:
     int getViewportHeight() const { return m_viewportHeight; }
     std::uint32_t activeCompositionId() const;
     std::int64_t activeFrameIndex() const;
-    bool activeCompositionTiming(EngineCompositionTiming* out_timing) const;
+    bool activeCompositionFrameIntervalUs(
+        std::uint64_t* out_frame_interval_us) const;
     bool hasPendingPresentationReadback() const {
         return m_presentation.pboRingHasPendingValidReadback();
     }

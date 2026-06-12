@@ -2955,16 +2955,26 @@ void EnginePlugin::RunEngineTaskSync(const std::function<void()>& task) {
 }
 
 std::chrono::steady_clock::duration EnginePlugin::CompositionFrameInterval() const {
-  EngineCompositionTiming timing{};
+  std::uint64_t frame_interval_us = 0u;
   if (engine_ &&
-      engine_get_active_composition_timing(engine_, &timing) == ENGINE_STATUS_OK &&
-      timing.frame_interval_us > 0u) {
+      engine_get_active_composition_frame_interval_us(
+          engine_, &frame_interval_us) == ENGINE_STATUS_OK &&
+      frame_interval_us > 0u) {
     return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
         std::chrono::microseconds(
-            static_cast<int64_t>(timing.frame_interval_us)));
+            static_cast<int64_t>(frame_interval_us)));
   }
+  constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000ull;
+  constexpr std::uint64_t kDefaultFrameIntervalUs =
+      (kMicrosecondsPerSecond *
+           static_cast<std::uint64_t>(
+               AnimationAPP::EngineDefaults::kCompositionFpsDenominator) +
+       static_cast<std::uint64_t>(
+           AnimationAPP::EngineDefaults::kCompositionFpsNumerator / 2u)) /
+      static_cast<std::uint64_t>(
+          AnimationAPP::EngineDefaults::kCompositionFpsNumerator);
   return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-      std::chrono::microseconds(16667));
+      std::chrono::microseconds(static_cast<int64_t>(kDefaultFrameIntervalUs)));
 }
 
 void EnginePlugin::EmitPresentationEvent(

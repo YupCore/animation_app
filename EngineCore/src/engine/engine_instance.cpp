@@ -348,10 +348,10 @@ std::int64_t EngineInstance::activeFrameIndex() const
     return m_renderer->activeFrameIndex();
 }
 
-bool EngineInstance::activeCompositionTiming(
-    EngineCompositionTiming* out_timing) const
+bool EngineInstance::activeCompositionFrameIntervalUs(
+    std::uint64_t* out_frame_interval_us) const
 {
-    return m_renderer->activeCompositionTiming(out_timing);
+    return m_renderer->activeCompositionFrameIntervalUs(out_frame_interval_us);
 }
 
 bool EngineInstance::hasPendingPresentationReadback() const

@@ -1,6 +1,7 @@
 #include "rendering/media/media_source_resolver.h"
 
 #include "common/numeric_utils.h"
+#include "io/media/ffmpeg_utils.h"
 #include "io/media/media_importer.h"
 #include "common/log.h"
 #include "rendering/render_debug.h"
@@ -10,7 +11,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <vector>
 
@@ -69,14 +69,6 @@ double composition_frame_offset(
            static_cast<double>(layer.frame_range.start_frame);
 }
 
-double composition_fps_value(const Composition& composition) {
-    if (composition.fps_num == 0u || composition.fps_den == 0u) {
-        return 0.0;
-    }
-    return static_cast<double>(composition.fps_num) /
-           static_cast<double>(composition.fps_den);
-}
-
 bool media_frame_index_in_range(
     const MediaLayerContent& content,
     std::int64_t source_frame_index) {
@@ -116,22 +108,6 @@ MediaDecodeWorkerKey make_video_decode_key(
     return key;
 }
 
-std::int64_t source_seconds_to_frame_index(
-    const MediaLayerContent& content,
-    double source_seconds) {
-    if (!std::isfinite(source_seconds) ||
-        source_seconds < 0.0 ||
-        content.source_fps_num == 0u ||
-        content.source_fps_den == 0u) {
-        return -1;
-    }
-    const double source_fps =
-        static_cast<double>(content.source_fps_num) /
-        static_cast<double>(content.source_fps_den);
-    return static_cast<std::int64_t>(
-        std::floor(source_seconds * source_fps + 1e-6));
-}
-
 bool fill_video_seconds_request(
     const MediaLayerContent& content,
     double source_seconds,
@@ -140,7 +116,10 @@ bool fill_video_seconds_request(
         return false;
     }
     const std::int64_t source_frame_index =
-        source_seconds_to_frame_index(content, source_seconds);
+        ffmpeg_utils::seconds_to_frame_index(
+            source_seconds,
+            content.source_fps_num,
+            content.source_fps_den);
     if (source_frame_index < 0) {
         return false;
     }
@@ -237,7 +216,7 @@ bool map_media_frame_request(
     }
 
     if (content.timing_mode == MediaTimingMode::PreserveSourceTiming) {
-        const double composition_fps = composition_fps_value(composition);
+        const double composition_fps = AnimationAPP::composition_fps(composition);
         if (composition_fps <= 0.0) {
             return false;
         }
@@ -254,7 +233,7 @@ bool map_media_frame_request(
         frame_rate = 1.0;
         break;
     case MediaTimingMode::InterpretAsFps: {
-        const double composition_fps = composition_fps_value(composition);
+        const double composition_fps = AnimationAPP::composition_fps(composition);
         const double interpret_fps =
             content.interpret_fps_num > 0u && content.interpret_fps_den > 0u
                 ? static_cast<double>(content.interpret_fps_num) /

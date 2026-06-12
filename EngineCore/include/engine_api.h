@@ -1398,12 +1398,6 @@ typedef struct {
     int playback_frame_advanced;
 } EnginePresentationPumpResult;
 
-typedef struct {
-    uint32_t fps_numerator;
-    uint32_t fps_denominator;
-    uint64_t frame_interval_us;
-} EngineCompositionTiming;
-
 #define ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1 1u
 
 typedef struct {
@@ -1805,9 +1799,9 @@ EngineStatus engine_pump_presentation(
 EngineStatus engine_render_frame_to_current_surface(
     void* handle,
     int force_present);
-EngineStatus engine_get_active_composition_timing(
+EngineStatus engine_get_active_composition_frame_interval_us(
     void* handle,
-    EngineCompositionTiming* out_timing);
+    uint64_t* out_frame_interval_us);
 EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     void* handle,
     const EngineRasterPayloadThumbnailRequest* request,

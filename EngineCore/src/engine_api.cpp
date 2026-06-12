@@ -603,21 +603,21 @@ EngineStatus engine_render_frame_to_current_surface(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_get_active_composition_timing(
+EngineStatus engine_get_active_composition_frame_interval_us(
     void* handle,
-    EngineCompositionTiming* out_timing) {
-    if (!handle || !out_timing) {
-        SetLastError("engine_get_active_composition_timing: invalid arguments");
+    std::uint64_t* out_frame_interval_us) {
+    if (!handle || !out_frame_interval_us) {
+        SetLastError("engine_get_active_composition_frame_interval_us: invalid arguments");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    *out_timing = EngineCompositionTiming{};
+    *out_frame_interval_us = 0u;
     auto* engine = EngineFromHandle(handle);
     if (!engine) {
-        SetLastError("engine_get_active_composition_timing: invalid renderer handle");
+        SetLastError("engine_get_active_composition_frame_interval_us: invalid renderer handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (!engine->activeCompositionTiming(out_timing)) {
-        SetLastError("engine_get_active_composition_timing: no active composition timing");
+    if (!engine->activeCompositionFrameIntervalUs(out_frame_interval_us)) {
+        SetLastError("engine_get_active_composition_frame_interval_us: no active composition timing");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
