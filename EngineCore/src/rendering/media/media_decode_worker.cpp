@@ -225,11 +225,12 @@ MediaDecodeWorkerStatus MediaDecodeWorker::waitForFrame(
     }
 
     std::unique_lock<std::mutex> lock(m_mutex);
-    m_cv.wait(lock, [&] {
+    const auto ready = [&] {
         return !m_running ||
                findDecodedLocked(request.key) != nullptr ||
                findFailedLocked(request.key) != nullptr;
-    });
+    };
+    m_cv.wait(lock, ready);
     if (DecodedEntry* decoded = findDecodedLocked(request.key)) {
         decoded->last_use_tick = m_use_tick++;
         if (!decoded->ready_signal_consumed) {

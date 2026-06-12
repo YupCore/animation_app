@@ -580,7 +580,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     }
     case MediaSourceType::Video: {
         MediaDecodeWorkerRequest decode_request;
-        decode_request.allow_frame_drop = m_allow_frame_drop;
+        decode_request.allow_frame_drop = true;
         decode_request.key =
             make_video_decode_key(source, source.frame_request);
         rememberActiveVideoDecodeKey(decode_request.key);
@@ -594,44 +594,6 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         const MediaDecodeWorkerStatus status =
             m_decode_worker.requestFrame(decode_request, &decoded_frame);
         if (status == MediaDecodeWorkerStatus::Pending) {
-            if (!m_allow_frame_drop) {
-                const auto wait_start = std::chrono::steady_clock::now();
-                const MediaDecodeWorkerStatus wait_status =
-                    m_decode_worker.waitForFrame(decode_request, &decoded_frame);
-                const auto wait_end = std::chrono::steady_clock::now();
-                if (playback_trace_enabled()) {
-                    const std::uint64_t wait_us =
-                        static_cast<std::uint64_t>(
-                            std::chrono::duration_cast<std::chrono::microseconds>(
-                                wait_end - wait_start)
-                                .count());
-                    const MediaDecodeWorkerStats stats = m_decode_worker.stats();
-                    ENGINE_LOG(
-                        "[playback.trace] decode_wait policy=no_drop status=%s source=%s source_frame=%lld cache_time=%lld wait_us=%llu queued=%llu in_flight=%llu ready=%llu completed=%llu failed=%llu",
-                        decode_worker_status_name(wait_status),
-                        source.sample_source_id.c_str(),
-                        static_cast<long long>(
-                            source.frame_request.source_frame_index),
-                        static_cast<long long>(
-                            source.frame_request.cache_time_units),
-                        static_cast<unsigned long long>(wait_us),
-                        static_cast<unsigned long long>(stats.queued),
-                        static_cast<unsigned long long>(stats.in_flight),
-                        static_cast<unsigned long long>(stats.ready),
-                        static_cast<unsigned long long>(stats.completed),
-                        static_cast<unsigned long long>(stats.failed));
-                }
-                if (wait_status == MediaDecodeWorkerStatus::Ready) {
-                    upload_key.color_transfer = static_cast<Nv12ColorTransfer>(
-                        static_cast<std::uint8_t>(
-                            decoded_frame->color_transfer));
-                    use_decoded_frame = true;
-                    break;
-                }
-                if (wait_status == MediaDecodeWorkerStatus::Failed) {
-                    return false;
-                }
-            }
             if (const Framebuffer* cached =
                     findLastUploadedVideoFrameForSource(decode_request.key)) {
                 if (playback_trace_enabled()) {
@@ -805,7 +767,7 @@ void MediaSourceResolver::prefetchPlaybackFrames(
         }
 
         MediaDecodeWorkerRequest decode_request;
-        decode_request.allow_frame_drop = m_allow_frame_drop;
+        decode_request.allow_frame_drop = true;
         decode_request.prefetch = true;
         decode_request.key = make_video_decode_key(source, future_request);
         if (decode_request.key == current_key ||
@@ -838,10 +800,11 @@ void MediaSourceResolver::prefetchPlaybackFrames(
     if (playback_trace_enabled() && requested > 0u) {
         const MediaDecodeWorkerStats stats = m_decode_worker.stats();
         ENGINE_LOG(
-            "[playback.trace] decode_prefetch source=%s comp_frame=%lld allow_drop=%d requested=%u ready=%u pending=%u failed=%u skipped_duplicate=%u queued=%llu in_flight=%llu worker_ready=%llu completed=%llu stale_jobs=%llu stale_results=%llu",
+            "[playback.trace] decode_prefetch source=%s comp_frame=%lld comp_drop_allowed=%d media_drop_allowed=%d requested=%u ready=%u pending=%u failed=%u skipped_duplicate=%u queued=%llu in_flight=%llu worker_ready=%llu completed=%llu stale_jobs=%llu stale_results=%llu",
             source.sample_source_id.c_str(),
             static_cast<long long>(frame.frame_index),
             m_allow_frame_drop ? 1 : 0,
+            1,
             requested,
             ready,
             pending,

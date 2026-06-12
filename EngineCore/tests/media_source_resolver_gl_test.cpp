@@ -417,7 +417,7 @@ TEST_F(MediaSourceResolverGlFixture, VideoUploadUsesPreserveSourceTiming) {
     fs::remove_all(folder, ec);
 }
 
-TEST_F(MediaSourceResolverGlFixture, NoDropVideoResolveWaitsForAcceptedFrame) {
+TEST_F(MediaSourceResolverGlFixture, NoDropPreviewStillAllowsDroppedVideoSamples) {
     const fs::path folder = unique_folder("media_source_resolver_no_drop_video");
     fs::remove_all(folder);
     fs::create_directories(folder);
@@ -452,7 +452,12 @@ TEST_F(MediaSourceResolverGlFixture, NoDropVideoResolveWaitsForAcceptedFrame) {
     ASSERT_EQ(source.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
 
     const AnimationAPP::Framebuffer* framebuffer = nullptr;
-    ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+    for (int attempt = 0; attempt < 80 && framebuffer == nullptr; ++attempt) {
+        ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &framebuffer));
+        if (!framebuffer) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
     ASSERT_NE(framebuffer, nullptr);
     ASSERT_TRUE(framebuffer->isValid());
 

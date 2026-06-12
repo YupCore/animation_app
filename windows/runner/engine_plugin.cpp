@@ -4081,10 +4081,13 @@ void EnginePlugin::RenderLoop() {
     }
     const bool ran_camera_preview =
         defer_camera_preview ? false : DrainViewportPreviewCommands();
+    // Drain queued engine tasks before scrub preview seeks. Playback stop posts
+    // engine_stop_audio here; processing it first keeps audio from advancing
+    // under a newly requested scrub frame without blocking the Flutter thread.
+    const bool ran_tasks = DrainEngineTasks();
     HostTextureRecord::PresentationMetadata preview_frame_metadata{};
     const bool preview_frame_event =
         DrainPreviewFrameRequest(&preview_frame_metadata);
-    const bool ran_tasks = DrainEngineTasks();
 
     int64_t texture_to_mark = -1;
     bool emit_presentation_event = false;
@@ -4378,7 +4381,7 @@ void EnginePlugin::RenderLoop() {
           "had_input=%d camera_preview=%d rendered=%d readback_queued=%d "
           "readback_published=%d readback_skipped=%d playback_advanced=%d "
           "audio_clock=%d audio_seeked=%d "
-          "allow_drop=%d preview_frame=%d composition_id=%u frame_index=%lld "
+          "comp_drop_allowed=%d preview_frame=%d composition_id=%u frame_index=%lld "
           "render_us=%llu readback_us=%llu same_frame=%d "
           "same_frame_ticks=%llu camera_only_playback_ticks=%llu "
           "camera_deferred=%d",

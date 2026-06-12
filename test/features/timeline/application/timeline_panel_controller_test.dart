@@ -1190,6 +1190,60 @@ void main() {
     },
   );
 
+  test('scrub waits for playback stop before issuing preview frame seeks', () async {
+    final stopPlayback = Completer<void>();
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)])
+      ..setPreviewPlaybackCompleter = stopPlayback;
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 60,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(fakeEngine.previewPlaybackCalls, [const (1, true)]);
+
+    controller.beginScrub();
+    controller.scrubToFrame(11);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(fakeEngine.previewPlaybackCalls, [
+      const (1, true),
+      const (1, false),
+    ]);
+    expect(fakeEngine.previewFrameCalls, isEmpty);
+    expect(
+      container.read(timelinePanelControllerProvider).activeFrameCommitInFlight,
+      isTrue,
+    );
+
+    stopPlayback.complete();
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(fakeEngine.previewFrameCalls, [
+      (compositionId: 1, frameIndex: 11, generation: 1),
+    ]);
+    expect(container.read(timelinePanelControllerProvider).activeFrame, 11);
+  });
+
   test('scrub failure restores last committed frame', () async {
     final fakeEngine = _TimelineEngineService(
       layers: [_layer(id: 12)],
