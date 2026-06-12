@@ -10,8 +10,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -122,6 +124,75 @@ bool supports_mp4_h264(AnimationAPP::MediaExportSession& session) {
         }
     }
     return false;
+}
+
+bool write_test_wav_file(const fs::path& file) {
+    constexpr std::uint32_t kSampleRate = 48000u;
+    constexpr std::uint16_t kChannels = 2u;
+    constexpr std::uint16_t kBitsPerSample = 16u;
+    constexpr std::uint32_t kFrameCount = 48000u;
+    constexpr double kFrequency = 440.0;
+    constexpr double kTwoPi = 6.28318530717958647692;
+
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        return false;
+    }
+    const std::uint32_t data_bytes =
+        kFrameCount * kChannels * (kBitsPerSample / 8u);
+    const std::uint32_t riff_bytes = 36u + data_bytes;
+    const std::uint32_t byte_rate =
+        kSampleRate * kChannels * (kBitsPerSample / 8u);
+    const std::uint16_t block_align =
+        static_cast<std::uint16_t>(kChannels * (kBitsPerSample / 8u));
+    const std::uint16_t format_tag = 1u;
+    const std::uint32_t fmt_size = 16u;
+
+    out.write("RIFF", 4);
+    out.write(reinterpret_cast<const char*>(&riff_bytes), sizeof(riff_bytes));
+    out.write("WAVE", 4);
+    out.write("fmt ", 4);
+    out.write(reinterpret_cast<const char*>(&fmt_size), sizeof(fmt_size));
+    out.write(reinterpret_cast<const char*>(&format_tag), sizeof(format_tag));
+    out.write(reinterpret_cast<const char*>(&kChannels), sizeof(kChannels));
+    out.write(reinterpret_cast<const char*>(&kSampleRate), sizeof(kSampleRate));
+    out.write(reinterpret_cast<const char*>(&byte_rate), sizeof(byte_rate));
+    out.write(reinterpret_cast<const char*>(&block_align), sizeof(block_align));
+    out.write(reinterpret_cast<const char*>(&kBitsPerSample), sizeof(kBitsPerSample));
+    out.write("data", 4);
+    out.write(reinterpret_cast<const char*>(&data_bytes), sizeof(data_bytes));
+
+    for (std::uint32_t frame = 0u; frame < kFrameCount; ++frame) {
+        const double phase =
+            kTwoPi * kFrequency * static_cast<double>(frame) /
+            static_cast<double>(kSampleRate);
+        const std::int16_t sample =
+            static_cast<std::int16_t>(std::sin(phase) * 12000.0);
+        out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+        out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+    }
+    return out.good();
+}
+
+bool export_has_audio_stream(const fs::path& path) {
+    FormatContextOwner format_context;
+    if (avformat_open_input(
+            &format_context.ctx,
+            path.string().c_str(),
+            nullptr,
+            nullptr) < 0) {
+        return false;
+    }
+    if (avformat_find_stream_info(format_context.ctx, nullptr) < 0) {
+        return false;
+    }
+    return av_find_best_stream(
+               format_context.ctx,
+               AVMEDIA_TYPE_AUDIO,
+               -1,
+               -1,
+               nullptr,
+               0) >= 0;
 }
 
 bool decode_first_frame_rgba8(const fs::path& path, DecodedFrame* out_frame) {
@@ -380,6 +451,130 @@ TEST_F(MediaExportIntegrationFixture, ExportWritesRequestedCompositionWithoutCha
 
     std::error_code error_code;
     fs::remove(output, error_code);
+}
+
+TEST_F(MediaExportIntegrationFixture, ExportMuxesAudioWhenAudibleAudioLayerExists) {
+    auto engine = create_engine();
+    ASSERT_NE(engine, nullptr);
+
+    AnimationAPP::MediaExportSession session;
+    if (!supports_mp4_h264(session)) {
+        GTEST_SKIP() << "usable MP4/H.264 encoder unavailable";
+    }
+
+    AnimationAPP::CompositionCreateParams project_params;
+    project_params.width = 32u;
+    project_params.height = 24u;
+    project_params.duration_frames = 24u;
+    project_params.bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(engine->createProject(project_params));
+
+    const fs::path wav_path = unique_output_path("animationapp_export_audio", ".wav");
+    ASSERT_TRUE(write_test_wav_file(wav_path));
+
+    std::vector<AnimationAPP::ImportedMediaSource> imported_sources;
+    ASSERT_TRUE(engine->importMediaFile(
+        engine->activeCompositionId(),
+        wav_path.string(),
+        &imported_sources));
+    ASSERT_FALSE(imported_sources.empty());
+    const AnimationAPP::ImportedMediaSource& source = imported_sources.front();
+    ASSERT_TRUE(source.can_create_audio_layer);
+
+    AnimationAPP::AudioLayerContent content;
+    content.imported_source_id = source.source_id;
+    content.stream_index = source.audio_stream_index;
+    content.gain = 1.0f;
+    content.pan = 0.0f;
+    std::uint32_t audio_layer_id = 0u;
+    ASSERT_TRUE(engine->createAudioLayer(
+        engine->activeCompositionId(),
+        content,
+        0,
+        project_params.duration_frames,
+        0u,
+        "Tone",
+        &audio_layer_id));
+    ASSERT_NE(audio_layer_id, 0u);
+
+    const fs::path output = unique_output_path("animationapp_export_muxed", ".mp4");
+    EngineMediaExportRequest request = engine_media_export_request_defaults_v1();
+    request.composition_id = engine->activeCompositionId();
+    request.include_audio = 1u;
+    const std::string output_string = output.string();
+    request.output_path = output_string.c_str();
+
+    std::string error_text;
+    ASSERT_TRUE(session.start(engine->projectSession(), request, &error_text))
+        << error_text;
+
+    EngineMediaExportProgress progress = engine_media_export_progress_defaults_v1();
+    for (int guard = 0; guard < 48 && session.isActive(); ++guard) {
+        ASSERT_TRUE(session.poll(engine->projectSession(), &progress));
+    }
+
+    ASSERT_EQ(
+        progress.state,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_COMPLETED));
+    EXPECT_TRUE(export_has_audio_stream(output));
+
+    std::error_code error_code;
+    fs::remove(output, error_code);
+    fs::remove(wav_path, error_code);
+}
+
+TEST_F(MediaExportIntegrationFixture, ExportFailsEarlyWhenAudibleAudioSourceIsMissing) {
+    auto engine = create_engine();
+    ASSERT_NE(engine, nullptr);
+
+    AnimationAPP::MediaExportSession session;
+    if (!supports_mp4_h264(session)) {
+        GTEST_SKIP() << "usable MP4/H.264 encoder unavailable";
+    }
+
+    AnimationAPP::CompositionCreateParams project_params;
+    project_params.width = 32u;
+    project_params.height = 24u;
+    project_params.duration_frames = 24u;
+    ASSERT_TRUE(engine->createProject(project_params));
+
+    const fs::path wav_path = unique_output_path("animationapp_export_missing_audio", ".wav");
+    ASSERT_TRUE(write_test_wav_file(wav_path));
+
+    std::vector<AnimationAPP::ImportedMediaSource> imported_sources;
+    ASSERT_TRUE(engine->importMediaFile(
+        engine->activeCompositionId(),
+        wav_path.string(),
+        &imported_sources));
+    ASSERT_FALSE(imported_sources.empty());
+
+    AnimationAPP::AudioLayerContent content;
+    content.imported_source_id = imported_sources.front().source_id;
+    content.stream_index = imported_sources.front().audio_stream_index;
+    std::uint32_t audio_layer_id = 0u;
+    ASSERT_TRUE(engine->createAudioLayer(
+        engine->activeCompositionId(),
+        content,
+        0,
+        project_params.duration_frames,
+        0u,
+        "Missing Tone",
+        &audio_layer_id));
+    ASSERT_NE(audio_layer_id, 0u);
+
+    std::error_code error_code;
+    fs::remove(wav_path, error_code);
+
+    const fs::path output = unique_output_path("animationapp_export_missing_audio_out", ".mp4");
+    EngineMediaExportRequest request = engine_media_export_request_defaults_v1();
+    request.composition_id = engine->activeCompositionId();
+    request.include_audio = 1u;
+    const std::string output_string = output.string();
+    request.output_path = output_string.c_str();
+
+    std::string error_text;
+    EXPECT_FALSE(session.start(engine->projectSession(), request, &error_text));
+    EXPECT_NE(error_text.find("audio"), std::string::npos);
 }
 
 #endif

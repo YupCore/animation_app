@@ -65,23 +65,6 @@ const std::vector<HwBackendCandidate>& hw_backend_candidates() {
   return candidates;
 }
 
-media::CodecId codec_id_from_av(AVCodecID codec_id) {
-  switch (codec_id) {
-    case AV_CODEC_ID_H264:
-      return media::CodecId::H264;
-    case AV_CODEC_ID_HEVC:
-      return media::CodecId::HEVC;
-    case AV_CODEC_ID_VP8:
-      return media::CodecId::VP8;
-    case AV_CODEC_ID_VP9:
-      return media::CodecId::VP9;
-    case AV_CODEC_ID_AV1:
-      return media::CodecId::AV1;
-    default:
-      return media::CodecId::None;
-  }
-}
-
 media::DecodeBackend capability_backend_for_decode_backend(
     MediaDecodeBackend backend) {
   switch (backend) {
@@ -158,24 +141,6 @@ std::vector<HwBackendCandidate> ordered_hw_backend_candidates(
     }
   }
   return ordered;
-}
-
-const AVCodecHWConfig* find_hw_config_for_device(
-    const AVCodec* codec,
-    AVHWDeviceType device_type) {
-  if (!codec || device_type == AV_HWDEVICE_TYPE_NONE) {
-    return nullptr;
-  }
-  for (int index = 0;; ++index) {
-    const AVCodecHWConfig* config = avcodec_get_hw_config(codec, index);
-    if (!config) {
-      return nullptr;
-    }
-    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 &&
-        config->device_type == device_type) {
-      return config;
-    }
-  }
 }
 
 std::string join_failure_reasons(const std::vector<std::string>& reasons) {
@@ -719,7 +684,8 @@ struct MediaDecodeSession::Impl {
     std::vector<std::string> failure_reasons;
     bool opened_codec = false;
     if (allow_hardware) {
-      const media::CodecId codec_id = codec_id_from_av(stream->codecpar->codec_id);
+      const media::CodecId codec_id =
+          ffmpeg_utils::codec_id_from_av(stream->codecpar->codec_id);
       const std::vector<HwBackendCandidate> candidates =
           ordered_hw_backend_candidates(hardware_caps, codec_id);
       const auto record_backend_failure =
@@ -736,7 +702,8 @@ struct MediaDecodeSession::Impl {
           };
       for (const HwBackendCandidate& candidate : candidates) {
         const AVCodecHWConfig* config =
-            find_hw_config_for_device(decoder, candidate.device_type);
+            ffmpeg_utils::find_hw_config_for_device(
+                decoder, candidate.device_type);
         if (!config) {
           record_backend_failure(candidate, "unsupported by decoder");
           continue;

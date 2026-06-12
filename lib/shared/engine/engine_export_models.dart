@@ -166,12 +166,16 @@ class EngineMediaExportCapability {
     required this.codec,
     required this.hardwareEncoders,
     required this.softwareEncoders,
+    required this.supportsAudio,
+    this.audioEncoder,
   });
 
   final EngineMediaExportContainer container;
   final EngineMediaExportCodec codec;
   final List<EngineMediaExportEncoderDescriptor> hardwareEncoders;
   final List<EngineMediaExportEncoderDescriptor> softwareEncoders;
+  final bool supportsAudio;
+  final EngineMediaExportEncoderDescriptor? audioEncoder;
 
   bool get isUsable =>
       hardwareEncoders.isNotEmpty || softwareEncoders.isNotEmpty;
@@ -208,6 +212,17 @@ class EngineMediaExportCapability {
         key: 'softwareEncoders',
         context: 'Export capability',
       ),
+      supportsAudio: _readBoolField(
+        map,
+        key: 'supportsAudio',
+        code: 'ENGINE_INVALID_RESPONSE',
+        context: 'Export capability',
+      ),
+      audioEncoder: _readOptionalEncoder(
+        map,
+        key: 'audioEncoder',
+        context: 'Export capability',
+      ),
     );
   }
 
@@ -217,7 +232,9 @@ class EngineMediaExportCapability {
         other.container == container &&
         other.codec == codec &&
         _listEquals(other.hardwareEncoders, hardwareEncoders) &&
-        _listEquals(other.softwareEncoders, softwareEncoders);
+        _listEquals(other.softwareEncoders, softwareEncoders) &&
+        other.supportsAudio == supportsAudio &&
+        other.audioEncoder == audioEncoder;
   }
 
   @override
@@ -226,6 +243,8 @@ class EngineMediaExportCapability {
     codec,
     Object.hashAll(hardwareEncoders),
     Object.hashAll(softwareEncoders),
+    supportsAudio,
+    audioEncoder,
   );
 }
 
@@ -296,6 +315,7 @@ class EngineMediaExportRequest {
     required this.encoderMode,
     required this.rateControl,
     required this.bitrateMbps,
+    required this.includeAudio,
   });
 
   final int compositionId;
@@ -305,6 +325,7 @@ class EngineMediaExportRequest {
   final EngineMediaExportEncoderMode encoderMode;
   final EngineMediaExportRateControl rateControl;
   final double bitrateMbps;
+  final bool includeAudio;
 
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
     'compositionId': compositionId,
@@ -314,6 +335,7 @@ class EngineMediaExportRequest {
     'encoderMode': encoderMode.id,
     'rateControl': rateControl.id,
     'bitrateMbps': bitrateMbps,
+    'includeAudio': includeAudio,
   };
 }
 
@@ -453,7 +475,7 @@ class EngineMediaExportFailedEvent extends EngineMediaExportEvent {
     required super.compositionId,
     required super.outputPath,
     required super.progress,
-    String? super.errorText,
+    super.errorText,
   }) : super(kind: EngineMediaExportEventKind.failed);
 }
 
@@ -481,6 +503,25 @@ List<EngineMediaExportEncoderDescriptor> _readEncoderList(
           details: entry,
         ),
   ]);
+}
+
+EngineMediaExportEncoderDescriptor? _readOptionalEncoder(
+  Map<dynamic, dynamic> map, {
+  required String key,
+  required String context,
+}) {
+  final rawValue = map[key];
+  if (rawValue == null) {
+    return null;
+  }
+  if (rawValue is! Map) {
+    throw PlatformException(
+      code: 'ENGINE_INVALID_RESPONSE',
+      message: '$context $key entry must be a map.',
+      details: rawValue,
+    );
+  }
+  return EngineMediaExportEncoderDescriptor.fromMethodChannelMap(rawValue);
 }
 
 int _readIntField(
@@ -518,6 +559,23 @@ double _readDoubleField(
     message: '$context field "$key" must be numeric.',
     details: rawValue,
   );
+}
+
+bool _readBoolField(
+  Map<dynamic, dynamic> map, {
+  required String key,
+  required String code,
+  required String context,
+}) {
+  final value = map[key];
+  if (value is! bool) {
+    throw PlatformException(
+      code: code,
+      message: '$context missing bool $key.',
+      details: value,
+    );
+  }
+  return value;
 }
 
 String _readStringField(

@@ -1666,12 +1666,14 @@ typedef struct {
     uint32_t codec;
     uint32_t has_hardware_encoder;
     uint32_t has_software_encoder;
+    uint32_t supports_audio;
     uint32_t reserved0;
-    uint32_t reserved1;
     char hardware_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
     char hardware_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
     char software_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
     char software_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
+    char audio_encoder_id[ENGINE_MEDIA_EXPORT_ENCODER_ID_MAX];
+    char audio_encoder_name[ENGINE_MEDIA_EXPORT_ENCODER_NAME_MAX];
 } EngineMediaExportCapability;
 
 static inline EngineMediaExportCapability
@@ -1691,6 +1693,7 @@ typedef struct {
     uint32_t encoder_mode;
     uint32_t rate_control;
     float bitrate_mbps;
+    uint32_t include_audio;
     const char* output_path;
     uint64_t reserved0;
     uint64_t reserved1;
@@ -1707,6 +1710,7 @@ engine_media_export_request_defaults_v1(void) {
     request.encoder_mode = (uint32_t)ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO;
     request.rate_control = (uint32_t)ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR;
     request.bitrate_mbps = 12.0f;
+    request.include_audio = 1u;
     request.output_path = NULL;
     return request;
 }

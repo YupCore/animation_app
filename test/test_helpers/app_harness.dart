@@ -3144,6 +3144,12 @@ EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
             family: EngineMediaExportEncoderFamily.software,
           ),
         ],
+        supportsAudio: true,
+        audioEncoder: EngineMediaExportEncoderDescriptor(
+          id: 'aac',
+          name: 'AAC',
+          family: EngineMediaExportEncoderFamily.software,
+        ),
       ),
       EngineMediaExportCapability(
         container: EngineMediaExportContainer.mp4,
@@ -3162,6 +3168,12 @@ EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
             family: EngineMediaExportEncoderFamily.software,
           ),
         ],
+        supportsAudio: true,
+        audioEncoder: EngineMediaExportEncoderDescriptor(
+          id: 'aac',
+          name: 'AAC',
+          family: EngineMediaExportEncoderFamily.software,
+        ),
       ),
       EngineMediaExportCapability(
         container: EngineMediaExportContainer.webm,
@@ -3174,6 +3186,12 @@ EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
             family: EngineMediaExportEncoderFamily.software,
           ),
         ],
+        supportsAudio: true,
+        audioEncoder: EngineMediaExportEncoderDescriptor(
+          id: 'libopus',
+          name: 'Opus',
+          family: EngineMediaExportEncoderFamily.software,
+        ),
       ),
       EngineMediaExportCapability(
         container: EngineMediaExportContainer.webm,
@@ -3186,6 +3204,12 @@ EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
             family: EngineMediaExportEncoderFamily.software,
           ),
         ],
+        supportsAudio: true,
+        audioEncoder: EngineMediaExportEncoderDescriptor(
+          id: 'libopus',
+          name: 'Opus',
+          family: EngineMediaExportEncoderFamily.software,
+        ),
       ),
       EngineMediaExportCapability(
         container: EngineMediaExportContainer.webm,
@@ -3204,6 +3228,12 @@ EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
             family: EngineMediaExportEncoderFamily.software,
           ),
         ],
+        supportsAudio: true,
+        audioEncoder: EngineMediaExportEncoderDescriptor(
+          id: 'libopus',
+          name: 'Opus',
+          family: EngineMediaExportEncoderFamily.software,
+        ),
       ),
     ],
   );

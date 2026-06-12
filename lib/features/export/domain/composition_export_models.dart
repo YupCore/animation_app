@@ -241,12 +241,16 @@ class CompositionExportCapability {
     required this.codec,
     required this.hardwareEncoders,
     required this.softwareEncoders,
+    required this.supportsAudio,
+    this.audioEncoderName,
   });
 
   final CompositionExportContainer container;
   final CompositionExportCodec codec;
   final List<String> hardwareEncoders;
   final List<String> softwareEncoders;
+  final bool supportsAudio;
+  final String? audioEncoderName;
 
   bool get isUsable =>
       hardwareEncoders.isNotEmpty || softwareEncoders.isNotEmpty;
@@ -340,6 +344,7 @@ class CompositionExportDraft {
     required this.encoderMode,
     required this.rateControl,
     required this.bitrateMbps,
+    required this.includeAudio,
   });
 
   final String outputPath;
@@ -349,6 +354,7 @@ class CompositionExportDraft {
   final CompositionExportEncoderMode encoderMode;
   final CompositionExportRateControl rateControl;
   final double bitrateMbps;
+  final bool includeAudio;
 
   CompositionExportDraft copyWith({
     String? outputPath,
@@ -358,6 +364,7 @@ class CompositionExportDraft {
     CompositionExportEncoderMode? encoderMode,
     CompositionExportRateControl? rateControl,
     double? bitrateMbps,
+    bool? includeAudio,
   }) {
     return CompositionExportDraft(
       outputPath: outputPath ?? this.outputPath,
@@ -367,6 +374,7 @@ class CompositionExportDraft {
       encoderMode: encoderMode ?? this.encoderMode,
       rateControl: rateControl ?? this.rateControl,
       bitrateMbps: bitrateMbps ?? this.bitrateMbps,
+      includeAudio: includeAudio ?? this.includeAudio,
     );
   }
 
@@ -381,7 +389,8 @@ class CompositionExportDraft {
         other.codec == codec &&
         other.encoderMode == encoderMode &&
         other.rateControl == rateControl &&
-        other.bitrateMbps == bitrateMbps;
+        other.bitrateMbps == bitrateMbps &&
+        other.includeAudio == includeAudio;
   }
 
   @override
@@ -393,6 +402,7 @@ class CompositionExportDraft {
     encoderMode,
     rateControl,
     bitrateMbps,
+    includeAudio,
   );
 }
 
@@ -412,6 +422,7 @@ CompositionExportDraft applyPresetToExportDraft(
     encoderMode: preset.encoderMode,
     rateControl: preset.rateControl,
     bitrateMbps: preset.bitrateMbps,
+    includeAudio: draft.includeAudio,
   );
 }
 
@@ -519,10 +530,22 @@ CompositionExportEncoderSummary resolveCompositionExportEncoderSummary({
   }
 }
 
+bool exportDraftSupportsAudio({
+  required CompositionExportDraft draft,
+  required List<CompositionExportCapability> capabilities,
+}) {
+  final capability = findCompositionExportCapability(
+    capabilities: capabilities,
+    draft: draft,
+  );
+  return capability?.supportsAudio ?? false;
+}
+
 CompositionExportDraft normalizeCompositionExportDraft({
   required CompositionExportDraft draft,
   required List<CompositionExportCapability> capabilities,
   required bool capabilitiesLoaded,
+  bool hasAudibleAudioLayers = false,
 }) {
   if (!capabilitiesLoaded) {
     return draft;
@@ -587,6 +610,17 @@ CompositionExportDraft normalizeCompositionExportDraft({
       encoderMode: CompositionExportEncoderMode.auto,
       presetId: CompositionExportPreset.custom.id,
     );
+  }
+  final supportsAudio = exportDraftSupportsAudio(
+    draft: nextDraft,
+    capabilities: capabilities,
+  );
+  if (!hasAudibleAudioLayers && nextDraft.includeAudio) {
+    nextDraft = nextDraft.copyWith(includeAudio: false);
+  } else if (hasAudibleAudioLayers &&
+      nextDraft.includeAudio &&
+      !supportsAudio) {
+    nextDraft = nextDraft.copyWith(includeAudio: false);
   }
   return nextDraft;
 }

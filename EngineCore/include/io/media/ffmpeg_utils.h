@@ -1,5 +1,7 @@
 #pragma once
 
+#include "io/media/codec_capability_probe.h"
+
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -13,6 +15,8 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libavutil/log.h>
 #include <libavutil/mem.h>
+#include <libavutil/hwcontext.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
 
@@ -83,6 +87,59 @@ inline double frame_index_to_seconds(
   }
   return static_cast<double>(frame_index) /
          rational_to_double(fps_num, fps_den);
+}
+
+inline AVCodecID to_av_codec_id(media::CodecId codec_id) {
+  switch (codec_id) {
+    case media::CodecId::H264:
+      return AV_CODEC_ID_H264;
+    case media::CodecId::HEVC:
+      return AV_CODEC_ID_HEVC;
+    case media::CodecId::VP8:
+      return AV_CODEC_ID_VP8;
+    case media::CodecId::VP9:
+      return AV_CODEC_ID_VP9;
+    case media::CodecId::AV1:
+      return AV_CODEC_ID_AV1;
+    case media::CodecId::None:
+    default:
+      return AV_CODEC_ID_NONE;
+  }
+}
+
+inline media::CodecId codec_id_from_av(AVCodecID codec_id) {
+  switch (codec_id) {
+    case AV_CODEC_ID_H264:
+      return media::CodecId::H264;
+    case AV_CODEC_ID_HEVC:
+      return media::CodecId::HEVC;
+    case AV_CODEC_ID_VP8:
+      return media::CodecId::VP8;
+    case AV_CODEC_ID_VP9:
+      return media::CodecId::VP9;
+    case AV_CODEC_ID_AV1:
+      return media::CodecId::AV1;
+    default:
+      return media::CodecId::None;
+  }
+}
+
+inline const AVCodecHWConfig* find_hw_config_for_device(
+    const AVCodec* codec,
+    AVHWDeviceType device_type) {
+  if (!codec || device_type == AV_HWDEVICE_TYPE_NONE) {
+    return nullptr;
+  }
+  for (int index = 0;; ++index) {
+    const AVCodecHWConfig* config = avcodec_get_hw_config(codec, index);
+    if (!config) {
+      return nullptr;
+    }
+    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 &&
+        config->device_type == device_type) {
+      return config;
+    }
+  }
 }
 
 struct FfmpegInputFormatContext {
@@ -281,6 +338,38 @@ struct FfmpegSwsContext {
     if (ctx) {
       sws_freeContext(ctx);
       ctx = nullptr;
+    }
+  }
+};
+
+struct FfmpegSwrContext {
+  SwrContext* ctx = nullptr;
+
+  FfmpegSwrContext() = default;
+  explicit FfmpegSwrContext(SwrContext* value) : ctx(value) {}
+
+  FfmpegSwrContext(const FfmpegSwrContext&) = delete;
+  FfmpegSwrContext& operator=(const FfmpegSwrContext&) = delete;
+
+  FfmpegSwrContext(FfmpegSwrContext&& other) noexcept : ctx(other.ctx) {
+    other.ctx = nullptr;
+  }
+
+  FfmpegSwrContext& operator=(FfmpegSwrContext&& other) noexcept {
+    if (this == &other) {
+      return *this;
+    }
+    reset();
+    ctx = other.ctx;
+    other.ctx = nullptr;
+    return *this;
+  }
+
+  ~FfmpegSwrContext() { reset(); }
+
+  void reset() {
+    if (ctx) {
+      swr_free(&ctx);
     }
   }
 };

@@ -384,6 +384,12 @@ void main() {
                     'family': 'software',
                   },
                 ],
+                'supportsAudio': true,
+                'audioEncoder': <String, Object?>{
+                  'id': 'aac',
+                  'name': 'AAC',
+                  'family': 'software',
+                },
               },
             ],
           };
@@ -465,6 +471,7 @@ void main() {
         encoderMode: EngineMediaExportEncoderMode.auto,
         rateControl: EngineMediaExportRateControl.vbr,
         bitrateMbps: 14,
+        includeAudio: true,
       ),
     );
 
@@ -475,6 +482,7 @@ void main() {
     expect(exportPayload?['encoderMode'], 'auto');
     expect(exportPayload?['rateControl'], 'vbr');
     expect(exportPayload?['bitrateMbps'], 14.0);
+    expect(exportPayload?['includeAudio'], true);
   });
 
   test('exportEvents maps typed native events', () async {

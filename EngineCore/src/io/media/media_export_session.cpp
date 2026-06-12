@@ -1,5 +1,7 @@
 #include "io/media/media_export_session.h"
 
+#include "audio/audio_mixer.h"
+#include "audio/audio_source_cache.h"
 #include "io/media/ffmpeg_utils.h"
 #include "io/media/codec_capability_probe.h"
 #include "common/log.h"
@@ -25,9 +27,11 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
 #include <libavutil/avutil.h>
 #include <libavutil/frame.h>
 #include <libavutil/opt.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
 
@@ -55,6 +59,7 @@ using FormatContextOwner = ffmpeg_utils::FfmpegOutputFormatContext;
 using FrameOwner = ffmpeg_utils::FfmpegFrame;
 using PacketOwner = ffmpeg_utils::FfmpegPacket;
 using SwsContextOwner = ffmpeg_utils::FfmpegSwsContext;
+using SwrContextOwner = ffmpeg_utils::FfmpegSwrContext;
 
 struct EncoderCandidateSpec {
     const char* id = nullptr;
@@ -84,6 +89,13 @@ struct CapabilitySnapshot {
     std::string hardware_name;
     std::string software_id;
     std::string software_name;
+    std::string audio_id;
+    std::string audio_name;
+};
+
+struct AudioEncoderCandidateSpec {
+    const char* id = nullptr;
+    const char* name = nullptr;
 };
 
 const AVPixelFormat kNvencPixelFormats[] = {
@@ -140,6 +152,16 @@ const EncoderCandidateSpec kLibAomAv1Spec{
     kYuv420PixelFormats,
 };
 
+const AudioEncoderCandidateSpec kAacSpec{
+    "aac",
+    "AAC",
+};
+
+const AudioEncoderCandidateSpec kLibOpusSpec{
+    "libopus",
+    "Opus",
+};
+
 constexpr std::array<ExportPairSpec, 5> kExportPairs{{
     {
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4),
@@ -183,6 +205,18 @@ constexpr std::array<ExportPairSpec, 5> kExportPairs{{
     },
 }};
 
+const AudioEncoderCandidateSpec* audio_encoder_for_container(
+    std::uint32_t container)
+{
+    switch (static_cast<EngineMediaExportContainer>(container)) {
+    case ENGINE_MEDIA_EXPORT_CONTAINER_MP4:
+        return &kAacSpec;
+    case ENGINE_MEDIA_EXPORT_CONTAINER_WEBM:
+        return &kLibOpusSpec;
+    }
+    return nullptr;
+}
+
 const ExportPairSpec* find_export_pair(
     std::uint32_t container,
     std::uint32_t codec)
@@ -199,13 +233,13 @@ media::CodecId codec_id_for_export_codec(std::uint32_t codec)
 {
     switch (static_cast<EngineMediaExportCodec>(codec)) {
     case ENGINE_MEDIA_EXPORT_CODEC_H264:
-        return media::CodecId::H264;
+        return ffmpeg_utils::codec_id_from_av(AV_CODEC_ID_H264);
     case ENGINE_MEDIA_EXPORT_CODEC_AV1:
-        return media::CodecId::AV1;
+        return ffmpeg_utils::codec_id_from_av(AV_CODEC_ID_AV1);
     case ENGINE_MEDIA_EXPORT_CODEC_VP8:
-        return media::CodecId::VP8;
+        return ffmpeg_utils::codec_id_from_av(AV_CODEC_ID_VP8);
     case ENGINE_MEDIA_EXPORT_CODEC_VP9:
-        return media::CodecId::VP9;
+        return ffmpeg_utils::codec_id_from_av(AV_CODEC_ID_VP9);
     }
     return media::CodecId::None;
 }
@@ -263,6 +297,33 @@ AVPixelFormat choose_pixel_format(
         }
     }
     return codec->pix_fmts[0];
+}
+
+AVSampleFormat choose_audio_sample_format(const AVCodec* codec)
+{
+    if (!codec || !codec->sample_fmts) {
+        return AV_SAMPLE_FMT_FLTP;
+    }
+    static constexpr std::array<AVSampleFormat, 5> preferred_formats{{
+        AV_SAMPLE_FMT_FLTP,
+        AV_SAMPLE_FMT_FLT,
+        AV_SAMPLE_FMT_S16P,
+        AV_SAMPLE_FMT_S16,
+        AV_SAMPLE_FMT_NONE,
+    }};
+    for (const AVSampleFormat preferred : preferred_formats) {
+        if (preferred == AV_SAMPLE_FMT_NONE) {
+            break;
+        }
+        for (const AVSampleFormat* supported = codec->sample_fmts;
+             *supported != AV_SAMPLE_FMT_NONE;
+             ++supported) {
+            if (*supported == preferred) {
+                return preferred;
+            }
+        }
+    }
+    return codec->sample_fmts[0];
 }
 
 std::int64_t bitrate_bits_per_second(float bitrate_mbps)
@@ -713,6 +774,53 @@ bool probe_encoder_candidate(
     return true;
 }
 
+bool probe_audio_encoder_candidate(
+    const AudioEncoderCandidateSpec& candidate,
+    std::string* out_error)
+{
+    const AVCodec* codec = avcodec_find_encoder_by_name(candidate.id);
+    if (!codec) {
+        if (out_error) {
+            *out_error = std::string("audio encoder not found: ") + candidate.id;
+        }
+        return false;
+    }
+
+    CodecContextOwner context(avcodec_alloc_context3(codec));
+    if (!context.ctx) {
+        if (out_error) {
+            *out_error = std::string("failed to allocate audio codec context for ") +
+                candidate.id;
+        }
+        return false;
+    }
+
+    context.ctx->codec_type = AVMEDIA_TYPE_AUDIO;
+    context.ctx->codec_id = codec->id;
+    context.ctx->sample_fmt = choose_audio_sample_format(codec);
+    context.ctx->sample_rate = static_cast<int>(kAudioPreviewSampleRate);
+    context.ctx->time_base = AVRational{1, static_cast<int>(kAudioPreviewSampleRate)};
+    AVChannelLayout stereo_layout = AV_CHANNEL_LAYOUT_STEREO;
+    if (av_channel_layout_copy(&context.ctx->ch_layout, &stereo_layout) < 0) {
+        if (out_error) {
+            *out_error = std::string("failed to set channel layout for ") +
+                candidate.id;
+        }
+        return false;
+    }
+    context.ctx->bit_rate = 192000;
+
+    const int open_result = avcodec_open2(context.ctx, codec, nullptr);
+    if (open_result < 0) {
+        if (out_error) {
+            *out_error = std::string(candidate.id) + ": " +
+                ffmpeg_utils::error_string(open_result);
+        }
+        return false;
+    }
+    return true;
+}
+
 std::vector<CapabilitySnapshot> conservative_capability_snapshots()
 {
     std::vector<CapabilitySnapshot> snapshots;
@@ -724,6 +832,14 @@ std::vector<CapabilitySnapshot> conservative_capability_snapshots()
         if (pair.software) {
             snapshot.software_id = pair.software->id;
             snapshot.software_name = pair.software->name;
+        }
+        if (const AudioEncoderCandidateSpec* audio =
+                audio_encoder_for_container(pair.container)) {
+            std::string audio_error;
+            if (probe_audio_encoder_candidate(*audio, &audio_error)) {
+                snapshot.audio_id = audio->id;
+                snapshot.audio_name = audio->name;
+            }
         }
         if (!snapshot.software_id.empty()) {
             snapshots.push_back(std::move(snapshot));
@@ -754,11 +870,43 @@ std::vector<CapabilitySnapshot> cached_capability_snapshots(
             snapshot.software_id = pair.software->id;
             snapshot.software_name = pair.software->name;
         }
+        if (const AudioEncoderCandidateSpec* audio =
+                audio_encoder_for_container(pair.container)) {
+            std::string audio_error;
+            if (probe_audio_encoder_candidate(*audio, &audio_error)) {
+                snapshot.audio_id = audio->id;
+                snapshot.audio_name = audio->name;
+            }
+        }
         if (!snapshot.hardware_id.empty() || !snapshot.software_id.empty()) {
             snapshots.push_back(std::move(snapshot));
         }
     }
     return snapshots;
+}
+
+const AudioEncoderCandidateSpec* resolve_audio_encoder_for_container(
+    std::uint32_t container,
+    std::string* out_error)
+{
+    const AudioEncoderCandidateSpec* candidate =
+        audio_encoder_for_container(container);
+    if (!candidate) {
+        if (out_error) {
+            *out_error = "selected export container does not support audio";
+        }
+        return nullptr;
+    }
+    std::string audio_error;
+    if (!probe_audio_encoder_candidate(*candidate, &audio_error)) {
+        if (out_error) {
+            *out_error = audio_error.empty()
+                ? std::string("required audio encoder is unavailable for selected container")
+                : audio_error;
+        }
+        return nullptr;
+    }
+    return candidate;
 }
 
 bool resolve_encoder_for_request(
@@ -902,6 +1050,96 @@ bool ensure_parent_directory(
     return true;
 }
 
+std::int64_t composition_frame_to_audio_sample(
+    std::uint32_t fps_num,
+    std::uint32_t fps_den,
+    std::int64_t frame_index)
+{
+    if (fps_num == 0u || fps_den == 0u || frame_index <= 0) {
+        return 0;
+    }
+    const double seconds =
+        static_cast<double>(frame_index) *
+        static_cast<double>(fps_den) /
+        static_cast<double>(fps_num);
+    return static_cast<std::int64_t>(std::llround(
+        seconds * static_cast<double>(kAudioPreviewSampleRate)));
+}
+
+bool mix_items_have_audible_audio(
+    const std::vector<AudioLayerMixItem>& layers)
+{
+    const bool any_solo = std::any_of(
+        layers.begin(),
+        layers.end(),
+        [](const AudioLayerMixItem& layer) { return layer.solo; });
+    return std::any_of(
+        layers.begin(),
+        layers.end(),
+        [any_solo](const AudioLayerMixItem& layer) {
+            if (layer.muted || (any_solo && !layer.solo)) {
+                return false;
+            }
+            return layer.source_id != 0u &&
+                layer.timeline_end_sample > layer.timeline_start_sample;
+        });
+}
+
+bool prepare_audio_encoder_context(
+    const AudioEncoderCandidateSpec& candidate,
+    int global_header_flags,
+    CodecContextOwner* out_context,
+    std::string* out_error)
+{
+    if (!out_context) {
+        return false;
+    }
+    const AVCodec* codec = avcodec_find_encoder_by_name(candidate.id);
+    if (!codec) {
+        if (out_error) {
+            *out_error = std::string("audio encoder not found: ") + candidate.id;
+        }
+        return false;
+    }
+
+    CodecContextOwner context(avcodec_alloc_context3(codec));
+    if (!context.ctx) {
+        if (out_error) {
+            *out_error = std::string("failed to allocate audio codec context for ") +
+                candidate.id;
+        }
+        return false;
+    }
+
+    context.ctx->codec_type = AVMEDIA_TYPE_AUDIO;
+    context.ctx->codec_id = codec->id;
+    context.ctx->sample_fmt = choose_audio_sample_format(codec);
+    context.ctx->sample_rate = static_cast<int>(kAudioPreviewSampleRate);
+    context.ctx->time_base = AVRational{1, static_cast<int>(kAudioPreviewSampleRate)};
+    context.ctx->flags |= global_header_flags;
+    context.ctx->bit_rate = 192000;
+    AVChannelLayout stereo_layout = AV_CHANNEL_LAYOUT_STEREO;
+    if (av_channel_layout_copy(&context.ctx->ch_layout, &stereo_layout) < 0) {
+        if (out_error) {
+            *out_error = std::string("failed to set audio channel layout for ") +
+                candidate.id;
+        }
+        return false;
+    }
+
+    const int open_result = avcodec_open2(context.ctx, codec, nullptr);
+    if (open_result < 0) {
+        if (out_error) {
+            *out_error = std::string(candidate.id) + ": " +
+                ffmpeg_utils::error_string(open_result);
+        }
+        return false;
+    }
+
+    *out_context = std::move(context);
+    return true;
+}
+
 void remove_output_file_if_present(const std::string& output_path)
 {
     if (output_path.empty()) {
@@ -918,6 +1156,8 @@ struct MediaExportSession::Impl {
         bool active = false;
         std::uint32_t state =
             static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_IDLE);
+        bool include_audio = false;
+        bool audible_audio_present = false;
         std::uint32_t composition_id = 0u;
         std::uint32_t width = 0u;
         std::uint32_t height = 0u;
@@ -930,6 +1170,8 @@ struct MediaExportSession::Impl {
         std::string resolved_encoder_name;
         std::string error_text;
         std::int64_t completed_frames = 0;
+        std::int64_t total_audio_samples = 0;
+        std::int64_t encoded_audio_samples = 0;
         ResolvedEncoder resolved_encoder;
         bool trailer_written = false;
     };
@@ -946,6 +1188,14 @@ struct MediaExportSession::Impl {
     PacketOwner packet;
     SwsContextOwner sws_context;
     AVStream* stream = nullptr;
+    AudioSourceCache audio_source_cache;
+    std::vector<AudioLayerMixItem> audio_mix_items;
+    CodecContextOwner audio_codec_context;
+    FrameOwner audio_frame;
+    PacketOwner audio_packet;
+    SwrContextOwner audio_swr_context;
+    AVStream* audio_stream = nullptr;
+    std::vector<float> mixed_audio;
     std::vector<std::uint8_t> rgba8_pixels;
     Job job;
     bool render_stack_ready = false;
@@ -1005,8 +1255,15 @@ struct MediaExportSession::Impl {
         packet = PacketOwner{};
         frame = FrameOwner{};
         codec_context = CodecContextOwner{};
+        audio_packet = PacketOwner{};
+        audio_frame = FrameOwner{};
+        audio_codec_context = CodecContextOwner{};
         format_context = FormatContextOwner{};
+        audio_swr_context = SwrContextOwner{};
         stream = nullptr;
+        audio_stream = nullptr;
+        audio_mix_items.clear();
+        mixed_audio.clear();
         rgba8_pixels.clear();
     }
 
@@ -1125,6 +1382,35 @@ struct MediaExportSession::Impl {
             return false;
         }
 
+        audio_mix_items.clear();
+        audio_source_cache.syncImportedSources({});
+        const AudioEncoderCandidateSpec* resolved_audio_encoder = nullptr;
+        if (request.include_audio != 0u) {
+            audio_source_cache.syncImportedSources(document.imported_media);
+            if (!project_session.getAudioLayerMixItems(composition->id, &audio_mix_items)) {
+                if (out_error) {
+                    *out_error = "failed to build audio mix items for export";
+                }
+                return false;
+            }
+            const bool has_audible_audio = mix_items_have_audible_audio(audio_mix_items);
+            if (has_audible_audio) {
+                if (!audio_source_cache.primeForLayers(audio_mix_items)) {
+                    if (out_error) {
+                        *out_error =
+                            "failed to prepare decoded audio sources for export";
+                    }
+                    return false;
+                }
+                resolved_audio_encoder = resolve_audio_encoder_for_container(
+                    request.container,
+                    out_error);
+                if (!resolved_audio_encoder) {
+                    return false;
+                }
+            }
+        }
+
         if (!ensure_parent_directory(request.output_path ? request.output_path : "", out_error)) {
             return false;
         }
@@ -1215,6 +1501,112 @@ struct MediaExportSession::Impl {
         }
         created_stream->time_base = next_codec_context.ctx->time_base;
 
+        CodecContextOwner next_audio_codec_context;
+        FrameOwner next_audio_frame;
+        PacketOwner next_audio_packet;
+        SwrContextOwner next_audio_swr_context;
+        AVStream* created_audio_stream = nullptr;
+        if (resolved_audio_encoder) {
+            created_audio_stream =
+                avformat_new_stream(next_format_context.ctx, nullptr);
+            if (!created_audio_stream) {
+                if (out_error) {
+                    *out_error = "failed to create export audio stream";
+                }
+                return false;
+            }
+            if (!prepare_audio_encoder_context(
+                    *resolved_audio_encoder,
+                    (next_format_context.ctx->oformat->flags & AVFMT_GLOBALHEADER)
+                        ? AV_CODEC_FLAG_GLOBAL_HEADER
+                        : 0,
+                    &next_audio_codec_context,
+                    out_error)) {
+                return false;
+            }
+
+            const int audio_parameters_result = avcodec_parameters_from_context(
+                created_audio_stream->codecpar,
+                next_audio_codec_context.ctx);
+            if (audio_parameters_result < 0) {
+                if (out_error) {
+                    *out_error = std::string(
+                        "failed to copy audio encoder parameters: ") +
+                        ffmpeg_utils::error_string(audio_parameters_result);
+                }
+                return false;
+            }
+            created_audio_stream->time_base = next_audio_codec_context.ctx->time_base;
+
+            next_audio_frame = FrameOwner(av_frame_alloc());
+            if (!next_audio_frame.frame) {
+                if (out_error) {
+                    *out_error = "failed to allocate export audio frame";
+                }
+                return false;
+            }
+            next_audio_frame.frame->format =
+                static_cast<int>(next_audio_codec_context.ctx->sample_fmt);
+            next_audio_frame.frame->sample_rate =
+                next_audio_codec_context.ctx->sample_rate;
+            if (av_channel_layout_copy(
+                    &next_audio_frame.frame->ch_layout,
+                    &next_audio_codec_context.ctx->ch_layout) < 0) {
+                if (out_error) {
+                    *out_error = "failed to copy export audio channel layout";
+                }
+                return false;
+            }
+            const int audio_frame_size =
+                next_audio_codec_context.ctx->frame_size > 0
+                    ? next_audio_codec_context.ctx->frame_size
+                    : 1024;
+            next_audio_frame.frame->nb_samples = audio_frame_size;
+            const int audio_buffer_result =
+                av_frame_get_buffer(next_audio_frame.frame, 0);
+            if (audio_buffer_result < 0) {
+                if (out_error) {
+                    *out_error = std::string("failed to allocate export audio buffer: ") +
+                        ffmpeg_utils::error_string(audio_buffer_result);
+                }
+                return false;
+            }
+
+            SwrContext* raw_audio_swr = nullptr;
+            AVChannelLayout input_layout = AV_CHANNEL_LAYOUT_STEREO;
+            const int swr_result = swr_alloc_set_opts2(
+                &raw_audio_swr,
+                &next_audio_codec_context.ctx->ch_layout,
+                next_audio_codec_context.ctx->sample_fmt,
+                next_audio_codec_context.ctx->sample_rate,
+                &input_layout,
+                AV_SAMPLE_FMT_FLT,
+                static_cast<int>(kAudioPreviewSampleRate),
+                0,
+                nullptr);
+            if (swr_result < 0 || !raw_audio_swr) {
+                if (out_error) {
+                    *out_error = "failed to allocate export audio converter";
+                }
+                return false;
+            }
+            next_audio_swr_context = SwrContextOwner(raw_audio_swr);
+            if (swr_init(next_audio_swr_context.ctx) < 0) {
+                if (out_error) {
+                    *out_error = "failed to initialize export audio converter";
+                }
+                return false;
+            }
+
+            next_audio_packet = PacketOwner(av_packet_alloc());
+            if (!next_audio_packet.packet) {
+                if (out_error) {
+                    *out_error = "failed to allocate export audio packet";
+                }
+                return false;
+            }
+        }
+
         if (!(next_format_context.ctx->oformat->flags & AVFMT_NOFILE)) {
             const int open_result = avio_open(
                 &next_format_context.ctx->pb,
@@ -1284,16 +1676,27 @@ struct MediaExportSession::Impl {
         packet = std::move(next_packet);
         sws_context = SwsContextOwner(raw_sws_context);
         stream = created_stream;
+        audio_codec_context = std::move(next_audio_codec_context);
+        audio_frame = std::move(next_audio_frame);
+        audio_packet = std::move(next_audio_packet);
+        audio_swr_context = std::move(next_audio_swr_context);
+        audio_stream = created_audio_stream;
 
         job = Job{};
         job.active = true;
         job.state = static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_STATE_ACTIVE);
+        job.include_audio = request.include_audio != 0u;
+        job.audible_audio_present = resolved_audio_encoder != nullptr;
         job.composition_id = composition->id;
         job.width = composition->width;
         job.height = composition->height;
         job.fps_num = composition->fps_num;
         job.fps_den = composition->fps_den;
         job.duration_frames = composition->duration_frames;
+        job.total_audio_samples = composition_frame_to_audio_sample(
+            composition->fps_num,
+            composition->fps_den,
+            static_cast<std::int64_t>(composition->duration_frames));
         job.background_rgba = composition->bg_rgba;
         job.output_path = request.output_path ? request.output_path : "";
         job.resolved_encoder = resolved;
@@ -1369,13 +1772,135 @@ struct MediaExportSession::Impl {
         return true;
     }
 
-    bool flush_encoder(std::string* out_error)
+    bool encode_audio_until(
+        std::int64_t target_sample_cursor,
+        std::string* out_error)
+    {
+        if (!job.audible_audio_present) {
+            return true;
+        }
+        if (!audio_codec_context.ctx || !audio_frame.frame || !audio_packet.packet ||
+            !audio_swr_context.ctx || !audio_stream) {
+            if (out_error) {
+                *out_error = "audio export session is not initialized";
+            }
+            return false;
+        }
+
+        const int frame_size = audio_frame.frame->nb_samples > 0
+            ? audio_frame.frame->nb_samples
+            : (audio_codec_context.ctx->frame_size > 0
+                ? audio_codec_context.ctx->frame_size
+                : 1024);
+        while (job.encoded_audio_samples < target_sample_cursor) {
+            const std::int64_t remaining =
+                target_sample_cursor - job.encoded_audio_samples;
+            const bool final_audio_chunk =
+                target_sample_cursor >= job.total_audio_samples;
+            if (!final_audio_chunk &&
+                audio_codec_context.ctx->frame_size > 0 &&
+                remaining < frame_size) {
+                break;
+            }
+            const int chunk_frames = static_cast<int>((std::min)(
+                remaining,
+                static_cast<std::int64_t>(frame_size)));
+            if (chunk_frames <= 0) {
+                break;
+            }
+
+            mixed_audio.assign(
+                static_cast<std::size_t>(chunk_frames) * kAudioPreviewChannelCount,
+                0.0f);
+            if (!mix_timeline_audio(
+                    audio_source_cache,
+                    audio_mix_items,
+                    job.encoded_audio_samples,
+                    static_cast<std::uint32_t>(chunk_frames),
+                    mixed_audio.data())) {
+                if (out_error) {
+                    *out_error = "failed to mix export audio samples";
+                }
+                return false;
+            }
+
+            audio_frame.frame->nb_samples = chunk_frames;
+            if (av_frame_make_writable(audio_frame.frame) < 0) {
+                if (out_error) {
+                    *out_error = "failed to make export audio frame writable";
+                }
+                return false;
+            }
+
+            const std::uint8_t* input_planes[1] = {
+                reinterpret_cast<const std::uint8_t*>(mixed_audio.data()),
+            };
+            const int converted = swr_convert(
+                audio_swr_context.ctx,
+                audio_frame.frame->data,
+                chunk_frames,
+                input_planes,
+                chunk_frames);
+            if (converted != chunk_frames) {
+                if (out_error) {
+                    *out_error = "failed to convert mixed audio into encoder format";
+                }
+                return false;
+            }
+
+            audio_frame.frame->pts = job.encoded_audio_samples;
+            const int send_result =
+                avcodec_send_frame(audio_codec_context.ctx, audio_frame.frame);
+            if (send_result < 0) {
+                if (out_error) {
+                    *out_error = std::string("failed to send export audio frame: ") +
+                        ffmpeg_utils::error_string(send_result);
+                }
+                return false;
+            }
+            if (!drain_encoder_packets(
+                    audio_codec_context.ctx,
+                    format_context.ctx,
+                    audio_stream,
+                    audio_packet.packet,
+                    out_error)) {
+                return false;
+            }
+            job.encoded_audio_samples += chunk_frames;
+        }
+        return true;
+    }
+
+    bool flush_encoders(std::string* out_error)
     {
         if (!codec_context.ctx || !format_context.ctx || !stream || !packet.packet) {
             return false;
         }
         if (job.trailer_written) {
             return true;
+        }
+
+        if (job.audible_audio_present) {
+            if (!encode_audio_until(job.total_audio_samples, out_error)) {
+                return false;
+            }
+            const int audio_send_result =
+                avcodec_send_frame(audio_codec_context.ctx, nullptr);
+            if (audio_send_result < 0 && audio_send_result != AVERROR_EOF) {
+                if (out_error) {
+                    *out_error = std::string("failed to flush export audio encoder: ") +
+                        ffmpeg_utils::error_string(audio_send_result);
+                }
+                return false;
+            }
+            if (!drain_encoder_packets(
+                    audio_codec_context.ctx,
+                    format_context.ctx,
+                    audio_stream,
+                    audio_packet.packet,
+                    out_error)) {
+                return false;
+            }
         }
 
         const int send_result = avcodec_send_frame(codec_context.ctx, nullptr);
@@ -1465,7 +1990,7 @@ struct MediaExportSession::Impl {
             return true;
         }
         if (job.completed_frames >= static_cast<std::int64_t>(job.duration_frames)) {
-            if (!flush_encoder(out_error)) {
+            if (!flush_encoders(out_error)) {
                 return false;
             }
             job.active = false;
@@ -1481,9 +2006,17 @@ struct MediaExportSession::Impl {
         if (!encode_current_frame(out_error)) {
             return false;
         }
+        if (!encode_audio_until(
+                composition_frame_to_audio_sample(
+                    job.fps_num,
+                    job.fps_den,
+                    job.completed_frames),
+                out_error)) {
+            return false;
+        }
 
         if (job.completed_frames >= static_cast<std::int64_t>(job.duration_frames)) {
-            if (!flush_encoder(out_error)) {
+            if (!flush_encoders(out_error)) {
                 return false;
             }
             job.active = false;
@@ -1542,11 +2075,15 @@ bool MediaExportSession::getCapabilities(
             snapshot.hardware_id.empty() ? 0u : 1u;
         capability.has_software_encoder =
             snapshot.software_id.empty() ? 0u : 1u;
-            
+        capability.supports_audio =
+            snapshot.audio_id.empty() ? 0u : 1u;
+
         copy_export_text(capability.hardware_encoder_id, snapshot.hardware_id);
         copy_export_text(capability.hardware_encoder_name, snapshot.hardware_name);
         copy_export_text(capability.software_encoder_id, snapshot.software_id);
         copy_export_text(capability.software_encoder_name, snapshot.software_name);
+        copy_export_text(capability.audio_encoder_id, snapshot.audio_id);
+        copy_export_text(capability.audio_encoder_name, snapshot.audio_name);
 
         out_entries[index] = capability;
     }

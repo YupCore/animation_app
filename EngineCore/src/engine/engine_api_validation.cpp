@@ -40,8 +40,8 @@ static_assert(sizeof(EngineTransformOverlaySettings) == 56, "Transform overlay s
 static_assert(sizeof(EngineTransformOverride) == 72, "Transform override wire size drifted");
 static_assert(sizeof(EngineAudioPlaybackStatus) == 48, "Audio playback status wire size drifted");
 static_assert(sizeof(EngineMediaExportCapabilities) == 32, "Media export capabilities wire size drifted");
-static_assert(sizeof(EngineMediaExportCapability) == 224, "Media export capability wire size drifted");
-static_assert(sizeof(EngineMediaExportRequest) == 64, "Media export request wire size drifted");
+static_assert(sizeof(EngineMediaExportCapability) == 320, "Media export capability wire size drifted");
+static_assert(sizeof(EngineMediaExportRequest) == 72, "Media export request wire size drifted");
 static_assert(sizeof(EngineMediaExportProgress) == 1424, "Media export progress wire size drifted");
 
 constexpr std::uint64_t kMaxPresentationPixels = 67ull * 1024ull * 1024ull;
@@ -1017,6 +1017,10 @@ EngineStatus validate_media_export_request(
     }
     if (!std::isfinite(request->bitrate_mbps) || request->bitrate_mbps <= 0.0f) {
         set_engine_api_error(error_sink, prefix + ": bitrate_mbps must be finite and > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (request->include_audio != 0u && request->include_audio != 1u) {
+        set_engine_api_error(error_sink, prefix + ": include_audio must be 0 or 1");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (!has_non_whitespace_text(request->output_path)) {

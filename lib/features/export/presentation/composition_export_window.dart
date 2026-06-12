@@ -7,6 +7,7 @@ import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
+import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
@@ -90,6 +91,7 @@ class _CompositionExportBodyState
   late final TextEditingController _pathController;
   late final TextEditingController _bitrateController;
   String? _validationText;
+  bool _audioToggleTouched = false;
 
   @override
   void initState() {
@@ -117,6 +119,7 @@ class _CompositionExportBodyState
         (state) => (
           capabilities: state.capabilities,
           capabilitiesLoaded: state.capabilitiesLoaded,
+          hasAudibleAudioLayers: state.hasAudibleAudioLayers,
         ),
       ),
       (_, next) {
@@ -124,13 +127,20 @@ class _CompositionExportBodyState
           _draft.copyWith(outputPath: _pathController.text.trim()),
           capabilities: next.capabilities,
           capabilitiesLoaded: next.capabilitiesLoaded,
+          hasAudibleAudioLayers: next.hasAudibleAudioLayers,
         );
-        if (normalized == _draft) {
+        final nextDraft =
+            !_audioToggleTouched &&
+                next.hasAudibleAudioLayers &&
+                !normalized.includeAudio
+            ? normalized.copyWith(includeAudio: true)
+            : normalized;
+        if (nextDraft == _draft) {
           return;
         }
         setState(() {
-          _draft = normalized;
-          _pathController.text = normalized.outputPath;
+          _draft = nextDraft;
+          _pathController.text = nextDraft.outputPath;
           _refreshValidationIfVisibleInState();
         });
       },
@@ -226,6 +236,7 @@ class _CompositionExportBodyState
                   ),
                   capabilities: state.capabilities,
                   capabilitiesLoaded: state.capabilitiesLoaded,
+                  hasAudibleAudioLayers: state.hasAudibleAudioLayers,
                 );
                 _refreshValidationIfVisibleInState();
               });
@@ -246,6 +257,7 @@ class _CompositionExportBodyState
                   ),
                   capabilities: state.capabilities,
                   capabilitiesLoaded: state.capabilitiesLoaded,
+                  hasAudibleAudioLayers: state.hasAudibleAudioLayers,
                 );
                 _refreshValidationIfVisibleInState();
               });
@@ -287,6 +299,25 @@ class _CompositionExportBodyState
               });
             },
           ),
+          if (state.hasAudibleAudioLayers) ...[
+            const SizedBox(height: 10),
+            _IncludeAudioField(
+              value: _draft.includeAudio,
+              enabled:
+                  exportDraftSupportsAudio(
+                    draft: _draft,
+                    capabilities: state.capabilities,
+                  ) ||
+                  !_draft.includeAudio,
+              onChanged: (value) {
+                setState(() {
+                  _audioToggleTouched = true;
+                  _draft = _draft.copyWith(includeAudio: value);
+                  _refreshValidationIfVisibleInState();
+                });
+              },
+            ),
+          ],
           const SizedBox(height: 10),
           _EncoderSummaryRow(summary: summary),
           if (_validationText != null) ...[
@@ -358,6 +389,11 @@ class _CompositionExportBodyState
           ),
           capabilities: capabilities,
           capabilitiesLoaded: capabilitiesLoaded,
+          hasAudibleAudioLayers: ref.read(
+            compositionExportControllerProvider.select(
+              (state) => state.hasAudibleAudioLayers,
+            ),
+          ),
         );
         if (_draft.container != preset.container ||
             _draft.codec != preset.codec) {
@@ -389,6 +425,11 @@ class _CompositionExportBodyState
         ),
         capabilities: capabilities,
         capabilitiesLoaded: capabilitiesLoaded,
+        hasAudibleAudioLayers: ref.read(
+          compositionExportControllerProvider.select(
+            (state) => state.hasAudibleAudioLayers,
+          ),
+        ),
       );
       if (_draft.container != container) {
         _draft = _draft.copyWith(presetId: CompositionExportPreset.custom.id);
@@ -500,11 +541,59 @@ class _CompositionExportBodyState
     CompositionExportDraft draft, {
     required List<CompositionExportCapability> capabilities,
     required bool capabilitiesLoaded,
+    required bool hasAudibleAudioLayers,
   }) {
     return normalizeCompositionExportDraft(
       draft: draft,
       capabilities: capabilities,
       capabilitiesLoaded: capabilitiesLoaded,
+      hasAudibleAudioLayers: hasAudibleAudioLayers,
+    );
+  }
+}
+
+class _IncludeAudioField extends StatelessWidget {
+  const _IncludeAudioField({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Row(
+      children: [
+        SizedBox(
+          width: 110,
+          child: Text(
+            'Audio',
+            style: TextStyle(color: colors.mutedForeground, fontSize: 11),
+          ),
+        ),
+        IgnorePointer(
+          ignoring: !enabled,
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.45,
+            child: Row(
+              children: [
+                EditorSwitch(
+                  key: const ValueKey('composition-export-include-audio'),
+                  value: value,
+                  onChanged: onChanged,
+                  enabled: enabled,
+                ),
+                const SizedBox(width: 8),
+                Text('Include muxed audio').xSmall,
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

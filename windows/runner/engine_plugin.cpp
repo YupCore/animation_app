@@ -64,6 +64,7 @@ struct ParsedMediaExportRequest {
   std::string encoder_mode_id;
   std::string rate_control_id;
   double bitrate_mbps = 0.0;
+  bool include_audio = true;
 };
 
 bool EnvEnabled(const char* name) {
@@ -638,7 +639,10 @@ static flutter::EncodableMap ExportCapabilityValue(
     const char* container,
     const char* codec,
     flutter::EncodableList hardware_encoders,
-    flutter::EncodableList software_encoders) {
+    flutter::EncodableList software_encoders,
+    bool supports_audio,
+    const char* audio_encoder_id,
+    const char* audio_encoder_name) {
   return flutter::EncodableMap{
       {flutter::EncodableValue("container"),
        flutter::EncodableValue(std::string(container))},
@@ -648,6 +652,15 @@ static flutter::EncodableMap ExportCapabilityValue(
        flutter::EncodableValue(std::move(hardware_encoders))},
       {flutter::EncodableValue("softwareEncoders"),
        flutter::EncodableValue(std::move(software_encoders))},
+      {flutter::EncodableValue("supportsAudio"),
+       flutter::EncodableValue(supports_audio)},
+      {flutter::EncodableValue("audioEncoder"),
+       supports_audio
+           ? flutter::EncodableValue(ExportEncoderDescriptorValue(
+                 audio_encoder_id ? audio_encoder_id : "",
+                 audio_encoder_name ? audio_encoder_name : "",
+                 "software"))
+           : flutter::EncodableValue()},
   };
 }
 
@@ -770,7 +783,10 @@ static flutter::EncodableList MediaExportCapabilitiesValue(
         container,
         codec,
         ExportEncoderListFromCapability(entry, true),
-        ExportEncoderListFromCapability(entry, false))));
+        ExportEncoderListFromCapability(entry, false),
+        entry.supports_audio != 0u,
+        entry.audio_encoder_id,
+        entry.audio_encoder_name)));
   }
   return capabilities;
 }
@@ -813,6 +829,10 @@ static bool ParseMediaExportRequest(
       request.bitrate_mbps <= 0.0) {
     *error =
         std::string(context) + " field must be finite positive number: bitrateMbps";
+    return false;
+  }
+  if (!ReadRequiredBool(
+          map, "includeAudio", context, &request.include_audio, error)) {
     return false;
   }
 
@@ -7201,6 +7221,7 @@ void EnginePlugin::HandleLifecycleCall(
     native_request.rate_control =
         MediaExportRateControlValue(request.rate_control_id);
     native_request.bitrate_mbps = static_cast<float>(request.bitrate_mbps);
+    native_request.include_audio = request.include_audio ? 1u : 0u;
     if (native_request.container == 0u || native_request.codec == 0u ||
         native_request.encoder_mode == 0u || native_request.rate_control == 0u) {
       result->Error("BAD_ARGS", "startMediaExport request contains unknown ids");

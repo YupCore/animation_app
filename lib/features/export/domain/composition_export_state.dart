@@ -7,6 +7,8 @@ class CompositionExportState {
     this.requestId = 0,
     this.capabilities = const <CompositionExportCapability>[],
     this.capabilitiesLoaded = false,
+    this.hasAudibleAudioLayers = false,
+    this.audioStateLoaded = false,
     this.jobState = const CompositionExportJobState(),
   });
 
@@ -15,6 +17,8 @@ class CompositionExportState {
   final int requestId;
   final List<CompositionExportCapability> capabilities;
   final bool capabilitiesLoaded;
+  final bool hasAudibleAudioLayers;
+  final bool audioStateLoaded;
   final CompositionExportJobState jobState;
 
   CompositionExportState copyWith({
@@ -23,6 +27,8 @@ class CompositionExportState {
     int? requestId,
     List<CompositionExportCapability>? capabilities,
     bool? capabilitiesLoaded,
+    bool? hasAudibleAudioLayers,
+    bool? audioStateLoaded,
     CompositionExportJobState? jobState,
   }) {
     return CompositionExportState(
@@ -31,6 +37,9 @@ class CompositionExportState {
       requestId: requestId ?? this.requestId,
       capabilities: capabilities ?? this.capabilities,
       capabilitiesLoaded: capabilitiesLoaded ?? this.capabilitiesLoaded,
+      hasAudibleAudioLayers:
+          hasAudibleAudioLayers ?? this.hasAudibleAudioLayers,
+      audioStateLoaded: audioStateLoaded ?? this.audioStateLoaded,
       jobState: jobState ?? this.jobState,
     );
   }

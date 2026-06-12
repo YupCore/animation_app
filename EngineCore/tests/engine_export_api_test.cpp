@@ -154,6 +154,7 @@ TEST(EngineExportApiContractTest, DefaultsProvideVersionedStructContract) {
         request.rate_control,
         static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_RATE_CONTROL_CBR));
     EXPECT_FLOAT_EQ(request.bitrate_mbps, 12.0f);
+    EXPECT_EQ(request.include_audio, 1u);
 
     const EngineMediaExportProgress progress =
         engine_media_export_progress_defaults_v1();
@@ -201,6 +202,7 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
         EXPECT_TRUE(
             entry.has_hardware_encoder != 0u ||
             entry.has_software_encoder != 0u);
+        EXPECT_EQ(entry.supports_audio, 1u);
 
         if (entry.container ==
                 static_cast<std::uint32_t>(ENGINE_MEDIA_EXPORT_CONTAINER_MP4) &&
@@ -210,6 +212,7 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
             EXPECT_EQ(entry.has_software_encoder, 1u);
             EXPECT_TRUE(h264_software_encoder_id_is_expected(
                 entry.software_encoder_id));
+            EXPECT_STREQ(entry.audio_encoder_id, "aac");
             if (entry.has_hardware_encoder != 0u) {
                 EXPECT_STREQ(entry.hardware_encoder_id, "h264_nvenc");
             }
@@ -221,6 +224,7 @@ TEST_F(EngineExportApiFixture, CapabilitiesQueryReturnsVersionedEntries) {
             found_vp8 = true;
             EXPECT_EQ(entry.has_software_encoder, 1u);
             EXPECT_STREQ(entry.software_encoder_id, "libvpx");
+            EXPECT_STREQ(entry.audio_encoder_id, "libopus");
             EXPECT_EQ(entry.has_hardware_encoder, 0u);
         }
         if (entry.container ==

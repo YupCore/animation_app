@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animation_app/features/export/domain/composition_export_models.dart';
 import 'package:animation_app/features/export/domain/composition_export_state.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,7 @@ class CompositionExportController extends _$CompositionExportController {
           : const CompositionExportJobState(),
     );
     unawaited(_refreshCapabilities(requestId: nextRequestId));
+    unawaited(_refreshCompositionAudioState(requestId: nextRequestId));
   }
 
   void closeExportWindow() {
@@ -73,9 +75,11 @@ class CompositionExportController extends _$CompositionExportController {
         encoderMode: preset.encoderMode,
         rateControl: preset.rateControl,
         bitrateMbps: preset.bitrateMbps,
+        includeAudio: state.hasAudibleAudioLayers,
       ),
       capabilities: state.capabilities,
       capabilitiesLoaded: state.capabilitiesLoaded,
+      hasAudibleAudioLayers: state.hasAudibleAudioLayers,
     );
   }
 
@@ -101,6 +105,28 @@ class CompositionExportController extends _$CompositionExportController {
     }
   }
 
+  Future<void> _refreshCompositionAudioState({required int requestId}) async {
+    final engine = ref.read(engineServiceProvider.notifier);
+    try {
+      final layers = await engine.getCompositionLayers(state.compositionId);
+      if (!state.open || state.requestId != requestId) {
+        return;
+      }
+      state = state.copyWith(
+        hasAudibleAudioLayers: _hasAudibleAudioLayers(layers.layers),
+        audioStateLoaded: true,
+      );
+    } catch (_) {
+      if (!state.open || state.requestId != requestId) {
+        return;
+      }
+      state = state.copyWith(
+        hasAudibleAudioLayers: false,
+        audioStateLoaded: true,
+      );
+    }
+  }
+
   List<CompositionExportCapability> _mapCapabilities(
     EngineMediaExportCapabilities capabilities,
   ) {
@@ -117,6 +143,8 @@ class CompositionExportController extends _$CompositionExportController {
             for (final encoder in capability.softwareEncoders)
               encoder.name.isEmpty ? encoder.id : encoder.name,
           ],
+          supportsAudio: capability.supportsAudio,
+          audioEncoderName: capability.audioEncoder?.name,
         ),
     ]);
   }
@@ -166,6 +194,14 @@ class CompositionExportController extends _$CompositionExportController {
     }
     if (draft.bitrateMbps <= 0) {
       return 'Bitrate must be greater than zero.';
+    }
+    if (draft.includeAudio &&
+        state.hasAudibleAudioLayers &&
+        !exportDraftSupportsAudio(
+          draft: draft,
+          capabilities: state.capabilities,
+        )) {
+      return 'Selected export format does not support audio on this system.';
     }
     return null;
   }
@@ -321,6 +357,7 @@ class NativeExportSubmitter extends ExportSubmitter {
             draft.rateControl.id,
           ),
           bitrateMbps: draft.bitrateMbps,
+          includeAudio: draft.includeAudio,
         ),
       );
       await completer.future;
@@ -333,3 +370,20 @@ class NativeExportSubmitter extends ExportSubmitter {
 final exportSubmitterProvider = Provider<ExportSubmitter>((ref) {
   return NativeExportSubmitter(ref.read(engineServiceProvider.notifier));
 });
+
+bool _hasAudibleAudioLayers(List<EngineLayerSnapshot> layers) {
+  final audioLayers = [
+    for (final layer in layers)
+      if (layer.kind == EngineLayerKind.audio &&
+          layer.audioSourceId > 0 &&
+          layer.endFrameExclusive > layer.startFrame)
+        layer,
+  ];
+  if (audioLayers.isEmpty) {
+    return false;
+  }
+  final anySolo = audioLayers.any((layer) => layer.audioSolo);
+  return audioLayers.any(
+    (layer) => !layer.audioMuted && (!anySolo || layer.audioSolo),
+  );
+}

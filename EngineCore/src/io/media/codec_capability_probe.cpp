@@ -292,25 +292,8 @@ namespace AnimationAPP::media {
 		};
 
 		const char* codec_name(CodecId codec) {
-			switch (codec) {
-			case CodecId::H264: return "h264";
-			case CodecId::HEVC: return "hevc";
-			case CodecId::VP8:  return "vp8";
-			case CodecId::VP9:  return "vp9";
-			case CodecId::AV1:  return "av1";
-			default:            return "unknown";
-			}
-		}
-
-		AVCodecID to_av_codec_id(CodecId codec) {
-			switch (codec) {
-			case CodecId::H264: return AV_CODEC_ID_H264;
-			case CodecId::HEVC: return AV_CODEC_ID_HEVC;
-			case CodecId::VP8:  return AV_CODEC_ID_VP8;
-			case CodecId::VP9:  return AV_CODEC_ID_VP9;
-			case CodecId::AV1:  return AV_CODEC_ID_AV1;
-			default:            return AV_CODEC_ID_NONE;
-			}
+			const char* name = avcodec_get_name(ffmpeg_utils::to_av_codec_id(codec));
+			return name ? name : "unknown";
 		}
 
 		AVHWDeviceType to_av_hwdevice_type(DecodeBackend backend) {
@@ -395,30 +378,8 @@ namespace AnimationAPP::media {
 			if (!cap.decoder_id.empty()) {
 				return avcodec_find_decoder_by_name(cap.decoder_id.c_str());
 			}
-			return avcodec_find_decoder(to_av_codec_id(cap.codec_id));
-		}
-
-		const AVCodecHWConfig* find_hw_device_config(
-			const AVCodec* decoder,
-			AVHWDeviceType wanted_type) {
-			if (!decoder || wanted_type == AV_HWDEVICE_TYPE_NONE) {
-				return nullptr;
-			}
-
-			for (int i = 0;; ++i) {
-				const AVCodecHWConfig* config = avcodec_get_hw_config(decoder, i);
-				if (!config) {
-					return nullptr;
-				}
-
-				const bool device_type_matches = config->device_type == wanted_type;
-				const bool supports_hw_device_ctx =
-					(config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0;
-
-				if (device_type_matches && supports_hw_device_ctx) {
-					return config;
-				}
-			}
+			return avcodec_find_decoder(
+				ffmpeg_utils::to_av_codec_id(cap.codec_id));
 		}
 
 		AVPixelFormat get_decode_probe_hw_format(
@@ -600,7 +561,8 @@ namespace AnimationAPP::media {
 				return;
 			}
 
-			if (const AVCodecHWConfig* hw_config = find_hw_device_config(decoder, hw_type)) {
+			if (const AVCodecHWConfig* hw_config =
+					ffmpeg_utils::find_hw_config_for_device(decoder, hw_type)) {
 				if (const char* pix_fmt_name = av_get_pix_fmt_name(hw_config->pix_fmt)) {
 					cap.hw_pix_fmt = pix_fmt_name;
 				}

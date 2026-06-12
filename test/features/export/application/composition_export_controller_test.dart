@@ -56,6 +56,12 @@ void main() {
                     family: EngineMediaExportEncoderFamily.software,
                   ),
                 ],
+                supportsAudio: true,
+                audioEncoder: EngineMediaExportEncoderDescriptor(
+                  id: 'libopus',
+                  name: 'Opus',
+                  family: EngineMediaExportEncoderFamily.software,
+                ),
               ),
             ],
           ),

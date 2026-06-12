@@ -176,6 +176,9 @@ TEST_F(MediaExportSessionFixture, CapabilityQueryOnlyReturnsUsablePairs) {
             EXPECT_NE(entry.software_encoder_id[0], '\0');
             EXPECT_NE(entry.software_encoder_name[0], '\0');
         }
+        EXPECT_EQ(entry.supports_audio, 1u);
+        EXPECT_NE(entry.audio_encoder_id[0], '\0');
+        EXPECT_NE(entry.audio_encoder_name[0], '\0');
     }
 
     EXPECT_TRUE(has_capability(
