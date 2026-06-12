@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdarg>
+#include <filesystem>
 #include <future>
 #include <limits>
 #include <optional>
@@ -23,6 +24,8 @@
 
 #include "common/log.h"
 
+#include "io/media/image_sequence_source.h"
+#include "io/media/media_probe.h"
 #include "project/frame_time.h"
 
 // ---------------------------------------------------------------------------
@@ -512,6 +515,55 @@ static bool ReadRequiredNonEmptyString(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadOptionalString(const flutter::EncodableMap& map,
+                               const char* key,
+                               const char* context,
+                               std::string* out,
+                               std::string* error) {
+  if (!out) {
+    if (error) {
+      *error = std::string(context) + " output missing for: " + key;
+    }
+    return false;
+  }
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    out->clear();
+    return true;
+  }
+  const auto* text = std::get_if<std::string>(&it->second);
+  if (!text) {
+    *error = std::string(context) + " field must be string: " + key;
+    return false;
+  }
+  *out = *text;
+  return true;
+}
+
+static bool ReadOptionalBool(const flutter::EncodableMap& map,
+                             const char* key,
+                             const char* context,
+                             bool* out,
+                             std::string* error) {
+  if (!out) {
+    if (error) {
+      *error = std::string(context) + " output missing for: " + key;
+    }
+    return false;
+  }
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    return true;
+  }
+  const auto* value = std::get_if<bool>(&it->second);
+  if (!value) {
+    *error = std::string(context) + " field must be bool: " + key;
+    return false;
+  }
+  *out = *value;
+  return true;
+}
+
 static bool ReadOptionalUint32AllowZero(const flutter::EncodableMap& map,
                                         const char* key,
                                         const char* context,
@@ -913,6 +965,41 @@ static bool ParseMediaImportFolderParams(
     return false;
   }
   params.folder_path = out_folder_path->c_str();
+  *out_params = params;
+  return true;
+}
+
+static bool ParseImportedMediaRemoveParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineImportedMediaRemoveParams* out_params,
+    std::string* out_primary_uri,
+    std::string* out_sequence_pattern,
+    std::string* error) {
+  if (!out_primary_uri || !out_sequence_pattern) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineImportedMediaRemoveParams params =
+      engine_imported_media_remove_params_defaults_v1();
+  if (!ReadRequiredNonEmptyString(
+          map, "primaryUri", context, out_primary_uri, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "sourceType", context, &params.source_type, error)) {
+    return false;
+  }
+  if (!ReadOptionalString(
+          map, "sequencePattern", context, out_sequence_pattern, error)) {
+    return false;
+  }
+  bool match_source_type = true;
+  if (!ReadOptionalBool(
+          map, "matchSourceType", context, &match_source_type, error)) {
+    return false;
+  }
+  params.primary_uri = out_primary_uri->c_str();
+  params.sequence_pattern = out_sequence_pattern->c_str();
+  params.match_source_type = match_source_type ? 1u : 0u;
   *out_params = params;
   return true;
 }
@@ -1675,6 +1762,45 @@ static flutter::EncodableList ImportedMediaBatchList(
         ImportedMediaSummaryMap(batch.items[index])));
   }
   return items;
+}
+
+static std::string DisplayNameFromPath(const std::string& path) {
+  try {
+    return std::filesystem::path(path).filename().string();
+  } catch (...) {
+    return path;
+  }
+}
+
+static int ProbeKindValue(AnimationAPP::MediaProbeKind kind) {
+  switch (kind) {
+    case AnimationAPP::MediaProbeKind::StaticImage:
+      return 1;
+    case AnimationAPP::MediaProbeKind::ImageSequence:
+      return 2;
+    case AnimationAPP::MediaProbeKind::Video:
+      return 3;
+    case AnimationAPP::MediaProbeKind::Unknown:
+      return 0;
+  }
+  return 0;
+}
+
+static flutter::EncodableMap MediaImportProbeMap(
+    int kind,
+    const std::string& display_name,
+    int sequence_count,
+    int width,
+    int height) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("kind"), flutter::EncodableValue(kind)},
+      {flutter::EncodableValue("displayName"),
+       flutter::EncodableValue(display_name)},
+      {flutter::EncodableValue("sequenceCount"),
+       flutter::EncodableValue(sequence_count)},
+      {flutter::EncodableValue("width"), flutter::EncodableValue(width)},
+      {flutter::EncodableValue("height"), flutter::EncodableValue(height)},
+  };
 }
 
 static flutter::EncodableMap TransformOverrideMap(
@@ -4864,6 +4990,75 @@ void EnginePlugin::HandleLifecycleCall(
     engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
 
+  } else if (name == "probeMediaImportFile") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "probeMediaImportFile expects a map"); return; }
+
+    EngineMediaImportFileParams params{};
+    std::string path_storage;
+    std::string parse_error;
+    if (!ParseMediaImportFileParams(
+            *args,
+            "probeMediaImportFile",
+            &params,
+            &path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    const AnimationAPP::MediaProbeResult probe =
+        AnimationAPP::probe_media_file(path_storage);
+    const int kind = probe.isValid() ? ProbeKindValue(probe.kind) : 0;
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("probe"),
+         flutter::EncodableValue(MediaImportProbeMap(
+             kind,
+             DisplayNameFromPath(path_storage),
+             probe.kind == AnimationAPP::MediaProbeKind::ImageSequence ? 1 : 0,
+             static_cast<int>(probe.width),
+             static_cast<int>(probe.height)))},
+    }));
+
+  } else if (name == "probeMediaImportFolder") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "probeMediaImportFolder expects a map"); return; }
+
+    EngineMediaImportFolderParams params{};
+    std::string folder_path_storage;
+    std::string parse_error;
+    if (!ParseMediaImportFolderParams(
+            *args,
+            "probeMediaImportFolder",
+            &params,
+            &folder_path_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    const std::vector<AnimationAPP::ImageSequenceSource> sequences =
+        AnimationAPP::scan_folder_sequences(folder_path_storage);
+    int width = 0;
+    int height = 0;
+    if (!sequences.empty()) {
+      width = static_cast<int>(sequences.front().width);
+      height = static_cast<int>(sequences.front().height);
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("probe"),
+         flutter::EncodableValue(MediaImportProbeMap(
+             sequences.empty() ? 0 : 4,
+             DisplayNameFromPath(folder_path_storage),
+             static_cast<int>(sequences.size()),
+             width,
+             height))},
+    }));
+
   } else if (name == "importMediaFile") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "importMediaFile expects a map"); return; }
@@ -5025,6 +5220,79 @@ void EnginePlugin::HandleLifecycleCall(
              missing_media))},
     }));
     engine_release_imported_media_batch(&imported_media_batch);
+    engine_release_missing_media_batch(&missing_media);
+
+  } else if (name == "removeImportedMedia") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "removeImportedMedia expects a map"); return; }
+    if (!engine_) { result->Error("REMOVE_IMPORTED_MEDIA_FAILED", "missing engine instance"); return; }
+
+    EngineImportedMediaRemoveParams params{};
+    std::string primary_uri_storage;
+    std::string sequence_pattern_storage;
+    std::string parse_error;
+    if (!ParseImportedMediaRemoveParams(
+            *args,
+            "removeImportedMedia",
+            &params,
+            &primary_uri_storage,
+            &sequence_pattern_storage,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &snapshot, &compositions, &imported_media, &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_remove_imported_media(engine_, &params);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_,
+            &snapshot,
+            &compositions,
+            &imported_media,
+            &missing_media);
+      });
+    } catch (const std::exception& e) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
+      result->Error("REMOVE_IMPORTED_MEDIA_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      engine_release_imported_media_batch(&imported_media);
+      engine_release_missing_media_batch(&missing_media);
+      FinishEngineStatusError(
+          result.get(),
+          "REMOVE_IMPORTED_MEDIA_FAILED",
+          "engine_remove_imported_media",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot,
+             compositions,
+             imported_media,
+             missing_media))},
+    }));
+    engine_release_imported_media_batch(&imported_media);
     engine_release_missing_media_batch(&missing_media);
 
   } else if (name == "importStillAsPaintLayer") {

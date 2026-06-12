@@ -4,6 +4,9 @@ import 'package:animation_app/features/editor_shell/application/top_menu_control
 import 'package:animation_app/features/editor_shell/application/editor_dock_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/media_import_dialogs.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/app_typography.dart';
@@ -109,6 +112,16 @@ class TopPanel extends ConsumerWidget {
     if (item.divider) {
       return const MenuDivider();
     }
+    if (item.hasChildren) {
+      return MenuButton(
+        enabled: item.enabled,
+        subMenu: [
+          for (final child in item.children)
+            _buildMenuItem(context, ref, child, actions, dockState),
+        ],
+        child: Text(item.label ?? ''),
+      );
+    }
 
     final action = item.action;
     final trailing = switch (action) {
@@ -131,11 +144,29 @@ class TopPanel extends ConsumerWidget {
       trailing: trailing,
       onPressed: item.enabled && action != null
           ? (ctx) {
-              unawaited(actions.run(action));
+              unawaited(
+                actions.run(
+                  action,
+                  chooseMediaImportPlacement: (probe) =>
+                      _chooseImportPlacement(context, probe),
+                ),
+              );
             }
           : null,
       child: Text(item.label ?? ''),
     );
+  }
+
+  Future<MediaImportPlacement?> _chooseImportPlacement(
+    BuildContext context,
+    EngineMediaImportProbe probe,
+  ) {
+    final title = switch (probe.kind) {
+      EngineMediaImportProbeKind.imageSequence ||
+      EngineMediaImportProbeKind.folderSequences => 'Import Sequence',
+      _ => 'Import Image',
+    };
+    return showMediaImportPlacementDialog(context, title: title);
   }
 }
 

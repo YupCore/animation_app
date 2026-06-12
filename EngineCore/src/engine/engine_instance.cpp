@@ -641,6 +641,16 @@ bool EngineInstance::importMediaFolder(
         out_sources);
 }
 
+bool EngineInstance::removeImportedMedia(
+    const MediaLayerContent& content,
+    bool match_source_type)
+{
+    return m_projectSession.removeImportedMedia(
+        *m_renderer,
+        content,
+        match_source_type);
+}
+
 bool EngineInstance::importStillAsPaintLayer(
     std::uint32_t composition_id,
     const std::string& path,

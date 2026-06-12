@@ -165,6 +165,10 @@ private:
         std::uint32_t composition_id,
         const std::string& folder_path,
         std::vector<ImportedMediaSource>* out_sources);
+    bool removeImportedMedia(
+        Renderer& renderer,
+        const MediaLayerContent& content,
+        bool match_source_type);
     bool importStillAsPaintLayer(
         Renderer& renderer,
         std::uint32_t composition_id,

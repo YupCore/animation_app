@@ -37,6 +37,79 @@ enum EngineMediaTimingMode {
   }
 }
 
+enum EngineMediaImportProbeKind {
+  unsupported(0),
+  staticImage(1),
+  imageSequence(2),
+  video(3),
+  folderSequences(4);
+
+  const EngineMediaImportProbeKind(this.value);
+  final int value;
+
+  static EngineMediaImportProbeKind fromValue(int value) {
+    for (final kind in EngineMediaImportProbeKind.values) {
+      if (kind.value == value) {
+        return kind;
+      }
+    }
+    throw const FormatException('unsupported media import probe kind');
+  }
+}
+
+class EngineMediaImportProbe {
+  const EngineMediaImportProbe({
+    required this.kind,
+    required this.displayName,
+    required this.sequenceCount,
+    required this.width,
+    required this.height,
+  });
+
+  final EngineMediaImportProbeKind kind;
+  final String displayName;
+  final int sequenceCount;
+  final int width;
+  final int height;
+
+  bool get isSupported => kind != EngineMediaImportProbeKind.unsupported;
+  bool get isVideo => kind == EngineMediaImportProbeKind.video;
+  bool get isStill => kind == EngineMediaImportProbeKind.staticImage;
+  bool get isSequence =>
+      kind == EngineMediaImportProbeKind.imageSequence ||
+      kind == EngineMediaImportProbeKind.folderSequences;
+  bool get isSingleSequenceFolder =>
+      kind == EngineMediaImportProbeKind.folderSequences && sequenceCount == 1;
+  bool get isMultiSequenceFolder =>
+      kind == EngineMediaImportProbeKind.folderSequences && sequenceCount > 1;
+
+  static EngineMediaImportProbe fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    int readInt(String key) {
+      final value = map[key];
+      if (value is int) {
+        return value;
+      }
+      throw FormatException('media import probe $key must be int');
+    }
+
+    final displayName = map['displayName'];
+    if (displayName is! String) {
+      throw const FormatException(
+        'media import probe displayName must be string',
+      );
+    }
+    return EngineMediaImportProbe(
+      kind: EngineMediaImportProbeKind.fromValue(readInt('kind')),
+      displayName: displayName,
+      sequenceCount: readInt('sequenceCount'),
+      width: readInt('width'),
+      height: readInt('height'),
+    );
+  }
+}
+
 class EngineImportedMediaSource {
   const EngineImportedMediaSource({
     required this.sourceType,

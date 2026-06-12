@@ -1,11 +1,17 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "engine_plugin.h"
 #include "file_dialog_plugin.h"
+#include "file_drop_plugin.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "global_color_picker_plugin.h"
+#include "utils.h"
+
+#include <shellapi.h>
 
 FlutterWindow::FlutterWindow(const flutter::DartProject &project)
     : project_(project) {}
@@ -38,11 +44,17 @@ bool FlutterWindow::OnCreate() {
           ->GetRegistrar<flutter::PluginRegistrarWindows>(
               flutter_controller_->engine()->GetRegistrarForPlugin(
                   "FileDialogPlugin")));
+  FileDropPlugin::RegisterWithRegistrar(
+      flutter::PluginRegistrarManager::GetInstance()
+          ->GetRegistrar<flutter::PluginRegistrarWindows>(
+              flutter_controller_->engine()->GetRegistrarForPlugin(
+                  "FileDropPlugin")));
   GlobalColorPickerPlugin::RegisterWithRegistrar(
       flutter::PluginRegistrarManager::GetInstance()
           ->GetRegistrar<flutter::PluginRegistrarWindows>(
               flutter_controller_->engine()->GetRegistrarForPlugin(
                   "GlobalColorPickerPlugin")));
+  DragAcceptFiles(GetHandle(), TRUE);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() { this->Show(); });
@@ -58,6 +70,9 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
+  }
+  if (GetHandle()) {
+    DragAcceptFiles(GetHandle(), FALSE);
   }
 
   Win32Window::OnDestroy();
@@ -78,6 +93,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+  case WM_DROPFILES: {
+    HDROP drop = reinterpret_cast<HDROP>(wparam);
+    POINT point{};
+    DragQueryPoint(drop, &point);
+    const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    std::vector<std::string> paths;
+    paths.reserve(count);
+    for (UINT index = 0; index < count; ++index) {
+      const UINT length = DragQueryFileW(drop, index, nullptr, 0);
+      if (length == 0) {
+        continue;
+      }
+      std::wstring path(length + 1, L'\0');
+      DragQueryFileW(drop, index, path.data(), length + 1);
+      path.resize(length);
+      const std::string utf8 = Utf8FromUtf16(path.c_str());
+      if (!utf8.empty()) {
+        paths.push_back(utf8);
+      }
+    }
+    DragFinish(drop);
+    FileDropPlugin::PublishDrop(paths, point.x, point.y);
+    return 0;
+  }
   case WM_FONTCHANGE:
     flutter_controller_->engine()->ReloadSystemFonts();
     break;

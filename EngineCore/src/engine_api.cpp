@@ -1476,6 +1476,58 @@ EngineStatus engine_import_media_folder(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_remove_imported_media(
+    void* handle,
+    const EngineImportedMediaRemoveParams* params) {
+    if (!handle) {
+        SetLastError("engine_remove_imported_media: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!params) {
+        SetLastError("engine_remove_imported_media: null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineImportedMediaRemoveParams)) {
+        SetLastError("engine_remove_imported_media: invalid params size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1) {
+        SetLastError("engine_remove_imported_media: unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!AnimationAPP::has_non_whitespace_text(params->primary_uri)) {
+        SetLastError("engine_remove_imported_media: primary_uri must contain text");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->source_type >
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO)) {
+        SetLastError("engine_remove_imported_media: invalid source_type");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    AnimationAPP::MediaLayerContent content;
+    content.source_type =
+        static_cast<AnimationAPP::MediaSourceType>(params->source_type);
+    content.primary_uri = params->primary_uri ? params->primary_uri : "";
+    content.sequence_pattern =
+        params->sequence_pattern ? params->sequence_pattern : "";
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_remove_imported_media");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->removeImportedMedia(content, params->match_source_type != 0u)) {
+        SetLastError("engine_remove_imported_media: renderer failed to remove imported media");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_import_still_as_paint_layer(
     void* handle,
     const EnginePaintLayerImportFileParams* params,

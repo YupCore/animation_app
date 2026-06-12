@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
 import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
+import 'package:animation_app/features/right_panel/presentation/media_import_dialogs.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_frame_library.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
@@ -13,26 +15,48 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/floating_confirmation_window.dart';
+import 'package:animation_app/shared/platform/platform.dart';
 import 'package:flutter/rendering.dart' as rendering;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 const _compositionSettingsRegionGroupId = 'media-composition-settings';
 
-enum _MediaImportPlacement { mediaLayer, paintCels }
-
-class RightMediaPanel extends ConsumerWidget {
+class RightMediaPanel extends ConsumerStatefulWidget {
   const RightMediaPanel({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RightMediaPanel> createState() => _RightMediaPanelState();
+}
+
+class _RightMediaPanelState extends ConsumerState<RightMediaPanel> {
+  final GlobalKey _panelKey = GlobalKey();
+  StreamSubscription<NativeFileDropEvent>? _dropSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _dropSubscription = ref
+        .read(nativeFileDropClientProvider)
+        .drops
+        .listen(_handleNativeDrop, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    unawaited(_dropSubscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final snapshot = ref.watch(
       engineServiceProvider.select((state) => state.projectSnapshot),
     );
     return ColoredBox(
+      key: _panelKey,
       color: colors.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,6 +70,50 @@ class RightMediaPanel extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  bool _containsDrop(NativeFileDropEvent event) {
+    final renderObject = _panelKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) {
+      return false;
+    }
+    final topLeft = renderObject.localToGlobal(Offset.zero);
+    final rect = topLeft & renderObject.size;
+    final view = View.maybeOf(context);
+    final devicePixelRatio = view?.devicePixelRatio ?? 1.0;
+    return rect.contains(
+      Offset(event.x / devicePixelRatio, event.y / devicePixelRatio),
+    );
+  }
+
+  Future<void> _handleNativeDrop(NativeFileDropEvent event) async {
+    if (!_containsDrop(event) || event.paths.isEmpty || !mounted) {
+      return;
+    }
+    final importer = ref.read(mediaImportControllerProvider.notifier);
+    for (final path in event.paths) {
+      if (!mounted) {
+        return;
+      }
+      final type = await FileSystemEntity.type(path);
+      if (type == FileSystemEntityType.directory) {
+        await importer.importMediaFolderWithProbe(
+          explicitPath: path,
+          choosePlacement: (probe) =>
+              showMediaImportPlacementDialog(context, title: 'Import Sequence'),
+        );
+      } else {
+        await importer.importMediaFileWithProbe(
+          explicitPath: path,
+          choosePlacement: (probe) {
+            final title = probe.kind == EngineMediaImportProbeKind.imageSequence
+                ? 'Import Sequence'
+                : 'Import Image';
+            return showMediaImportPlacementDialog(context, title: title);
+          },
+        );
+      }
+    }
   }
 }
 
@@ -88,147 +156,10 @@ class _MediaHeader extends ConsumerWidget {
             _ClearUnusedFramesButton(unusedCount: unusedCount),
             const SizedBox(width: AppDims.gapMd),
           ],
-          _ImportMediaButton(
-            icon: Icons.movie_creation_outlined,
-            tooltip: 'Import Video Or Image',
-            label: 'File',
-            enabled: !importState.isImporting,
-            busy: importState.importingKind == MediaImportKind.file,
-            onPressed: () => _runImportFile(context, ref),
-          ),
-          const SizedBox(width: AppDims.gapSm),
-          _ImportMediaButton(
-            icon: Icons.folder_open_rounded,
-            tooltip: 'Import Media Folder',
-            label: 'Folder',
-            enabled: !importState.isImporting,
-            busy: importState.importingKind == MediaImportKind.folder,
-            onPressed: () => _runImportFolder(context, ref),
-          ),
-          const SizedBox(width: AppDims.gapMd),
           SizedBox(
             width: 82,
             height: 18,
             child: _MediaItemSizeSlider(value: state.itemSize),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _runImportFile(BuildContext context, WidgetRef ref) {
-    unawaited(_runImportFileWithChoice(context, ref));
-  }
-
-  void _runImportFolder(BuildContext context, WidgetRef ref) {
-    unawaited(_runImportFolderWithChoice(context, ref));
-  }
-
-  Future<void> _runImportFileWithChoice(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final picker = ref.read(mediaFilePickerClientProvider);
-    final path = await picker.pickMediaFile();
-    if (path == null || path.trim().isEmpty) {
-      return;
-    }
-    if (_isLikelyVideoFile(path)) {
-      await ref
-          .read(mediaImportControllerProvider.notifier)
-          .importMediaFile(explicitPath: path);
-      return;
-    }
-    if (!context.mounted) {
-      return;
-    }
-    final placement = await _showImportPlacementDialog(
-      context,
-      title: 'Import Image',
-      paintLabel: 'Paint Cels',
-    );
-    if (placement == null) {
-      return;
-    }
-    if (placement == _MediaImportPlacement.paintCels) {
-      await ref
-          .read(mediaImportControllerProvider.notifier)
-          .importStillAsPaintLayer(explicitPath: path);
-      return;
-    }
-    await ref
-        .read(mediaImportControllerProvider.notifier)
-        .importMediaFile(explicitPath: path);
-  }
-
-  Future<void> _runImportFolderWithChoice(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final picker = ref.read(mediaFilePickerClientProvider);
-    final path = await picker.pickMediaFolder();
-    if (path == null || path.trim().isEmpty) {
-      return;
-    }
-    if (!context.mounted) {
-      return;
-    }
-    final placement = await _showImportPlacementDialog(
-      context,
-      title: 'Import Sequence Folder',
-      paintLabel: 'Paint Cels',
-    );
-    if (placement == null) {
-      return;
-    }
-    if (placement == _MediaImportPlacement.paintCels) {
-      await ref
-          .read(mediaImportControllerProvider.notifier)
-          .importSequenceFolderAsPaintLayer(explicitPath: path);
-      return;
-    }
-    await ref
-        .read(mediaImportControllerProvider.notifier)
-        .importMediaFolder(explicitPath: path);
-  }
-
-  bool _isLikelyVideoFile(String path) {
-    final extension = p.extension(path).replaceFirst('.', '').toLowerCase();
-    return switch (extension) {
-      'mp4' || 'mov' || 'avi' || 'mkv' || 'webm' || 'wmv' || 'm4v' ||
-      'mpg' || 'mpeg' || 'mts' || 'm2ts' || 'flv' || 'ogv' => true,
-      _ => false,
-    };
-  }
-
-  Future<_MediaImportPlacement?> _showImportPlacementDialog(
-    BuildContext context, {
-    required String title,
-    required String paintLabel,
-  }) {
-    return showDialog<_MediaImportPlacement>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: const Text('Choose how to import this source.'),
-        actions: [
-          Button.outline(
-            onPressed: () => Navigator.pop(context, null),
-            child: const Text('Cancel').xSmall,
-          ),
-          Button.outline(
-            onPressed: () => Navigator.pop(
-              context,
-              _MediaImportPlacement.mediaLayer,
-            ),
-            child: const Text('Media Layer').xSmall,
-          ),
-          Button.primary(
-            onPressed: () => Navigator.pop(
-              context,
-              _MediaImportPlacement.paintCels,
-            ),
-            child: Text(paintLabel).xSmall,
           ),
         ],
       ),
@@ -1105,6 +1036,11 @@ class _ImportedMediaTile extends ConsumerWidget {
           onPressed: (context) => _showSourcePath(ref, imported),
           child: const Text('Show Source Path'),
         ),
+        MenuButton(
+          onPressed: (menuContext) =>
+              unawaited(_removeImportedMedia(context, ref, imported)),
+          child: const Text('Remove From Project...'),
+        ),
       ],
       child: _MediaDragWrapper(
         key: ValueKey('media-import-drag-${imported.primaryUri}'),
@@ -1139,6 +1075,24 @@ class _ImportedMediaTile extends ConsumerWidget {
       return;
     }
     debugPrint('[MediaPanel] imported source $path');
+  }
+
+  Future<void> _removeImportedMedia(
+    BuildContext context,
+    WidgetRef ref,
+    EngineImportedMediaSource imported,
+  ) async {
+    final confirmed = await _confirmRemoveMediaReferences(
+      context,
+      title: 'Remove Media',
+      name: imported.displayName,
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+    await ref
+        .read(mediaImportControllerProvider.notifier)
+        .removeImportedMedia(imported);
   }
 
   static IconData _iconForSource(EngineMediaSourceType sourceType) {
@@ -1311,151 +1265,131 @@ class _MissingMediaTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ColorScheme.of(context);
-    return AppTooltip(
-      message: summary.sourceUri,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox.square(
-            key: ValueKey('media-missing-tile-${summary.compositionId}'),
-            dimension: itemSize,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.destructive.withValues(alpha: 0.10),
-                border: Border.all(
-                  color: colors.destructive.withValues(alpha: 0.7),
+    return ContextMenu(
+      items: [
+        MenuButton(
+          onPressed: (menuContext) =>
+              unawaited(_removeMissingMedia(context, ref)),
+          child: const Text('Remove All References...'),
+        ),
+      ],
+      child: AppTooltip(
+        message: summary.sourceUri,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox.square(
+              key: ValueKey('media-missing-tile-${summary.compositionId}'),
+              dimension: itemSize,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.destructive.withValues(alpha: 0.10),
+                  border: Border.all(
+                    color: colors.destructive.withValues(alpha: 0.7),
+                  ),
+                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
                 ),
-                borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                child: Stack(
-                  children: [
-                    Center(
-                      child: Icon(
-                        Icons.broken_image_rounded,
-                        size: (itemSize * 0.42).clamp(26, 60),
-                        color: colors.destructive,
-                      ),
-                    ),
-                    Positioned(
-                      left: 5,
-                      top: 5,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: Icon(
+                          Icons.broken_image_rounded,
+                          size: (itemSize * 0.42).clamp(26, 60),
+                          color: colors.destructive,
                         ),
-                        decoration: BoxDecoration(
-                          color: colors.background.withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                        ),
-                        child: const Text('Missing').xSmall.foreground,
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        left: 5,
+                        top: 5,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.background.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(
+                              AppDims.radiusSm,
+                            ),
+                          ),
+                          child: const Text('Missing').xSmall.foreground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            summary.layerName,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.foreground,
-          Text(
-            summary.compositionName,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.muted,
-          Text(
-            summary.sourceUri,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.muted,
-        ],
+            const SizedBox(height: 5),
+            Text(
+              summary.layerName,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.foreground,
+            Text(
+              summary.compositionName,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.muted,
+            Text(
+              summary.sourceUri,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ).xSmall.singleLine.ellipsis.muted,
+          ],
+        ),
       ),
     );
   }
+
+  Future<void> _removeMissingMedia(BuildContext context, WidgetRef ref) async {
+    final confirmed = await _confirmRemoveMediaReferences(
+      context,
+      title: 'Remove Missing Media',
+      name: summary.layerName,
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+    await ref
+        .read(mediaImportControllerProvider.notifier)
+        .removeImportedMediaByUri(summary.sourceUri);
+  }
+}
+
+Future<bool> _confirmRemoveMediaReferences(
+  BuildContext context, {
+  required String title,
+  required String name,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(
+        'Remove $name from this project and delete every media layer that uses it?',
+      ),
+      actions: [
+        Button.outline(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel').xSmall,
+        ),
+        Button.primary(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Remove').xSmall,
+        ),
+      ],
+    ),
+  );
+  return result == true;
 }
 
 class MediaDragPayload {
   const MediaDragPayload({required this.imported});
 
   final EngineImportedMediaSource imported;
-}
-
-class _ImportMediaButton extends StatelessWidget {
-  const _ImportMediaButton({
-    required this.icon,
-    required this.tooltip,
-    required this.label,
-    required this.enabled,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final String label;
-  final bool enabled;
-  final bool busy;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return AppTooltip(
-      message: tooltip,
-      child: GestureDetector(
-        key: ValueKey('media-import-button-$label'),
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onPressed : null,
-        child: Container(
-          width: 60,
-          height: 22,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: enabled
-                ? colors.editorControlSurfaceRaised
-                : colors.editorControlSurface.withValues(alpha: 0.42),
-            border: Border.all(
-              color: enabled
-                  ? colors.editorControlBorder
-                  : colors.border.withValues(alpha: 0.62),
-            ),
-            borderRadius: BorderRadius.circular(AppDims.radiusSm),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (busy)
-                SizedBox.square(
-                  dimension: 10,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.4,
-                    color: colors.primary,
-                  ),
-                )
-              else
-                Icon(icon, size: 12, color: colors.foreground),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: enabled ? colors.foreground : colors.mutedForeground,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _CompositionTile extends ConsumerStatefulWidget {

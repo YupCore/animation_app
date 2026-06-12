@@ -47,6 +47,8 @@ enum MediaBrowserLocationKind {
 
 enum MediaImportKind { file, folder }
 
+enum MediaImportPlacement { mediaLayer, paintCels }
+
 class MediaBrowserState {
   const MediaBrowserState({
     this.location = MediaBrowserLocationKind.root,
@@ -391,6 +393,19 @@ class MediaImportController extends Notifier<MediaImportState> {
   MediaImportState build() => const MediaImportState();
 
   Future<void> importMediaFile({String? explicitPath}) async {
+    await importMediaFileWithProbe(
+      explicitPath: explicitPath,
+      choosePlacement: (_) async => MediaImportPlacement.mediaLayer,
+    );
+  }
+
+  Future<void> importMediaFileWithProbe({
+    String? explicitPath,
+    required Future<MediaImportPlacement?> Function(
+      EngineMediaImportProbe probe,
+    )
+    choosePlacement,
+  }) async {
     if (state.isImporting) {
       return;
     }
@@ -412,6 +427,30 @@ class MediaImportController extends Notifier<MediaImportState> {
     );
     try {
       final engine = ref.read(engineServiceProvider.notifier);
+      final probe = await engine.probeMediaImportFile(path: path);
+      if (!probe.isSupported) {
+        state = state.copyWith(
+          importingKind: null,
+          lastErrorMessage: 'Unsupported media file: ${p.basename(path)}',
+        );
+        return;
+      }
+      if (!probe.isVideo) {
+        final placement = await choosePlacement(probe);
+        if (placement == null) {
+          state = state.copyWith(importingKind: null);
+          return;
+        }
+        if (placement == MediaImportPlacement.paintCels) {
+          if (probe.kind == EngineMediaImportProbeKind.imageSequence) {
+            await _importSequenceFolderAsPaintLayerPath(p.dirname(path));
+          } else {
+            await _importStillAsPaintLayerPath(path);
+          }
+          state = state.copyWith(importingKind: null);
+          return;
+        }
+      }
       await engine.importMediaFile(path: path);
       state = state.copyWith(importingKind: null);
     } catch (error) {
@@ -438,30 +477,12 @@ class MediaImportController extends Notifier<MediaImportState> {
       );
       return;
     }
-    final compositionId = ref.read(viewportPanelControllerProvider).activeCompositionId;
-    if (compositionId <= 0) {
-      state = state.copyWith(
-        importingKind: null,
-        lastErrorMessage: 'No active composition. Open a composition first.',
-      );
-      return;
-    }
     state = state.copyWith(
       importingKind: MediaImportKind.file,
       lastErrorMessage: null,
     );
     try {
-      final timeline = ref.read(timelinePanelControllerProvider);
-      await ref.read(engineServiceProvider.notifier).importStillAsPaintLayer(
-        path: path,
-        compositionId: compositionId,
-        startFrame: timeline.activeFrame,
-        labelSlot: 5,
-      );
-      await ref
-          .read(timelinePanelControllerProvider.notifier)
-          .refreshActiveCompositionLayers();
-      ref.invalidate(projectFrameLibraryProvider);
+      await _importStillAsPaintLayerPath(path);
       state = state.copyWith(importingKind: null);
     } catch (error) {
       state = state.copyWith(
@@ -472,6 +493,19 @@ class MediaImportController extends Notifier<MediaImportState> {
   }
 
   Future<void> importMediaFolder({String? explicitPath}) async {
+    await importMediaFolderWithProbe(
+      explicitPath: explicitPath,
+      choosePlacement: (_) async => MediaImportPlacement.mediaLayer,
+    );
+  }
+
+  Future<void> importMediaFolderWithProbe({
+    String? explicitPath,
+    required Future<MediaImportPlacement?> Function(
+      EngineMediaImportProbe probe,
+    )
+    choosePlacement,
+  }) async {
     if (state.isImporting) {
       return;
     }
@@ -486,6 +520,27 @@ class MediaImportController extends Notifier<MediaImportState> {
     );
     try {
       final engine = ref.read(engineServiceProvider.notifier);
+      final probe = await engine.probeMediaImportFolder(folderPath: path);
+      if (!probe.isSupported) {
+        state = state.copyWith(
+          importingKind: null,
+          lastErrorMessage:
+              'No supported media sequences or videos found in ${p.basename(path)}.',
+        );
+        return;
+      }
+      if (probe.isSingleSequenceFolder) {
+        final placement = await choosePlacement(probe);
+        if (placement == null) {
+          state = state.copyWith(importingKind: null);
+          return;
+        }
+        if (placement == MediaImportPlacement.paintCels) {
+          await _importSequenceFolderAsPaintLayerPath(path);
+          state = state.copyWith(importingKind: null);
+          return;
+        }
+      }
       final imported = await engine.importMediaFolder(folderPath: path);
       if (imported.isEmpty) {
         state = state.copyWith(
@@ -513,32 +568,12 @@ class MediaImportController extends Notifier<MediaImportState> {
     if (path == null || path.trim().isEmpty) {
       return;
     }
-    final compositionId = ref.read(viewportPanelControllerProvider).activeCompositionId;
-    if (compositionId <= 0) {
-      state = state.copyWith(
-        importingKind: null,
-        lastErrorMessage: 'No active composition. Open a composition first.',
-      );
-      return;
-    }
     state = state.copyWith(
       importingKind: MediaImportKind.folder,
       lastErrorMessage: null,
     );
     try {
-      final timeline = ref.read(timelinePanelControllerProvider);
-      await ref
-          .read(engineServiceProvider.notifier)
-          .importSequenceFolderAsPaintLayer(
-            folderPath: path,
-            compositionId: compositionId,
-            startFrame: timeline.activeFrame,
-            labelSlot: 6,
-          );
-      await ref
-          .read(timelinePanelControllerProvider.notifier)
-          .refreshActiveCompositionLayers();
-      ref.invalidate(projectFrameLibraryProvider);
+      await _importSequenceFolderAsPaintLayerPath(path);
       state = state.copyWith(importingKind: null);
     } catch (error) {
       state = state.copyWith(
@@ -602,6 +637,34 @@ class MediaImportController extends Notifier<MediaImportState> {
     }
   }
 
+  Future<void> removeImportedMedia(EngineImportedMediaSource imported) async {
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .removeImportedMedia(importedMedia: imported);
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+      state = state.copyWith(lastErrorMessage: null);
+    } catch (error) {
+      state = state.copyWith(lastErrorMessage: 'Remove media failed: $error');
+    }
+  }
+
+  Future<void> removeImportedMediaByUri(String primaryUri) async {
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .removeImportedMediaByUri(primaryUri: primaryUri);
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+      state = state.copyWith(lastErrorMessage: null);
+    } catch (error) {
+      state = state.copyWith(lastErrorMessage: 'Remove media failed: $error');
+    }
+  }
+
   bool canCreateMediaLayerFromImport() {
     final engine = ref.read(engineServiceProvider);
     if (!engine.initialized || !engine.projectReady) {
@@ -618,6 +681,50 @@ class MediaImportController extends Notifier<MediaImportState> {
       return;
     }
     state = state.copyWith(lastErrorMessage: null);
+  }
+
+  Future<void> _importStillAsPaintLayerPath(String path) async {
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    if (compositionId <= 0) {
+      throw StateError('No active composition. Open a composition first.');
+    }
+    final timeline = ref.read(timelinePanelControllerProvider);
+    await ref
+        .read(engineServiceProvider.notifier)
+        .importStillAsPaintLayer(
+          path: path,
+          compositionId: compositionId,
+          startFrame: timeline.activeFrame,
+          labelSlot: 5,
+        );
+    await ref
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+    ref.invalidate(projectFrameLibraryProvider);
+  }
+
+  Future<void> _importSequenceFolderAsPaintLayerPath(String path) async {
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    if (compositionId <= 0) {
+      throw StateError('No active composition. Open a composition first.');
+    }
+    final timeline = ref.read(timelinePanelControllerProvider);
+    await ref
+        .read(engineServiceProvider.notifier)
+        .importSequenceFolderAsPaintLayer(
+          folderPath: path,
+          compositionId: compositionId,
+          startFrame: timeline.activeFrame,
+          labelSlot: 6,
+        );
+    await ref
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+    ref.invalidate(projectFrameLibraryProvider);
   }
 
   static bool _isSupportedPath(String path) {

@@ -1229,6 +1229,37 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<EngineMediaImportProbe> probeMediaImportFile({
+    required String path,
+    int compositionId = 0,
+  }) async {
+    final fileName = path.split(RegExp(r'[\\/]')).last;
+    final extension = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
+    final isVideo = const <String>{
+      'mp4',
+      'mov',
+      'mkv',
+      'avi',
+      'webm',
+      'm4v',
+    }.contains(extension);
+    final isSequence = _looksLikeSequencePath(path);
+    return EngineMediaImportProbe(
+      kind: isVideo
+          ? EngineMediaImportProbeKind.video
+          : isSequence
+          ? EngineMediaImportProbeKind.imageSequence
+          : EngineMediaImportProbeKind.staticImage,
+      displayName: fileName,
+      sequenceCount: isSequence ? 1 : 0,
+      width: 1920,
+      height: 1080,
+    );
+  }
+
+  @override
   Future<List<EngineImportedMediaSource>> importMediaFolder({
     required String folderPath,
     int compositionId = 0,
@@ -1279,6 +1310,80 @@ class _HarnessEngineService extends EngineService {
       );
     }
     return imported;
+  }
+
+  @override
+  Future<EngineMediaImportProbe> probeMediaImportFolder({
+    required String folderPath,
+    int compositionId = 0,
+  }) async {
+    final folderName = folderPath.split(RegExp(r'[\\/]')).last;
+    return EngineMediaImportProbe(
+      kind: EngineMediaImportProbeKind.folderSequences,
+      displayName: folderName,
+      sequenceCount: 1,
+      width: 1280,
+      height: 720,
+    );
+  }
+
+  @override
+  Future<void> removeImportedMedia({
+    required EngineImportedMediaSource importedMedia,
+    bool matchSourceType = true,
+  }) async {
+    _removeImportedMediaWhere(
+      (sourceType, primaryUri, sequencePattern) =>
+          primaryUri == importedMedia.primaryUri &&
+          (!matchSourceType || sourceType == importedMedia.sourceType) &&
+          (importedMedia.sequencePattern.isEmpty ||
+              sequencePattern == importedMedia.sequencePattern),
+    );
+  }
+
+  @override
+  Future<void> removeImportedMediaByUri({required String primaryUri}) async {
+    _removeImportedMediaWhere((_, uri, _) => uri == primaryUri);
+  }
+
+  void _removeImportedMediaWhere(
+    bool Function(
+      EngineMediaSourceType sourceType,
+      String primaryUri,
+      String sequencePattern,
+    )
+    matches,
+  ) {
+    final snapshot = state.projectSnapshot;
+    if (snapshot != null) {
+      state = state.copyWith(
+        projectSnapshot: () => _copyProjectSnapshot(
+          snapshot,
+          importedMedia: [
+            for (final imported in snapshot.importedMedia)
+              if (!matches(
+                imported.sourceType,
+                imported.primaryUri,
+                imported.sequencePattern,
+              ))
+                imported,
+          ],
+          missingMediaLayers: [
+            for (final missing in snapshot.missingMediaLayers)
+              if (!matches(
+                EngineMediaSourceType.staticImage,
+                missing.sourceUri,
+                '',
+              ))
+                missing,
+          ],
+        ),
+      );
+    }
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.kind != EngineLayerKind.media) layer,
+    ];
   }
 
   @override
@@ -2715,7 +2820,7 @@ List<EngineImportedMediaSource> _appendImportedMedia(
       (entry) =>
           entry.primaryUri == item.primaryUri &&
           entry.sequencePattern == item.sequencePattern &&
-          entry.sourceRevision == item.sourceRevision,
+          entry.sourceType == item.sourceType,
     );
     if (!duplicate) {
       merged.add(item);

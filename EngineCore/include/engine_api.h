@@ -270,6 +270,28 @@ static inline EngineCompositionSettingsParams engine_composition_settings_params
 typedef struct {
     uint32_t struct_size;
     uint32_t version;
+    uint32_t source_type;
+    uint32_t match_source_type;
+    const char* primary_uri;
+    const char* sequence_pattern;
+    uint64_t reserved0;
+} EngineImportedMediaRemoveParams;
+
+static inline EngineImportedMediaRemoveParams engine_imported_media_remove_params_defaults_v1(void) {
+    EngineImportedMediaRemoveParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineImportedMediaRemoveParams);
+    params.version = ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1;
+    params.source_type = (uint32_t)ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE;
+    params.match_source_type = 1u;
+    params.primary_uri = NULL;
+    params.sequence_pattern = NULL;
+    params.reserved0 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
     uint32_t default_composition_id;
     uint32_t active_composition_id;
     uint32_t composition_count;
@@ -1849,6 +1871,7 @@ EngineStatus engine_create_raster_layer(void* handle, const EngineLayerCreatePar
 EngineStatus engine_create_composition_layer(void* handle, const EngineLayerCreateParams* params, uint32_t* out_layer_id);
 EngineStatus engine_import_media_file(void* handle, const EngineMediaImportFileParams* params, EngineImportedMediaBatch* out_batch);
 EngineStatus engine_import_media_folder(void* handle, const EngineMediaImportFolderParams* params, EngineImportedMediaBatch* out_batch);
+EngineStatus engine_remove_imported_media(void* handle, const EngineImportedMediaRemoveParams* params);
 EngineStatus engine_import_still_as_paint_layer(void* handle, const EnginePaintLayerImportFileParams* params, uint32_t* out_layer_id);
 EngineStatus engine_import_sequence_folder_as_paint_layer(void* handle, const EnginePaintLayerImportFolderParams* params, uint32_t* out_layer_id);
 EngineStatus engine_get_project_imported_media(void* handle, EngineImportedMediaBatch* out_batch);

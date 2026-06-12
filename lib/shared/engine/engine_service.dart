@@ -1145,7 +1145,9 @@ class EngineService extends _$EngineService {
 
   Future<double> pollHardwareCapsProgress() async {
     _requireInitialized();
-    final result = await _lifecycle.invokeMethod<Object>('pollHardwareCapsProgress');
+    final result = await _lifecycle.invokeMethod<Object>(
+      'pollHardwareCapsProgress',
+    );
     if (result is int) {
       return result.toDouble().clamp(0.0, 1.0);
     }
@@ -1293,6 +1295,27 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<EngineMediaImportProbe> probeMediaImportFile({
+    required String path,
+    int compositionId = 0,
+  }) async {
+    _requireProjectReady();
+    final trimmedPath = path.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(path, 'path', 'must contain text');
+    }
+    if (compositionId < 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be >= 0');
+    }
+    final result = await _invokeLifecycleResult('probeMediaImportFile', {
+      'path': trimmedPath,
+      if (compositionId > 0) 'compositionId': compositionId,
+    });
+    return EngineMediaImportProbe.fromMethodChannelMap(
+      _readRequiredResponseMap(result, 'probeMediaImportFile', 'probe'),
+    );
+  }
+
   Future<List<EngineImportedMediaSource>> importMediaFolder({
     required String folderPath,
     int compositionId = 0,
@@ -1327,6 +1350,52 @@ class EngineService extends _$EngineService {
             details: item,
           ),
     ]);
+  }
+
+  Future<void> removeImportedMedia({
+    required EngineImportedMediaSource importedMedia,
+    bool matchSourceType = true,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('removeImportedMedia', {
+      'sourceType': importedMedia.sourceType.value,
+      'primaryUri': importedMedia.primaryUri,
+      'sequencePattern': importedMedia.sequencePattern,
+      'matchSourceType': matchSourceType,
+    });
+    _applyProjectSnapshotFromResult(result);
+  }
+
+  Future<void> removeImportedMediaByUri({required String primaryUri}) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('removeImportedMedia', {
+      'sourceType': EngineMediaSourceType.staticImage.value,
+      'primaryUri': primaryUri,
+      'sequencePattern': '',
+      'matchSourceType': false,
+    });
+    _applyProjectSnapshotFromResult(result);
+  }
+
+  Future<EngineMediaImportProbe> probeMediaImportFolder({
+    required String folderPath,
+    int compositionId = 0,
+  }) async {
+    _requireProjectReady();
+    final trimmedPath = folderPath.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(folderPath, 'folderPath', 'must contain text');
+    }
+    if (compositionId < 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be >= 0');
+    }
+    final result = await _invokeLifecycleResult('probeMediaImportFolder', {
+      'folderPath': trimmedPath,
+      if (compositionId > 0) 'compositionId': compositionId,
+    });
+    return EngineMediaImportProbe.fromMethodChannelMap(
+      _readRequiredResponseMap(result, 'probeMediaImportFolder', 'probe'),
+    );
   }
 
   Future<int> importStillAsPaintLayer({

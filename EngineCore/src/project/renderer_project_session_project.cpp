@@ -463,8 +463,27 @@ namespace AnimationAPP
     {
         return left.content.source_type == right.content.source_type &&
                left.content.primary_uri == right.content.primary_uri &&
-               left.content.sequence_pattern == right.content.sequence_pattern &&
-               left.content.source_revision == right.content.source_revision;
+               left.content.sequence_pattern == right.content.sequence_pattern;
+    }
+
+    bool media_identity_matches(
+        const MediaLayerContent& candidate,
+        const MediaLayerContent& target,
+        bool match_source_type)
+    {
+        if (target.primary_uri.empty() ||
+            candidate.primary_uri != target.primary_uri) {
+            return false;
+        }
+        if (match_source_type &&
+            candidate.source_type != target.source_type) {
+            return false;
+        }
+        if (!target.sequence_pattern.empty() &&
+            candidate.sequence_pattern != target.sequence_pattern) {
+            return false;
+        }
+        return true;
     }
 
     void append_imported_media_if_missing(
@@ -1023,6 +1042,92 @@ namespace AnimationAPP
             append_imported_media_if_missing(m_projectDocument, source);
         }
         return !out_sources->empty();
+    }
+
+    bool RendererProjectSession::removeImportedMedia(
+        Renderer& renderer,
+        const MediaLayerContent& content,
+        bool match_source_type)
+    {
+        if (!m_hasActiveProject || content.primary_uri.empty()) {
+            return false;
+        }
+
+        SessionRestorePoint restore_point{
+            m_projectDocument,
+            std::move(m_rasterLayerRuntimes),
+            std::move(renderer.m_brushInput.editSession()),
+            renderer.m_contentDirty,
+        };
+
+        bool changed = false;
+        const auto media_end = std::remove_if(
+            m_projectDocument.imported_media.begin(),
+            m_projectDocument.imported_media.end(),
+            [&content, match_source_type](const ImportedMediaSource& source) {
+                return media_identity_matches(
+                    source.content,
+                    content,
+                    match_source_type);
+            });
+        if (media_end != m_projectDocument.imported_media.end()) {
+            m_projectDocument.imported_media.erase(
+                media_end,
+                m_projectDocument.imported_media.end());
+            changed = true;
+        }
+
+        for (Composition& composition : m_projectDocument.compositions) {
+            const bool active_layer_removed =
+                composition.active_layer_id != 0u &&
+                std::any_of(
+                    composition.layers.begin(),
+                    composition.layers.end(),
+                    [&composition, &content, match_source_type](const Layer& layer) {
+                        const MediaLayerContent* media = media_content(layer);
+                        return layer.id == composition.active_layer_id &&
+                               media &&
+                               media_identity_matches(
+                                   *media,
+                                   content,
+                                   match_source_type);
+                    });
+            const auto layer_end = std::remove_if(
+                composition.layers.begin(),
+                composition.layers.end(),
+                [&content, match_source_type](const Layer& layer) {
+                    const MediaLayerContent* media = media_content(layer);
+                    return media &&
+                           media_identity_matches(
+                               *media,
+                               content,
+                               match_source_type);
+                });
+            if (layer_end == composition.layers.end()) {
+                continue;
+            }
+            composition.layers.erase(layer_end, composition.layers.end());
+            if (active_layer_removed) {
+                composition.active_layer_id = 0u;
+            }
+            ++composition.render_revision;
+            ++composition.structure_revision;
+            changed = true;
+        }
+
+        if (!changed) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        if (!rebuildRuntimeViewForDocument(renderer, &restore_point.runtimes)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+
+        renderer.resetEditPreviewState();
+        renderer.requestCompositionRender();
+        return true;
     }
 
     bool RendererProjectSession::importStillAsPaintLayer(

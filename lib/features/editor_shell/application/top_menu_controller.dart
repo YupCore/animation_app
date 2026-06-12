@@ -6,7 +6,9 @@ import 'package:animation_app/features/editor_shell/application/project_file_dia
 import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
+import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -64,7 +66,11 @@ class TopMenuController {
     );
   }
 
-  Future<void> run(TopMenuActionId action) async {
+  Future<void> run(
+    TopMenuActionId action, {
+    Future<MediaImportPlacement?> Function(EngineMediaImportProbe probe)?
+    chooseMediaImportPlacement,
+  }) async {
     if (!isActionEnabled(action)) {
       return;
     }
@@ -86,6 +92,20 @@ class TopMenuController {
         await _saveWithDialog();
       case TopMenuActionId.saveProjectAs:
         await _saveAsWithDialog();
+      case TopMenuActionId.importMediaFile:
+        await _ref
+            .read(mediaImportControllerProvider.notifier)
+            .importMediaFileWithProbe(
+              choosePlacement:
+                  chooseMediaImportPlacement ?? _defaultMediaImportPlacement,
+            );
+      case TopMenuActionId.importMediaFolder:
+        await _ref
+            .read(mediaImportControllerProvider.notifier)
+            .importMediaFolderWithProbe(
+              choosePlacement:
+                  chooseMediaImportPlacement ?? _defaultMediaImportPlacement,
+            );
       case TopMenuActionId.preferences:
         _ref
             .read(editorPreferencesControllerProvider.notifier)
@@ -129,6 +149,12 @@ class TopMenuController {
       case TopMenuActionId.resetLayout:
         _ref.read(editorDockControllerProvider.notifier).resetLayout();
     }
+  }
+
+  Future<MediaImportPlacement> _defaultMediaImportPlacement(
+    EngineMediaImportProbe probe,
+  ) async {
+    return MediaImportPlacement.mediaLayer;
   }
 
   Future<void> _saveWithDialog() async {

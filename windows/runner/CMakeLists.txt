@@ -13,6 +13,7 @@ add_executable(${BINARY_NAME} WIN32
   "win32_window.cpp"
   "engine_plugin.cpp"
   "file_dialog_plugin.cpp"
+  "file_drop_plugin.cpp"
   "debug_viewport_window.cpp"
   "global_color_picker_plugin.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"

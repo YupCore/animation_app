@@ -10,6 +10,7 @@ class TopMenuItem {
     this.action,
     this.label,
     this.shortcut,
+    this.children = const <TopMenuItem>[],
     this.enabled = true,
     this.divider = false,
   });
@@ -17,8 +18,11 @@ class TopMenuItem {
   final TopMenuActionId? action;
   final String? label;
   final String? shortcut;
+  final List<TopMenuItem> children;
   final bool enabled;
   final bool divider;
+
+  bool get hasChildren => children.isNotEmpty;
 }
 
 enum TopMenuActionId {
@@ -29,6 +33,8 @@ enum TopMenuActionId {
   openProject,
   saveProject,
   saveProjectAs,
+  importMediaFile,
+  importMediaFolder,
   preferences,
   compositionSettings,
   newComposition,
@@ -63,6 +69,8 @@ bool isTopMenuActionEnabled(
       return engineInitialized;
     case TopMenuActionId.saveProject:
     case TopMenuActionId.saveProjectAs:
+    case TopMenuActionId.importMediaFile:
+    case TopMenuActionId.importMediaFolder:
     case TopMenuActionId.compositionSettings:
     case TopMenuActionId.newComposition:
       return engineInitialized && projectReady;
@@ -137,6 +145,33 @@ List<TopMenuGroup> buildTopMenuGroups({
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,
           ),
+        ),
+        const TopMenuItem(divider: true),
+        TopMenuItem(
+          label: 'Import',
+          enabled: engineInitialized && projectReady,
+          children: [
+            TopMenuItem(
+              action: TopMenuActionId.importMediaFile,
+              label: 'File...',
+              enabled: isTopMenuActionEnabled(
+                TopMenuActionId.importMediaFile,
+                engineInitialized: engineInitialized,
+                projectReady: projectReady,
+                hasActiveComposition: hasActiveComposition,
+              ),
+            ),
+            TopMenuItem(
+              action: TopMenuActionId.importMediaFolder,
+              label: 'Folder...',
+              enabled: isTopMenuActionEnabled(
+                TopMenuActionId.importMediaFolder,
+                engineInitialized: engineInitialized,
+                projectReady: projectReady,
+                hasActiveComposition: hasActiveComposition,
+              ),
+            ),
+          ],
         ),
         const TopMenuItem(divider: true),
         TopMenuItem(

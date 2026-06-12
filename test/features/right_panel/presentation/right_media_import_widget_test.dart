@@ -3,8 +3,8 @@ import 'package:animation_app/features/right_panel/presentation/right_media_pane
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/gestures.dart';
@@ -52,7 +52,7 @@ class MediaFilePickerCall {
 enum MediaFilePickerCallKind { file, folder }
 
 void main() {
-  testWidgets('media header exposes import file and folder actions', (
+  testWidgets('media header no longer exposes import file and folder actions', (
     WidgetTester tester,
   ) async {
     await _pumpMediaPanel(
@@ -63,18 +63,12 @@ void main() {
 
     expect(
       find.byKey(const ValueKey('media-import-button-File')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('media-import-button-Folder')),
-      findsOneWidget,
+      findsNothing,
     );
-
-    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('media-import-button-Folder')));
-    await tester.pumpAndSettle();
   });
 
   testWidgets('file import action posts explicit path', (
@@ -95,9 +89,7 @@ void main() {
     addTearDown(container.dispose);
     await _pumpMediaPanelWithContainer(tester, container);
 
-    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-    await tester.pumpAndSettle();
-    await _chooseMediaLayerPlacement(tester);
+    await _importFileThroughController(tester, container);
 
     expect(picker.calls, hasLength(1));
     expect(picker.calls.single.kind, MediaFilePickerCallKind.file);
@@ -124,9 +116,7 @@ void main() {
     addTearDown(container.dispose);
     await _pumpMediaPanelWithContainer(tester, container);
 
-    await tester.tap(find.byKey(const ValueKey('media-import-button-Folder')));
-    await tester.pumpAndSettle();
-    await _chooseMediaLayerPlacement(tester);
+    await _importFolderThroughController(tester, container);
 
     expect(picker.calls, hasLength(1));
     expect(picker.calls.single.kind, MediaFilePickerCallKind.folder);
@@ -152,9 +142,7 @@ void main() {
     addTearDown(container.dispose);
     await _pumpMediaPanelWithContainer(tester, container);
 
-    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-    await tester.pumpAndSettle();
-    await _chooseMediaLayerPlacement(tester);
+    await _importFileThroughController(tester, container);
 
     await _doubleTap(
       tester,
@@ -163,6 +151,49 @@ void main() {
 
     expect(find.text('still.png'), findsOneWidget);
     expect(find.text('Image'), findsOneWidget);
+  });
+
+  testWidgets('imported media context menu removes source from project', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: defaultHarnessProjectSnapshot(),
+          importMediaFileCalls: <EngineImportMediaFileCall>[],
+        ),
+        mediaFilePickerClientProvider.overrideWithValue(
+          _StubMediaFilePicker(filePath: 'D:/media/still.png'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pumpMediaPanelWithContainer(tester, container);
+
+    await _importFileThroughController(tester, container);
+    await _doubleTap(
+      tester,
+      find.byKey(const ValueKey('media-folder-imported')),
+    );
+
+    final tile = find.byKey(
+      const ValueKey('media-import-tile-file:///D:/media/still.png'),
+    );
+    expect(tile, findsOneWidget);
+
+    await tester.tap(tile, buttons: kSecondaryMouseButton, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove From Project...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+
+    expect(tile, findsNothing);
+    expect(
+      container.read(engineServiceProvider).projectSnapshot?.importedMedia,
+      isEmpty,
+    );
   });
 
   testWidgets(
@@ -183,9 +214,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaPanelWithContainer(tester, container);
 
-      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-      await tester.pumpAndSettle();
-      await _chooseMediaLayerPlacement(tester);
+      await _importFileThroughController(tester, container);
 
       expect(
         find.byKey(const ValueKey('media-import-error-dismiss')),
@@ -225,9 +254,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaPanelWithContainer(tester, container);
 
-      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-      await tester.pumpAndSettle();
-      await _chooseMediaLayerPlacement(tester);
+      await _importFileThroughController(tester, container);
 
       await _doubleTap(
         tester,
@@ -274,9 +301,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaAndTimeline(tester, container);
 
-      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-      await tester.pumpAndSettle();
-      await _chooseMediaLayerPlacement(tester);
+      await _importFileThroughController(tester, container);
 
       await _doubleTap(
         tester,
@@ -332,9 +357,7 @@ void main() {
       addTearDown(container.dispose);
       await _pumpMediaAndTimeline(tester, container);
 
-      await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-      await tester.pumpAndSettle();
-      await _chooseMediaLayerPlacement(tester);
+      await _importFileThroughController(tester, container);
 
       await _doubleTap(
         tester,
@@ -436,9 +459,7 @@ void main() {
     );
     await _pumpMediaAndTimeline(tester, container);
 
-    await tester.tap(find.byKey(const ValueKey('media-import-button-File')));
-    await tester.pumpAndSettle();
-    await _chooseMediaLayerPlacement(tester);
+    await _importFileThroughController(tester, container);
     await _doubleTap(
       tester,
       find.byKey(const ValueKey('media-folder-imported')),
@@ -466,8 +487,27 @@ Future<void> _doubleTap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _chooseMediaLayerPlacement(WidgetTester tester) async {
-  await tester.tap(find.text('Media Layer'));
+Future<void> _importFileThroughController(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await container
+      .read(mediaImportControllerProvider.notifier)
+      .importMediaFileWithProbe(
+        choosePlacement: (_) async => MediaImportPlacement.mediaLayer,
+      );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _importFolderThroughController(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await container
+      .read(mediaImportControllerProvider.notifier)
+      .importMediaFolderWithProbe(
+        choosePlacement: (_) async => MediaImportPlacement.mediaLayer,
+      );
   await tester.pumpAndSettle();
 }
 

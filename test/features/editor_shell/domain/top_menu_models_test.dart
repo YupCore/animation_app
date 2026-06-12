@@ -22,7 +22,7 @@ void main() {
       ]);
 
       final actions = groups
-          .expand((group) => group.items)
+          .expand((group) => _flattenItems(group.items))
           .where((item) => !item.divider)
           .map((item) => item.action)
           .whereType<TopMenuActionId>()
@@ -30,7 +30,7 @@ void main() {
       expect(actions, TopMenuActionId.values.toSet());
 
       final enabledEntries = groups
-          .expand((group) => group.items)
+          .expand((group) => _flattenItems(group.items))
           .where((item) => !item.divider);
       expect(enabledEntries.every((item) => item.enabled), isTrue);
       expect(
@@ -51,7 +51,7 @@ void main() {
     final actionStates = <TopMenuActionId, bool>{};
 
     for (final group in groups) {
-      for (final item in group.items) {
+      for (final item in _flattenItems(group.items)) {
         final action = item.action;
         if (action == null) {
           continue;
@@ -86,7 +86,7 @@ void main() {
     final actionStates = <TopMenuActionId, bool>{};
 
     for (final group in groups) {
-      for (final item in group.items) {
+      for (final item in _flattenItems(group.items)) {
         final action = item.action;
         if (action == null) {
           continue;
@@ -114,7 +114,7 @@ void main() {
     final actionStates = <TopMenuActionId, bool>{};
 
     for (final group in groups) {
-      for (final item in group.items) {
+      for (final item in _flattenItems(group.items)) {
         final action = item.action;
         if (action == null) {
           continue;
@@ -135,7 +135,7 @@ void main() {
     final actionStates = <TopMenuActionId, bool>{};
 
     for (final group in groups) {
-      for (final item in group.items) {
+      for (final item in _flattenItems(group.items)) {
         final action = item.action;
         if (action == null) {
           continue;
@@ -146,4 +146,11 @@ void main() {
 
     expect(actionStates[TopMenuActionId.newLayer], isFalse);
   });
+}
+
+Iterable<TopMenuItem> _flattenItems(Iterable<TopMenuItem> items) sync* {
+  for (final item in items) {
+    yield item;
+    yield* _flattenItems(item.children);
+  }
 }
