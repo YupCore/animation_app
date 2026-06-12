@@ -2252,6 +2252,36 @@ void main() {
     );
   });
 
+  testWidgets('dragging raster exposure does not start marquee selection', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 21, name: 'Paint 21');
+    await _pumpTimelineWithExposures(
+      tester,
+      layer: layer,
+      exposures: [_exposure(layerId: 21, start: 0, length: 8, drawingId: 7)],
+    );
+
+    final exposure = find.byKey(const ValueKey('timeline-exposure-21-0'));
+    expect(exposure, findsOneWidget);
+    expect(_timelineMarqueeRect(tester), isNull);
+
+    final drag = await tester.startGesture(
+      tester.getCenter(exposure),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await tester.pump();
+    expect(_timelineMarqueeRect(tester), isNull);
+
+    await drag.moveBy(const Offset(28, 0));
+    await tester.pump();
+    expect(_timelineMarqueeRect(tester), isNull);
+
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('timeline culls offscreen exposure widgets horizontally', (
     WidgetTester tester,
   ) async {
@@ -5076,6 +5106,20 @@ Future<ProviderContainer> _pumpTimelineWithExposures(
       );
   await tester.pumpAndSettle();
   return container;
+}
+
+Rect? _timelineMarqueeRect(WidgetTester tester) {
+  for (final paint in tester.widgetList<CustomPaint>(
+    find.byType(CustomPaint),
+  )) {
+    final painter = paint.painter;
+    if (painter == null ||
+        !painter.runtimeType.toString().contains('TimelineMarqueePainter')) {
+      continue;
+    }
+    return (painter as dynamic).marqueeRect as Rect?;
+  }
+  fail('Timeline marquee painter not found.');
 }
 
 EngineExposureSpanSnapshot _exposure({

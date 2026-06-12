@@ -127,7 +127,7 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
     if ((event.buttons & kPrimaryMouseButton) == 0) {
       return;
     }
-    if (_hitAnyKey(event.localPosition, visibleRows)) {
+    if (_hitMarqueeBlocker(event.localPosition, visibleRows)) {
       return;
     }
     _marqueePointer = event.pointer;
@@ -266,7 +266,10 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
     return selected;
   }
 
-  bool _hitAnyKey(Offset localPosition, List<TimelineVisibleRow> visibleRows) {
+  bool _hitMarqueeBlocker(
+    Offset localPosition,
+    List<TimelineVisibleRow> visibleRows,
+  ) {
     final state = ref.read(timelinePanelControllerProvider);
     final pixelsPerFrame = state.pixelsPerFrame;
     final scrollOffset = widget.controller.hasClients
@@ -281,28 +284,69 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         TimelineVisibleRowKind.property =>
           AppDims.timelineTransformTreeRowHeight,
       };
-      if (row.kind == TimelineVisibleRowKind.property) {
-        final groups =
-            state.animatedPropertyGroupsByLayerId[row.layer.id] ?? const [];
-        final keyedFrames = timelineKeyframesByTimeUnits(
-          groups: groups,
-          propertyId: row.propertyId!,
-        );
-        final rowCenterY = top + (height / 2);
-        for (final entry in keyedFrames.entries) {
-          final frameX =
-              AppDims.timelineFrameStartGutter +
-              ((entry.key / engineAnimationTimeUnitsPerFrame) * pixelsPerFrame);
-          final size = entry.value.length > 1 ? 10.0 : 8.0;
-          final keyRect = Rect.fromCenter(
-            center: Offset(frameX, rowCenterY),
-            width: size + 6,
-            height: size + 6,
-          );
-          if (keyRect.contains(localPosition)) {
-            return true;
+      switch (row.kind) {
+        case TimelineVisibleRowKind.layer:
+          final rasterTimeline =
+              state.rasterLayerTimelinesByLayerId[row.layer.id];
+          if (rasterTimeline == null) {
+            break;
           }
-        }
+          if (localPosition.dy < top || localPosition.dy > top + height) {
+            break;
+          }
+          final layerStart = row.layer.startFrame
+              .clamp(0, state.durationFrames - 1)
+              .toInt();
+          final layerEnd = row.layer.endFrameExclusive
+              .clamp(layerStart + 1, state.durationFrames)
+              .toInt();
+          for (final exposure in rasterTimeline.exposures) {
+            final visualLength = _clippedExposureLength(
+              exposure,
+              layerStart,
+              layerEnd,
+            );
+            if (visualLength <= 0) {
+              continue;
+            }
+            final rect = timelineExposureBlockRect(
+              visualStart: _clippedExposureStart(
+                exposure,
+                layerStart,
+                layerEnd,
+              ),
+              visualLength: visualLength,
+              pixelsPerFrame: pixelsPerFrame,
+            ).shift(Offset(0, top));
+            if (rect.contains(localPosition)) {
+              return true;
+            }
+          }
+        case TimelineVisibleRowKind.group:
+          break;
+        case TimelineVisibleRowKind.property:
+          final groups =
+              state.animatedPropertyGroupsByLayerId[row.layer.id] ?? const [];
+          final keyedFrames = timelineKeyframesByTimeUnits(
+            groups: groups,
+            propertyId: row.propertyId!,
+          );
+          final rowCenterY = top + (height / 2);
+          for (final entry in keyedFrames.entries) {
+            final frameX =
+                AppDims.timelineFrameStartGutter +
+                ((entry.key / engineAnimationTimeUnitsPerFrame) *
+                    pixelsPerFrame);
+            final size = entry.value.length > 1 ? 10.0 : 8.0;
+            final keyRect = Rect.fromCenter(
+              center: Offset(frameX, rowCenterY),
+              width: size + 6,
+              height: size + 6,
+            );
+            if (keyRect.contains(localPosition)) {
+              return true;
+            }
+          }
       }
       top += height;
       if (timelineRowEndsLayerSection(visibleRows, index) &&

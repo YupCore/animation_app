@@ -533,16 +533,17 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
             colors.foreground,
             widget.labelColor == null ? 0.28 : 0.18,
           )!;
-    final blockWidth = (_visualLength * widget.pixelsPerFrame)
-        .clamp(3.0, double.infinity)
-        .toDouble();
+    final blockRect = timelineExposureBlockRect(
+      visualStart: _visualStart,
+      visualLength: _visualLength,
+      pixelsPerFrame: widget.pixelsPerFrame,
+      previewFrameOffset: _previewFrameOffset,
+    );
     return Positioned(
-      left:
-          AppDims.timelineFrameStartGutter +
-          (_visualStart + _previewFrameOffset) * widget.pixelsPerFrame,
-      top: 2,
-      width: blockWidth,
-      height: AppDims.timelineTrackRowHeight - 4,
+      left: blockRect.left,
+      top: blockRect.top,
+      width: blockRect.width,
+      height: blockRect.height,
       child: MouseRegion(
         child: Stack(
           clipBehavior: Clip.none,
@@ -609,7 +610,7 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
               endHandleKey: ValueKey(
                 'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
               ),
-              width: blockWidth,
+              width: blockRect.width,
               startVisible:
                   _startHandleHovered ||
                   _activeHandle == _RangeHandleSide.start,
@@ -750,6 +751,21 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
           ),
     );
   }
+}
+
+Rect timelineExposureBlockRect({
+  required int visualStart,
+  required int visualLength,
+  required double pixelsPerFrame,
+  int previewFrameOffset = 0,
+}) {
+  return Rect.fromLTWH(
+    AppDims.timelineFrameStartGutter +
+        (visualStart + previewFrameOffset) * pixelsPerFrame,
+    2,
+    (visualLength * pixelsPerFrame).clamp(3.0, double.infinity).toDouble(),
+    AppDims.timelineTrackRowHeight - 4,
+  );
 }
 
 enum _RangeHandleSide { start, end }
