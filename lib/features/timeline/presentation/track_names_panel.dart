@@ -2090,13 +2090,22 @@ class _TimelineLayerBlendModeCell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    const popupWidth = 192.0;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Select<EngineLayerBlendMode>(
         key: ValueKey('timeline-layer-blend-mode-select-${layer.id}'),
         value: layer.blendMode,
         itemBuilder: (context, item) =>
             Text(_layerBlendModeLabel(item)).xSmall.singleLine.ellipsis,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+        constraints: const BoxConstraints(minWidth: 84),
+        popupWidthConstraint: PopoverConstraint.intrinsic,
+        popupConstraints: const BoxConstraints(
+          minWidth: popupWidth,
+          maxWidth: popupWidth,
+          maxHeight: 192,
+        ),
         onChanged: (next) {
           if (next != null) {
             unawaited(
@@ -2107,12 +2116,17 @@ class _TimelineLayerBlendModeCell extends ConsumerWidget {
           }
         },
         popup: SelectPopup(
+          shrinkWrap: true,
           items: SelectItemList(
             children: [
               for (final mode in EngineLayerBlendMode.values)
                 SelectItemButton(
                   value: mode,
-                  child: Text(_layerBlendModeLabel(mode)),
+                  child: Text(
+                    _layerBlendModeLabel(mode),
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
             ],
           ),
