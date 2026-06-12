@@ -3,11 +3,7 @@ import 'package:flutter/services.dart';
 enum EngineLayerKind {
   raster(0),
   media(1),
-  text(3),
-  shape(4),
-  adjustment(5),
-  audio(6),
-  composition(7);
+  composition(2);
 
   const EngineLayerKind(this.value);
   final int value;

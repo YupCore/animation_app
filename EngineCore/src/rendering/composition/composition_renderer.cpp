@@ -1,6 +1,7 @@
 #include "rendering/composition/composition_renderer.h"
 
 #include "common/log.h"
+#include "project/layer.h"
 #include "rendering/color_space.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/frame_node_metadata.h"
@@ -62,26 +63,6 @@ const char* layer_step_kind_name(LayerStepKind kind) {
     return "Unknown";
 }
 
-const char* layer_kind_name(LayerKind kind) {
-    switch (kind) {
-    case LayerKind::Raster:
-        return "Raster";
-    case LayerKind::Media:
-        return "Media";
-    case LayerKind::Text:
-        return "Text";
-    case LayerKind::Shape:
-        return "Shape";
-    case LayerKind::Adjustment:
-        return "Adjustment";
-    case LayerKind::Audio:
-        return "Audio";
-    case LayerKind::Composition:
-        return "Composition";
-    }
-    return "Unknown";
-}
-
 const char* output_placement_name(LayerRenderOutputPlacement placement) {
     switch (placement) {
     case LayerRenderOutputPlacement::LayerContent:
@@ -92,6 +73,10 @@ const char* output_placement_name(LayerRenderOutputPlacement placement) {
         return "OverlayAfterLayer";
     }
     return "Unknown";
+}
+
+const char* debug_layer_kind_name(LayerKind kind) {
+    return AnimationAPP::layer_kind_name(kind);
 }
 
 std::string debug_dump_render_steps(
@@ -115,7 +100,7 @@ std::string debug_dump_render_steps(
         static_cast<unsigned>(output_target.getHeight()),
         layer_index,
         layer_id,
-        layer_kind_name(layer_kind),
+        debug_layer_kind_name(layer_kind),
         steps.size(),
         outputs.size());
     std::string dump(header);

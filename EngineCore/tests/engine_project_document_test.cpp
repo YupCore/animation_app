@@ -143,11 +143,7 @@ TEST(EngineProjectDocumentTest, EmptyCompositionSerializationRoundTrip) {
 TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Raster), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Media), 1u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Text), 3u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Shape), 4u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Adjustment), 5u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Audio), 6u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Composition), 7u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Composition), 2u);
 
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerTransform), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
@@ -300,7 +296,7 @@ TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadat
 
 TEST(EngineProjectDocumentTest, InvalidLegacyLayerKindCannotBeSerialized) {
   AnimationAPP::Layer layer;
-  layer.kind = static_cast<AnimationAPP::LayerKind>(2u);
+  layer.kind = static_cast<AnimationAPP::LayerKind>(3u);
 
   std::vector<std::uint8_t> payload;
   std::string error;

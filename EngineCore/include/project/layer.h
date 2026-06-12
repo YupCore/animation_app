@@ -32,25 +32,29 @@ constexpr DrawingId kInvalidDrawingId =
 enum class LayerKind : std::uint8_t {
   Raster = 0u,
   Media = 1u,
-  Text = 3u,
-  Shape = 4u,
-  Adjustment = 5u,
-  Audio = 6u,
-  Composition = 7u,
+  Composition = 2u,
 };
 
 inline bool is_supported_layer_kind(LayerKind kind) {
   switch (kind) {
     case LayerKind::Raster:
     case LayerKind::Media:
-    case LayerKind::Text:
-    case LayerKind::Shape:
-    case LayerKind::Adjustment:
-    case LayerKind::Audio:
     case LayerKind::Composition:
       return true;
   }
   return false;
+}
+
+inline const char* layer_kind_name(LayerKind kind) {
+  switch (kind) {
+    case LayerKind::Raster:
+      return "Raster";
+    case LayerKind::Media:
+      return "Media";
+    case LayerKind::Composition:
+      return "Composition";
+  }
+  return "Unknown";
 }
 
 enum class MediaSourceType : std::uint8_t {
@@ -877,9 +881,9 @@ inline const RasterLayerContent* raster_content(const Layer& layer) {
   return layer.kind == LayerKind::Raster ? &layer.content.raster : nullptr;
 }
 
-// Only raster layers accept paint edits. Media, composition, text, shape,
-// adjustment, and audio layers are renderable in the composition but the
-// active paint stroke must target a raster layer's runtime surface.
+// Only raster layers accept paint edits. Media and composition layers are
+// renderable in the composition but the active paint stroke must target a
+// raster layer's runtime surface.
 inline bool is_paintable_layer(LayerKind kind) {
   return kind == LayerKind::Raster;
 }

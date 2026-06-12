@@ -151,7 +151,7 @@ typedef struct {
 typedef enum {
     ENGINE_LAYER_KIND_RASTER = 0,
     ENGINE_LAYER_KIND_MEDIA = 1,
-    ENGINE_LAYER_KIND_COMPOSITION = 7,
+    ENGINE_LAYER_KIND_COMPOSITION = 2,
 } EngineLayerKind;
 
 typedef enum {
@@ -358,7 +358,7 @@ typedef struct {
     uint32_t composition_id;
     uint32_t layer_id;
     uint32_t order;
-    uint32_t kind;
+    uint32_t kind; // EngineLayerKind
     uint32_t visible;
     uint32_t locked;
     uint32_t fx_count;
@@ -1321,7 +1321,7 @@ typedef struct {
     uint32_t hit;
     uint32_t composition_id;
     uint32_t layer_id;
-    uint32_t layer_kind;
+    uint32_t layer_kind; // EngineLayerKind
     uint32_t scope;
     uint32_t target_kind;
     uint64_t source_instance_id;
