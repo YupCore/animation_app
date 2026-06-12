@@ -4045,21 +4045,25 @@ void EnginePlugin::RenderLoop() {
         playback_interval = interval;
         if (playback_next_frame_time <= tick_started) {
           playback_advance_frames = 1u;
-          playback_next_frame_time = tick_started + interval;
+          // No-drop preserves comp frames, but the clock must stay anchored to
+          // real time so late ticks can catch up without drifting behind audio.
+          playback_next_frame_time += playback_interval;
         }
-      } else if (!playback_clock_active || interval != playback_interval) {
-        playback_clock_active = true;
-        playback_next_frame_time = tick_started;
-        playback_interval = interval;
-      }
-      while (playback_next_frame_time <= tick_started &&
-             playback_advance_frames < kMaxPlaybackFramesPerPump) {
-        ++playback_advance_frames;
-        playback_next_frame_time += playback_interval;
-      }
-      if (playback_advance_frames == kMaxPlaybackFramesPerPump &&
-          playback_next_frame_time <= tick_started) {
-        playback_next_frame_time = tick_started + playback_interval;
+      } else {
+        if (!playback_clock_active || interval != playback_interval) {
+          playback_clock_active = true;
+          playback_next_frame_time = tick_started;
+          playback_interval = interval;
+        }
+        while (playback_next_frame_time <= tick_started &&
+               playback_advance_frames < kMaxPlaybackFramesPerPump) {
+          ++playback_advance_frames;
+          playback_next_frame_time += playback_interval;
+        }
+        if (playback_advance_frames == kMaxPlaybackFramesPerPump &&
+            playback_next_frame_time <= tick_started) {
+          playback_next_frame_time = tick_started + playback_interval;
+        }
       }
     } else {
       playback_clock_active = false;

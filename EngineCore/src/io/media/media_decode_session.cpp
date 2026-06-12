@@ -1,5 +1,6 @@
 #include "io/media/media_decode_session.h"
 
+#include "rendering/render_debug.h"
 #include "io/media/ffmpeg_utils.h"
 #include "io/media/codec_capability_probe.h"
 #include "common/log.h"
@@ -1069,20 +1070,20 @@ struct MediaDecodeSession::Impl {
     // request, not caller-side scheduling gaps between decode polls.
     info.last_decode_millis = decode_work_millis;
     info.last_wall_millis = finish_wall_millis();
-#ifndef NDEBUG
-    ENGINE_LOG(
-        "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f wall_ms=%.3f decoded=%u converted=%u seek=%d",
-        info.source_path.c_str(),
-        target_seconds,
-        info.last_resolved_seconds,
-        static_cast<long long>(info.last_resolved_frame_index),
-        media_decode_backend_name(info.selected_backend),
-        info.last_decode_millis,
-        info.last_wall_millis,
-        info.last_decoded_frame_count,
-        info.last_converted_frame_count,
-        info.last_seek_performed ? 1 : 0);
-#endif
+    if (playback_trace_enabled()) {
+      ENGINE_LOG(
+          "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f wall_ms=%.3f decoded=%u converted=%u seek=%d",
+          info.source_path.c_str(),
+          target_seconds,
+          info.last_resolved_seconds,
+          static_cast<long long>(info.last_resolved_frame_index),
+          media_decode_backend_name(info.selected_backend),
+          info.last_decode_millis,
+          info.last_wall_millis,
+          info.last_decoded_frame_count,
+          info.last_converted_frame_count,
+          info.last_seek_performed ? 1 : 0);
+    }
     return true;
   }
 
