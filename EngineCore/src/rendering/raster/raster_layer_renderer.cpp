@@ -124,7 +124,7 @@ bool RasterLayerRenderer::renderLayer(
             out_outputs->push_back(output);
             if (out_steps) {
                 out_steps->push_back(LayerStepResult{
-                    RenderNodeKind::CompositeItem,
+                    LayerStepKind::CompositeItem,
                     output.placement,
                     output.source_framebuffer,
                     nullptr,
@@ -148,7 +148,7 @@ bool RasterLayerRenderer::renderLayer(
 
         if (out_steps) {
             out_steps->push_back(LayerStepResult{
-                RenderNodeKind::RenderLayer,
+                LayerStepKind::RenderLayer,
                 LayerRenderOutputPlacement::LayerContent,
                 nullptr,
                 source_for_layer,
@@ -170,7 +170,7 @@ bool RasterLayerRenderer::renderLayer(
         out_outputs->push_back(output);
         if (out_steps) {
             out_steps->push_back(LayerStepResult{
-                RenderNodeKind::CompositeItem,
+                LayerStepKind::CompositeItem,
                 LayerRenderOutputPlacement::LayerContent,
                 output.source_framebuffer,
                 nullptr,
@@ -197,7 +197,7 @@ bool RasterLayerRenderer::renderLayer(
             out_outputs->push_back(output);
             if (out_steps) {
                 out_steps->push_back(LayerStepResult{
-                    RenderNodeKind::CompositeItem,
+                    LayerStepKind::CompositeItem,
                     output.placement,
                     output.source_framebuffer,
                     nullptr,
@@ -253,7 +253,6 @@ bool RasterLayerRenderer::buildLayerOutput(
     out_output->render_transform = render_transform_for_source_framebuffer(
         source.render_transform,
         *processed_source);
-    out_output->kind = LayerRenderOutputKind::LayerContent;
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     return true;
 }
@@ -343,7 +342,6 @@ bool RasterLayerRenderer::buildOverlayOutput(
         *overlay_source);
     out_output->tint_mode = overlay.tint_mode;
     out_output->tint = overlay.tint;
-    out_output->kind = LayerRenderOutputKind::OverlayInsert;
     out_output->placement =
         overlay.placement == LayerOverlayPlacement::BeforeLayer
         ? LayerRenderOutputPlacement::OverlayBeforeLayer

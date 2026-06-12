@@ -146,8 +146,8 @@ public:
     bool resetViewportCamera();
     bool setViewportActualSize();
     bool setViewportSamplingMode(ViewportSamplingMode mode);
-    const RenderPlan& lastRenderPlan() const {
-        return m_compositionRenderer.lastRenderPlan();
+    const LastCompositionRenderInfo& lastRenderInfo() const {
+        return m_compositionRenderer.lastRenderInfo();
     }
     void setTransparencyBackground(
         TransparencyBackgroundMode mode,

@@ -131,7 +131,7 @@ bool LayerPostProcessor::executeMaskStage(
         return true;
     }
 
-    out_stage->kind = RenderNodeKind::ApplyMask;
+    out_stage->kind = LayerStepKind::ApplyMask;
     out_stage->input_framebuffer = input_framebuffer;
     out_stage->output_framebuffer = input_framebuffer;
     out_stage->executed = true;
@@ -201,7 +201,7 @@ bool LayerPostProcessor::executeEffectStage(
         return true;
     }
 
-    out_stage->kind = RenderNodeKind::ApplyEffects;
+    out_stage->kind = LayerStepKind::ApplyEffects;
     out_stage->input_framebuffer = input_framebuffer;
     out_stage->executed = true;
 
@@ -278,7 +278,7 @@ bool LayerPostProcessor::executeAdjustmentStage(
         return true;
     }
 
-    out_stage->kind = RenderNodeKind::ApplyAdjustments;
+    out_stage->kind = LayerStepKind::ApplyAdjustments;
     out_stage->input_framebuffer = input_framebuffer;
     out_stage->output_framebuffer = input_framebuffer;
     out_stage->executed = true;

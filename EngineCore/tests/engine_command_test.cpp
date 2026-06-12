@@ -1522,8 +1522,8 @@ TEST_F(EngineCommandFixture, FrameDropPlaybackUsesResponsivePreviewTarget) {
     ASSERT_EQ(
         renderer.renderFrame(true),
         AnimationAPP::RenderFrameResult::kPublished);
-    const AnimationAPP::RenderPlanInfo& info =
-        renderer.renderer().lastRenderPlan().info();
+    const AnimationAPP::LastCompositionRenderInfo& info =
+        renderer.renderer().lastRenderInfo();
     EXPECT_EQ(info.output_width, 64u);
     EXPECT_EQ(info.output_height, 36u);
 }
@@ -1563,8 +1563,8 @@ TEST_F(EngineCommandFixture, NoDropPlaybackKeepsFullResolutionPreviewTarget) {
     ASSERT_EQ(
         renderer.renderFrame(true),
         AnimationAPP::RenderFrameResult::kPublished);
-    const AnimationAPP::RenderPlanInfo& info =
-        renderer.renderer().lastRenderPlan().info();
+    const AnimationAPP::LastCompositionRenderInfo& info =
+        renderer.renderer().lastRenderInfo();
     EXPECT_EQ(info.output_width, 256u);
     EXPECT_EQ(info.output_height, 144u);
 }

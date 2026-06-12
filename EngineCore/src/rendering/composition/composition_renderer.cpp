@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 #include <vector>
 
 namespace AnimationAPP {
@@ -43,6 +45,122 @@ private:
     std::vector<std::uint32_t>& m_stack;
     bool m_pushed = false;
 };
+
+const char* layer_step_kind_name(LayerStepKind kind) {
+    switch (kind) {
+    case LayerStepKind::RenderLayer:
+        return "RenderLayer";
+    case LayerStepKind::ApplyMask:
+        return "ApplyMask";
+    case LayerStepKind::ApplyEffects:
+        return "ApplyEffects";
+    case LayerStepKind::ApplyAdjustments:
+        return "ApplyAdjustments";
+    case LayerStepKind::CompositeItem:
+        return "CompositeItem";
+    }
+    return "Unknown";
+}
+
+const char* layer_kind_name(LayerKind kind) {
+    switch (kind) {
+    case LayerKind::Raster:
+        return "Raster";
+    case LayerKind::Media:
+        return "Media";
+    case LayerKind::Text:
+        return "Text";
+    case LayerKind::Shape:
+        return "Shape";
+    case LayerKind::Adjustment:
+        return "Adjustment";
+    case LayerKind::Audio:
+        return "Audio";
+    case LayerKind::Composition:
+        return "Composition";
+    }
+    return "Unknown";
+}
+
+const char* output_placement_name(LayerRenderOutputPlacement placement) {
+    switch (placement) {
+    case LayerRenderOutputPlacement::LayerContent:
+        return "LayerContent";
+    case LayerRenderOutputPlacement::OverlayBeforeLayer:
+        return "OverlayBeforeLayer";
+    case LayerRenderOutputPlacement::OverlayAfterLayer:
+        return "OverlayAfterLayer";
+    }
+    return "Unknown";
+}
+
+std::string debug_dump_render_steps(
+    std::uint32_t composition_id,
+    FrameTime frame,
+    const Framebuffer& output_target,
+    const Framebuffer* composite_target,
+    std::size_t layer_index,
+    std::uint32_t layer_id,
+    LayerKind layer_kind,
+    const std::vector<LayerStepResult>& steps,
+    const std::vector<LayerRenderOutput>& outputs) {
+    char header[256];
+    std::snprintf(
+        header,
+        sizeof(header),
+        "comp=%u frame=%lld output=%ux%u layer_index=%zu layer=%u layer_kind=%s steps=%zu outputs=%zu",
+        composition_id,
+        static_cast<long long>(frame.frame_index),
+        static_cast<unsigned>(output_target.getWidth()),
+        static_cast<unsigned>(output_target.getHeight()),
+        layer_index,
+        layer_id,
+        layer_kind_name(layer_kind),
+        steps.size(),
+        outputs.size());
+    std::string dump(header);
+    std::size_t output_cursor = 0u;
+    for (std::size_t i = 0u; i < steps.size(); ++i) {
+        const LayerStepResult& step = steps[i];
+        FramebufferMetadata fb_metadata;
+        writeSourceMetadata(step.input_framebuffer, &fb_metadata);
+        if (step.kind != LayerStepKind::CompositeItem) {
+            writeTargetMetadata(step.output_framebuffer, &fb_metadata);
+        } else {
+            const LayerRenderOutput* output = nullptr;
+            for (std::size_t j = output_cursor; j < outputs.size(); ++j) {
+                if (outputs[j].placement == step.output_placement) {
+                    output = &outputs[j];
+                    output_cursor = j + 1u;
+                    break;
+                }
+            }
+            if (output && output->source_framebuffer && output->source_framebuffer->isValid()) {
+                writeSourceMetadata(output->source_framebuffer, &fb_metadata);
+            }
+            writeTargetMetadata(composite_target, &fb_metadata);
+        }
+
+        char line[512];
+        std::snprintf(
+            line,
+            sizeof(line),
+            "\n  [%zu] kind=%s placement=%s src_tex=%u src_fbo=%u src=%ux%u dst_fbo=%u dst=%ux%u cached=%u",
+            i,
+            layer_step_kind_name(step.kind),
+            output_placement_name(step.output_placement),
+            fb_metadata.source_texture_id,
+            fb_metadata.source_fbo_id,
+            fb_metadata.source_width,
+            fb_metadata.source_height,
+            fb_metadata.target_fbo_id,
+            fb_metadata.target_width,
+            fb_metadata.target_height,
+            step.from_cache ? 1u : 0u);
+        dump += line;
+    }
+    return dump;
+}
 
 } // namespace
 
@@ -427,12 +545,6 @@ bool CompositionRenderer::renderCompositionToTarget(
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
-    RenderPlan frame_plan;
-    frame_plan.clear(RenderPlanInfo{
-        composition.id,
-        frame.frame_index,
-        static_cast<std::uint32_t>(output_target.getWidth()),
-        static_cast<std::uint32_t>(output_target.getHeight())});
     CompositionCompositor::Session composite_session;
     if (!m_compositor.begin(
             output_target,
@@ -451,7 +563,6 @@ bool CompositionRenderer::renderCompositionToTarget(
 
         std::vector<LayerRenderOutput> outputs;
         std::vector<LayerStepResult> steps;
-        std::size_t output_cursor = 0u;
 
         if (layer.kind == LayerKind::Composition) {
             LayerRenderOutput composition_output;
@@ -510,20 +621,23 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
         }
 
+        if (render_debug_enabled()) {
+            const std::string step_dump = debug_dump_render_steps(
+                composition.id,
+                frame,
+                output_target,
+                composite_session.current_target,
+                layer_index,
+                layer.id,
+                layer.kind,
+                steps,
+                outputs);
+            ENGINE_LOG("[render.debug] layer %s", step_dump.c_str());
+        }
+
+        std::size_t output_cursor = 0u;
         for (const LayerStepResult& step : steps) {
-            RenderNode& node = frame_plan.append(
-                static_cast<RenderNodeKind>(step.kind));
-            node.layer_index = layer_index;
-            node.composition_id = composition.id;
-            node.layer_id = layer.id;
-            node.layer_kind = layer.kind;
-            node.output_placement = step.output_placement;
-            node.from_cache = step.from_cache;
-
-            writeSourceMetadata(step.input_framebuffer, &node.fb_metadata);
-
-            if (step.kind != RenderNodeKind::CompositeItem) {
-                writeTargetMetadata(step.output_framebuffer, &node.fb_metadata);
+            if (step.kind != LayerStepKind::CompositeItem) {
                 continue;
             }
 
@@ -553,9 +667,6 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
 
-            writeSourceMetadata(output->source_framebuffer, &node.fb_metadata);
-            writeTargetMetadata(composite_session.current_target, &node.fb_metadata);
-
             if (!m_compositor.compositeTexture(
                     output->render_transform,
                     layer_texture,
@@ -580,13 +691,13 @@ bool CompositionRenderer::renderCompositionToTarget(
         *out_final_output = final_output;
     }
 
-    if (render_debug_enabled()) {
-        const std::string executed_plan_dump = frame_plan.debugDump();
-        ENGINE_LOG("[render.debug] executed %s", executed_plan_dump.c_str());
-    }
-
     if (render_depth == 0u) {
-        m_render_plan = std::move(frame_plan);
+        m_last_render_info = LastCompositionRenderInfo{
+            composition.id,
+            frame.frame_index,
+            static_cast<std::uint32_t>(output_target.getWidth()),
+            static_cast<std::uint32_t>(output_target.getHeight()),
+        };
     }
 
     render_debug_log_gl_errors("CompositionRenderer::renderComposition");
@@ -597,8 +708,8 @@ const Framebuffer* CompositionRenderer::currentOutput() const {
     return m_compositor.currentOutput();
 }
 
-const RenderPlan& CompositionRenderer::lastRenderPlan() const {
-    return m_render_plan;
+const LastCompositionRenderInfo& CompositionRenderer::lastRenderInfo() const {
+    return m_last_render_info;
 }
 
 void CompositionRenderer::reloadMediaShaders() {

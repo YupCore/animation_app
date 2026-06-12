@@ -130,7 +130,7 @@ bool CompositionLayerRenderer::renderLayer(
 
     if (out_steps) {
         out_steps->push_back(LayerStepResult{
-            RenderNodeKind::RenderLayer,
+            LayerStepKind::RenderLayer,
             LayerRenderOutputPlacement::LayerContent,
             nullptr,
             source_for_layer,
@@ -169,11 +169,10 @@ bool CompositionLayerRenderer::renderLayer(
     out_output->render_transform = render_transform_for_source_framebuffer(
         source.render_transform,
         *processed_source);
-    out_output->kind = LayerRenderOutputKind::LayerContent;
     out_output->placement = LayerRenderOutputPlacement::LayerContent;
     if (out_steps) {
         out_steps->push_back(LayerStepResult{
-            RenderNodeKind::CompositeItem,
+            LayerStepKind::CompositeItem,
             LayerRenderOutputPlacement::LayerContent,
             processed_source,
             nullptr,

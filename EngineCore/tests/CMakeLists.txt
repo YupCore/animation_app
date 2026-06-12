@@ -19,7 +19,6 @@ set(CORE_SUPPORT_SOURCES
     ../src/brush_engine/stamp_packing.cpp
     ../src/brush_engine/stroke_pipeline.cpp
     ../src/project/project_document.cpp
-    ../src/rendering/composition/render_plan.cpp
     ../src/gpu/framebuffer.cpp
     ../src/gpu/fullscreen_triangle.cpp
     ../src/gpu/dxgi_factory.cpp

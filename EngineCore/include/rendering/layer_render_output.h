@@ -1,7 +1,6 @@
 #pragma once
 
 #include "gpu/framebuffer.h"
-#include "rendering/composition/render_node_kind.h"
 #include "rendering/layer_composite_types.h"
 #include "rendering/visual_transform.h"
 
@@ -9,9 +8,12 @@
 
 namespace AnimationAPP {
 
-enum class LayerRenderOutputKind : std::uint8_t {
-    LayerContent = 0u,
-    OverlayInsert = 1u,
+enum class LayerStepKind : std::uint8_t {
+    RenderLayer = 0u,
+    ApplyMask = 1u,
+    ApplyEffects = 2u,
+    ApplyAdjustments = 3u,
+    CompositeItem = 4u,
 };
 
 enum class LayerRenderOutputPlacement : std::uint8_t {
@@ -20,11 +22,10 @@ enum class LayerRenderOutputPlacement : std::uint8_t {
     OverlayAfterLayer = 2u,
 };
 
-// Step emitted by the per-layer renderers. The kind matches the
-// RenderNodeKind it will be appended to in the RenderPlan, so a layer step
-// can be folded into a plan node with a static_cast and no switch.
+// Step emitted while a layer render is executed. Used for debug logging and
+// for the compositor's immediate per-step decisions.
 struct LayerStepResult {
-    RenderNodeKind kind = RenderNodeKind::RenderLayer;
+    LayerStepKind kind = LayerStepKind::RenderLayer;
     LayerRenderOutputPlacement output_placement =
         LayerRenderOutputPlacement::LayerContent;
     const Framebuffer* input_framebuffer = nullptr;
@@ -37,7 +38,6 @@ struct LayerRenderOutput {
     LayerRenderTransform render_transform;
     LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
     glm::vec4 tint = glm::vec4(1.0f);
-    LayerRenderOutputKind kind = LayerRenderOutputKind::LayerContent;
     LayerRenderOutputPlacement placement = LayerRenderOutputPlacement::LayerContent;
 };
 

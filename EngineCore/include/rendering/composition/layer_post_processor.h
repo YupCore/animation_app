@@ -25,7 +25,7 @@ struct LayerPostProcessRequest {
 };
 
 struct LayerPostProcessStageResult {
-    RenderNodeKind kind = RenderNodeKind::RenderLayer;
+    LayerStepKind kind = LayerStepKind::RenderLayer;
     const Framebuffer* input_framebuffer = nullptr;
     const Framebuffer* output_framebuffer = nullptr;
     bool from_cache = false;

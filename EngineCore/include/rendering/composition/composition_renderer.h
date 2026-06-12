@@ -7,21 +7,25 @@
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/composition/render_plan.h"
 #include "gpu/framebuffer.h"
-#include "rendering/layer_render_output.h"
 #include "rendering/media/media_layer_renderer.h"
 #include "rendering/media/media_source_resolver.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/raster/raster_layer_renderer.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
-#include <string>
 #include <vector>
 
 namespace AnimationAPP {
 
 namespace media { struct HardwareCapabilities; }
+
+struct LastCompositionRenderInfo {
+    std::uint32_t composition_id = 0u;
+    std::int64_t frame_index = 0;
+    std::uint32_t output_width = 0u;
+    std::uint32_t output_height = 0u;
+};
 
 struct CompositionRenderRequest {
     const ProjectDocument* document = nullptr;
@@ -67,7 +71,7 @@ public:
         Framebuffer& output_target);
 
     const Framebuffer* currentOutput() const;
-    const RenderPlan& lastRenderPlan() const;
+    const LastCompositionRenderInfo& lastRenderInfo() const;
     MediaSourceResolver& mediaSourceResolver() { return m_media_source_resolver; }
     void reloadMediaShaders();
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
@@ -112,7 +116,7 @@ private:
     RasterLayerRenderer m_raster_layer_renderer;
     CompositionLayerRenderer m_composition_layer_renderer;
     MediaLayerRenderer m_media_layer_renderer;
-    RenderPlan m_render_plan;
+    LastCompositionRenderInfo m_last_render_info;
     // Reusable scratch storage for layer-stack-revision and composition
     // recursion tracking. Hoisted from per-frame locals so the underlying
     // vector capacity survives across frames.
