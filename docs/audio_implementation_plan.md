@@ -463,6 +463,42 @@ Create a minimal native playback device wrapper that can output silence and a te
 * Implement data callback.
 * Start/stop device outside callback only.
 
+### Miniaudio function reference
+
+```cpp
+ma_device_config config = ma_device_config_init(ma_device_type_playback);
+
+config.playback.format = ma_format_f32;
+config.playback.channels = 2;
+config.sampleRate = 48000;
+config.dataCallback = audio_data_callback;
+config.pUserData = this;
+
+ma_device_init(nullptr, &config, &device);
+ma_device_start(&device);
+ma_device_stop(&device);
+ma_device_uninit(&device);
+```
+
+Callback shape:
+
+```cpp
+void audio_data_callback(
+  ma_device* device,
+  void* output,
+  const void* input,
+  ma_uint32 frame_count);
+```
+
+Callback rule:
+
+```text
+write exactly frame_count frames to output
+ignore input for playback
+never block
+never call ma_device_start/stop/uninit from callback
+```
+
 ### Acceptance
 
 * App can initialize audio device.
@@ -483,6 +519,28 @@ Expose an audio-master timeline clock for preview/render.
 * Track playback start sample + submitted output frames.
 * Expose current audio timeline sample/seconds to render loop.
 * Add TODO hook for later output-latency compensation.
+
+### Clock formula
+
+```cpp
+timeline_sample =
+  playback_start_timeline_sample + submitted_output_frames;
+
+timeline_seconds =
+  double(timeline_sample) / 48000.0;
+```
+
+Playback API sketch:
+
+```cpp
+void play_from(double timeline_seconds);
+void pause();
+void stop();
+void seek(double timeline_seconds);
+
+double current_audio_timeline_seconds() const;
+std::int64_t current_audio_timeline_sample() const;
+```
 
 ### Acceptance
 
@@ -508,6 +566,42 @@ Validate callback-safe mixing before FFmpeg complexity.
 * Support overlap, gain, mute, solo, pan.
 * Keep callback allocation-free.
 
+### Mixer function sketch
+
+```cpp
+void mix_timeline_audio(
+  const AudioTimelineSnapshot& snapshot,
+  std::int64_t timeline_start_sample,
+  std::uint32_t frame_count,
+  float* out_interleaved_stereo);
+```
+
+### Mixer behavior
+
+```text
+clear output buffer to 0
+detect whether any track is soloed
+for each track:
+  skip muted tracks
+  skip non-solo tracks when solo mode is active
+  for each clip:
+    intersect clip range with requested timeline range
+    compute source sample offset
+    read/generate source PCM
+    apply clip gain
+    apply track gain
+    apply pan
+    accumulate into output
+soft-limit/clamp final output
+```
+
+Pan formula for V1 first pass:
+
+```cpp
+left_gain  = pan <= 0 ? 1.0f : 1.0f - pan;
+right_gain = pan >= 0 ? 1.0f : 1.0f + pan;
+```
+
 ### Acceptance
 
 * Multiple synthetic clips overlap correctly.
@@ -527,6 +621,25 @@ Make timeline audio data safe for callback reads.
 * Build `AudioTimelineSnapshot` off the callback thread.
 * Publish atomically to playback engine.
 * Keep old snapshots alive until callback no longer uses them.
+
+### Snapshot handoff examples
+
+Acceptable first implementation:
+
+```cpp
+std::shared_ptr<const AudioTimelineSnapshot> current_snapshot;
+std::mutex snapshot_mutex;
+```
+
+But do not lock this mutex in the callback if avoidable.
+
+Preferred implementation:
+
+```cpp
+std::atomic<std::shared_ptr<const AudioTimelineSnapshot>> current_snapshot;
+```
+
+or a small double-buffered pointer handoff.
 
 ### Acceptance
 
@@ -578,6 +691,65 @@ Decode imported source audio into the canonical playback format.
 * Store decoded PCM in `AudioSourceCache`.
 * Full-RAM decode acceptable first for short sources.
 * Chunked background cache required for larger sources.
+
+### FFmpeg decode function reference
+
+```cpp
+avformat_open_input(...);
+avformat_find_stream_info(...);
+av_find_best_stream(..., AVMEDIA_TYPE_AUDIO, ...);
+avcodec_find_decoder(...);
+avcodec_alloc_context3(...);
+avcodec_parameters_to_context(...);
+avcodec_open2(...);
+
+av_read_frame(...);
+avcodec_send_packet(...);
+avcodec_receive_frame(...);
+avcodec_send_packet(codec_ctx, nullptr); // flush
+```
+
+### libswresample function reference
+
+Use modern channel-layout API where available:
+
+```cpp
+SwrContext* swr = nullptr;
+
+swr_alloc_set_opts2(
+  &swr,
+  &out_ch_layout,
+  out_sample_fmt,
+  out_sample_rate,
+  &in_ch_layout,
+  in_sample_fmt,
+  in_sample_rate,
+  0,
+  nullptr);
+
+swr_init(swr);
+swr_convert(...);
+swr_free(&swr);
+```
+
+Target output:
+
+```cpp
+out_sample_fmt = AV_SAMPLE_FMT_FLT;
+out_sample_rate = 48000;
+out_channels = 2;
+```
+
+Store as interleaved stereo float:
+
+```text
+L R L R L R ...
+```
+
+Timestamp handling:
+
+* Use decoded audio frame PTS when available.
+* For V1, source cache may store normalized PCM from source sample `0`; layer placement and source trim decide timeline placement.
 
 ### Acceptance
 
@@ -653,6 +825,19 @@ Connect project layers and animation channels to audio mixing.
 * Respect source trims and source duration.
 * Evaluate animated audio properties at mix time or precompute safe snapshot values as needed.
 * Ignore non-audio layers for mixer snapshot generation.
+
+### Layer behavior rule
+
+Initial V1 rules:
+
+```text
+no time-stretch
+no pitch-shift
+no clip speed changes
+no audio effects stack
+```
+
+If a video import is placed as both visual + audio, the audio layer should reference the video file's audio stream through the imported-source registry instead of duplicating decode ownership.
 
 ### Acceptance
 
@@ -796,6 +981,18 @@ Flutter bridge needs enough status for:
 * underrun count
 * device ready / preview failure state
 
+Suggested status shape:
+
+```cpp
+struct AudioPlaybackStatus {
+  bool device_ready = false;
+  bool playing = false;
+  double timeline_seconds = 0.0;
+  std::uint64_t underrun_count = 0;
+  std::uint64_t mixed_frame_count = 0;
+};
+```
+
 ### Acceptance
 
 * App can play/pause/stop/seek audio preview.
@@ -824,6 +1021,16 @@ Preview should not share:
 * miniaudio callback
 * realtime underrun behavior
 * silence-on-cache-miss fallback policy
+
+Deterministic export-side mixer entry point:
+
+```cpp
+mix_timeline_audio(
+  snapshot,
+  export_start_sample,
+  frame_count,
+  out_interleaved_stereo);
+```
 
 ### Acceptance
 
