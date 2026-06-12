@@ -516,9 +516,14 @@ EngineStatus engine_pump_presentation(
         return ENGINE_STATUS_OK;
     }
 
+    const bool allow_frame_drop = params->allow_frame_drop != 0;
     bool audio_clock_frame_changed = false;
     const bool audio_clock_active =
         params->playback_active != 0 &&
+        // Exact preview renders requested composition frames in order. Letting
+        // the audio cursor skip ahead here violates the no-drop contract and
+        // forces video decoders into expensive catch-up seeks.
+        allow_frame_drop &&
         engine->syncPreviewFrameToAudioClock(&audio_clock_frame_changed);
     if (audio_clock_active) {
         result.audio_clock_active = 1;
@@ -531,7 +536,7 @@ EngineStatus engine_pump_presentation(
     }
 
     const bool force_present = params->force_present != 0;
-    engine->setPreviewFrameDropPolicy(params->allow_frame_drop != 0);
+    engine->setPreviewFrameDropPolicy(allow_frame_drop);
     engine->setPreviewPlaybackActive(params->playback_active != 0);
     const bool playback_frame_advanced =
         result.playback_frame_advanced != 0;
@@ -586,7 +591,7 @@ EngineStatus engine_pump_presentation(
             stride,
             queued_metadata,
             &published_metadata,
-            params->allow_frame_drop != 0);
+            allow_frame_drop);
         const auto readback_end = std::chrono::steady_clock::now();
         result.readback_time_us = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(
@@ -598,7 +603,7 @@ EngineStatus engine_pump_presentation(
             result.published_frame_index = published_metadata.frame_index;
             result.render_time_us = published_metadata.render_time_us;
             result.content_rendered = published_metadata.content_rendered ? 1 : 0;
-        } else if (params->allow_frame_drop != 0) {
+        } else if (allow_frame_drop) {
             result.readback_skipped = 1;
         }
     }
