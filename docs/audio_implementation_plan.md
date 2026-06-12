@@ -1004,17 +1004,30 @@ struct AudioPlaybackStatus {
 
 ### Goal
 
-Keep preview mixer reusable for future export without device coupling.
+Implement full muxed audio+video export in the existing native export path, using the same audio layer model and core mixer math as preview but without realtime-device behavior.
 
-### Share
+### Current repo reality
+
+Current native export already exists in `EngineCore/src/io/media/media_export_session.cpp` and already handles:
+
+* export job lifecycle through `MediaExportSession`;
+* container/codec capability reporting;
+* video-only render/export loop;
+* FFmpeg output context and video stream creation;
+* RGBA readback -> `sws_scale(...)` -> encoded video packets;
+* `engine_start_media_export(...)` / `engine_poll_media_export(...)`.
+
+V1 should extend this path to export final audio, not just preserve compatibility for later.
+
+### Export contract
 
 Preview and export should share:
 
-* audio layer model
-* sample-range math
-* gain/pan math
-* source decode/cache path where reasonable
-* deterministic mixer entry point
+* audio layer model;
+* timeline sample math;
+* gain/pan evaluation;
+* imported-source ownership and decode path;
+* deterministic mixer core.
 
 Preview should not share:
 
@@ -1022,7 +1035,107 @@ Preview should not share:
 * realtime underrun behavior
 * silence-on-cache-miss fallback policy
 
-Deterministic export-side mixer entry point:
+Export should mix exact sample ranges in deterministic order and feed encoded audio frames to the muxer.
+
+### V1 export scope
+
+V1 export should produce:
+
+* video-only output when the composition has no audible audio layers;
+* muxed audio+video output when audible audio layers exist;
+* correct A/V duration based on composition duration and composition FPS;
+* final output through existing supported containers/codecs:
+  * MP4 + H.264
+  * MP4 + AV1
+  * WebM + VP8
+  * WebM + VP9
+  * WebM + AV1
+
+Audio codec policy for V1:
+
+* MP4: AAC if available in shipped FFmpeg build.
+* WebM: Opus if available in shipped FFmpeg build.
+
+If a required audio encoder is unavailable in the bundled FFmpeg build:
+
+* fail export request early with explicit error text, or
+* expose capability/status clearly so Flutter can disable incompatible combinations.
+
+Do not silently fall back to video-only when audio layers exist.
+
+### Native implementation tasks
+
+#### 1. Extend export capability and request contract
+
+Update current export capability/request/progress model to describe audio support explicitly.
+
+Likely additions:
+
+* capability says whether selected container supports an audio encoder in the current build;
+* request can include:
+  * `include_audio`
+  * optional audio bitrate / quality
+* progress can report:
+  * audio stream active
+  * audio frames or samples completed
+  * final mux stage / trailer stage
+
+This should stay inside existing `EngineMediaExport*` API family, not a separate export subsystem.
+
+#### 2. Add audio stream setup inside `MediaExportSession`
+
+Alongside current video stream creation, add:
+
+* `avformat_new_stream(...)` for audio;
+* `avcodec_find_encoder(...)` or `avcodec_find_encoder_by_name(...)` for chosen audio codec;
+* `avcodec_alloc_context3(...)`;
+* set canonical export audio format:
+  * 48000 Hz
+  * stereo
+  * target encoder sample format
+* `avcodec_open2(...)`;
+* `avcodec_parameters_from_context(...)`;
+* stream `time_base` in audio sample domain.
+
+FFmpeg muxing example pattern:
+
+```cpp
+AVStream* st = avformat_new_stream(fmt_ctx, nullptr);
+AVCodecContext* c = avcodec_alloc_context3(codec);
+avcodec_open2(c, codec, &opt);
+avcodec_parameters_from_context(st->codecpar, c);
+```
+
+This follows FFmpeg's muxing example flow around stream creation, codec open, and parameter copy. [mux.c example](https://ffmpeg.org/doxygen/7.0/mux_8c-example.html)
+
+#### 3. Add export-side audio frame allocator and resampler
+
+Export should not assume mixer output already matches encoder input exactly.
+
+Add:
+
+* export audio frame allocator;
+* `SwrContext` for export-side conversion when encoder sample format/layout differs from mixer output;
+* exact sample-count handling based on encoder frame size.
+
+FFmpeg example pattern:
+
+```cpp
+SwrContext* swr = swr_alloc();
+av_opt_set_chlayout(swr, "in_chlayout", &in_layout, 0);
+av_opt_set_int(swr, "in_sample_rate", in_rate, 0);
+av_opt_set_sample_fmt(swr, "in_sample_fmt", in_fmt, 0);
+av_opt_set_chlayout(swr, "out_chlayout", &out_layout, 0);
+av_opt_set_int(swr, "out_sample_rate", out_rate, 0);
+av_opt_set_sample_fmt(swr, "out_sample_fmt", out_fmt, 0);
+swr_init(swr);
+```
+
+FFmpeg's mux example uses the same pattern for audio resampling before encode. [doc/examples/mux.c](https://ffmpeg.org/doxygen/6.1/doc_2examples_2mux_8c_source.html)
+
+#### 4. Add deterministic export audio mixer entry point
+
+Preview-side core mixer should be callable outside realtime playback:
 
 ```cpp
 mix_timeline_audio(
@@ -1032,10 +1145,157 @@ mix_timeline_audio(
   out_interleaved_stereo);
 ```
 
+This function should:
+
+* never depend on `ma_device`;
+* never apply realtime underrun recovery policy;
+* never substitute silence for "background job not finished";
+* require source PCM needed for export to be synchronously available or decoded ahead of time.
+
+For export, missing source data should be a hard export failure, not a graceful preview degradation.
+
+#### 5. Add export audio source preparation policy
+
+Before sample mixing begins:
+
+* resolve all referenced imported audio sources;
+* fail early on missing/unreadable sources;
+* prepare decode/cache state for full deterministic traversal;
+* allow full-source decode or bounded chunk traversal, but behavior must be repeatable and gap-free.
+
+This is different from preview policy:
+
+* preview may survive chunk misses with silence;
+* export must not.
+
+#### 6. Add audio encode loop
+
+For each export step:
+
+* determine exact composition time range in audio samples;
+* mix the next encoder-sized audio block;
+* resample/convert if required;
+* stamp `AVFrame::pts` in audio stream time base;
+* call `avcodec_send_frame(...)`;
+* drain packets with `avcodec_receive_packet(...)`;
+* rescale packet timestamps if needed;
+* write packets with `av_interleaved_write_frame(...)`.
+
+FFmpeg packet write pattern:
+
+```cpp
+av_packet_rescale_ts(pkt, codec_ctx->time_base, st->time_base);
+pkt->stream_index = st->index;
+av_interleaved_write_frame(fmt_ctx, pkt);
+```
+
+This is straight out of FFmpeg's muxing example. [doc/examples/mux.c](https://ffmpeg.org/doxygen/6.1/doc_2examples_2mux_8c_source.html)
+
+Encoder send/receive pattern:
+
+```cpp
+avcodec_send_frame(codec_ctx, frame);
+while (true) {
+  int ret = avcodec_receive_packet(codec_ctx, pkt);
+  if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+    break;
+  }
+  ...
+}
+```
+
+That matches FFmpeg's documented encoder API usage. [doc/examples/mux.c](https://ffmpeg.org/doxygen/6.1/doc_2examples_2mux_8c_source.html)
+
+#### 7. Interleave audio and video correctly
+
+Do not write all video then all audio.
+
+The export loop should interleave streams by timestamp, using the muxer as intended.
+
+Two acceptable V1 strategies:
+
+* step both streams in timestamp order in one loop; or
+* generate packets from both sides and submit via `av_interleaved_write_frame(...)` with correct PTS/DTS.
+
+FFmpeg's mux example explicitly demonstrates interleaved write flow and timestamp-domain comparison between streams. [mux.c example](https://ffmpeg.org/doxygen/7.0/mux_8c-example.html)
+
+#### 8. Flush both encoders and write trailer
+
+At export end:
+
+* flush video encoder;
+* flush audio encoder;
+* drain remaining packets for both;
+* call `av_write_trailer(...)`;
+* only then mark export completed.
+
+FFmpeg trailer/finalization reference:
+
+```cpp
+avcodec_send_frame(video_ctx, nullptr);
+avcodec_send_frame(audio_ctx, nullptr);
+av_write_trailer(fmt_ctx);
+```
+
+`av_write_trailer(...)` is the muxer finalization step in FFmpeg's example flow. [doc/examples/mux.c](https://ffmpeg.org/doxygen/6.1/doc_2examples_2mux_8c_source.html)
+
+#### 9. Wire Flutter export UX to real audio behavior
+
+Update Flutter export UI/controller so it understands:
+
+* composition has audible audio layers or not;
+* selected container/codec supports audio export or not;
+* export failure reasons from missing audio encoder or missing media sources;
+* optional audio include/exclude control if product wants it in V1.
+
+If audio export is mandatory for V1 output, the UI should not imply the file is fully exported when audio was skipped.
+
+### Export timing rules
+
+Video timing:
+
+* same as current composition export path:
+  * one rendered frame per composition frame;
+  * frame PTS derived from composition frame index and video stream time base.
+
+Audio timing:
+
+* audio sample domain is authoritative for audio stream timestamps;
+* total exported audio samples should match composition duration:
+
+```cpp
+total_audio_samples =
+  round(composition_duration_seconds * 48000.0);
+```
+
+Layer evaluation:
+
+* audio properties and trims must evaluate against the same composition timeline time as video export;
+* no preview drift heuristics in export;
+* no frame dropping;
+* no silence-on-cache-miss fallback.
+
+### Failure policy
+
+Export must fail hard when:
+
+* an audio layer references missing media;
+* required source audio cannot decode;
+* audio encoder is unavailable for selected format;
+* mixed audio cannot be converted to encoder input format;
+* mux write fails;
+* trailer write fails.
+
+Do not convert these into warning-only states in V1.
+
 ### Acceptance
 
-* Mixer can run outside realtime playback.
-* Export path can later reuse same core audio mix logic.
+* Existing `MediaExportSession` produces muxed audio+video output for compositions with audio layers.
+* Video-only compositions still export correctly.
+* Export uses shared audio layer model and mixer core, not a second audio implementation.
+* Audio stream setup, encode, interleave, flush, and trailer write all complete through FFmpeg.
+* Missing audio sources or unsupported encoder combinations fail early with explicit errors.
+* Export output duration matches composition duration without preview-style drift behavior.
 
 ---
 
@@ -1064,7 +1324,7 @@ Audio playback V1 is complete when:
 19. Severe drift fades/stops audio preview.
 20. Long sources can use chunked background cache.
 21. Missing chunks produce silence instead of callback stalls.
-22. Mixer can be reused outside realtime preview for future export.
+22. Existing `MediaExportSession` exports muxed audio+video for compositions with audio layers, with explicit failure on missing sources or unsupported audio encoders.
 
 ---
 
@@ -1097,4 +1357,4 @@ Audio playback V1 is complete when:
 11. timeline audio-layer presentation/editing.
 12. render follows audio clock.
 13. drift handling/fade-stop policy.
-14. export-compatible mixer entry point.
+14. full audio+video export implementation in `MediaExportSession`.
