@@ -109,11 +109,13 @@ public:
     bool isDocumentMutationAllowed() const { return !isMediaExportActive(); }
     bool initializeAudioPlayback();
     void shutdownAudioPlayback();
+    bool startPreviewAudioIfAudible(bool* out_started);
     void playAudioFrom(double timeline_seconds);
     void pauseAudio();
     void stopAudio();
     void seekAudio(double timeline_seconds);
     AudioPlaybackStatus queryAudioPlaybackStatus() const;
+    bool syncPreviewFrameToAudioClock(bool* out_frame_changed);
     bool advancePlaybackFrames(std::uint32_t frame_count);
     bool renderFrameToCurrentSurface(int force_present);
     bool handlePointer(const EnginePointerEvent& event);
@@ -446,7 +448,7 @@ public:
     bool loadBrushPreset(const std::string& preset_name);
 
 private:
-    void syncAudioPreviewState();
+    bool syncAudioPreviewState();
 
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;

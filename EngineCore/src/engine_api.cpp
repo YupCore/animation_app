@@ -516,7 +516,15 @@ EngineStatus engine_pump_presentation(
         return ENGINE_STATUS_OK;
     }
 
-    if (params->playback_active != 0 &&
+    bool audio_clock_frame_changed = false;
+    const bool audio_clock_active =
+        params->playback_active != 0 &&
+        engine->syncPreviewFrameToAudioClock(&audio_clock_frame_changed);
+    if (audio_clock_active) {
+        result.audio_clock_active = 1;
+        result.audio_clock_seeked = audio_clock_frame_changed ? 1 : 0;
+        result.playback_frame_advanced = audio_clock_frame_changed ? 1 : 0;
+    } else if (params->playback_active != 0 &&
         params->playback_advance_frames > 0u) {
         result.playback_frame_advanced =
             engine->advancePlaybackFrames(params->playback_advance_frames) ? 1 : 0;
@@ -672,6 +680,32 @@ EngineStatus engine_shutdown_audio_playback(void* handle)
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     engine->shutdownAudioPlayback();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_start_preview_audio_if_audible(void* handle, int* out_started)
+{
+    if (out_started) {
+        *out_started = 0;
+    }
+    if (!handle) {
+        SetLastError("engine_start_preview_audio_if_audible: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_start_preview_audio_if_audible: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    bool started = false;
+    if (!engine->startPreviewAudioIfAudible(&started)) {
+        SetLastError("engine_start_preview_audio_if_audible: failed to initialize playback device");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    if (out_started) {
+        *out_started = started ? 1 : 0;
+    }
     ClearLastError();
     return ENGINE_STATUS_OK;
 }

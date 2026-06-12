@@ -179,6 +179,58 @@ class CompositionExportPreset {
   }
 }
 
+bool isCompositionExportPresetSupported({
+  required CompositionExportPreset preset,
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  return unsupportedCompositionExportPresetReason(
+        preset: preset,
+        capabilities: capabilities,
+        capabilitiesLoaded: capabilitiesLoaded,
+      ) ==
+      null;
+}
+
+String? unsupportedCompositionExportPresetReason({
+  required CompositionExportPreset preset,
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  if (preset == CompositionExportPreset.custom || !capabilitiesLoaded) {
+    return null;
+  }
+
+  CompositionExportCapability? capability;
+  for (final entry in capabilities) {
+    if (entry.container == preset.container && entry.codec == preset.codec) {
+      capability = entry;
+      break;
+    }
+  }
+  if (capability == null || !capability.isUsable) {
+    return 'Unavailable on this system: no usable encoder for '
+        '${preset.container.label} / ${preset.codec.label}.';
+  }
+
+  switch (preset.encoderMode) {
+    case CompositionExportEncoderMode.auto:
+      return null;
+    case CompositionExportEncoderMode.hardware:
+      if (capability.hardwareEncoders.isEmpty) {
+        return 'Unavailable on this system: no hardware encoder for '
+            '${preset.codec.label}.';
+      }
+      return null;
+    case CompositionExportEncoderMode.software:
+      if (capability.softwareEncoders.isEmpty) {
+        return 'Unavailable on this system: no software encoder for '
+            '${preset.codec.label}.';
+      }
+      return null;
+  }
+}
+
 /// Snapshot of native capability for one container/codec pair.
 ///
 /// Phase 3 will populate this from real native results; the UI consumes
@@ -199,39 +251,66 @@ class CompositionExportCapability {
   bool get isUsable =>
       hardwareEncoders.isNotEmpty || softwareEncoders.isNotEmpty;
   bool get hasHardware => hardwareEncoders.isNotEmpty;
+}
 
-  static const List<CompositionExportCapability> defaults = [
-    CompositionExportCapability(
-      container: CompositionExportContainer.mp4,
-      codec: CompositionExportCodec.h264,
-      hardwareEncoders: ['h264_nvenc'],
-      softwareEncoders: ['libx264'],
-    ),
-    CompositionExportCapability(
-      container: CompositionExportContainer.mp4,
-      codec: CompositionExportCodec.av1,
-      hardwareEncoders: ['av1_nvenc'],
-      softwareEncoders: ['libsvtav1'],
-    ),
-    CompositionExportCapability(
-      container: CompositionExportContainer.webm,
-      codec: CompositionExportCodec.vp8,
-      hardwareEncoders: [],
-      softwareEncoders: ['libvpx'],
-    ),
-    CompositionExportCapability(
-      container: CompositionExportContainer.webm,
-      codec: CompositionExportCodec.vp9,
-      hardwareEncoders: [],
-      softwareEncoders: ['libvpx-vp9'],
-    ),
-    CompositionExportCapability(
-      container: CompositionExportContainer.webm,
-      codec: CompositionExportCodec.av1,
-      hardwareEncoders: ['av1_nvenc'],
-      softwareEncoders: ['libaom-av1'],
-    ),
+List<CompositionExportContainer> supportedCompositionExportContainers({
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  if (!capabilitiesLoaded) {
+    return const <CompositionExportContainer>[];
+  }
+  return [
+    for (final container in CompositionExportContainer.values)
+      if (capabilities.any(
+        (capability) =>
+            capability.container == container && capability.isUsable,
+      ))
+        container,
   ];
+}
+
+List<CompositionExportCodec> supportedCompositionExportCodecsForContainer({
+  required CompositionExportContainer container,
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  if (!capabilitiesLoaded) {
+    return const <CompositionExportCodec>[];
+  }
+  return [
+    for (final capability in capabilities)
+      if (capability.container == container && capability.isUsable)
+        capability.codec,
+  ];
+}
+
+List<CompositionExportEncoderMode> supportedCompositionExportEncoderModes({
+  required CompositionExportDraft draft,
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  if (!capabilitiesLoaded) {
+    return const <CompositionExportEncoderMode>[];
+  }
+  final capability = findCompositionExportCapability(
+    capabilities: capabilities,
+    draft: draft,
+  );
+  if (capability == null || !capability.isUsable) {
+    return const <CompositionExportEncoderMode>[];
+  }
+
+  final modes = <CompositionExportEncoderMode>[
+    CompositionExportEncoderMode.auto,
+  ];
+  if (capability.hasHardware) {
+    modes.add(CompositionExportEncoderMode.hardware);
+  }
+  if (capability.softwareEncoders.isNotEmpty) {
+    modes.add(CompositionExportEncoderMode.software);
+  }
+  return modes;
 }
 
 /// A read-only summary string resolved against capabilities.
@@ -360,7 +439,16 @@ CompositionExportDraft applyContainerToExportDraft(
 CompositionExportEncoderSummary resolveCompositionExportEncoderSummary({
   required CompositionExportDraft draft,
   required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
 }) {
+  if (!capabilitiesLoaded) {
+    return CompositionExportEncoderSummary(
+      encoderMode: draft.encoderMode,
+      encoderId: '',
+      encoderName: '${draft.codec.label} (capability probe pending)',
+      isHardwareAccelerated: false,
+    );
+  }
   final capability = findCompositionExportCapability(
     capabilities: capabilities,
     draft: draft,
@@ -368,8 +456,8 @@ CompositionExportEncoderSummary resolveCompositionExportEncoderSummary({
   if (capability == null) {
     return CompositionExportEncoderSummary(
       encoderMode: draft.encoderMode,
-      encoderId: '${draft.codec.id}_pending',
-      encoderName: '${draft.codec.label} (capability probe pending)',
+      encoderId: '',
+      encoderName: 'No encoder available for ${draft.codec.label}',
       isHardwareAccelerated: false,
     );
   }
@@ -429,6 +517,78 @@ CompositionExportEncoderSummary resolveCompositionExportEncoderSummary({
         isHardwareAccelerated: false,
       );
   }
+}
+
+CompositionExportDraft normalizeCompositionExportDraft({
+  required CompositionExportDraft draft,
+  required List<CompositionExportCapability> capabilities,
+  required bool capabilitiesLoaded,
+}) {
+  if (!capabilitiesLoaded) {
+    return draft;
+  }
+
+  final usableCapabilities = [
+    for (final capability in capabilities)
+      if (capability.isUsable) capability,
+  ];
+  if (usableCapabilities.isEmpty) {
+    return draft;
+  }
+
+  final currentCapability = findCompositionExportCapability(
+    capabilities: capabilities,
+    draft: draft,
+  );
+
+  final CompositionExportCapability chosenCapability;
+  if (currentCapability != null && currentCapability.isUsable) {
+    chosenCapability = currentCapability;
+  } else {
+    final currentContainerOptions =
+        supportedCompositionExportCodecsForContainer(
+          container: draft.container,
+          capabilities: capabilities,
+          capabilitiesLoaded: capabilitiesLoaded,
+        );
+    if (currentContainerOptions.isNotEmpty) {
+      chosenCapability = usableCapabilities.firstWhere(
+        (capability) =>
+            capability.container == draft.container &&
+            capability.codec == currentContainerOptions.first,
+      );
+    } else {
+      chosenCapability = usableCapabilities.first;
+    }
+  }
+
+  var nextDraft = draft;
+  if (nextDraft.container != chosenCapability.container ||
+      nextDraft.codec != chosenCapability.codec) {
+    nextDraft = nextDraft.copyWith(
+      container: chosenCapability.container,
+      codec: chosenCapability.codec,
+      outputPath: compositionExportAppendExtension(
+        stripKnownExtension(nextDraft.outputPath),
+        chosenCapability.container,
+      ),
+      presetId: CompositionExportPreset.custom.id,
+    );
+  }
+
+  final supportedModes = supportedCompositionExportEncoderModes(
+    draft: nextDraft,
+    capabilities: capabilities,
+    capabilitiesLoaded: capabilitiesLoaded,
+  );
+  if (supportedModes.isNotEmpty &&
+      !supportedModes.contains(nextDraft.encoderMode)) {
+    nextDraft = nextDraft.copyWith(
+      encoderMode: CompositionExportEncoderMode.auto,
+      presetId: CompositionExportPreset.custom.id,
+    );
+  }
+  return nextDraft;
 }
 
 CompositionExportCapability? findCompositionExportCapability({

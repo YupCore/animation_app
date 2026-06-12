@@ -5,7 +5,8 @@ class CompositionExportState {
     this.open = false,
     this.compositionId = 0,
     this.requestId = 0,
-    this.capabilities = CompositionExportCapability.defaults,
+    this.capabilities = const <CompositionExportCapability>[],
+    this.capabilitiesLoaded = false,
     this.jobState = const CompositionExportJobState(),
   });
 
@@ -13,6 +14,7 @@ class CompositionExportState {
   final int compositionId;
   final int requestId;
   final List<CompositionExportCapability> capabilities;
+  final bool capabilitiesLoaded;
   final CompositionExportJobState jobState;
 
   CompositionExportState copyWith({
@@ -20,6 +22,7 @@ class CompositionExportState {
     int? compositionId,
     int? requestId,
     List<CompositionExportCapability>? capabilities,
+    bool? capabilitiesLoaded,
     CompositionExportJobState? jobState,
   }) {
     return CompositionExportState(
@@ -27,6 +30,7 @@ class CompositionExportState {
       compositionId: compositionId ?? this.compositionId,
       requestId: requestId ?? this.requestId,
       capabilities: capabilities ?? this.capabilities,
+      capabilitiesLoaded: capabilitiesLoaded ?? this.capabilitiesLoaded,
       jobState: jobState ?? this.jobState,
     );
   }

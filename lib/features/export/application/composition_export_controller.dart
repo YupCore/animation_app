@@ -26,21 +26,26 @@ class CompositionExportController extends _$CompositionExportController {
       return;
     }
     final isSameTarget = state.open && state.compositionId == compositionId;
+    final nextRequestId = isSameTarget ? state.requestId : state.requestId + 1;
     state = state.copyWith(
       open: true,
       compositionId: compositionId,
-      requestId: isSameTarget ? state.requestId : state.requestId + 1,
+      requestId: nextRequestId,
       jobState: isSameTarget
           ? state.jobState
           : const CompositionExportJobState(),
     );
+    unawaited(_refreshCapabilities(requestId: nextRequestId));
   }
 
   void closeExportWindow() {
     if (!state.open) {
       return;
     }
-    state = const CompositionExportState();
+    state = CompositionExportState(
+      capabilities: state.capabilities,
+      capabilitiesLoaded: state.capabilitiesLoaded,
+    );
   }
 
   EngineCompositionSnapshot? lookupComposition(int compositionId) {
@@ -59,15 +64,61 @@ class CompositionExportController extends _$CompositionExportController {
   CompositionExportDraft buildInitialDraft(int compositionId) {
     final preset = CompositionExportPreset.webSocialH264;
     final initialPath = buildDefaultFileName(compositionId, preset.container);
-    return CompositionExportDraft(
-      outputPath: initialPath,
-      presetId: preset.id,
-      container: preset.container,
-      codec: preset.codec,
-      encoderMode: preset.encoderMode,
-      rateControl: preset.rateControl,
-      bitrateMbps: preset.bitrateMbps,
+    return normalizeCompositionExportDraft(
+      draft: CompositionExportDraft(
+        outputPath: initialPath,
+        presetId: preset.id,
+        container: preset.container,
+        codec: preset.codec,
+        encoderMode: preset.encoderMode,
+        rateControl: preset.rateControl,
+        bitrateMbps: preset.bitrateMbps,
+      ),
+      capabilities: state.capabilities,
+      capabilitiesLoaded: state.capabilitiesLoaded,
     );
+  }
+
+  Future<void> _refreshCapabilities({required int requestId}) async {
+    final engine = ref.read(engineServiceProvider.notifier);
+    try {
+      final capabilities = await engine.getMediaExportCapabilities();
+      if (!state.open || state.requestId != requestId) {
+        return;
+      }
+      state = state.copyWith(
+        capabilities: _mapCapabilities(capabilities),
+        capabilitiesLoaded: true,
+      );
+    } catch (_) {
+      if (!state.open || state.requestId != requestId) {
+        return;
+      }
+      state = state.copyWith(
+        capabilities: const <CompositionExportCapability>[],
+        capabilitiesLoaded: true,
+      );
+    }
+  }
+
+  List<CompositionExportCapability> _mapCapabilities(
+    EngineMediaExportCapabilities capabilities,
+  ) {
+    return List<CompositionExportCapability>.unmodifiable([
+      for (final capability in capabilities.capabilities)
+        CompositionExportCapability(
+          container: CompositionExportContainer.fromId(capability.container.id),
+          codec: CompositionExportCodec.fromId(capability.codec.id),
+          hardwareEncoders: [
+            for (final encoder in capability.hardwareEncoders)
+              encoder.name.isEmpty ? encoder.id : encoder.name,
+          ],
+          softwareEncoders: [
+            for (final encoder in capability.softwareEncoders)
+              encoder.name.isEmpty ? encoder.id : encoder.name,
+          ],
+        ),
+    ]);
   }
 
   String buildDefaultFileName(
@@ -85,6 +136,9 @@ class CompositionExportController extends _$CompositionExportController {
     if (!draft.hasOutputPath) {
       return 'Choose an output file before starting export.';
     }
+    if (!state.capabilitiesLoaded) {
+      return 'Export capabilities are still loading.';
+    }
     if (!draft.codec.isSupportedIn(draft.container)) {
       return 'Codec ${draft.codec.label} is not supported in ${draft.container.label}.';
     }
@@ -98,6 +152,7 @@ class CompositionExportController extends _$CompositionExportController {
     final summary = resolveCompositionExportEncoderSummary(
       draft: draft,
       capabilities: state.capabilities,
+      capabilitiesLoaded: state.capabilitiesLoaded,
     );
     if (summary.encoderId.isEmpty) {
       return summary.encoderName;

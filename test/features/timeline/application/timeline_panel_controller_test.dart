@@ -1310,6 +1310,47 @@ void main() {
     ]);
   });
 
+  test('audio preview failure event stops playback with visible error', () async {
+    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [_layer(id: 12)],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 600,
+        fpsNumerator: 24,
+        fpsDenominator: 1,
+        rasterLayers: [],
+      ),
+    );
+
+    controller.setPlaybackActive(true);
+    await Future<void>.delayed(Duration.zero);
+    fakeEngine.publishPresentationEvent(
+      compositionId: 1,
+      frameIndex: 0,
+      contentRendered: false,
+      reason: 'audio-preview-failed',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(state.playbackActive, isFalse);
+    expect(state.activeFrameCommitInFlightForPlayback, isFalse);
+    expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+    expect(state.errorMessage, 'Audio preview failed to start.');
+  });
+
   test(
     'presentation events do not drive frames after playback stops',
     () async {

@@ -43,6 +43,7 @@ public:
     void stop();
     void seek(double timeline_seconds);
 
+    bool hasAudibleMixItems() const;
     AudioPlaybackStatus queryStatus() const;
 
 #ifdef ANIMATIONAPP_AUDIO_TESTING

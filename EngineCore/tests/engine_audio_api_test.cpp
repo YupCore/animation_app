@@ -503,6 +503,116 @@ TEST_F(EngineAudioApiFixture, CreateAudioLayerAddsAudioLayerToComposition)
     std::filesystem::remove(media_path, ec);
 }
 
+TEST_F(EngineAudioApiFixture, AudioClockDrivesPresentationPumpWhenAudible)
+{
+    create_engine();
+    EngineCompositionSettingsParams composition =
+        engine_composition_settings_params_defaults_v1();
+    composition.width = 320u;
+    composition.height = 180u;
+    composition.fps_numerator = 24u;
+    composition.fps_denominator = 1u;
+    composition.duration_frames = 120u;
+    ASSERT_EQ(engine_create_project(m_handle, &composition), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path media_path =
+        unique_media_file_path("animationapp_audio_clock", ".wav");
+    ASSERT_TRUE(write_test_wav_file(media_path));
+
+    EngineMediaImportFileParams import_params =
+        engine_media_import_file_params_defaults_v1();
+    const std::string media_path_string = media_path.string();
+    import_params.path = media_path_string.c_str();
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    ASSERT_EQ(
+        engine_import_media_file(m_handle, &import_params, &batch),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(batch.item_count, 1u);
+
+    EngineAudioLayerCreateParams create_params =
+        engine_audio_layer_create_params_defaults_v1();
+    create_params.composition_id = 1u;
+    create_params.source_id = batch.items[0].source_id;
+    create_params.stream_index = batch.items[0].stream_index;
+    create_params.layer_duration_frames = 120u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_audio_layer(m_handle, &create_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    int audio_started = 0;
+    ASSERT_EQ(
+        engine_start_preview_audio_if_audible(m_handle, &audio_started),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(audio_started, 1);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EnginePresentationPumpParams pump =
+        engine_presentation_pump_params_defaults();
+    pump.playback_active = 1;
+    pump.playback_advance_frames = 0u;
+    pump.allow_frame_drop = 1;
+
+    EnginePresentationPumpResult result{};
+    result.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &result),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(result.audio_clock_active, 1);
+    EXPECT_EQ(result.playback_frame_advanced, 1);
+    EXPECT_GT(result.queued_frame_index, 0);
+
+    engine_release_imported_media_batch(&batch);
+    std::error_code ec;
+    std::filesystem::remove(media_path, ec);
+}
+
+TEST_F(EngineAudioApiFixture, VideoOnlyPresentationPumpKeepsFrameAdvanceCadence)
+{
+    create_engine();
+    EngineCompositionSettingsParams composition =
+        engine_composition_settings_params_defaults_v1();
+    composition.width = 320u;
+    composition.height = 180u;
+    composition.fps_numerator = 24u;
+    composition.fps_denominator = 1u;
+    composition.duration_frames = 120u;
+    ASSERT_EQ(engine_create_project(m_handle, &composition), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    int audio_started = 1;
+    ASSERT_EQ(
+        engine_start_preview_audio_if_audible(m_handle, &audio_started),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(audio_started, 0);
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EnginePresentationPumpParams pump =
+        engine_presentation_pump_params_defaults();
+    pump.playback_active = 1;
+    pump.playback_advance_frames = 1u;
+
+    EnginePresentationPumpResult result{};
+    result.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &result),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(result.audio_clock_active, 0);
+    EXPECT_EQ(result.playback_frame_advanced, 1);
+    EXPECT_EQ(result.queued_frame_index, 1);
+}
+
 TEST_F(EngineAudioApiFixture, SetAudioLayerPropertiesUpdatesStoredValues)
 {
     create_engine();

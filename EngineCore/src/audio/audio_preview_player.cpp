@@ -110,6 +110,30 @@ struct AudioPreviewPlayer::Impl {
             underrun_count.fetch_add(1u, std::memory_order_relaxed);
         }
     }
+
+    bool has_audible_mix_items() const
+    {
+        const auto published_layers = std::atomic_load_explicit(
+            &mix_items,
+            std::memory_order_acquire);
+        if (!published_layers || published_layers->empty()) {
+            return false;
+        }
+        const bool any_solo = std::any_of(
+            published_layers->begin(),
+            published_layers->end(),
+            [](const AudioLayerMixItem& layer) { return layer.solo; });
+        return std::any_of(
+            published_layers->begin(),
+            published_layers->end(),
+            [any_solo](const AudioLayerMixItem& layer) {
+                if (layer.muted || (any_solo && !layer.solo)) {
+                    return false;
+                }
+                return layer.source_id != 0u &&
+                    layer.timeline_end_sample > layer.timeline_start_sample;
+            });
+    }
 };
 
 AudioPreviewPlayer::AudioPreviewPlayer()
@@ -211,6 +235,11 @@ void AudioPreviewPlayer::seek(double timeline_seconds)
     m_impl->timeline_sample_cursor.store(
         seconds_to_sample_cursor(timeline_seconds),
         std::memory_order_relaxed);
+}
+
+bool AudioPreviewPlayer::hasAudibleMixItems() const
+{
+    return m_impl->has_audible_mix_items();
 }
 
 AudioPlaybackStatus AudioPreviewPlayer::queryStatus() const

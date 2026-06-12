@@ -1,5 +1,6 @@
 import 'package:animation_app/features/export/application/composition_export_controller.dart';
 import 'package:animation_app/features/export/domain/composition_export_models.dart';
+import 'package:animation_app/shared/engine/engine_export_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +10,7 @@ import '../../../test_helpers/app_harness.dart';
 void main() {
   test(
     'buildInitialDraft uses sanitized composition name and mp4 extension',
-    () {
+    () async {
       final container = ProviderContainer.test(
         overrides: [
           readyEngineServiceOverride(
@@ -24,14 +25,59 @@ void main() {
         compositionExportControllerProvider.notifier,
       );
       controller.openExportWindow(2);
+      await container.pump();
+
       final draft = controller.buildInitialDraft(2);
       final state = container.read(compositionExportControllerProvider);
 
       expect(draft.outputPath, 'Shot_Final_01.mp4');
       expect(draft.presetId, CompositionExportPreset.webSocialH264.id);
+      expect(state.capabilitiesLoaded, isTrue);
       expect(state.capabilities, isNotEmpty);
     },
   );
+
+  test('buildInitialDraft falls back to first supported probed pair', () async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: _snapshotWithName('Nested Comp'),
+          mediaExportCapabilities: const EngineMediaExportCapabilities(
+            capabilities: [
+              EngineMediaExportCapability(
+                container: EngineMediaExportContainer.webm,
+                codec: EngineMediaExportCodec.vp9,
+                hardwareEncoders: [],
+                softwareEncoders: [
+                  EngineMediaExportEncoderDescriptor(
+                    id: 'libvpx-vp9',
+                    name: 'libvpx-vp9',
+                    family: EngineMediaExportEncoderFamily.software,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(
+      compositionExportControllerProvider.notifier,
+    );
+    controller.openExportWindow(2);
+    await container.pump();
+
+    final draft = controller.buildInitialDraft(2);
+
+    expect(draft.container, CompositionExportContainer.webm);
+    expect(draft.codec, CompositionExportCodec.vp9);
+    expect(draft.encoderMode, CompositionExportEncoderMode.auto);
+    expect(draft.outputPath, 'Nested Comp.webm');
+    expect(draft.presetId, CompositionExportPreset.custom.id);
+  });
 
   test(
     'submit uses export submitter override and records completion state',
@@ -52,22 +98,21 @@ void main() {
         compositionExportControllerProvider.notifier,
       );
       controller.openExportWindow(2);
+      await container.pump();
       await controller.submit(controller.buildInitialDraft(2));
 
       final state = container.read(compositionExportControllerProvider);
       expect(submitter.calls, hasLength(1));
       expect(submitter.calls.single.compositionId, 2);
-      expect(submitter.calls.single.totalFrames, 240);
       expect(submitter.calls.single.draft.outputPath, 'Nested Comp.mp4');
       expect(state.jobState.status, CompositionExportJobStatus.completed);
-      expect(state.jobState.completedFrames, 240);
-      expect(state.jobState.resolvedEncoderName, contains('h264_nvenc'));
+      expect(state.jobState.progress, 1.0);
     },
   );
 
   test(
     'validateDraft rejects empty path and unsupported codec/container pair',
-    () {
+    () async {
       final container = ProviderContainer.test(
         overrides: [
           readyEngineServiceOverride(
@@ -82,6 +127,7 @@ void main() {
         compositionExportControllerProvider.notifier,
       );
       controller.openExportWindow(2);
+      await container.pump();
 
       expect(
         controller.validateDraft(
@@ -111,13 +157,12 @@ class _RecordingExportSubmitter extends ExportSubmitter {
   Future<void> run({
     required int compositionId,
     required CompositionExportDraft draft,
-    required int totalFrames,
+    required void Function(EngineMediaExportEvent event) onEvent,
   }) async {
     calls.add(
       _ExportSubmitCall(
         compositionId: compositionId,
         draft: draft,
-        totalFrames: totalFrames,
       ),
     );
   }
@@ -127,12 +172,10 @@ class _ExportSubmitCall {
   const _ExportSubmitCall({
     required this.compositionId,
     required this.draft,
-    required this.totalFrames,
   });
 
   final int compositionId;
   final CompositionExportDraft draft;
-  final int totalFrames;
 }
 
 EngineProjectSnapshot _snapshotWithName(String compositionName) {

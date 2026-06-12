@@ -1520,6 +1520,8 @@ typedef struct {
     uint64_t render_time_us;
     uint64_t readback_time_us;
     int playback_frame_advanced;
+    int audio_clock_active;
+    int audio_clock_seeked;
 } EnginePresentationPumpResult;
 
 #define ENGINE_RASTER_PAYLOAD_THUMBNAIL_REQUEST_VERSION_1 1u
@@ -1961,6 +1963,7 @@ EngineStatus engine_get_active_composition_frame_interval_us(
     uint64_t* out_frame_interval_us);
 EngineStatus engine_initialize_audio_playback(void* handle);
 EngineStatus engine_shutdown_audio_playback(void* handle);
+EngineStatus engine_start_preview_audio_if_audible(void* handle, int* out_started);
 EngineStatus engine_play_audio_from(void* handle, double timeline_seconds);
 EngineStatus engine_pause_audio(void* handle);
 EngineStatus engine_stop_audio(void* handle);

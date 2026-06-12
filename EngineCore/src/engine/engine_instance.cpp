@@ -7,6 +7,7 @@
 #include "common/utilities.h"
 #include "common/log.h"
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <utility>
@@ -54,6 +55,27 @@ std::vector<media::GpuIdentity> collect_gpu_identities()
 #endif
     return identities;
 }
+
+std::int64_t wrap_frame_units_to_duration(
+    std::int64_t frame_units,
+    std::uint32_t duration_frames)
+{
+    if (duration_frames == 0u) {
+        return 0;
+    }
+    const std::int64_t duration_units =
+        static_cast<std::int64_t>(duration_frames) *
+        static_cast<std::int64_t>(FrameTime::kSubframeResolution);
+    if (duration_units <= 0) {
+        return 0;
+    }
+    std::int64_t wrapped = frame_units % duration_units;
+    if (wrapped < 0) {
+        wrapped += duration_units;
+    }
+    return wrapped;
+}
+
 } // namespace
 
 std::unique_ptr<EngineInstance> EngineInstance::create(const EngineInitParams* params)
@@ -471,7 +493,7 @@ bool EngineInstance::isMediaExportActive() const
 
 bool EngineInstance::initializeAudioPlayback()
 {
-    syncAudioPreviewState();
+    (void)syncAudioPreviewState();
     return m_audio_preview_player.initialize();
 }
 
@@ -480,9 +502,42 @@ void EngineInstance::shutdownAudioPlayback()
     m_audio_preview_player.shutdown();
 }
 
+bool EngineInstance::startPreviewAudioIfAudible(bool* out_started)
+{
+    if (out_started) {
+        *out_started = false;
+    }
+    const bool has_audible_audio = syncAudioPreviewState();
+    if (!has_audible_audio) {
+        m_audio_preview_player.stop();
+        return true;
+    }
+    if (!m_audio_preview_player.initialize()) {
+        return false;
+    }
+
+    double timeline_seconds = 0.0;
+    if (hasActiveProject()) {
+        const ProjectDocument& document = m_projectSession.document();
+        const Composition* composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+        if (composition) {
+            timeline_seconds = composition->active_frame.to_seconds(
+                composition->fps_num,
+                composition->fps_den);
+        }
+    }
+    m_audio_preview_player.playFrom(timeline_seconds);
+    if (out_started) {
+        *out_started = true;
+    }
+    return true;
+}
+
 void EngineInstance::playAudioFrom(double timeline_seconds)
 {
-    syncAudioPreviewState();
+    (void)syncAudioPreviewState();
     m_audio_preview_player.playFrom(timeline_seconds);
 }
 
@@ -506,7 +561,72 @@ AudioPlaybackStatus EngineInstance::queryAudioPlaybackStatus() const
     return m_audio_preview_player.queryStatus();
 }
 
-void EngineInstance::syncAudioPreviewState()
+bool EngineInstance::syncPreviewFrameToAudioClock(bool* out_frame_changed)
+{
+    if (out_frame_changed) {
+        *out_frame_changed = false;
+    }
+    if (!hasActiveProject() || !m_audio_preview_player.hasAudibleMixItems()) {
+        return false;
+    }
+    AudioPlaybackStatus status = m_audio_preview_player.queryStatus();
+    if (!status.device_ready ||
+        status.state != AudioPlaybackState::Playing ||
+        status.timeline_sample_cursor < 0) {
+        return false;
+    }
+
+    ProjectDocument& document = m_projectSession.document();
+    Composition* composition = find_composition_by_id(
+        document,
+        document.active_composition_id);
+    if (!composition ||
+        composition->duration_frames == 0u ||
+        composition->fps_num == 0u ||
+        composition->fps_den == 0u) {
+        return false;
+    }
+
+    const double duration_seconds =
+        static_cast<double>(composition->duration_frames) *
+        static_cast<double>(composition->fps_den) /
+        static_cast<double>(composition->fps_num);
+    const std::int64_t duration_samples = duration_seconds > 0.0
+        ? static_cast<std::int64_t>(
+              std::llround(
+                  duration_seconds *
+                  static_cast<double>(kAudioPreviewSampleRate)))
+        : 0;
+    std::int64_t timeline_sample = status.timeline_sample_cursor;
+    if (duration_samples > 0 && timeline_sample >= duration_samples) {
+        timeline_sample %= duration_samples;
+        m_audio_preview_player.seek(
+            static_cast<double>(timeline_sample) /
+            static_cast<double>(kAudioPreviewSampleRate));
+        status.timeline_seconds =
+            static_cast<double>(timeline_sample) /
+            static_cast<double>(kAudioPreviewSampleRate);
+    }
+
+    const FrameTime audio_frame = FrameTime::from_seconds(
+        status.timeline_seconds,
+        composition->fps_num,
+        composition->fps_den);
+    const std::int64_t target_units = wrap_frame_units_to_duration(
+        audio_frame.to_frame_units(),
+        composition->duration_frames);
+    const FrameTime target_frame = FrameTime::from_frame_units(target_units);
+    if (target_frame.to_frame_units() == composition->active_frame.to_frame_units()) {
+        return true;
+    }
+    const bool changed = setActiveFrame(composition->id, target_frame);
+    if (out_frame_changed) {
+        *out_frame_changed = changed;
+    }
+    return true;
+}
+
+bool EngineInstance::syncAudioPreviewState()
 {
     std::vector<ImportedMediaSource> sources;
     if (!m_projectSession.getImportedMediaSources(&sources)) {
@@ -515,7 +635,7 @@ void EngineInstance::syncAudioPreviewState()
     m_audio_preview_player.syncImportedSources(sources);
     if (!hasActiveProject()) {
         m_audio_preview_player.publishMixItems({});
-        return;
+        return false;
     }
     std::vector<AudioLayerMixItem> mix_items;
     if (!m_projectSession.getAudioLayerMixItems(
@@ -524,6 +644,7 @@ void EngineInstance::syncAudioPreviewState()
         mix_items.clear();
     }
     m_audio_preview_player.publishMixItems(std::move(mix_items));
+    return m_audio_preview_player.hasAudibleMixItems();
 }
 
 bool EngineInstance::advancePlaybackFrames(std::uint32_t frame_count)

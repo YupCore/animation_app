@@ -6,6 +6,7 @@ import 'package:animation_app/features/export/domain/composition_export_models.d
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/floating_editor_window.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
@@ -111,6 +112,29 @@ class _CompositionExportBodyState
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    ref.listen(
+      compositionExportControllerProvider.select(
+        (state) => (
+          capabilities: state.capabilities,
+          capabilitiesLoaded: state.capabilitiesLoaded,
+        ),
+      ),
+      (_, next) {
+        final normalized = _normalizeDraftWithCapabilities(
+          _draft.copyWith(outputPath: _pathController.text.trim()),
+          capabilities: next.capabilities,
+          capabilitiesLoaded: next.capabilitiesLoaded,
+        );
+        if (normalized == _draft) {
+          return;
+        }
+        setState(() {
+          _draft = normalized;
+          _pathController.text = normalized.outputPath;
+          _refreshValidationIfVisibleInState();
+        });
+      },
+    );
     final state = ref.watch(compositionExportControllerProvider);
     final controller = ref.read(compositionExportControllerProvider.notifier);
     final composition = controller.lookupComposition(widget.compositionId);
@@ -131,6 +155,7 @@ class _CompositionExportBodyState
     final summary = resolveCompositionExportEncoderSummary(
       draft: _draft.copyWith(outputPath: _pathController.text.trim()),
       capabilities: state.capabilities,
+      capabilitiesLoaded: state.capabilitiesLoaded,
     );
 
     return Padding(
@@ -175,22 +200,32 @@ class _CompositionExportBodyState
           const SizedBox(height: 14),
           _PresetField(
             selectedPresetId: _draft.presetId,
+            capabilities: state.capabilities,
+            capabilitiesLoaded: state.capabilitiesLoaded,
             onChanged: _applyPreset,
           ),
           const SizedBox(height: 12),
           _ContainerField(
             container: _draft.container,
+            capabilities: state.capabilities,
+            capabilitiesLoaded: state.capabilitiesLoaded,
             onChanged: _applyContainer,
           ),
           const SizedBox(height: 10),
           _CodecField(
             container: _draft.container,
             codec: _draft.codec,
+            capabilities: state.capabilities,
+            capabilitiesLoaded: state.capabilitiesLoaded,
             onChanged: (codec) {
               setState(() {
-                _draft = _draft.copyWith(
-                  codec: codec,
-                  presetId: CompositionExportPreset.custom.id,
+                _draft = _normalizeDraftWithCapabilities(
+                  _draft.copyWith(
+                    codec: codec,
+                    presetId: CompositionExportPreset.custom.id,
+                  ),
+                  capabilities: state.capabilities,
+                  capabilitiesLoaded: state.capabilitiesLoaded,
                 );
                 _refreshValidationIfVisibleInState();
               });
@@ -198,12 +233,19 @@ class _CompositionExportBodyState
           ),
           const SizedBox(height: 10),
           _EncoderField(
+            draft: _draft,
             mode: _draft.encoderMode,
+            capabilities: state.capabilities,
+            capabilitiesLoaded: state.capabilitiesLoaded,
             onChanged: (mode) {
               setState(() {
-                _draft = _draft.copyWith(
-                  encoderMode: mode,
-                  presetId: CompositionExportPreset.custom.id,
+                _draft = _normalizeDraftWithCapabilities(
+                  _draft.copyWith(
+                    encoderMode: mode,
+                    presetId: CompositionExportPreset.custom.id,
+                  ),
+                  capabilities: state.capabilities,
+                  capabilitiesLoaded: state.capabilitiesLoaded,
                 );
                 _refreshValidationIfVisibleInState();
               });
@@ -290,10 +332,37 @@ class _CompositionExportBodyState
         _draft = _draft.copyWith(presetId: presetId);
       } else {
         final preset = CompositionExportPreset.byId(presetId);
-        _draft = applyPresetToExportDraft(
-          _draft.copyWith(outputPath: _pathController.text.trim()),
-          preset,
+        final capabilities = ref.read(
+          compositionExportControllerProvider.select(
+            (state) => state.capabilities,
+          ),
         );
+        final capabilitiesLoaded = ref.read(
+          compositionExportControllerProvider.select(
+            (state) => state.capabilitiesLoaded,
+          ),
+        );
+        final unsupportedReason = unsupportedCompositionExportPresetReason(
+          preset: preset,
+          capabilities: capabilities,
+          capabilitiesLoaded: capabilitiesLoaded,
+        );
+        if (unsupportedReason != null) {
+          _refreshValidationIfVisibleInState();
+          return;
+        }
+        _draft = _normalizeDraftWithCapabilities(
+          applyPresetToExportDraft(
+            _draft.copyWith(outputPath: _pathController.text.trim()),
+            preset,
+          ),
+          capabilities: capabilities,
+          capabilitiesLoaded: capabilitiesLoaded,
+        );
+        if (_draft.container != preset.container ||
+            _draft.codec != preset.codec) {
+          _draft = _draft.copyWith(presetId: CompositionExportPreset.custom.id);
+        }
         _pathController.text = _draft.outputPath;
         _bitrateController.text = _formatBitrate(_draft.bitrateMbps);
       }
@@ -303,10 +372,27 @@ class _CompositionExportBodyState
 
   void _applyContainer(CompositionExportContainer container) {
     setState(() {
-      _draft = applyContainerToExportDraft(
-        _draft.copyWith(outputPath: _pathController.text.trim()),
-        container,
+      final capabilities = ref.read(
+        compositionExportControllerProvider.select(
+          (state) => state.capabilities,
+        ),
       );
+      final capabilitiesLoaded = ref.read(
+        compositionExportControllerProvider.select(
+          (state) => state.capabilitiesLoaded,
+        ),
+      );
+      _draft = _normalizeDraftWithCapabilities(
+        applyContainerToExportDraft(
+          _draft.copyWith(outputPath: _pathController.text.trim()),
+          container,
+        ),
+        capabilities: capabilities,
+        capabilitiesLoaded: capabilitiesLoaded,
+      );
+      if (_draft.container != container) {
+        _draft = _draft.copyWith(presetId: CompositionExportPreset.custom.id);
+      }
       _pathController.text = _draft.outputPath;
       _refreshValidationIfVisibleInState();
     });
@@ -409,6 +495,18 @@ class _CompositionExportBodyState
         .replaceAll(RegExp(r'0+$'), '')
         .replaceAll(RegExp(r'\.$'), '');
   }
+
+  CompositionExportDraft _normalizeDraftWithCapabilities(
+    CompositionExportDraft draft, {
+    required List<CompositionExportCapability> capabilities,
+    required bool capabilitiesLoaded,
+  }) {
+    return normalizeCompositionExportDraft(
+      draft: draft,
+      capabilities: capabilities,
+      capabilitiesLoaded: capabilitiesLoaded,
+    );
+  }
 }
 
 class _OutputPathField extends StatelessWidget {
@@ -476,20 +574,34 @@ class _OutputPathField extends StatelessWidget {
 }
 
 class _PresetField extends StatelessWidget {
-  const _PresetField({required this.selectedPresetId, required this.onChanged});
+  const _PresetField({
+    required this.selectedPresetId,
+    required this.capabilities,
+    required this.capabilitiesLoaded,
+    required this.onChanged,
+  });
 
   final String selectedPresetId;
+  final List<CompositionExportCapability> capabilities;
+  final bool capabilitiesLoaded;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
     return _FieldRow(
       label: 'Preset',
       child: Select<String>(
         key: const ValueKey('composition-export-preset'),
         filled: true,
         value: selectedPresetId,
-        itemBuilder: (context, value) => Text(_presetLabel(value)).xSmall,
+        itemBuilder: (context, value) => Text(
+          _presetLabel(
+            value,
+            capabilities: capabilities,
+            capabilitiesLoaded: capabilitiesLoaded,
+          ),
+        ).xSmall,
         onChanged: (value) {
           if (value != null) {
             onChanged(value);
@@ -499,19 +611,56 @@ class _PresetField extends StatelessWidget {
           items: SelectItemList(
             children: [
               for (final preset in CompositionExportPreset.defaults)
-                SelectItemButton(
-                  value: preset.id,
-                  child: SizedBox(
-                    width: 220,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(preset.label).xSmall,
-                        Text(_presetDescription(preset)).muted.xSmall,
-                      ],
-                    ),
-                  ),
+                Builder(
+                  builder: (context) {
+                    final unsupportedReason =
+                        unsupportedCompositionExportPresetReason(
+                          preset: preset,
+                          capabilities: capabilities,
+                          capabilitiesLoaded: capabilitiesLoaded,
+                        );
+                    final enabled = unsupportedReason == null;
+                    final label = _presetLabel(
+                      preset.id,
+                      capabilities: capabilities,
+                      capabilitiesLoaded: capabilitiesLoaded,
+                    );
+                    final item = SizedBox(
+                      width: 220,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: enabled
+                                  ? colors.foreground
+                                  : colors.mutedForeground,
+                              fontSize: 11,
+                            ),
+                          ),
+                          Text(
+                            _presetDescription(
+                              preset,
+                              unsupportedReason: unsupportedReason,
+                            ),
+                            style: TextStyle(
+                              color: colors.mutedForeground,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    return SelectItemButton(
+                      value: preset.id,
+                      enabled: enabled,
+                      child: unsupportedReason == null
+                          ? item
+                          : AppTooltip(message: unsupportedReason, child: item),
+                    );
+                  },
                 ),
             ],
           ),
@@ -520,15 +669,34 @@ class _PresetField extends StatelessWidget {
     );
   }
 
-  String _presetLabel(String id) {
+  String _presetLabel(
+    String id, {
+    required List<CompositionExportCapability> capabilities,
+    required bool capabilitiesLoaded,
+  }) {
     try {
-      return CompositionExportPreset.byId(id).label;
+      final preset = CompositionExportPreset.byId(id);
+      final unsupportedReason = unsupportedCompositionExportPresetReason(
+        preset: preset,
+        capabilities: capabilities,
+        capabilitiesLoaded: capabilitiesLoaded,
+      );
+      if (unsupportedReason != null) {
+        return '${preset.label} (Unavailable on this system)';
+      }
+      return preset.label;
     } catch (_) {
       return id;
     }
   }
 
-  String _presetDescription(CompositionExportPreset preset) {
+  String _presetDescription(
+    CompositionExportPreset preset, {
+    required String? unsupportedReason,
+  }) {
+    if (unsupportedReason != null) {
+      return unsupportedReason;
+    }
     return '${preset.container.label} • ${preset.codec.label} • '
         '${preset.rateControl.label.toLowerCase()} • '
         '${preset.bitrateMbps.toStringAsFixed(preset.bitrateMbps == preset.bitrateMbps.roundToDouble() ? 0 : 1)} Mbps';
@@ -536,13 +704,24 @@ class _PresetField extends StatelessWidget {
 }
 
 class _ContainerField extends StatelessWidget {
-  const _ContainerField({required this.container, required this.onChanged});
+  const _ContainerField({
+    required this.container,
+    required this.capabilities,
+    required this.capabilitiesLoaded,
+    required this.onChanged,
+  });
 
   final CompositionExportContainer container;
+  final List<CompositionExportCapability> capabilities;
+  final bool capabilitiesLoaded;
   final ValueChanged<CompositionExportContainer> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final options = supportedCompositionExportContainers(
+      capabilities: capabilities,
+      capabilitiesLoaded: capabilitiesLoaded,
+    );
     return _FieldRow(
       label: 'Container',
       childWidth: _containerSelectWidth,
@@ -561,7 +740,7 @@ class _ContainerField extends StatelessWidget {
           popup: SelectPopup(
             items: SelectItemList(
               children: [
-                for (final option in CompositionExportContainer.values)
+                for (final option in options)
                   SelectItemButton(
                     value: option,
                     child: SizedBox(
@@ -582,16 +761,24 @@ class _CodecField extends StatelessWidget {
   const _CodecField({
     required this.container,
     required this.codec,
+    required this.capabilities,
+    required this.capabilitiesLoaded,
     required this.onChanged,
   });
 
   final CompositionExportContainer container;
   final CompositionExportCodec codec;
+  final List<CompositionExportCapability> capabilities;
+  final bool capabilitiesLoaded;
   final ValueChanged<CompositionExportCodec> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final options = codec.compatibleWith(container);
+    final options = supportedCompositionExportCodecsForContainer(
+      container: container,
+      capabilities: capabilities,
+      capabilitiesLoaded: capabilitiesLoaded,
+    );
     return _FieldRow(
       label: 'Codec',
       childWidth: _codecSelectWidth,
@@ -628,13 +815,27 @@ class _CodecField extends StatelessWidget {
 }
 
 class _EncoderField extends StatelessWidget {
-  const _EncoderField({required this.mode, required this.onChanged});
+  const _EncoderField({
+    required this.draft,
+    required this.mode,
+    required this.capabilities,
+    required this.capabilitiesLoaded,
+    required this.onChanged,
+  });
 
+  final CompositionExportDraft draft;
   final CompositionExportEncoderMode mode;
+  final List<CompositionExportCapability> capabilities;
+  final bool capabilitiesLoaded;
   final ValueChanged<CompositionExportEncoderMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final options = supportedCompositionExportEncoderModes(
+      draft: draft,
+      capabilities: capabilities,
+      capabilitiesLoaded: capabilitiesLoaded,
+    );
     return _FieldRow(
       label: 'Encoder mode',
       childWidth: _encoderSelectWidth,
@@ -653,7 +854,7 @@ class _EncoderField extends StatelessWidget {
           popup: SelectPopup(
             items: SelectItemList(
               children: [
-                for (final option in CompositionExportEncoderMode.values)
+                for (final option in options)
                   SelectItemButton(
                     value: option,
                     child: SizedBox(

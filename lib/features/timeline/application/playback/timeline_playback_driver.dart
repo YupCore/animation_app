@@ -462,6 +462,18 @@ class TimelinePlaybackDriver {
     if (_state.activeCompositionId != event.compositionId) {
       return;
     }
+    if (event.reason == 'audio-preview-failed') {
+      setState(
+        (s) => s.copyWith(
+          playbackActive: false,
+          activeFrameCommitInFlightForPlayback: false,
+          previewBackPressureReason: PreviewBackPressureReason.idle,
+          errorMessage: () => 'Audio preview failed to start.',
+        ),
+      );
+      _nativePlaybackCompositionId = null;
+      return;
+    }
     final eventFrame = clampTimelineFrame(
       event.frameIndex,
       _state.durationFrames,

@@ -75,6 +75,7 @@ Override readyEngineServiceOverride({
   )?
   onViewportTransformPick,
   Future<void> Function()? onResizeOutput,
+  EngineMediaExportCapabilities? mediaExportCapabilities,
 }) {
   return engineServiceProvider.overrideWith(
     () => _HarnessEngineService(
@@ -127,6 +128,8 @@ Override readyEngineServiceOverride({
       setAudioLayerPropertiesCalls: setAudioLayerPropertiesCalls,
       onViewportTransformPick: onViewportTransformPick,
       onResizeOutput: onResizeOutput,
+      mediaExportCapabilities:
+          mediaExportCapabilities ?? defaultHarnessMediaExportCapabilities(),
     ),
   );
 }
@@ -704,6 +707,7 @@ class _HarnessEngineService extends EngineService {
     required this.setAudioLayerPropertiesCalls,
     required this.onViewportTransformPick,
     required this.onResizeOutput,
+    required this.mediaExportCapabilities,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
        rasterTimelineOverrides = Map<int, EngineRasterLayerTimelineSnapshot>.of(
          rasterTimelines,
@@ -785,6 +789,7 @@ class _HarnessEngineService extends EngineService {
   )?
   onViewportTransformPick;
   final Future<void> Function()? onResizeOutput;
+  final EngineMediaExportCapabilities mediaExportCapabilities;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
@@ -826,6 +831,11 @@ class _HarnessEngineService extends EngineService {
       EngineResizeCall(width: width, height: height, init: false),
     );
     await onResizeOutput?.call();
+  }
+
+  @override
+  Future<EngineMediaExportCapabilities> getMediaExportCapabilities() async {
+    return mediaExportCapabilities;
   }
 
   @override
@@ -3112,6 +3122,91 @@ EngineProjectSnapshot defaultHarnessProjectSnapshot() {
 
 EngineDefaults defaultHarnessEngineDefaults() {
   return defaultEngineDefaultsFixture;
+}
+
+EngineMediaExportCapabilities defaultHarnessMediaExportCapabilities() {
+  return const EngineMediaExportCapabilities(
+    capabilities: [
+      EngineMediaExportCapability(
+        container: EngineMediaExportContainer.mp4,
+        codec: EngineMediaExportCodec.h264,
+        hardwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'h264_nvenc',
+            name: 'NVIDIA H.264',
+            family: EngineMediaExportEncoderFamily.hardware,
+          ),
+        ],
+        softwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'libopenh264',
+            name: 'OpenH264',
+            family: EngineMediaExportEncoderFamily.software,
+          ),
+        ],
+      ),
+      EngineMediaExportCapability(
+        container: EngineMediaExportContainer.mp4,
+        codec: EngineMediaExportCodec.av1,
+        hardwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'av1_nvenc',
+            name: 'NVIDIA AV1',
+            family: EngineMediaExportEncoderFamily.hardware,
+          ),
+        ],
+        softwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'libsvtav1',
+            name: 'SVT-AV1',
+            family: EngineMediaExportEncoderFamily.software,
+          ),
+        ],
+      ),
+      EngineMediaExportCapability(
+        container: EngineMediaExportContainer.webm,
+        codec: EngineMediaExportCodec.vp8,
+        hardwareEncoders: [],
+        softwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'libvpx',
+            name: 'libvpx',
+            family: EngineMediaExportEncoderFamily.software,
+          ),
+        ],
+      ),
+      EngineMediaExportCapability(
+        container: EngineMediaExportContainer.webm,
+        codec: EngineMediaExportCodec.vp9,
+        hardwareEncoders: [],
+        softwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'libvpx-vp9',
+            name: 'libvpx-vp9',
+            family: EngineMediaExportEncoderFamily.software,
+          ),
+        ],
+      ),
+      EngineMediaExportCapability(
+        container: EngineMediaExportContainer.webm,
+        codec: EngineMediaExportCodec.av1,
+        hardwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'av1_nvenc',
+            name: 'NVIDIA AV1',
+            family: EngineMediaExportEncoderFamily.hardware,
+          ),
+        ],
+        softwareEncoders: [
+          EngineMediaExportEncoderDescriptor(
+            id: 'libaom-av1',
+            name: 'libaom-av1',
+            family: EngineMediaExportEncoderFamily.software,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 EngineProjectSnapshot _copyProjectSnapshot(

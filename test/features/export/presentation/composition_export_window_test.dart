@@ -2,6 +2,7 @@ import 'package:animation_app/features/export/application/composition_export_con
 import 'package:animation_app/features/export/application/export_file_dialog_client.dart';
 import 'package:animation_app/features/export/domain/composition_export_models.dart';
 import 'package:animation_app/features/export/presentation/composition_export_window.dart';
+import 'package:animation_app/shared/engine/engine_export_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +123,109 @@ void main() {
     );
   });
 
+  testWidgets('window normalizes to probed supported export pair', (
+    tester,
+  ) async {
+    final container = _buildContainer(
+      mediaExportCapabilities: const EngineMediaExportCapabilities(
+        capabilities: [
+          EngineMediaExportCapability(
+            container: EngineMediaExportContainer.webm,
+            codec: EngineMediaExportCodec.vp9,
+            hardwareEncoders: [],
+            softwareEncoders: [
+              EngineMediaExportEncoderDescriptor(
+                id: 'libvpx-vp9',
+                name: 'libvpx-vp9',
+                family: EngineMediaExportEncoderFamily.software,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    addTearDown(container.dispose);
+    await _pumpExportWindow(tester, container);
+
+    final containerSelect = tester
+        .widget<shadcn.Select<CompositionExportContainer>>(
+          find.byKey(const ValueKey('composition-export-container')),
+        );
+    final codecSelect = tester.widget<shadcn.Select<CompositionExportCodec>>(
+      find.byKey(const ValueKey('composition-export-codec')),
+    );
+    final encoderSelect = tester
+        .widget<shadcn.Select<CompositionExportEncoderMode>>(
+          find.byKey(const ValueKey('composition-export-encoder-mode')),
+        );
+
+    expect(containerSelect.value, CompositionExportContainer.webm);
+    expect(codecSelect.value, CompositionExportCodec.vp9);
+    expect(encoderSelect.value, CompositionExportEncoderMode.auto);
+    expect(
+      tester
+          .widget<shadcn.TextField>(
+            find.byKey(const ValueKey('composition-export-path')),
+          )
+          .controller!
+          .text,
+      'Nested Comp.webm',
+    );
+  });
+
+  testWidgets('unsupported presets are labeled unavailable and ignored', (
+    tester,
+  ) async {
+    final container = _buildContainer(
+      mediaExportCapabilities: const EngineMediaExportCapabilities(
+        capabilities: [
+          EngineMediaExportCapability(
+            container: EngineMediaExportContainer.webm,
+            codec: EngineMediaExportCodec.vp9,
+            hardwareEncoders: [],
+            softwareEncoders: [
+              EngineMediaExportEncoderDescriptor(
+                id: 'libvpx-vp9',
+                name: 'libvpx-vp9',
+                family: EngineMediaExportEncoderFamily.software,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    addTearDown(container.dispose);
+    await _pumpExportWindow(tester, container);
+
+    final presetSelect = tester.widget<shadcn.Select<String>>(
+      find.byKey(const ValueKey('composition-export-preset')),
+    );
+    expect(presetSelect.value, CompositionExportPreset.custom.id);
+    expect(tester.widget<shadcn.Text>(find.text('Custom')).data, 'Custom');
+
+    presetSelect.onChanged?.call(CompositionExportPreset.webSocialH264.id);
+    await tester.pump();
+
+    final containerSelect = tester
+        .widget<shadcn.Select<CompositionExportContainer>>(
+          find.byKey(const ValueKey('composition-export-container')),
+        );
+    final codecSelect = tester.widget<shadcn.Select<CompositionExportCodec>>(
+      find.byKey(const ValueKey('composition-export-codec')),
+    );
+
+    expect(containerSelect.value, CompositionExportContainer.webm);
+    expect(codecSelect.value, CompositionExportCodec.vp9);
+    expect(
+      tester
+          .widget<shadcn.Select<String>>(
+            find.byKey(const ValueKey('composition-export-preset')),
+          )
+          .value,
+      CompositionExportPreset.custom.id,
+    );
+  });
+
   testWidgets(
     'browse uses sanitized composition name plus container extension',
     (tester) async {
@@ -219,12 +323,14 @@ Future<void> _pumpExportWindow(
 ProviderContainer _buildContainer({
   EngineProjectSnapshot? projectSnapshot,
   ExportFileDialogClient? dialogClient,
+  EngineMediaExportCapabilities? mediaExportCapabilities,
 }) {
   return ProviderContainer.test(
     overrides: [
       readyEngineServiceOverride(
         initialized: true,
         projectSnapshot: projectSnapshot ?? _snapshotWithName('Nested Comp'),
+        mediaExportCapabilities: mediaExportCapabilities,
       ),
       if (dialogClient != null)
         exportFileDialogClientProvider.overrideWithValue(dialogClient),

@@ -4204,7 +4204,9 @@ void EnginePlugin::RenderLoop() {
                         .count());
             record->back_metadata.content_rendered =
                 pump_result.content_rendered != 0;
-            record->back_metadata.reason = "published";
+            record->back_metadata.reason = pump_result.audio_clock_active != 0
+                ? "audio-clock"
+                : "published";
             record->presented_metadata = record->back_metadata;
           }
           buffer_copy_bytes_window_.fetch_add(
@@ -4287,7 +4289,9 @@ void EnginePlugin::RenderLoop() {
         event_metadata.readback_time_us = pump_result.readback_time_us;
         event_metadata.publish_time_us = 0u;
         event_metadata.content_rendered = pump_result.content_rendered != 0;
-        event_metadata.reason = "debug-published";
+        event_metadata.reason = pump_result.audio_clock_active != 0
+            ? "debug-audio-clock"
+            : "debug-published";
         emit_presentation_event = true;
       }
       if (!published &&
@@ -4351,6 +4355,7 @@ void EnginePlugin::RenderLoop() {
           "[playback.trace] render_tick can_render=%d ran_tasks=%d "
           "had_input=%d camera_preview=%d rendered=%d readback_queued=%d "
           "readback_published=%d readback_skipped=%d playback_advanced=%d "
+          "audio_clock=%d audio_seeked=%d "
           "allow_drop=%d preview_frame=%d composition_id=%u frame_index=%lld "
           "render_us=%llu readback_us=%llu same_frame=%d "
           "same_frame_ticks=%llu camera_only_playback_ticks=%llu "
@@ -4364,6 +4369,8 @@ void EnginePlugin::RenderLoop() {
           pump_result.readback_published,
           pump_result.readback_skipped,
           pump_result.playback_frame_advanced,
+          pump_result.audio_clock_active,
+          pump_result.audio_clock_seeked,
           allow_frame_drop ? 1 : 0,
           preview_frame_event ? 1 : 0,
           static_cast<unsigned>(
@@ -6555,6 +6562,11 @@ void EnginePlugin::HandleLifecycleCall(
             dropped, std::memory_order_relaxed);
       }
       preview_frame_queue_depth_.store(0u, std::memory_order_relaxed);
+      PostEngineTaskNoWait([this]() {
+        if (engine_) {
+          (void)engine_stop_audio(engine_);
+        }
+      });
     }
     if (playing) {
       const uint32_t captured_composition_id = composition_id;
@@ -6570,6 +6582,22 @@ void EnginePlugin::HandleLifecycleCall(
                 1,
                 "[engine.setPreviewPlaybackActive] active composition status=%d\n",
                 static_cast<int>(status));
+          }
+          int audio_started = 0;
+          const EngineStatus audio_status =
+              engine_start_preview_audio_if_audible(engine_, &audio_started);
+          if (audio_status != ENGINE_STATUS_OK) {
+            preview_playback_active_.store(false, std::memory_order_relaxed);
+            HostEngineLog(
+                1,
+                "[engine.setPreviewPlaybackActive] audio preview start status=%d\n",
+                static_cast<int>(audio_status));
+            HostTextureRecord::PresentationMetadata metadata{};
+            metadata.composition_id = captured_composition_id;
+            metadata.frame_index = 0;
+            metadata.reason = "audio-preview-failed";
+            EmitPresentationEvent(metadata);
+            task_cv_.notify_one();
           }
         });
     }
