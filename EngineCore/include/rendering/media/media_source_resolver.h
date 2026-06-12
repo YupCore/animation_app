@@ -2,12 +2,12 @@
 
 #include "assets/asset_resolver.h"
 #include "project/composition.h"
-#include "rendering/layer_composite_types.h"
 #include "rendering/media/media_decode_worker.h"
 #include "rendering/media/media_frame_upload_cache.h"
 #include "rendering/visual_transform.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -104,6 +104,11 @@ private:
         std::uint64_t content_revision_hint,
         ResolvedSourceEntry** out_entry);
     bool populateSampleSource(MediaLayerSourceResult* out_source);
+    bool loadStillImageFrame(
+        const MediaLayerSourceResult& source,
+        const MediaFrameUploadKey& upload_key,
+        const Framebuffer** out_source_framebuffer,
+        std::shared_ptr<const DecodedVideoFrame>* out_decoded_frame);
     void rememberActiveVideoDecodeKey(const MediaDecodeWorkerKey& key);
     const Framebuffer* findUploadedVideoFrame(
         const MediaDecodeWorkerKey& key);

@@ -127,22 +127,19 @@ bool RasterLayerRenderer::renderLayer(
     }
     if (resolved_source && resolved_source->isValid()) {
         const Framebuffer* source_for_layer = resolved_source;
-        const bool source_from_cache = false;
-
-        out_items->push_back(LayerStepResult{
-            LayerStepKind::RenderLayer,
-            LayerRenderOutputPlacement::LayerContent,
-            nullptr,
-            source_for_layer,
-            source_from_cache,
-        });
-
-        if (!buildLayerOutput(
-                source,
-                *source_for_layer,
-                request.frame,
-                request.cache,
-                request.quality_tier,
+        const FrameCacheKey post_effect_key = make_post_effect_key(
+            make_raster_key_source(source, request.frame, request.quality_tier),
+            *source_for_layer);
+        if (!m_post_processor->buildLayerContent(
+                LayerPostProcessRequest{
+                    source.layer,
+                    request.frame,
+                    &source,
+                    source_for_layer,
+                    request.cache,
+                    &post_effect_key,
+                },
+                source.render_transform,
                 out_items)) {
             return false;
         }
@@ -163,57 +160,6 @@ bool RasterLayerRenderer::renderLayer(
         }
     }
 
-    return true;
-}
-
-bool RasterLayerRenderer::buildLayerOutput(
-    const RasterLayerSourceResult& source,
-    const Framebuffer& source_framebuffer,
-    FrameTime frame,
-    FrameCache* cache,
-    std::uint32_t quality_tier,
-    std::vector<LayerStepResult>* out_items) const {
-    if (!out_items || !m_post_processor) {
-        return false;
-    }
-
-    const FrameCacheKey post_effect_key = make_post_effect_key(
-        make_raster_key_source(source, frame, quality_tier),
-        source_framebuffer);
-    const Framebuffer* processed_source = nullptr;
-    if (!m_post_processor->process(
-            LayerPostProcessRequest{
-                source.layer,
-                frame,
-                &source,
-                &source_framebuffer,
-                cache,
-                &post_effect_key,
-            },
-            &processed_source,
-            out_items)) {
-        ENGINE_LOG_ERROR(
-            "RasterLayerRenderer::buildLayerOutput - post-process failed for layer %u",
-            source.identity.layer_id);
-        return false;
-    }
-    if (!processed_source || !processed_source->isValid()) {
-        ENGINE_LOG_ERROR(
-            "RasterLayerRenderer::buildLayerOutput - missing source for layer %u",
-            source.identity.layer_id);
-        return false;
-    }
-
-    out_items->push_back(LayerStepResult{
-        LayerStepKind::CompositeItem,
-        LayerRenderOutputPlacement::LayerContent,
-        nullptr,
-        processed_source,
-        false,
-        render_transform_for_source_framebuffer(
-            source.render_transform,
-            *processed_source),
-    });
     return true;
 }
 

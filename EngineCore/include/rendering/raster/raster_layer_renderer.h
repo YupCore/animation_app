@@ -43,13 +43,6 @@ public:
         std::vector<LayerStepResult>* out_items);
 
 private:
-    bool buildLayerOutput(
-        const RasterLayerSourceResult& source,
-        const Framebuffer& source_framebuffer,
-        FrameTime frame,
-        FrameCache* cache,
-        std::uint32_t quality_tier,
-        std::vector<LayerStepResult>* out_items) const;
     bool buildOverlayOutput(
         const Composition& composition,
         const RasterLayerSourceResult& source,

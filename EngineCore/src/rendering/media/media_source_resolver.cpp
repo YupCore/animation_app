@@ -530,7 +530,6 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         return true;
     }
 
-    ImageRgba8 decoded_image;
     std::shared_ptr<const DecodedVideoFrame> decoded_frame;
     bool use_decoded_frame = false;
     const MediaLayerContent& content = *source.content;
@@ -551,47 +550,31 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     switch (content.source_type) {
     case MediaSourceType::StaticImage: {
         upload_key.color_transfer = Nv12ColorTransfer::Srgb;
-        if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
-            if (out_source_framebuffer) {
-                *out_source_framebuffer = cached;
-            }
-            return true;
-        }
-        if (!read_image_rgba8(
-                source.sample_resolved_path.c_str(),
-                &decoded_image)) {
+        if (!loadStillImageFrame(
+                source,
+                upload_key,
+                out_source_framebuffer,
+                &decoded_frame)) {
             return false;
         }
-        auto frame = std::make_shared<DecodedVideoFrame>();
-        frame->width = decoded_image.width;
-        frame->height = decoded_image.height;
-        frame->has_yuv_planes = false;
-        frame->color_transfer = MediaColorTransfer::Srgb;
-        frame->pixels = std::move(decoded_image.pixels);
-        decoded_frame = std::move(frame);
+        if (!decoded_frame) {
+            return true;
+        }
         use_decoded_frame = true;
         break;
     }
     case MediaSourceType::ImageSequence: {
         upload_key.color_transfer = Nv12ColorTransfer::Srgb;
-        if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
-            if (out_source_framebuffer) {
-                *out_source_framebuffer = cached;
-            }
-            return true;
-        }
-        if (!read_image_rgba8(
-                source.sample_resolved_path.c_str(),
-                &decoded_image)) {
+        if (!loadStillImageFrame(
+                source,
+                upload_key,
+                out_source_framebuffer,
+                &decoded_frame)) {
             return false;
         }
-        auto frame = std::make_shared<DecodedVideoFrame>();
-        frame->width = decoded_image.width;
-        frame->height = decoded_image.height;
-        frame->has_yuv_planes = false;
-        frame->color_transfer = MediaColorTransfer::Srgb;
-        frame->pixels = std::move(decoded_image.pixels);
-        decoded_frame = std::move(frame);
+        if (!decoded_frame) {
+            return true;
+        }
         use_decoded_frame = true;
         break;
     }
@@ -740,6 +723,40 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
         MediaDecodeWorkerKey decode_key =
             make_video_decode_key(source, source.frame_request);
         rememberVideoUploadKey(decode_key, upload_key);
+    }
+    return true;
+}
+
+bool MediaSourceResolver::loadStillImageFrame(
+    const MediaLayerSourceResult& source,
+    const MediaFrameUploadKey& upload_key,
+    const Framebuffer** out_source_framebuffer,
+    std::shared_ptr<const DecodedVideoFrame>* out_decoded_frame) {
+    if (out_decoded_frame) {
+        out_decoded_frame->reset();
+    }
+    if (const Framebuffer* cached = m_upload_cache.find(upload_key)) {
+        if (out_source_framebuffer) {
+            *out_source_framebuffer = cached;
+        }
+        return true;
+    }
+
+    ImageRgba8 decoded_image;
+    if (!read_image_rgba8(
+            source.sample_resolved_path.c_str(),
+            &decoded_image)) {
+        return false;
+    }
+
+    auto frame = std::make_shared<DecodedVideoFrame>();
+    frame->width = decoded_image.width;
+    frame->height = decoded_image.height;
+    frame->has_yuv_planes = false;
+    frame->color_transfer = MediaColorTransfer::Srgb;
+    frame->pixels = std::move(decoded_image.pixels);
+    if (out_decoded_frame) {
+        *out_decoded_frame = std::move(frame);
     }
     return true;
 }

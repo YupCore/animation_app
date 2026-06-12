@@ -100,73 +100,25 @@ bool MediaLayerRenderer::renderLayer(
     }
 
     const Framebuffer* source_for_layer = resolved_source;
-    const bool source_from_cache = false;
-
-    out_items->push_back(LayerStepResult{
-        LayerStepKind::RenderLayer,
-        LayerRenderOutputPlacement::LayerContent,
-        nullptr,
-        source_for_layer,
-        source_from_cache,
-    });
-
-    return buildLayerOutput(
-        source,
-        *source_for_layer,
-        request.frame,
-        request.cache,
-        request.quality_tier,
-        out_items);
-}
-
-bool MediaLayerRenderer::buildLayerOutput(
-    const MediaLayerSourceResult& source,
-    const Framebuffer& source_framebuffer,
-    FrameTime frame,
-    FrameCache* cache,
-    std::uint32_t quality_tier,
-    std::vector<LayerStepResult>* out_items) const {
-    if (!out_items || !m_post_processor) {
-        return false;
-    }
-
     const FrameCacheKey post_effect_key = make_post_effect_key(
-        make_media_key_source(source, frame, quality_tier),
-        source_framebuffer);
-    const Framebuffer* processed_source = nullptr;
-    if (!m_post_processor->process(
+        make_media_key_source(source, request.frame, request.quality_tier),
+        *source_for_layer);
+    if (!m_post_processor->buildLayerContent(
             LayerPostProcessRequest{
                 source.layer,
-                frame,
+                request.frame,
                 nullptr,
-                &source_framebuffer,
-                cache,
+                source_for_layer,
+                request.cache,
                 &post_effect_key,
             },
-            &processed_source,
+            source.render_transform,
             out_items)) {
         ENGINE_LOG_ERROR(
-            "MediaLayerRenderer::buildLayerOutput - post-process failed for layer %u",
+            "MediaLayerRenderer::renderLayer - post-process failed for layer %u",
             source.layer ? source.layer->id : 0u);
         return false;
     }
-    if (!processed_source || !processed_source->isValid()) {
-        ENGINE_LOG_ERROR(
-            "MediaLayerRenderer::buildLayerOutput - missing source for layer %u",
-            source.layer ? source.layer->id : 0u);
-        return false;
-    }
-
-    out_items->push_back(LayerStepResult{
-        LayerStepKind::CompositeItem,
-        LayerRenderOutputPlacement::LayerContent,
-        nullptr,
-        processed_source,
-        false,
-        render_transform_for_source_framebuffer(
-            source.render_transform,
-            *processed_source),
-    });
     return true;
 }
 

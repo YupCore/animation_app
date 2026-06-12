@@ -35,6 +35,10 @@ public:
         EffectPass* effect_pass = nullptr,
         EvaluatedEffectsCache* evaluated_effects_cache = nullptr);
 
+    bool buildLayerContent(
+        const LayerPostProcessRequest& request,
+        const LayerRenderTransform& render_transform,
+        std::vector<LayerStepResult>* out_steps);
     bool process(
         const LayerPostProcessRequest& request,
         const Framebuffer** out_result_framebuffer,

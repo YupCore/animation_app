@@ -46,6 +46,19 @@ struct CompositionRenderRequest {
 
 class CompositionRenderer {
 public:
+    struct NestedCompositionRenderRequest {
+        const ProjectDocument* document = nullptr;
+        const Composition* composition = nullptr;
+        const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
+        FrameCache* cache = nullptr;
+        std::uint32_t quality_tier = 0u;
+        FrameTime frame;
+        std::size_t layer_end_exclusive = 0u;
+        bool include_onion_skin = false;
+        bool preserve_output_target = true;
+        std::vector<std::uint32_t>* recursion_stack = nullptr;
+    };
+
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
         EffectPass* effect_pass = nullptr);
@@ -70,7 +83,7 @@ public:
         std::size_t layer_end_exclusive,
         Framebuffer& output_target);
     bool renderChildComposition(
-        const ChildCompositionRenderRequest& request,
+        const NestedCompositionRenderRequest& request,
         Framebuffer& output_target,
         const Framebuffer** out_final_output);
 

@@ -94,7 +94,7 @@ bool CompositionLayerRenderer::renderLayer(
 
     const Framebuffer* child_output = nullptr;
     if (!request.composition_renderer->renderChildComposition(
-            ChildCompositionRenderRequest{
+            CompositionRenderer::NestedCompositionRenderRequest{
                 request.document,
                 source.source_composition,
                 request.runtime_lookup,
@@ -123,21 +123,10 @@ bool CompositionLayerRenderer::renderLayer(
     }
 
     const Framebuffer* source_for_layer = child_output;
-    const bool source_from_cache = false;
-
-    out_items->push_back(LayerStepResult{
-        LayerStepKind::RenderLayer,
-        LayerRenderOutputPlacement::LayerContent,
-        nullptr,
-        source_for_layer,
-        source_from_cache,
-    });
-
-    const Framebuffer* processed_source = nullptr;
     const FrameCacheKey post_effect_key = make_post_effect_key(
         make_composition_key_source(source, request.frame, request.quality_tier),
         *source_for_layer);
-    if (!m_post_processor->process(
+    if (!m_post_processor->buildLayerContent(
             LayerPostProcessRequest{
                 source.layer,
                 request.frame,
@@ -146,30 +135,13 @@ bool CompositionLayerRenderer::renderLayer(
                 request.cache,
                 &post_effect_key,
             },
-            &processed_source,
+            source.render_transform,
             out_items)) {
         ENGINE_LOG_ERROR(
             "CompositionLayerRenderer::renderLayer - post-process failed for layer %u",
             request.layer->id);
         return false;
     }
-    if (!processed_source || !processed_source->isValid()) {
-        ENGINE_LOG_ERROR(
-            "CompositionLayerRenderer::renderLayer - post-process output invalid for layer %u",
-            request.layer->id);
-        return false;
-    }
-
-    out_items->push_back(LayerStepResult{
-        LayerStepKind::CompositeItem,
-        LayerRenderOutputPlacement::LayerContent,
-        nullptr,
-        processed_source,
-        false,
-        render_transform_for_source_framebuffer(
-            source.render_transform,
-            *processed_source),
-    });
     return true;
 }
 

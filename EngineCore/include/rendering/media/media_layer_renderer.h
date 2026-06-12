@@ -35,14 +35,6 @@ public:
         std::vector<LayerStepResult>* out_items);
 
 private:
-    bool buildLayerOutput(
-        const MediaLayerSourceResult& source,
-        const Framebuffer& source_framebuffer,
-        FrameTime frame,
-        FrameCache* cache,
-        std::uint32_t quality_tier,
-        std::vector<LayerStepResult>* out_items) const;
-
     MediaSourceResolver* m_source_resolver = nullptr;
     LayerPostProcessor* m_post_processor = nullptr;
 };

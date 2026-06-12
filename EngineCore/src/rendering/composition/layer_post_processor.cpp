@@ -55,6 +55,45 @@ LayerPostProcessor::LayerPostProcessor(
       m_disk_cache(),
       m_evaluated_effects_cache(evaluated_effects_cache) {}
 
+bool LayerPostProcessor::buildLayerContent(
+    const LayerPostProcessRequest& request,
+    const LayerRenderTransform& render_transform,
+    std::vector<LayerStepResult>* out_steps) {
+    if (!out_steps ||
+        !request.source_framebuffer ||
+        !request.source_framebuffer->isValid()) {
+        return false;
+    }
+
+    out_steps->push_back(LayerStepResult{
+        LayerStepKind::RenderLayer,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        request.source_framebuffer,
+        false,
+    });
+
+    const Framebuffer* processed_source = nullptr;
+    if (!process(request, &processed_source, out_steps)) {
+        return false;
+    }
+    if (!processed_source || !processed_source->isValid()) {
+        return false;
+    }
+
+    out_steps->push_back(LayerStepResult{
+        LayerStepKind::CompositeItem,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        processed_source,
+        false,
+        render_transform_for_source_framebuffer(
+            render_transform,
+            *processed_source),
+    });
+    return true;
+}
+
 bool LayerPostProcessor::process(
     const LayerPostProcessRequest& request,
     const Framebuffer** out_result_framebuffer,

@@ -19,19 +19,6 @@ class FrameCache;
 class CompositionLayerSourceResolver;
 class LayerPostProcessor;
 
-struct ChildCompositionRenderRequest {
-    const ProjectDocument* document = nullptr;
-    const Composition* composition = nullptr;
-    const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
-    FrameCache* cache = nullptr;
-    std::uint32_t quality_tier = 0u;
-    FrameTime frame;
-    std::size_t layer_end_exclusive = 0u;
-    bool include_onion_skin = false;
-    bool preserve_output_target = true;
-    std::vector<std::uint32_t>* recursion_stack = nullptr;
-};
-
 class CompositionLayerRenderer {
 public:
     struct Request {

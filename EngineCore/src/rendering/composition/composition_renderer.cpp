@@ -429,7 +429,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
 }
 
 bool CompositionRenderer::renderChildComposition(
-    const ChildCompositionRenderRequest& request,
+    const CompositionRenderer::NestedCompositionRenderRequest& request,
     Framebuffer& output_target,
     const Framebuffer** out_final_output) {
     if (!request.document ||
