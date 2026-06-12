@@ -569,7 +569,8 @@ bool probe_encoder_candidate(
     int height,
     std::uint32_t rate_control,
     float bitrate_mbps,
-    AVPixelFormat* out_pixel_format)
+    AVPixelFormat* out_pixel_format,
+    std::string* out_error)
 {
     CodecContextOwner codec_context;
     AVPixelFormat pixel_format = AV_PIX_FMT_NONE;
@@ -586,6 +587,12 @@ bool probe_encoder_candidate(
             &codec_context,
             &pixel_format,
             &error)) {
+        if (out_error) {
+            *out_error = error.empty()
+                ? std::string("failed to prepare encoder context for ") +
+                      candidate.id
+                : error;
+        }
         return false;
     }
 
@@ -596,10 +603,20 @@ bool probe_encoder_candidate(
             height,
             &frame,
             &error)) {
+        if (out_error) {
+            *out_error = error.empty()
+                ? std::string("failed to allocate probe frame for ") +
+                      candidate.id
+                : error;
+        }
         return false;
     }
 
     if (av_frame_make_writable(frame.frame) < 0) {
+        if (out_error) {
+            *out_error = std::string("failed to make probe frame writable for ") +
+                         candidate.id;
+        }
         return false;
     }
     for (int plane = 0; plane < AV_NUM_DATA_POINTERS; ++plane) {
@@ -618,11 +635,19 @@ bool probe_encoder_candidate(
 
     const int send_result = avcodec_send_frame(codec_context.ctx, frame.frame);
     if (send_result < 0) {
+        if (out_error) {
+            *out_error = std::string("failed to send probe frame: ") +
+                         ffmpeg_utils::error_string(send_result);
+        }
         return false;
     }
 
     PacketOwner packet(av_packet_alloc());
     if (!packet.packet) {
+        if (out_error) {
+            *out_error = std::string("failed to allocate probe packet for ") +
+                         candidate.id;
+        }
         return false;
     }
 
@@ -634,6 +659,10 @@ bool probe_encoder_candidate(
             break;
         }
         if (receive_result < 0) {
+            if (out_error) {
+                *out_error = std::string("failed to receive probe packet: ") +
+                             ffmpeg_utils::error_string(receive_result);
+            }
             return false;
         }
         produced_packet = true;
@@ -644,6 +673,10 @@ bool probe_encoder_candidate(
     if (!produced_packet) {
         const int flush_result = avcodec_send_frame(codec_context.ctx, nullptr);
         if (flush_result < 0 && flush_result != AVERROR_EOF) {
+            if (out_error) {
+                *out_error = std::string("failed to flush probe encoder: ") +
+                             ffmpeg_utils::error_string(flush_result);
+            }
             return false;
         }
         while (true) {
@@ -654,6 +687,10 @@ bool probe_encoder_candidate(
                 break;
             }
             if (receive_result < 0) {
+                if (out_error) {
+                    *out_error = std::string("failed to receive flushed probe packet: ") +
+                                 ffmpeg_utils::error_string(receive_result);
+                }
                 return false;
             }
             produced_packet = true;
@@ -663,6 +700,10 @@ bool probe_encoder_candidate(
     }
 
     if (!produced_packet) {
+        if (out_error) {
+            *out_error = std::string("encoder produced no probe packet: ") +
+                         candidate.id;
+        }
         return false;
     }
 
@@ -741,9 +782,15 @@ bool resolve_encoder_for_request(
 
     ResolvedEncoder resolved;
     resolved.pair = pair;
+    std::string hardware_failure;
+    std::string software_failure;
 
-    const auto try_candidate = [&](const EncoderCandidateSpec* candidate) -> bool {
+    const auto try_candidate =
+        [&](const EncoderCandidateSpec* candidate, std::string* out_failure) -> bool {
         if (!candidate) {
+            if (out_failure) {
+                *out_failure = "encoder candidate is unavailable";
+            }
             return false;
         }
         AVPixelFormat pixel_format = AV_PIX_FMT_NONE;
@@ -754,7 +801,12 @@ bool resolve_encoder_for_request(
                 height,
                 request.rate_control,
                 request.bitrate_mbps,
-                &pixel_format)) {
+                &pixel_format,
+                out_failure)) {
+            if (out_failure && out_failure->empty()) {
+                *out_failure = std::string("probe failed for encoder ") +
+                               candidate->id;
+            }
             return false;
         }
         resolved.candidate = candidate;
@@ -764,25 +816,48 @@ bool resolve_encoder_for_request(
 
     switch (static_cast<EngineMediaExportEncoderMode>(request.encoder_mode)) {
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_AUTO:
-        if (!try_candidate(pair->hardware) && !try_candidate(pair->software)) {
+        if (!try_candidate(pair->hardware, &hardware_failure) &&
+            !try_candidate(pair->software, &software_failure)) {
             if (out_error) {
-                *out_error = "no usable encoder found for requested export";
+                *out_error =
+                    "no usable encoder found for requested export; hardware " +
+                    std::string(pair->hardware ? pair->hardware->id : "<none>") +
+                    " failed: " +
+                    (hardware_failure.empty() ? std::string("unavailable")
+                                              : hardware_failure) +
+                    "; software " +
+                    std::string(pair->software ? pair->software->id : "<none>") +
+                    " failed: " +
+                    (software_failure.empty() ? std::string("unavailable")
+                                              : software_failure);
             }
             return false;
         }
         break;
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_HARDWARE:
-        if (!try_candidate(pair->hardware)) {
+        if (!try_candidate(pair->hardware, &hardware_failure)) {
             if (out_error) {
-                *out_error = "requested encoder mode is unavailable for export";
+                *out_error =
+                    "requested hardware encoder is unavailable for export: " +
+                    std::string(pair->hardware ? pair->hardware->id : "<none>") +
+                    " (" +
+                    (hardware_failure.empty() ? std::string("unavailable")
+                                              : hardware_failure) +
+                    ")";
             }
             return false;
         }
         break;
     case ENGINE_MEDIA_EXPORT_ENCODER_MODE_SOFTWARE:
-        if (!try_candidate(pair->software)) {
+        if (!try_candidate(pair->software, &software_failure)) {
             if (out_error) {
-                *out_error = "requested encoder mode is unavailable for export";
+                *out_error =
+                    "requested software encoder is unavailable for export: " +
+                    std::string(pair->software ? pair->software->id : "<none>") +
+                    " (" +
+                    (software_failure.empty() ? std::string("unavailable")
+                                              : software_failure) +
+                    ")";
             }
             return false;
         }

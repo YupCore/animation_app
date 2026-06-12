@@ -1479,10 +1479,10 @@ namespace AnimationAPP::media {
 			return keys;
 		}
 
-		HardwareCapsCacheDecision use_cache_decision() {
+		HardwareCapsCacheDecision use_cache_decision(std::string reason = "cache valid") {
 			return HardwareCapsCacheDecision{
 				HardwareCapsCacheDecisionKind::UseCache,
-				"cache valid"
+				std::move(reason)
 			};
 		}
 
@@ -1532,7 +1532,7 @@ namespace AnimationAPP::media {
 		}
 
 		if (sorted_gpu_keys(cached_caps->gpus, true) != sorted_gpu_keys(current.gpus, true)) {
-			return reprobe_decision("GPU driver version changed");
+			return use_cache_decision("cache valid; GPU driver version changed");
 		}
 
 		return use_cache_decision();

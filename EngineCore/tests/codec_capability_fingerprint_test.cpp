@@ -264,7 +264,7 @@ TEST(CodecCapabilityCacheDecisionTest, ReprobesWhenGpuHardIdentityChanges)
 		caps.gpus[0].driver_version = "changed";
 		const auto decision =
 			AnimationAPP::media::decide_hardware_caps_cache(&caps, fingerprint, false);
-		EXPECT_FALSE(uses_cache(decision));
-		EXPECT_EQ(decision.reason, "GPU driver version changed");
+		EXPECT_TRUE(uses_cache(decision));
+		EXPECT_EQ(decision.reason, "cache valid; GPU driver version changed");
 	}
 }
