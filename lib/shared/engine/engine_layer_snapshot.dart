@@ -47,6 +47,7 @@ class EngineLayerSnapshot {
     required this.name,
     this.labelSlot = 0,
     required this.visible,
+    this.audioEnabled = true,
     required this.locked,
     required this.fxCount,
     required this.sourceCompositionId,
@@ -85,6 +86,7 @@ class EngineLayerSnapshot {
   final String name;
   final int labelSlot;
   final bool visible;
+  final bool audioEnabled;
   final bool locked;
   final int fxCount;
   final int sourceCompositionId;
@@ -129,6 +131,7 @@ class EngineLayerSnapshot {
     final name = map['name'];
     final labelSlot = map['labelSlot'] ?? 0;
     final visible = map['visible'];
+    final audioEnabled = map['audioEnabled'] ?? true;
     final locked = map['locked'];
     final fxCount = map['fxCount'];
     final sourceCompositionId = map['sourceCompositionId'];
@@ -178,6 +181,9 @@ class EngineLayerSnapshot {
     }
     if (visible is! bool) {
       throw const FormatException('layer visible must be bool');
+    }
+    if (audioEnabled is! bool) {
+      throw const FormatException('layer audioEnabled must be bool');
     }
     if (locked is! bool) {
       throw const FormatException('layer locked must be bool');
@@ -291,6 +297,7 @@ class EngineLayerSnapshot {
       name: name,
       labelSlot: labelSlot,
       visible: visible,
+      audioEnabled: audioEnabled,
       locked: locked,
       fxCount: fxCount,
       sourceCompositionId: sourceCompositionId,
@@ -333,6 +340,7 @@ class EngineLayerSnapshot {
         other.name == name &&
         other.labelSlot == labelSlot &&
         other.visible == visible &&
+        other.audioEnabled == audioEnabled &&
         other.locked == locked &&
         other.fxCount == fxCount &&
         other.sourceCompositionId == sourceCompositionId &&
@@ -373,6 +381,7 @@ class EngineLayerSnapshot {
     name,
     labelSlot,
     visible,
+    audioEnabled,
     locked,
     fxCount,
     sourceCompositionId,

@@ -810,6 +810,30 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         );
   }
 
+  // Called by track names panel. Keep provider facade stable.
+  Future<void> toggleLayerAudioEnabled(EngineLayerSnapshot layer) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<bool>(
+            label: 'Layer Audio Enabled',
+            before: layer.audioEnabled,
+            after: !layer.audioEnabled,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerAudioEnabled(
+                  compositionId: compositionId,
+                  layerId: layer.id,
+                  audioEnabled: value,
+                ),
+          ),
+        );
+  }
+
   // Called by track names panel via toggleLayerVisibility history apply. Keep provider facade stable.
   Future<void> applyLayerVisibility({
     required int compositionId,
@@ -833,6 +857,33 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     }
     await _refreshLayersAndTimelineAfter(
       'layer visibility command',
+      compositionId,
+    );
+  }
+
+  // Called by track names panel via toggleLayerAudioEnabled history apply. Keep provider facade stable.
+  Future<void> applyLayerAudioEnabled({
+    required int compositionId,
+    required int layerId,
+    required bool audioEnabled,
+  }) async {
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerAudioEnabled(
+            compositionId: compositionId,
+            layerId: layerId,
+            audioEnabled: audioEnabled,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer audio enabled command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'layer audio enabled command',
       compositionId,
     );
   }

@@ -1097,6 +1097,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
     imported.default_layer_duration_frames = 48u;
     imported.has_video = false;
     imported.has_audio = true;
+    imported.audio_stream_index = imported.content.stream_index;
     imported.audio_sample_rate = 48000u;
     imported.audio_channel_count = 2u;
     imported.audio_duration_seconds = 2.0;
@@ -1111,7 +1112,6 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
     audio.source_length_samples = 9600;
     audio.gain = 0.9f;
     audio.pan = 0.25f;
-    audio.muted = false;
     audio.solo = true;
 
     AnimationAPP::Layer* layer = AnimationAPP::create_audio_layer(
@@ -1122,6 +1122,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
         7u,
         "VO");
     ASSERT_NE(layer, nullptr);
+    layer->audio_enabled = true;
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
@@ -1164,7 +1165,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
     EXPECT_EQ(loaded_audio->source_length_samples, 9600);
     EXPECT_FLOAT_EQ(loaded_audio->gain, 0.9f);
     EXPECT_FLOAT_EQ(loaded_audio->pan, 0.25f);
-    EXPECT_FALSE(loaded_audio->muted);
+    EXPECT_TRUE(loaded_layer.audio_enabled);
     EXPECT_TRUE(loaded_audio->solo);
 
     std::error_code ec;

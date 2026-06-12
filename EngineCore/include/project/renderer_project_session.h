@@ -225,6 +225,7 @@ public:
         Renderer& renderer,
         std::uint32_t composition_id,
         const AudioLayerContent& content,
+        bool audio_enabled,
         FrameIndex start_frame,
         std::uint32_t layer_duration_frames,
         std::uint32_t label_slot,
@@ -257,6 +258,11 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         bool visible);
+    bool setLayerAudioEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        bool audio_enabled);
     bool setLayerFrameRange(
         Renderer& renderer,
         std::uint32_t composition_id,
@@ -265,14 +271,15 @@ public:
     bool getAudioLayerProperties(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        AudioLayerContent* out_content) const;
+        AudioLayerContent* out_content,
+        bool* out_audio_enabled = nullptr) const;
     bool setAudioLayerProperties(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         float gain,
         float pan,
-        bool muted,
+        bool audio_enabled,
         bool solo);
 
 private:

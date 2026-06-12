@@ -57,11 +57,25 @@ bool CompositionLayerSourceResolver::resolveLayer(
     if (!source_composition) {
         return false;
     }
+    FrameTime source_frame;
+    if (!map_composition_layer_frame_time(
+            parent,
+            layer,
+            *source_composition,
+            frame,
+            &source_frame) ||
+        source_frame.frame_index < 0 ||
+        source_frame.frame_index >=
+            static_cast<std::int64_t>(source_composition->duration_frames)) {
+        *out_source = CompositionLayerSourceResult{};
+        return true;
+    }
 
     CompositionLayerSourceResult result;
     result.layer = &layer;
     result.parent_composition_id = parent.id;
     result.source_composition = source_composition;
+    result.source_frame = source_frame;
     if (!build_composition_layer_render_transform(
             parent,
             layer,

@@ -21,6 +21,7 @@ struct AudioLayerMixItem {
     std::uint32_t stream_index = 0u;
     std::uint32_t composition_fps_num = 0u;
     std::uint32_t composition_fps_den = 0u;
+    std::int64_t composition_zero_sample = 0;
 
     std::int64_t timeline_start_sample = 0;
     std::int64_t timeline_end_sample = 0;

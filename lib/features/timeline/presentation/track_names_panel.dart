@@ -1515,8 +1515,23 @@ class _TimelineLayerTableRowState
                   key: ValueKey('timeline-layer-cell-sound-${widget.layer.id}'),
                   width: widths.sound,
                   child: _TimelineIconButton(
+                    key: ValueKey('timeline-layer-sound-${widget.layer.id}'),
+                    enabled: true,
                     width: widths.sound,
-                    child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 16),
+                    onTap: () {
+                      unawaited(
+                        ref
+                            .read(timelinePanelControllerProvider.notifier)
+                            .toggleLayerAudioEnabled(widget.layer),
+                      );
+                    },
+                    child: Opacity(
+                      opacity: widget.layer.audioEnabled ? 1.0 : 0.45,
+                      child: SvgPicture.asset(
+                        CustomIcon.soundSpeaker,
+                        width: 16,
+                      ),
+                    ),
                   ),
                 ),
                 SizedBox(

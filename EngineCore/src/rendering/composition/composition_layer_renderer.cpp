@@ -100,7 +100,7 @@ bool CompositionLayerRenderer::renderLayer(
                 request.runtime_lookup,
                 request.cache,
                 request.quality_tier,
-                request.frame,
+                source.source_frame,
                 source.source_composition->layers.size(),
                 false,
                 true,

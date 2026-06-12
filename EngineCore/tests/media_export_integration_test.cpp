@@ -490,6 +490,7 @@ TEST_F(MediaExportIntegrationFixture, ExportMuxesAudioWhenAudibleAudioLayerExist
     ASSERT_TRUE(engine->createAudioLayer(
         engine->activeCompositionId(),
         content,
+        true,
         0,
         project_params.duration_frames,
         0u,
@@ -555,6 +556,7 @@ TEST_F(MediaExportIntegrationFixture, ExportFailsEarlyWhenAudibleAudioSourceIsMi
     ASSERT_TRUE(engine->createAudioLayer(
         engine->activeCompositionId(),
         content,
+        true,
         0,
         project_params.duration_frames,
         0u,

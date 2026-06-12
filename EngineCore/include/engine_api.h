@@ -398,7 +398,7 @@ typedef struct {
     uint32_t media_missing;
     char name[ENGINE_LAYER_SUMMARY_NAME_CAPACITY];
     uint32_t label_slot;
-    uint32_t reserved0;
+    uint32_t audio_enabled;
     int64_t start_frame;
     int64_t end_frame_exclusive;
     float position_x;
@@ -433,7 +433,7 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.media_missing = 0u;
     summary.name[0] = '\0';
     summary.label_slot = 0u;
-    summary.reserved0 = 0u;
+    summary.audio_enabled = 1u;
     summary.start_frame = 0;
     summary.end_frame_exclusive = 1;
     summary.position_x = 0.0f;
@@ -1910,6 +1910,7 @@ typedef enum {
     ENGINE_COMMAND_SET_KEYFRAME_INTERPOLATION = 48,
     ENGINE_COMMAND_SET_KEYFRAME_TANGENTS = 49,
     ENGINE_COMMAND_RELOAD_SHADERS = 50,
+    ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED = 51,
 } EngineCommandType;
 
 typedef struct {

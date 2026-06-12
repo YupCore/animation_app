@@ -77,7 +77,8 @@ enum EngineCommandType {
   movePropertyKeyframes(47),
   setKeyframeInterpolation(48),
   setKeyframeTangents(49),
-  reloadShaders(50);
+  reloadShaders(50),
+  setLayerAudioEnabled(51);
 
   const EngineCommandType(this.value);
   final int value;
@@ -2470,6 +2471,25 @@ class EngineService extends _$EngineService {
                 ..writeU32(compositionId)
                 ..writeU32(layerId)
                 ..writeU32(visible ? 1 : 0))
+              .toBytes(),
+    );
+  }
+
+  Future<void> setLayerAudioEnabled({
+    required int compositionId,
+    required int layerId,
+    required bool audioEnabled,
+  }) async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerAudioEnabled,
+      operation: 'setLayerAudioEnabled',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(audioEnabled ? 1 : 0))
               .toBytes(),
     );
   }

@@ -1988,7 +1988,6 @@ EngineStatus engine_create_audio_layer(
     content.source_length_samples = params->source_length_samples;
     content.gain = params->gain;
     content.pan = params->pan;
-    content.muted = params->muted != 0u;
     content.solo = params->solo != 0u;
 
     auto* engine = EngineFromHandle(handle);
@@ -2006,6 +2005,7 @@ EngineStatus engine_create_audio_layer(
     if (!engine->createAudioLayer(
             params->composition_id,
             content,
+            params->muted == 0u,
             params->start_frame,
             params->layer_duration_frames,
             params->label_slot,
@@ -2045,7 +2045,12 @@ EngineStatus engine_get_audio_layer_properties(
 
     auto* engine = EngineFromHandle(handle);
     AnimationAPP::AudioLayerContent content;
-    if (!engine->getAudioLayerProperties(composition_id, layer_id, &content)) {
+    bool audio_enabled = true;
+    if (!engine->getAudioLayerProperties(
+            composition_id,
+            layer_id,
+            &content,
+            &audio_enabled)) {
         SetLastError("engine_get_audio_layer_properties: renderer rejected audio layer query");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -2056,7 +2061,7 @@ EngineStatus engine_get_audio_layer_properties(
     properties.layer_id = layer_id;
     properties.source_id = content.imported_source_id;
     properties.stream_index = content.stream_index;
-    properties.muted = content.muted ? 1u : 0u;
+    properties.muted = audio_enabled ? 0u : 1u;
     properties.solo = content.solo ? 1u : 0u;
     properties.source_start_sample = content.source_start_sample;
     properties.source_length_samples = content.source_length_samples;
@@ -2104,7 +2109,7 @@ EngineStatus engine_set_audio_layer_properties(
             properties->layer_id,
             properties->gain,
             properties->pan,
-            properties->muted != 0u,
+            properties->muted == 0u,
             properties->solo != 0u)) {
         SetLastError("engine_set_audio_layer_properties: renderer rejected audio layer properties");
         return ENGINE_STATUS_ENGINE_FAILURE;

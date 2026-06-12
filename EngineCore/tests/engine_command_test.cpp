@@ -4037,8 +4037,8 @@ TEST_F(EngineCommandFixture, AudioLayerMixItemsFollowAnimatedGainAndFrameRangeEd
     EXPECT_EQ(items[0].timeline_start_sample, 10000);
     EXPECT_EQ(items[0].timeline_end_sample, 50000);
     EXPECT_EQ(items[0].source_start_sample, 1200);
-    EXPECT_EQ(items[0].composition_fps_num, 48000u);
-    EXPECT_EQ(items[0].composition_fps_den, 10000u);
+    EXPECT_EQ(items[0].composition_fps_num, 24u);
+    EXPECT_EQ(items[0].composition_fps_den, 1u);
     EXPECT_FLOAT_EQ(items[0].gain, 1.0f);
     ASSERT_EQ(items[0].gain_channel.keyframes.size(), 2u);
     EXPECT_FLOAT_EQ(items[0].gain_channel.keyframes[0].value, 1.0f);
@@ -4062,6 +4062,127 @@ TEST_F(EngineCommandFixture, AudioLayerMixItemsFollowAnimatedGainAndFrameRangeEd
     ASSERT_EQ(items.size(), 2u);
     EXPECT_EQ(items[0].timeline_start_sample, 16000);
     EXPECT_EQ(items[0].timeline_end_sample, 36000);
+}
+
+TEST_F(EngineCommandFixture, NestedPrecompAudioMapsToLayerInPointAndHonorsAudioGates) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 96u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::ProjectDocument& document = session.document();
+    AnimationAPP::Composition* root =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(root, nullptr);
+
+    AnimationAPP::Composition child = *root;
+    child.id = 2u;
+    child.name = "Child";
+    child.fps_num = 12u;
+    child.fps_den = 1u;
+    child.duration_frames = 24u;
+    child.active_frame = AnimationAPP::FrameTime{};
+    child.active_layer_id = 0u;
+    child.layers.clear();
+    document.compositions.push_back(child);
+    root = AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(root, nullptr);
+    AnimationAPP::Composition* child_comp =
+        AnimationAPP::find_composition_by_id(document, 2u);
+    ASSERT_NE(child_comp, nullptr);
+
+    AnimationAPP::ImportedMediaSource imported;
+    imported.source_id = 101u;
+    imported.content.source_type = AnimationAPP::MediaSourceType::Audio;
+    imported.content.primary_uri = "file:///D:/media/precomp-tone.wav";
+    imported.content.stream_index = 1u;
+    imported.content.source_in_seconds = 0.0;
+    imported.content.source_out_seconds = 2.0;
+    imported.display_name = "precomp-tone.wav";
+    imported.default_layer_duration_frames = 24u;
+    imported.has_audio = true;
+    imported.audio_stream_index = 1u;
+    imported.audio_sample_rate = 48000u;
+    imported.audio_channel_count = 2u;
+    imported.audio_duration_seconds = 2.0;
+    imported.can_create_audio_layer = true;
+    document.imported_media.push_back(imported);
+
+    AnimationAPP::AudioLayerContent audio;
+    audio.imported_source_id = imported.source_id;
+    audio.stream_index = imported.audio_stream_index;
+    audio.source_start_sample = 0;
+    audio.source_length_samples = 0;
+    audio.gain = 1.0f;
+    audio.pan = 0.0f;
+
+    AnimationAPP::Layer* child_audio = AnimationAPP::create_audio_layer(
+        document,
+        child_comp->id,
+        audio,
+        {0, 12},
+        3u,
+        "Child Tone");
+    ASSERT_NE(child_audio, nullptr);
+
+    AnimationAPP::AnimationChannel gain;
+    gain.domain = AnimationAPP::PropertyDomain::LayerAudio;
+    gain.slot_index = 0u;
+    gain.component_index = 0u;
+    gain.keyframes.push_back(
+        {AnimationAPP::FrameTime{0},
+         1.0f,
+         AnimationAPP::AnimationInterpolationMode::Linear});
+    gain.keyframes.push_back(
+        {AnimationAPP::FrameTime{12},
+         0.5f,
+         AnimationAPP::AnimationInterpolationMode::Linear});
+    child_audio->animation.channels.push_back(gain);
+
+    AnimationAPP::Layer* precomp_layer = AnimationAPP::create_composition_layer(
+        document,
+        root->id,
+        child_comp->id,
+        2u);
+    ASSERT_NE(precomp_layer, nullptr);
+    precomp_layer->frame_range.start_frame = 24;
+    precomp_layer->frame_range.end_frame_exclusive = 48;
+
+    std::vector<AnimationAPP::AudioLayerMixItem> items;
+    ASSERT_TRUE(session.getAudioLayerMixItems(root->id, &items));
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].layer_id, child_audio->id);
+    EXPECT_EQ(items[0].composition_fps_num, 12u);
+    EXPECT_EQ(items[0].composition_fps_den, 1u);
+    EXPECT_EQ(items[0].composition_zero_sample, 48000);
+    EXPECT_EQ(items[0].timeline_start_sample, 48000);
+    EXPECT_EQ(items[0].timeline_end_sample, 96000);
+    ASSERT_EQ(items[0].gain_channel.keyframes.size(), 2u);
+    EXPECT_EQ(items[0].gain_channel.keyframes[0].frame.frame_index, 0);
+    EXPECT_EQ(items[0].gain_channel.keyframes[1].frame.frame_index, 12);
+
+    precomp_layer->visible = false;
+    ASSERT_TRUE(session.getAudioLayerMixItems(root->id, &items));
+    EXPECT_TRUE(items.empty());
+
+    precomp_layer->visible = true;
+    precomp_layer->audio_enabled = false;
+    ASSERT_TRUE(session.getAudioLayerMixItems(root->id, &items));
+    EXPECT_TRUE(items.empty());
+
+    precomp_layer->audio_enabled = true;
+    child_audio->audio_enabled = false;
+    ASSERT_TRUE(session.getAudioLayerMixItems(root->id, &items));
+    EXPECT_TRUE(items.empty());
 }
 
 TEST_F(EngineCommandFixture, DeletingImportedVideoLayerHalvesDoesNotDeleteSiblingLayer) {
@@ -4141,6 +4262,7 @@ TEST_F(EngineCommandFixture, DeletingImportedVideoLayerHalvesDoesNotDeleteSiblin
         instance->renderer(),
         1u,
         audio,
+        true,
         AnimationAPP::FrameIndex{0},
         48u,
         2u,

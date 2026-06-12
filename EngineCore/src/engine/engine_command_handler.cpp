@@ -48,6 +48,7 @@ bool IsDocumentMutatingCommand(EngineCommandType type)
         case ENGINE_COMMAND_RENAME_LAYER:
         case ENGINE_COMMAND_SET_LAYER_LABEL_SLOT:
         case ENGINE_COMMAND_SET_LAYER_VISIBLE:
+        case ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED:
         case ENGINE_COMMAND_SET_LAYER_FRAME_RANGE:
         case ENGINE_COMMAND_DELETE_LAYER:
         case ENGINE_COMMAND_MOVE_LAYER:
@@ -308,6 +309,24 @@ struct LayerVisibleCommandPayloadV1 {
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
         archive(self.version, self.composition_id, self.layer_id, self.visible);
+    }
+};
+
+struct LayerAudioEnabledCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t audio_enabled = 1u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.audio_enabled);
     }
 };
 
@@ -1271,6 +1290,29 @@ EngineStatus ApplyLayerVisibleCommand(
             payload.layer_id,
             payload.visible != 0u)) {
         SetLastError(std::string(context) + ": renderer failed to set visibility");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerAudioEnabledCommand(
+    AnimationAPP::EngineInstance* engine,
+    const LayerAudioEnabledCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (payload.audio_enabled > 1u) {
+        SetLastError(std::string(context) + ": audio_enabled must be 0 or 1");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!engine->setLayerAudioEnabled(
+            payload.composition_id,
+            payload.layer_id,
+            payload.audio_enabled != 0u)) {
+        SetLastError(std::string(context) + ": renderer failed to set audio enabled");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
@@ -2407,6 +2449,23 @@ EngineResponse DispatchEngineCommand(AnimationAPP::EngineInstance* engine, const
                 context);
             if (status == ENGINE_STATUS_OK) {
                 status = ApplyLayerVisibleCommand(engine, visible_payload, context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED: {
+            LayerAudioEnabledCommandPayloadV1 audio_enabled_payload;
+            const char* context = "engine_post_command: set layer audio enabled";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                audio_enabled_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerAudioEnabledCommand(
+                    engine,
+                    audio_enabled_payload,
+                    context);
             }
             response.statusCode = static_cast<int>(status);
             return response;

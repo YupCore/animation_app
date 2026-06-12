@@ -1694,6 +1694,8 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.label_slot))},
       {flutter::EncodableValue("visible"),
        flutter::EncodableValue(summary.visible != 0u)},
+      {flutter::EncodableValue("audioEnabled"),
+       flutter::EncodableValue(summary.audio_enabled != 0u)},
       {flutter::EncodableValue("locked"),
        flutter::EncodableValue(summary.locked != 0u)},
       {flutter::EncodableValue("fxCount"),
@@ -1760,7 +1762,7 @@ static flutter::EncodableMap LayerSummaryMap(
         flutter::EncodableValue(static_cast<double>(audio_properties->pan)));
     map.insert_or_assign(
         flutter::EncodableValue("audioMuted"),
-        flutter::EncodableValue(audio_properties->muted != 0u));
+        flutter::EncodableValue(summary.audio_enabled == 0u));
     map.insert_or_assign(
         flutter::EncodableValue("audioSolo"),
         flutter::EncodableValue(audio_properties->solo != 0u));

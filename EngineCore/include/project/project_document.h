@@ -187,6 +187,11 @@ bool set_layer_visible(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     bool visible);
+bool set_layer_audio_enabled(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    bool audio_enabled);
 bool set_layer_frame_range(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -204,7 +209,7 @@ bool set_audio_layer_properties(
     std::uint32_t layer_id,
     float gain,
     float pan,
-    bool muted,
+    bool audio_enabled,
     bool solo);
 bool toggle_layer_property_animation(
     ProjectDocument& document,

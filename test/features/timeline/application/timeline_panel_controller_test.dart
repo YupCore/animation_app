@@ -1310,46 +1310,51 @@ void main() {
     ]);
   });
 
-  test('audio preview failure event stops playback with visible error', () async {
-    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [_layer(id: 12)],
-      ),
-      timeline: const EngineCompositionTimelineSnapshot(
-        compositionId: 1,
-        activeLayerId: 12,
-        activeFrame: 0,
-        durationFrames: 600,
-        fpsNumerator: 24,
-        fpsDenominator: 1,
-        rasterLayers: [],
-      ),
-    );
+  test(
+    'audio preview failure event stops playback with visible error',
+    () async {
+      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 600,
+          fpsNumerator: 24,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
 
-    controller.setPlaybackActive(true);
-    await Future<void>.delayed(Duration.zero);
-    fakeEngine.publishPresentationEvent(
-      compositionId: 1,
-      frameIndex: 0,
-      contentRendered: false,
-      reason: 'audio-preview-failed',
-    );
-    await Future<void>.delayed(Duration.zero);
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(Duration.zero);
+      fakeEngine.publishPresentationEvent(
+        compositionId: 1,
+        frameIndex: 0,
+        contentRendered: false,
+        reason: 'audio-preview-failed',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-    final state = container.read(timelinePanelControllerProvider);
-    expect(state.playbackActive, isFalse);
-    expect(state.activeFrameCommitInFlightForPlayback, isFalse);
-    expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
-    expect(state.errorMessage, 'Audio preview failed to start.');
-  });
+      final state = container.read(timelinePanelControllerProvider);
+      expect(state.playbackActive, isFalse);
+      expect(state.activeFrameCommitInFlightForPlayback, isFalse);
+      expect(state.previewBackPressureReason, PreviewBackPressureReason.idle);
+      expect(state.errorMessage, 'Audio preview failed to start.');
+    },
+  );
 
   test(
     'presentation events do not drive frames after playback stops',
@@ -2729,6 +2734,34 @@ void main() {
   );
 
   test(
+    'toggleLayerAudioEnabled commits native command then refreshes row',
+    () async {
+      final layer = _layer(id: 12, audioEnabled: true);
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.toggleLayerAudioEnabled(layer);
+
+      final state = container.read(timelinePanelControllerProvider);
+      expect(fakeEngine.audioEnabledCalls, [const (1, 12, false)]);
+      expect(fakeEngine.layerQueries, [1]);
+      expect(state.layers.single.audioEnabled, isFalse);
+    },
+  );
+
+  test(
     'createRasterLayerAndEditName creates, selects, refreshes, queues inline rename',
     () async {
       final fakeEngine = _TimelineEngineService(layers: []);
@@ -3418,6 +3451,7 @@ EngineLayerSnapshot _layer({
   required int id,
   bool locked = false,
   bool visible = true,
+  bool audioEnabled = true,
   int order = 0,
   int startFrame = 0,
   int endFrameExclusive = 600,
@@ -3437,6 +3471,7 @@ EngineLayerSnapshot _layer({
     kind: EngineLayerKind.raster,
     name: 'Paint $id',
     visible: visible,
+    audioEnabled: audioEnabled,
     locked: locked,
     fxCount: 0,
     sourceCompositionId: 0,
@@ -3637,6 +3672,7 @@ EngineRasterLayerTimelineSnapshot _rasterTimeline({
 EngineLayerSnapshot _copyLayer(
   EngineLayerSnapshot layer, {
   bool? visible,
+  bool? audioEnabled,
   String? name,
   int? order,
   int? startFrame,
@@ -3657,6 +3693,7 @@ EngineLayerSnapshot _copyLayer(
     kind: layer.kind,
     name: name ?? layer.name,
     visible: visible ?? layer.visible,
+    audioEnabled: audioEnabled ?? layer.audioEnabled,
     locked: layer.locked,
     fxCount: layer.fxCount,
     sourceCompositionId: layer.sourceCompositionId,
@@ -3729,6 +3766,8 @@ class _TimelineEngineService extends EngineService {
       StreamController<EnginePresentationEvent>.broadcast();
   final List<(int compositionId, int layerId, bool visible)> visibilityCalls =
       [];
+  final List<(int compositionId, int layerId, bool audioEnabled)>
+  audioEnabledCalls = [];
   final List<
     (
       int compositionId,
@@ -4087,6 +4126,22 @@ class _TimelineEngineService extends EngineService {
     layers = [
       for (final layer in layers)
         if (layer.id == layerId) _copyLayer(layer, visible: visible) else layer,
+    ];
+  }
+
+  @override
+  Future<void> setLayerAudioEnabled({
+    required int compositionId,
+    required int layerId,
+    required bool audioEnabled,
+  }) async {
+    audioEnabledCalls.add((compositionId, layerId, audioEnabled));
+    layers = [
+      for (final layer in layers)
+        if (layer.id == layerId)
+          _copyLayer(layer, audioEnabled: audioEnabled)
+        else
+          layer,
     ];
   }
 

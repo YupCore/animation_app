@@ -309,6 +309,7 @@ TEST(EngineProjectDocumentTest, AudioLayerSerializationRoundTripPreservesMetadat
   layer.name = "Voice";
   layer.kind = AnimationAPP::LayerKind::Audio;
   layer.visible = true;
+  layer.audio_enabled = false;
   layer.locked = false;
   layer.frame_range.start_frame = 12;
   layer.frame_range.end_frame_exclusive = 96;
@@ -318,7 +319,6 @@ TEST(EngineProjectDocumentTest, AudioLayerSerializationRoundTripPreservesMetadat
   layer.content.audio.source_length_samples = 4096;
   layer.content.audio.gain = 0.75f;
   layer.content.audio.pan = -0.25f;
-  layer.content.audio.muted = true;
   layer.content.audio.solo = false;
 
   composition->layers.push_back(layer);
@@ -347,7 +347,7 @@ TEST(EngineProjectDocumentTest, AudioLayerSerializationRoundTripPreservesMetadat
   EXPECT_EQ(decoded_audio->source_length_samples, 4096);
   EXPECT_FLOAT_EQ(decoded_audio->gain, 0.75f);
   EXPECT_FLOAT_EQ(decoded_audio->pan, -0.25f);
-  EXPECT_TRUE(decoded_audio->muted);
+  EXPECT_FALSE(decoded_layer.audio_enabled);
   EXPECT_FALSE(decoded_audio->solo);
 }
 
@@ -502,9 +502,9 @@ TEST(EngineProjectDocumentTest, EvaluateLayerEffectsUsesAnimatedParameterChannel
 TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels) {
   AnimationAPP::Layer layer;
   layer.kind = AnimationAPP::LayerKind::Audio;
+  layer.audio_enabled = true;
   layer.content.audio.gain = 1.0f;
   layer.content.audio.pan = 0.0f;
-  layer.content.audio.muted = false;
   layer.content.audio.solo = true;
 
   AnimationAPP::AnimationChannel gain;
@@ -544,6 +544,13 @@ TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels
   EXPECT_FLOAT_EQ(evaluated.pan, 0.0f);
   EXPECT_FALSE(evaluated.muted);
   EXPECT_TRUE(evaluated.solo);
+
+  layer.audio_enabled = false;
+  EXPECT_TRUE(
+      AnimationAPP::evaluate_audio_layer_properties(
+          layer,
+          AnimationAPP::FrameTime{5})
+          .muted);
 }
 
 TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {

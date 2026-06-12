@@ -13,7 +13,7 @@ FrameTime timeline_sample_to_frame_time(const AudioLayerMixItem& layer, std::int
         return {};
     }
     const double timeline_seconds =
-        static_cast<double>(sample) /
+        static_cast<double>(sample - layer.composition_zero_sample) /
         static_cast<double>(kAudioPreviewSampleRate);
     return FrameTime::from_seconds(
         timeline_seconds,

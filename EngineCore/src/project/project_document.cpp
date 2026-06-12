@@ -1272,6 +1272,31 @@ bool set_layer_visible(
   return true;
 }
 
+bool set_layer_audio_enabled(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    bool audio_enabled) {
+  if (layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  if (layer->audio_enabled == audio_enabled) {
+    return true;
+  }
+  layer->audio_enabled = audio_enabled;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
 bool set_layer_frame_range(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -1418,7 +1443,7 @@ bool set_audio_layer_properties(
     std::uint32_t layer_id,
     float gain,
     float pan,
-    bool muted,
+    bool audio_enabled,
     bool solo) {
   if (layer_id == 0u || !std::isfinite(gain) || !std::isfinite(pan)) {
     return false;
@@ -1439,7 +1464,8 @@ bool set_audio_layer_properties(
   const EvaluatedAudioLayerProperties evaluated =
       evaluate_audio_layer_properties(*layer, composition->active_frame);
   const bool changed =
-      evaluated.gain != gain || evaluated.pan != pan || audio->muted != muted ||
+      evaluated.gain != gain || evaluated.pan != pan ||
+      layer->audio_enabled != audio_enabled ||
       audio->solo != solo;
   if (!changed) {
     return true;
@@ -1461,7 +1487,7 @@ bool set_audio_layer_properties(
     return false;
   }
 
-  audio->muted = muted;
+  layer->audio_enabled = audio_enabled;
   audio->solo = solo;
   return true;
 }

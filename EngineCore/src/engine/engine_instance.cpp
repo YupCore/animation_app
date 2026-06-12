@@ -977,6 +977,7 @@ bool EngineInstance::createMediaLayer(
 bool EngineInstance::createAudioLayer(
     std::uint32_t composition_id,
     const AudioLayerContent& content,
+    bool audio_enabled,
     FrameIndex start_frame,
     std::uint32_t layer_duration_frames,
     std::uint32_t label_slot,
@@ -987,6 +988,7 @@ bool EngineInstance::createAudioLayer(
         *m_renderer,
         composition_id,
         content,
+        audio_enabled,
         start_frame,
         layer_duration_frames,
         label_slot,
@@ -1135,11 +1137,35 @@ bool EngineInstance::setLayerVisible(
     std::uint32_t layer_id,
     bool visible)
 {
-    return m_projectSession.setLayerVisible(
+    const bool changed = m_projectSession.setLayerVisible(
         *m_renderer,
         composition_id,
         layer_id,
         visible);
+    if (changed &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return changed;
+}
+
+bool EngineInstance::setLayerAudioEnabled(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    bool audio_enabled)
+{
+    const bool changed = m_projectSession.setLayerAudioEnabled(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        audio_enabled);
+    if (changed &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setLayerFrameRange(
@@ -1163,12 +1189,14 @@ bool EngineInstance::setLayerFrameRange(
 bool EngineInstance::getAudioLayerProperties(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
-    AudioLayerContent* out_content) const
+    AudioLayerContent* out_content,
+    bool* out_audio_enabled) const
 {
     return m_projectSession.getAudioLayerProperties(
         composition_id,
         layer_id,
-        out_content);
+        out_content,
+        out_audio_enabled);
 }
 
 bool EngineInstance::setAudioLayerProperties(
@@ -1176,7 +1204,7 @@ bool EngineInstance::setAudioLayerProperties(
     std::uint32_t layer_id,
     float gain,
     float pan,
-    bool muted,
+    bool audio_enabled,
     bool solo)
 {
     const bool changed = m_projectSession.setAudioLayerProperties(
@@ -1185,7 +1213,7 @@ bool EngineInstance::setAudioLayerProperties(
         layer_id,
         gain,
         pan,
-        muted,
+        audio_enabled,
         solo);
     if (changed &&
         hasActiveProject() &&

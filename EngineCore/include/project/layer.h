@@ -435,7 +435,6 @@ struct AudioLayerContent {
   std::int64_t source_length_samples = 0;
   float gain = 1.0f;
   float pan = 0.0f;
-  bool muted = false;
   bool solo = false;
 
   template <typename Archive, typename Self>
@@ -447,7 +446,6 @@ struct AudioLayerContent {
         self.source_length_samples,
         self.gain,
         self.pan,
-        self.muted,
         self.solo);
     if (!std::isfinite(self.gain) || !std::isfinite(self.pan)) {
       throw std::runtime_error("audio layer values must be finite");
@@ -477,6 +475,7 @@ struct Layer {
   std::uint32_t label_slot = 0u;
   LayerKind kind = LayerKind::Raster;
   bool visible = true;
+  bool audio_enabled = true;
   bool locked = false;
   float opacity = 1.0f;
   LayerTransform transform;
@@ -498,9 +497,11 @@ struct Layer {
     }
     std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
     std::uint8_t visible = self.visible ? 1u : 0u;
+    std::uint8_t audio_enabled = self.audio_enabled ? 1u : 0u;
     archive(
         kind,
         visible,
+        audio_enabled,
         self.locked,
         self.opacity,
         self.transform,
@@ -516,6 +517,7 @@ struct Layer {
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.kind = static_cast<LayerKind>(kind);
       self.visible = visible != 0u;
+      self.audio_enabled = audio_enabled != 0u;
     }
     if (!is_supported_layer_kind(self.kind)) {
       throw std::runtime_error("unsupported layer kind");
@@ -848,7 +850,7 @@ inline EvaluatedAudioLayerProperties evaluate_audio_layer_properties(
   }
   properties.gain = audio->gain;
   properties.pan = audio->pan;
-  properties.muted = audio->muted;
+  properties.muted = !layer.audio_enabled;
   properties.solo = audio->solo;
 
   const auto evaluate_channel =

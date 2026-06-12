@@ -1,5 +1,6 @@
 #pragma once
 
+#include "project/composition_time_mapping.h"
 #include "project/project_document.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "gpu/framebuffer.h"
@@ -15,6 +16,7 @@ struct CompositionLayerSourceResult {
     const Layer* layer = nullptr;
     std::uint32_t parent_composition_id = 0u;
     const Composition* source_composition = nullptr;
+    FrameTime source_frame;
     LayerRenderTransform render_transform;
 };
 

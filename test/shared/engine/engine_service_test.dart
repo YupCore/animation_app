@@ -1570,6 +1570,11 @@ void main() {
       layerId: rasterLayerId,
       visible: false,
     );
+    await service.setLayerAudioEnabled(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      audioEnabled: false,
+    );
     await service.setLayerFrameRange(
       compositionId: compositionId,
       layerId: rasterLayerId,
@@ -1641,6 +1646,7 @@ void main() {
         EngineCommandType.setPaintLayerExposureOptions,
         EngineCommandType.renameLayer,
         EngineCommandType.setLayerVisible,
+        EngineCommandType.setLayerAudioEnabled,
         EngineCommandType.setLayerFrameRange,
         EngineCommandType.setLayerProperties,
         EngineCommandType.deleteLayer,
@@ -1725,6 +1731,12 @@ void main() {
     expect(
       _readLayerVisibleCommand(
         commandPayloads[EngineCommandType.setLayerVisible]!,
+      ),
+      (2, 4, false),
+    );
+    expect(
+      _readLayerVisibleCommand(
+        commandPayloads[EngineCommandType.setLayerAudioEnabled]!,
       ),
       (2, 4, false),
     );
@@ -2062,96 +2074,99 @@ void main() {
     },
   );
 
-  test('createAudioLayer uses imported audio stream index for dual-capability media', () async {
-    Map<Object?, Object?>? payload;
-    setLifecycleHandler((call) async {
-      switch (call.method) {
-        case 'init':
-          return 3;
-        case 'createProject':
-          return <String, Object>{
-            'statusCode': 0,
-            'projectSnapshot': _projectSnapshotMap(),
-          };
-        case 'createAudioLayer':
-          payload = Map<Object?, Object?>.from(call.arguments! as Map);
-          return <String, Object>{'statusCode': 0, 'layerId': 44};
-        default:
-          return null;
-      }
-    });
+  test(
+    'createAudioLayer uses imported audio stream index for dual-capability media',
+    () async {
+      Map<Object?, Object?>? payload;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'createAudioLayer':
+            payload = Map<Object?, Object?>.from(call.arguments! as Map);
+            return <String, Object>{'statusCode': 0, 'layerId': 44};
+          default:
+            return null;
+        }
+      });
 
-    final container = ProviderContainer.test();
-    addTearDown(container.dispose);
-    final service = container.read(engineServiceProvider.notifier);
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
 
-    await service.init(640, 480);
-    await service.createProject(const EngineCompositionSettings.defaults());
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
 
-    final imported = EngineImportedMediaSource(
-      sourceId: 77,
-      sourceType: EngineMediaSourceType.video,
-      timingMode: EngineMediaTimingMode.preserveSourceTiming,
-      alphaMode: EngineMediaAlphaMode.straight,
-      hasVideo: true,
-      hasAudio: true,
-      canCreateMediaLayer: true,
-      canCreateAudioLayer: true,
-      audioStreamIndex: 1,
-      audioSampleRate: 48000,
-      audioChannelCount: 2,
-      streamIndex: 0,
-      width: 1920,
-      height: 1080,
-      sourceFpsNumerator: 24,
-      sourceFpsDenominator: 1,
-      interpretFpsNumerator: 0,
-      interpretFpsDenominator: 1,
-      durationFrames: 120,
-      defaultLayerDurationFrames: 120,
-      sourceInFrame: 0,
-      sourceOutFrameExclusive: 120,
-      sourceInSeconds: 0,
-      sourceOutSeconds: 5,
-      audioDurationSeconds: 5,
-      playbackRate: 1,
-      sourceRevision: 1,
-      primaryUri: 'file:///D:/media/clip.mp4',
-      displayName: 'clip.mp4',
-      sequencePattern: '',
-      sequenceEntries: const <String>[],
-    );
+      final imported = EngineImportedMediaSource(
+        sourceId: 77,
+        sourceType: EngineMediaSourceType.video,
+        timingMode: EngineMediaTimingMode.preserveSourceTiming,
+        alphaMode: EngineMediaAlphaMode.straight,
+        hasVideo: true,
+        hasAudio: true,
+        canCreateMediaLayer: true,
+        canCreateAudioLayer: true,
+        audioStreamIndex: 1,
+        audioSampleRate: 48000,
+        audioChannelCount: 2,
+        streamIndex: 0,
+        width: 1920,
+        height: 1080,
+        sourceFpsNumerator: 24,
+        sourceFpsDenominator: 1,
+        interpretFpsNumerator: 0,
+        interpretFpsDenominator: 1,
+        durationFrames: 120,
+        defaultLayerDurationFrames: 120,
+        sourceInFrame: 0,
+        sourceOutFrameExclusive: 120,
+        sourceInSeconds: 0,
+        sourceOutSeconds: 5,
+        audioDurationSeconds: 5,
+        playbackRate: 1,
+        sourceRevision: 1,
+        primaryUri: 'file:///D:/media/clip.mp4',
+        displayName: 'clip.mp4',
+        sequencePattern: '',
+        sequenceEntries: const <String>[],
+      );
 
-    final layerId = await service.createAudioLayer(
-      compositionId: 1,
-      importedMedia: imported,
-      startFrame: 12,
-      layerDurationFrames: 48,
-      labelSlot: 7,
-      sourceStartSample: 960,
-      sourceLengthSamples: 1920,
-      gain: 0.8,
-      pan: -0.4,
-      muted: true,
-      solo: false,
-      name: ' Voice ',
-    );
+      final layerId = await service.createAudioLayer(
+        compositionId: 1,
+        importedMedia: imported,
+        startFrame: 12,
+        layerDurationFrames: 48,
+        labelSlot: 7,
+        sourceStartSample: 960,
+        sourceLengthSamples: 1920,
+        gain: 0.8,
+        pan: -0.4,
+        muted: true,
+        solo: false,
+        name: ' Voice ',
+      );
 
-    expect(layerId, 44);
-    expect(payload?['compositionId'], 1);
-    expect(payload?['labelSlot'], 7);
-    expect(payload?['sourceId'], 77);
-    expect(payload?['streamIndex'], 1);
-    expect(payload?['startFrame'], 12);
-    expect(payload?['layerDurationFrames'], 48);
-    expect(payload?['sourceStartSample'], 960);
-    expect(payload?['sourceLengthSamples'], 1920);
-    expect(payload?['gain'], 0.8);
-    expect(payload?['pan'], -0.4);
-    expect(payload?['muted'], isTrue);
-    expect(payload?['solo'], isFalse);
-    expect(payload?['name'], 'Voice');
-  });
+      expect(layerId, 44);
+      expect(payload?['compositionId'], 1);
+      expect(payload?['labelSlot'], 7);
+      expect(payload?['sourceId'], 77);
+      expect(payload?['streamIndex'], 1);
+      expect(payload?['startFrame'], 12);
+      expect(payload?['layerDurationFrames'], 48);
+      expect(payload?['sourceStartSample'], 960);
+      expect(payload?['sourceLengthSamples'], 1920);
+      expect(payload?['gain'], 0.8);
+      expect(payload?['pan'], -0.4);
+      expect(payload?['muted'], isTrue);
+      expect(payload?['solo'], isFalse);
+      expect(payload?['name'], 'Voice');
+    },
+  );
 
   test('setAudioLayerProperties sends typed lifecycle payload', () async {
     Map<Object?, Object?>? payload;

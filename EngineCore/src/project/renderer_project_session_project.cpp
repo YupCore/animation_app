@@ -7,6 +7,7 @@
 #include "io/media/image_sequence_source.h"
 #include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
+#include "project/composition_time_mapping.h"
 #include "rendering/renderer.h"
 #include "rendering/media/rgba_to_linear_pass.h"
 #include "rendering/visual_transform.h"
@@ -622,6 +623,183 @@ namespace AnimationAPP
             }
         }
         return nullptr;
+    }
+
+    bool append_audio_layer_mix_item(
+        const ProjectDocument& document,
+        const Composition& composition,
+        const Layer& layer,
+        std::int64_t composition_zero_sample,
+        std::int64_t clip_start_sample,
+        std::int64_t clip_end_sample,
+        std::vector<AudioLayerMixItem>* out_items)
+    {
+        if (!out_items || !layer.visible || !layer.audio_enabled) {
+            return true;
+        }
+        const AudioLayerContent* audio = audio_content(layer);
+        if (!audio || !audio_content_schema_valid(*audio)) {
+            return true;
+        }
+        const ImportedMediaSource* imported = find_imported_source_by_id(
+            document,
+            audio->imported_source_id);
+        if (!imported || !imported->can_create_audio_layer ||
+            imported->audio_sample_rate == 0u) {
+            return true;
+        }
+
+        const std::int64_t unclipped_start_sample =
+            composition_zero_sample +
+            timeline_frame_to_audio_sample(
+                composition,
+                layer.frame_range.start_frame);
+        std::int64_t effective_end_sample =
+            composition_zero_sample +
+            timeline_frame_to_audio_sample(
+                composition,
+                layer.frame_range.end_frame_exclusive);
+        effective_end_sample = (std::min)(effective_end_sample, clip_end_sample);
+        const std::int64_t effective_start_sample =
+            (std::max)(unclipped_start_sample, clip_start_sample);
+
+        std::int64_t source_length_samples = audio->source_length_samples;
+        if (source_length_samples == 0) {
+            source_length_samples = seconds_to_audio_samples(
+                imported->audio_duration_seconds);
+        }
+        if (source_length_samples > 0) {
+            effective_end_sample = (std::min)(
+                effective_end_sample,
+                unclipped_start_sample + source_length_samples);
+        }
+        if (effective_end_sample <= effective_start_sample) {
+            return true;
+        }
+
+        AudioLayerMixItem mix_item;
+        mix_item.layer_id = layer.id;
+        mix_item.source_id = audio->imported_source_id;
+        mix_item.stream_index = audio->stream_index;
+        mix_item.composition_fps_num = composition.fps_num;
+        mix_item.composition_fps_den = composition.fps_den;
+        mix_item.composition_zero_sample = composition_zero_sample;
+        mix_item.timeline_start_sample = effective_start_sample;
+        mix_item.timeline_end_sample = effective_end_sample;
+        mix_item.source_start_sample =
+            audio->source_start_sample +
+            (effective_start_sample - unclipped_start_sample);
+        mix_item.gain = audio->gain;
+        mix_item.pan = audio->pan;
+        mix_item.solo = audio->solo;
+        if (const AnimationChannel* gain_channel = find_animation_channel(
+                layer.animation,
+                PropertyDomain::LayerAudio,
+                0u,
+                0u)) {
+            mix_item.gain_channel = *gain_channel;
+        }
+        if (const AnimationChannel* pan_channel = find_animation_channel(
+                layer.animation,
+                PropertyDomain::LayerAudio,
+                1u,
+                0u)) {
+            mix_item.pan_channel = *pan_channel;
+        }
+        out_items->push_back(mix_item);
+        return true;
+    }
+
+    bool collect_audio_layer_mix_items_recursive(
+        const ProjectDocument& document,
+        const Composition& composition,
+        std::int64_t composition_zero_sample,
+        std::int64_t clip_start_sample,
+        std::int64_t clip_end_sample,
+        std::vector<std::uint32_t>* recursion_stack,
+        std::vector<AudioLayerMixItem>* out_items)
+    {
+        if (!recursion_stack || !out_items) {
+            return false;
+        }
+        if (std::find(
+                recursion_stack->begin(),
+                recursion_stack->end(),
+                composition.id) != recursion_stack->end()) {
+            return false;
+        }
+        recursion_stack->push_back(composition.id);
+        bool success = true;
+
+        for (const Layer& layer : composition.layers) {
+            if (layer.kind == LayerKind::Audio) {
+                if (!append_audio_layer_mix_item(
+                        document,
+                        composition,
+                        layer,
+                        composition_zero_sample,
+                        clip_start_sample,
+                        clip_end_sample,
+                        out_items)) {
+                    success = false;
+                    break;
+                }
+                continue;
+            }
+            if (layer.kind != LayerKind::Composition ||
+                !layer.visible ||
+                !layer.audio_enabled) {
+                continue;
+            }
+            const CompositionLayerContent* content = composition_content(layer);
+            if (!content) {
+                continue;
+            }
+            const Composition* child_composition = find_composition_by_id(
+                document,
+                content->source_composition_id);
+            if (!child_composition || child_composition->duration_frames == 0u) {
+                continue;
+            }
+
+            const std::int64_t child_zero_sample =
+                composition_zero_sample +
+                timeline_frame_to_audio_sample(
+                    composition,
+                    layer.frame_range.start_frame);
+            const std::int64_t child_clip_start_sample =
+                (std::max)(clip_start_sample, child_zero_sample);
+            const std::int64_t child_clip_end_sample =
+                (std::min)(
+                    clip_end_sample,
+                    (std::min)(
+                        composition_zero_sample +
+                            timeline_frame_to_audio_sample(
+                                composition,
+                                layer.frame_range.end_frame_exclusive),
+                        child_zero_sample +
+                            timeline_frame_to_audio_sample(
+                                *child_composition,
+                                static_cast<FrameIndex>(
+                                    child_composition->duration_frames))));
+            if (child_clip_end_sample <= child_clip_start_sample) {
+                continue;
+            }
+            if (!collect_audio_layer_mix_items_recursive(
+                    document,
+                    *child_composition,
+                    child_zero_sample,
+                    child_clip_start_sample,
+                    child_clip_end_sample,
+                    recursion_stack,
+                    out_items)) {
+                success = false;
+                break;
+            }
+        }
+
+        recursion_stack->pop_back();
+        return success;
     }
 
     bool media_identity_matches(
@@ -1707,77 +1885,17 @@ namespace AnimationAPP
         }
 
         out_items->clear();
-        for (const Layer& layer : composition->layers) {
-            const AudioLayerContent* audio = audio_content(layer);
-            if (!audio || !audio_content_schema_valid(*audio)) {
-                continue;
-            }
-            const ImportedMediaSource* imported = find_imported_source_by_id(
-                m_projectDocument,
-                audio->imported_source_id);
-            if (!imported || !imported->can_create_audio_layer ||
-                imported->audio_sample_rate == 0u) {
-                continue;
-            }
-
-            const std::int64_t timeline_start_sample =
-                timeline_frame_to_audio_sample(
-                    *composition,
-                    layer.frame_range.start_frame);
-            const std::int64_t timeline_end_sample =
-                timeline_frame_to_audio_sample(
-                    *composition,
-                    layer.frame_range.end_frame_exclusive);
-            if (timeline_end_sample <= timeline_start_sample) {
-                continue;
-            }
-
-            std::int64_t source_length_samples = audio->source_length_samples;
-            if (source_length_samples == 0) {
-                source_length_samples = seconds_to_audio_samples(
-                    imported->audio_duration_seconds);
-            }
-            std::int64_t effective_timeline_end_sample = timeline_end_sample;
-            if (source_length_samples > 0) {
-                effective_timeline_end_sample =
-                    (std::min)(
-                        timeline_end_sample,
-                        timeline_start_sample + source_length_samples);
-            }
-            if (effective_timeline_end_sample <= timeline_start_sample) {
-                continue;
-            }
-
-            AudioLayerMixItem mix_item;
-            mix_item.layer_id = layer.id;
-            mix_item.source_id = audio->imported_source_id;
-            mix_item.stream_index = audio->stream_index;
-            mix_item.composition_fps_num = composition->fps_num;
-            mix_item.composition_fps_den = composition->fps_den;
-            mix_item.timeline_start_sample = timeline_start_sample;
-            mix_item.timeline_end_sample = effective_timeline_end_sample;
-            mix_item.source_start_sample = audio->source_start_sample;
-            mix_item.gain = audio->gain;
-            mix_item.pan = audio->pan;
-            mix_item.muted = audio->muted;
-            mix_item.solo = audio->solo;
-            if (const AnimationChannel* gain_channel = find_animation_channel(
-                    layer.animation,
-                    PropertyDomain::LayerAudio,
-                    0u,
-                    0u)) {
-                mix_item.gain_channel = *gain_channel;
-            }
-            if (const AnimationChannel* pan_channel = find_animation_channel(
-                    layer.animation,
-                    PropertyDomain::LayerAudio,
-                    1u,
-                    0u)) {
-                mix_item.pan_channel = *pan_channel;
-            }
-            out_items->push_back(mix_item);
-        }
-        return true;
+        std::vector<std::uint32_t> recursion_stack;
+        return collect_audio_layer_mix_items_recursive(
+            m_projectDocument,
+            *composition,
+            0,
+            0,
+            timeline_frame_to_audio_sample(
+                *composition,
+                static_cast<FrameIndex>(composition->duration_frames)),
+            &recursion_stack,
+            out_items);
     }
 
     bool RendererProjectSession::createMediaLayer(
@@ -1836,6 +1954,7 @@ namespace AnimationAPP
         Renderer& renderer,
         std::uint32_t composition_id,
         const AudioLayerContent& content,
+        bool audio_enabled,
         FrameIndex start_frame,
         std::uint32_t layer_duration_frames,
         std::uint32_t label_slot,
@@ -1893,6 +2012,7 @@ namespace AnimationAPP
         if (!layer) {
             return false;
         }
+        layer->audio_enabled = audio_enabled;
 
         *out_layer_id = layer->id;
         renderer.resetEditPreviewState();
@@ -2165,10 +2285,36 @@ namespace AnimationAPP
         return true;
     }
 
+    bool RendererProjectSession::setLayerAudioEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        bool audio_enabled)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::set_layer_audio_enabled(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                audio_enabled)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
     bool RendererProjectSession::getAudioLayerProperties(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        AudioLayerContent* out_content) const
+        AudioLayerContent* out_content,
+        bool* out_audio_enabled) const
     {
         if (!m_hasActiveProject || !out_content) {
             return false;
@@ -2188,6 +2334,9 @@ namespace AnimationAPP
             return false;
         }
         *out_content = *audio;
+        if (out_audio_enabled) {
+            *out_audio_enabled = layer->audio_enabled;
+        }
         return true;
     }
 
@@ -2197,7 +2346,7 @@ namespace AnimationAPP
         std::uint32_t layer_id,
         float gain,
         float pan,
-        bool muted,
+        bool audio_enabled,
         bool solo)
     {
         if (!m_hasActiveProject) {
@@ -2211,7 +2360,7 @@ namespace AnimationAPP
                 layer_id,
                 gain,
                 pan,
-                muted,
+                audio_enabled,
                 solo)) {
             return false;
         }
