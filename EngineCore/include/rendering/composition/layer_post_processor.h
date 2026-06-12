@@ -12,8 +12,6 @@
 
 namespace AnimationAPP {
 
-struct MediaLayerSourceResult;
-
 struct LayerPostProcessRequest {
     const Layer* layer = nullptr;
     FrameTime frame;
@@ -21,7 +19,6 @@ struct LayerPostProcessRequest {
     const Framebuffer* source_framebuffer = nullptr;
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
-    const MediaLayerSourceResult* media_source = nullptr;
 };
 
 struct LayerPostProcessStageResult {
@@ -50,18 +47,10 @@ private:
         const Framebuffer* input_framebuffer,
         Framebuffer* cache_write_target,
         LayerPostProcessStageResult* out_stage);
-    bool executeMaskStage(
-        const LayerPostProcessRequest& request,
-        const Framebuffer* input_framebuffer,
-        LayerPostProcessStageResult* out_stage) const;
     bool executeEffectStage(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
         LayerPostProcessStageResult* out_stage);
-    bool executeAdjustmentStage(
-        const LayerPostProcessRequest& request,
-        const Framebuffer* input_framebuffer,
-        LayerPostProcessStageResult* out_stage) const;
     bool ensureEffectChainTargets(int width, int height);
     bool executeEffectChain(
         const Layer& layer,

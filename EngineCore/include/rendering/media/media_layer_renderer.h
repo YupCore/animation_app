@@ -32,8 +32,7 @@ public:
 
     bool renderLayer(
         const Request& request,
-        LayerRenderOutput* out_output,
-        std::vector<LayerStepResult>* out_steps);
+        std::vector<LayerStepResult>* out_items);
 
 private:
     bool buildLayerOutput(
@@ -42,8 +41,7 @@ private:
         FrameTime frame,
         FrameCache* cache,
         std::uint32_t quality_tier,
-        LayerRenderOutput* out_output,
-        std::vector<LayerStepResult>* out_steps) const;
+        std::vector<LayerStepResult>* out_items) const;
 
     MediaSourceResolver* m_source_resolver = nullptr;
     LayerPostProcessor* m_post_processor = nullptr;

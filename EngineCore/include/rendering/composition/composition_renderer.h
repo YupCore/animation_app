@@ -44,7 +44,7 @@ struct CompositionRenderRequest {
     std::uint32_t preview_target_height = 0u;
 };
 
-class CompositionRenderer : public CompositionChildRenderExecutor {
+class CompositionRenderer {
 public:
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
@@ -69,6 +69,10 @@ public:
         FrameTime frame,
         std::size_t layer_end_exclusive,
         Framebuffer& output_target);
+    bool renderChildComposition(
+        const ChildCompositionRenderRequest& request,
+        Framebuffer& output_target,
+        const Framebuffer** out_final_output);
 
     const Framebuffer* currentOutput() const;
     const LastCompositionRenderInfo& lastRenderInfo() const;
@@ -81,10 +85,6 @@ public:
 
 private:
     bool renderDirect(const CompositionRenderRequest& request);
-    bool renderChildComposition(
-        const CompositionChildRenderRequest& request,
-        Framebuffer& output_target,
-        const Framebuffer** out_final_output) override;
     bool renderCompositionToTarget(
         const ProjectDocument& document,
         const Composition& composition,

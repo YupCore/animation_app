@@ -33,7 +33,6 @@ struct FrameCacheKey {
     std::uint64_t layer_stack_revision = 0u;
     std::uint64_t content_revision = 0u;
     std::uint64_t effect_revision = 0u;
-    std::uint64_t mask_revision = 0u;
     std::uint64_t onion_skin_revision = 0u;
 
     bool operator==(const FrameCacheKey& other) const {
@@ -54,7 +53,6 @@ struct FrameCacheKey {
                layer_stack_revision == other.layer_stack_revision &&
                content_revision == other.content_revision &&
                effect_revision == other.effect_revision &&
-               mask_revision == other.mask_revision &&
                onion_skin_revision == other.onion_skin_revision;
     }
 };

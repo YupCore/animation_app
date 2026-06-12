@@ -1,8 +1,9 @@
 #include "rendering/composition/composition_layer_renderer.h"
 
-#include "common/numeric_utils.h"
 #include "common/log.h"
+#include "common/numeric_utils.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/composition_layer_source_resolver.h"
 #include "rendering/composition/layer_post_processor.h"
@@ -47,15 +48,14 @@ CompositionLayerRenderer::CompositionLayerRenderer(
 
 bool CompositionLayerRenderer::renderLayer(
     const Request& request,
-    LayerRenderOutput* out_output,
-    std::vector<LayerStepResult>* out_steps) {
+    std::vector<LayerStepResult>* out_items) {
     if (!request.document ||
         !request.parent_composition ||
         !request.layer ||
         !request.runtime_lookup ||
-        !out_output ||
+        !out_items ||
         !request.recursion_stack ||
-        !request.child_executor ||
+        !request.composition_renderer ||
         !m_source_resolver ||
         !m_post_processor) {
         ENGINE_LOG_ERROR(
@@ -63,10 +63,7 @@ bool CompositionLayerRenderer::renderLayer(
         return false;
     }
 
-    *out_output = {};
-    if (out_steps) {
-        out_steps->clear();
-    }
+    out_items->clear();
 
     CompositionLayerSourceResult source;
     if (!m_source_resolver->resolveLayer(
@@ -96,8 +93,8 @@ bool CompositionLayerRenderer::renderLayer(
     }
 
     const Framebuffer* child_output = nullptr;
-    if (!request.child_executor->renderChildComposition(
-            CompositionChildRenderRequest{
+    if (!request.composition_renderer->renderChildComposition(
+            ChildCompositionRenderRequest{
                 request.document,
                 source.source_composition,
                 request.runtime_lookup,
@@ -128,15 +125,13 @@ bool CompositionLayerRenderer::renderLayer(
     const Framebuffer* source_for_layer = child_output;
     const bool source_from_cache = false;
 
-    if (out_steps) {
-        out_steps->push_back(LayerStepResult{
-            LayerStepKind::RenderLayer,
-            LayerRenderOutputPlacement::LayerContent,
-            nullptr,
-            source_for_layer,
-            source_from_cache,
-        });
-    }
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::RenderLayer,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        source_for_layer,
+        source_from_cache,
+    });
 
     const Framebuffer* processed_source = nullptr;
     const FrameCacheKey post_effect_key = make_post_effect_key(
@@ -152,7 +147,7 @@ bool CompositionLayerRenderer::renderLayer(
                 &post_effect_key,
             },
             &processed_source,
-            out_steps)) {
+            out_items)) {
         ENGINE_LOG_ERROR(
             "CompositionLayerRenderer::renderLayer - post-process failed for layer %u",
             request.layer->id);
@@ -165,20 +160,16 @@ bool CompositionLayerRenderer::renderLayer(
         return false;
     }
 
-    out_output->source_framebuffer = processed_source;
-    out_output->render_transform = render_transform_for_source_framebuffer(
-        source.render_transform,
-        *processed_source);
-    out_output->placement = LayerRenderOutputPlacement::LayerContent;
-    if (out_steps) {
-        out_steps->push_back(LayerStepResult{
-            LayerStepKind::CompositeItem,
-            LayerRenderOutputPlacement::LayerContent,
-            processed_source,
-            nullptr,
-            false,
-        });
-    }
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::CompositeItem,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        processed_source,
+        false,
+        render_transform_for_source_framebuffer(
+            source.render_transform,
+            *processed_source),
+    });
     return true;
 }
 

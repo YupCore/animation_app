@@ -13,12 +13,13 @@ struct ProjectDocument;
 struct Composition;
 struct Layer;
 struct RasterLayerRuntimeLookup;
+class CompositionRenderer;
 class Framebuffer;
 class FrameCache;
 class CompositionLayerSourceResolver;
 class LayerPostProcessor;
 
-struct CompositionChildRenderRequest {
+struct ChildCompositionRenderRequest {
     const ProjectDocument* document = nullptr;
     const Composition* composition = nullptr;
     const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
@@ -29,16 +30,6 @@ struct CompositionChildRenderRequest {
     bool include_onion_skin = false;
     bool preserve_output_target = true;
     std::vector<std::uint32_t>* recursion_stack = nullptr;
-};
-
-class CompositionChildRenderExecutor {
-public:
-    virtual ~CompositionChildRenderExecutor() = default;
-
-    virtual bool renderChildComposition(
-        const CompositionChildRenderRequest& request,
-        Framebuffer& output_target,
-        const Framebuffer** out_final_output) = 0;
 };
 
 class CompositionLayerRenderer {
@@ -53,7 +44,7 @@ public:
         FrameCache* cache = nullptr;
         std::uint32_t quality_tier = 0u;
         std::vector<std::uint32_t>* recursion_stack = nullptr;
-        CompositionChildRenderExecutor* child_executor = nullptr;
+        CompositionRenderer* composition_renderer = nullptr;
     };
 
     explicit CompositionLayerRenderer(
@@ -62,8 +53,7 @@ public:
 
     bool renderLayer(
         const Request& request,
-        LayerRenderOutput* out_output,
-        std::vector<LayerStepResult>* out_steps);
+        std::vector<LayerStepResult>* out_items);
 
 private:
     CompositionLayerSourceResolver* m_source_resolver = nullptr;

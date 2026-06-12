@@ -31,7 +31,6 @@ std::uint64_t compute_layer_stack_structural_signature(
         signature = hash_combine(signature, layer.render_revision);
         signature = hash_combine(signature, layer.transform_revision);
         signature = hash_combine(signature, layer.content_revision);
-        signature = hash_combine(signature, layer.mask_stack_revision);
         signature = hash_combine(signature, layer.effect_stack.revision);
         if (const CompositionLayerContent* content = composition_content(layer)) {
             signature = hash_combine(signature, content->source_composition_id);
@@ -84,7 +83,6 @@ std::uint64_t compute_layer_stack_structural_hash(
         hash = hash_combine(hash, layer.render_revision);
         hash = hash_combine(hash, layer.transform_revision);
         hash = hash_combine(hash, layer.content_revision);
-        hash = hash_combine(hash, layer.mask_stack_revision);
         hash = hash_combine(
             hash,
             static_cast<std::uint64_t>(layer.animation.channels.size()));
@@ -320,7 +318,6 @@ FrameCacheKey make_post_effect_key(
     if (source.layer) {
         key.content_revision = source.layer->content_revision;
         key.effect_revision = effect_revision_for_frame(*source.layer, source.frame);
-        key.mask_revision = source.layer->mask_stack_revision;
     }
     return key;
 }

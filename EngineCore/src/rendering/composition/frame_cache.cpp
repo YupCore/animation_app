@@ -116,7 +116,6 @@ std::uint64_t hash_frame_cache_key(const FrameCacheKey& key) noexcept {
     hash_key_field(&hash, key.layer_stack_revision);
     hash_key_field(&hash, key.content_revision);
     hash_key_field(&hash, key.effect_revision);
-    hash_key_field(&hash, key.mask_revision);
     hash_key_field(&hash, key.onion_skin_revision);
     return hash;
 }

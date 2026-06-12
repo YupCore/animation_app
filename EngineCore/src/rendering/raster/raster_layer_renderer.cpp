@@ -59,22 +59,18 @@ RasterLayerRenderer::RasterLayerRenderer(
 
 bool RasterLayerRenderer::renderLayer(
     const Request& request,
-    std::vector<LayerRenderOutput>* out_outputs,
-    std::vector<LayerStepResult>* out_steps) {
+    std::vector<LayerStepResult>* out_items) {
     if (!request.composition ||
         !request.layer ||
         !request.runtime_lookup ||
-        !out_outputs ||
+        !out_items ||
         !m_source_resolver ||
         !m_post_processor ||
         !m_overlay_planner) {
         return false;
     }
 
-    out_outputs->clear();
-    if (out_steps) {
-        out_steps->clear();
-    }
+    out_items->clear();
 
     RasterLayerSourceResult source;
     if (!m_source_resolver->resolveLayer(
@@ -110,27 +106,14 @@ bool RasterLayerRenderer::renderLayer(
         if (overlay.placement != LayerOverlayPlacement::BeforeLayer) {
             continue;
         }
-        LayerRenderOutput output;
         if (!buildOverlayOutput(
                 *request.composition,
                 source,
                 overlay,
                 *request.runtime_lookup,
                 request.render_depth,
-                &output)) {
+                out_items)) {
             return false;
-        }
-        if (output.source_framebuffer && output.source_framebuffer->isValid()) {
-            out_outputs->push_back(output);
-            if (out_steps) {
-                out_steps->push_back(LayerStepResult{
-                    LayerStepKind::CompositeItem,
-                    output.placement,
-                    output.source_framebuffer,
-                    nullptr,
-                    false,
-                });
-            }
         }
     }
 
@@ -146,36 +129,22 @@ bool RasterLayerRenderer::renderLayer(
         const Framebuffer* source_for_layer = resolved_source;
         const bool source_from_cache = false;
 
-        if (out_steps) {
-            out_steps->push_back(LayerStepResult{
-                LayerStepKind::RenderLayer,
-                LayerRenderOutputPlacement::LayerContent,
-                nullptr,
-                source_for_layer,
-                source_from_cache,
-            });
-        }
+        out_items->push_back(LayerStepResult{
+            LayerStepKind::RenderLayer,
+            LayerRenderOutputPlacement::LayerContent,
+            nullptr,
+            source_for_layer,
+            source_from_cache,
+        });
 
-        LayerRenderOutput output;
         if (!buildLayerOutput(
                 source,
                 *source_for_layer,
                 request.frame,
                 request.cache,
                 request.quality_tier,
-                &output,
-                out_steps)) {
+                out_items)) {
             return false;
-        }
-        out_outputs->push_back(output);
-        if (out_steps) {
-            out_steps->push_back(LayerStepResult{
-                LayerStepKind::CompositeItem,
-                LayerRenderOutputPlacement::LayerContent,
-                output.source_framebuffer,
-                nullptr,
-                false,
-            });
         }
     }
 
@@ -183,27 +152,14 @@ bool RasterLayerRenderer::renderLayer(
         if (overlay.placement != LayerOverlayPlacement::AfterLayer) {
             continue;
         }
-        LayerRenderOutput output;
         if (!buildOverlayOutput(
                 *request.composition,
                 source,
                 overlay,
                 *request.runtime_lookup,
                 request.render_depth,
-                &output)) {
+                out_items)) {
             return false;
-        }
-        if (output.source_framebuffer && output.source_framebuffer->isValid()) {
-            out_outputs->push_back(output);
-            if (out_steps) {
-                out_steps->push_back(LayerStepResult{
-                    LayerStepKind::CompositeItem,
-                    output.placement,
-                    output.source_framebuffer,
-                    nullptr,
-                    false,
-                });
-            }
         }
     }
 
@@ -216,9 +172,8 @@ bool RasterLayerRenderer::buildLayerOutput(
     FrameTime frame,
     FrameCache* cache,
     std::uint32_t quality_tier,
-    LayerRenderOutput* out_output,
-    std::vector<LayerStepResult>* out_steps) const {
-    if (!out_output || !m_post_processor) {
+    std::vector<LayerStepResult>* out_items) const {
+    if (!out_items || !m_post_processor) {
         return false;
     }
 
@@ -236,7 +191,7 @@ bool RasterLayerRenderer::buildLayerOutput(
                 &post_effect_key,
             },
             &processed_source,
-            out_steps)) {
+            out_items)) {
         ENGINE_LOG_ERROR(
             "RasterLayerRenderer::buildLayerOutput - post-process failed for layer %u",
             source.identity.layer_id);
@@ -249,11 +204,16 @@ bool RasterLayerRenderer::buildLayerOutput(
         return false;
     }
 
-    out_output->source_framebuffer = processed_source;
-    out_output->render_transform = render_transform_for_source_framebuffer(
-        source.render_transform,
-        *processed_source);
-    out_output->placement = LayerRenderOutputPlacement::LayerContent;
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::CompositeItem,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        processed_source,
+        false,
+        render_transform_for_source_framebuffer(
+            source.render_transform,
+            *processed_source),
+    });
     return true;
 }
 
@@ -263,11 +223,10 @@ bool RasterLayerRenderer::buildOverlayOutput(
     const LayerOverlayInsert& overlay,
     const RasterLayerRuntimeLookup& runtime_lookup,
     std::size_t render_depth,
-    LayerRenderOutput* out_output) const {
-    if (!out_output || !m_source_resolver) {
+    std::vector<LayerStepResult>* out_items) const {
+    if (!out_items || !m_source_resolver) {
         return false;
     }
-    *out_output = {};
     if (overlay.kind != LayerOverlayInsertKind::RasterDrawing) {
         ENGINE_LOG_WARN(
             "RasterLayerRenderer::buildOverlayOutput - unsupported overlay kind=%u for layer %u",
@@ -336,16 +295,22 @@ bool RasterLayerRenderer::buildOverlayOutput(
         return true;
     }
 
-    out_output->source_framebuffer = overlay_source;
-    out_output->render_transform = render_transform_for_source_framebuffer(
-        state,
-        *overlay_source);
-    out_output->tint_mode = overlay.tint_mode;
-    out_output->tint = overlay.tint;
-    out_output->placement =
+    const LayerRenderOutputPlacement output_placement =
         overlay.placement == LayerOverlayPlacement::BeforeLayer
-        ? LayerRenderOutputPlacement::OverlayBeforeLayer
-        : LayerRenderOutputPlacement::OverlayAfterLayer;
+            ? LayerRenderOutputPlacement::OverlayBeforeLayer
+            : LayerRenderOutputPlacement::OverlayAfterLayer;
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::CompositeItem,
+        output_placement,
+        nullptr,
+        overlay_source,
+        false,
+        render_transform_for_source_framebuffer(
+            state,
+            *overlay_source),
+        overlay.tint_mode,
+        overlay.tint,
+    });
     if (onion_skin_debug_enabled()) {
         ENGINE_LOG(
             "[onion.debug] overlay build ok comp=%u layer=%u drawing=%llu framebuffer=%dx%d output_placement=%u tint_mode=%u tint=(%.3f,%.3f,%.3f,%.3f)",
@@ -354,12 +319,12 @@ bool RasterLayerRenderer::buildOverlayOutput(
             static_cast<unsigned long long>(overlay.drawing_id),
             overlay_source->getWidth(),
             overlay_source->getHeight(),
-            static_cast<unsigned>(out_output->placement),
-            static_cast<unsigned>(out_output->tint_mode),
-            out_output->tint.r,
-            out_output->tint.g,
-            out_output->tint.b,
-            out_output->tint.a);
+            static_cast<unsigned>(output_placement),
+            static_cast<unsigned>(overlay.tint_mode),
+            overlay.tint.r,
+            overlay.tint.g,
+            overlay.tint.b,
+            overlay.tint.a);
     }
     return true;
 }

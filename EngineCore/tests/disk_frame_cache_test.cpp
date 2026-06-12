@@ -306,7 +306,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
             &source,
             &cache_a,
             &key,
-            nullptr,
         },
         &output_a,
         nullptr));
@@ -330,7 +329,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
             &source,
             &cache_b,
             &key,
-            nullptr,
         },
         &output_b,
         nullptr));
@@ -377,7 +375,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
             &source,
             &cache,
             &key,
-            nullptr,
         },
         &written_output,
         nullptr));
@@ -397,7 +394,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
             &source,
             nullptr,
             &key,
-            nullptr,
         },
         &disk_output,
         nullptr));
@@ -440,7 +436,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
             &source,
             nullptr,
             &key,
-            nullptr,
         },
         &output,
         nullptr));

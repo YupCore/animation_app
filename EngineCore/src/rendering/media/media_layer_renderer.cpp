@@ -51,11 +51,10 @@ MediaLayerRenderer::MediaLayerRenderer(
 
 bool MediaLayerRenderer::renderLayer(
     const Request& request,
-    LayerRenderOutput* out_output,
-    std::vector<LayerStepResult>* out_steps) {
+    std::vector<LayerStepResult>* out_items) {
     if (!request.composition ||
         !request.layer ||
-        !out_output ||
+        !out_items ||
         !m_source_resolver ||
         !m_post_processor) {
         ENGINE_LOG_ERROR(
@@ -63,10 +62,7 @@ bool MediaLayerRenderer::renderLayer(
         return false;
     }
 
-    *out_output = {};
-    if (out_steps) {
-        out_steps->clear();
-    }
+    out_items->clear();
 
     MediaLayerSourceResult source;
     if (!m_source_resolver->resolveLayer(
@@ -106,15 +102,13 @@ bool MediaLayerRenderer::renderLayer(
     const Framebuffer* source_for_layer = resolved_source;
     const bool source_from_cache = false;
 
-    if (out_steps) {
-        out_steps->push_back(LayerStepResult{
-            LayerStepKind::RenderLayer,
-            LayerRenderOutputPlacement::LayerContent,
-            nullptr,
-            source_for_layer,
-            source_from_cache,
-        });
-    }
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::RenderLayer,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        source_for_layer,
+        source_from_cache,
+    });
 
     return buildLayerOutput(
         source,
@@ -122,8 +116,7 @@ bool MediaLayerRenderer::renderLayer(
         request.frame,
         request.cache,
         request.quality_tier,
-        out_output,
-        out_steps);
+        out_items);
 }
 
 bool MediaLayerRenderer::buildLayerOutput(
@@ -132,9 +125,8 @@ bool MediaLayerRenderer::buildLayerOutput(
     FrameTime frame,
     FrameCache* cache,
     std::uint32_t quality_tier,
-    LayerRenderOutput* out_output,
-    std::vector<LayerStepResult>* out_steps) const {
-    if (!out_output || !m_post_processor) {
+    std::vector<LayerStepResult>* out_items) const {
+    if (!out_items || !m_post_processor) {
         return false;
     }
 
@@ -150,10 +142,9 @@ bool MediaLayerRenderer::buildLayerOutput(
                 &source_framebuffer,
                 cache,
                 &post_effect_key,
-                &source,
             },
             &processed_source,
-            out_steps)) {
+            out_items)) {
         ENGINE_LOG_ERROR(
             "MediaLayerRenderer::buildLayerOutput - post-process failed for layer %u",
             source.layer ? source.layer->id : 0u);
@@ -166,20 +157,16 @@ bool MediaLayerRenderer::buildLayerOutput(
         return false;
     }
 
-    out_output->source_framebuffer = processed_source;
-    out_output->render_transform = render_transform_for_source_framebuffer(
-        source.render_transform,
-        *processed_source);
-    out_output->placement = LayerRenderOutputPlacement::LayerContent;
-    if (out_steps) {
-        out_steps->push_back(LayerStepResult{
-            LayerStepKind::CompositeItem,
-            LayerRenderOutputPlacement::LayerContent,
-            processed_source,
-            nullptr,
-            false,
-        });
-    }
+    out_items->push_back(LayerStepResult{
+        LayerStepKind::CompositeItem,
+        LayerRenderOutputPlacement::LayerContent,
+        nullptr,
+        processed_source,
+        false,
+        render_transform_for_source_framebuffer(
+            source.render_transform,
+            *processed_source),
+    });
     return true;
 }
 

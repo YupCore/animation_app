@@ -3281,7 +3281,6 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
     media_layer.render_revision = 1u;
     media_layer.transform_revision = 1u;
     media_layer.content_revision = 1u;
-    media_layer.mask_stack_revision = 1u;
 
     AnimationAPP::MediaLayerContent& media = media_layer.content.media;
     media.source_type = AnimationAPP::MediaSourceType::Video;

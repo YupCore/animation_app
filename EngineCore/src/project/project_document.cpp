@@ -1913,7 +1913,6 @@ Layer* create_raster_layer(
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
-  layer.mask_stack_revision = 1u;
 
   RasterLayer& raster_layer = layer.content.raster;
   raster_layer.width = composition->width;
@@ -1984,7 +1983,6 @@ Layer* create_composition_layer(
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
-  layer.mask_stack_revision = 1u;
 
   parent->layers.push_back(layer);
   ++parent->render_revision;
@@ -2025,7 +2023,6 @@ Layer* create_media_layer(
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
-  layer.mask_stack_revision = 1u;
 
   composition->layers.push_back(layer);
   composition->active_layer_id = layer_id;
@@ -2120,7 +2117,6 @@ bool precompose_layers(
   precomp_layer.render_revision = 1u;
   precomp_layer.transform_revision = 1u;
   precomp_layer.content_revision = 1u;
-  precomp_layer.mask_stack_revision = 1u;
 
   std::vector<Layer> next_parent_layers;
   next_parent_layers.reserve(parent->layers.size() - layer_count + 1u);

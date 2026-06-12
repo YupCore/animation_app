@@ -25,20 +25,9 @@ void append_stage_step(
     });
 }
 
-bool has_mask_stage(const LayerPostProcessRequest& request) {
-    return request.layer &&
-           request.raster_source &&
-           request.layer->mask_stack_revision != 0u;
-}
-
 bool has_effect_stage(const LayerPostProcessRequest& request) {
     return request.layer &&
            request.layer->effect_stack.has_enabled_effects();
-}
-
-bool has_adjustment_stage(const LayerPostProcessRequest& request) {
-    (void)request;
-    return false;
 }
 
 // Returns true when the raster source's paint workspace is currently
@@ -83,25 +72,7 @@ bool LayerPostProcessor::process(
 
     const Framebuffer* current_source = request.source_framebuffer;
     LayerPostProcessStageResult stage;
-    if (!executeMaskStage(request, current_source, &stage)) {
-        return false;
-    }
-    append_stage_step(out_steps, stage);
-    if (stage.executed) {
-        current_source = stage.output_framebuffer;
-    }
-
-    stage = {};
     if (!executeEffectStage(request, current_source, &stage)) {
-        return false;
-    }
-    append_stage_step(out_steps, stage);
-    if (stage.executed) {
-        current_source = stage.output_framebuffer;
-    }
-
-    stage = {};
-    if (!executeAdjustmentStage(request, current_source, &stage)) {
         return false;
     }
     append_stage_step(out_steps, stage);
@@ -117,28 +88,6 @@ void LayerPostProcessor::shutdown() {
     m_disk_cache.shutdown();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
-}
-
-bool LayerPostProcessor::executeMaskStage(
-    const LayerPostProcessRequest& request,
-    const Framebuffer* input_framebuffer,
-    LayerPostProcessStageResult* out_stage) const {
-    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
-        return false;
-    }
-    *out_stage = {};
-    if (!has_mask_stage(request)) {
-        return true;
-    }
-
-    out_stage->kind = LayerStepKind::ApplyMask;
-    out_stage->input_framebuffer = input_framebuffer;
-    out_stage->output_framebuffer = input_framebuffer;
-    out_stage->executed = true;
-
-    (void)request;
-    // Phase 04 seam only. Real mask pass wiring deferred.
-    return true;
 }
 
 // Tries to load the post-effect framebuffer for the request's cache key
@@ -263,28 +212,6 @@ bool LayerPostProcessor::executeEffectStage(
     }
 
     out_stage->output_framebuffer = stage_output;
-    return true;
-}
-
-bool LayerPostProcessor::executeAdjustmentStage(
-    const LayerPostProcessRequest& request,
-    const Framebuffer* input_framebuffer,
-    LayerPostProcessStageResult* out_stage) const {
-    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
-        return false;
-    }
-    *out_stage = {};
-    if (!has_adjustment_stage(request)) {
-        return true;
-    }
-
-    out_stage->kind = LayerStepKind::ApplyAdjustments;
-    out_stage->input_framebuffer = input_framebuffer;
-    out_stage->output_framebuffer = input_framebuffer;
-    out_stage->executed = true;
-
-    (void)request;
-    // Adjustment-stage owner reserved until a concrete adjustment layer path exists.
     return true;
 }
 

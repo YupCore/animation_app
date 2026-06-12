@@ -10,10 +10,8 @@ namespace AnimationAPP {
 
 enum class LayerStepKind : std::uint8_t {
     RenderLayer = 0u,
-    ApplyMask = 1u,
-    ApplyEffects = 2u,
-    ApplyAdjustments = 3u,
-    CompositeItem = 4u,
+    ApplyEffects = 1u,
+    CompositeItem = 2u,
 };
 
 enum class LayerRenderOutputPlacement : std::uint8_t {
@@ -31,14 +29,9 @@ struct LayerStepResult {
     const Framebuffer* input_framebuffer = nullptr;
     const Framebuffer* output_framebuffer = nullptr;
     bool from_cache = false;
-};
-
-struct LayerRenderOutput {
-    const Framebuffer* source_framebuffer = nullptr;
     LayerRenderTransform render_transform;
     LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
     glm::vec4 tint = glm::vec4(1.0f);
-    LayerRenderOutputPlacement placement = LayerRenderOutputPlacement::LayerContent;
 };
 
 } // namespace AnimationAPP

@@ -51,12 +51,8 @@ const char* layer_step_kind_name(LayerStepKind kind) {
     switch (kind) {
     case LayerStepKind::RenderLayer:
         return "RenderLayer";
-    case LayerStepKind::ApplyMask:
-        return "ApplyMask";
     case LayerStepKind::ApplyEffects:
         return "ApplyEffects";
-    case LayerStepKind::ApplyAdjustments:
-        return "ApplyAdjustments";
     case LayerStepKind::CompositeItem:
         return "CompositeItem";
     }
@@ -87,13 +83,12 @@ std::string debug_dump_render_steps(
     std::size_t layer_index,
     std::uint32_t layer_id,
     LayerKind layer_kind,
-    const std::vector<LayerStepResult>& steps,
-    const std::vector<LayerRenderOutput>& outputs) {
+    const std::vector<LayerStepResult>& steps) {
     char header[256];
     std::snprintf(
         header,
         sizeof(header),
-        "comp=%u frame=%lld output=%ux%u layer_index=%zu layer=%u layer_kind=%s steps=%zu outputs=%zu",
+        "comp=%u frame=%lld output=%ux%u layer_index=%zu layer=%u layer_kind=%s steps=%zu",
         composition_id,
         static_cast<long long>(frame.frame_index),
         static_cast<unsigned>(output_target.getWidth()),
@@ -101,28 +96,16 @@ std::string debug_dump_render_steps(
         layer_index,
         layer_id,
         debug_layer_kind_name(layer_kind),
-        steps.size(),
-        outputs.size());
+        steps.size());
     std::string dump(header);
-    std::size_t output_cursor = 0u;
     for (std::size_t i = 0u; i < steps.size(); ++i) {
         const LayerStepResult& step = steps[i];
         FramebufferMetadata fb_metadata;
-        writeSourceMetadata(step.input_framebuffer, &fb_metadata);
         if (step.kind != LayerStepKind::CompositeItem) {
+            writeSourceMetadata(step.input_framebuffer, &fb_metadata);
             writeTargetMetadata(step.output_framebuffer, &fb_metadata);
         } else {
-            const LayerRenderOutput* output = nullptr;
-            for (std::size_t j = output_cursor; j < outputs.size(); ++j) {
-                if (outputs[j].placement == step.output_placement) {
-                    output = &outputs[j];
-                    output_cursor = j + 1u;
-                    break;
-                }
-            }
-            if (output && output->source_framebuffer && output->source_framebuffer->isValid()) {
-                writeSourceMetadata(output->source_framebuffer, &fb_metadata);
-            }
+            writeSourceMetadata(step.output_framebuffer, &fb_metadata);
             writeTargetMetadata(composite_target, &fb_metadata);
         }
 
@@ -446,7 +429,7 @@ bool CompositionRenderer::renderCompositionPrefixToTarget(
 }
 
 bool CompositionRenderer::renderChildComposition(
-    const CompositionChildRenderRequest& request,
+    const ChildCompositionRenderRequest& request,
     Framebuffer& output_target,
     const Framebuffer** out_final_output) {
     if (!request.document ||
@@ -546,11 +529,9 @@ bool CompositionRenderer::renderCompositionToTarget(
             continue;
         }
 
-        std::vector<LayerRenderOutput> outputs;
         std::vector<LayerStepResult> steps;
 
         if (layer.kind == LayerKind::Composition) {
-            LayerRenderOutput composition_output;
             if (!m_composition_layer_renderer.renderLayer(
                     CompositionLayerRenderer::Request{
                         &document,
@@ -564,15 +545,10 @@ bool CompositionRenderer::renderCompositionToTarget(
                         &recursion_stack,
                         this,
                     },
-                    &composition_output,
                     &steps)) {
                 return false;
             }
-            if (composition_output.source_framebuffer) {
-                outputs.push_back(composition_output);
-            }
         } else if (layer.kind == LayerKind::Media) {
-            LayerRenderOutput media_output;
             if (!m_media_layer_renderer.renderLayer(
                     MediaLayerRenderer::Request{
                         &composition,
@@ -581,12 +557,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         layer_cache,
                         layer_cache_quality_tier,
                     },
-                    &media_output,
                     &steps)) {
                 return false;
-            }
-            if (media_output.source_framebuffer) {
-                outputs.push_back(media_output);
             }
         } else if (layer.kind == LayerKind::Raster) {
             if (!m_raster_layer_renderer.renderLayer(
@@ -600,7 +572,6 @@ bool CompositionRenderer::renderCompositionToTarget(
                         layer_cache,
                         layer_cache_quality_tier,
                     },
-                    &outputs,
                     &steps)) {
                 return false;
             }
@@ -615,35 +586,21 @@ bool CompositionRenderer::renderCompositionToTarget(
                 layer_index,
                 layer.id,
                 layer.kind,
-                steps,
-                outputs);
+                steps);
             ENGINE_LOG("[render.debug] layer %s", step_dump.c_str());
         }
 
-        std::size_t output_cursor = 0u;
         for (const LayerStepResult& step : steps) {
             if (step.kind != LayerStepKind::CompositeItem) {
                 continue;
             }
-
-            const LayerRenderOutput* output = nullptr;
-            for (std::size_t i = output_cursor; i < outputs.size(); ++i) {
-                if (outputs[i].placement == step.output_placement) {
-                    output = &outputs[i];
-                    output_cursor = i + 1u;
-                    break;
-                }
-            }
-            if (!output) {
-                continue;
-            }
-            if (!output->source_framebuffer || !output->source_framebuffer->isValid()) {
+            if (!step.output_framebuffer || !step.output_framebuffer->isValid()) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - invalid layer output for layer %u",
                     layer.id);
                 return false;
             }
-            const Texture* source_texture = output->source_framebuffer->getColorTexture();
+            const Texture* source_texture = step.output_framebuffer->getColorTexture();
             const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
             if (layer_texture == 0u) {
                 ENGINE_LOG_ERROR(
@@ -653,10 +610,10 @@ bool CompositionRenderer::renderCompositionToTarget(
             }
 
             if (!m_compositor.compositeTexture(
-                    output->render_transform,
+                    step.render_transform,
                     layer_texture,
-                    output->tint_mode,
-                    output->tint,
+                    step.tint_mode,
+                    step.tint,
                     &composite_session)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - composite failed for layer %u",

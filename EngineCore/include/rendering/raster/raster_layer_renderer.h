@@ -40,8 +40,7 @@ public:
 
     bool renderLayer(
         const Request& request,
-        std::vector<LayerRenderOutput>* out_outputs,
-        std::vector<LayerStepResult>* out_steps);
+        std::vector<LayerStepResult>* out_items);
 
 private:
     bool buildLayerOutput(
@@ -50,15 +49,14 @@ private:
         FrameTime frame,
         FrameCache* cache,
         std::uint32_t quality_tier,
-        LayerRenderOutput* out_output,
-        std::vector<LayerStepResult>* out_steps) const;
+        std::vector<LayerStepResult>* out_items) const;
     bool buildOverlayOutput(
         const Composition& composition,
         const RasterLayerSourceResult& source,
         const LayerOverlayInsert& overlay,
         const RasterLayerRuntimeLookup& runtime_lookup,
         std::size_t render_depth,
-        LayerRenderOutput* out_output) const;
+        std::vector<LayerStepResult>* out_items) const;
 
     RasterLayerSourceResolver* m_source_resolver = nullptr;
     LayerPostProcessor* m_post_processor = nullptr;

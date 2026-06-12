@@ -148,7 +148,6 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerTransform), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerEffectParameter), 2u);
-  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerMaskParameter), 3u);
 
   AnimationAPP::PropertyAddress address;
   address.composition_id = 7u;
@@ -223,7 +222,6 @@ TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadat
   layer.render_revision = 3u;
   layer.transform_revision = 4u;
   layer.content_revision = 5u;
-  layer.mask_stack_revision = 6u;
 
   AnimationAPP::MediaLayerContent& media = layer.content.media;
   media.source_type = AnimationAPP::MediaSourceType::Video;

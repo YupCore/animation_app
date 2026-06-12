@@ -110,8 +110,7 @@ inline bool is_supported_media_timing_mode(MediaTimingMode mode) {
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
-  LayerEffectParameter = 2u,
-  LayerMaskParameter = 3u
+  LayerEffectParameter = 2u
 };
 
 struct PropertyAddress {
@@ -449,7 +448,6 @@ struct Layer {
   std::uint64_t render_revision = 0u;
   std::uint64_t transform_revision = 0u;
   std::uint64_t content_revision = 0u;
-  std::uint64_t mask_stack_revision = 0u;
   EffectStack effect_stack;
 
   template <typename Archive, typename Self>
@@ -474,7 +472,6 @@ struct Layer {
         self.render_revision,
         self.transform_revision,
         self.content_revision,
-        self.mask_stack_revision,
         self.effect_stack);
 
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {

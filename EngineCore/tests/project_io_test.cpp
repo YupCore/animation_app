@@ -1284,7 +1284,6 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
     media_layer.render_revision = 1u;
     media_layer.transform_revision = 1u;
     media_layer.content_revision = 1u;
-    media_layer.mask_stack_revision = 1u;
 
     AnimationAPP::MediaLayerContent& media = media_layer.content.media;
     media.source_type = AnimationAPP::MediaSourceType::ImageSequence;
@@ -1477,7 +1476,6 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     cycle_layer.render_revision = 1u;
     cycle_layer.transform_revision = 1u;
     cycle_layer.content_revision = 1u;
-    cycle_layer.mask_stack_revision = 1u;
     corrupt_child->layers.push_back(cycle_layer);
     ++corrupt_child->render_revision;
     ++corrupt_child->structure_revision;

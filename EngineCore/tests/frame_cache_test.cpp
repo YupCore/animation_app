@@ -61,7 +61,6 @@ AnimationAPP::FrameCacheKey make_layer_tier_key(
     key.target_desc_revision = 201u;
     key.content_revision = 301u;
     key.effect_revision = 401u;
-    key.mask_revision = 501u;
     return key;
 }
 
