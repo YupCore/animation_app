@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 enum EngineLayerKind {
   raster(0),
   media(1),
-  composition(2);
+  composition(2),
+  audio(3);
 
   const EngineLayerKind(this.value);
   final int value;
@@ -21,7 +22,8 @@ enum EngineLayerKind {
 enum EngineMediaSourceType {
   staticImage(0),
   imageSequence(1),
-  video(2);
+  video(2),
+  audio(3);
 
   const EngineMediaSourceType(this.value);
   final int value;
@@ -66,6 +68,14 @@ class EngineLayerSnapshot {
     this.mediaFpsDenominator = 0,
     this.mediaResolved = false,
     this.mediaMissing = false,
+    this.audioSourceId = 0,
+    this.audioStreamIndex = 0,
+    this.audioSourceStartSample = 0,
+    this.audioSourceLengthSamples = 0,
+    this.audioGain = 1,
+    this.audioPan = 0,
+    this.audioMuted = false,
+    this.audioSolo = false,
   });
 
   final int compositionId;
@@ -96,6 +106,14 @@ class EngineLayerSnapshot {
   final int mediaFpsDenominator;
   final bool mediaResolved;
   final bool mediaMissing;
+  final int audioSourceId;
+  final int audioStreamIndex;
+  final int audioSourceStartSample;
+  final int audioSourceLengthSamples;
+  final double audioGain;
+  final double audioPan;
+  final bool audioMuted;
+  final bool audioSolo;
 
   int get durationFrames => endFrameExclusive - startFrame;
 
@@ -132,6 +150,14 @@ class EngineLayerSnapshot {
     final mediaFpsDenominator = map['mediaFpsDenominator'] ?? 0;
     final mediaResolved = map['mediaResolved'] ?? false;
     final mediaMissing = map['mediaMissing'] ?? false;
+    final audioSourceId = map['audioSourceId'] ?? 0;
+    final audioStreamIndex = map['audioStreamIndex'] ?? 0;
+    final audioSourceStartSample = map['audioSourceStartSample'] ?? 0;
+    final audioSourceLengthSamples = map['audioSourceLengthSamples'] ?? 0;
+    final audioGain = map['audioGain'] ?? 1.0;
+    final audioPan = map['audioPan'] ?? 0.0;
+    final audioMuted = map['audioMuted'] ?? false;
+    final audioSolo = map['audioSolo'] ?? false;
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('layer compositionId must be > 0');
     }
@@ -220,6 +246,32 @@ class EngineLayerSnapshot {
     if (mediaMissing is! bool) {
       throw const FormatException('layer mediaMissing must be bool');
     }
+    if (audioSourceId is! int || audioSourceId < 0) {
+      throw const FormatException('layer audioSourceId must be >= 0');
+    }
+    if (audioStreamIndex is! int || audioStreamIndex < 0) {
+      throw const FormatException('layer audioStreamIndex must be >= 0');
+    }
+    if (audioSourceStartSample is! int || audioSourceStartSample < 0) {
+      throw const FormatException('layer audioSourceStartSample must be >= 0');
+    }
+    if (audioSourceLengthSamples is! int || audioSourceLengthSamples < 0) {
+      throw const FormatException(
+        'layer audioSourceLengthSamples must be >= 0',
+      );
+    }
+    if (audioGain is! num || !audioGain.isFinite) {
+      throw const FormatException('layer audioGain must be finite number');
+    }
+    if (audioPan is! num || !audioPan.isFinite) {
+      throw const FormatException('layer audioPan must be finite number');
+    }
+    if (audioMuted is! bool) {
+      throw const FormatException('layer audioMuted must be bool');
+    }
+    if (audioSolo is! bool) {
+      throw const FormatException('layer audioSolo must be bool');
+    }
 
     EngineMediaSourceType? parsedMediaSourceType;
     if (kind == EngineLayerKind.media.value) {
@@ -260,6 +312,14 @@ class EngineLayerSnapshot {
       mediaFpsDenominator: mediaFpsDenominator,
       mediaResolved: mediaResolved,
       mediaMissing: mediaMissing,
+      audioSourceId: audioSourceId,
+      audioStreamIndex: audioStreamIndex,
+      audioSourceStartSample: audioSourceStartSample,
+      audioSourceLengthSamples: audioSourceLengthSamples,
+      audioGain: audioGain.toDouble(),
+      audioPan: audioPan.toDouble(),
+      audioMuted: audioMuted,
+      audioSolo: audioSolo,
     );
   }
 
@@ -293,7 +353,15 @@ class EngineLayerSnapshot {
         other.mediaFpsNumerator == mediaFpsNumerator &&
         other.mediaFpsDenominator == mediaFpsDenominator &&
         other.mediaResolved == mediaResolved &&
-        other.mediaMissing == mediaMissing;
+        other.mediaMissing == mediaMissing &&
+        other.audioSourceId == audioSourceId &&
+        other.audioStreamIndex == audioStreamIndex &&
+        other.audioSourceStartSample == audioSourceStartSample &&
+        other.audioSourceLengthSamples == audioSourceLengthSamples &&
+        other.audioGain == audioGain &&
+        other.audioPan == audioPan &&
+        other.audioMuted == audioMuted &&
+        other.audioSolo == audioSolo;
   }
 
   @override
@@ -326,6 +394,14 @@ class EngineLayerSnapshot {
     mediaFpsDenominator,
     mediaResolved,
     mediaMissing,
+    audioSourceId,
+    audioStreamIndex,
+    audioSourceStartSample,
+    audioSourceLengthSamples,
+    audioGain,
+    audioPan,
+    audioMuted,
+    audioSolo,
   ]);
 }
 

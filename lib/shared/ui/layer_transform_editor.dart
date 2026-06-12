@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
@@ -46,6 +47,27 @@ class LayerTransformEditorPropertyState {
     keyAtCurrentFrame,
     canJumpToPreviousKey,
     canJumpToNextKey,
+  );
+}
+
+LayerTransformEditorPropertyState layerTransformEditorPropertyStateFromTimeline({
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required TimelineAnimatedPropertyId propertyId,
+  required int activeFrame,
+  required bool selected,
+}) {
+  final derived = timelineDerivedPropertyState(
+    groups: groups,
+    propertyId: propertyId,
+    activeFrame: activeFrame,
+    selected: selected,
+  );
+  return LayerTransformEditorPropertyState(
+    animated: derived.animated,
+    selected: derived.selected,
+    keyAtCurrentFrame: derived.keyAtCurrentFrame,
+    canJumpToPreviousKey: derived.canJumpToPreviousKey,
+    canJumpToNextKey: derived.canJumpToNextKey,
   );
 }
 

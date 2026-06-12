@@ -69,7 +69,8 @@ enum EnginePrePostBehavior {
 enum EngineAnimatedPropertyDomain {
   layerTransform(0),
   layerOpacity(1),
-  layerEffectParameter(2);
+  layerEffectParameter(2),
+  layerAudio(3);
 
   const EngineAnimatedPropertyDomain(this.value);
   final int value;

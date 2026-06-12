@@ -31,16 +31,34 @@ struct RasterPayloadDescriptor {
 struct ImportedMediaSource {
   friend zpp::serializer::access;
 
+  std::uint64_t source_id = 0u;
   MediaLayerContent content;
   std::string display_name;
   std::uint32_t default_layer_duration_frames = 0u;
+  bool has_video = false;
+  bool has_audio = false;
+  std::uint32_t audio_stream_index = 0u;
+  std::uint32_t audio_sample_rate = 0u;
+  std::uint32_t audio_channel_count = 0u;
+  double audio_duration_seconds = 0.0;
+  bool can_create_media_layer = false;
+  bool can_create_audio_layer = false;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
     archive(
+        self.source_id,
         self.content,
         self.display_name,
-        self.default_layer_duration_frames);
+        self.default_layer_duration_frames,
+        self.has_video,
+        self.has_audio,
+        self.audio_stream_index,
+        self.audio_sample_rate,
+        self.audio_channel_count,
+        self.audio_duration_seconds,
+        self.can_create_media_layer,
+        self.can_create_audio_layer);
   }
 };
 
@@ -180,6 +198,14 @@ bool set_layer_properties(
     std::uint32_t layer_id,
     const LayerTransform& transform,
     float opacity);
+bool set_audio_layer_properties(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    float gain,
+    float pan,
+    bool muted,
+    bool solo);
 bool toggle_layer_property_animation(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -261,6 +287,13 @@ Layer* create_media_layer(
     ProjectDocument& document,
     std::uint32_t composition_id,
     const MediaLayerContent& content,
+    FrameRange frame_range,
+    std::uint32_t label_slot = 0u,
+    const std::string& name = std::string());
+Layer* create_audio_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    const AudioLayerContent& content,
     FrameRange frame_range,
     std::uint32_t label_slot = 0u,
     const std::string& name = std::string());

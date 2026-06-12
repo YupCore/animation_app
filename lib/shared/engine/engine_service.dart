@@ -11,6 +11,7 @@ import 'binary/binary_reader.dart';
 import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
+import 'engine_audio_models.dart';
 import 'engine_export_models.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
@@ -26,6 +27,7 @@ import 'engine_viewport_sampling_mode.dart';
 
 export 'engine_media_models.dart';
 export 'engine_export_models.dart';
+export 'engine_audio_models.dart';
 
 part 'engine_service.g.dart';
 
@@ -1273,7 +1275,7 @@ class EngineService extends _$EngineService {
     return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
   }
 
-  Future<EngineImportedMediaSource> importMediaFile({
+  Future<List<EngineImportedMediaSource>> importMediaFile({
     required String path,
     int compositionId = 0,
   }) async {
@@ -1290,9 +1292,22 @@ class EngineService extends _$EngineService {
       if (compositionId > 0) 'compositionId': compositionId,
     });
     _applyProjectSnapshotFromResult(result);
-    return EngineImportedMediaSource.fromMethodChannelMap(
-      _readRequiredResponseMap(result, 'importMediaFile', 'importedMedia'),
+    final importedMedia = _readRequiredResponseList(
+      result,
+      'importMediaFile',
+      'importedMedia',
     );
+    return List<EngineImportedMediaSource>.unmodifiable([
+      for (final item in importedMedia)
+        if (item is Map)
+          EngineImportedMediaSource.fromMethodChannelMap(item)
+        else
+          throw PlatformException(
+            code: 'ENGINE_INVALID_RESPONSE',
+            message: 'Engine importMediaFile response contains a non-map item.',
+            details: item,
+          ),
+    ]);
   }
 
   Future<EngineMediaImportProbe> probeMediaImportFile({
@@ -1499,6 +1514,13 @@ class EngineService extends _$EngineService {
     String? name,
   }) async {
     _requireProjectReady();
+    if (!importedMedia.canCreateMediaLayer) {
+      throw ArgumentError.value(
+        importedMedia.sourceType,
+        'importedMedia',
+        'does not support media-layer placement',
+      );
+    }
     if (compositionId <= 0) {
       throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
     }
@@ -1531,6 +1553,120 @@ class EngineService extends _$EngineService {
       if (trimmedName.isNotEmpty) 'name': trimmedName,
     });
     return _readRequiredResponseId(result, 'createMediaLayer', 'layerId');
+  }
+
+  Future<int> createAudioLayer({
+    required int compositionId,
+    required EngineImportedMediaSource importedMedia,
+    required int startFrame,
+    int? layerDurationFrames,
+    int labelSlot = 0,
+    int sourceStartSample = 0,
+    int sourceLengthSamples = 0,
+    double gain = 1.0,
+    double pan = 0.0,
+    bool muted = false,
+    bool solo = false,
+    String? name,
+  }) async {
+    _requireProjectReady();
+    if (!importedMedia.canCreateAudioLayer) {
+      throw ArgumentError.value(
+        importedMedia.sourceType,
+        'importedMedia',
+        'does not support audio-layer placement',
+      );
+    }
+    if (compositionId <= 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    if (startFrame < 0) {
+      throw ArgumentError.value(startFrame, 'startFrame', 'must be >= 0');
+    }
+    if (labelSlot < 0 || labelSlot > 16) {
+      throw ArgumentError.value(
+        labelSlot,
+        'labelSlot',
+        'must be between 0 and 16',
+      );
+    }
+    final resolvedDuration =
+        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
+    if (resolvedDuration <= 0) {
+      throw ArgumentError.value(
+        resolvedDuration,
+        'layerDurationFrames',
+        'must be > 0',
+      );
+    }
+    if (sourceStartSample < 0) {
+      throw ArgumentError.value(
+        sourceStartSample,
+        'sourceStartSample',
+        'must be >= 0',
+      );
+    }
+    if (sourceLengthSamples < 0) {
+      throw ArgumentError.value(
+        sourceLengthSamples,
+        'sourceLengthSamples',
+        'must be >= 0',
+      );
+    }
+    if (!gain.isFinite) {
+      throw ArgumentError.value(gain, 'gain', 'must be finite');
+    }
+    if (!pan.isFinite) {
+      throw ArgumentError.value(pan, 'pan', 'must be finite');
+    }
+    final trimmedName = name?.trim() ?? '';
+    final result = await _invokeLifecycleResult('createAudioLayer', {
+      'compositionId': compositionId,
+      'labelSlot': labelSlot,
+      'sourceId': importedMedia.sourceId,
+      'streamIndex': importedMedia.audioStreamIndex,
+      'startFrame': startFrame,
+      'layerDurationFrames': resolvedDuration,
+      'sourceStartSample': sourceStartSample,
+      'sourceLengthSamples': sourceLengthSamples,
+      'gain': gain,
+      'pan': pan,
+      'muted': muted,
+      'solo': solo,
+      if (trimmedName.isNotEmpty) 'name': trimmedName,
+    });
+    return _readRequiredResponseId(result, 'createAudioLayer', 'layerId');
+  }
+
+  Future<void> setAudioLayerProperties({
+    required int compositionId,
+    required int layerId,
+    required double gain,
+    required double pan,
+    required bool muted,
+    required bool solo,
+  }) async {
+    _requireProjectReady();
+    if (compositionId <= 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be > 0');
+    }
+    if (layerId <= 0) {
+      throw ArgumentError.value(layerId, 'layerId', 'must be > 0');
+    }
+    if (!gain.isFinite) {
+      throw ArgumentError.value(gain, 'gain', 'must be finite');
+    }
+    if (!pan.isFinite) {
+      throw ArgumentError.value(pan, 'pan', 'must be finite');
+    }
+    await _invokeLifecycleStatus('setAudioLayerProperties', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'gain': gain,
+      'pan': pan,
+      'muted': muted,
+      'solo': solo,
+    });
   }
 
   Future<int> addLayerEffect({
@@ -1759,6 +1895,51 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
       'playing': playing,
     });
+  }
+
+  Future<void> initializeAudioPlayback() async {
+    _requireInitialized();
+    await _invokeLifecycleStatus('initializeAudioPlayback', const {});
+  }
+
+  Future<void> shutdownAudioPlayback() async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('shutdownAudioPlayback', const {});
+  }
+
+  Future<void> playAudioFrom({required double timelineSeconds}) async {
+    _requireInitialized();
+    await _invokeLifecycleStatus('playAudioFrom', {
+      'timelineSeconds': timelineSeconds,
+    });
+  }
+
+  Future<void> pauseAudio() async {
+    _requireInitialized();
+    await _invokeLifecycleStatus('pauseAudio', const {});
+  }
+
+  Future<void> stopAudio() async {
+    _requireInitialized();
+    await _invokeLifecycleStatus('stopAudio', const {});
+  }
+
+  Future<void> seekAudio({required double timelineSeconds}) async {
+    _requireInitialized();
+    await _invokeLifecycleStatus('seekAudio', {
+      'timelineSeconds': timelineSeconds,
+    });
+  }
+
+  Future<EngineAudioPlaybackStatus> getAudioPlaybackStatus() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
+      'getAudioPlaybackStatus',
+      const {},
+    );
+    return EngineAudioPlaybackStatus.fromMethodChannelResult(result);
   }
 
   Future<Uint8List> createBlankFrameForUndo({

@@ -3912,8 +3912,156 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandUpdatesNativeTruth) {
                 invalid_range.composition_id,
                 invalid_range.layer_id,
                 invalid_range.start_frame,
-                invalid_range.end_frame_exclusive}),
+            invalid_range.end_frame_exclusive}),
         ENGINE_STATUS_ENGINE_FAILURE);
+}
+
+TEST_F(EngineCommandFixture, AudioLayerMixItemsFollowAnimatedGainAndFrameRangeEdits) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 48u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 10), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::ProjectDocument& document = session.document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(composition, nullptr);
+
+    auto make_imported_audio = [](std::uint64_t source_id,
+                                  std::uint32_t stream_index,
+                                  const char* name)
+        -> AnimationAPP::ImportedMediaSource {
+        AnimationAPP::ImportedMediaSource imported;
+        imported.source_id = source_id;
+        imported.content.source_type = AnimationAPP::MediaSourceType::Audio;
+        imported.content.primary_uri =
+            std::string("file:///D:/media/") + name;
+        imported.content.stream_index = stream_index;
+        imported.content.width = 0u;
+        imported.content.height = 0u;
+        imported.content.source_fps_num = 0u;
+        imported.content.source_fps_den = 0u;
+        imported.content.interpret_fps_num = 0u;
+        imported.content.interpret_fps_den = 0u;
+        imported.content.duration_frames = 48u;
+        imported.content.source_in_frame = 0;
+        imported.content.source_out_frame_exclusive = 48;
+        imported.content.source_in_seconds = 0.0;
+        imported.content.source_out_seconds = 2.0;
+        imported.content.playback_rate = 1.0f;
+        imported.content.timing_mode =
+            AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+        imported.content.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+        imported.display_name = name;
+        imported.default_layer_duration_frames = 48u;
+        imported.has_video = false;
+        imported.has_audio = true;
+        imported.audio_sample_rate = 48000u;
+        imported.audio_channel_count = 2u;
+        imported.audio_duration_seconds = 2.0;
+        imported.can_create_media_layer = false;
+        imported.can_create_audio_layer = true;
+        return imported;
+    };
+
+    document.imported_media.push_back(make_imported_audio(77u, 1u, "voice_a.wav"));
+    document.imported_media.push_back(make_imported_audio(78u, 1u, "voice_b.wav"));
+
+    AnimationAPP::AudioLayerContent primary_audio;
+    primary_audio.imported_source_id = 77u;
+    primary_audio.stream_index = 1u;
+    primary_audio.source_start_sample = 1200;
+    primary_audio.source_length_samples = 120000;
+    primary_audio.gain = 1.0f;
+    primary_audio.pan = 0.0f;
+
+    AnimationAPP::Layer* primary_layer = AnimationAPP::create_audio_layer(
+        document,
+        composition->id,
+        primary_audio,
+        {5, 25},
+        7u,
+        "Voice A");
+    ASSERT_NE(primary_layer, nullptr);
+    const std::uint32_t primary_layer_id = primary_layer->id;
+
+    AnimationAPP::AnimationChannel gain;
+    gain.domain = AnimationAPP::PropertyDomain::LayerAudio;
+    gain.slot_index = 0u;
+    gain.component_index = 0u;
+    gain.keyframes.push_back(
+        {AnimationAPP::FrameTime{0},
+         1.0f,
+         AnimationAPP::AnimationInterpolationMode::Linear});
+    gain.keyframes.push_back(
+        {AnimationAPP::FrameTime{10},
+         0.5f,
+         AnimationAPP::AnimationInterpolationMode::Linear});
+    primary_layer->animation.channels.push_back(gain);
+
+    AnimationAPP::AudioLayerContent secondary_audio;
+    secondary_audio.imported_source_id = 78u;
+    secondary_audio.stream_index = 1u;
+    secondary_audio.source_start_sample = 0;
+    secondary_audio.source_length_samples = 64000;
+    secondary_audio.gain = 0.25f;
+    secondary_audio.pan = -0.5f;
+
+    AnimationAPP::Layer* secondary_layer = AnimationAPP::create_audio_layer(
+        document,
+        composition->id,
+        secondary_audio,
+        {12, 20},
+        7u,
+        "Voice B");
+    ASSERT_NE(secondary_layer, nullptr);
+    const std::uint32_t secondary_layer_id = secondary_layer->id;
+
+    std::vector<AnimationAPP::AudioLayerMixItem> items;
+    ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
+    ASSERT_EQ(items.size(), 2u);
+
+    EXPECT_EQ(items[0].layer_id, primary_layer_id);
+    EXPECT_EQ(items[0].source_id, 77u);
+    EXPECT_EQ(items[0].timeline_start_sample, 10000);
+    EXPECT_EQ(items[0].timeline_end_sample, 50000);
+    EXPECT_EQ(items[0].source_start_sample, 1200);
+    EXPECT_EQ(items[0].composition_fps_num, 48000u);
+    EXPECT_EQ(items[0].composition_fps_den, 10000u);
+    EXPECT_FLOAT_EQ(items[0].gain, 1.0f);
+    ASSERT_EQ(items[0].gain_channel.keyframes.size(), 2u);
+    EXPECT_FLOAT_EQ(items[0].gain_channel.keyframes[0].value, 1.0f);
+    EXPECT_FLOAT_EQ(items[0].gain_channel.keyframes[1].value, 0.5f);
+
+    EXPECT_EQ(items[1].layer_id, secondary_layer_id);
+    EXPECT_EQ(items[1].source_id, 78u);
+    EXPECT_EQ(items[1].timeline_start_sample, 24000);
+    EXPECT_EQ(items[1].timeline_end_sample, 40000);
+    EXPECT_FLOAT_EQ(items[1].gain, 0.25f);
+    EXPECT_FLOAT_EQ(items[1].pan, -0.5f);
+    EXPECT_TRUE(items[1].gain_channel.keyframes.empty());
+    EXPECT_TRUE(items[1].pan_channel.keyframes.empty());
+
+    ASSERT_TRUE(session.setLayerFrameRange(
+        instance->renderer(),
+        1u,
+        primary_layer_id,
+        {8, 18}));
+    ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
+    ASSERT_EQ(items.size(), 2u);
+    EXPECT_EQ(items[0].timeline_start_sample, 16000);
+    EXPECT_EQ(items[0].timeline_end_sample, 36000);
 }
 
 TEST_F(EngineCommandFixture, LayerPropertiesCommandUpdatesSummaryAndClampsOpacity) {

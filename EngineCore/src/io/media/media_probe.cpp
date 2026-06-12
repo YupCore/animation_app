@@ -23,6 +23,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavformat/avio.h>
 #include <libavutil/avutil.h>
+#include <libavutil/channel_layout.h>
 #include <libavutil/frame.h>
 #include <libavutil/log.h>
 #include <libavutil/pixfmt.h>
@@ -43,6 +44,8 @@ const char* to_string(MediaProbeKind kind) {
       return "ImageSequence";
     case MediaProbeKind::Video:
       return "Video";
+    case MediaProbeKind::Audio:
+      return "Audio";
     case MediaProbeKind::Unknown:
       return "Unknown";
   }
@@ -126,9 +129,23 @@ bool rational_to_fps(const AVRational& r, std::uint32_t* out_num,
 
 using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
 
-// Populate a MediaProbeResult from an already-opened format context. Picks
-// the best video stream, copies dimensions, FPS, duration, and codec name.
-// Returns false on any decode failure or when no usable stream is found.
+double stream_duration_seconds(
+    const AVFormatContext* fmt,
+    const AVStream* stream) {
+  if (!fmt || !stream) {
+    return 0.0;
+  }
+  if (stream->duration > 0 && stream->time_base.num > 0 &&
+      stream->time_base.den > 0) {
+    return static_cast<double>(stream->duration) * av_q2d(stream->time_base);
+  }
+  if (fmt->duration > 0) {
+    return static_cast<double>(fmt->duration) /
+           static_cast<double>(AV_TIME_BASE);
+  }
+  return 0.0;
+}
+
 bool populate_probe(
     AVFormatContext* fmt,
     MediaProbeResult* out_result) {
@@ -142,28 +159,6 @@ bool populate_probe(
         ffmpeg_utils::error_string(stream_info_ret).c_str());
     return false;
   }
-  const int stream_index = av_find_best_stream(
-      fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-  if (stream_index < 0) {
-    ENGINE_LOG_WARN(
-        "MediaProbe::populate_probe - no video/image stream: %s",
-        ffmpeg_utils::error_string(stream_index).c_str());
-    return false;
-  }
-  AVStream* stream = fmt->streams[stream_index];
-  if (!stream || !stream->codecpar) {
-    return false;
-  }
-  if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
-    return false;
-  }
-  if (stream->codecpar->width <= 0 || stream->codecpar->height <= 0) {
-    return false;
-  }
-  out_result->width = static_cast<std::uint32_t>(stream->codecpar->width);
-  out_result->height = static_cast<std::uint32_t>(stream->codecpar->height);
-  out_result->stream_index = stream_index;
-  out_result->nb_frames = stream->nb_frames;
   if (fmt->iformat) {
     out_result->format_name = fmt->iformat->long_name
                                   ? fmt->iformat->long_name
@@ -171,39 +166,80 @@ bool populate_probe(
                                          ? fmt->iformat->name
                                          : "");
   }
-  const AVCodec* codec =
-      avcodec_find_decoder(stream->codecpar->codec_id);
-  if (codec && codec->name) {
-    out_result->codec_name = codec->name;
-  } else {
-    out_result->codec_name =
-        avcodec_get_name(stream->codecpar->codec_id);
-  }
-  // Source FPS: prefer avg_frame_rate, fall back to r_frame_rate.
-  AVRational fps = stream->avg_frame_rate;
-  if (fps.den <= 0 || fps.num <= 0) {
-    fps = stream->r_frame_rate;
-  }
-  std::uint32_t fps_num = 0;
-  std::uint32_t fps_den = 0;
-  if (rational_to_fps(fps, &fps_num, &fps_den)) {
-    out_result->source_fps_num = fps_num;
-    out_result->source_fps_den = fps_den;
-  }
-  // Duration: prefer stream duration in stream timebase, fall back to
-  // format duration in AV_TIME_BASE units.
-  if (stream->duration > 0 && stream->time_base.num > 0) {
-    if (stream->time_base.den <= 0) {
-      return false;
+
+  const int video_stream_index = av_find_best_stream(
+      fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+  if (video_stream_index >= 0) {
+    AVStream* video_stream = fmt->streams[video_stream_index];
+    if (video_stream && video_stream->codecpar &&
+        video_stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
+        video_stream->codecpar->width > 0 &&
+        video_stream->codecpar->height > 0) {
+      out_result->has_video = true;
+      out_result->width =
+          static_cast<std::uint32_t>(video_stream->codecpar->width);
+      out_result->height =
+          static_cast<std::uint32_t>(video_stream->codecpar->height);
+      out_result->stream_index = video_stream_index;
+      out_result->nb_frames = video_stream->nb_frames;
+      const AVCodec* video_codec =
+          avcodec_find_decoder(video_stream->codecpar->codec_id);
+      if (video_codec && video_codec->name) {
+        out_result->codec_name = video_codec->name;
+      } else {
+        out_result->codec_name =
+            avcodec_get_name(video_stream->codecpar->codec_id);
+      }
+      AVRational fps = video_stream->avg_frame_rate;
+      if (fps.den <= 0 || fps.num <= 0) {
+        fps = video_stream->r_frame_rate;
+      }
+      std::uint32_t fps_num = 0;
+      std::uint32_t fps_den = 0;
+      if (rational_to_fps(fps, &fps_num, &fps_den)) {
+        out_result->source_fps_num = fps_num;
+        out_result->source_fps_den = fps_den;
+      }
+      out_result->duration_seconds =
+          stream_duration_seconds(fmt, video_stream);
     }
-    out_result->duration_seconds =
-        static_cast<double>(stream->duration) *
-        av_q2d(stream->time_base);
-  } else if (fmt->duration > 0) {
-    out_result->duration_seconds =
-        static_cast<double>(fmt->duration) /
-        static_cast<double>(AV_TIME_BASE);
   }
+
+  const int audio_stream_index = av_find_best_stream(
+      fmt, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+  if (audio_stream_index >= 0) {
+    AVStream* audio_stream = fmt->streams[audio_stream_index];
+    if (audio_stream && audio_stream->codecpar &&
+        audio_stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+        audio_stream->codecpar->sample_rate > 0) {
+      out_result->has_audio = true;
+      out_result->audio_stream_index = audio_stream_index;
+      out_result->audio_sample_rate = static_cast<std::uint32_t>(
+          audio_stream->codecpar->sample_rate);
+      out_result->audio_channel_count = static_cast<std::uint32_t>(
+          audio_stream->codecpar->ch_layout.nb_channels);
+      out_result->audio_duration_seconds =
+          stream_duration_seconds(fmt, audio_stream);
+      if (!out_result->has_video) {
+        out_result->stream_index = audio_stream_index;
+        const AVCodec* audio_codec =
+            avcodec_find_decoder(audio_stream->codecpar->codec_id);
+        if (audio_codec && audio_codec->name) {
+          out_result->codec_name = audio_codec->name;
+        } else {
+          out_result->codec_name =
+              avcodec_get_name(audio_stream->codecpar->codec_id);
+        }
+        out_result->duration_seconds = out_result->audio_duration_seconds;
+      }
+    }
+  }
+
+  if (!out_result->has_video && !out_result->has_audio) {
+    ENGINE_LOG_WARN("MediaProbe::populate_probe - no usable audio or video stream");
+    return false;
+  }
+
   if (fmt->start_time != AV_NOPTS_VALUE) {
     out_result->start_time_units = fmt->start_time;
   }
@@ -320,7 +356,7 @@ MediaProbeResult probe_media_file(const std::string& path) {
       result.kind = MediaProbeKind::StaticImage;
       result.stream_index = 0;
     }
-  } else {
+  } else if (result.has_video) {
     // Video path: keep the probed metadata as-is. Phase 4's exit criteria
     // only require that videos classify as Video with a non-zero FPS and
     // duration when those fields are present in the container.
@@ -328,10 +364,12 @@ MediaProbeResult probe_media_file(const std::string& path) {
       // Some formats report 0 FPS until frames are read; not a failure.
     }
     result.kind = MediaProbeKind::Video;
+  } else if (result.has_audio) {
+    result.kind = MediaProbeKind::Audio;
   }
   ENGINE_LOG(
       "MediaProbe::probe_media_file - kind=%s path=%s size=%ux%u fps=%u/%u "
-      "duration=%.3f frames=%lld stream=%lld",
+      "duration=%.3f audio=%d rate=%u channels=%u frames=%lld stream=%lld",
       to_string(result.kind),
       path.c_str(),
       result.width,
@@ -339,6 +377,9 @@ MediaProbeResult probe_media_file(const std::string& path) {
       result.source_fps_num,
       result.source_fps_den,
       result.duration_seconds,
+      result.has_audio ? 1 : 0,
+      result.audio_sample_rate,
+      result.audio_channel_count,
       static_cast<long long>(result.nb_frames),
       static_cast<long long>(result.stream_index));
   return result;
@@ -379,18 +420,23 @@ MediaProbeResult probe_media_bytes(
     // buffer as a static image (one frame). Sequence detection requires a
     // filesystem path and is the caller's responsibility.
     result.kind = MediaProbeKind::StaticImage;
-  } else {
+  } else if (result.has_video) {
     result.kind = MediaProbeKind::Video;
+  } else if (result.has_audio) {
+    result.kind = MediaProbeKind::Audio;
   }
   ENGINE_LOG(
-      "MediaProbe::probe_media_bytes - kind=%s source=%s size=%zu dims=%ux%u fps=%u/%u",
+      "MediaProbe::probe_media_bytes - kind=%s source=%s size=%zu dims=%ux%u fps=%u/%u audio=%d rate=%u channels=%u",
       to_string(result.kind),
       fmt.sourceName().empty() ? "<memory>" : fmt.sourceName().c_str(),
       size,
       result.width,
       result.height,
       result.source_fps_num,
-      result.source_fps_den);
+      result.source_fps_den,
+      result.has_audio ? 1 : 0,
+      result.audio_sample_rate,
+      result.audio_channel_count);
   return result;
 }
 

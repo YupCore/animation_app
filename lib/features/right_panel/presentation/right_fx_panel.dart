@@ -9,6 +9,7 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
@@ -837,7 +838,7 @@ class _FxEffectHeaderState extends State<_FxEffectHeader> {
           ),
           child: Row(
             children: [
-              _FxIconButton(
+              AppSmallIconButton(
                 key: ValueKey(
                   'fx-effect-${widget.effect.effectIndex}-disclosure',
                 ),
@@ -868,20 +869,20 @@ class _FxEffectHeaderState extends State<_FxEffectHeader> {
                   ),
                 ),
               ),
-              _FxIconButton(
-                key: ValueKey('fx-effect-${widget.effect.effectIndex}-reset'),
-                tooltip: 'Reset effect',
-                enabled: !widget.readOnly,
-                onPressed: widget.onReset,
-                child: const Icon(LucideIcons.rotateCcw, size: 12),
-              ),
-              const SizedBox(width: 2),
-              _FxIconButton(
-                key: ValueKey('fx-effect-${widget.effect.effectIndex}-remove'),
-                tooltip: 'Remove effect',
-                enabled: !widget.readOnly,
-                onPressed: widget.onRemove,
-                child: const Icon(LucideIcons.trash2, size: 12),
+               AppSmallIconButton(
+                 key: ValueKey('fx-effect-${widget.effect.effectIndex}-reset'),
+                 tooltip: 'Reset effect',
+                 enabled: !widget.readOnly,
+                 onPressed: widget.onReset,
+                 child: const Icon(LucideIcons.rotateCcw, size: 12),
+               ),
+               const SizedBox(width: 2),
+               AppSmallIconButton(
+                 key: ValueKey('fx-effect-${widget.effect.effectIndex}-remove'),
+                 tooltip: 'Remove effect',
+                 enabled: !widget.readOnly,
+                 onPressed: widget.onRemove,
+                 child: const Icon(LucideIcons.trash2, size: 12),
               ),
             ],
           ),
@@ -1029,7 +1030,7 @@ class _FxNumericParameterRowState
       onToggleKeyframe: () =>
           widget.onToggleKeyframe(uiState.currentStoredValue),
       trailingActions: [
-        _FxIconButton(
+        AppSmallIconButton(
           key: ValueKey(
             'fx-effect-${widget.effect.effectIndex}-parameter-${widget.definition.parameterIndex}-reset',
           ),
@@ -1203,13 +1204,14 @@ class _FxParameterShell extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _FxPropertyIconButton(
+            AppSmallIconButton(
               tooltip: propertyState.animated
                   ? 'Disable animation'
                   : 'Enable animation',
               selected: propertyState.animated,
               enabled: !readOnly,
               onPressed: onToggleAnimation,
+              iconSize: 11,
               child: SvgPicture.asset(
                 CustomIcon.stopwatch,
                 width: 11,
@@ -1226,13 +1228,14 @@ class _FxParameterShell extends StatelessWidget {
               maintainState: true,
               maintainAnimation: true,
               maintainSize: true,
-              child: _FxPropertyIconButton(
+              child: AppSmallIconButton(
                 tooltip: propertyState.keyAtCurrentFrame
                     ? 'Remove key at current frame'
                     : 'Add key at current frame',
                 selected: propertyState.keyAtCurrentFrame,
                 enabled: !readOnly,
                 onPressed: onToggleKeyframe,
+                iconSize: 11,
                 child: const Icon(LucideIcons.diamond, size: 11),
               ),
             ),
@@ -1393,85 +1396,6 @@ class _FxImmediateSliderState extends State<_FxImmediateSlider> {
           ),
         );
       },
-    );
-  }
-}
-
-class _FxIconButton extends StatelessWidget {
-  const _FxIconButton({
-    required this.tooltip,
-    required this.child,
-    this.enabled = true,
-    this.selected = false,
-    this.onPressed,
-    super.key,
-  });
-
-  final String tooltip;
-  final Widget child;
-  final bool enabled;
-  final bool selected;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return AppTooltip(
-      message: tooltip,
-      child: SizedBox.square(
-        dimension: 18,
-        child: Button(
-          onPressed: enabled ? onPressed : null,
-          style: ButtonStyle(
-            variance: ButtonVariance.ghost.copyWith(
-              decoration: (context, states, decoration) => BoxDecoration(
-                color: selected
-                    ? colors.toolSelected
-                    : states.hovered
-                    ? colors.toolHovered
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              ),
-              padding: (context, states, padding) => EdgeInsets.zero,
-            ),
-            density: ButtonDensity.icon,
-          ),
-          child: IconTheme(
-            data: IconThemeData(
-              color: enabled ? colors.foreground : colors.mutedForeground,
-              size: 12,
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FxPropertyIconButton extends StatelessWidget {
-  const _FxPropertyIconButton({
-    required this.tooltip,
-    required this.child,
-    required this.enabled,
-    required this.onPressed,
-    this.selected = false,
-  });
-
-  final String tooltip;
-  final Widget child;
-  final bool enabled;
-  final VoidCallback onPressed;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return _FxIconButton(
-      tooltip: tooltip,
-      enabled: enabled,
-      selected: selected,
-      onPressed: enabled ? onPressed : null,
-      child: child,
     );
   }
 }
@@ -1710,17 +1634,11 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
         ? (rawCurrentStoredValue / step).round() * step
         : rawCurrentStoredValue;
     return _FxParameterUiState(
-      propertyState: LayerTransformEditorPropertyState(
-        animated: timelinePropertyIsAnimated(
-          groups: groups,
-          propertyId: propertyId,
-        ),
+      propertyState: layerTransformEditorPropertyStateFromTimeline(
+        groups: groups,
+        propertyId: propertyId,
+        activeFrame: state.activeFrame,
         selected: selected,
-        keyAtCurrentFrame: timelinePropertyHasKeyAtFrame(
-          groups: groups,
-          propertyId: propertyId,
-          frameIndex: state.activeFrame,
-        ),
       ),
       currentStoredValue: quantizedCurrentStoredValue,
     );

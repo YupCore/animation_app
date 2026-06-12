@@ -1182,7 +1182,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final source = find.byKey(
-      const ValueKey('media-import-tile-file:///D:/media/still.png'),
+      const ValueKey('media-import-tile-1'),
     );
     final target = find.byKey(const ValueKey('viewport-input-listener-1'));
     await tester.drag(
@@ -1636,9 +1636,16 @@ EngineProjectSnapshot _twoCompositionSnapshot({
 
 EngineImportedMediaSource _importedStill() {
   return const EngineImportedMediaSource(
+    sourceId: 1,
     sourceType: EngineMediaSourceType.staticImage,
     timingMode: EngineMediaTimingMode.useCompositionFps,
     alphaMode: EngineMediaAlphaMode.straight,
+    hasVideo: false,
+    hasAudio: false,
+    canCreateMediaLayer: true,
+    canCreateAudioLayer: false,
+    audioSampleRate: 0,
+    audioChannelCount: 0,
     streamIndex: 0,
     width: 1920,
     height: 1080,
@@ -1652,6 +1659,7 @@ EngineImportedMediaSource _importedStill() {
     sourceOutFrameExclusive: 1,
     sourceInSeconds: 0,
     sourceOutSeconds: 0,
+    audioDurationSeconds: 0,
     playbackRate: 1,
     sourceRevision: 1,
     primaryUri: 'file:///D:/media/still.png',

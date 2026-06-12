@@ -59,6 +59,20 @@ class TimelineAnimatedPropertyId {
     );
   }
 
+  factory TimelineAnimatedPropertyId.fromAudio({required int slotIndex}) {
+    return TimelineAnimatedPropertyId(
+      label: switch (slotIndex) {
+        0 => 'Gain',
+        1 => 'Pan',
+        _ => 'Audio ${slotIndex + 1}',
+      },
+      domain: EngineAnimatedPropertyDomain.layerAudio,
+      slotIndex: slotIndex,
+      componentCount: 1,
+      componentLabels: const ['Value'],
+    );
+  }
+
   factory TimelineAnimatedPropertyId.fromKeyframe(
     EngineAnimationKeyframeSnapshot keyframe,
   ) {
@@ -74,6 +88,8 @@ class TimelineAnimatedPropertyId {
           slotIndex: keyframe.slotIndex,
           componentIndex: keyframe.componentIndex,
         ),
+      EngineAnimatedPropertyDomain.layerAudio =>
+        TimelineAnimatedPropertyId.fromAudio(slotIndex: keyframe.slotIndex),
       EngineAnimatedPropertyDomain.layerTransform => TimelineAnimatedPropertyId(
         label: 'Property ${keyframe.slotIndex + 1}',
         domain: keyframe.domain,
@@ -297,6 +313,46 @@ class TimelineLayerProperties {
       opacity: 1,
     );
   }
+}
+
+class TimelineAudioLayerProperties {
+  const TimelineAudioLayerProperties({
+    required this.gain,
+    required this.pan,
+    required this.muted,
+    required this.solo,
+  });
+
+  final double gain;
+  final double pan;
+  final bool muted;
+  final bool solo;
+
+  TimelineAudioLayerProperties copyWith({
+    double? gain,
+    double? pan,
+    bool? muted,
+    bool? solo,
+  }) {
+    return TimelineAudioLayerProperties(
+      gain: gain ?? this.gain,
+      pan: pan ?? this.pan,
+      muted: muted ?? this.muted,
+      solo: solo ?? this.solo,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineAudioLayerProperties &&
+        other.gain == gain &&
+        other.pan == pan &&
+        other.muted == muted &&
+        other.solo == solo;
+  }
+
+  @override
+  int get hashCode => Object.hash(gain, pan, muted, solo);
 }
 
 class TimelineCelTransform {
@@ -920,6 +976,13 @@ double timelineSamplePropertyComponentValue({
     }
     return timelineEvaluateChannelValueAtFrame(channel.keyframes, frameIndex);
   }
+  if (propertyId.domain == EngineAnimatedPropertyDomain.layerAudio) {
+    return switch (propertyId.slotIndex) {
+      0 => layer.audioGain,
+      1 => layer.audioPan,
+      _ => 0,
+    };
+  }
   return 0;
 }
 
@@ -988,6 +1051,31 @@ TimelineLayerProperties timelineSampleLayerProperties({
   );
 }
 
+TimelineAudioLayerProperties timelineSampleAudioLayerProperties({
+  required EngineLayerSnapshot layer,
+  required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  required int frameIndex,
+}) {
+  return TimelineAudioLayerProperties(
+    gain: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 0),
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    pan: timelineSamplePropertyComponentValue(
+      layer: layer,
+      groups: groups,
+      propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 1),
+      componentIndex: 0,
+      frameIndex: frameIndex,
+    ),
+    muted: layer.audioMuted,
+    solo: layer.audioSolo,
+  );
+}
+
 Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
 }) sync* {
@@ -1008,6 +1096,17 @@ Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
       if (seen.add(propertyId)) {
         yield propertyId;
       }
+    }
+  }
+  for (final slotIndex in const [0, 1]) {
+    final propertyId = TimelineAnimatedPropertyId.fromAudio(
+      slotIndex: slotIndex,
+    );
+    if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
+      continue;
+    }
+    if (seen.add(propertyId)) {
+      yield propertyId;
     }
   }
 }

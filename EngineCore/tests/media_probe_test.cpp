@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -114,6 +115,53 @@ bool write_test_video(const fs::path& file) {
   }
   argv.push_back(nullptr);
   return _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
+}
+
+bool write_test_wav(const fs::path& file) {
+  constexpr std::uint32_t kSampleRate = 48000u;
+  constexpr std::uint16_t kChannels = 2u;
+  constexpr std::uint16_t kBitsPerSample = 16u;
+  constexpr std::uint32_t kFrameCount = 4800u;
+  constexpr double kFrequency = 440.0;
+
+  std::ofstream out(file, std::ios::binary | std::ios::trunc);
+  if (!out.is_open()) {
+    return false;
+  }
+  const std::uint32_t data_bytes =
+      kFrameCount * kChannels * (kBitsPerSample / 8u);
+  const std::uint32_t riff_bytes = 36u + data_bytes;
+  const std::uint32_t byte_rate =
+      kSampleRate * kChannels * (kBitsPerSample / 8u);
+  const std::uint16_t block_align =
+      static_cast<std::uint16_t>(kChannels * (kBitsPerSample / 8u));
+  out.write("RIFF", 4);
+  out.write(reinterpret_cast<const char*>(&riff_bytes), sizeof(riff_bytes));
+  out.write("WAVE", 4);
+  out.write("fmt ", 4);
+  const std::uint32_t fmt_size = 16u;
+  const std::uint16_t format_tag = 1u;
+  out.write(reinterpret_cast<const char*>(&fmt_size), sizeof(fmt_size));
+  out.write(reinterpret_cast<const char*>(&format_tag), sizeof(format_tag));
+  out.write(reinterpret_cast<const char*>(&kChannels), sizeof(kChannels));
+  out.write(reinterpret_cast<const char*>(&kSampleRate), sizeof(kSampleRate));
+  out.write(reinterpret_cast<const char*>(&byte_rate), sizeof(byte_rate));
+  out.write(reinterpret_cast<const char*>(&block_align), sizeof(block_align));
+  out.write(
+      reinterpret_cast<const char*>(&kBitsPerSample),
+      sizeof(kBitsPerSample));
+  out.write("data", 4);
+  out.write(reinterpret_cast<const char*>(&data_bytes), sizeof(data_bytes));
+  for (std::uint32_t frame = 0u; frame < kFrameCount; ++frame) {
+    const double phase =
+        6.28318530717958647692 * kFrequency * static_cast<double>(frame) /
+        static_cast<double>(kSampleRate);
+    const std::int16_t sample = static_cast<std::int16_t>(
+        std::sin(phase) * 12000.0);
+    out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+    out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+  }
+  return out.good();
 }
 
 }  // namespace
@@ -246,6 +294,27 @@ TEST(MediaProbeTest, ProbeVideoFileClassifiesAsVideo) {
   EXPECT_EQ(result.source_fps_num, 12u);
   EXPECT_EQ(result.source_fps_den, 1u);
   EXPECT_GT(result.duration_seconds, 0.0);
+
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+}
+
+TEST(MediaProbeTest, ProbeWavFileClassifiesAsAudio) {
+  const fs::path folder = unique_folder("media_probe_audio");
+  fs::remove_all(folder);
+  fs::create_directories(folder);
+  const fs::path file = folder / "tone.wav";
+  ASSERT_TRUE(write_test_wav(file));
+
+  const AnimationAPP::MediaProbeResult result =
+      AnimationAPP::probe_media_file(file.string());
+  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::Audio);
+  EXPECT_TRUE(result.isValid());
+  EXPECT_TRUE(result.has_audio);
+  EXPECT_FALSE(result.has_video);
+  EXPECT_EQ(result.audio_sample_rate, 48000u);
+  EXPECT_EQ(result.audio_channel_count, 2u);
+  EXPECT_GT(result.audio_duration_seconds, 0.0);
 
   std::error_code ec;
   fs::remove_all(folder, ec);

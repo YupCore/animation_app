@@ -47,12 +47,21 @@ bool copy_imported_media_summary(
     summary.interpret_fps_denominator = content.interpret_fps_den;
     summary.duration_frames = content.duration_frames;
     summary.default_layer_duration_frames = source.default_layer_duration_frames;
+    summary.source_id = source.source_id;
+    summary.has_video = source.has_video ? 1u : 0u;
+    summary.has_audio = source.has_audio ? 1u : 0u;
+    summary.can_create_media_layer = source.can_create_media_layer ? 1u : 0u;
+    summary.can_create_audio_layer = source.can_create_audio_layer ? 1u : 0u;
+    summary.audio_stream_index = source.audio_stream_index;
+    summary.audio_sample_rate = source.audio_sample_rate;
+    summary.audio_channel_count = source.audio_channel_count;
     summary.sequence_entry_count =
         static_cast<std::uint32_t>(content.sequence_entries.size());
     summary.source_in_frame = content.source_in_frame;
     summary.source_out_frame_exclusive = content.source_out_frame_exclusive;
     summary.source_in_seconds = content.source_in_seconds;
     summary.source_out_seconds = content.source_out_seconds;
+    summary.audio_duration_seconds = source.audio_duration_seconds;
     summary.playback_rate = content.playback_rate;
     summary.source_revision = content.source_revision;
     summary.primary_uri = duplicate_cstring(content.primary_uri);

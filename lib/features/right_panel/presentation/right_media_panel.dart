@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
+import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
+import 'package:animation_app/features/export/application/composition_export_controller.dart';
 import 'package:animation_app/features/editor_shell/presentation/composition_settings_form.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/media_import_dialogs.dart';
@@ -592,7 +594,7 @@ class _MediaBrowser extends ConsumerWidget {
     return [
       for (final entry in imported)
         _ImportedMediaTile(
-          key: ValueKey('media-import-tile-${entry.primaryUri}'),
+          key: ValueKey('media-import-tile-${entry.sourceId}'),
           imported: entry,
           itemSize: itemSize,
         ),
@@ -679,7 +681,9 @@ class _CompositionEmptyArea extends ConsumerWidget {
       items: [
         MenuButton(
           onPressed: (context) {
-            ref.read(mediaPanelControllerProvider).createComposition();
+            ref
+                .read(projectStartupControllerProvider.notifier)
+                .openCreateCompositionWindow();
           },
           child: const Text('New Composition'),
         ),
@@ -688,7 +692,9 @@ class _CompositionEmptyArea extends ConsumerWidget {
         key: const ValueKey('media-composition-empty-area'),
         behavior: HitTestBehavior.opaque,
         onDoubleTap: () {
-          ref.read(mediaPanelControllerProvider).createComposition();
+          ref
+              .read(projectStartupControllerProvider.notifier)
+              .openCreateCompositionWindow();
         },
         child: ColoredBox(color: colors.panel),
       ),
@@ -1020,18 +1026,34 @@ class _ImportedMediaTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final icon = _iconForSource(imported.sourceType);
-    final kindLabel = _labelForSource(imported.sourceType);
+    final kindLabel = _labelForSource(imported);
     final durationLabel = _formatDurationLabel(imported);
     final dimensionLabel = imported.width > 0 && imported.height > 0
         ? '${imported.width}×${imported.height}'
+        : imported.audioSampleRate > 0 && imported.audioChannelCount > 0
+        ? '${imported.audioSampleRate} Hz • ${imported.audioChannelCount} ch'
         : '?';
     final dragPayload = MediaDragPayload(imported: imported);
+    final visual = _ImportedMediaTileBody(
+      imported: imported,
+      itemSize: itemSize,
+      icon: icon,
+      kindLabel: kindLabel,
+      durationLabel: durationLabel,
+      dimensionLabel: dimensionLabel,
+    );
     return ContextMenu(
       items: [
-        MenuButton(
-          onPressed: (context) => _createMediaLayer(ref, imported),
-          child: const Text('Place At Active Frame'),
-        ),
+        if (imported.canCreateMediaLayer)
+          MenuButton(
+            onPressed: (context) => _createMediaLayer(ref, imported),
+            child: const Text('Place Visual At Active Frame'),
+          ),
+        if (imported.canCreateAudioLayer)
+          MenuButton(
+            onPressed: (context) => _createAudioLayer(ref, imported),
+            child: const Text('Place Audio At Active Frame'),
+          ),
         MenuButton(
           onPressed: (context) => _showSourcePath(ref, imported),
           child: const Text('Show Source Path'),
@@ -1042,19 +1064,14 @@ class _ImportedMediaTile extends ConsumerWidget {
           child: const Text('Remove From Project...'),
         ),
       ],
-      child: _MediaDragWrapper(
-        key: ValueKey('media-import-drag-${imported.primaryUri}'),
-        dragPayload: dragPayload,
-        displayName: imported.displayName,
-        visual: _ImportedMediaTileBody(
-          imported: imported,
-          itemSize: itemSize,
-          icon: icon,
-          kindLabel: kindLabel,
-          durationLabel: durationLabel,
-          dimensionLabel: dimensionLabel,
-        ),
-      ),
+      child: imported.canCreateMediaLayer
+          ? _MediaDragWrapper(
+              key: ValueKey('media-import-drag-${imported.sourceId}'),
+              dragPayload: dragPayload,
+              displayName: imported.displayName,
+              visual: visual,
+            )
+          : visual,
     );
   }
 
@@ -1063,6 +1080,14 @@ class _ImportedMediaTile extends ConsumerWidget {
       ref
           .read(mediaImportControllerProvider.notifier)
           .createMediaLayerForImported(imported: imported),
+    );
+  }
+
+  void _createAudioLayer(WidgetRef ref, EngineImportedMediaSource imported) {
+    unawaited(
+      ref
+          .read(mediaImportControllerProvider.notifier)
+          .createAudioLayerForImported(imported: imported),
     );
   }
 
@@ -1100,14 +1125,19 @@ class _ImportedMediaTile extends ConsumerWidget {
       EngineMediaSourceType.staticImage => Icons.image_rounded,
       EngineMediaSourceType.imageSequence => Icons.collections_rounded,
       EngineMediaSourceType.video => Icons.movie_creation_outlined,
+      EngineMediaSourceType.audio => Icons.graphic_eq_rounded,
     };
   }
 
-  static String _labelForSource(EngineMediaSourceType sourceType) {
-    return switch (sourceType) {
+  static String _labelForSource(EngineImportedMediaSource imported) {
+    if (imported.sourceType == EngineMediaSourceType.video && imported.hasAudio) {
+      return 'Video + Audio';
+    }
+    return switch (imported.sourceType) {
       EngineMediaSourceType.staticImage => 'Image',
       EngineMediaSourceType.imageSequence => 'Sequence',
       EngineMediaSourceType.video => 'Video',
+      EngineMediaSourceType.audio => 'Audio',
     };
   }
 
@@ -1115,6 +1145,16 @@ class _ImportedMediaTile extends ConsumerWidget {
     final fps = imported.sourceFpsDenominator == 0
         ? 0.0
         : imported.sourceFpsNumerator / imported.sourceFpsDenominator;
+    if (imported.sourceType == EngineMediaSourceType.audio &&
+        imported.audioDurationSeconds > 0) {
+      final seconds = imported.audioDurationSeconds;
+      if (seconds >= 60) {
+        final minutes = seconds ~/ 60;
+        final remaining = (seconds - minutes * 60).round();
+        return '${minutes}m ${remaining.toString().padLeft(2, '0')}s';
+      }
+      return '${seconds.toStringAsFixed(seconds >= 10 ? 0 : 1)}s';
+    }
     if (fps <= 0) {
       return imported.sourceType == EngineMediaSourceType.staticImage
           ? 'Still'
@@ -1453,7 +1493,7 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
         onDoubleTap: () {
           unawaited(
             ref
-                .read(mediaPanelControllerProvider)
+                .read(editorProjectSessionControllerProvider)
                 .openComposition(widget.composition.id),
           );
         },
@@ -1477,7 +1517,7 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
           onPressed: (context) {
             unawaited(
               ref
-                  .read(mediaPanelControllerProvider)
+                  .read(editorProjectSessionControllerProvider)
                   .openComposition(widget.composition.id),
             );
           },
@@ -1494,8 +1534,8 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
         MenuButton(
           onPressed: (context) {
             ref
-                .read(mediaPanelControllerProvider)
-                .openExportForComposition(widget.composition.id);
+                .read(compositionExportControllerProvider.notifier)
+                .openExportWindow(widget.composition.id);
           },
           child: const Text('Export...'),
         ),
@@ -1505,7 +1545,7 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
               ? (context) {
                   unawaited(
                     ref
-                        .read(mediaPanelControllerProvider)
+                        .read(editorProjectSessionControllerProvider)
                         .setDefaultComposition(widget.composition.id),
                   );
                 }
@@ -1518,7 +1558,7 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
               ? (context) {
                   unawaited(
                     ref
-                        .read(mediaPanelControllerProvider)
+                        .read(editorProjectSessionControllerProvider)
                         .deleteComposition(widget.composition.id),
                   );
                 }
@@ -1649,7 +1689,7 @@ class _CompositionTileState extends ConsumerState<_CompositionTile> {
     final oldName = widget.composition.name;
     if (trimmed.isNotEmpty && trimmed != oldName) {
       await ref
-          .read(mediaPanelControllerProvider)
+          .read(editorProjectSessionControllerProvider)
           .renameComposition(
             compositionId: widget.composition.id,
             name: trimmed,
@@ -1729,7 +1769,7 @@ class _CompositionSettingsPopoverState
             });
             try {
               await ref
-                  .read(mediaPanelControllerProvider)
+                  .read(editorProjectSessionControllerProvider)
                   .updateCompositionSettings(
                     compositionId: widget.composition.id,
                     settings: settings,

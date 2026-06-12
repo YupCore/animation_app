@@ -33,6 +33,7 @@ enum class LayerKind : std::uint8_t {
   Raster = 0u,
   Media = 1u,
   Composition = 2u,
+  Audio = 3u,
 };
 
 inline bool is_supported_layer_kind(LayerKind kind) {
@@ -40,6 +41,7 @@ inline bool is_supported_layer_kind(LayerKind kind) {
     case LayerKind::Raster:
     case LayerKind::Media:
     case LayerKind::Composition:
+    case LayerKind::Audio:
       return true;
   }
   return false;
@@ -53,6 +55,8 @@ inline const char* layer_kind_name(LayerKind kind) {
       return "Media";
     case LayerKind::Composition:
       return "Composition";
+    case LayerKind::Audio:
+      return "Audio";
   }
   return "Unknown";
 }
@@ -61,6 +65,7 @@ enum class MediaSourceType : std::uint8_t {
   StaticImage = 0u,
   ImageSequence = 1u,
   Video = 2u,
+  Audio = 3u,
 };
 
 inline bool is_supported_media_source_type(MediaSourceType type) {
@@ -68,6 +73,7 @@ inline bool is_supported_media_source_type(MediaSourceType type) {
     case MediaSourceType::StaticImage:
     case MediaSourceType::ImageSequence:
     case MediaSourceType::Video:
+    case MediaSourceType::Audio:
       return true;
   }
   return false;
@@ -110,7 +116,8 @@ inline bool is_supported_media_timing_mode(MediaTimingMode mode) {
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
-  LayerEffectParameter = 2u
+  LayerEffectParameter = 2u,
+  LayerAudio = 3u
 };
 
 struct PropertyAddress {
@@ -232,6 +239,8 @@ enum class LayerAnimationChannelId : std::uint8_t {
   ScaleY = 5u,
   Rotation = 6u,
   Opacity = 7u,
+  AudioGain = 8u,
+  AudioPan = 9u,
 };
 
 struct ExposureSpan {
@@ -417,16 +426,46 @@ struct MediaLayerContent {
   }
 };
 
+struct AudioLayerContent {
+  friend zpp::serializer::access;
+
+  std::uint64_t imported_source_id = 0u;
+  std::uint32_t stream_index = 0u;
+  std::int64_t source_start_sample = 0;
+  std::int64_t source_length_samples = 0;
+  float gain = 1.0f;
+  float pan = 0.0f;
+  bool muted = false;
+  bool solo = false;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(
+        self.imported_source_id,
+        self.stream_index,
+        self.source_start_sample,
+        self.source_length_samples,
+        self.gain,
+        self.pan,
+        self.muted,
+        self.solo);
+    if (!std::isfinite(self.gain) || !std::isfinite(self.pan)) {
+      throw std::runtime_error("audio layer values must be finite");
+    }
+  }
+};
+
 struct LayerContent {
   friend zpp::serializer::access;
 
   RasterLayerContent raster;
   MediaLayerContent media;
   CompositionLayerContent composition;
+  AudioLayerContent audio;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
-    archive(self.raster, self.media, self.composition);
+    archive(self.raster, self.media, self.composition, self.audio);
   }
 };
 
@@ -490,11 +529,25 @@ struct EvaluatedLayerProperties {
   bool has_animated_value = false;
 };
 
+struct EvaluatedAudioLayerProperties {
+  float gain = 1.0f;
+  float pan = 0.0f;
+  bool muted = false;
+  bool solo = false;
+  bool has_animated_value = false;
+};
+
 inline PropertyDomain layer_animation_channel_domain(
     LayerAnimationChannelId channel_id) {
-  return channel_id == LayerAnimationChannelId::Opacity
-      ? PropertyDomain::LayerOpacity
-      : PropertyDomain::LayerTransform;
+  switch (channel_id) {
+    case LayerAnimationChannelId::Opacity:
+      return PropertyDomain::LayerOpacity;
+    case LayerAnimationChannelId::AudioGain:
+    case LayerAnimationChannelId::AudioPan:
+      return PropertyDomain::LayerAudio;
+    default:
+      return PropertyDomain::LayerTransform;
+  }
 }
 
 inline std::uint32_t layer_animation_channel_slot_index(
@@ -512,7 +565,10 @@ inline std::uint32_t layer_animation_channel_slot_index(
     case LayerAnimationChannelId::Rotation:
       return 3u;
     case LayerAnimationChannelId::Opacity:
+    case LayerAnimationChannelId::AudioGain:
       return 0u;
+    case LayerAnimationChannelId::AudioPan:
+      return 1u;
   }
   return 0u;
 }
@@ -530,6 +586,8 @@ inline std::uint32_t layer_animation_channel_component_index(
       return 1u;
     case LayerAnimationChannelId::Rotation:
     case LayerAnimationChannelId::Opacity:
+    case LayerAnimationChannelId::AudioGain:
+    case LayerAnimationChannelId::AudioPan:
       return 0u;
   }
   return 0u;
@@ -548,6 +606,17 @@ inline bool try_get_layer_animation_channel_id(
       component_index == 0u) {
     *out_channel_id = LayerAnimationChannelId::Opacity;
     return true;
+  }
+  if (domain == PropertyDomain::LayerAudio && component_index == 0u) {
+    if (slot_index == 0u) {
+      *out_channel_id = LayerAnimationChannelId::AudioGain;
+      return true;
+    }
+    if (slot_index == 1u) {
+      *out_channel_id = LayerAnimationChannelId::AudioPan;
+      return true;
+    }
+    return false;
   }
   if (domain != PropertyDomain::LayerTransform) {
     return false;
@@ -767,6 +836,46 @@ inline EvaluatedLayerProperties evaluate_layer_properties(
   return properties;
 }
 
+inline EvaluatedAudioLayerProperties evaluate_audio_layer_properties(
+    const Layer& layer,
+    FrameTime frame) {
+  EvaluatedAudioLayerProperties properties;
+  const AudioLayerContent* audio = layer.kind == LayerKind::Audio
+      ? &layer.content.audio
+      : nullptr;
+  if (!audio) {
+    return properties;
+  }
+  properties.gain = audio->gain;
+  properties.pan = audio->pan;
+  properties.muted = audio->muted;
+  properties.solo = audio->solo;
+
+  const auto evaluate_channel =
+      [&layer, frame, &properties](
+          LayerAnimationChannelId channel_id,
+          float fallback_value) {
+        const AnimationChannel* channel = find_animation_channel(
+            layer.animation,
+            layer_animation_channel_domain(channel_id),
+            layer_animation_channel_slot_index(channel_id),
+            layer_animation_channel_component_index(channel_id));
+        if (!channel || channel->keyframes.empty()) {
+          return fallback_value;
+        }
+        properties.has_animated_value = true;
+        return evaluate_animation_channel(*channel, frame, fallback_value);
+      };
+
+  properties.gain = evaluate_channel(
+      LayerAnimationChannelId::AudioGain,
+      properties.gain);
+  properties.pan = evaluate_channel(
+      LayerAnimationChannelId::AudioPan,
+      properties.pan);
+  return properties;
+}
+
 inline std::vector<Effect> evaluate_layer_effects(
     const Layer& layer,
     FrameTime frame,
@@ -918,6 +1027,14 @@ inline const MediaLayerContent* media_content(const Layer& layer) {
   return layer.kind == LayerKind::Media ? &layer.content.media : nullptr;
 }
 
+inline AudioLayerContent* audio_content(Layer& layer) {
+  return layer.kind == LayerKind::Audio ? &layer.content.audio : nullptr;
+}
+
+inline const AudioLayerContent* audio_content(const Layer& layer) {
+  return layer.kind == LayerKind::Audio ? &layer.content.audio : nullptr;
+}
+
 inline bool media_content_schema_valid(const MediaLayerContent& content) {
   if (!is_supported_media_source_type(content.source_type) ||
       !is_supported_media_timing_mode(content.timing_mode) ||
@@ -948,6 +1065,14 @@ inline bool media_content_schema_valid(const MediaLayerContent& content) {
     return false;
   }
   return true;
+}
+
+inline bool audio_content_schema_valid(const AudioLayerContent& content) {
+  return content.imported_source_id != 0u &&
+         std::isfinite(content.gain) &&
+         std::isfinite(content.pan) &&
+         content.source_start_sample >= 0 &&
+         content.source_length_samples >= 0;
 }
 
 enum class ExposureResolveState : std::uint8_t {

@@ -575,6 +575,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                     &steps)) {
                 return false;
             }
+        } else if (layer.kind == LayerKind::Audio) {
+            continue;
         }
 
         if (render_debug_enabled()) {

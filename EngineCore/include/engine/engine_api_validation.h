@@ -69,6 +69,10 @@ EngineStatus validate_media_layer_create_params(
     const EngineMediaLayerCreateParams* params,
     const char* context,
     EngineApiErrorSink error_sink);
+EngineStatus validate_audio_layer_create_params(
+    const EngineAudioLayerCreateParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
 
 EngineStatus validate_layer_effect_params(
     const EngineLayerEffectParams* params,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/audio_mixer.h"
 #include "engine_api.h"
 #include "common/linear_rgba_image.h"
 #include "project/project_document.h"
@@ -160,7 +161,7 @@ private:
     bool importMediaFile(
         std::uint32_t composition_id,
         const std::string& path,
-        ImportedMediaSource* out_source);
+        std::vector<ImportedMediaSource>* out_sources);
     bool importMediaFolder(
         std::uint32_t composition_id,
         const std::string& folder_path,
@@ -187,6 +188,11 @@ private:
         std::vector<ImportedMediaSource>* out_sources) const;
     bool getMissingMediaLayers(
         std::vector<MissingMediaLayerSummary>* out_layers) const;
+
+public:
+    bool getAudioLayerMixItems(
+        std::uint32_t composition_id,
+        std::vector<AudioLayerMixItem>* out_items) const;
     bool getTransform(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -210,6 +216,15 @@ private:
         Renderer& renderer,
         std::uint32_t composition_id,
         const ImportedMediaSource& source,
+        FrameIndex start_frame,
+        std::uint32_t layer_duration_frames,
+        std::uint32_t label_slot,
+        const std::string& name,
+        std::uint32_t* out_layer_id);
+    bool createAudioLayer(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        const AudioLayerContent& content,
         FrameIndex start_frame,
         std::uint32_t layer_duration_frames,
         std::uint32_t label_slot,
@@ -247,6 +262,20 @@ private:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameRange frame_range);
+    bool getAudioLayerProperties(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        AudioLayerContent* out_content) const;
+    bool setAudioLayerProperties(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        float gain,
+        float pan,
+        bool muted,
+        bool solo);
+
+private:
     bool setLayerProperties(
         Renderer& renderer,
         std::uint32_t composition_id,

@@ -1215,6 +1215,94 @@ static bool ParseMediaLayerCreateParams(
   return true;
 }
 
+static bool ParseAudioLayerCreateParams(
+    const flutter::EncodableMap& map,
+    const char* context,
+    EngineAudioLayerCreateParams* out_params,
+    std::string* out_name,
+    std::string* error) {
+  if (!out_name) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineAudioLayerCreateParams params =
+      engine_audio_layer_create_params_defaults_v1();
+  std::int64_t source_id = 0;
+  if (!ReadRequiredUint32(
+          map, "compositionId", context, &params.composition_id, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "labelSlot", context, &params.label_slot, error) ||
+      !ReadRequiredInt64AllowZero(
+          map, "sourceId", context, &source_id, error) ||
+      !ReadRequiredUint32AllowZero(
+          map, "streamIndex", context, &params.stream_index, error) ||
+      !ReadRequiredInt64AllowZero(
+          map, "startFrame", context, &params.start_frame, error) ||
+      !ReadRequiredUint32(
+          map,
+          "layerDurationFrames",
+          context,
+          &params.layer_duration_frames,
+          error) ||
+      !ReadRequiredInt64AllowZero(
+          map,
+          "sourceStartSample",
+          context,
+          &params.source_start_sample,
+          error) ||
+      !ReadRequiredInt64AllowZero(
+          map,
+          "sourceLengthSamples",
+          context,
+          &params.source_length_samples,
+          error)) {
+    return false;
+  }
+  const auto read_float = [&](const char* key, float* out_value) -> bool {
+    const auto it = map.find(flutter::EncodableValue(key));
+    if (it == map.end()) {
+      *error = std::string(context) + " missing field: " + key;
+      return false;
+    }
+    double value = 0.0;
+    if (!ReadNumber(it->second, &value) || !std::isfinite(value) ||
+        value < static_cast<double>((std::numeric_limits<float>::lowest)()) ||
+        value > static_cast<double>((std::numeric_limits<float>::max)())) {
+      *error = std::string(context) + " field must be finite number: " + key;
+      return false;
+    }
+    *out_value = static_cast<float>(value);
+    return true;
+  };
+  bool muted = false;
+  bool solo = false;
+  if (!read_float("gain", &params.gain) ||
+      !read_float("pan", &params.pan) ||
+      !ReadRequiredBool(map, "muted", context, &muted, error) ||
+      !ReadRequiredBool(map, "solo", context, &solo, error)) {
+    return false;
+  }
+  params.source_id = static_cast<std::uint64_t>(source_id);
+  params.muted = muted ? 1u : 0u;
+  params.solo = solo ? 1u : 0u;
+
+  const auto name_it = map.find(flutter::EncodableValue("name"));
+  if (name_it != map.end()) {
+    const auto* text = std::get_if<std::string>(&name_it->second);
+    if (!text) {
+      *error = std::string(context) + " field must be string: name";
+      return false;
+    }
+    *out_name = *text;
+    params.name = out_name->c_str();
+  } else {
+    out_name->clear();
+  }
+
+  *out_params = params;
+  return true;
+}
+
 static bool ParseLayerEffectParams(
     const flutter::EncodableMap& map,
     const char* context,
@@ -1567,8 +1655,9 @@ static flutter::EncodableMap ProjectSnapshotMap(
 }
 
 static flutter::EncodableMap LayerSummaryMap(
-    const EngineLayerSummary& summary) {
-  return flutter::EncodableMap{
+    const EngineLayerSummary& summary,
+    const EngineAudioLayerProperties* audio_properties = nullptr) {
+  flutter::EncodableMap map{
       {flutter::EncodableValue("compositionId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
       {flutter::EncodableValue("id"),
@@ -1628,6 +1717,35 @@ static flutter::EncodableMap LayerSummaryMap(
       {flutter::EncodableValue("opacity"),
        flutter::EncodableValue(static_cast<double>(summary.opacity))},
   };
+  if (audio_properties) {
+    map.insert_or_assign(
+        flutter::EncodableValue("audioSourceId"),
+        flutter::EncodableValue(static_cast<int64_t>(audio_properties->source_id)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioStreamIndex"),
+        flutter::EncodableValue(static_cast<int64_t>(audio_properties->stream_index)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioSourceStartSample"),
+        flutter::EncodableValue(
+            static_cast<int64_t>(audio_properties->source_start_sample)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioSourceLengthSamples"),
+        flutter::EncodableValue(
+            static_cast<int64_t>(audio_properties->source_length_samples)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioGain"),
+        flutter::EncodableValue(static_cast<double>(audio_properties->gain)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioPan"),
+        flutter::EncodableValue(static_cast<double>(audio_properties->pan)));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioMuted"),
+        flutter::EncodableValue(audio_properties->muted != 0u));
+    map.insert_or_assign(
+        flutter::EncodableValue("audioSolo"),
+        flutter::EncodableValue(audio_properties->solo != 0u));
+  }
+  return map;
 }
 
 static flutter::EncodableMap LayerEffectSummaryMap(
@@ -1655,12 +1773,29 @@ static flutter::EncodableMap LayerEffectSummaryMap(
 }
 
 static flutter::EncodableMap CompositionLayerListMap(
+    void* engine,
     const EngineCompositionLayerList& list,
     const std::vector<EngineLayerSummary>& layers) {
   flutter::EncodableList layer_list;
   layer_list.reserve(layers.size());
   for (const EngineLayerSummary& layer : layers) {
-    layer_list.push_back(flutter::EncodableValue(LayerSummaryMap(layer)));
+    std::optional<EngineAudioLayerProperties> audio_properties;
+    if (engine &&
+        layer.kind == static_cast<uint32_t>(ENGINE_LAYER_KIND_AUDIO)) {
+      EngineAudioLayerProperties properties =
+          engine_audio_layer_properties_defaults_v1();
+      if (engine_get_audio_layer_properties(
+              engine,
+              layer.composition_id,
+              layer.layer_id,
+              &properties) == ENGINE_STATUS_OK) {
+        audio_properties = properties;
+      }
+    }
+    layer_list.push_back(flutter::EncodableValue(
+        LayerSummaryMap(
+            layer,
+            audio_properties ? &(*audio_properties) : nullptr)));
   }
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),
@@ -1730,6 +1865,22 @@ static flutter::EncodableMap ImportedMediaSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.duration_frames))},
       {flutter::EncodableValue("defaultLayerDurationFrames"),
        flutter::EncodableValue(static_cast<int64_t>(summary.default_layer_duration_frames))},
+      {flutter::EncodableValue("sourceId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_id))},
+      {flutter::EncodableValue("hasVideo"),
+       flutter::EncodableValue(summary.has_video != 0u)},
+      {flutter::EncodableValue("hasAudio"),
+       flutter::EncodableValue(summary.has_audio != 0u)},
+      {flutter::EncodableValue("canCreateMediaLayer"),
+       flutter::EncodableValue(summary.can_create_media_layer != 0u)},
+      {flutter::EncodableValue("canCreateAudioLayer"),
+       flutter::EncodableValue(summary.can_create_audio_layer != 0u)},
+      {flutter::EncodableValue("audioStreamIndex"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.audio_stream_index))},
+      {flutter::EncodableValue("audioSampleRate"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.audio_sample_rate))},
+      {flutter::EncodableValue("audioChannelCount"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.audio_channel_count))},
       {flutter::EncodableValue("sourceInFrame"),
        flutter::EncodableValue(static_cast<int64_t>(summary.source_in_frame))},
       {flutter::EncodableValue("sourceOutFrameExclusive"),
@@ -1738,6 +1889,8 @@ static flutter::EncodableMap ImportedMediaSummaryMap(
        flutter::EncodableValue(summary.source_in_seconds)},
       {flutter::EncodableValue("sourceOutSeconds"),
        flutter::EncodableValue(summary.source_out_seconds)},
+      {flutter::EncodableValue("audioDurationSeconds"),
+       flutter::EncodableValue(summary.audio_duration_seconds)},
       {flutter::EncodableValue("playbackRate"),
        flutter::EncodableValue(static_cast<double>(summary.playback_rate))},
       {flutter::EncodableValue("sourceRevision"),
@@ -1780,6 +1933,8 @@ static int ProbeKindValue(AnimationAPP::MediaProbeKind kind) {
       return 2;
     case AnimationAPP::MediaProbeKind::Video:
       return 3;
+    case AnimationAPP::MediaProbeKind::Audio:
+      return 5;
     case AnimationAPP::MediaProbeKind::Unknown:
       return 0;
   }
@@ -5118,7 +5273,7 @@ void EnginePlugin::HandleLifecycleCall(
           status);
       return;
     }
-    if (batch.item_count != 1u || !batch.items) {
+    if (batch.item_count == 0u || !batch.items) {
       engine_release_imported_media_batch(&batch);
       engine_release_imported_media_batch(&imported_media);
       engine_release_missing_media_batch(&missing_media);
@@ -5127,14 +5282,14 @@ void EnginePlugin::HandleLifecycleCall(
           "engine_import_media_file returned unexpected batch");
       return;
     }
-    const flutter::EncodableMap media =
-        ImportedMediaSummaryMap(batch.items[0]);
+    const flutter::EncodableList imported_batch =
+        ImportedMediaBatchList(batch);
     engine_release_imported_media_batch(&batch);
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("importedMedia"),
-         flutter::EncodableValue(media)},
+         flutter::EncodableValue(imported_batch)},
         {flutter::EncodableValue("projectSnapshot"),
          flutter::EncodableValue(ProjectSnapshotMap(
              snapshot,
@@ -5569,6 +5724,129 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("layerId"),
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
     }));
+
+  } else if (name == "createAudioLayer") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "createAudioLayer expects a map"); return; }
+    if (!engine_) { result->Error("CREATE_AUDIO_LAYER_FAILED", "missing engine instance"); return; }
+
+    EngineAudioLayerCreateParams params{};
+    std::string layer_name;
+    std::string parse_error;
+    if (!ParseAudioLayerCreateParams(
+            *args,
+            "createAudioLayer",
+            &params,
+            &layer_name,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_
+            ? engine_create_audio_layer(engine_, &params, &layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("CREATE_AUDIO_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "CREATE_AUDIO_LAYER_FAILED",
+          "engine_create_audio_layer",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "setAudioLayerProperties") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setAudioLayerProperties expects a map"); return; }
+    if (!engine_) { result->Error("SET_AUDIO_LAYER_PROPERTIES_FAILED", "missing engine instance"); return; }
+
+    EngineAudioLayerProperties properties =
+        engine_audio_layer_properties_defaults_v1();
+    std::string parse_error;
+    if (!ReadRequiredUint32(
+            *args,
+            "compositionId",
+            "setAudioLayerProperties",
+            &properties.composition_id,
+            &parse_error) ||
+        !ReadRequiredUint32(
+            *args,
+            "layerId",
+            "setAudioLayerProperties",
+            &properties.layer_id,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const auto gain_it = args->find(flutter::EncodableValue("gain"));
+    const auto pan_it = args->find(flutter::EncodableValue("pan"));
+    double gain = 0.0;
+    double pan = 0.0;
+    if (gain_it == args->end() || pan_it == args->end() ||
+        !ReadNumber(gain_it->second, &gain) || !std::isfinite(gain) ||
+        !ReadNumber(pan_it->second, &pan) || !std::isfinite(pan)) {
+      result->Error(
+          "BAD_ARGS",
+          "setAudioLayerProperties gain/pan must be finite numbers");
+      return;
+    }
+    properties.gain = static_cast<float>(gain);
+    properties.pan = static_cast<float>(pan);
+    bool muted = false;
+    bool solo = false;
+    if (!ReadRequiredBool(
+            *args,
+            "muted",
+            "setAudioLayerProperties",
+            &muted,
+            &parse_error) ||
+        !ReadRequiredBool(
+            *args,
+            "solo",
+            "setAudioLayerProperties",
+            &solo,
+            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    properties.muted = muted ? 1u : 0u;
+    properties.solo = solo ? 1u : 0u;
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, &properties]() {
+        status = engine_
+            ? engine_set_audio_layer_properties(engine_, &properties)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_AUDIO_LAYER_PROPERTIES_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_AUDIO_LAYER_PROPERTIES_FAILED",
+          "engine_set_audio_layer_properties",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK)));
 
   } else if (name == "getTransform") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -6299,6 +6577,248 @@ void EnginePlugin::HandleLifecycleCall(
 
     result->Success(StatusOkValue());
 
+  } else if (name == "initializeAudioPlayback") {
+    if (!engine_) {
+      result->Error(
+          "INITIALIZE_AUDIO_PLAYBACK_FAILED",
+          "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_initialize_audio_playback(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("INITIALIZE_AUDIO_PLAYBACK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "INITIALIZE_AUDIO_PLAYBACK_FAILED",
+          "engine_initialize_audio_playback",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "shutdownAudioPlayback") {
+    if (!engine_) {
+      result->Error("SHUTDOWN_AUDIO_PLAYBACK_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_shutdown_audio_playback(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SHUTDOWN_AUDIO_PLAYBACK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SHUTDOWN_AUDIO_PLAYBACK_FAILED",
+          "engine_shutdown_audio_playback",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "playAudioFrom") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "playAudioFrom expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("PLAY_AUDIO_FROM_FAILED", "missing engine instance");
+      return;
+    }
+
+    const auto it = args->find(flutter::EncodableValue("timelineSeconds"));
+    double timeline_seconds = 0.0;
+    if (it == args->end() ||
+        !ReadNumber(it->second, &timeline_seconds) ||
+        !std::isfinite(timeline_seconds) ||
+        timeline_seconds < 0.0) {
+      result->Error(
+          "BAD_ARGS",
+          "playAudioFrom field must be finite non-negative number: timelineSeconds");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, timeline_seconds, &status]() {
+        status = engine_
+            ? engine_play_audio_from(engine_, timeline_seconds)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("PLAY_AUDIO_FROM_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "PLAY_AUDIO_FROM_FAILED",
+          "engine_play_audio_from",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "pauseAudio") {
+    if (!engine_) {
+      result->Error("PAUSE_AUDIO_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_pause_audio(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("PAUSE_AUDIO_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "PAUSE_AUDIO_FAILED",
+          "engine_pause_audio",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "stopAudio") {
+    if (!engine_) {
+      result->Error("STOP_AUDIO_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status]() {
+        status = engine_
+            ? engine_stop_audio(engine_)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("STOP_AUDIO_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "STOP_AUDIO_FAILED",
+          "engine_stop_audio",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "seekAudio") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "seekAudio expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SEEK_AUDIO_FAILED", "missing engine instance");
+      return;
+    }
+
+    const auto it = args->find(flutter::EncodableValue("timelineSeconds"));
+    double timeline_seconds = 0.0;
+    if (it == args->end() ||
+        !ReadNumber(it->second, &timeline_seconds) ||
+        !std::isfinite(timeline_seconds) ||
+        timeline_seconds < 0.0) {
+      result->Error(
+          "BAD_ARGS",
+          "seekAudio field must be finite non-negative number: timelineSeconds");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, timeline_seconds, &status]() {
+        status = engine_
+            ? engine_seek_audio(engine_, timeline_seconds)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SEEK_AUDIO_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SEEK_AUDIO_FAILED",
+          "engine_seek_audio",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "getAudioPlaybackStatus") {
+    if (!engine_) {
+      result->Error("GET_AUDIO_PLAYBACK_STATUS_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineAudioPlaybackStatus playback_status =
+        engine_audio_playback_status_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &status, &playback_status]() {
+        status = engine_
+            ? engine_query_audio_playback_status(engine_, &playback_status)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("GET_AUDIO_PLAYBACK_STATUS_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "GET_AUDIO_PLAYBACK_STATUS_FAILED",
+          "engine_query_audio_playback_status",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("deviceReady"),
+         flutter::EncodableValue(playback_status.device_ready != 0u)},
+        {flutter::EncodableValue("state"),
+         flutter::EncodableValue(static_cast<int64_t>(playback_status.state))},
+        {flutter::EncodableValue("timelineSampleCursor"),
+         flutter::EncodableValue(
+             static_cast<int64_t>(playback_status.timeline_sample_cursor))},
+        {flutter::EncodableValue("timelineSeconds"),
+         flutter::EncodableValue(playback_status.timeline_seconds)},
+        {flutter::EncodableValue("underrunCount"),
+         flutter::EncodableValue(
+             static_cast<int64_t>(playback_status.underrun_count))},
+    }));
+
   } else if (name == "getCompositionLayers") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "getCompositionLayers expects a map"); return; }
@@ -6338,7 +6858,7 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionLayerList"),
-         flutter::EncodableValue(CompositionLayerListMap(list, layers))},
+         flutter::EncodableValue(CompositionLayerListMap(engine_, list, layers))},
     }));
 
   } else if (name == "getLayerEffectStack") {

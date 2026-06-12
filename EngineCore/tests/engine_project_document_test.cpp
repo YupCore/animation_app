@@ -144,10 +144,12 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Raster), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Media), 1u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Composition), 2u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::LayerKind::Audio), 3u);
 
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerTransform), 0u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity), 1u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerEffectParameter), 2u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerAudio), 3u);
 
   AnimationAPP::PropertyAddress address;
   address.composition_id = 7u;
@@ -173,6 +175,9 @@ TEST(EngineProjectDocumentTest, MediaEnumsStayStable) {
   EXPECT_EQ(
       static_cast<std::uint8_t>(AnimationAPP::MediaSourceType::Video),
       2u);
+  EXPECT_EQ(
+      static_cast<std::uint8_t>(AnimationAPP::MediaSourceType::Audio),
+      3u);
 
   EXPECT_EQ(
       static_cast<std::uint8_t>(AnimationAPP::MediaAlphaMode::Opaque),
@@ -292,9 +297,63 @@ TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadat
       AnimationAPP::MediaAlphaMode::Straight);
 }
 
+TEST(EngineProjectDocumentTest, AudioLayerSerializationRoundTripPreservesMetadata) {
+  AnimationAPP::ProjectDocument source =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(
+      source);
+  ASSERT_NE(composition, nullptr);
+
+  AnimationAPP::Layer layer;
+  layer.id = 55u;
+  layer.name = "Voice";
+  layer.kind = AnimationAPP::LayerKind::Audio;
+  layer.visible = true;
+  layer.locked = false;
+  layer.frame_range.start_frame = 12;
+  layer.frame_range.end_frame_exclusive = 96;
+  layer.content.audio.imported_source_id = 77u;
+  layer.content.audio.stream_index = 1u;
+  layer.content.audio.source_start_sample = 2048;
+  layer.content.audio.source_length_samples = 4096;
+  layer.content.audio.gain = 0.75f;
+  layer.content.audio.pan = -0.25f;
+  layer.content.audio.muted = true;
+  layer.content.audio.solo = false;
+
+  composition->layers.push_back(layer);
+  composition->active_layer_id = layer.id;
+
+  std::vector<std::uint8_t> payload;
+  std::string error;
+  ASSERT_TRUE(Encode(source, payload, &error)) << error;
+
+  AnimationAPP::ProjectDocument decoded;
+  ASSERT_TRUE(Decode(payload.data(), payload.size(), decoded, &error)) << error;
+
+  AnimationAPP::Composition* decoded_composition =
+      AnimationAPP::find_default_composition(decoded);
+  ASSERT_NE(decoded_composition, nullptr);
+  ASSERT_EQ(decoded_composition->layers.size(), 1u);
+  const AnimationAPP::Layer& decoded_layer = decoded_composition->layers.front();
+  EXPECT_EQ(decoded_layer.kind, AnimationAPP::LayerKind::Audio);
+
+  const AnimationAPP::AudioLayerContent* decoded_audio =
+      AnimationAPP::audio_content(decoded_layer);
+  ASSERT_NE(decoded_audio, nullptr);
+  EXPECT_EQ(decoded_audio->imported_source_id, 77u);
+  EXPECT_EQ(decoded_audio->stream_index, 1u);
+  EXPECT_EQ(decoded_audio->source_start_sample, 2048);
+  EXPECT_EQ(decoded_audio->source_length_samples, 4096);
+  EXPECT_FLOAT_EQ(decoded_audio->gain, 0.75f);
+  EXPECT_FLOAT_EQ(decoded_audio->pan, -0.25f);
+  EXPECT_TRUE(decoded_audio->muted);
+  EXPECT_FALSE(decoded_audio->solo);
+}
+
 TEST(EngineProjectDocumentTest, InvalidLegacyLayerKindCannotBeSerialized) {
   AnimationAPP::Layer layer;
-  layer.kind = static_cast<AnimationAPP::LayerKind>(3u);
+  layer.kind = static_cast<AnimationAPP::LayerKind>(4u);
 
   std::vector<std::uint8_t> payload;
   std::string error;
@@ -321,6 +380,24 @@ TEST(EngineProjectDocumentTest, LayerAnimationChannelAddressMappingStaysStable) 
   EXPECT_EQ(opacity.domain, AnimationAPP::PropertyDomain::LayerOpacity);
   EXPECT_EQ(opacity.slot_index, 0u);
   EXPECT_EQ(opacity.component_index, 0u);
+
+  const AnimationAPP::PropertyAddress audio_gain =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::AudioGain);
+  EXPECT_EQ(audio_gain.domain, AnimationAPP::PropertyDomain::LayerAudio);
+  EXPECT_EQ(audio_gain.slot_index, 0u);
+  EXPECT_EQ(audio_gain.component_index, 0u);
+
+  const AnimationAPP::PropertyAddress audio_pan =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::AudioPan);
+  EXPECT_EQ(audio_pan.domain, AnimationAPP::PropertyDomain::LayerAudio);
+  EXPECT_EQ(audio_pan.slot_index, 1u);
+  EXPECT_EQ(audio_pan.component_index, 0u);
 }
 
 TEST(EngineProjectDocumentTest, EvaluateLayerPropertiesUsesAnimatedChannelValues) {
@@ -420,6 +497,53 @@ TEST(EngineProjectDocumentTest, EvaluateLayerEffectsUsesAnimatedParameterChannel
   EXPECT_FLOAT_EQ(evaluated[0].param1, 2.0f);
   EXPECT_FLOAT_EQ(evaluated[0].param2, 0.5f);
   EXPECT_FLOAT_EQ(evaluated[0].param3, 0.25f);
+}
+
+TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels) {
+  AnimationAPP::Layer layer;
+  layer.kind = AnimationAPP::LayerKind::Audio;
+  layer.content.audio.gain = 1.0f;
+  layer.content.audio.pan = 0.0f;
+  layer.content.audio.muted = false;
+  layer.content.audio.solo = true;
+
+  AnimationAPP::AnimationChannel gain;
+  gain.domain = AnimationAPP::PropertyDomain::LayerAudio;
+  gain.slot_index = 0u;
+  gain.component_index = 0u;
+  gain.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+  gain.keyframes.push_back(
+      {AnimationAPP::FrameTime{10},
+       0.5f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+
+  AnimationAPP::AnimationChannel pan;
+  pan.domain = AnimationAPP::PropertyDomain::LayerAudio;
+  pan.slot_index = 1u;
+  pan.component_index = 0u;
+  pan.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       -1.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+  pan.keyframes.push_back(
+      {AnimationAPP::FrameTime{10},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Linear});
+
+  layer.animation.channels.push_back(gain);
+  layer.animation.channels.push_back(pan);
+
+  const AnimationAPP::EvaluatedAudioLayerProperties evaluated =
+      AnimationAPP::evaluate_audio_layer_properties(
+          layer, AnimationAPP::FrameTime{5});
+  EXPECT_TRUE(evaluated.has_animated_value);
+  EXPECT_FLOAT_EQ(evaluated.gain, 0.75f);
+  EXPECT_FLOAT_EQ(evaluated.pan, 0.0f);
+  EXPECT_FALSE(evaluated.muted);
+  EXPECT_TRUE(evaluated.solo);
 }
 
 TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {

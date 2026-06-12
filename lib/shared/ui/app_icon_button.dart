@@ -53,6 +53,87 @@ class AppIconButton extends StatelessWidget {
   }
 }
 
+enum AppSmallIconButtonBackground { filled, ghost }
+
+class AppSmallIconButton extends StatelessWidget {
+  const AppSmallIconButton({
+    required this.child,
+    this.tooltip,
+    this.selected = false,
+    this.enabled = true,
+    this.dimension = 18,
+    this.iconSize = 12,
+    this.background = AppSmallIconButtonBackground.ghost,
+    this.showBorder = false,
+    this.onPressed,
+    super.key,
+  });
+
+  final Widget child;
+  final String? tooltip;
+  final bool selected;
+  final bool enabled;
+  final double dimension;
+  final double iconSize;
+  final AppSmallIconButtonBackground background;
+  final bool showBorder;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final button = SizedBox.square(
+      dimension: dimension,
+      child: Button(
+        onPressed: enabled ? onPressed : null,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost.copyWith(
+            decoration: (context, states, decoration) => BoxDecoration(
+              color: _backgroundColor(colors, states.hovered),
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              border: showBorder
+                  ? Border.all(
+                      color: selected
+                          ? colors.toolSelected
+                          : colors.editorControlBorder,
+                    )
+                  : null,
+            ),
+            padding: (context, states, padding) => EdgeInsets.zero,
+          ),
+          density: ButtonDensity.icon,
+        ),
+        child: IconTheme(
+          data: IconThemeData(
+            color: enabled ? colors.foreground : colors.mutedForeground,
+            size: iconSize,
+          ),
+          child: child,
+        ),
+      ),
+    );
+
+    if (tooltip == null) {
+      return button;
+    }
+    return AppTooltip(message: tooltip!, child: button);
+  }
+
+  Color _backgroundColor(ColorScheme colors, bool hovered) {
+    if (selected) {
+      return colors.toolSelected;
+    }
+    return switch (background) {
+      AppSmallIconButtonBackground.filled => hovered
+          ? colors.toolHovered
+          : colors.editorControlSurface,
+      AppSmallIconButtonBackground.ghost => hovered
+          ? colors.toolHovered
+          : Colors.transparent,
+    };
+  }
+}
+
 /// Toggle-style tool button with selected/hovered background.
 class _FillIconButton extends StatelessWidget {
   final String asset;

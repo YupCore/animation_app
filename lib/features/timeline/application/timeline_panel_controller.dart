@@ -76,4 +76,86 @@ class TimelinePanelController extends _$TimelinePanelController {
   void setPlaybackActive(bool active) => _playback.setPlaybackActive(active);
 
   void togglePlayback() => _playback.togglePlayback();
+
+  // Called by right panel audio UI. Keep provider facade stable.
+  Future<void> setAudioLayerProperties(
+    EngineLayerSnapshot layer, {
+    required TimelineAudioLayerProperties properties,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (layer.locked || layer.kind != EngineLayerKind.audio) {
+      return;
+    }
+    final before = timelineSampleAudioLayerProperties(
+      layer: layer,
+      groups: state.animatedPropertyGroupsByLayerId[layer.id] ?? const [],
+      frameIndex: state.activeFrame,
+    );
+    final after = _normalizeAudioLayerProperties(properties);
+    if (before == after) {
+      return;
+    }
+    await ref.read(editorHistoryControllerProvider.notifier).perform(
+      ValueChangeHistoryCommand<TimelineAudioLayerProperties>(
+        label: 'Audio Layer Properties',
+        before: before,
+        after: after,
+        apply: (ref, value) => ref
+            .read(timelinePanelControllerProvider.notifier)
+            ._applyAudioLayerProperties(
+              layer: layer,
+              compositionId: compositionId,
+              properties: value,
+            ),
+      ),
+    );
+  }
+
+  Future<void> _applyAudioLayerProperties({
+    required EngineLayerSnapshot layer,
+    required int compositionId,
+    required TimelineAudioLayerProperties properties,
+  }) async {
+    if (compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (layer.locked || layer.kind != EngineLayerKind.audio) {
+      return;
+    }
+    final normalized = _normalizeAudioLayerProperties(properties);
+    try {
+      await ref.read(engineServiceProvider.notifier).setAudioLayerProperties(
+        compositionId: compositionId,
+        layerId: layer.id,
+        gain: normalized.gain,
+        pan: normalized.pan,
+        muted: normalized.muted,
+        solo: normalized.solo,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Audio layer properties command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'audio layer properties command',
+      compositionId,
+    );
+  }
+
+  TimelineAudioLayerProperties _normalizeAudioLayerProperties(
+    TimelineAudioLayerProperties properties,
+  ) {
+    return TimelineAudioLayerProperties(
+      gain: properties.gain,
+      pan: properties.pan.clamp(-1.0, 1.0).toDouble(),
+      muted: properties.muted,
+      solo: properties.solo,
+    );
+  }
 }

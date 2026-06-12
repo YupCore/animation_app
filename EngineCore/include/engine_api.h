@@ -123,6 +123,7 @@ typedef struct {
 #define ENGINE_MISSING_MEDIA_SUMMARY_VERSION_1 1u
 #define ENGINE_MISSING_MEDIA_BATCH_VERSION_1 1u
 #define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_TRANSFORM_OVERRIDE_VERSION_1 1u
 #define ENGINE_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
@@ -152,12 +153,14 @@ typedef enum {
     ENGINE_LAYER_KIND_RASTER = 0,
     ENGINE_LAYER_KIND_MEDIA = 1,
     ENGINE_LAYER_KIND_COMPOSITION = 2,
+    ENGINE_LAYER_KIND_AUDIO = 3,
 } EngineLayerKind;
 
 typedef enum {
     ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE = 0,
     ENGINE_MEDIA_SOURCE_TYPE_IMAGE_SEQUENCE = 1,
     ENGINE_MEDIA_SOURCE_TYPE_VIDEO = 2,
+    ENGINE_MEDIA_SOURCE_TYPE_AUDIO = 3,
 } EngineMediaSourceType;
 
 typedef enum {
@@ -637,12 +640,21 @@ typedef struct {
     uint32_t interpret_fps_denominator;
     uint32_t duration_frames;
     uint32_t default_layer_duration_frames;
+    uint64_t source_id;
+    uint32_t has_video;
+    uint32_t has_audio;
+    uint32_t can_create_media_layer;
+    uint32_t can_create_audio_layer;
+    uint32_t audio_stream_index;
+    uint32_t audio_sample_rate;
+    uint32_t audio_channel_count;
     uint32_t sequence_entry_count;
     uint32_t reserved0;
     int64_t source_in_frame;
     int64_t source_out_frame_exclusive;
     double source_in_seconds;
     double source_out_seconds;
+    double audio_duration_seconds;
     float playback_rate;
     uint32_t reserved1;
     uint64_t source_revision;
@@ -669,12 +681,21 @@ static inline EngineImportedMediaSummary engine_imported_media_summary_defaults_
     summary.interpret_fps_denominator = 0u;
     summary.duration_frames = 0u;
     summary.default_layer_duration_frames = 0u;
+    summary.source_id = 0u;
+    summary.has_video = 0u;
+    summary.has_audio = 0u;
+    summary.can_create_media_layer = 0u;
+    summary.can_create_audio_layer = 0u;
+    summary.audio_stream_index = 0u;
+    summary.audio_sample_rate = 0u;
+    summary.audio_channel_count = 0u;
     summary.sequence_entry_count = 0u;
     summary.reserved0 = 0u;
     summary.source_in_frame = 0;
     summary.source_out_frame_exclusive = 0;
     summary.source_in_seconds = 0.0;
     summary.source_out_seconds = 0.0;
+    summary.audio_duration_seconds = 0.0;
     summary.playback_rate = 1.0f;
     summary.reserved1 = 0u;
     summary.source_revision = 0u;
@@ -814,6 +835,87 @@ static inline EngineMediaLayerCreateParams engine_media_layer_create_params_defa
     params.sequence_pattern = NULL;
     params.sequence_entries = NULL;
     return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t label_slot;
+    uint32_t stream_index;
+    uint32_t reserved0;
+    uint64_t source_id;
+    int64_t start_frame;
+    uint32_t layer_duration_frames;
+    uint32_t reserved1;
+    int64_t source_start_sample;
+    int64_t source_length_samples;
+    float gain;
+    float pan;
+    uint32_t muted;
+    uint32_t solo;
+    const char* name;
+    uint64_t reserved2;
+} EngineAudioLayerCreateParams;
+
+static inline EngineAudioLayerCreateParams engine_audio_layer_create_params_defaults_v1(void) {
+    EngineAudioLayerCreateParams params = {0};
+    params.struct_size = (uint32_t)sizeof(EngineAudioLayerCreateParams);
+    params.version = ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1;
+    params.composition_id = 0u;
+    params.label_slot = 0u;
+    params.stream_index = 0u;
+    params.reserved0 = 0u;
+    params.source_id = 0u;
+    params.start_frame = 0;
+    params.layer_duration_frames = 0u;
+    params.reserved1 = 0u;
+    params.source_start_sample = 0;
+    params.source_length_samples = 0;
+    params.gain = 1.0f;
+    params.pan = 0.0f;
+    params.muted = 0u;
+    params.solo = 0u;
+    params.name = NULL;
+    params.reserved2 = 0u;
+    return params;
+}
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t layer_id;
+    uint64_t source_id;
+    uint32_t stream_index;
+    uint32_t muted;
+    uint32_t solo;
+    int64_t source_start_sample;
+    int64_t source_length_samples;
+    float gain;
+    float pan;
+    uint64_t reserved0;
+    uint64_t reserved1;
+} EngineAudioLayerProperties;
+
+static inline EngineAudioLayerProperties
+engine_audio_layer_properties_defaults_v1(void) {
+    EngineAudioLayerProperties properties = {0};
+    properties.struct_size = (uint32_t)sizeof(EngineAudioLayerProperties);
+    properties.version = ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1;
+    properties.composition_id = 0u;
+    properties.layer_id = 0u;
+    properties.source_id = 0u;
+    properties.stream_index = 0u;
+    properties.muted = 0u;
+    properties.solo = 0u;
+    properties.source_start_sample = 0;
+    properties.source_length_samples = 0;
+    properties.gain = 1.0f;
+    properties.pan = 0.0f;
+    properties.reserved0 = 0u;
+    properties.reserved1 = 0u;
+    return properties;
 }
 
 typedef struct {
@@ -1463,6 +1565,39 @@ engine_raster_payload_thumbnail_result_defaults_v1(void) {
 }
 
 typedef enum {
+    ENGINE_AUDIO_PLAYBACK_STATE_STOPPED = 0,
+    ENGINE_AUDIO_PLAYBACK_STATE_PLAYING = 1,
+    ENGINE_AUDIO_PLAYBACK_STATE_PAUSED = 2,
+} EngineAudioPlaybackState;
+
+#define ENGINE_AUDIO_PLAYBACK_STATUS_VERSION_1 1u
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t device_ready;
+    uint32_t state;
+    int64_t timeline_sample_cursor;
+    double timeline_seconds;
+    uint64_t underrun_count;
+    uint64_t reserved0;
+} EngineAudioPlaybackStatus;
+
+static inline EngineAudioPlaybackStatus
+engine_audio_playback_status_defaults_v1(void) {
+    EngineAudioPlaybackStatus status = {0};
+    status.struct_size = (uint32_t)sizeof(EngineAudioPlaybackStatus);
+    status.version = ENGINE_AUDIO_PLAYBACK_STATUS_VERSION_1;
+    status.device_ready = 0u;
+    status.state = (uint32_t)ENGINE_AUDIO_PLAYBACK_STATE_STOPPED;
+    status.timeline_sample_cursor = 0;
+    status.timeline_seconds = 0.0;
+    status.underrun_count = 0u;
+    status.reserved0 = 0u;
+    return status;
+}
+
+typedef enum {
     ENGINE_MEDIA_EXPORT_CONTAINER_MP4 = 1,
     ENGINE_MEDIA_EXPORT_CONTAINER_WEBM = 2,
 } EngineMediaExportContainer;
@@ -1824,6 +1959,15 @@ EngineStatus engine_render_frame_to_current_surface(
 EngineStatus engine_get_active_composition_frame_interval_us(
     void* handle,
     uint64_t* out_frame_interval_us);
+EngineStatus engine_initialize_audio_playback(void* handle);
+EngineStatus engine_shutdown_audio_playback(void* handle);
+EngineStatus engine_play_audio_from(void* handle, double timeline_seconds);
+EngineStatus engine_pause_audio(void* handle);
+EngineStatus engine_stop_audio(void* handle);
+EngineStatus engine_seek_audio(void* handle, double timeline_seconds);
+EngineStatus engine_query_audio_playback_status(
+    void* handle,
+    EngineAudioPlaybackStatus* out_status);
 EngineStatus engine_render_raster_payload_thumbnail_rgba8(
     void* handle,
     const EngineRasterPayloadThumbnailRequest* request,
@@ -1879,6 +2023,9 @@ void engine_release_imported_media_batch(EngineImportedMediaBatch* batch);
 EngineStatus engine_get_project_missing_media(void* handle, EngineMissingMediaBatch* out_batch);
 void engine_release_missing_media_batch(EngineMissingMediaBatch* batch);
 EngineStatus engine_create_media_layer(void* handle, const EngineMediaLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_create_audio_layer(void* handle, const EngineAudioLayerCreateParams* params, uint32_t* out_layer_id);
+EngineStatus engine_get_audio_layer_properties(void* handle, uint32_t composition_id, uint32_t layer_id, EngineAudioLayerProperties* out_properties);
+EngineStatus engine_set_audio_layer_properties(void* handle, const EngineAudioLayerProperties* properties);
 EngineStatus engine_get_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id, EngineTransformOverride* out_transform);
 EngineStatus engine_set_transform_override(void* handle, const EngineTransformOverride* transform);
 EngineStatus engine_reset_transform_override(void* handle, uint32_t composition_id, uint32_t layer_id, uint32_t target_kind, uint64_t source_instance_id);

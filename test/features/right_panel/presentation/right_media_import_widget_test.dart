@@ -178,7 +178,7 @@ void main() {
     );
 
     final tile = find.byKey(
-      const ValueKey('media-import-tile-file:///D:/media/still.png'),
+      const ValueKey('media-import-tile-1'),
     );
     expect(tile, findsOneWidget);
 
@@ -263,13 +263,13 @@ void main() {
 
       await tester.tap(
         find.byKey(
-          const ValueKey('media-import-tile-file:///D:/media/still.png'),
+          const ValueKey('media-import-tile-1'),
         ),
         buttons: kSecondaryMouseButton,
         warnIfMissed: false,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Place At Active Frame'));
+      await tester.tap(find.text('Place Visual At Active Frame'));
       await tester.pumpAndSettle();
 
       expect(createCalls, hasLength(1));
@@ -277,6 +277,127 @@ void main() {
       expect(createCalls.single.startFrame, 0);
       expect(createCalls.single.sourceType, EngineMediaSourceType.staticImage);
       expect(createCalls.single.primaryUri, 'file:///D:/media/still.png');
+    },
+  );
+
+  testWidgets(
+    'imported audio places an audio layer from the media panel context menu',
+    (WidgetTester tester) async {
+      final createMediaCalls = <EngineCreateMediaLayerCall>[];
+      final createAudioCalls = <EngineCreateAudioLayerCall>[];
+      final importCalls = <EngineImportMediaFileCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: defaultHarnessProjectSnapshot(),
+            importMediaFileCalls: importCalls,
+            createMediaLayerCalls: createMediaCalls,
+            createAudioLayerCalls: createAudioCalls,
+          ),
+          mediaFilePickerClientProvider.overrideWithValue(
+            _StubMediaFilePicker(filePath: 'D:/media/voice.wav'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaPanelWithContainer(tester, container);
+
+      await _importFileThroughController(tester, container);
+      await _doubleTap(
+        tester,
+        find.byKey(const ValueKey('media-folder-imported')),
+      );
+
+      final tile = find.byKey(
+        const ValueKey('media-import-tile-1'),
+      );
+      expect(tile, findsOneWidget);
+      expect(find.text('Audio'), findsOneWidget);
+      expect(
+        find.byKey(
+          const ValueKey('media-import-drag-1'),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(
+        tile,
+        buttons: kSecondaryMouseButton,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Place Audio At Active Frame'), findsOneWidget);
+      await tester.tap(find.text('Place Audio At Active Frame'));
+      await tester.pumpAndSettle();
+
+      expect(createMediaCalls, isEmpty);
+      expect(createAudioCalls, hasLength(1));
+      expect(createAudioCalls.single.compositionId, 1);
+      expect(createAudioCalls.single.startFrame, 0);
+      expect(createAudioCalls.single.sourceId, 1);
+      final timeline = container.read(timelinePanelControllerProvider);
+      expect(timeline.layers, hasLength(1));
+      expect(timeline.layers.single.kind, EngineLayerKind.audio);
+      expect(timeline.layers.single.name, 'voice.wav');
+    },
+  );
+
+  testWidgets(
+    'video import exposes one dual-capability tile with visual and audio actions',
+    (WidgetTester tester) async {
+      final createMediaCalls = <EngineCreateMediaLayerCall>[];
+      final createAudioCalls = <EngineCreateAudioLayerCall>[];
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: defaultHarnessProjectSnapshot(),
+            importMediaFileCalls: <EngineImportMediaFileCall>[],
+            createMediaLayerCalls: createMediaCalls,
+            createAudioLayerCalls: createAudioCalls,
+          ),
+          mediaFilePickerClientProvider.overrideWithValue(
+            _StubMediaFilePicker(filePath: 'D:/media/clip.mp4'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaPanelWithContainer(tester, container);
+
+      await _importFileThroughController(tester, container);
+      await _doubleTap(
+        tester,
+        find.byKey(const ValueKey('media-folder-imported')),
+      );
+
+      final tile = find.byKey(const ValueKey('media-import-tile-1'));
+      expect(tile, findsOneWidget);
+      expect(find.text('Video + Audio'), findsOneWidget);
+      expect(find.byKey(const ValueKey('media-import-drag-1')), findsOneWidget);
+      expect(
+        container.read(engineServiceProvider).projectSnapshot?.importedMedia,
+        hasLength(1),
+      );
+
+      await tester.tap(
+        tile,
+        buttons: kSecondaryMouseButton,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Place Visual At Active Frame'), findsOneWidget);
+      expect(find.text('Place Audio At Active Frame'), findsOneWidget);
+
+      await tester.tap(find.text('Place Audio At Active Frame'));
+      await tester.pumpAndSettle();
+
+      expect(createMediaCalls, isEmpty);
+      expect(createAudioCalls, hasLength(1));
+      expect(createAudioCalls.single.sourceId, 1);
+      expect(createAudioCalls.single.streamIndex, 1);
     },
   );
 
@@ -309,7 +430,7 @@ void main() {
       );
 
       final source = find.byKey(
-        const ValueKey('media-import-tile-file:///D:/media/still.png'),
+        const ValueKey('media-import-tile-1'),
       );
       final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
       expect(source, findsOneWidget);
@@ -365,7 +486,7 @@ void main() {
       );
 
       final source = find.byKey(
-        const ValueKey('media-import-tile-file:///D:/media/still.png'),
+        const ValueKey('media-import-tile-1'),
       );
       final target = find.byKey(const ValueKey('timeline-empty-layer-area'));
       expect(source, findsOneWidget);
@@ -466,7 +587,7 @@ void main() {
     );
 
     final tile = find.byKey(
-      const ValueKey('media-import-tile-file:///D:/media/still.png'),
+      const ValueKey('media-import-tile-1'),
     );
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     final logs = await captureRebuildLogs(tester, () async {

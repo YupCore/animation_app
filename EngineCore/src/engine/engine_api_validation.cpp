@@ -16,9 +16,10 @@ static_assert(sizeof(EngineMediaImportFileParams) == 40, "Media import file para
 static_assert(sizeof(EngineMediaImportFolderParams) == 40, "Media import folder params wire size drifted");
 static_assert(sizeof(EnginePaintLayerImportFileParams) == 56, "Paint layer import file params wire size drifted");
 static_assert(sizeof(EnginePaintLayerImportFolderParams) == 56, "Paint layer import folder params wire size drifted");
-static_assert(sizeof(EngineImportedMediaSummary) == 144, "Imported media summary wire size drifted");
+static_assert(sizeof(EngineImportedMediaSummary) == 192, "Imported media summary wire size drifted");
 static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire size drifted");
 static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
+static_assert(sizeof(EngineAudioLayerCreateParams) == 96, "Audio layer create params wire size drifted");
 static_assert(sizeof(EngineLayerEffectParams) == 56, "Layer effect params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 256, "Layer summary wire size drifted");
@@ -37,6 +38,7 @@ static_assert(sizeof(EngineViewportCameraContext) == 48, "Viewport camera contex
 static_assert(sizeof(EngineViewportCameraSnapshot) == 96, "Viewport camera snapshot wire size drifted");
 static_assert(sizeof(EngineTransformOverlaySettings) == 56, "Transform overlay settings wire size drifted");
 static_assert(sizeof(EngineTransformOverride) == 72, "Transform override wire size drifted");
+static_assert(sizeof(EngineAudioPlaybackStatus) == 48, "Audio playback status wire size drifted");
 static_assert(sizeof(EngineMediaExportCapabilities) == 32, "Media export capabilities wire size drifted");
 static_assert(sizeof(EngineMediaExportCapability) == 224, "Media export capability wire size drifted");
 static_assert(sizeof(EngineMediaExportRequest) == 64, "Media export request wire size drifted");
@@ -537,7 +539,7 @@ EngineStatus validate_media_layer_create_params(
         set_engine_api_error(error_sink, prefix + ": invalid media timing");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (params->source_type > static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO) ||
+    if (params->source_type > static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO) ||
         params->timing_mode > static_cast<std::uint32_t>(ENGINE_MEDIA_TIMING_MODE_STRETCH_TO_LAYER_RANGE) ||
         params->alpha_mode > static_cast<std::uint32_t>(ENGINE_MEDIA_ALPHA_MODE_PREMULTIPLIED)) {
         set_engine_api_error(error_sink, prefix + ": unsupported media enum value");
@@ -557,6 +559,62 @@ EngineStatus validate_media_layer_create_params(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->reserved0 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus validate_audio_layer_create_params(
+    const EngineAudioLayerCreateParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_create_audio_layer");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineAudioLayerCreateParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->composition_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": composition_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->label_slot > 16u) {
+        set_engine_api_error(error_sink, prefix + ": label_slot must be between 0 and 16");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->source_id == 0u) {
+        set_engine_api_error(error_sink, prefix + ": source_id must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->start_frame < 0) {
+        set_engine_api_error(error_sink, prefix + ": start_frame must be >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->layer_duration_frames == 0u) {
+        set_engine_api_error(error_sink, prefix + ": layer_duration_frames must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->source_start_sample < 0 || params->source_length_samples < 0) {
+        set_engine_api_error(error_sink, prefix + ": audio sample bounds must be >= 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(params->gain) || !std::isfinite(params->pan)) {
+        set_engine_api_error(error_sink, prefix + ": gain/pan must be finite");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->reserved0 != 0u ||
+        params->reserved1 != 0u ||
+        params->reserved2 != 0u) {
         set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

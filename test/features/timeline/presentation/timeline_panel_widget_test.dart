@@ -2866,6 +2866,35 @@ void main() {
     expect(calls.single.endFrameExclusive, 20);
   });
 
+  testWidgets('dragging audio layer body moves clip range through timeline editing', (
+    WidgetTester tester,
+  ) async {
+    final calls = <EngineSetLayerFrameRangeCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(
+          id: 21,
+          name: 'Voice Over',
+          kind: EngineLayerKind.audio,
+          startFrame: 6,
+          endFrameExclusive: 18,
+        ),
+      ],
+      layerFrameRangeCalls: calls,
+    );
+
+    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+    await tester.drag(rangeBar, const Offset(24, 0));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.layerId, 21);
+    expect(calls.single.startFrame, 8);
+    expect(calls.single.endFrameExclusive, 20);
+  });
+
   testWidgets('dragging exposure handles commits exposure range resize', (
     WidgetTester tester,
   ) async {
@@ -3330,6 +3359,38 @@ void main() {
       find.descendant(
         of: find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
         matching: find.text('None'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('audio layer row shows audio mode label and sound cell', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Voice Over', kind: EngineLayerKind.audio),
+      ],
+    );
+
+    expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-cell-sound-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-mode-21')),
+        matching: find.text('Audio'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-name-21')),
+        matching: find.text('Voice Over'),
       ),
       findsOneWidget,
     );

@@ -1,12 +1,8 @@
 import 'dart:io';
 
-import 'package:animation_app/features/editor_shell/application/editor_project_session_controller.dart';
-import 'package:animation_app/features/editor_shell/application/project_startup_controller.dart';
-import 'package:animation_app/features/export/application/composition_export_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
-import 'package:animation_app/shared/engine/engine_composition_settings.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/platform/platform.dart';
@@ -14,12 +10,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-part 'media_panel_controller.g.dart';
-
-@Riverpod(keepAlive: true)
-MediaPanelController mediaPanelController(Ref ref) => MediaPanelController(ref);
 
 final mediaBrowserControllerProvider =
     NotifierProvider<MediaBrowserController, MediaBrowserState>(
@@ -184,63 +174,6 @@ class MediaBrowserController extends Notifier<MediaBrowserState> {
   }
 }
 
-class MediaPanelController {
-  const MediaPanelController(this._ref);
-
-  final Ref _ref;
-
-  Future<void> openComposition(int compositionId) async {
-    await _ref
-        .read(editorProjectSessionControllerProvider)
-        .openComposition(compositionId);
-  }
-
-  void createComposition() {
-    _ref
-        .read(projectStartupControllerProvider.notifier)
-        .openCreateCompositionWindow();
-  }
-
-  Future<void> updateCompositionSettings({
-    required int compositionId,
-    required EngineCompositionSettings settings,
-  }) async {
-    await _ref
-        .read(editorProjectSessionControllerProvider)
-        .updateCompositionSettings(
-          compositionId: compositionId,
-          settings: settings,
-        );
-  }
-
-  Future<void> renameComposition({
-    required int compositionId,
-    required String name,
-  }) async {
-    await _ref
-        .read(editorProjectSessionControllerProvider)
-        .renameComposition(compositionId: compositionId, name: name);
-  }
-
-  Future<void> setDefaultComposition(int compositionId) async {
-    await _ref
-        .read(editorProjectSessionControllerProvider)
-        .setDefaultComposition(compositionId);
-  }
-
-  Future<void> deleteComposition(int compositionId) async {
-    await _ref
-        .read(editorProjectSessionControllerProvider)
-        .deleteComposition(compositionId);
-  }
-
-  void openExportForComposition(int compositionId) {
-    _ref
-        .read(compositionExportControllerProvider.notifier)
-        .openExportWindow(compositionId);
-  }
-}
-
 abstract class MediaFilePickerClient {
   const MediaFilePickerClient();
 
@@ -313,6 +246,16 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
 
 class MediaImportController extends Notifier<MediaImportState> {
   static const List<String> supportedFileExtensions = <String>[
+    'aac',
+    'aif',
+    'aiff',
+    'flac',
+    'm4a',
+    'mp3',
+    'ogg',
+    'opus',
+    'wav',
+    'wma',
     'avi',
     'bmp',
     'cri',
@@ -589,7 +532,7 @@ class MediaImportController extends Notifier<MediaImportState> {
     int? startFrame,
     String? name,
   }) async {
-    if (!canCreateMediaLayerFromImport()) {
+    if (!imported.canCreateMediaLayer || !canCreateMediaLayerFromImport()) {
       return false;
     }
     final engine = ref.read(engineServiceProvider);
@@ -632,6 +575,60 @@ class MediaImportController extends Notifier<MediaImportState> {
     } catch (error) {
       state = state.copyWith(
         lastErrorMessage: 'Create media layer failed: $error',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> createAudioLayerForImported({
+    required EngineImportedMediaSource imported,
+    int? compositionId,
+    int? startFrame,
+    String? name,
+  }) async {
+    if (!imported.canCreateAudioLayer || !canCreateMediaLayerFromImport()) {
+      return false;
+    }
+    final engine = ref.read(engineServiceProvider);
+    if (!engine.initialized || !engine.projectReady) {
+      state = state.copyWith(
+        lastErrorMessage: 'Open or create a project before placing media.',
+      );
+      return false;
+    }
+    final targetCompositionId =
+        compositionId ??
+        ref.read(viewportPanelControllerProvider).activeCompositionId;
+    if (targetCompositionId <= 0) {
+      state = state.copyWith(
+        lastErrorMessage: 'No active composition. Open a composition first.',
+      );
+      return false;
+    }
+    final resolvedStartFrame =
+        startFrame ?? ref.read(timelinePanelControllerProvider).activeFrame;
+    final labelSlot = _defaultLabelSlotFor(imported.sourceType);
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .createAudioLayer(
+            compositionId: targetCompositionId,
+            importedMedia: imported,
+            startFrame: resolvedStartFrame,
+            labelSlot: labelSlot,
+            name: name ?? imported.displayName,
+          );
+      if (ref.read(viewportPanelControllerProvider).activeCompositionId ==
+          targetCompositionId) {
+        await ref
+            .read(timelinePanelControllerProvider.notifier)
+            .refreshActiveCompositionLayers();
+      }
+      state = state.copyWith(lastErrorMessage: null);
+      return true;
+    } catch (error) {
+      state = state.copyWith(
+        lastErrorMessage: 'Create audio layer failed: $error',
       );
       return false;
     }
@@ -740,6 +737,7 @@ class MediaImportController extends Notifier<MediaImportState> {
       EngineMediaSourceType.staticImage => 5,
       EngineMediaSourceType.imageSequence => 6,
       EngineMediaSourceType.video => 7,
+      EngineMediaSourceType.audio => 7,
     };
   }
 }

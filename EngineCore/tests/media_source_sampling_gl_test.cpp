@@ -194,14 +194,16 @@ protected:
                 make_solid_image(width, height, r, g, b, a))) {
             return 0u;
         }
-        AnimationAPP::ImportedMediaSource source{};
+        std::vector<AnimationAPP::ImportedMediaSource> imported_sources;
         const std::string file_path = file.string();
         if (!m_renderer.importMediaFile(
                 1u,
                 file_path,
-                &source)) {
+                &imported_sources) ||
+            imported_sources.empty()) {
             return 0u;
         }
+        const AnimationAPP::ImportedMediaSource& source = imported_sources.front();
         std::uint32_t layer_id = 0u;
         if (!m_renderer.createMediaLayer(
                 1u,

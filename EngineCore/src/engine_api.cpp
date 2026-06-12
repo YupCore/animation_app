@@ -69,6 +69,23 @@ void CopyBoundedText(char* out_buffer, size_t out_buffer_size, const std::string
     out_buffer[copy_len] = '\0';
 }
 
+std::uint32_t ToEngineAudioPlaybackState(
+    AnimationAPP::AudioPlaybackState state)
+{
+    switch (state) {
+        case AnimationAPP::AudioPlaybackState::Playing:
+            return static_cast<std::uint32_t>(
+                ENGINE_AUDIO_PLAYBACK_STATE_PLAYING);
+        case AnimationAPP::AudioPlaybackState::Paused:
+            return static_cast<std::uint32_t>(
+                ENGINE_AUDIO_PLAYBACK_STATE_PAUSED);
+        case AnimationAPP::AudioPlaybackState::Stopped:
+        default:
+            return static_cast<std::uint32_t>(
+                ENGINE_AUDIO_PLAYBACK_STATE_STOPPED);
+    }
+}
+
 } // namespace
 extern "C" {
 
@@ -620,6 +637,135 @@ EngineStatus engine_get_active_composition_frame_interval_us(
         SetLastError("engine_get_active_composition_frame_interval_us: no active composition timing");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_initialize_audio_playback(void* handle)
+{
+    if (!handle) {
+        SetLastError("engine_initialize_audio_playback: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_initialize_audio_playback: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!engine->initializeAudioPlayback()) {
+        SetLastError("engine_initialize_audio_playback: failed to initialize playback device");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_shutdown_audio_playback(void* handle)
+{
+    if (!handle) {
+        SetLastError("engine_shutdown_audio_playback: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_shutdown_audio_playback: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->shutdownAudioPlayback();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_play_audio_from(void* handle, double timeline_seconds)
+{
+    if (!handle || !std::isfinite(timeline_seconds) || timeline_seconds < 0.0) {
+        SetLastError("engine_play_audio_from: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_play_audio_from: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->playAudioFrom(timeline_seconds);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_pause_audio(void* handle)
+{
+    if (!handle) {
+        SetLastError("engine_pause_audio: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_pause_audio: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->pauseAudio();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_stop_audio(void* handle)
+{
+    if (!handle) {
+        SetLastError("engine_stop_audio: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_stop_audio: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->stopAudio();
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_seek_audio(void* handle, double timeline_seconds)
+{
+    if (!handle || !std::isfinite(timeline_seconds) || timeline_seconds < 0.0) {
+        SetLastError("engine_seek_audio: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_seek_audio: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    engine->seekAudio(timeline_seconds);
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_query_audio_playback_status(
+    void* handle,
+    EngineAudioPlaybackStatus* out_status)
+{
+    if (!handle || !out_status) {
+        SetLastError("engine_query_audio_playback_status: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_status->struct_size < sizeof(EngineAudioPlaybackStatus) ||
+        out_status->version != ENGINE_AUDIO_PLAYBACK_STATUS_VERSION_1) {
+        SetLastError("engine_query_audio_playback_status: unsupported status version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    auto* engine = EngineFromHandle(handle);
+    if (!engine) {
+        SetLastError("engine_query_audio_playback_status: invalid engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    const AnimationAPP::AudioPlaybackStatus status =
+        engine->queryAudioPlaybackStatus();
+    *out_status = engine_audio_playback_status_defaults_v1();
+    out_status->device_ready = status.device_ready ? 1u : 0u;
+    out_status->state = ToEngineAudioPlaybackState(status.state);
+    out_status->timeline_sample_cursor = status.timeline_sample_cursor;
+    out_status->timeline_seconds = status.timeline_seconds;
+    out_status->underrun_count = status.underrun_count;
     ClearLastError();
     return ENGINE_STATUS_OK;
 }
@@ -1411,16 +1557,14 @@ EngineStatus engine_import_media_file(
             return export_status;
         }
     }
-    AnimationAPP::ImportedMediaSource imported_source;
+    std::vector<AnimationAPP::ImportedMediaSource> sources;
     if (!engine->importMediaFile(
             params->composition_id,
             params->path,
-            &imported_source)) {
+            &sources)) {
         SetLastError("engine_import_media_file: media probe failed");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
-    std::vector<AnimationAPP::ImportedMediaSource> sources;
-    sources.push_back(std::move(imported_source));
     if (!AnimationAPP::copy_imported_media_sources(sources, out_batch)) {
         SetLastError("engine_import_media_file: failed to allocate output batch");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -1703,6 +1847,11 @@ EngineStatus engine_create_media_layer(
     if (validation_status != ENGINE_STATUS_OK) {
         return validation_status;
     }
+    if (params->source_type ==
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO)) {
+        SetLastError("engine_create_media_layer: audio sources require engine_create_audio_layer");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
 
     AnimationAPP::ImportedMediaSource source;
     source.display_name = AnimationAPP::has_non_whitespace_text(params->name)
@@ -1769,6 +1918,161 @@ EngineStatus engine_create_media_layer(
             explicit_name,
             out_layer_id)) {
         SetLastError("engine_create_media_layer: renderer failed to create media layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_create_audio_layer(
+    void* handle,
+    const EngineAudioLayerCreateParams* params,
+    uint32_t* out_layer_id) {
+    if (!handle) {
+        SetLastError("engine_create_audio_layer: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_layer_id) {
+        SetLastError("engine_create_audio_layer: null output layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    *out_layer_id = 0u;
+
+    const EngineStatus validation_status =
+        AnimationAPP::validate_audio_layer_create_params(
+            params,
+            "engine_create_audio_layer",
+            LastErrorSink());
+    if (validation_status != ENGINE_STATUS_OK) {
+        return validation_status;
+    }
+
+    AnimationAPP::AudioLayerContent content;
+    content.imported_source_id = params->source_id;
+    content.stream_index = params->stream_index;
+    content.source_start_sample = params->source_start_sample;
+    content.source_length_samples = params->source_length_samples;
+    content.gain = params->gain;
+    content.pan = params->pan;
+    content.muted = params->muted != 0u;
+    content.solo = params->solo != 0u;
+
+    auto* engine = EngineFromHandle(handle);
+    const std::string explicit_name =
+        AnimationAPP::has_non_whitespace_text(params->name)
+            ? std::string(params->name)
+            : std::string();
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_create_audio_layer");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->createAudioLayer(
+            params->composition_id,
+            content,
+            params->start_frame,
+            params->layer_duration_frames,
+            params->label_slot,
+            explicit_name,
+            out_layer_id)) {
+        SetLastError("engine_create_audio_layer: renderer failed to create audio layer");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_get_audio_layer_properties(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    EngineAudioLayerProperties* out_properties) {
+    if (!handle) {
+        SetLastError("engine_get_audio_layer_properties: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!out_properties) {
+        SetLastError("engine_get_audio_layer_properties: null output properties");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    const std::uint32_t requested_struct_size = out_properties->struct_size;
+    *out_properties = engine_audio_layer_properties_defaults_v1();
+    if (requested_struct_size != sizeof(EngineAudioLayerProperties) &&
+        requested_struct_size != 0u) {
+        SetLastError("engine_get_audio_layer_properties: unsupported struct size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_get_audio_layer_properties: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    AnimationAPP::AudioLayerContent content;
+    if (!engine->getAudioLayerProperties(composition_id, layer_id, &content)) {
+        SetLastError("engine_get_audio_layer_properties: renderer rejected audio layer query");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+
+    EngineAudioLayerProperties properties =
+        engine_audio_layer_properties_defaults_v1();
+    properties.composition_id = composition_id;
+    properties.layer_id = layer_id;
+    properties.source_id = content.imported_source_id;
+    properties.stream_index = content.stream_index;
+    properties.muted = content.muted ? 1u : 0u;
+    properties.solo = content.solo ? 1u : 0u;
+    properties.source_start_sample = content.source_start_sample;
+    properties.source_length_samples = content.source_length_samples;
+    properties.gain = content.gain;
+    properties.pan = content.pan;
+    *out_properties = properties;
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_audio_layer_properties(
+    void* handle,
+    const EngineAudioLayerProperties* properties) {
+    if (!handle) {
+        SetLastError("engine_set_audio_layer_properties: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (!properties) {
+        SetLastError("engine_set_audio_layer_properties: null properties");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (properties->struct_size != sizeof(EngineAudioLayerProperties)) {
+        SetLastError("engine_set_audio_layer_properties: unsupported struct size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (properties->composition_id == 0u || properties->layer_id == 0u) {
+        SetLastError("engine_set_audio_layer_properties: ids must be set");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!std::isfinite(properties->gain) || !std::isfinite(properties->pan)) {
+        SetLastError("engine_set_audio_layer_properties: gain and pan must be finite");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_audio_layer_properties");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setAudioLayerProperties(
+            properties->composition_id,
+            properties->layer_id,
+            properties->gain,
+            properties->pan,
+            properties->muted != 0u,
+            properties->solo != 0u)) {
+        SetLastError("engine_set_audio_layer_properties: renderer rejected audio layer properties");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

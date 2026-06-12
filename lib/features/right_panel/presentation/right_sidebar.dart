@@ -1,12 +1,15 @@
 import 'package:animation_app/features/right_panel/application/right_panel_brush_controller.dart';
 import 'package:animation_app/features/right_panel/domain/tool_properties_kind.dart';
 import 'package:animation_app/features/right_panel/presentation/blur_tool_properties_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/audio_layer_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/liquify_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/transform_tool_properties_panel.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/application/toolbar_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,13 +69,27 @@ class _RightSidebarState extends ConsumerState<RightSidebar> {
   }
 }
 
-class _ToolPropertiesContent extends StatelessWidget {
+class _ToolPropertiesContent extends ConsumerWidget {
   const _ToolPropertiesContent({required this.selectedTool});
 
   final ToolId selectedTool;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final timelineState = ref.watch(timelinePanelControllerProvider);
+    EngineLayerSnapshot? activeAudioLayer;
+    if (timelineState.activeLayerId > 0) {
+      for (final layer in timelineState.layers) {
+        if (layer.id == timelineState.activeLayerId &&
+            layer.kind == EngineLayerKind.audio) {
+          activeAudioLayer = layer;
+          break;
+        }
+      }
+    }
+    if (activeAudioLayer != null) {
+      return AudioLayerPropertiesPanel(layer: activeAudioLayer);
+    }
     final kind = resolveToolPropertiesKind(selectedTool);
     if (kind == ToolPropertiesKind.empty) {
       return const SizedBox.expand();

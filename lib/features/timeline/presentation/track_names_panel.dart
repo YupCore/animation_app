@@ -2765,5 +2765,6 @@ String _layerKindLabel(EngineLayerKind kind) {
     EngineLayerKind.raster => 'Paint',
     EngineLayerKind.media => 'Media',
     EngineLayerKind.composition => 'Comp',
+    EngineLayerKind.audio => 'Audio',
   };
 }

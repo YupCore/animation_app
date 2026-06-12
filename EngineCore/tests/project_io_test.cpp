@@ -1026,6 +1026,151 @@ TEST(ProjectIoTest, LoadRejectsInvalidHeaderOrVersion) {
     std::filesystem::remove(file_path, ec);
 }
 
+TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_audio_version");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    std::vector<std::uint8_t> bytes = read_file_bytes(file_path);
+    ASSERT_GE(bytes.size(), 16u);
+    std::uint32_t version = 0u;
+    ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
+    EXPECT_EQ(version, 15u);
+
+    bytes[4] = 14u;
+    bytes[5] = 0u;
+    bytes[6] = 0u;
+    bytes[7] = 0u;
+    ASSERT_TRUE(write_file_bytes(file_path, bytes));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
+    EXPECT_FALSE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_default_composition(
+        source_document);
+    ASSERT_NE(composition, nullptr);
+
+    AnimationAPP::ImportedMediaSource imported;
+    imported.source_id = 77u;
+    imported.content.source_type = AnimationAPP::MediaSourceType::Audio;
+    imported.content.primary_uri = "file:///D:/media/voice.wav";
+    imported.content.stream_index = 1u;
+    imported.content.width = 0u;
+    imported.content.height = 0u;
+    imported.content.source_fps_num = 0u;
+    imported.content.source_fps_den = 0u;
+    imported.content.interpret_fps_num = 0u;
+    imported.content.interpret_fps_den = 0u;
+    imported.content.duration_frames = 48u;
+    imported.content.source_in_frame = 0;
+    imported.content.source_out_frame_exclusive = 48;
+    imported.content.source_in_seconds = 0.0;
+    imported.content.source_out_seconds = 2.0;
+    imported.content.playback_rate = 1.0f;
+    imported.content.timing_mode =
+        AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+    imported.content.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+    imported.display_name = "voice.wav";
+    imported.default_layer_duration_frames = 48u;
+    imported.has_video = false;
+    imported.has_audio = true;
+    imported.audio_sample_rate = 48000u;
+    imported.audio_channel_count = 2u;
+    imported.audio_duration_seconds = 2.0;
+    imported.can_create_media_layer = false;
+    imported.can_create_audio_layer = true;
+    source_document.imported_media.push_back(imported);
+
+    AnimationAPP::AudioLayerContent audio;
+    audio.imported_source_id = imported.source_id;
+    audio.stream_index = imported.content.stream_index;
+    audio.source_start_sample = 1200;
+    audio.source_length_samples = 9600;
+    audio.gain = 0.9f;
+    audio.pan = 0.25f;
+    audio.muted = false;
+    audio.solo = true;
+
+    AnimationAPP::Layer* layer = AnimationAPP::create_audio_layer(
+        source_document,
+        composition->id,
+        audio,
+        {10, 58},
+        7u,
+        "VO");
+    ASSERT_NE(layer, nullptr);
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_audio_roundtrip");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    ASSERT_EQ(loaded_document.imported_media.size(), 1u);
+    EXPECT_EQ(loaded_document.imported_media[0].source_id, 77u);
+    EXPECT_TRUE(loaded_document.imported_media[0].can_create_audio_layer);
+    EXPECT_EQ(loaded_document.imported_media[0].audio_sample_rate, 48000u);
+
+    AnimationAPP::Composition* loaded_composition =
+        AnimationAPP::find_default_composition(loaded_document);
+    ASSERT_NE(loaded_composition, nullptr);
+    ASSERT_EQ(loaded_composition->layers.size(), 1u);
+    const AnimationAPP::Layer& loaded_layer = loaded_composition->layers.front();
+    EXPECT_EQ(loaded_layer.kind, AnimationAPP::LayerKind::Audio);
+    const AnimationAPP::AudioLayerContent* loaded_audio =
+        AnimationAPP::audio_content(loaded_layer);
+    ASSERT_NE(loaded_audio, nullptr);
+    EXPECT_EQ(loaded_audio->imported_source_id, 77u);
+    EXPECT_EQ(loaded_audio->stream_index, 1u);
+    EXPECT_EQ(loaded_audio->source_start_sample, 1200);
+    EXPECT_EQ(loaded_audio->source_length_samples, 9600);
+    EXPECT_FLOAT_EQ(loaded_audio->gain, 0.9f);
+    EXPECT_FLOAT_EQ(loaded_audio->pan, 0.25f);
+    EXPECT_FALSE(loaded_audio->muted);
+    EXPECT_TRUE(loaded_audio->solo);
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
 TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();

@@ -68,6 +68,8 @@ Override readyEngineServiceOverride({
   List<EngineImportMediaFileCall>? importMediaFileCalls,
   List<EngineImportMediaFolderCall>? importMediaFolderCalls,
   List<EngineCreateMediaLayerCall>? createMediaLayerCalls,
+  List<EngineCreateAudioLayerCall>? createAudioLayerCalls,
+  List<EngineSetAudioLayerPropertiesCall>? setAudioLayerPropertiesCalls,
   FutureOr<EngineViewportTransformPickResult?> Function(
     EngineViewportTransformPickCall call,
   )?
@@ -121,6 +123,8 @@ Override readyEngineServiceOverride({
       importMediaFileCalls: importMediaFileCalls,
       importMediaFolderCalls: importMediaFolderCalls,
       createMediaLayerCalls: createMediaLayerCalls,
+      createAudioLayerCalls: createAudioLayerCalls,
+      setAudioLayerPropertiesCalls: setAudioLayerPropertiesCalls,
       onViewportTransformPick: onViewportTransformPick,
       onResizeOutput: onResizeOutput,
     ),
@@ -500,6 +504,58 @@ class EngineCreateMediaLayerCall {
   final String displayName;
 }
 
+class EngineCreateAudioLayerCall {
+  const EngineCreateAudioLayerCall({
+    required this.compositionId,
+    required this.startFrame,
+    required this.layerDurationFrames,
+    required this.labelSlot,
+    required this.name,
+    required this.sourceId,
+    required this.streamIndex,
+    required this.sourceStartSample,
+    required this.sourceLengthSamples,
+    required this.gain,
+    required this.pan,
+    required this.muted,
+    required this.solo,
+    required this.displayName,
+  });
+
+  final int compositionId;
+  final int startFrame;
+  final int layerDurationFrames;
+  final int labelSlot;
+  final String? name;
+  final int sourceId;
+  final int streamIndex;
+  final int sourceStartSample;
+  final int sourceLengthSamples;
+  final double gain;
+  final double pan;
+  final bool muted;
+  final bool solo;
+  final String displayName;
+}
+
+class EngineSetAudioLayerPropertiesCall {
+  const EngineSetAudioLayerPropertiesCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.gain,
+    required this.pan,
+    required this.muted,
+    required this.solo,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final double gain;
+  final double pan;
+  final bool muted;
+  final bool solo;
+}
+
 Future<void> pumpAnimationApp(
   WidgetTester tester, {
   ProviderContainer? container,
@@ -644,6 +700,8 @@ class _HarnessEngineService extends EngineService {
     required this.importMediaFileCalls,
     required this.importMediaFolderCalls,
     required this.createMediaLayerCalls,
+    required this.createAudioLayerCalls,
+    required this.setAudioLayerPropertiesCalls,
     required this.onViewportTransformPick,
     required this.onResizeOutput,
   }) : timelineLayers = List<EngineLayerSnapshot>.from(timelineLayers),
@@ -720,6 +778,8 @@ class _HarnessEngineService extends EngineService {
   final List<EngineImportMediaFileCall>? importMediaFileCalls;
   final List<EngineImportMediaFolderCall>? importMediaFolderCalls;
   final List<EngineCreateMediaLayerCall>? createMediaLayerCalls;
+  final List<EngineCreateAudioLayerCall>? createAudioLayerCalls;
+  final List<EngineSetAudioLayerPropertiesCall>? setAudioLayerPropertiesCalls;
   final FutureOr<EngineViewportTransformPickResult?> Function(
     EngineViewportTransformPickCall call,
   )?
@@ -1166,7 +1226,7 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineImportedMediaSource> importMediaFile({
+  Future<List<EngineImportedMediaSource>> importMediaFile({
     required String path,
     int compositionId = 0,
   }) async {
@@ -1185,43 +1245,99 @@ class _HarnessEngineService extends EngineService {
       'webm',
       'm4v',
     }.contains(extension);
+    final isAudio = const <String>{
+      'aac',
+      'flac',
+      'm4a',
+      'mp3',
+      'ogg',
+      'opus',
+      'wav',
+      'wma',
+    }.contains(extension);
     final isSequence = _looksLikeSequencePath(path);
-    final imported = EngineImportedMediaSource(
-      sourceType: isVideo
-          ? EngineMediaSourceType.video
-          : isSequence
-          ? EngineMediaSourceType.imageSequence
-          : EngineMediaSourceType.staticImage,
-      timingMode: EngineMediaTimingMode.useCompositionFps,
-      alphaMode: EngineMediaAlphaMode.straight,
-      streamIndex: 0,
-      width: 1920,
-      height: 1080,
-      sourceFpsNumerator: isVideo ? 24 : 0,
-      sourceFpsDenominator: 1,
-      interpretFpsNumerator: 24,
-      interpretFpsDenominator: 1,
-      durationFrames: isVideo ? 120 : 1,
-      defaultLayerDurationFrames: isVideo ? 120 : 1,
-      sourceInFrame: 0,
-      sourceOutFrameExclusive: isVideo ? 120 : 1,
-      sourceInSeconds: 0,
-      sourceOutSeconds: isVideo ? 5 : 0,
-      playbackRate: 1,
-      sourceRevision: 1,
-      primaryUri: 'file:///$path',
-      displayName: fileName,
-      sequencePattern: '',
-      sequenceEntries: const <String>[],
-    );
+    final imported = <EngineImportedMediaSource>[
+      if (isVideo || isSequence || !isAudio)
+        EngineImportedMediaSource(
+          sourceId: 1,
+          sourceType: isVideo
+              ? EngineMediaSourceType.video
+              : isSequence
+              ? EngineMediaSourceType.imageSequence
+              : EngineMediaSourceType.staticImage,
+          timingMode: isVideo
+              ? EngineMediaTimingMode.preserveSourceTiming
+              : EngineMediaTimingMode.useCompositionFps,
+          alphaMode: EngineMediaAlphaMode.straight,
+          hasVideo: isVideo,
+          hasAudio: isVideo,
+          canCreateMediaLayer: true,
+          canCreateAudioLayer: isVideo,
+          audioStreamIndex: isVideo ? 1 : 0,
+          audioSampleRate: isVideo ? 48000 : 0,
+          audioChannelCount: isVideo ? 2 : 0,
+          streamIndex: 0,
+          width: 1920,
+          height: 1080,
+          sourceFpsNumerator: isVideo ? 24 : 0,
+          sourceFpsDenominator: 1,
+          interpretFpsNumerator: isVideo ? 0 : 24,
+          interpretFpsDenominator: 1,
+          durationFrames: isVideo ? 120 : 1,
+          defaultLayerDurationFrames: isVideo ? 120 : 1,
+          sourceInFrame: 0,
+          sourceOutFrameExclusive: isVideo ? 120 : 1,
+          sourceInSeconds: 0,
+          sourceOutSeconds: isVideo ? 5 : 0,
+          audioDurationSeconds: isVideo ? 5 : 0,
+          playbackRate: 1,
+          sourceRevision: 1,
+          primaryUri: 'file:///$path',
+          displayName: fileName,
+          sequencePattern: '',
+          sequenceEntries: const <String>[],
+        ),
+      if (isAudio && !isVideo)
+        EngineImportedMediaSource(
+          sourceId: 1,
+          sourceType: EngineMediaSourceType.audio,
+          timingMode: EngineMediaTimingMode.preserveSourceTiming,
+          alphaMode: EngineMediaAlphaMode.straight,
+          hasVideo: false,
+          hasAudio: true,
+          canCreateMediaLayer: false,
+          canCreateAudioLayer: true,
+          audioStreamIndex: 1,
+          audioSampleRate: 48000,
+          audioChannelCount: 2,
+          streamIndex: 1,
+          width: 0,
+          height: 0,
+          sourceFpsNumerator: 0,
+          sourceFpsDenominator: 1,
+          interpretFpsNumerator: 0,
+          interpretFpsDenominator: 1,
+          durationFrames: 120,
+          defaultLayerDurationFrames: 120,
+          sourceInFrame: 0,
+          sourceOutFrameExclusive: 120,
+          sourceInSeconds: 0,
+          sourceOutSeconds: 5,
+          audioDurationSeconds: 5,
+          playbackRate: 1,
+          sourceRevision: 1,
+          primaryUri: 'file:///$path',
+          displayName: fileName,
+          sequencePattern: '',
+          sequenceEntries: const <String>[],
+        ),
+    ];
     final snapshot = state.projectSnapshot;
     if (snapshot != null) {
       state = state.copyWith(
         projectSnapshot: () => _copyProjectSnapshot(
           snapshot,
-          importedMedia: _appendImportedMedia(snapshot.importedMedia, [
-            imported,
-          ]),
+          importedMedia: _appendImportedMedia(snapshot.importedMedia, imported),
         ),
       );
     }
@@ -1245,17 +1361,29 @@ class _HarnessEngineService extends EngineService {
       'webm',
       'm4v',
     }.contains(extension);
+    final isAudio = const <String>{
+      'aac',
+      'flac',
+      'm4a',
+      'mp3',
+      'ogg',
+      'opus',
+      'wav',
+      'wma',
+    }.contains(extension);
     final isSequence = _looksLikeSequencePath(path);
     return EngineMediaImportProbe(
       kind: isVideo
           ? EngineMediaImportProbeKind.video
+          : isAudio
+          ? EngineMediaImportProbeKind.audio
           : isSequence
           ? EngineMediaImportProbeKind.imageSequence
           : EngineMediaImportProbeKind.staticImage,
       displayName: fileName,
       sequenceCount: isSequence ? 1 : 0,
-      width: 1920,
-      height: 1080,
+      width: isAudio ? 0 : 1920,
+      height: isAudio ? 0 : 1080,
     );
   }
 
@@ -1273,9 +1401,16 @@ class _HarnessEngineService extends EngineService {
     final folderName = folderPath.split(RegExp(r'[\\/]')).last;
     final imported = <EngineImportedMediaSource>[
       EngineImportedMediaSource(
+        sourceId: 1,
         sourceType: EngineMediaSourceType.imageSequence,
         timingMode: EngineMediaTimingMode.useCompositionFps,
         alphaMode: EngineMediaAlphaMode.straight,
+        hasVideo: false,
+        hasAudio: false,
+        canCreateMediaLayer: true,
+        canCreateAudioLayer: false,
+        audioSampleRate: 0,
+        audioChannelCount: 0,
         streamIndex: 0,
         width: 1280,
         height: 720,
@@ -1289,6 +1424,7 @@ class _HarnessEngineService extends EngineService {
         sourceOutFrameExclusive: 24,
         sourceInSeconds: 0,
         sourceOutSeconds: 1,
+        audioDurationSeconds: 0,
         playbackRate: 1,
         sourceRevision: 1,
         primaryUri: 'file:///$folderPath/shot_0001.png',
@@ -1382,7 +1518,9 @@ class _HarnessEngineService extends EngineService {
     }
     timelineLayers = [
       for (final layer in timelineLayers)
-        if (layer.kind != EngineLayerKind.media) layer,
+        if (layer.kind != EngineLayerKind.media &&
+            layer.kind != EngineLayerKind.audio)
+          layer,
     ];
   }
 
@@ -1445,6 +1583,84 @@ class _HarnessEngineService extends EngineService {
         mediaFpsNumerator: importedMedia.sourceFpsNumerator,
         mediaFpsDenominator: importedMedia.sourceFpsDenominator,
         mediaResolved: true,
+      ),
+    ]);
+    activeLayerId = layerId;
+    return layerId;
+  }
+
+  @override
+  Future<int> createAudioLayer({
+    required int compositionId,
+    required EngineImportedMediaSource importedMedia,
+    required int startFrame,
+    int? layerDurationFrames,
+    int labelSlot = 0,
+    int sourceStartSample = 0,
+    int sourceLengthSamples = 0,
+    double gain = 1.0,
+    double pan = 0.0,
+    bool muted = false,
+    bool solo = false,
+    String? name,
+  }) async {
+    createAudioLayerCalls?.add(
+      EngineCreateAudioLayerCall(
+        compositionId: compositionId,
+        startFrame: startFrame,
+        layerDurationFrames:
+            layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames,
+        labelSlot: labelSlot,
+        name: name,
+        sourceId: importedMedia.sourceId,
+        streamIndex: importedMedia.audioStreamIndex,
+        sourceStartSample: sourceStartSample,
+        sourceLengthSamples: sourceLengthSamples,
+        gain: gain,
+        pan: pan,
+        muted: muted,
+        solo: solo,
+        displayName: importedMedia.displayName,
+      ),
+    );
+    final layerId = nextLayerId++;
+    final duration =
+        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
+    final snapshot = state.projectSnapshot;
+    final composition = snapshot?.compositions.firstWhere(
+      (entry) => entry.id == compositionId,
+      orElse: () => snapshot.compositions.first,
+    );
+    final compositionDuration = composition?.durationFrames ?? 1;
+    final resolvedDuration = duration > compositionDuration
+        ? compositionDuration
+        : duration;
+    final endFrameExclusive = startFrame + resolvedDuration;
+    timelineLayers = _normalizeLayerOrders([
+      ...timelineLayers,
+      EngineLayerSnapshot(
+        compositionId: compositionId,
+        id: layerId,
+        order: timelineLayers.length,
+        kind: EngineLayerKind.audio,
+        name: name?.trim().isNotEmpty == true
+            ? name!.trim()
+            : importedMedia.displayName,
+        labelSlot: labelSlot,
+        visible: true,
+        locked: false,
+        fxCount: 0,
+        sourceCompositionId: 0,
+        startFrame: startFrame,
+        endFrameExclusive: endFrameExclusive,
+        audioSourceId: importedMedia.sourceId,
+        audioStreamIndex: importedMedia.audioStreamIndex,
+        audioSourceStartSample: sourceStartSample,
+        audioSourceLengthSamples: sourceLengthSamples,
+        audioGain: gain,
+        audioPan: pan,
+        audioMuted: muted,
+        audioSolo: solo,
       ),
     ]);
     activeLayerId = layerId;
@@ -2119,6 +2335,91 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setAudioLayerProperties({
+    required int compositionId,
+    required int layerId,
+    required double gain,
+    required double pan,
+    required bool muted,
+    required bool solo,
+  }) async {
+    setAudioLayerPropertiesCalls?.add(
+      EngineSetAudioLayerPropertiesCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        gain: gain,
+        pan: pan,
+        muted: muted,
+        solo: solo,
+      ),
+    );
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          _copyLayer(
+            layer,
+            audioGain: gain,
+            audioPan: pan,
+            audioMuted: muted,
+            audioSolo: solo,
+          )
+        else
+          layer,
+    ];
+    final activeFrameTimeUnits = activeFrame * engineAnimationTimeUnitsPerFrame;
+    for (final property in [(0, gain), (1, pan)]) {
+      final slotIndex = property.$1;
+      final value = property.$2;
+      final channels = _channelsFor(
+        layerId: layerId,
+        domain: EngineAnimatedPropertyDomain.layerAudio,
+        slotIndex: slotIndex,
+      );
+      final channelIndex = channels.indexWhere(
+        (channel) => channel.componentIndex == 0,
+      );
+      if (channelIndex < 0) {
+        continue;
+      }
+      final keyframes = List<EngineAnimationKeyframeSnapshot>.from(
+        channels[channelIndex].keyframes,
+      )..removeWhere((keyframe) => keyframe.timeUnits == activeFrameTimeUnits);
+      keyframes.add(
+        EngineAnimationKeyframeSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          domain: EngineAnimatedPropertyDomain.layerAudio,
+          slotIndex: slotIndex,
+          componentIndex: 0,
+          timeUnits: activeFrameTimeUnits,
+          value: value,
+          interpolation: EngineAnimationInterpolationMode.linear,
+          inTangentMode: EngineAnimationTangentMode.auto,
+          outTangentMode: EngineAnimationTangentMode.auto,
+          inTangentSlope: 0,
+          outTangentSlope: 0,
+        ),
+      );
+      keyframes.sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
+      channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: EngineAnimatedPropertyDomain.layerAudio,
+        slotIndex: slotIndex,
+        componentIndex: 0,
+        keyframes: keyframes,
+      );
+      _writeAnimatedChannels(
+        layerId: layerId,
+        compositionId: compositionId,
+        domain: EngineAnimatedPropertyDomain.layerAudio,
+        slotIndex: slotIndex,
+        channels: channels,
+      );
+    }
+  }
+
+  @override
   Future<void> togglePropertyAnimation({
     required int compositionId,
     required int layerId,
@@ -2687,6 +2988,8 @@ class _HarnessEngineService extends EngineService {
       (EngineAnimatedPropertyDomain.layerTransform, 3, _) =>
         layer.rotationDegrees,
       (EngineAnimatedPropertyDomain.layerOpacity, 0, _) => layer.opacity,
+      (EngineAnimatedPropertyDomain.layerAudio, 0, _) => layer.audioGain,
+      (EngineAnimatedPropertyDomain.layerAudio, 1, _) => layer.audioPan,
       _ => 0,
     };
   }
@@ -2709,6 +3012,14 @@ EngineLayerSnapshot _copyLayer(
   double? scaleY,
   double? rotationDegrees,
   double? opacity,
+  int? audioSourceId,
+  int? audioStreamIndex,
+  int? audioSourceStartSample,
+  int? audioSourceLengthSamples,
+  double? audioGain,
+  double? audioPan,
+  bool? audioMuted,
+  bool? audioSolo,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId ?? layer.compositionId,
@@ -2739,6 +3050,16 @@ EngineLayerSnapshot _copyLayer(
     mediaFpsDenominator: layer.mediaFpsDenominator,
     mediaResolved: layer.mediaResolved,
     mediaMissing: layer.mediaMissing,
+    audioSourceId: audioSourceId ?? layer.audioSourceId,
+    audioStreamIndex: audioStreamIndex ?? layer.audioStreamIndex,
+    audioSourceStartSample:
+        audioSourceStartSample ?? layer.audioSourceStartSample,
+    audioSourceLengthSamples:
+        audioSourceLengthSamples ?? layer.audioSourceLengthSamples,
+    audioGain: audioGain ?? layer.audioGain,
+    audioPan: audioPan ?? layer.audioPan,
+    audioMuted: audioMuted ?? layer.audioMuted,
+    audioSolo: audioSolo ?? layer.audioSolo,
   );
 }
 

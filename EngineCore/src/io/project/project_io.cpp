@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 14u;
+constexpr std::uint32_t kProjectFileVersion = 15u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -80,6 +80,12 @@ bool read_u64(
     *out_value = value;
     return true;
 }
+
+const ImportedMediaSource* find_imported_source_by_id(
+    const ProjectDocument& document,
+    std::uint64_t source_id);
+
+bool imported_media_registry_valid(const ProjectDocument& document);
 
 bool document_has_valid_active_ids(const ProjectDocument& document) {
     if (!find_default_composition(document)) {
@@ -181,6 +187,9 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
     if (!document_has_valid_active_ids(document)) {
         return false;
     }
+    if (!imported_media_registry_valid(document)) {
+        return false;
+    }
     if (!validate_raster_layer_schema(document)) {
         return false;
     }
@@ -231,6 +240,22 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
                 }
                 continue;
             }
+            if (const AudioLayerContent* content = audio_content(layer)) {
+                if (!audio_content_schema_valid(*content)) {
+                    return false;
+                }
+                const ImportedMediaSource* imported =
+                    find_imported_source_by_id(document, content->imported_source_id);
+                if (!imported ||
+                    !imported->can_create_audio_layer ||
+                    !imported->has_audio ||
+                    imported->audio_sample_rate == 0u ||
+                    imported->audio_channel_count == 0u ||
+                    imported->audio_duration_seconds <= 0.0) {
+                    return false;
+                }
+                continue;
+            }
             const RasterLayer* canonical = raster_content(layer);
             if (!canonical) {
                 continue;
@@ -257,6 +282,78 @@ bool document_raster_topology_valid(const ProjectDocument& document) {
                     document,
                     composition.id,
                     content->source_composition_id)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+const ImportedMediaSource* find_imported_source_by_id(
+    const ProjectDocument& document,
+    std::uint64_t source_id) {
+    if (source_id == 0u) {
+        return nullptr;
+    }
+    for (const ImportedMediaSource& source : document.imported_media) {
+        if (source.source_id == source_id) {
+            return &source;
+        }
+    }
+    return nullptr;
+}
+
+bool imported_media_registry_valid(const ProjectDocument& document) {
+    std::vector<std::uint64_t> seen_ids;
+    seen_ids.reserve(document.imported_media.size());
+    for (const ImportedMediaSource& source : document.imported_media) {
+        if (source.source_id == 0u) {
+            return false;
+        }
+        if (std::find(seen_ids.begin(), seen_ids.end(), source.source_id) !=
+            seen_ids.end()) {
+            return false;
+        }
+        seen_ids.push_back(source.source_id);
+        if (source.content.source_type == MediaSourceType::Audio) {
+            if (source.content.primary_uri.empty() ||
+                source.content.duration_frames == 0u ||
+                source.content.source_in_frame < 0 ||
+                source.content.source_out_frame_exclusive <=
+                    source.content.source_in_frame ||
+                !std::isfinite(source.content.source_in_seconds) ||
+                !std::isfinite(source.content.source_out_seconds) ||
+                source.content.source_out_seconds <
+                    source.content.source_in_seconds ||
+                !std::isfinite(source.content.playback_rate) ||
+                source.content.playback_rate <= 0.0f) {
+                return false;
+            }
+            if (!source.has_audio || !source.can_create_audio_layer) {
+                return false;
+            }
+            if (source.can_create_media_layer) {
+                return false;
+            }
+            if (source.audio_sample_rate == 0u ||
+                source.audio_channel_count == 0u ||
+                source.audio_duration_seconds <= 0.0) {
+                return false;
+            }
+        } else if (!media_content_schema_valid(source.content)) {
+            return false;
+        }
+        if (source.can_create_media_layer &&
+            source.content.source_type == MediaSourceType::Audio) {
+            return false;
+        }
+        if (source.can_create_audio_layer) {
+            if (!source.has_audio ||
+                (source.content.source_type == MediaSourceType::Audio &&
+                 source.audio_stream_index != source.content.stream_index) ||
+                source.audio_sample_rate == 0u ||
+                source.audio_channel_count == 0u ||
+                source.audio_duration_seconds <= 0.0) {
                 return false;
             }
         }

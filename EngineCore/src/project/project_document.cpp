@@ -1412,6 +1412,60 @@ bool set_layer_properties(
   return true;
 }
 
+bool set_audio_layer_properties(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    float gain,
+    float pan,
+    bool muted,
+    bool solo) {
+  if (layer_id == 0u || !std::isfinite(gain) || !std::isfinite(pan)) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer) {
+    return false;
+  }
+  AudioLayerContent* audio = audio_content(*layer);
+  if (!audio) {
+    return false;
+  }
+
+  const EvaluatedAudioLayerProperties evaluated =
+      evaluate_audio_layer_properties(*layer, composition->active_frame);
+  const bool changed =
+      evaluated.gain != gain || evaluated.pan != pan || audio->muted != muted ||
+      audio->solo != solo;
+  if (!changed) {
+    return true;
+  }
+
+  const FrameTime active_frame = composition->active_frame;
+  if (!write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::AudioGain,
+          gain,
+          &audio->gain) ||
+      !write_animated_or_static_property(
+          *layer,
+          active_frame,
+          LayerAnimationChannelId::AudioPan,
+          pan,
+          &audio->pan)) {
+    return false;
+  }
+
+  audio->muted = muted;
+  audio->solo = solo;
+  return true;
+}
+
 bool toggle_layer_property_animation(
     ProjectDocument& document,
     std::uint32_t composition_id,
@@ -2020,6 +2074,44 @@ Layer* create_media_layer(
   layer.transform.anchor = {
       static_cast<float>(content.width) * 0.5f,
       static_cast<float>(content.height) * 0.5f};
+  layer.render_revision = 1u;
+  layer.transform_revision = 1u;
+  layer.content_revision = 1u;
+
+  composition->layers.push_back(layer);
+  composition->active_layer_id = layer_id;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return &composition->layers.back();
+}
+
+Layer* create_audio_layer(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    const AudioLayerContent& content,
+    FrameRange frame_range,
+    std::uint32_t label_slot,
+    const std::string& name) {
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition || label_slot > 16u ||
+      frame_range.start_frame < 0 ||
+      frame_range.end_frame_exclusive <= frame_range.start_frame ||
+      frame_range.end_frame_exclusive >
+          static_cast<std::int64_t>(composition->duration_frames) ||
+      !audio_content_schema_valid(content)) {
+    return nullptr;
+  }
+
+  const std::uint32_t layer_id = next_layer_id(*composition);
+  Layer layer;
+  layer.id = layer_id;
+  layer.name = name.empty() ? "Audio " + std::to_string(layer_id) : name;
+  layer.label_slot = label_slot;
+  layer.kind = LayerKind::Audio;
+  layer.visible = true;
+  layer.opacity = 1.0f;
+  layer.frame_range = frame_range;
+  layer.content.audio = content;
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;

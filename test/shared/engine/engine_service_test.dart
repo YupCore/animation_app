@@ -495,8 +495,7 @@ void main() {
       'type': 'progress',
       'compositionId': 2,
       'outputPath': r'D:\exports\shot.webm',
-      'totalFrames': 240,
-      'completedFrames': 80,
+      'progress': 80 / 240,
       'resolvedEncoderId': 'vp9_qsv',
       'resolvedEncoderName': 'Intel VP9',
     });
@@ -504,7 +503,10 @@ void main() {
 
     expect(events, hasLength(1));
     expect(events.single, isA<EngineMediaExportProgressEvent>());
-    expect(events.single.completedFrames, 80);
+    expect(
+      (events.single as EngineMediaExportProgressEvent).progress,
+      80 / 240,
+    );
   });
 
   test(
@@ -1774,9 +1776,17 @@ void main() {
     () async {
       final payloads = <String, Map<dynamic, dynamic>>{};
       const importedStill = <String, Object>{
+        'sourceId': 1,
         'sourceType': 0,
         'timingMode': 1,
         'alphaMode': 1,
+        'hasVideo': false,
+        'hasAudio': false,
+        'canCreateMediaLayer': true,
+        'canCreateAudioLayer': false,
+        'audioStreamIndex': 0,
+        'audioSampleRate': 0,
+        'audioChannelCount': 0,
         'streamIndex': 0,
         'width': 640,
         'height': 360,
@@ -1790,6 +1800,7 @@ void main() {
         'sourceOutFrameExclusive': 1,
         'sourceInSeconds': 0.0,
         'sourceOutSeconds': 1 / 24,
+        'audioDurationSeconds': 0.0,
         'playbackRate': 1.0,
         'sourceRevision': 42,
         'primaryUri': 'file:///D:/media/still.png',
@@ -1798,9 +1809,17 @@ void main() {
         'sequenceEntries': <String>[],
       };
       const importedSequence = <String, Object>{
+        'sourceId': 2,
         'sourceType': 1,
         'timingMode': 1,
         'alphaMode': 1,
+        'hasVideo': false,
+        'hasAudio': false,
+        'canCreateMediaLayer': true,
+        'canCreateAudioLayer': false,
+        'audioStreamIndex': 0,
+        'audioSampleRate': 0,
+        'audioChannelCount': 0,
         'streamIndex': 0,
         'width': 1280,
         'height': 720,
@@ -1814,6 +1833,7 @@ void main() {
         'sourceOutFrameExclusive': 3,
         'sourceInSeconds': 0.0,
         'sourceOutSeconds': 0.125,
+        'audioDurationSeconds': 0.0,
         'playbackRate': 1.0,
         'sourceRevision': 77,
         'primaryUri': 'file:///D:/media/shot_0001.png',
@@ -1841,7 +1861,7 @@ void main() {
           case 'importMediaFile':
             return <String, Object>{
               'statusCode': 0,
-              'importedMedia': importedStill,
+              'importedMedia': <Object>[importedStill],
             };
           case 'importMediaFolder':
             return <String, Object>{
@@ -1868,10 +1888,11 @@ void main() {
       await service.init(640, 480);
       await service.createProject(const EngineCompositionSettings.defaults());
 
-      final still = await service.importMediaFile(
+      final imported = await service.importMediaFile(
         path: '  D:/media/still.png  ',
         compositionId: 1,
       );
+      final still = imported.single;
       final sequences = await service.importMediaFolder(
         folderPath: 'D:/media',
         compositionId: 1,
@@ -2032,6 +2053,139 @@ void main() {
       expect(deleteCommand.$6, [4000000]);
     },
   );
+
+  test('createAudioLayer uses imported audio stream index for dual-capability media', () async {
+    Map<Object?, Object?>? payload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'createAudioLayer':
+          payload = Map<Object?, Object?>.from(call.arguments! as Map);
+          return <String, Object>{'statusCode': 0, 'layerId': 44};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    final imported = EngineImportedMediaSource(
+      sourceId: 77,
+      sourceType: EngineMediaSourceType.video,
+      timingMode: EngineMediaTimingMode.preserveSourceTiming,
+      alphaMode: EngineMediaAlphaMode.straight,
+      hasVideo: true,
+      hasAudio: true,
+      canCreateMediaLayer: true,
+      canCreateAudioLayer: true,
+      audioStreamIndex: 1,
+      audioSampleRate: 48000,
+      audioChannelCount: 2,
+      streamIndex: 0,
+      width: 1920,
+      height: 1080,
+      sourceFpsNumerator: 24,
+      sourceFpsDenominator: 1,
+      interpretFpsNumerator: 0,
+      interpretFpsDenominator: 1,
+      durationFrames: 120,
+      defaultLayerDurationFrames: 120,
+      sourceInFrame: 0,
+      sourceOutFrameExclusive: 120,
+      sourceInSeconds: 0,
+      sourceOutSeconds: 5,
+      audioDurationSeconds: 5,
+      playbackRate: 1,
+      sourceRevision: 1,
+      primaryUri: 'file:///D:/media/clip.mp4',
+      displayName: 'clip.mp4',
+      sequencePattern: '',
+      sequenceEntries: const <String>[],
+    );
+
+    final layerId = await service.createAudioLayer(
+      compositionId: 1,
+      importedMedia: imported,
+      startFrame: 12,
+      layerDurationFrames: 48,
+      labelSlot: 7,
+      sourceStartSample: 960,
+      sourceLengthSamples: 1920,
+      gain: 0.8,
+      pan: -0.4,
+      muted: true,
+      solo: false,
+      name: ' Voice ',
+    );
+
+    expect(layerId, 44);
+    expect(payload?['compositionId'], 1);
+    expect(payload?['labelSlot'], 7);
+    expect(payload?['sourceId'], 77);
+    expect(payload?['streamIndex'], 1);
+    expect(payload?['startFrame'], 12);
+    expect(payload?['layerDurationFrames'], 48);
+    expect(payload?['sourceStartSample'], 960);
+    expect(payload?['sourceLengthSamples'], 1920);
+    expect(payload?['gain'], 0.8);
+    expect(payload?['pan'], -0.4);
+    expect(payload?['muted'], isTrue);
+    expect(payload?['solo'], isFalse);
+    expect(payload?['name'], 'Voice');
+  });
+
+  test('setAudioLayerProperties sends typed lifecycle payload', () async {
+    Map<Object?, Object?>? payload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'setAudioLayerProperties':
+          payload = Map<Object?, Object?>.from(call.arguments! as Map);
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.setAudioLayerProperties(
+      compositionId: 1,
+      layerId: 12,
+      gain: 1.2,
+      pan: -0.3,
+      muted: true,
+      solo: false,
+    );
+
+    expect(payload?['compositionId'], 1);
+    expect(payload?['layerId'], 12);
+    expect(payload?['gain'], 1.2);
+    expect(payload?['pan'], -0.3);
+    expect(payload?['muted'], isTrue);
+    expect(payload?['solo'], isFalse);
+  });
 
   test('undo snapshot commands use opaque engine payloads', () async {
     final commandPayloads = <EngineCommandType, List<Uint8List>>{};
@@ -2446,6 +2600,91 @@ void main() {
       hasLength(1),
     );
     expect(calls.last.arguments, <String, Object>{'allowFrameDrop': false});
+  });
+
+  test('audio playback methods send typed lifecycle payloads', () async {
+    final calls = <MethodCall>[];
+    setLifecycleHandler((call) async {
+      calls.add(call);
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'initializeAudioPlayback':
+        case 'playAudioFrom':
+        case 'pauseAudio':
+        case 'stopAudio':
+        case 'seekAudio':
+        case 'shutdownAudioPlayback':
+          return 0;
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.initializeAudioPlayback();
+    await service.playAudioFrom(timelineSeconds: 1.25);
+    await service.pauseAudio();
+    await service.stopAudio();
+    await service.seekAudio(timelineSeconds: 2.5);
+    await service.shutdownAudioPlayback();
+
+    expect(
+      calls.map((call) => call.method),
+      containsAll(<String>[
+        'initializeAudioPlayback',
+        'playAudioFrom',
+        'pauseAudio',
+        'stopAudio',
+        'seekAudio',
+        'shutdownAudioPlayback',
+      ]),
+    );
+    expect(
+      calls.lastWhere((call) => call.method == 'playAudioFrom').arguments,
+      <String, Object>{'timelineSeconds': 1.25},
+    );
+    expect(
+      calls.lastWhere((call) => call.method == 'seekAudio').arguments,
+      <String, Object>{'timelineSeconds': 2.5},
+    );
+  });
+
+  test('getAudioPlaybackStatus parses typed native response', () async {
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'getAudioPlaybackStatus':
+          return <String, Object?>{
+            'statusCode': 0,
+            'deviceReady': true,
+            'state': 1,
+            'timelineSampleCursor': 108000,
+            'timelineSeconds': 2.25,
+            'underrunCount': 4,
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    final status = await service.getAudioPlaybackStatus();
+
+    expect(status.deviceReady, isTrue);
+    expect(status.state, EngineAudioPlaybackState.playing);
+    expect(status.timelineSampleCursor, 108000);
+    expect(status.timelineSeconds, 2.25);
+    expect(status.underrunCount, 4);
   });
 
   test('engineCommand mutations surface native error messages', () async {

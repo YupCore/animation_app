@@ -16,6 +16,7 @@ enum class MediaProbeKind : std::uint8_t {
   StaticImage = 1u,
   ImageSequence = 2u,
   Video = 3u,
+  Audio = 4u,
 };
 
 inline bool is_supported_media_probe_kind(MediaProbeKind kind) {
@@ -23,6 +24,7 @@ inline bool is_supported_media_probe_kind(MediaProbeKind kind) {
     case MediaProbeKind::StaticImage:
     case MediaProbeKind::ImageSequence:
     case MediaProbeKind::Video:
+    case MediaProbeKind::Audio:
       return true;
     case MediaProbeKind::Unknown:
       return false;
@@ -39,7 +41,9 @@ inline bool is_supported_media_probe_kind(MediaProbeKind kind) {
 //
 // `isValid()` returns true only when `kind` is one of the three supported
 // kinds. `stream_index` is the AVStream index used as the best video stream
-// (or -1 if the probe only matched an image file).
+// or selected stream for the returned source kind. For audio probes, the
+// sample-rate/channel-count/audio-duration fields are populated instead of
+// width/height.
 struct MediaProbeResult {
   MediaProbeKind kind = MediaProbeKind::Unknown;
   std::string format_name;
@@ -54,12 +58,24 @@ struct MediaProbeResult {
   std::int64_t nb_frames = 0;
   std::int64_t start_time_units = 0;
   std::int64_t stream_index = -1;
+  std::int64_t audio_stream_index = -1;
+  bool has_video = false;
+  bool has_audio = false;
+  std::uint32_t audio_sample_rate = 0u;
+  std::uint32_t audio_channel_count = 0u;
+  double audio_duration_seconds = 0.0;
 
   // Only populated when `kind == ImageSequence`. Members are empty otherwise.
   ImageSequenceSource sequence;
 
   bool isValid() const {
-    return is_supported_media_probe_kind(kind) && width > 0u && height > 0u;
+    if (!is_supported_media_probe_kind(kind)) {
+      return false;
+    }
+    if (kind == MediaProbeKind::Audio) {
+      return has_audio && audio_sample_rate > 0u && audio_channel_count > 0u;
+    }
+    return width > 0u && height > 0u;
   }
 };
 

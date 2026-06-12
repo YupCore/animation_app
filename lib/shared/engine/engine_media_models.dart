@@ -42,7 +42,8 @@ enum EngineMediaImportProbeKind {
   staticImage(1),
   imageSequence(2),
   video(3),
-  folderSequences(4);
+  folderSequences(4),
+  audio(5);
 
   const EngineMediaImportProbeKind(this.value);
   final int value;
@@ -74,6 +75,7 @@ class EngineMediaImportProbe {
 
   bool get isSupported => kind != EngineMediaImportProbeKind.unsupported;
   bool get isVideo => kind == EngineMediaImportProbeKind.video;
+  bool get isAudio => kind == EngineMediaImportProbeKind.audio;
   bool get isStill => kind == EngineMediaImportProbeKind.staticImage;
   bool get isSequence =>
       kind == EngineMediaImportProbeKind.imageSequence ||
@@ -112,9 +114,17 @@ class EngineMediaImportProbe {
 
 class EngineImportedMediaSource {
   const EngineImportedMediaSource({
+    required this.sourceId,
     required this.sourceType,
     required this.timingMode,
     required this.alphaMode,
+    required this.hasVideo,
+    required this.hasAudio,
+    required this.canCreateMediaLayer,
+    required this.canCreateAudioLayer,
+    this.audioStreamIndex = 0,
+    required this.audioSampleRate,
+    required this.audioChannelCount,
     required this.streamIndex,
     required this.width,
     required this.height,
@@ -128,6 +138,7 @@ class EngineImportedMediaSource {
     required this.sourceOutFrameExclusive,
     required this.sourceInSeconds,
     required this.sourceOutSeconds,
+    required this.audioDurationSeconds,
     required this.playbackRate,
     required this.sourceRevision,
     required this.primaryUri,
@@ -136,9 +147,17 @@ class EngineImportedMediaSource {
     required this.sequenceEntries,
   });
 
+  final int sourceId;
   final EngineMediaSourceType sourceType;
   final EngineMediaTimingMode timingMode;
   final EngineMediaAlphaMode alphaMode;
+  final bool hasVideo;
+  final bool hasAudio;
+  final bool canCreateMediaLayer;
+  final bool canCreateAudioLayer;
+  final int audioStreamIndex;
+  final int audioSampleRate;
+  final int audioChannelCount;
   final int streamIndex;
   final int width;
   final int height;
@@ -152,6 +171,7 @@ class EngineImportedMediaSource {
   final int sourceOutFrameExclusive;
   final double sourceInSeconds;
   final double sourceOutSeconds;
+  final double audioDurationSeconds;
   final double playbackRate;
   final int sourceRevision;
   final String primaryUri;
@@ -164,9 +184,17 @@ class EngineImportedMediaSource {
       : durationFrames;
 
   Map<String, Object?> toMethodChannelPayload() => <String, Object?>{
+    'sourceId': sourceId,
     'sourceType': sourceType.value,
     'timingMode': timingMode.value,
     'alphaMode': alphaMode.value,
+    'hasVideo': hasVideo,
+    'hasAudio': hasAudio,
+    'canCreateMediaLayer': canCreateMediaLayer,
+    'canCreateAudioLayer': canCreateAudioLayer,
+    'audioStreamIndex': audioStreamIndex,
+    'audioSampleRate': audioSampleRate,
+    'audioChannelCount': audioChannelCount,
     'streamIndex': streamIndex,
     'width': width,
     'height': height,
@@ -180,6 +208,7 @@ class EngineImportedMediaSource {
     'sourceOutFrameExclusive': sourceOutFrameExclusive,
     'sourceInSeconds': sourceInSeconds,
     'sourceOutSeconds': sourceOutSeconds,
+    'audioDurationSeconds': audioDurationSeconds,
     'playbackRate': playbackRate,
     'sourceRevision': sourceRevision,
     'primaryUri': primaryUri,
@@ -215,6 +244,14 @@ class EngineImportedMediaSource {
       throw FormatException('imported media $key must be string');
     }
 
+    bool readBool(String key) {
+      final value = map[key];
+      if (value is bool) {
+        return value;
+      }
+      throw FormatException('imported media $key must be bool');
+    }
+
     List<String> readStringList(String key) {
       final value = map[key];
       if (value is! List) {
@@ -230,9 +267,17 @@ class EngineImportedMediaSource {
     }
 
     return EngineImportedMediaSource(
+      sourceId: readInt('sourceId'),
       sourceType: EngineMediaSourceType.fromValue(readInt('sourceType')),
       timingMode: EngineMediaTimingMode.fromValue(readInt('timingMode')),
       alphaMode: EngineMediaAlphaMode.fromValue(readInt('alphaMode')),
+      hasVideo: readBool('hasVideo'),
+      hasAudio: readBool('hasAudio'),
+      canCreateMediaLayer: readBool('canCreateMediaLayer'),
+      canCreateAudioLayer: readBool('canCreateAudioLayer'),
+      audioStreamIndex: readInt('audioStreamIndex'),
+      audioSampleRate: readInt('audioSampleRate'),
+      audioChannelCount: readInt('audioChannelCount'),
       streamIndex: readInt('streamIndex'),
       width: readInt('width'),
       height: readInt('height'),
@@ -246,6 +291,7 @@ class EngineImportedMediaSource {
       sourceOutFrameExclusive: readInt('sourceOutFrameExclusive'),
       sourceInSeconds: readDouble('sourceInSeconds'),
       sourceOutSeconds: readDouble('sourceOutSeconds'),
+      audioDurationSeconds: readDouble('audioDurationSeconds'),
       playbackRate: readDouble('playbackRate'),
       sourceRevision: readInt('sourceRevision'),
       primaryUri: readString('primaryUri'),
@@ -258,9 +304,17 @@ class EngineImportedMediaSource {
   @override
   bool operator ==(Object other) {
     return other is EngineImportedMediaSource &&
+        other.sourceId == sourceId &&
         other.sourceType == sourceType &&
         other.timingMode == timingMode &&
         other.alphaMode == alphaMode &&
+        other.hasVideo == hasVideo &&
+        other.hasAudio == hasAudio &&
+        other.canCreateMediaLayer == canCreateMediaLayer &&
+        other.canCreateAudioLayer == canCreateAudioLayer &&
+        other.audioStreamIndex == audioStreamIndex &&
+        other.audioSampleRate == audioSampleRate &&
+        other.audioChannelCount == audioChannelCount &&
         other.streamIndex == streamIndex &&
         other.width == width &&
         other.height == height &&
@@ -274,6 +328,7 @@ class EngineImportedMediaSource {
         other.sourceOutFrameExclusive == sourceOutFrameExclusive &&
         other.sourceInSeconds == sourceInSeconds &&
         other.sourceOutSeconds == sourceOutSeconds &&
+        other.audioDurationSeconds == audioDurationSeconds &&
         other.playbackRate == playbackRate &&
         other.sourceRevision == sourceRevision &&
         other.primaryUri == primaryUri &&
@@ -284,9 +339,17 @@ class EngineImportedMediaSource {
 
   @override
   int get hashCode => Object.hashAll([
+    sourceId,
     sourceType,
     timingMode,
     alphaMode,
+    hasVideo,
+    hasAudio,
+    canCreateMediaLayer,
+    canCreateAudioLayer,
+    audioStreamIndex,
+    audioSampleRate,
+    audioChannelCount,
     streamIndex,
     width,
     height,
@@ -300,6 +363,7 @@ class EngineImportedMediaSource {
     sourceOutFrameExclusive,
     sourceInSeconds,
     sourceOutSeconds,
+    audioDurationSeconds,
     playbackRate,
     sourceRevision,
     primaryUri,

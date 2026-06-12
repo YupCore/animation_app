@@ -69,6 +69,7 @@ TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_IMPORTED_MEDIA_SUMMARY_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_IMPORTED_MEDIA_BATCH_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_LAYER_EFFECT_PARAMS_VERSION_1, 1u);
 
     const EngineCompositionSettingsParams params =
@@ -100,6 +101,7 @@ TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
   EXPECT_EQ(ENGINE_LAYER_KIND_RASTER, 0);
   EXPECT_EQ(ENGINE_LAYER_KIND_MEDIA, 1);
   EXPECT_EQ(ENGINE_LAYER_KIND_COMPOSITION, 2);
+  EXPECT_EQ(ENGINE_LAYER_KIND_AUDIO, 3);
 
     const EngineCompositionLayerList list =
         engine_composition_layer_list_defaults_v1();

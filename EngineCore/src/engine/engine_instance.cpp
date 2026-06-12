@@ -191,6 +191,7 @@ media::HardwareCapsStartupResult EngineInstance::reprobeHardwareCapabilities()
 void EngineInstance::shutdown()
 {
     m_media_export_session.cancelActiveExport();
+    m_audio_preview_player.shutdown();
     {
         std::lock_guard<std::mutex> lock(m_hardwareCapsMutex);
         m_hardwareCaps.reset();
@@ -468,6 +469,63 @@ bool EngineInstance::isMediaExportActive() const
     return m_media_export_session.isActive();
 }
 
+bool EngineInstance::initializeAudioPlayback()
+{
+    syncAudioPreviewState();
+    return m_audio_preview_player.initialize();
+}
+
+void EngineInstance::shutdownAudioPlayback()
+{
+    m_audio_preview_player.shutdown();
+}
+
+void EngineInstance::playAudioFrom(double timeline_seconds)
+{
+    syncAudioPreviewState();
+    m_audio_preview_player.playFrom(timeline_seconds);
+}
+
+void EngineInstance::pauseAudio()
+{
+    m_audio_preview_player.pause();
+}
+
+void EngineInstance::stopAudio()
+{
+    m_audio_preview_player.stop();
+}
+
+void EngineInstance::seekAudio(double timeline_seconds)
+{
+    m_audio_preview_player.seek(timeline_seconds);
+}
+
+AudioPlaybackStatus EngineInstance::queryAudioPlaybackStatus() const
+{
+    return m_audio_preview_player.queryStatus();
+}
+
+void EngineInstance::syncAudioPreviewState()
+{
+    std::vector<ImportedMediaSource> sources;
+    if (!m_projectSession.getImportedMediaSources(&sources)) {
+        sources.clear();
+    }
+    m_audio_preview_player.syncImportedSources(sources);
+    if (!hasActiveProject()) {
+        m_audio_preview_player.publishMixItems({});
+        return;
+    }
+    std::vector<AudioLayerMixItem> mix_items;
+    if (!m_projectSession.getAudioLayerMixItems(
+            m_projectSession.document().active_composition_id,
+            &mix_items)) {
+        mix_items.clear();
+    }
+    m_audio_preview_player.publishMixItems(std::move(mix_items));
+}
+
 bool EngineInstance::advancePlaybackFrames(std::uint32_t frame_count)
 {
     if (!hasActiveProject() || frame_count == 0u) {
@@ -530,7 +588,11 @@ PaintLayerRuntime* EngineInstance::getActivePaintLayerRuntime()
 
 bool EngineInstance::createProject(const CompositionCreateParams& settings)
 {
-    return m_projectSession.createProject(*m_renderer, settings);
+    const bool created = m_projectSession.createProject(*m_renderer, settings);
+    if (created) {
+        syncAudioPreviewState();
+    }
+    return created;
 }
 
 bool EngineInstance::getProjectSnapshot(
@@ -551,7 +613,11 @@ bool EngineInstance::saveProjectToFile(const std::string& path)
 
 bool EngineInstance::loadProjectFromFile(const std::string& path)
 {
-    return m_projectSession.loadProjectFromFile(*m_renderer, path);
+    const bool loaded = m_projectSession.loadProjectFromFile(*m_renderer, path);
+    if (loaded) {
+        syncAudioPreviewState();
+    }
+    return loaded;
 }
 
 bool EngineInstance::createComposition(
@@ -568,10 +634,16 @@ bool EngineInstance::updateCompositionSettings(
     std::uint32_t composition_id,
     const CompositionCreateParams& settings)
 {
-    return m_projectSession.updateCompositionSettings(
+    const bool updated = m_projectSession.updateCompositionSettings(
         *m_renderer,
         composition_id,
         settings);
+    if (updated &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return updated;
 }
 
 bool EngineInstance::renameComposition(
@@ -583,7 +655,12 @@ bool EngineInstance::renameComposition(
 
 bool EngineInstance::deleteComposition(std::uint32_t composition_id)
 {
-    return m_projectSession.deleteComposition(*m_renderer, composition_id);
+    const bool deleted =
+        m_projectSession.deleteComposition(*m_renderer, composition_id);
+    if (deleted) {
+        syncAudioPreviewState();
+    }
+    return deleted;
 }
 
 bool EngineInstance::setDefaultComposition(std::uint32_t composition_id)
@@ -622,12 +699,16 @@ bool EngineInstance::createCompositionLayer(
 bool EngineInstance::importMediaFile(
     std::uint32_t composition_id,
     const std::string& path,
-    ImportedMediaSource* out_source)
+    std::vector<ImportedMediaSource>* out_sources)
 {
-    return m_projectSession.importMediaFile(
+    const bool imported = m_projectSession.importMediaFile(
         composition_id,
         path,
-        out_source);
+        out_sources);
+    if (imported) {
+        syncAudioPreviewState();
+    }
+    return imported;
 }
 
 bool EngineInstance::importMediaFolder(
@@ -635,20 +716,28 @@ bool EngineInstance::importMediaFolder(
     const std::string& folder_path,
     std::vector<ImportedMediaSource>* out_sources)
 {
-    return m_projectSession.importMediaFolder(
+    const bool imported = m_projectSession.importMediaFolder(
         composition_id,
         folder_path,
         out_sources);
+    if (imported) {
+        syncAudioPreviewState();
+    }
+    return imported;
 }
 
 bool EngineInstance::removeImportedMedia(
     const MediaLayerContent& content,
     bool match_source_type)
 {
-    return m_projectSession.removeImportedMedia(
+    const bool removed = m_projectSession.removeImportedMedia(
         *m_renderer,
         content,
         match_source_type);
+    if (removed) {
+        syncAudioPreviewState();
+    }
+    return removed;
 }
 
 bool EngineInstance::importStillAsPaintLayer(
@@ -749,7 +838,7 @@ bool EngineInstance::createMediaLayer(
     const std::string& name,
     std::uint32_t* out_layer_id)
 {
-    return m_projectSession.createMediaLayer(
+    const bool created = m_projectSession.createMediaLayer(
         *m_renderer,
         composition_id,
         source,
@@ -758,6 +847,34 @@ bool EngineInstance::createMediaLayer(
         label_slot,
         name,
         out_layer_id);
+    if (created) {
+        syncAudioPreviewState();
+    }
+    return created;
+}
+
+bool EngineInstance::createAudioLayer(
+    std::uint32_t composition_id,
+    const AudioLayerContent& content,
+    FrameIndex start_frame,
+    std::uint32_t layer_duration_frames,
+    std::uint32_t label_slot,
+    const std::string& name,
+    std::uint32_t* out_layer_id)
+{
+    const bool created = m_projectSession.createAudioLayer(
+        *m_renderer,
+        composition_id,
+        content,
+        start_frame,
+        layer_duration_frames,
+        label_slot,
+        name,
+        out_layer_id);
+    if (created) {
+        syncAudioPreviewState();
+    }
+    return created;
 }
 
 bool EngineInstance::precomposeLayers(
@@ -782,7 +899,12 @@ bool EngineInstance::precomposeLayers(
 
 bool EngineInstance::setActiveComposition(std::uint32_t composition_id)
 {
-    return m_projectSession.setActiveComposition(*m_renderer, composition_id);
+    const bool changed =
+        m_projectSession.setActiveComposition(*m_renderer, composition_id);
+    if (changed) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setActiveLayer(
@@ -799,10 +921,16 @@ bool EngineInstance::setActiveFrame(
     std::uint32_t composition_id,
     FrameTime frame)
 {
-    return m_projectSession.setActiveFrame(
+    const bool changed = m_projectSession.setActiveFrame(
         *m_renderer,
         composition_id,
         frame);
+    if (changed &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::getCompositionLayers(
@@ -898,11 +1026,52 @@ bool EngineInstance::setLayerFrameRange(
     std::uint32_t layer_id,
     FrameRange frame_range)
 {
-    return m_projectSession.setLayerFrameRange(
+    const bool changed = m_projectSession.setLayerFrameRange(
         *m_renderer,
         composition_id,
         layer_id,
         frame_range);
+    if (changed &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return changed;
+}
+
+bool EngineInstance::getAudioLayerProperties(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    AudioLayerContent* out_content) const
+{
+    return m_projectSession.getAudioLayerProperties(
+        composition_id,
+        layer_id,
+        out_content);
+}
+
+bool EngineInstance::setAudioLayerProperties(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    float gain,
+    float pan,
+    bool muted,
+    bool solo)
+{
+    const bool changed = m_projectSession.setAudioLayerProperties(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        gain,
+        pan,
+        muted,
+        solo);
+    if (changed &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setLayerProperties(
@@ -926,13 +1095,17 @@ bool EngineInstance::togglePropertyAnimation(
     std::uint32_t slot_index,
     std::uint32_t component_index)
 {
-    return m_projectSession.togglePropertyAnimation(
+    const bool changed = m_projectSession.togglePropertyAnimation(
         *m_renderer,
         composition_id,
         layer_id,
         domain,
         slot_index,
         component_index);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setPropertyKeyframe(
@@ -944,7 +1117,7 @@ bool EngineInstance::setPropertyKeyframe(
     FrameTime frame,
     float value)
 {
-    return m_projectSession.setPropertyKeyframe(
+    const bool changed = m_projectSession.setPropertyKeyframe(
         *m_renderer,
         composition_id,
         layer_id,
@@ -953,6 +1126,10 @@ bool EngineInstance::setPropertyKeyframe(
         component_index,
         frame,
         value);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::deletePropertyKeyframes(
@@ -964,7 +1141,7 @@ bool EngineInstance::deletePropertyKeyframes(
     const FrameTime* frames,
     std::size_t frame_count)
 {
-    return m_projectSession.deletePropertyKeyframes(
+    const bool changed = m_projectSession.deletePropertyKeyframes(
         *m_renderer,
         composition_id,
         layer_id,
@@ -973,6 +1150,10 @@ bool EngineInstance::deletePropertyKeyframes(
         component_index,
         frames,
         frame_count);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::movePropertyKeyframes(
@@ -985,7 +1166,7 @@ bool EngineInstance::movePropertyKeyframes(
     std::size_t frame_count,
     FrameTime frame_delta)
 {
-    return m_projectSession.movePropertyKeyframes(
+    const bool changed = m_projectSession.movePropertyKeyframes(
         *m_renderer,
         composition_id,
         layer_id,
@@ -995,6 +1176,10 @@ bool EngineInstance::movePropertyKeyframes(
         frames,
         frame_count,
         frame_delta);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setPropertyKeyframeInterpolation(
@@ -1007,7 +1192,7 @@ bool EngineInstance::setPropertyKeyframeInterpolation(
     std::size_t frame_count,
     AnimationInterpolationMode interpolation)
 {
-    return m_projectSession.setPropertyKeyframeInterpolation(
+    const bool changed = m_projectSession.setPropertyKeyframeInterpolation(
         *m_renderer,
         composition_id,
         layer_id,
@@ -1017,6 +1202,10 @@ bool EngineInstance::setPropertyKeyframeInterpolation(
         frames,
         frame_count,
         interpolation);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::setPropertyKeyframeTangents(
@@ -1032,7 +1221,7 @@ bool EngineInstance::setPropertyKeyframeTangents(
     float in_tangent_slope,
     float out_tangent_slope)
 {
-    return m_projectSession.setPropertyKeyframeTangents(
+    const bool changed = m_projectSession.setPropertyKeyframeTangents(
         *m_renderer,
         composition_id,
         layer_id,
@@ -1045,6 +1234,10 @@ bool EngineInstance::setPropertyKeyframeTangents(
         out_tangent_mode,
         in_tangent_slope,
         out_tangent_slope);
+    if (changed && domain == PropertyDomain::LayerAudio) {
+        syncAudioPreviewState();
+    }
+    return changed;
 }
 
 bool EngineInstance::addLayerEffect(
@@ -1105,10 +1298,16 @@ bool EngineInstance::deleteLayer(
     std::uint32_t composition_id,
     std::uint32_t layer_id)
 {
-    return m_projectSession.deleteLayer(
+    const bool deleted = m_projectSession.deleteLayer(
         *m_renderer,
         composition_id,
         layer_id);
+    if (deleted &&
+        hasActiveProject() &&
+        m_projectSession.document().active_composition_id == composition_id) {
+        syncAudioPreviewState();
+    }
+    return deleted;
 }
 
 bool EngineInstance::deleteLayerForUndo(

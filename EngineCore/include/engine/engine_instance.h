@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/audio_preview_player.h"
 #include "engine_api.h"
 #include "io/media/codec_capability_probe.h"
 #include "io/media/hardware_capability_cache.h"
@@ -106,6 +107,13 @@ public:
     bool pollMediaExport(EngineMediaExportProgress* out_progress);
     bool isMediaExportActive() const;
     bool isDocumentMutationAllowed() const { return !isMediaExportActive(); }
+    bool initializeAudioPlayback();
+    void shutdownAudioPlayback();
+    void playAudioFrom(double timeline_seconds);
+    void pauseAudio();
+    void stopAudio();
+    void seekAudio(double timeline_seconds);
+    AudioPlaybackStatus queryAudioPlaybackStatus() const;
     bool advancePlaybackFrames(std::uint32_t frame_count);
     bool renderFrameToCurrentSurface(int force_present);
     bool handlePointer(const EnginePointerEvent& event);
@@ -140,7 +148,7 @@ public:
     bool importMediaFile(
         std::uint32_t composition_id,
         const std::string& path,
-        ImportedMediaSource* out_source);
+        std::vector<ImportedMediaSource>* out_sources);
     bool importMediaFolder(
         std::uint32_t composition_id,
         const std::string& folder_path,
@@ -184,6 +192,14 @@ public:
     bool createMediaLayer(
         std::uint32_t composition_id,
         const ImportedMediaSource& source,
+        FrameIndex start_frame,
+        std::uint32_t layer_duration_frames,
+        std::uint32_t label_slot,
+        const std::string& name,
+        std::uint32_t* out_layer_id);
+    bool createAudioLayer(
+        std::uint32_t composition_id,
+        const AudioLayerContent& content,
         FrameIndex start_frame,
         std::uint32_t layer_duration_frames,
         std::uint32_t label_slot,
@@ -240,6 +256,17 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         FrameRange frame_range);
+    bool getAudioLayerProperties(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        AudioLayerContent* out_content) const;
+    bool setAudioLayerProperties(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        float gain,
+        float pan,
+        bool muted,
+        bool solo);
     bool setLayerProperties(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -419,9 +446,12 @@ public:
     bool loadBrushPreset(const std::string& preset_name);
 
 private:
+    void syncAudioPreviewState();
+
     RendererProjectSession m_projectSession;
     std::unique_ptr<Renderer> m_renderer;
     MediaExportSession m_media_export_session;
+    AudioPreviewPlayer m_audio_preview_player;
     mutable std::mutex m_hardwareCapsMutex;
     std::optional<media::HardwareCapabilities> m_hardwareCaps;
     EngineHardwareCapsProgress m_hardwareCapsProgress =
