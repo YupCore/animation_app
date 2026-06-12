@@ -173,6 +173,7 @@ namespace AnimationAPP
             summary.locked = layer.locked ? 1u : 0u;
             summary.fx_count =
                 static_cast<std::uint32_t>(layer.effect_stack.effects.size());
+            summary.blend_mode = static_cast<std::uint32_t>(layer.blend_mode);
             if (const CompositionLayerContent* content =
                     composition_content(layer)) {
                 summary.source_composition_id = content->source_composition_id;

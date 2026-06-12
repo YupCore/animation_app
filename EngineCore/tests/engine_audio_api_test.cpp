@@ -372,7 +372,7 @@ TEST_F(EngineAudioApiFixture, PlaybackDeviceStartsAndRealtimeCallbackAdvancesSta
     EXPECT_DOUBLE_EQ(stopped.timeline_seconds, 0.0);
 }
 
-TEST_F(EngineAudioApiFixture, ImportMediaFileSplitsContainerAudioIntoSeparateImportedEntry)
+TEST_F(EngineAudioApiFixture, ImportMediaFileKeepsContainerAudioOnVisualImportedEntry)
 {
     create_engine();
     EngineCompositionSettingsParams composition =
@@ -398,23 +398,20 @@ TEST_F(EngineAudioApiFixture, ImportMediaFileSplitsContainerAudioIntoSeparateImp
         engine_import_media_file(m_handle, &params, &batch),
         ENGINE_STATUS_OK)
         << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(batch.item_count, 2u);
+    ASSERT_EQ(batch.item_count, 1u);
 
-    const EngineImportedMediaSummary& visual = batch.items[0];
-    const EngineImportedMediaSummary& audio = batch.items[1];
+    const EngineImportedMediaSummary& imported = batch.items[0];
     EXPECT_EQ(
-        visual.source_type,
+        imported.source_type,
         static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO));
-    EXPECT_EQ(visual.can_create_media_layer, 1u);
-    EXPECT_EQ(visual.can_create_audio_layer, 0u);
-    EXPECT_EQ(
-        audio.source_type,
-        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO));
-    EXPECT_EQ(audio.can_create_media_layer, 0u);
-    EXPECT_EQ(audio.can_create_audio_layer, 1u);
-    EXPECT_GT(audio.audio_sample_rate, 0u);
-    EXPECT_GT(audio.audio_channel_count, 0u);
-    EXPECT_GT(audio.audio_duration_seconds, 0.0);
+    EXPECT_EQ(imported.can_create_media_layer, 1u);
+    EXPECT_EQ(imported.can_create_audio_layer, 1u);
+    EXPECT_GT(imported.audio_stream_index, 0u);
+    EXPECT_GT(imported.audio_sample_rate, 0u);
+    EXPECT_GT(imported.audio_channel_count, 0u);
+    EXPECT_GT(imported.audio_duration_seconds, 0.0);
+    EXPECT_EQ(imported.has_audio, 1u);
+    EXPECT_EQ(imported.has_video, 1u);
 
     engine_release_imported_media_batch(&batch);
     std::error_code ec;

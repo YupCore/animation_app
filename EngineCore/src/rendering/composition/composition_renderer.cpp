@@ -614,6 +614,7 @@ bool CompositionRenderer::renderCompositionToTarget(
             if (!m_compositor.compositeTexture(
                     step.render_transform,
                     layer_texture,
+                    step.blend_mode,
                     step.tint_mode,
                     step.tint,
                     &composite_session)) {

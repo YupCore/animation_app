@@ -1190,59 +1190,66 @@ void main() {
     },
   );
 
-  test('scrub waits for playback stop before issuing preview frame seeks', () async {
-    final stopPlayback = Completer<void>();
-    final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)])
-      ..setPreviewPlaybackCompleter = stopPlayback;
-    final container = ProviderContainer.test(
-      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(timelinePanelControllerProvider.notifier);
-    controller.applyActiveCompositionLayers(
-      EngineCompositionLayerList(
-        compositionId: 1,
-        activeLayerId: 12,
-        layers: [_layer(id: 12)],
-      ),
-      timeline: const EngineCompositionTimelineSnapshot(
-        compositionId: 1,
-        activeLayerId: 12,
-        activeFrame: 0,
-        durationFrames: 60,
-        fpsNumerator: 24,
-        fpsDenominator: 1,
-        rasterLayers: [],
-      ),
-    );
+  test(
+    'scrub waits for playback stop before issuing preview frame seeks',
+    () async {
+      final stopPlayback = Completer<void>();
+      final fakeEngine = _TimelineEngineService(layers: [_layer(id: 12)])
+        ..setPreviewPlaybackCompleter = stopPlayback;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [_layer(id: 12)],
+        ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 60,
+          fpsNumerator: 24,
+          fpsDenominator: 1,
+          rasterLayers: [],
+        ),
+      );
 
-    controller.setPlaybackActive(true);
-    await Future<void>.delayed(Duration.zero);
-    expect(fakeEngine.previewPlaybackCalls, [const (1, true)]);
+      controller.setPlaybackActive(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeEngine.previewPlaybackCalls, [const (1, true)]);
 
-    controller.beginScrub();
-    controller.scrubToFrame(11);
-    await Future<void>.delayed(Duration.zero);
+      controller.beginScrub();
+      controller.scrubToFrame(11);
+      await Future<void>.delayed(Duration.zero);
 
-    expect(fakeEngine.previewPlaybackCalls, [
-      const (1, true),
-      const (1, false),
-    ]);
-    expect(fakeEngine.previewFrameCalls, isEmpty);
-    expect(
-      container.read(timelinePanelControllerProvider).activeFrameCommitInFlight,
-      isTrue,
-    );
+      expect(fakeEngine.previewPlaybackCalls, [
+        const (1, true),
+        const (1, false),
+      ]);
+      expect(fakeEngine.previewFrameCalls, isEmpty);
+      expect(
+        container
+            .read(timelinePanelControllerProvider)
+            .activeFrameCommitInFlight,
+        isTrue,
+      );
 
-    stopPlayback.complete();
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
+      stopPlayback.complete();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-    expect(fakeEngine.previewFrameCalls, [
-      (compositionId: 1, frameIndex: 11, generation: 1),
-    ]);
-    expect(container.read(timelinePanelControllerProvider).activeFrame, 11);
-  });
+      expect(fakeEngine.previewFrameCalls, [
+        (compositionId: 1, frameIndex: 11, generation: 1),
+      ]);
+      expect(container.read(timelinePanelControllerProvider).activeFrame, 11);
+    },
+  );
 
   test('scrub failure restores last committed frame', () async {
     final fakeEngine = _TimelineEngineService(
@@ -2815,6 +2822,34 @@ void main() {
     },
   );
 
+  test('setLayerBlendMode commits native command then refreshes row', () async {
+    final layer = _layer(id: 12, blendMode: EngineLayerBlendMode.normal);
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.setLayerBlendMode(
+      layer,
+      blendMode: EngineLayerBlendMode.screen,
+    );
+
+    final state = container.read(timelinePanelControllerProvider);
+    expect(fakeEngine.blendModeCalls, [
+      const (1, 12, EngineLayerBlendMode.screen),
+    ]);
+    expect(fakeEngine.layerQueries, [1]);
+    expect(state.layers.single.blendMode, EngineLayerBlendMode.screen);
+  });
+
   test(
     'createRasterLayerAndEditName creates, selects, refreshes, queues inline rename',
     () async {
@@ -3517,6 +3552,7 @@ EngineLayerSnapshot _layer({
   double scaleY = 1,
   double rotationDegrees = 0,
   double opacity = 1,
+  EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -3528,6 +3564,7 @@ EngineLayerSnapshot _layer({
     audioEnabled: audioEnabled,
     locked: locked,
     fxCount: 0,
+    blendMode: blendMode,
     sourceCompositionId: 0,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
@@ -3727,6 +3764,7 @@ EngineLayerSnapshot _copyLayer(
   EngineLayerSnapshot layer, {
   bool? visible,
   bool? audioEnabled,
+  EngineLayerBlendMode? blendMode,
   String? name,
   int? order,
   int? startFrame,
@@ -3750,6 +3788,7 @@ EngineLayerSnapshot _copyLayer(
     audioEnabled: audioEnabled ?? layer.audioEnabled,
     locked: layer.locked,
     fxCount: layer.fxCount,
+    blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
@@ -3822,6 +3861,8 @@ class _TimelineEngineService extends EngineService {
       [];
   final List<(int compositionId, int layerId, bool audioEnabled)>
   audioEnabledCalls = [];
+  final List<(int compositionId, int layerId, EngineLayerBlendMode blendMode)>
+  blendModeCalls = [];
   final List<
     (
       int compositionId,
@@ -4220,6 +4261,22 @@ class _TimelineEngineService extends EngineService {
             startFrame: startFrame,
             endFrameExclusive: endFrameExclusive,
           )
+        else
+          layer,
+    ];
+  }
+
+  @override
+  Future<void> setLayerBlendMode({
+    required int compositionId,
+    required int layerId,
+    required EngineLayerBlendMode blendMode,
+  }) async {
+    blendModeCalls.add((compositionId, layerId, blendMode));
+    layers = [
+      for (final layer in layers)
+        if (layer.id == layerId)
+          _copyLayer(layer, blendMode: blendMode)
         else
           layer,
     ];

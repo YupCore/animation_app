@@ -38,6 +38,48 @@ enum EngineMediaSourceType {
   }
 }
 
+enum EngineLayerBlendMode {
+  normal(0),
+  dissolve(1),
+  darken(2),
+  multiply(3),
+  colorBurn(4),
+  linearBurn(5),
+  darkerColor(6),
+  lighten(7),
+  screen(8),
+  colorDodge(9),
+  linearDodge(10),
+  lighterColor(11),
+  overlay(12),
+  softLight(13),
+  hardLight(14),
+  vividLight(15),
+  linearLight(16),
+  pinLight(17),
+  hardMix(18),
+  difference(19),
+  exclusion(20),
+  subtract(21),
+  divide(22),
+  hue(23),
+  saturation(24),
+  color(25),
+  luminosity(26);
+
+  const EngineLayerBlendMode(this.value);
+  final int value;
+
+  static EngineLayerBlendMode fromValue(int value) {
+    for (final mode in EngineLayerBlendMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported layer blend mode');
+  }
+}
+
 class EngineLayerSnapshot {
   const EngineLayerSnapshot({
     required this.compositionId,
@@ -50,6 +92,7 @@ class EngineLayerSnapshot {
     this.audioEnabled = true,
     required this.locked,
     required this.fxCount,
+    this.blendMode = EngineLayerBlendMode.normal,
     required this.sourceCompositionId,
     this.startFrame = 0,
     this.endFrameExclusive = 600,
@@ -89,6 +132,7 @@ class EngineLayerSnapshot {
   final bool audioEnabled;
   final bool locked;
   final int fxCount;
+  final EngineLayerBlendMode blendMode;
   final int sourceCompositionId;
   final int startFrame;
   final int endFrameExclusive;
@@ -134,6 +178,7 @@ class EngineLayerSnapshot {
     final audioEnabled = map['audioEnabled'] ?? true;
     final locked = map['locked'];
     final fxCount = map['fxCount'];
+    final blendMode = map['blendMode'] ?? EngineLayerBlendMode.normal.value;
     final sourceCompositionId = map['sourceCompositionId'];
     final startFrame = map['startFrame'];
     final endFrameExclusive = map['endFrameExclusive'];
@@ -190,6 +235,9 @@ class EngineLayerSnapshot {
     }
     if (fxCount is! int || fxCount < 0) {
       throw const FormatException('layer fxCount must be >= 0');
+    }
+    if (blendMode is! int) {
+      throw const FormatException('layer blendMode must be int');
     }
     if (sourceCompositionId is! int || sourceCompositionId < 0) {
       throw const FormatException('layer sourceCompositionId must be >= 0');
@@ -300,6 +348,7 @@ class EngineLayerSnapshot {
       audioEnabled: audioEnabled,
       locked: locked,
       fxCount: fxCount,
+      blendMode: EngineLayerBlendMode.fromValue(blendMode),
       sourceCompositionId: sourceCompositionId,
       startFrame: startFrame,
       endFrameExclusive: endFrameExclusive,
@@ -343,6 +392,7 @@ class EngineLayerSnapshot {
         other.audioEnabled == audioEnabled &&
         other.locked == locked &&
         other.fxCount == fxCount &&
+        other.blendMode == blendMode &&
         other.sourceCompositionId == sourceCompositionId &&
         other.startFrame == startFrame &&
         other.endFrameExclusive == endFrameExclusive &&
@@ -384,6 +434,7 @@ class EngineLayerSnapshot {
     audioEnabled,
     locked,
     fxCount,
+    blendMode,
     sourceCompositionId,
     startFrame,
     endFrameExclusive,

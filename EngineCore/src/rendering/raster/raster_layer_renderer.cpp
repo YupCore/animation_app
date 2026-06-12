@@ -254,6 +254,7 @@ bool RasterLayerRenderer::buildOverlayOutput(
         render_transform_for_source_framebuffer(
             state,
             *overlay_source),
+        BlendMode::Normal,
         overlay.tint_mode,
         overlay.tint,
     });

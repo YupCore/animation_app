@@ -1700,6 +1700,8 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(summary.locked != 0u)},
       {flutter::EncodableValue("fxCount"),
        flutter::EncodableValue(static_cast<int64_t>(summary.fx_count))},
+      {flutter::EncodableValue("blendMode"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.blend_mode))},
       {flutter::EncodableValue("sourceCompositionId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.source_composition_id))},
       {flutter::EncodableValue("mediaSourceType"),

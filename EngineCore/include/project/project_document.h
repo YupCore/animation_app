@@ -203,6 +203,11 @@ bool set_layer_properties(
     std::uint32_t layer_id,
     const LayerTransform& transform,
     float opacity);
+bool set_layer_blend_mode(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    BlendMode blend_mode);
 bool set_audio_layer_properties(
     ProjectDocument& document,
     std::uint32_t composition_id,

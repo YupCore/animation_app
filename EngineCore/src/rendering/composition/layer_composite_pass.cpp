@@ -16,6 +16,7 @@ namespace AnimationAPP {
 
 LayerCompositeRequest::LayerCompositeRequest(
     const LayerRenderTransform& state,
+    BlendMode blend_mode,
     GLuint source_texture_id,
     LayerCompositeDestinationMode destination_mode,
     const Framebuffer* destination_framebuffer,
@@ -25,6 +26,7 @@ LayerCompositeRequest::LayerCompositeRequest(
     const glm::mat3& target_to_composition,
     Framebuffer& target)
     : m_state(&state),
+      m_blend_mode(blend_mode),
       m_source_texture_id(source_texture_id),
       m_destination_mode(destination_mode),
       m_destination_framebuffer(destination_framebuffer),
@@ -36,6 +38,7 @@ LayerCompositeRequest::LayerCompositeRequest(
 
 LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
     const LayerRenderTransform& state,
+    BlendMode blend_mode,
     GLuint source_texture_id,
     const Framebuffer& destination,
     Framebuffer& target,
@@ -44,6 +47,7 @@ LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
     const glm::mat3& target_to_composition) {
     return LayerCompositeRequest(
         state,
+        blend_mode,
         source_texture_id,
         LayerCompositeDestinationMode::Framebuffer,
         &destination,
@@ -56,6 +60,7 @@ LayerCompositeRequest LayerCompositeRequest::overFramebuffer(
 
 LayerCompositeRequest LayerCompositeRequest::overColor(
     const LayerRenderTransform& state,
+    BlendMode blend_mode,
     GLuint source_texture_id,
     const glm::vec4& destination_color,
     Framebuffer& target,
@@ -64,6 +69,7 @@ LayerCompositeRequest LayerCompositeRequest::overColor(
     const glm::mat3& target_to_composition) {
     return LayerCompositeRequest(
         state,
+        blend_mode,
         source_texture_id,
         LayerCompositeDestinationMode::SolidColor,
         nullptr,
@@ -238,6 +244,7 @@ void LayerCompositePass::shutdown() {
     m_uOpacity = -1;
     m_uUseDestination = -1;
     m_uDestinationColor = -1;
+    m_uBlendMode = -1;
     m_uTintMode = -1;
     m_uTint = -1;
     m_triangle.shutdown();
@@ -276,6 +283,7 @@ bool LayerCompositePass::compositeRasterLayerStraight(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overFramebuffer(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination,
         target));
@@ -288,6 +296,7 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overColor(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination_color,
         target));
@@ -301,6 +310,7 @@ bool LayerCompositePass::compositeTintedRasterLayerStraight(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overFramebuffer(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination,
         target,
@@ -316,6 +326,7 @@ bool LayerCompositePass::compositeTintedRasterLayerOverColor(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overColor(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination_color,
         target,
@@ -332,6 +343,7 @@ bool LayerCompositePass::compositeOnionRasterLayerStraight(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overFramebuffer(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination,
         target,
@@ -348,6 +360,7 @@ bool LayerCompositePass::compositeOnionRasterLayerOverColor(
     Framebuffer& target) {
     return composite(LayerCompositeRequest::overColor(
         state,
+        BlendMode::Normal,
         source_texture_id,
         destination_color,
         target,
@@ -356,10 +369,10 @@ bool LayerCompositePass::compositeOnionRasterLayerOverColor(
 }
 
 bool LayerCompositePass::composite(const LayerCompositeRequest& request) {
-    return compositeRasterLayerInternal(request);
+    return compositeLayerInternal(request);
 }
 
-bool LayerCompositePass::compositeRasterLayerInternal(
+bool LayerCompositePass::compositeLayerInternal(
     const LayerCompositeRequest& request) {
     if (!request.state() || !request.target()) {
         return false;
@@ -402,6 +415,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     m_shader.setInt(m_uLayerTexture, 0);
     m_shader.setInt(m_uDestinationTexture, 1);
     m_shader.setInt(m_uUseDestination, use_destination ? 1 : 0);
+    m_shader.setInt(m_uBlendMode, static_cast<int>(request.blendMode()));
     m_shader.setInt(m_uTintMode, static_cast<int>(request.tintMode()));
     m_shader.setMat3(
         m_uCompositionToLayer,
@@ -475,7 +489,7 @@ bool LayerCompositePass::compositeRasterLayerInternal(
     } else {
         m_triangle.draw();
     }
-    render_debug_log_gl_errors("LayerCompositePass::compositeRasterLayerInternal draw");
+    render_debug_log_gl_errors("LayerCompositePass::compositeLayerInternal draw");
     return true;
 }
 
@@ -492,6 +506,7 @@ bool LayerCompositePass::reloadShaders() {
     m_uOpacity = -1;
     m_uUseDestination = -1;
     m_uDestinationColor = -1;
+    m_uBlendMode = -1;
     m_uTintMode = -1;
     return loadShader();
 }
@@ -522,6 +537,7 @@ bool LayerCompositePass::loadShader() {
     m_shader.setInt(m_uLayerTexture, 0);
     m_shader.setInt(m_uDestinationTexture, 1);
     m_shader.setInt(m_uUseDestination, 0);
+    m_shader.setInt(m_uBlendMode, static_cast<int>(BlendMode::Normal));
     m_shader.setInt(
         m_uTintMode,
         static_cast<int>(LayerCompositeTintMode::LinearColor));
@@ -542,6 +558,7 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
     m_uOpacity = m_shader.requireUniform("uOpacity", context);
     m_uUseDestination = m_shader.requireUniform("uUseDestination", context);
     m_uDestinationColor = m_shader.requireUniform("uDestinationColor", context);
+    m_uBlendMode = m_shader.requireUniform("uBlendMode", context);
     m_uTintMode = m_shader.requireUniform("uTintMode", context);
     m_uTint = m_shader.requireUniform("uTint", context);
     if (m_uLayerTexture < 0 ||
@@ -555,10 +572,11 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
         m_uOpacity < 0 ||
         m_uUseDestination < 0 ||
         m_uDestinationColor < 0 ||
+        m_uBlendMode < 0 ||
         m_uTintMode < 0 ||
         m_uTint < 0) {
         ENGINE_LOG_ERROR(
-            "%s - required uniform missing layer=%d dst=%d matrix=%d targetMatrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d tintMode=%d tint=%d",
+            "%s - required uniform missing layer=%d dst=%d matrix=%d targetMatrix=%d targetSize=%d size=%d origin=%d textureSize=%d opacity=%d useDst=%d dstColor=%d blendMode=%d tintMode=%d tint=%d",
             context,
             m_uLayerTexture,
             m_uDestinationTexture,
@@ -571,6 +589,7 @@ bool LayerCompositePass::refreshUniformLocations(const char* context) {
             m_uOpacity,
             m_uUseDestination,
             m_uDestinationColor,
+            m_uBlendMode,
             m_uTintMode,
             m_uTint);
         return false;

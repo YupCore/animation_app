@@ -545,6 +545,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     composition->duration_frames = 96u;
     composition->bg_rgba = {0.2f, 0.3f, 0.4f, 1.0f};
     layer->label_slot = 15u;
+    layer->blend_mode = AnimationAPP::BlendMode::Overlay;
     layer->frame_range.end_frame_exclusive = 96;
     AnimationAPP::DrawingId payload_id = AnimationAPP::kInvalidDrawingId;
     ASSERT_TRUE(AnimationAPP::create_blank_frame(
@@ -593,6 +594,9 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     ASSERT_EQ(loaded_composition->active_layer_id, composition->active_layer_id);
     ASSERT_EQ(loaded_composition->layers.size(), 1u);
     EXPECT_EQ(loaded_composition->layers[0].label_slot, 15u);
+    EXPECT_EQ(
+        loaded_composition->layers[0].blend_mode,
+        AnimationAPP::BlendMode::Overlay);
 
     ASSERT_EQ(sink_context.payloads.size(), 1u);
     const auto& restored = sink_context.payloads[0];
@@ -1044,9 +1048,9 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 15u);
+    EXPECT_EQ(version, 16u);
 
-    bytes[4] = 14u;
+    bytes[4] = 15u;
     bytes[5] = 0u;
     bytes[6] = 0u;
     bytes[7] = 0u;

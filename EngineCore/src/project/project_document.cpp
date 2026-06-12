@@ -1437,6 +1437,32 @@ bool set_layer_properties(
   return true;
 }
 
+bool set_layer_blend_mode(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    BlendMode blend_mode) {
+  if (layer_id == 0u || !is_supported_blend_mode(blend_mode)) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* layer = find_layer_by_id(*composition, layer_id);
+  if (!layer || !layer_kind_supports_blend_mode(layer->kind)) {
+    return false;
+  }
+  if (layer->blend_mode == blend_mode) {
+    return true;
+  }
+
+  layer->blend_mode = blend_mode;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
 bool set_audio_layer_properties(
     ProjectDocument& document,
     std::uint32_t composition_id,

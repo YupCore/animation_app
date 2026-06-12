@@ -78,7 +78,8 @@ enum EngineCommandType {
   setKeyframeInterpolation(48),
   setKeyframeTangents(49),
   reloadShaders(50),
-  setLayerAudioEnabled(51);
+  setLayerAudioEnabled(51),
+  setLayerBlendMode(52);
 
   const EngineCommandType(this.value);
   final int value;
@@ -2490,6 +2491,25 @@ class EngineService extends _$EngineService {
                 ..writeU32(compositionId)
                 ..writeU32(layerId)
                 ..writeU32(audioEnabled ? 1 : 0))
+              .toBytes(),
+    );
+  }
+
+  Future<void> setLayerBlendMode({
+    required int compositionId,
+    required int layerId,
+    required EngineLayerBlendMode blendMode,
+  }) async {
+    _requireProjectReady();
+    await _invokeEngineStatusCommand(
+      EngineCommandType.setLayerBlendMode,
+      operation: 'setLayerBlendMode',
+      payload:
+          (BinaryWriter()
+                ..writeU32(_commandPayloadVersion)
+                ..writeU32(compositionId)
+                ..writeU32(layerId)
+                ..writeU32(blendMode.value))
               .toBytes(),
     );
   }

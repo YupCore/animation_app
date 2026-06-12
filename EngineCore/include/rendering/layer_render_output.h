@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/blend_mode.h"
 #include "gpu/framebuffer.h"
 #include "rendering/layer_composite_types.h"
 #include "rendering/visual_transform.h"
@@ -30,6 +31,7 @@ struct LayerStepResult {
     const Framebuffer* output_framebuffer = nullptr;
     bool from_cache = false;
     LayerRenderTransform render_transform;
+    BlendMode blend_mode = BlendMode::Normal;
     LayerCompositeTintMode tint_mode = LayerCompositeTintMode::LinearColor;
     glm::vec4 tint = glm::vec4(1.0f);
 };

@@ -22,6 +22,8 @@ void append_stage_step(
         stage.input_framebuffer,
         stage.output_framebuffer,
         stage.from_cache,
+        LayerRenderTransform{},
+        BlendMode::Normal,
     });
 }
 
@@ -71,6 +73,8 @@ bool LayerPostProcessor::buildLayerContent(
         nullptr,
         request.source_framebuffer,
         false,
+        LayerRenderTransform{},
+        BlendMode::Normal,
     });
 
     const Framebuffer* processed_source = nullptr;
@@ -90,6 +94,7 @@ bool LayerPostProcessor::buildLayerContent(
         render_transform_for_source_framebuffer(
             render_transform,
             *processed_source),
+        request.layer->blend_mode,
     });
     return true;
 }

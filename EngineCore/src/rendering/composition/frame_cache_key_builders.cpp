@@ -70,6 +70,9 @@ std::uint64_t compute_layer_stack_structural_hash(
         hash = hash_combine(hash, layer.id);
         hash = hash_combine(hash, static_cast<std::uint64_t>(layer.kind));
         hash = hash_combine(hash, layer.visible ? 1u : 0u);
+        hash = hash_combine(
+            hash,
+            static_cast<std::uint64_t>(layer.blend_mode));
         hash = hash_combine(hash, float_bits(layer.opacity));
         hash = hash_combine(hash, float_bits(layer.transform.position[0]));
         hash = hash_combine(hash, float_bits(layer.transform.position[1]));

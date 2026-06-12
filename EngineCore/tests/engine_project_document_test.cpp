@@ -220,6 +220,7 @@ TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadat
   layer.visible = true;
   layer.locked = true;
   layer.opacity = 0.8f;
+  layer.blend_mode = AnimationAPP::BlendMode::Screen;
   layer.frame_range.start_frame = 4;
   layer.frame_range.end_frame_exclusive = 76;
   layer.transform.position = {12.0f, -8.0f};
@@ -267,6 +268,7 @@ TEST(EngineProjectDocumentTest, MediaLayerSerializationRoundTripPreservesMetadat
   EXPECT_TRUE(decoded_layer.visible);
   EXPECT_TRUE(decoded_layer.locked);
   EXPECT_FLOAT_EQ(decoded_layer.opacity, 0.8f);
+  EXPECT_EQ(decoded_layer.blend_mode, AnimationAPP::BlendMode::Screen);
   EXPECT_EQ(decoded_layer.frame_range.start_frame, 4);
   EXPECT_EQ(decoded_layer.frame_range.end_frame_exclusive, 76);
 
@@ -815,6 +817,68 @@ TEST(EngineProjectDocumentTest, SetLayerLabelSlotMutatesLayerOnly) {
       composition->id,
       999999u,
       1u));
+}
+
+TEST(
+    EngineProjectDocumentTest,
+    SetLayerBlendModeUpdatesRenderRevisionAndRejectsAudioLayer) {
+  AnimationAPP::ProjectDocument document =
+      AnimationAPP::make_default_project_document();
+  AnimationAPP::Composition* composition =
+      AnimationAPP::find_default_composition(document);
+  ASSERT_NE(composition, nullptr);
+
+  AnimationAPP::Layer* raster_layer = AnimationAPP::create_raster_layer(
+      document,
+      composition->id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext);
+  ASSERT_NE(raster_layer, nullptr);
+  const std::uint32_t raster_layer_id = raster_layer->id;
+
+  const std::uint64_t layer_render_revision = raster_layer->render_revision;
+  const std::uint64_t composition_render_revision =
+      composition->render_revision;
+  ASSERT_TRUE(AnimationAPP::set_layer_blend_mode(
+      document,
+      composition->id,
+      raster_layer->id,
+      AnimationAPP::BlendMode::Multiply));
+  EXPECT_EQ(raster_layer->blend_mode, AnimationAPP::BlendMode::Multiply);
+  EXPECT_GT(raster_layer->render_revision, layer_render_revision);
+  EXPECT_GT(composition->render_revision, composition_render_revision);
+
+  const std::uint64_t unchanged_layer_revision = raster_layer->render_revision;
+  const std::uint64_t unchanged_composition_revision =
+      composition->render_revision;
+  ASSERT_TRUE(AnimationAPP::set_layer_blend_mode(
+      document,
+      composition->id,
+      raster_layer->id,
+      AnimationAPP::BlendMode::Multiply));
+  EXPECT_EQ(raster_layer->render_revision, unchanged_layer_revision);
+  EXPECT_EQ(composition->render_revision, unchanged_composition_revision);
+
+  AnimationAPP::AudioLayerContent audio;
+  audio.imported_source_id = 7u;
+  audio.source_length_samples = 48000;
+  AnimationAPP::Layer* audio_layer = AnimationAPP::create_audio_layer(
+      document,
+      composition->id,
+      audio,
+      AnimationAPP::FrameRange{0, 24},
+      0u,
+      "Voice");
+  ASSERT_NE(audio_layer, nullptr);
+  EXPECT_FALSE(AnimationAPP::set_layer_blend_mode(
+      document,
+      composition->id,
+      audio_layer->id,
+      AnimationAPP::BlendMode::Screen));
+  EXPECT_FALSE(AnimationAPP::set_layer_blend_mode(
+      document,
+      composition->id,
+      raster_layer_id,
+      static_cast<AnimationAPP::BlendMode>(999u)));
 }
 
 TEST(EngineProjectDocumentTest, PrecomposeLayersMovesSelectedLayersIntoNewComposition) {

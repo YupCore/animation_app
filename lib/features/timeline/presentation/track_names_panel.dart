@@ -36,7 +36,7 @@ const double _timelineLabelColumnMinWidth = 30;
 const double _timelineOrderColumnMinWidth = 24;
 const double _timelineNameColumnMinWidth = 72;
 const double _timelineFxColumnMinWidth = 24;
-const double _timelineModeColumnMinWidth = 64;
+const double _timelineModeColumnMinWidth = 92;
 const double _timelineParentColumnMinWidth = 72;
 const double _timelineVerticalScrollbarGutterWidth = 14;
 const double _timelineLayerIconButtonGap = 3;
@@ -374,7 +374,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
   double _orderWidth = 28;
   double _nameWidth = 92;
   double _fxWidth = 24;
-  double _modeWidth = 72;
+  double _modeWidth = AppDims.timelineBlendModeWidth;
   double _parentWidth = 92;
   late final widgets.ScrollController _fallbackVerticalScrollController;
 
@@ -1563,43 +1563,45 @@ class _TimelineLayerTableRowState
                 SizedBox(
                   key: ValueKey('timeline-layer-cell-fx-${widget.layer.id}'),
                   width: widths.fx,
-                  child: _TimelineIconButton(
-                    key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
-                    width: widths.fx,
-                    child: SvgPicture.asset(
-                      CustomIcon.fx,
-                      width: 14,
-                      colorFilter: ColorFilter.mode(
-                        colors.mutedForeground.withValues(alpha: 0.5),
-                        BlendMode.srcIn,
-                      ),
-                    ),
-                  ),
+                  child: widget.layer.kind == EngineLayerKind.audio
+                      ? const SizedBox.shrink()
+                      : _TimelineIconButton(
+                          key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
+                          width: widths.fx,
+                          child: SvgPicture.asset(
+                            CustomIcon.fx,
+                            width: 14,
+                            colorFilter: ColorFilter.mode(
+                              colors.mutedForeground.withValues(alpha: 0.5),
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
                 ),
                 SizedBox(
                   key: ValueKey('timeline-layer-cell-mode-${widget.layer.id}'),
                   width: widths.mode,
-                  child: Text(
-                    _layerKindLabel(widget.layer.kind),
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ).xSmall.singleLine.ellipsis.muted,
+                  child: widget.layer.kind == EngineLayerKind.audio
+                      ? const SizedBox.shrink()
+                      : _TimelineLayerBlendModeCell(layer: widget.layer),
                 ),
                 SizedBox(
                   key: ValueKey(
                     'timeline-layer-cell-parent-${widget.layer.id}',
                   ),
                   width: widths.parent,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 6, right: 6),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: const Text(
-                        'None',
-                        overflow: TextOverflow.ellipsis,
-                      ).xSmall.singleLine.ellipsis.muted,
-                    ),
-                  ),
+                  child: widget.layer.kind == EngineLayerKind.audio
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(left: 6, right: 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: const Text(
+                              'None',
+                              overflow: TextOverflow.ellipsis,
+                            ).xSmall.singleLine.ellipsis.muted,
+                          ),
+                        ),
                 ),
                 if (widths.trailingFill > 0)
                   SizedBox(
@@ -2078,6 +2080,45 @@ class _TimelineLayerTableRowState
     _nameController.text = widget.layer.name;
     _nameFocusNode.unfocus();
     setState(() => _editingName = false);
+  }
+}
+
+class _TimelineLayerBlendModeCell extends ConsumerWidget {
+  const _TimelineLayerBlendModeCell({required this.layer});
+
+  final EngineLayerSnapshot layer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Select<EngineLayerBlendMode>(
+        key: ValueKey('timeline-layer-blend-mode-select-${layer.id}'),
+        value: layer.blendMode,
+        itemBuilder: (context, item) =>
+            Text(_layerBlendModeLabel(item)).xSmall.singleLine.ellipsis,
+        onChanged: (next) {
+          if (next != null) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .setLayerBlendMode(layer, blendMode: next),
+            );
+          }
+        },
+        popup: SelectPopup(
+          items: SelectItemList(
+            children: [
+              for (final mode in EngineLayerBlendMode.values)
+                SelectItemButton(
+                  value: mode,
+                  child: Text(_layerBlendModeLabel(mode)),
+                ),
+            ],
+          ),
+        ).call,
+      ),
+    );
   }
 }
 
@@ -2775,11 +2816,34 @@ Color _colorFromArgb(int argb) {
   return Color(argb);
 }
 
-String _layerKindLabel(EngineLayerKind kind) {
-  return switch (kind) {
-    EngineLayerKind.raster => 'Paint',
-    EngineLayerKind.media => 'Media',
-    EngineLayerKind.composition => 'Comp',
-    EngineLayerKind.audio => 'Audio',
+String _layerBlendModeLabel(EngineLayerBlendMode mode) {
+  return switch (mode) {
+    EngineLayerBlendMode.normal => 'Normal',
+    EngineLayerBlendMode.dissolve => 'Dissolve',
+    EngineLayerBlendMode.darken => 'Darken',
+    EngineLayerBlendMode.multiply => 'Multiply',
+    EngineLayerBlendMode.colorBurn => 'Color Burn',
+    EngineLayerBlendMode.linearBurn => 'Linear Burn',
+    EngineLayerBlendMode.darkerColor => 'Darker Color',
+    EngineLayerBlendMode.lighten => 'Lighten',
+    EngineLayerBlendMode.screen => 'Screen',
+    EngineLayerBlendMode.colorDodge => 'Color Dodge',
+    EngineLayerBlendMode.linearDodge => 'Linear Dodge',
+    EngineLayerBlendMode.lighterColor => 'Lighter Color',
+    EngineLayerBlendMode.overlay => 'Overlay',
+    EngineLayerBlendMode.softLight => 'Soft Light',
+    EngineLayerBlendMode.hardLight => 'Hard Light',
+    EngineLayerBlendMode.vividLight => 'Vivid Light',
+    EngineLayerBlendMode.linearLight => 'Linear Light',
+    EngineLayerBlendMode.pinLight => 'Pin Light',
+    EngineLayerBlendMode.hardMix => 'Hard Mix',
+    EngineLayerBlendMode.difference => 'Difference',
+    EngineLayerBlendMode.exclusion => 'Exclusion',
+    EngineLayerBlendMode.subtract => 'Subtract',
+    EngineLayerBlendMode.divide => 'Divide',
+    EngineLayerBlendMode.hue => 'Hue',
+    EngineLayerBlendMode.saturation => 'Saturation',
+    EngineLayerBlendMode.color => 'Color',
+    EngineLayerBlendMode.luminosity => 'Luminosity',
   };
 }

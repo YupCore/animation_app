@@ -2345,6 +2345,21 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> setLayerBlendMode({
+    required int compositionId,
+    required int layerId,
+    required EngineLayerBlendMode blendMode,
+  }) async {
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        if (layer.id == layerId)
+          _copyLayer(layer, blendMode: blendMode)
+        else
+          layer,
+    ];
+  }
+
+  @override
   Future<void> setAudioLayerProperties({
     required int compositionId,
     required int layerId,
@@ -2410,7 +2425,9 @@ class _HarnessEngineService extends EngineService {
           outTangentSlope: 0,
         ),
       );
-      keyframes.sort((left, right) => left.timeUnits.compareTo(right.timeUnits));
+      keyframes.sort(
+        (left, right) => left.timeUnits.compareTo(right.timeUnits),
+      );
       channels[channelIndex] = EngineAnimatedPropertyChannelSnapshot(
         compositionId: compositionId,
         layerId: layerId,
@@ -3009,6 +3026,7 @@ EngineLayerSnapshot _copyLayer(
   EngineLayerSnapshot layer, {
   int? compositionId,
   bool? visible,
+  EngineLayerBlendMode? blendMode,
   String? name,
   int? labelSlot,
   int? order,
@@ -3041,6 +3059,7 @@ EngineLayerSnapshot _copyLayer(
     visible: visible ?? layer.visible,
     locked: layer.locked,
     fxCount: layer.fxCount,
+    blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,

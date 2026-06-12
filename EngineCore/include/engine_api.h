@@ -177,6 +177,36 @@ typedef enum {
 } EngineMediaTimingMode;
 
 typedef enum {
+    ENGINE_BLEND_MODE_NORMAL = 0,
+    ENGINE_BLEND_MODE_DISSOLVE = 1,
+    ENGINE_BLEND_MODE_DARKEN = 2,
+    ENGINE_BLEND_MODE_MULTIPLY = 3,
+    ENGINE_BLEND_MODE_COLOR_BURN = 4,
+    ENGINE_BLEND_MODE_LINEAR_BURN = 5,
+    ENGINE_BLEND_MODE_DARKER_COLOR = 6,
+    ENGINE_BLEND_MODE_LIGHTEN = 7,
+    ENGINE_BLEND_MODE_SCREEN = 8,
+    ENGINE_BLEND_MODE_COLOR_DODGE = 9,
+    ENGINE_BLEND_MODE_LINEAR_DODGE = 10,
+    ENGINE_BLEND_MODE_LIGHTER_COLOR = 11,
+    ENGINE_BLEND_MODE_OVERLAY = 12,
+    ENGINE_BLEND_MODE_SOFT_LIGHT = 13,
+    ENGINE_BLEND_MODE_HARD_LIGHT = 14,
+    ENGINE_BLEND_MODE_VIVID_LIGHT = 15,
+    ENGINE_BLEND_MODE_LINEAR_LIGHT = 16,
+    ENGINE_BLEND_MODE_PIN_LIGHT = 17,
+    ENGINE_BLEND_MODE_HARD_MIX = 18,
+    ENGINE_BLEND_MODE_DIFFERENCE = 19,
+    ENGINE_BLEND_MODE_EXCLUSION = 20,
+    ENGINE_BLEND_MODE_SUBTRACT = 21,
+    ENGINE_BLEND_MODE_DIVIDE = 22,
+    ENGINE_BLEND_MODE_HUE = 23,
+    ENGINE_BLEND_MODE_SATURATION = 24,
+    ENGINE_BLEND_MODE_COLOR = 25,
+    ENGINE_BLEND_MODE_LUMINOSITY = 26,
+} EngineBlendMode;
+
+typedef enum {
     ENGINE_EFFECT_TYPE_COLOR_MULTIPLY = 0,
     ENGINE_EFFECT_TYPE_FAST_BLUR = 1,
 } EngineEffectType;
@@ -387,6 +417,7 @@ typedef struct {
     uint32_t visible;
     uint32_t locked;
     uint32_t fx_count;
+    uint32_t blend_mode; // EngineBlendMode
     uint32_t source_composition_id;
     uint32_t media_source_type; // EngineMediaSourceType for media layers.
     uint32_t media_width;
@@ -422,6 +453,7 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.visible = 1u;
     summary.locked = 0u;
     summary.fx_count = 0u;
+    summary.blend_mode = ENGINE_BLEND_MODE_NORMAL;
     summary.source_composition_id = 0u;
     summary.media_source_type = ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE;
     summary.media_width = 0u;
@@ -1911,6 +1943,7 @@ typedef enum {
     ENGINE_COMMAND_SET_KEYFRAME_TANGENTS = 49,
     ENGINE_COMMAND_RELOAD_SHADERS = 50,
     ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED = 51,
+    ENGINE_COMMAND_SET_LAYER_BLEND_MODE = 52,
 } EngineCommandType;
 
 typedef struct {

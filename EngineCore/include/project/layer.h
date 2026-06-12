@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/blend_mode.h"
 #include "common/engine_defaults.h"
 #include "project/effect.h"
 #include "project/frame_range.h"
@@ -59,6 +60,10 @@ inline const char* layer_kind_name(LayerKind kind) {
       return "Audio";
   }
   return "Unknown";
+}
+
+inline bool layer_kind_supports_blend_mode(LayerKind kind) {
+  return kind != LayerKind::Audio;
 }
 
 enum class MediaSourceType : std::uint8_t {
@@ -477,6 +482,7 @@ struct Layer {
   bool visible = true;
   bool audio_enabled = true;
   bool locked = false;
+  BlendMode blend_mode = BlendMode::Normal;
   float opacity = 1.0f;
   LayerTransform transform;
   std::map<std::uint64_t, LayerTransform> source_instance_transforms;
@@ -498,11 +504,13 @@ struct Layer {
     std::uint8_t kind = static_cast<std::uint8_t>(self.kind);
     std::uint8_t visible = self.visible ? 1u : 0u;
     std::uint8_t audio_enabled = self.audio_enabled ? 1u : 0u;
+    std::uint32_t blend_mode = static_cast<std::uint32_t>(self.blend_mode);
     archive(
         kind,
         visible,
         audio_enabled,
         self.locked,
+        blend_mode,
         self.opacity,
         self.transform,
         self.source_instance_transforms,
@@ -518,9 +526,13 @@ struct Layer {
       self.kind = static_cast<LayerKind>(kind);
       self.visible = visible != 0u;
       self.audio_enabled = audio_enabled != 0u;
+      self.blend_mode = static_cast<BlendMode>(blend_mode);
     }
     if (!is_supported_layer_kind(self.kind)) {
       throw std::runtime_error("unsupported layer kind");
+    }
+    if (!is_supported_blend_mode(self.blend_mode)) {
+      throw std::runtime_error("unsupported blend mode");
     }
   }
 };

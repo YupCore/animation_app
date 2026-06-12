@@ -834,6 +834,36 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         );
   }
 
+  // Called by track names panel. Keep provider facade stable.
+  Future<void> setLayerBlendMode(
+    EngineLayerSnapshot layer, {
+    required EngineLayerBlendMode blendMode,
+  }) async {
+    if (layer.kind == EngineLayerKind.audio || layer.blendMode == blendMode) {
+      return;
+    }
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<EngineLayerBlendMode>(
+            label: 'Layer Blend Mode',
+            before: layer.blendMode,
+            after: blendMode,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerBlendMode(
+                  compositionId: compositionId,
+                  layerId: layer.id,
+                  blendMode: value,
+                ),
+          ),
+        );
+  }
+
   // Called by track names panel via toggleLayerVisibility history apply. Keep provider facade stable.
   Future<void> applyLayerVisibility({
     required int compositionId,
@@ -884,6 +914,33 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     }
     await _refreshLayersAndTimelineAfter(
       'layer audio enabled command',
+      compositionId,
+    );
+  }
+
+  // Called by track names panel via setLayerBlendMode history apply. Keep provider facade stable.
+  Future<void> applyLayerBlendMode({
+    required int compositionId,
+    required int layerId,
+    required EngineLayerBlendMode blendMode,
+  }) async {
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerBlendMode(
+            compositionId: compositionId,
+            layerId: layerId,
+            blendMode: blendMode,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer blend mode command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'layer blend mode command',
       compositionId,
     );
   }

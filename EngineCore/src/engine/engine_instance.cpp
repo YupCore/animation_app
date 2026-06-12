@@ -1223,6 +1223,18 @@ bool EngineInstance::setAudioLayerProperties(
     return changed;
 }
 
+bool EngineInstance::setLayerBlendMode(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    BlendMode blend_mode)
+{
+    return m_projectSession.setLayerBlendMode(
+        *m_renderer,
+        composition_id,
+        layer_id,
+        blend_mode);
+}
+
 bool EngineInstance::setLayerProperties(
     std::uint32_t composition_id,
     std::uint32_t layer_id,

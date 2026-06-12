@@ -281,6 +281,11 @@ public:
         float pan,
         bool audio_enabled,
         bool solo);
+    bool setLayerBlendMode(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        BlendMode blend_mode);
 
 private:
     bool setLayerProperties(

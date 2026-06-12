@@ -13,6 +13,7 @@ void main() {
       'visible': true,
       'locked': false,
       'fxCount': 0,
+      'blendMode': EngineLayerBlendMode.multiply.value,
       'sourceCompositionId': 0,
       'startFrame': 0,
       'endFrameExclusive': 120,
@@ -34,6 +35,7 @@ void main() {
     expect(layer.scaleY, closeTo(0.8, 0.0001));
     expect(layer.rotationDegrees, closeTo(15.0, 0.0001));
     expect(layer.opacity, closeTo(0.5, 0.0001));
+    expect(layer.blendMode, EngineLayerBlendMode.multiply);
   });
 
   test('EngineLayerSnapshot rejects non-finite transform values', () {
@@ -113,7 +115,7 @@ void main() {
         'compositionId': 1,
         'id': 10,
         'order': 0,
-        'kind': 2,
+        'kind': 4,
         'name': 'Legacy Video',
         'labelSlot': 0,
         'visible': true,

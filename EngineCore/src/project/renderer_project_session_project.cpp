@@ -2371,6 +2371,31 @@ namespace AnimationAPP
         return true;
     }
 
+    bool RendererProjectSession::setLayerBlendMode(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        BlendMode blend_mode)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::set_layer_blend_mode(
+                m_projectDocument,
+                composition_id,
+                layer_id,
+                blend_mode)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
     bool RendererProjectSession::setLayerProperties(Renderer& renderer, 
         std::uint32_t composition_id,
         std::uint32_t layer_id,

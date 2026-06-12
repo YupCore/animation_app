@@ -50,7 +50,7 @@ class AppDims {
   static const double timelineNavigatorHeight = 18;
   static const double timelineFooterHeight = shellBottomBarHeight;
   static const double timelineIconSlotHeight = 16;
-  static const double timelineBlendModeWidth = 65;
+  static const double timelineBlendModeWidth = 112;
   static const double timelineFrameStartGutter = 12;
   static const double timelineGraphYAxisWidth = 36;
 

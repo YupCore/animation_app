@@ -102,6 +102,7 @@ bool CompositionCompositor::begin(
 bool CompositionCompositor::compositeTexture(
     const LayerRenderTransform& state,
     GLuint texture_id,
+    BlendMode blend_mode,
     LayerCompositeTintMode tint_mode,
     const glm::vec4& tint,
     Session* session) {
@@ -116,6 +117,7 @@ bool CompositionCompositor::compositeTexture(
     LayerCompositeRequest request = session->has_composited_content
         ? LayerCompositeRequest::overFramebuffer(
               state,
+              blend_mode,
               texture_id,
               *session->current_target,
               *session->next_target,
@@ -124,6 +126,7 @@ bool CompositionCompositor::compositeTexture(
               session->target_to_composition)
         : LayerCompositeRequest::overColor(
               state,
+              blend_mode,
               texture_id,
               session->background,
               *session->current_target,

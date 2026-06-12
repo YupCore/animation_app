@@ -2866,34 +2866,35 @@ void main() {
     expect(calls.single.endFrameExclusive, 20);
   });
 
-  testWidgets('dragging audio layer body moves clip range through timeline editing', (
-    WidgetTester tester,
-  ) async {
-    final calls = <EngineSetLayerFrameRangeCall>[];
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [
-        _layer(
-          id: 21,
-          name: 'Voice Over',
-          kind: EngineLayerKind.audio,
-          startFrame: 6,
-          endFrameExclusive: 18,
-        ),
-      ],
-      layerFrameRangeCalls: calls,
-    );
+  testWidgets(
+    'dragging audio layer body moves clip range through timeline editing',
+    (WidgetTester tester) async {
+      final calls = <EngineSetLayerFrameRangeCall>[];
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(
+            id: 21,
+            name: 'Voice Over',
+            kind: EngineLayerKind.audio,
+            startFrame: 6,
+            endFrameExclusive: 18,
+          ),
+        ],
+        layerFrameRangeCalls: calls,
+      );
 
-    final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
-    await tester.drag(rangeBar, const Offset(24, 0));
-    await tester.pumpAndSettle();
+      final rangeBar = find.byKey(const ValueKey('timeline-layer-range-21'));
+      await tester.drag(rangeBar, const Offset(24, 0));
+      await tester.pumpAndSettle();
 
-    expect(calls, hasLength(1));
-    expect(calls.single.layerId, 21);
-    expect(calls.single.startFrame, 8);
-    expect(calls.single.endFrameExclusive, 20);
-  });
+      expect(calls, hasLength(1));
+      expect(calls.single.layerId, 21);
+      expect(calls.single.startFrame, 8);
+      expect(calls.single.endFrameExclusive, 20);
+    },
+  );
 
   testWidgets('dragging exposure handles commits exposure range resize', (
     WidgetTester tester,
@@ -3364,7 +3365,7 @@ void main() {
     );
   });
 
-  testWidgets('audio layer row shows audio mode label and sound cell', (
+  testWidgets('audio layer row hides blend, fx, and parent placeholders', (
     WidgetTester tester,
   ) async {
     await pumpAnimationApp(
@@ -3381,11 +3382,16 @@ void main() {
       findsOneWidget,
     );
     expect(
+      find.byKey(const ValueKey('timeline-layer-blend-mode-select-21')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('timeline-layer-fx-21')), findsNothing);
+    expect(
       find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-cell-mode-21')),
-        matching: find.text('Audio'),
+        of: find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
+        matching: find.text('None'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(
@@ -3394,6 +3400,28 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('renderable rows show blend mode select in mode cell', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(
+          id: 22,
+          name: 'Paint 22',
+          blendMode: EngineLayerBlendMode.overlay,
+        ),
+      ],
+    );
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-blend-mode-select-22')),
+      findsOneWidget,
+    );
+    expect(find.text('Overlay'), findsOneWidget);
   });
 
   testWidgets('expanded layer transform tree renders AE-style controls', (
@@ -3842,7 +3870,7 @@ void main() {
 
     expect(tester.getSize(trackNames).width, greaterThan(before));
     expect(
-      find.byKey(const ValueKey('timeline-layer-trailing-fill-header')),
+      find.byKey(const ValueKey('timeline-layer-header-cell-mode')),
       findsOneWidget,
     );
 
@@ -5099,6 +5127,7 @@ EngineLayerSnapshot _layer({
   required String name,
   int order = 0,
   EngineLayerKind kind = EngineLayerKind.raster,
+  EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
   int sourceCompositionId = 0,
   int startFrame = 0,
   int endFrameExclusive = 600,
@@ -5120,6 +5149,7 @@ EngineLayerSnapshot _layer({
     visible: true,
     locked: false,
     fxCount: fxCount,
+    blendMode: blendMode,
     sourceCompositionId: sourceCompositionId,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,

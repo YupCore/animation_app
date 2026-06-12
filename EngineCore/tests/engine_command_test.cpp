@@ -437,6 +437,23 @@ struct LayerVisibleCommandPayloadV1ForTest {
     }
 };
 
+struct LayerBlendModeCommandPayloadV1ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t blend_mode = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.blend_mode);
+    }
+};
+
 struct LayerFrameRangeCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -7576,6 +7593,137 @@ TEST_F(EngineCommandFixture, TransformOverlayRectDragIgnoresInactiveComposition)
     EXPECT_NEAR(after.scale_x, before.scale_x, 0.001f);
     EXPECT_NEAR(after.scale_y, before.scale_y, 0.001f);
     EXPECT_NEAR(after.rotation_degrees, before.rotation_degrees, 0.001f);
+}
+
+TEST_F(
+    EngineCommandFixture,
+    SetLayerBlendModeCommandUpdatesSummaryAndRejectsAudioLayer) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 64u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t raster_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &raster_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(raster_layer_id, 0u);
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::ProjectDocument& document = instance->projectSession().document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(composition, nullptr);
+
+    AnimationAPP::AudioLayerContent audio;
+    audio.imported_source_id = 9u;
+    audio.source_length_samples = 48000;
+    AnimationAPP::Layer* audio_layer = AnimationAPP::create_audio_layer(
+        document,
+        composition->id,
+        audio,
+        AnimationAPP::FrameRange{0, 24},
+        0u,
+        "Voice");
+    ASSERT_NE(audio_layer, nullptr);
+
+    auto load_layers = [&]() {
+        EngineCompositionLayerList list =
+            engine_composition_layer_list_defaults_v1();
+        EXPECT_EQ(
+            engine_get_composition_layers(m_handle, 1u, &list, nullptr, 0u),
+            ENGINE_STATUS_OK)
+            << (engine_last_error() ? engine_last_error() : "");
+        std::vector<EngineLayerSummary> layers(list.layer_count);
+        for (EngineLayerSummary& layer : layers) {
+            layer = engine_layer_summary_defaults_v1();
+        }
+        EXPECT_EQ(
+            engine_get_composition_layers(
+                m_handle,
+                1u,
+                &list,
+                layers.data(),
+                static_cast<std::uint32_t>(layers.size())),
+            ENGINE_STATUS_OK)
+            << (engine_last_error() ? engine_last_error() : "");
+        return layers;
+    };
+    auto find_summary =
+        [](const std::vector<EngineLayerSummary>& layers,
+           std::uint32_t layer_id) -> const EngineLayerSummary* {
+        const auto it = std::find_if(
+            layers.begin(),
+            layers.end(),
+            [layer_id](const EngineLayerSummary& layer) {
+                return layer.layer_id == layer_id;
+            });
+        return it == layers.end() ? nullptr : &(*it);
+    };
+
+    const std::vector<EngineLayerSummary> before_layers = load_layers();
+    const EngineLayerSummary* before_raster =
+        find_summary(before_layers, raster_layer_id);
+    const EngineLayerSummary* before_audio =
+        find_summary(before_layers, audio_layer->id);
+    ASSERT_NE(before_raster, nullptr);
+    ASSERT_NE(before_audio, nullptr);
+    EXPECT_EQ(
+        before_raster->blend_mode,
+        static_cast<std::uint32_t>(ENGINE_BLEND_MODE_NORMAL));
+    EXPECT_EQ(
+        before_audio->blend_mode,
+        static_cast<std::uint32_t>(ENGINE_BLEND_MODE_NORMAL));
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_BLEND_MODE,
+            LayerBlendModeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                static_cast<std::uint32_t>(ENGINE_BLEND_MODE_SCREEN)}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::vector<EngineLayerSummary> after_layers = load_layers();
+    const EngineLayerSummary* after_raster =
+        find_summary(after_layers, raster_layer_id);
+    ASSERT_NE(after_raster, nullptr);
+    EXPECT_EQ(
+        after_raster->blend_mode,
+        static_cast<std::uint32_t>(ENGINE_BLEND_MODE_SCREEN));
+
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_BLEND_MODE,
+            LayerBlendModeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                audio_layer->id,
+                static_cast<std::uint32_t>(ENGINE_BLEND_MODE_MULTIPLY)}),
+        ENGINE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_SET_LAYER_BLEND_MODE,
+            LayerBlendModeCommandPayloadV1ForTest{
+                1u,
+                1u,
+                raster_layer_id,
+                999u}),
+        ENGINE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(EngineCommandFixture, TransformOverlayRectPivotDragCompensatesPosition) {

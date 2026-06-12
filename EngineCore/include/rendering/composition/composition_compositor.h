@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/blend_mode.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "gpu/framebuffer.h"
 
@@ -36,6 +37,7 @@ public:
     bool compositeTexture(
         const LayerRenderTransform& state,
         GLuint texture_id,
+        BlendMode blend_mode,
         LayerCompositeTintMode tint_mode,
         const glm::vec4& tint,
         Session* session);

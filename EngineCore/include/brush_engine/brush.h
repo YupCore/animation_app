@@ -1,4 +1,5 @@
 #pragma once
+#include "common/blend_mode.h"
 #include "parameter_curve.h"
 #include <array>
 #include <cstddef>
@@ -14,67 +15,6 @@ class access;
 }
 
 namespace AnimationAPP {
-
-enum class BlendMode : int {
-  Normal = 0,
-  Dissolve,
-  Darken,
-  Multiply,
-  ColorBurn,
-  LinearBurn,
-  DarkerColor,
-  Lighten,
-  Screen,
-  ColorDodge,
-  LinearDodge,
-  LighterColor,
-  Overlay,
-  SoftLight,
-  HardLight,
-  VividLight,
-  LinearLight,
-  PinLight,
-  HardMix,
-  Difference,
-  Exclusion,
-  Subtract,
-  Divide,
-  Hue,
-  Saturation,
-  Color,
-  Luminosity,
-  COUNT // puta madre
-};
-
-static const char *BlendModeNames[] = {
-    "Normal",
-    "Dissolve",
-    "Darken",
-    "Multiply",
-    "Color Burn",
-    "Linear Burn",
-    "Darker Color",
-    "Lighten",
-    "Screen",
-    "Color Dodge",
-    "Linear Dodge (Add)",
-    "Lighter Color",
-    "Overlay",
-    "Soft Light",
-    "Hard Light",
-    "Vivid Light",
-    "Linear Light",
-    "Pin Light",
-    "Hard Mix",
-    "Difference",
-    "Exclusion",
-    "Subtract",
-    "Divide",
-    "Hue",
-    "Saturation",
-    "Color",
-    "Luminosity",
-};
 
 enum class BrushType {
   Standard, // Procedural Circle (current)

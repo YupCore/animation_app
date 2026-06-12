@@ -1575,6 +1575,11 @@ void main() {
       layerId: rasterLayerId,
       audioEnabled: false,
     );
+    await service.setLayerBlendMode(
+      compositionId: compositionId,
+      layerId: rasterLayerId,
+      blendMode: EngineLayerBlendMode.overlay,
+    );
     await service.setLayerFrameRange(
       compositionId: compositionId,
       layerId: rasterLayerId,
@@ -1647,6 +1652,7 @@ void main() {
         EngineCommandType.renameLayer,
         EngineCommandType.setLayerVisible,
         EngineCommandType.setLayerAudioEnabled,
+        EngineCommandType.setLayerBlendMode,
         EngineCommandType.setLayerFrameRange,
         EngineCommandType.setLayerProperties,
         EngineCommandType.deleteLayer,
@@ -1739,6 +1745,12 @@ void main() {
         commandPayloads[EngineCommandType.setLayerAudioEnabled]!,
       ),
       (2, 4, false),
+    );
+    expect(
+      _readLayerBlendModeCommand(
+        commandPayloads[EngineCommandType.setLayerBlendMode]!,
+      ),
+      (2, 4, EngineLayerBlendMode.overlay),
     );
     expect(
       _readLayerFrameRangeCommand(
@@ -3166,6 +3178,51 @@ void main() {
     expect(_readLayerLabelSlotCommand(labelPayload!), (1, 7, 13));
   });
 
+  test('setLayerBlendMode sends typed payload', () async {
+    Uint8List? blendPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          if (args['type'] == EngineCommandType.setLayerBlendMode.value) {
+            blendPayload = args['payload'] as Uint8List;
+          }
+          return <String, Object>{
+            'statusCode': 0,
+            'payload': Uint8List(0),
+            'payloadSize': 0,
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.setLayerBlendMode(
+      compositionId: 1,
+      layerId: 7,
+      blendMode: EngineLayerBlendMode.softLight,
+    );
+
+    expect(_readLayerBlendModeCommand(blendPayload!), (
+      1,
+      7,
+      EngineLayerBlendMode.softLight,
+    ));
+  });
+
   test('createComposition rejects invalid native response', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {
@@ -3400,6 +3457,19 @@ _readRasterCelEditCommand(Uint8List payload) {
   final reader = BinaryReader(payload);
   _expectPayloadVersion(reader);
   final result = (reader.readU32(), reader.readU32(), reader.readU32() != 0);
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, EngineLayerBlendMode blendMode)
+_readLayerBlendModeCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    EngineLayerBlendMode.fromValue(reader.readU32()),
+  );
   expect(reader.isAtEnd, isTrue);
   return result;
 }

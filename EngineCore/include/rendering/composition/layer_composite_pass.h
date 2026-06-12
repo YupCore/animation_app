@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/blend_mode.h"
 #include "gpu/framebuffer.h"
 #include "gpu/fullscreen_triangle.h"
 #include "gpu/shader.h"
@@ -19,6 +20,7 @@ class LayerCompositeRequest {
 public:
     static LayerCompositeRequest overFramebuffer(
         const LayerRenderTransform& state,
+        BlendMode blend_mode,
         GLuint source_texture_id,
         const Framebuffer& destination,
         Framebuffer& target,
@@ -28,6 +30,7 @@ public:
 
     static LayerCompositeRequest overColor(
         const LayerRenderTransform& state,
+        BlendMode blend_mode,
         GLuint source_texture_id,
         const glm::vec4& destination_color,
         Framebuffer& target,
@@ -36,6 +39,7 @@ public:
         const glm::mat3& target_to_composition = glm::mat3(1.0f));
 
     const LayerRenderTransform* state() const { return m_state; }
+    BlendMode blendMode() const { return m_blend_mode; }
     GLuint sourceTextureId() const { return m_source_texture_id; }
     LayerCompositeDestinationMode destinationMode() const { return m_destination_mode; }
     const Framebuffer* destinationFramebuffer() const { return m_destination_framebuffer; }
@@ -48,6 +52,7 @@ public:
 private:
     LayerCompositeRequest(
         const LayerRenderTransform& state,
+        BlendMode blend_mode,
         GLuint source_texture_id,
         LayerCompositeDestinationMode destination_mode,
         const Framebuffer* destination_framebuffer,
@@ -58,6 +63,7 @@ private:
         Framebuffer& target);
 
     const LayerRenderTransform* m_state = nullptr;
+    BlendMode m_blend_mode = BlendMode::Normal;
     GLuint m_source_texture_id = 0u;
     LayerCompositeDestinationMode m_destination_mode =
         LayerCompositeDestinationMode::SolidColor;
@@ -129,7 +135,7 @@ public:
 private:
     bool loadShader();
     bool refreshUniformLocations(const char* context);
-    bool compositeRasterLayerInternal(const LayerCompositeRequest& request);
+    bool compositeLayerInternal(const LayerCompositeRequest& request);
 
     Shader m_shader;
     FullscreenTriangle m_triangle;
@@ -144,6 +150,7 @@ private:
     GLint m_uOpacity = -1;
     GLint m_uUseDestination = -1;
     GLint m_uDestinationColor = -1;
+    GLint m_uBlendMode = -1;
     GLint m_uTintMode = -1;
     GLint m_uTint = -1;
 };

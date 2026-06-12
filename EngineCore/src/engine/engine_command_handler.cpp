@@ -49,6 +49,7 @@ bool IsDocumentMutatingCommand(EngineCommandType type)
         case ENGINE_COMMAND_SET_LAYER_LABEL_SLOT:
         case ENGINE_COMMAND_SET_LAYER_VISIBLE:
         case ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED:
+        case ENGINE_COMMAND_SET_LAYER_BLEND_MODE:
         case ENGINE_COMMAND_SET_LAYER_FRAME_RANGE:
         case ENGINE_COMMAND_DELETE_LAYER:
         case ENGINE_COMMAND_MOVE_LAYER:
@@ -378,6 +379,23 @@ struct LayerPropertiesCommandPayloadV1 {
             self.anchor_x,
             self.anchor_y,
             self.opacity);
+    }
+};
+
+struct LayerBlendModeCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t blend_mode = 0u;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.blend_mode);
     }
 };
 
@@ -1380,6 +1398,44 @@ EngineStatus ApplyLayerPropertiesCommand(
             transform,
             clamped_opacity)) {
         SetLastError(std::string(context) + ": renderer rejected layer properties");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerBlendModeCommand(
+    AnimationAPP::EngineInstance* engine,
+    const LayerBlendModeCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    const AnimationAPP::BlendMode blend_mode =
+        static_cast<AnimationAPP::BlendMode>(payload.blend_mode);
+    if (!AnimationAPP::is_supported_blend_mode(blend_mode)) {
+        SetLastError(std::string(context) + ": invalid blend mode");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(
+            engine->projectSession().document(),
+            payload.composition_id);
+    if (composition) {
+        const AnimationAPP::Layer* layer =
+            AnimationAPP::find_layer_by_id(*composition, payload.layer_id);
+        if (layer && !AnimationAPP::layer_kind_supports_blend_mode(layer->kind)) {
+            SetLastError(std::string(context) +
+                         ": layer kind does not support blend mode");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (!engine->setLayerBlendMode(
+            payload.composition_id,
+            payload.layer_id,
+            blend_mode)) {
+        SetLastError(std::string(context) + ": renderer rejected layer blend mode");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
@@ -2465,6 +2521,23 @@ EngineResponse DispatchEngineCommand(AnimationAPP::EngineInstance* engine, const
                 status = ApplyLayerAudioEnabledCommand(
                     engine,
                     audio_enabled_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_BLEND_MODE: {
+            LayerBlendModeCommandPayloadV1 blend_mode_payload;
+            const char* context = "engine_post_command: set layer blend mode";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                blend_mode_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerBlendModeCommand(
+                    engine,
+                    blend_mode_payload,
                     context);
             }
             response.statusCode = static_cast<int>(status);
