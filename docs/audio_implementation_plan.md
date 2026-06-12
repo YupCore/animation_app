@@ -1,0 +1,893 @@
+# Audio Playback + Mixing Architecture Plan — V1 Target
+
+## Goal
+
+Implement native editor audio preview for AnimationAPP using:
+
+* FFmpeg for media/audio decode and probing;
+* libswresample for normalization into one playback format;
+* miniaudio for low-latency realtime device output;
+* a custom timeline mixer owned by the native engine;
+* audio-as-master-clock playback sync for preview.
+
+This plan targets the real current app shape:
+
+* Flutter editor shell + timeline + right panel + media browser;
+* native `EngineCore` project/composition/layer model;
+* Windows host bridge through `windows/runner/engine_plugin.*`;
+* Flutter/native bridge centralized in `lib/shared/engine/engine_service.dart`;
+* current import flow in `lib/features/right_panel/application/media_panel_controller.dart`;
+* current layer/runtime model in `EngineCore/include/project/layer.h`;
+* current layer summaries in `lib/shared/engine/engine_layer_snapshot.dart`;
+* current timeline property/keyframe infrastructure already used for layer transform, opacity, and FX parameters.
+
+The V1 target is **reliable multi-layer timeline audio preview**, not final audio authoring:
+
+* import audio from regular audio files and from video files that contain audio;
+* represent audio on the timeline with a real audio layer type;
+* play multiple audio layers together during preview;
+* gain/mute/solo/pan;
+* play/pause/stop/seek;
+* render follows audio clock;
+* background decode/cache;
+* silence/fade on missing audio data or severe realtime failure;
+* audio layer properties in the right properties window;
+* animatable audio properties for V1-critical controls;
+* mixer shape reusable later for export.
+
+Rename note:
+
+* This document now uses `V1`.
+* Do not keep calling this target `V1.5`. There was no earlier `V1`.
+
+Do **not** implement AE-style realtime audio slowdown/time-stretching in V1.
+
+---
+
+## Repo-specific product contract
+
+V1 audio should fit current repo ownership boundaries instead of inventing a second architecture.
+
+Flutter owns:
+
+* import UX and placement choices in the media panel / menus;
+* timeline presentation for audio layers;
+* right-panel properties UI for audio layers;
+* playback commands and UI state routing;
+* property editing and keyframe authoring through existing timeline/property command flow.
+
+C++ owns:
+
+* audio source probing details;
+* decode, resample, cache, and mix;
+* audio playback device;
+* audio timeline snapshot building used by the callback;
+* mapping engine layer state + animation channels to evaluated audio mix parameters;
+* render-time sync against audio clock.
+
+Bridge rule:
+
+* Flutter widgets do not talk to raw audio device code.
+* Audio preview commands go through `EngineService` and existing lifecycle/input channel ownership.
+* Audio layer creation/import/property edits become explicit engine APIs / command payloads, not ad hoc widget logic.
+
+---
+
+## Core policy decisions
+
+### 1. Audio is the realtime master clock
+
+During preview playback:
+
+```text
+audio device sample cursor = source of truth
+render loop follows current audio timeline time
+visual frames may skip/drop to catch up
+audio callback never waits for render
+```
+
+Do **not** sync audio to render completion time.
+
+### 2. Use one miniaudio playback device
+
+Do not create one device per track or clip.
+
+Use:
+
+```text
+one ma_device
+one callback
+one custom mixer
+many timeline layers/clips mixed into one output buffer
+```
+
+### 3. Normalize all decoded audio before playback
+
+Canonical V1 playback format:
+
+```text
+sample rate: 48000 Hz
+channels: stereo
+sample format: float32
+layout: interleaved
+```
+
+Use FFmpeg decode + libswresample to convert imported audio into this format.
+
+### 4. Do not decode inside the audio callback
+
+The callback must not:
+
+```text
+call FFmpeg
+open files
+allocate memory
+lock blocking mutexes
+wait for render/UI/background jobs
+modify project/timeline data
+```
+
+The callback may:
+
+```text
+read atomics
+read immutable timeline snapshot pointer
+read already-decoded PCM chunks
+mix into output
+advance audio sample cursor
+write silence if data is missing
+```
+
+### 5. New V1 audio should use a dedicated audio layer kind
+
+Do not overload existing `Media` layer semantics until they become policy-confused.
+
+V1 should introduce a real native/Flutter audio layer contract:
+
+```text
+Raster
+Media
+Composition
+Audio   <- new
+```
+
+Reason:
+
+* current `Media` layer contract is render-first and carries image/video presentation fields;
+* audio needs separate timeline behavior, properties, summary payloads, missing-source handling, and mixer integration;
+* video with embedded audio must be placeable as visual media plus audio timeline content without forcing audio policy into every media-layer codepath.
+
+### 6. No realtime time-stretching in V1
+
+If render cannot keep up:
+
+```text
+small visual drift:
+  render current audio time and skip visual frames
+
+large drift:
+  fade audio out or stop audio preview
+
+export:
+  never use realtime drift policy
+```
+
+### 7. V1 animatable audio properties must use existing keyframe infrastructure
+
+Do not build a separate automation system for V1.
+
+Use existing engine animation/property plumbing already present around:
+
+* `LayerAnimation`
+* `AnimationChannel`
+* `PropertyDomain`
+* `engine_get_composition_timeline(...)`
+* `ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION`
+* `ENGINE_COMMAND_SET_PROPERTY_KEYFRAME`
+* `ENGINE_COMMAND_DELETE_PROPERTY_KEYFRAMES`
+* `ENGINE_COMMAND_MOVE_PROPERTY_KEYFRAMES`
+
+V1 target:
+
+* animatable `gain`;
+* animatable `pan`;
+* optional static `mute` and `solo` only;
+* no generalized automation lanes beyond what current property/timeline UI can reasonably host.
+
+---
+
+## High-level architecture
+
+```text
+Flutter media import UI
+  -> MediaImportController / top-menu actions
+  -> EngineService
+  -> engine import/probe APIs
+  -> imported media registry in native project
+
+Flutter timeline + right-panel audio UI
+  -> EngineService property/layer commands
+  -> native project layer model + animation channels
+
+AudioPreviewController / Engine audio facade
+  owns playback state API
+  publishes immutable AudioTimelineSnapshot
+  coordinates prefetch around playhead
+
+AudioPlaybackEngine
+  owns ma_device
+  owns playback atomics
+  owns current immutable AudioTimelineSnapshot pointer
+  exposes current audio timeline time
+
+AudioMixer
+  mixes requested timeline sample range into float32 stereo output
+  handles clip overlap, gain, pan, mute, solo, fades
+
+AudioSourceCache
+  owns decoded/normalized PCM sources
+  supports chunk lookup by source id and sample range
+
+AudioDecodeWorker
+  uses FFmpeg + swresample
+  fills AudioSourceCache in background
+```
+
+---
+
+## Required model additions
+
+### Native layer model
+
+Update `EngineCore/include/project/layer.h` and dependent codepaths to add:
+
+* `LayerKind::Audio`
+* `AudioLayerContent`
+* evaluated audio property helpers
+* serialization for the new content block
+
+Suggested shape:
+
+```cpp
+struct AudioLayerContent {
+  std::string primary_uri;
+  std::uint32_t stream_index = 0u;
+  std::uint64_t source_revision = 0u;
+
+  std::int64_t source_in_sample = 0;
+  std::int64_t source_out_sample_exclusive = 0;
+
+  float gain = 1.0f;
+  float pan = 0.0f;
+  bool muted = false;
+  bool solo = false;
+};
+```
+
+Notes:
+
+* Layer `frame_range` still places the audio layer on the composition timeline.
+* Audio source trim needs sample-domain ownership in native code even if Flutter edits by frames/time.
+* Keep audio policy out of `MediaLayerContent` unless a later cleanup deliberately unifies them.
+
+### Flutter layer snapshot / bridge model
+
+Update:
+
+* `lib/shared/engine/engine_layer_snapshot.dart`
+* native `EngineLayerSummary`
+* layer list serialization/deserialization
+
+Add audio-summary fields needed by timeline/properties UI, such as:
+
+* source duration;
+* source sample rate;
+* audio resolved/missing;
+* gain;
+* pan;
+* muted;
+* solo.
+
+Do not force Flutter to infer audio-ness from `Media` layer fields.
+
+### Property domains / channels
+
+Extend native property addressing so audio properties can participate in keyframes and timeline queries.
+
+Suggested additions:
+
+```cpp
+enum class PropertyDomain : std::uint8_t {
+  LayerTransform = 0u,
+  LayerOpacity = 1u,
+  LayerEffectParameter = 2u,
+  LayerAudio = 3u,
+};
+```
+
+Suggested channel ids:
+
+```cpp
+enum class LayerAnimationChannelId : std::uint8_t {
+  ...
+  AudioGain = 8u,
+  AudioPan = 9u,
+};
+```
+
+V1 rule:
+
+* `gain` and `pan` are animatable.
+* `mute` and `solo` remain direct booleans for now.
+
+---
+
+## Import and source ownership contract
+
+V1 must explicitly cover import, because audio preview depends on project-owned imported source metadata.
+
+### Current repo reality
+
+Current import flow already exists for:
+
+* file import;
+* folder import;
+* still-to-paint-layer import;
+* sequence-folder-to-paint-layer import;
+* imported media registry and missing media reporting.
+
+This lives mainly around:
+
+* `lib/features/right_panel/application/media_panel_controller.dart`
+* `lib/features/right_panel/presentation/right_media_panel.dart`
+* `lib/shared/engine/engine_media_models.dart`
+* `engine_import_media_file`
+* `engine_import_media_folder`
+* `engine_get_project_imported_media`
+* `engine_get_project_missing_media`
+
+### V1 import requirements
+
+Support these import cases:
+
+1. Regular audio file import.
+2. Video file import where audio stream exists.
+3. Folder import that may contain audio files alongside current image/video support.
+4. Placement of imported source as audio layer.
+5. Optional paired placement from video import:
+   * video-only media layer;
+   * audio-only audio layer;
+   * both together.
+
+### Probe contract changes
+
+Current probe models are image/video oriented. V1 should extend probe and imported-source summaries to express:
+
+* audio-only source kind;
+* has-audio / has-video flags for video sources;
+* stream counts or chosen stream index;
+* audio duration;
+* source sample rate;
+* channel count;
+* whether the source can create:
+  * media layer,
+  * audio layer,
+  * both.
+
+Do not hide this behind vague booleans in Flutter. The engine should return explicit capabilities.
+
+### Imported-source ownership
+
+Prefer one imported-source registry entry per source file/sequence, reusable by layer placement.
+
+V1 should let one imported source back:
+
+* a media layer;
+* an audio layer;
+* both, for the same video file.
+
+That keeps decode/cache ownership closer to project media identity instead of per-layer duplication.
+
+---
+
+## Suggested data model for mixer snapshots
+
+```cpp
+using AudioSourceId = std::uint64_t;
+
+struct AudioClip {
+  AudioSourceId source_id = 0;
+
+  std::int64_t timeline_start_sample = 0;
+  std::int64_t timeline_end_sample = 0;
+  std::int64_t source_start_sample = 0;
+
+  float gain = 1.0f;
+  float pan = 0.0f;
+  bool muted = false;
+};
+
+struct AudioTrack {
+  std::uint32_t layer_id = 0u;
+  std::vector<AudioClip> clips;
+
+  float gain = 1.0f;
+  float pan = 0.0f;
+  bool muted = false;
+  bool solo = false;
+};
+
+struct AudioTimelineSnapshot {
+  std::uint32_t sample_rate = 48000;
+  std::uint32_t channels = 2;
+  std::vector<AudioTrack> tracks;
+};
+```
+
+Playback state remains callback-safe:
+
+```cpp
+enum class AudioPlaybackState : std::uint8_t {
+  Stopped,
+  Playing,
+  Paused,
+};
+
+struct AudioClockState {
+  std::atomic<AudioPlaybackState> state;
+  std::atomic<std::int64_t> playback_start_timeline_sample;
+  std::atomic<std::int64_t> submitted_output_frames;
+};
+```
+
+---
+
+## Phased implementation
+
+## Phase 1 — Add miniaudio device wrapper
+
+### Goal
+
+Create a minimal native playback device wrapper that can output silence and a test tone.
+
+### Tasks
+
+* Integrate miniaudio into the native build.
+* Create `AudioPlaybackEngine` in native code.
+* Initialize one playback `ma_device`.
+* Request:
+  * `ma_format_f32`
+  * 2 channels
+  * 48000 Hz
+* Set `pUserData` to the playback engine instance.
+* Implement data callback.
+* Start/stop device outside callback only.
+
+### Acceptance
+
+* App can initialize audio device.
+* Callback fills silence.
+* Test tone plays without glitches.
+
+---
+
+## Phase 2 — Implement audio clock
+
+### Goal
+
+Expose an audio-master timeline clock for preview/render.
+
+### Tasks
+
+* Add play/pause/stop/seek state.
+* Track playback start sample + submitted output frames.
+* Expose current audio timeline sample/seconds to render loop.
+* Add TODO hook for later output-latency compensation.
+
+### Acceptance
+
+* Render loop can query audio time.
+* Playhead can follow audio clock.
+* Seek resets clock correctly.
+
+---
+
+## Phase 3 — Build mixer with synthetic sources
+
+### Goal
+
+Validate callback-safe mixing before FFmpeg complexity.
+
+### Tasks
+
+* Implement `AudioMixer::mix(...)`.
+* Support synthetic sources first:
+  * sine
+  * silence
+  * noise/test pattern
+* Support overlap, gain, mute, solo, pan.
+* Keep callback allocation-free.
+
+### Acceptance
+
+* Multiple synthetic clips overlap correctly.
+* Track mute/solo works.
+* Gain/pan work.
+
+---
+
+## Phase 4 — Publish immutable audio snapshots
+
+### Goal
+
+Make timeline audio data safe for callback reads.
+
+### Tasks
+
+* Build `AudioTimelineSnapshot` off the callback thread.
+* Publish atomically to playback engine.
+* Keep old snapshots alive until callback no longer uses them.
+
+### Acceptance
+
+* Timeline edits publish new snapshots safely.
+* Callback never sees partial mutation.
+
+---
+
+## Phase 5 — Extend import/probe contracts for audio
+
+### Goal
+
+Make project import flows understand audio-only and audio-capable sources.
+
+### Tasks
+
+* Extend native probe/import summaries for audio metadata.
+* Extend Flutter media models in `lib/shared/engine/engine_media_models.dart`.
+* Update `MediaImportController` placement decisions:
+  * regular audio file -> audio layer placement path
+  * video with audio -> choose media layer, audio layer, or both
+* Update media browser UI copy/actions in `right_media_panel.dart`.
+* Ensure missing-media reporting works for audio-backed sources too.
+
+### Acceptance
+
+* Audio file import works through existing import UX.
+* Video import can expose audio placement choices.
+* Imported-source registry carries enough data to create audio layers later.
+
+---
+
+## Phase 6 — Add FFmpeg audio decode + normalized PCM cache
+
+### Goal
+
+Decode imported source audio into the canonical playback format.
+
+### Tasks
+
+* Open source with libavformat.
+* Find best audio stream.
+* Decode packets/frames.
+* Normalize with libswresample to:
+  * float32
+  * stereo
+  * 48000 Hz
+  * interleaved
+* Store decoded PCM in `AudioSourceCache`.
+* Full-RAM decode acceptable first for short sources.
+* Chunked background cache required for larger sources.
+
+### Acceptance
+
+* Audio from file or video source decodes.
+* PCM plays through mixer.
+* Callback never touches FFmpeg.
+
+---
+
+## Phase 7 — Add native audio layer kind + serialization
+
+### Goal
+
+Make audio first-class in project/layer contracts.
+
+### Tasks
+
+* Add `Audio` to native `LayerKind`.
+* Add `AudioLayerContent` to `LayerContent`.
+* Update project serialization/deserialization.
+* Extend bridge structs:
+  * `EngineLayerKind`
+  * `EngineLayerSummary`
+  * any create/update payloads needed for audio layers
+* Extend Flutter `EngineLayerKind` and snapshot parsing.
+
+### Acceptance
+
+* Project can save/load audio layers.
+* Flutter receives audio layer summaries without abusing media-layer fields.
+
+---
+
+## Phase 8 — Add audio-layer creation and placement APIs
+
+### Goal
+
+Place imported sources onto the timeline as audio layers.
+
+### Tasks
+
+* Add native engine API for `create_audio_layer(...)`.
+* Add `EngineService` method for audio layer creation.
+* Wire placement from media browser / import flows.
+* Support creation from:
+  * audio file import
+  * video import with audio
+  * existing imported-source entry
+* Define initial layer defaults:
+  * start at active frame
+  * gain `1.0`
+  * pan `0.0`
+  * muted `false`
+  * solo `false`
+
+### Acceptance
+
+* User can place an imported audio source on active composition timeline.
+* User can place video audio as a separate audio layer.
+
+---
+
+## Phase 9 — Build timeline snapshot from real audio layers
+
+### Goal
+
+Connect project layers and animation channels to audio mixing.
+
+### Tasks
+
+* Convert audio layers into `AudioTimelineSnapshot`.
+* Translate layer frame range to timeline sample range using composition timebase.
+* Respect source trims and source duration.
+* Evaluate animated audio properties at mix time or precompute safe snapshot values as needed.
+* Ignore non-audio layers for mixer snapshot generation.
+
+### Acceptance
+
+* Multiple audio layers play together.
+* Moving a layer changes playback timing.
+* Trim/range changes affect playback correctly.
+
+---
+
+## Phase 10 — Add right-panel audio properties UI
+
+### Goal
+
+Expose audio-layer editing in the existing properties window model.
+
+### Tasks
+
+* Add audio tool/properties kind selection where appropriate.
+* Add dedicated audio layer properties panel under `lib/features/right_panel/presentation`.
+* Show at minimum:
+  * gain
+  * pan
+  * mute
+  * solo
+  * source info summary
+  * trim/time info if practical for V1
+* Keep interactive draft state local; commit real changes through controller commands.
+
+### Animation requirement
+
+This panel must support animatable properties for V1 controls that need it:
+
+* gain
+* pan
+
+That means:
+
+* toggle animation state;
+* add/update/delete keyframes through existing command model;
+* show current keyed/non-keyed state consistently with other animatable property UI.
+
+### Acceptance
+
+* Selecting an audio layer shows audio properties.
+* Gain/pan edits work.
+* Gain/pan can be keyed from the properties panel.
+
+---
+
+## Phase 11 — Extend timeline UI for audio layers
+
+### Goal
+
+Make audio layers visible/editable in existing timeline workflows.
+
+### Tasks
+
+* Extend layer list / track area for audio layer rows.
+* Provide distinct icon/labeling for audio layers.
+* Decide minimal V1 clip presentation:
+  * plain bar row first;
+  * waveform optional later if cheap and non-blocking.
+* Keep existing zoom/scroll/timebase math in `timeline_zoom_geometry.dart` and related domain code.
+* Ensure audio property keyframes appear through current property/timeline infrastructure.
+
+### Acceptance
+
+* Audio layers appear in timeline.
+* Range/move edits work.
+* Audio keyframes can be inspected/edited using existing timeline graph patterns where supported.
+
+---
+
+## Phase 12 — Sync render to audio clock
+
+### Goal
+
+Use audio clock to drive preview playhead and render time.
+
+### Tasks
+
+* Render loop queries `current_audio_timeline_seconds()`.
+* Playhead follows audio time.
+* Renderer requests current audio time.
+* If render is late, skip visuals rather than delay audio.
+
+### Drift policy
+
+```text
+visual drift < 50 ms:
+  ignore
+
+50-150 ms:
+  render current audio time naturally
+
+150-350 ms:
+  hard-resync visual playhead to audio clock
+
+> 350-500 ms:
+  fade or stop audio preview
+  optionally surface preview-too-slow state
+```
+
+### Acceptance
+
+* Audio does not stutter because render is slow.
+* Render follows audio.
+* Severe overload fades/stops audio instead of drifting forever.
+
+---
+
+## Phase 13 — Add playback controls + bridge surface
+
+### Goal
+
+Expose minimal playback control/status to Flutter.
+
+### API shape
+
+Preview-facing API should include:
+
+```cpp
+bool initialize_audio_playback();
+void shutdown_audio_playback();
+
+void set_audio_timeline_snapshot(
+  std::shared_ptr<const AudioTimelineSnapshot> snapshot);
+
+void play_audio_from(double timeline_seconds);
+void pause_audio();
+void stop_audio();
+void seek_audio(double timeline_seconds);
+
+AudioPlaybackStatus query_audio_playback_status();
+```
+
+Flutter bridge needs enough status for:
+
+* playing/paused/stopped
+* current timeline time
+* underrun count
+* device ready / preview failure state
+
+### Acceptance
+
+* App can play/pause/stop/seek audio preview.
+* Flutter can query status for UI/debugging.
+
+---
+
+## Phase 14 — Export path alignment
+
+### Goal
+
+Keep preview mixer reusable for future export without device coupling.
+
+### Share
+
+Preview and export should share:
+
+* audio layer model
+* sample-range math
+* gain/pan math
+* source decode/cache path where reasonable
+* deterministic mixer entry point
+
+Preview should not share:
+
+* miniaudio callback
+* realtime underrun behavior
+* silence-on-cache-miss fallback policy
+
+### Acceptance
+
+* Mixer can run outside realtime playback.
+* Export path can later reuse same core audio mix logic.
+
+---
+
+## V1 acceptance checklist
+
+Audio playback V1 is complete when:
+
+1. miniaudio device initializes and plays f32 stereo 48k output.
+2. Audio callback never blocks on FFmpeg/render/UI.
+3. Test tone playback works.
+4. Synthetic multi-clip mixing works.
+5. Audio import works for regular audio files.
+6. Video import can expose audio-capable placement.
+7. FFmpeg decodes source audio and libswresample normalizes it.
+8. Project has a real audio layer kind end-to-end.
+9. Audio layers save/load correctly.
+10. Imported audio sources can be placed on the active composition.
+11. Multiple audio layers can play together.
+12. Gain/mute/solo/pan work.
+13. Gain and pan are animatable through existing property/keyframe plumbing.
+14. Audio layer properties appear in the right properties window.
+15. Audio layers appear in the timeline with usable editing behavior.
+16. Seeking works.
+17. Playhead/render follow audio clock.
+18. Slow render skips visual frames instead of delaying audio.
+19. Severe drift fades/stops audio preview.
+20. Long sources can use chunked background cache.
+21. Missing chunks produce silence instead of callback stalls.
+22. Mixer can be reused outside realtime preview for future export.
+
+---
+
+## Out of scope for V1
+
+* AE-style audio slowdown/time-stretch.
+* Pitch-preserving time stretch.
+* Full audio effects stack.
+* Waveform-heavy polish if it delays core playback architecture.
+* VST/LV2/plugin hosting.
+* Surround output.
+* Hardware audio acceleration.
+* Perfect latency compensation.
+* Separate automation framework beyond existing keyframe/property system.
+
+---
+
+## Recommended implementation order
+
+1. miniaudio device wrapper + silence/test tone.
+2. audio clock and play/pause/seek.
+3. synthetic mixer.
+4. immutable snapshots.
+5. import/probe contract extension for audio sources.
+6. FFmpeg decode + swresample normalization.
+7. native audio layer kind + serialization.
+8. audio layer placement APIs and `EngineService` wiring.
+9. build real audio snapshots from project layers.
+10. right-panel audio properties + animatable gain/pan.
+11. timeline audio-layer presentation/editing.
+12. render follows audio clock.
+13. drift handling/fade-stop policy.
+14. export-compatible mixer entry point.
