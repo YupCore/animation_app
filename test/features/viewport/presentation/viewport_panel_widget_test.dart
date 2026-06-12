@@ -192,33 +192,34 @@ void main() {
     expect(preferencesStore.preferences.allowPreviewFrameDropping, isFalse);
   });
 
-  testWidgets('transform tool shows floating transform controls when selected', (
-    WidgetTester tester,
-  ) async {
-    final container = ProviderContainer.test(
-      overrides: [readyEngineServiceOverride(initialized: true)],
-    );
-    addTearDown(container.dispose);
-    await pumpAnimationApp(tester, container: container);
+  testWidgets(
+    'transform tool shows floating transform controls when selected',
+    (WidgetTester tester) async {
+      final container = ProviderContainer.test(
+        overrides: [readyEngineServiceOverride(initialized: true)],
+      );
+      addTearDown(container.dispose);
+      await pumpAnimationApp(tester, container: container);
 
-    // The default tool is now Selection (cursor); the floating transform
-    // window only appears once the user explicitly switches to the
-    // transform tool.
-    expect(
-      find.byKey(const ValueKey('viewport-transform-floating-window')),
-      findsNothing,
-    );
+      // The default tool is now Selection (cursor); the floating transform
+      // window only appears once the user explicitly switches to the
+      // transform tool.
+      expect(
+        find.byKey(const ValueKey('viewport-transform-floating-window')),
+        findsNothing,
+      );
 
-    container
-        .read(toolbarControllerProvider.notifier)
-        .selectTool(ToolId.transform);
-    await tester.pumpAndSettle();
+      container
+          .read(toolbarControllerProvider.notifier)
+          .selectTool(ToolId.transform);
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('viewport-transform-floating-window')),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.byKey(const ValueKey('viewport-transform-floating-window')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('transform controls open bottom right of viewport', (
     WidgetTester tester,
@@ -1181,9 +1182,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-folder-imported')));
     await tester.pumpAndSettle();
 
-    final source = find.byKey(
-      const ValueKey('media-import-tile-1'),
-    );
+    final source = find.byKey(const ValueKey('media-import-tile-1'));
     final target = find.byKey(const ValueKey('viewport-input-listener-1'));
     await tester.drag(
       source,
@@ -1203,6 +1202,56 @@ void main() {
     expect(timeline.layers.single.kind, EngineLayerKind.media);
     expect(timeline.layers.single.name, 'still.png');
   });
+
+  testWidgets(
+    'dropping imported video with audio into viewport creates both layers',
+    (WidgetTester tester) async {
+      final createMediaLayerCalls = <EngineCreateMediaLayerCall>[];
+      final createAudioLayerCalls = <EngineCreateAudioLayerCall>[];
+      final snapshot = _twoCompositionSnapshot(
+        importedMedia: [_importedVideo()],
+      );
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            projectSnapshot: snapshot,
+            createMediaLayerCalls: createMediaLayerCalls,
+            createAudioLayerCalls: createAudioLayerCalls,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await _pumpMediaAndViewport(tester, container);
+      container
+          .read(toolbarControllerProvider.notifier)
+          .selectTool(ToolId.brush);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('media-folder-imported')));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.byKey(const ValueKey('media-folder-imported')));
+      await tester.pumpAndSettle();
+
+      final source = find.byKey(const ValueKey('media-import-tile-2'));
+      final target = find.byKey(const ValueKey('viewport-input-listener-1'));
+      await tester.drag(
+        source,
+        tester.getCenter(target) - tester.getCenter(source),
+      );
+      await tester.pumpAndSettle();
+
+      expect(createMediaLayerCalls, hasLength(1));
+      expect(createAudioLayerCalls, hasLength(1));
+      expect(createAudioLayerCalls.single.sourceId, 2);
+      expect(createAudioLayerCalls.single.streamIndex, 1);
+      final timeline = container.read(timelinePanelControllerProvider);
+      expect(timeline.layers.map((layer) => layer.kind), [
+        EngineLayerKind.media,
+        EngineLayerKind.audio,
+      ]);
+    },
+  );
 
   testWidgets('visible active raster layer forwards brush stroke', (
     WidgetTester tester,
@@ -1664,6 +1713,42 @@ EngineImportedMediaSource _importedStill() {
     sourceRevision: 1,
     primaryUri: 'file:///D:/media/still.png',
     displayName: 'still.png',
+    sequencePattern: '',
+    sequenceEntries: <String>[],
+  );
+}
+
+EngineImportedMediaSource _importedVideo() {
+  return const EngineImportedMediaSource(
+    sourceId: 2,
+    sourceType: EngineMediaSourceType.video,
+    timingMode: EngineMediaTimingMode.preserveSourceTiming,
+    alphaMode: EngineMediaAlphaMode.straight,
+    hasVideo: true,
+    hasAudio: true,
+    canCreateMediaLayer: true,
+    canCreateAudioLayer: true,
+    audioStreamIndex: 1,
+    audioSampleRate: 44100,
+    audioChannelCount: 2,
+    streamIndex: 1,
+    width: 1920,
+    height: 1080,
+    sourceFpsNumerator: 24,
+    sourceFpsDenominator: 1,
+    interpretFpsNumerator: 24,
+    interpretFpsDenominator: 1,
+    durationFrames: 96,
+    defaultLayerDurationFrames: 96,
+    sourceInFrame: 0,
+    sourceOutFrameExclusive: 96,
+    sourceInSeconds: 0,
+    sourceOutSeconds: 4,
+    audioDurationSeconds: 4,
+    playbackRate: 1,
+    sourceRevision: 1,
+    primaryUri: 'file:///D:/media/clip.mp4',
+    displayName: 'clip.mp4',
     sequencePattern: '',
     sequenceEntries: <String>[],
   );

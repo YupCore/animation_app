@@ -4064,6 +4064,122 @@ TEST_F(EngineCommandFixture, AudioLayerMixItemsFollowAnimatedGainAndFrameRangeEd
     EXPECT_EQ(items[0].timeline_end_sample, 36000);
 }
 
+TEST_F(EngineCommandFixture, DeletingImportedVideoLayerHalvesDoesNotDeleteSiblingLayer) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.fps_numerator = 24u;
+    create_params.fps_denominator = 1u;
+    create_params.duration_frames = 48u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::ProjectDocument& document = session.document();
+    AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(document, 1u);
+    ASSERT_NE(composition, nullptr);
+
+    AnimationAPP::ImportedMediaSource imported;
+    imported.source_id = 91u;
+    imported.content.source_type = AnimationAPP::MediaSourceType::Video;
+    imported.content.primary_uri = "file:///D:/media/clip.mp4";
+    imported.content.stream_index = 1u;
+    imported.content.width = 1920u;
+    imported.content.height = 1080u;
+    imported.content.source_fps_num = 24u;
+    imported.content.source_fps_den = 1u;
+    imported.content.interpret_fps_num = 24u;
+    imported.content.interpret_fps_den = 1u;
+    imported.content.duration_frames = 48u;
+    imported.content.source_in_frame = 0;
+    imported.content.source_out_frame_exclusive = 48;
+    imported.content.source_in_seconds = 0.0;
+    imported.content.source_out_seconds = 2.0;
+    imported.content.playback_rate = 1.0f;
+    imported.content.timing_mode =
+        AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+    imported.content.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+    imported.display_name = "clip.mp4";
+    imported.default_layer_duration_frames = 48u;
+    imported.has_video = true;
+    imported.has_audio = true;
+    imported.audio_stream_index = 2u;
+    imported.audio_sample_rate = 44100u;
+    imported.audio_channel_count = 2u;
+    imported.audio_duration_seconds = 2.0;
+    imported.can_create_media_layer = true;
+    imported.can_create_audio_layer = true;
+    document.imported_media.push_back(imported);
+
+    std::uint32_t media_layer_id = 0u;
+    ASSERT_TRUE(session.createMediaLayer(
+        instance->renderer(),
+        1u,
+        imported,
+        AnimationAPP::FrameIndex{0},
+        48u,
+        1u,
+        "clip video",
+        &media_layer_id));
+    ASSERT_NE(media_layer_id, 0u);
+
+    AnimationAPP::AudioLayerContent audio;
+    audio.imported_source_id = imported.source_id;
+    audio.stream_index = imported.audio_stream_index;
+    audio.source_start_sample = 0;
+    audio.source_length_samples = 0;
+    audio.gain = 1.0f;
+    audio.pan = 0.0f;
+
+    std::uint32_t audio_layer_id = 0u;
+    ASSERT_TRUE(session.createAudioLayer(
+        instance->renderer(),
+        1u,
+        audio,
+        AnimationAPP::FrameIndex{0},
+        48u,
+        2u,
+        "clip audio",
+        &audio_layer_id));
+    ASSERT_NE(audio_layer_id, 0u);
+
+    std::vector<AnimationAPP::AudioLayerMixItem> items;
+    ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].layer_id, audio_layer_id);
+
+    ASSERT_TRUE(instance->deleteLayer(1u, media_layer_id));
+    ASSERT_EQ(composition->layers.size(), 1u);
+    EXPECT_EQ(composition->layers[0].id, audio_layer_id);
+    EXPECT_NE(AnimationAPP::audio_content(composition->layers[0]), nullptr);
+    ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].layer_id, audio_layer_id);
+
+    ASSERT_TRUE(session.createMediaLayer(
+        instance->renderer(),
+        1u,
+        imported,
+        AnimationAPP::FrameIndex{0},
+        48u,
+        1u,
+        "clip video",
+        &media_layer_id));
+    ASSERT_NE(media_layer_id, 0u);
+
+    ASSERT_TRUE(instance->deleteLayer(1u, audio_layer_id));
+    ASSERT_EQ(composition->layers.size(), 1u);
+    EXPECT_EQ(composition->layers[0].id, media_layer_id);
+    EXPECT_NE(AnimationAPP::media_content(composition->layers[0]), nullptr);
+    ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
+    EXPECT_TRUE(items.empty());
+}
+
 TEST_F(EngineCommandFixture, LayerPropertiesCommandUpdatesSummaryAndClampsOpacity) {
     create_engine();
 

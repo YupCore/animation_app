@@ -580,6 +580,34 @@ class MediaImportController extends Notifier<MediaImportState> {
     }
   }
 
+  Future<bool> placeImportedMediaAtActiveFrame({
+    required EngineImportedMediaSource imported,
+    int? compositionId,
+    int? startFrame,
+    String? name,
+  }) async {
+    if (imported.canCreateMediaLayer) {
+      final createdMedia = await createMediaLayerForImported(
+        imported: imported,
+        compositionId: compositionId,
+        startFrame: startFrame,
+        name: name,
+      );
+      if (!createdMedia) {
+        return false;
+      }
+    }
+    if (imported.canCreateAudioLayer) {
+      return createAudioLayerForImported(
+        imported: imported,
+        compositionId: compositionId,
+        startFrame: startFrame,
+        name: name,
+      );
+    }
+    return false;
+  }
+
   Future<bool> createAudioLayerForImported({
     required EngineImportedMediaSource imported,
     int? compositionId,

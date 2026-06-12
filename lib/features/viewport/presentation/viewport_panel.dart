@@ -1334,7 +1334,7 @@ class _ViewportCompositionDropTargetState
           unawaited(
             ref
                 .read(mediaImportControllerProvider.notifier)
-                .createMediaLayerForImported(imported: data.imported),
+                .placeImportedMediaAtActiveFrame(imported: data.imported),
           );
         }
       },

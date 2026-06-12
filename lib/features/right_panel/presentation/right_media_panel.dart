@@ -1044,15 +1044,28 @@ class _ImportedMediaTile extends ConsumerWidget {
     );
     return ContextMenu(
       items: [
+        if (imported.canCreateMediaLayer && imported.canCreateAudioLayer)
+          MenuButton(
+            onPressed: (context) => _placeImportedMedia(ref, imported),
+            child: const Text('Place Video + Audio At Active Frame'),
+          ),
         if (imported.canCreateMediaLayer)
           MenuButton(
             onPressed: (context) => _createMediaLayer(ref, imported),
-            child: const Text('Place Visual At Active Frame'),
+            child: Text(
+              imported.canCreateAudioLayer
+                  ? 'Place Visual Only At Active Frame'
+                  : 'Place Visual At Active Frame',
+            ),
           ),
         if (imported.canCreateAudioLayer)
           MenuButton(
             onPressed: (context) => _createAudioLayer(ref, imported),
-            child: const Text('Place Audio At Active Frame'),
+            child: Text(
+              imported.canCreateMediaLayer
+                  ? 'Place Audio Only At Active Frame'
+                  : 'Place Audio At Active Frame',
+            ),
           ),
         MenuButton(
           onPressed: (context) => _showSourcePath(ref, imported),
@@ -1072,6 +1085,14 @@ class _ImportedMediaTile extends ConsumerWidget {
               visual: visual,
             )
           : visual,
+    );
+  }
+
+  void _placeImportedMedia(WidgetRef ref, EngineImportedMediaSource imported) {
+    unawaited(
+      ref
+          .read(mediaImportControllerProvider.notifier)
+          .placeImportedMediaAtActiveFrame(imported: imported),
     );
   }
 
@@ -1130,7 +1151,8 @@ class _ImportedMediaTile extends ConsumerWidget {
   }
 
   static String _labelForSource(EngineImportedMediaSource imported) {
-    if (imported.sourceType == EngineMediaSourceType.video && imported.hasAudio) {
+    if (imported.sourceType == EngineMediaSourceType.video &&
+        imported.hasAudio) {
       return 'Video + Audio';
     }
     return switch (imported.sourceType) {
