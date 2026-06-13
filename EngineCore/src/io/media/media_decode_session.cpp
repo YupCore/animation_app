@@ -1035,6 +1035,9 @@ struct MediaDecodeSession::Impl {
     info.last_converted_frame_count = 0u;
     info.last_seek_performed = false;
     info.last_decode_millis = 0.0;
+    info.last_raw_decode_millis = 0.0;
+    info.last_hw_transfer_millis = 0.0;
+    info.last_materialize_millis = 0.0;
     info.last_wall_millis = 0.0;
     const double target_seconds = std::max(0.0, seconds);
     const std::int64_t target_frame_index = ffmpeg_utils::seconds_to_frame_index(
@@ -1095,7 +1098,7 @@ struct MediaDecodeSession::Impl {
     std::int64_t candidate_frame_index = -1;
     double pending_seconds = 0.0;
     std::int64_t pending_frame_index = -1;
-    double decode_work_millis = 0.0;
+    double raw_decode_millis = 0.0;
 
     // We hold the most recently decoded AVFrame in one of two staging
     // frames so that we can extract the plane bytes only for the *final*
@@ -1113,7 +1116,7 @@ struct MediaDecodeSession::Impl {
       const auto read_start = std::chrono::steady_clock::now();
       const FrameReadStatus read_status =
           readNextDecodedFrame(&frame, &frame_seconds, &frame_index);
-      decode_work_millis +=
+      raw_decode_millis +=
           std::chrono::duration<double, std::milli>(
               std::chrono::steady_clock::now() - read_start)
               .count();
@@ -1160,13 +1163,8 @@ struct MediaDecodeSession::Impl {
     }
 
     if (have_pending) {
-      const auto extract_pending_start = std::chrono::steady_clock::now();
       const bool extracted_pending =
           extractDecodedFrame(*pending_stage.frame, &decoded_pending);
-      decode_work_millis +=
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - extract_pending_start)
-              .count();
       if (!extracted_pending) {
         av_frame_unref(candidate_stage.frame);
         av_frame_unref(pending_stage.frame);
@@ -1192,13 +1190,8 @@ struct MediaDecodeSession::Impl {
 
     if (have_candidate) {
       DecodedVideoFrame decoded_current;
-      const auto extract_candidate_start = std::chrono::steady_clock::now();
       const bool extracted_candidate =
           extractDecodedFrame(*candidate_stage.frame, &decoded_current);
-      decode_work_millis +=
-          std::chrono::duration<double, std::milli>(
-              std::chrono::steady_clock::now() - extract_candidate_start)
-              .count();
       if (!extracted_candidate) {
         av_frame_unref(candidate_stage.frame);
         if (allow_runtime_fallback &&
@@ -1234,17 +1227,24 @@ struct MediaDecodeSession::Impl {
     info.last_resolved_frame_index = current_frame.frame_index;
     // decode_ms should reflect the exact frame batch work done inside this
     // request, not caller-side scheduling gaps between decode polls.
-    info.last_decode_millis = decode_work_millis;
+    info.last_raw_decode_millis = raw_decode_millis;
+    info.last_decode_millis =
+        info.last_raw_decode_millis +
+        info.last_hw_transfer_millis +
+        info.last_materialize_millis;
     info.last_wall_millis = finish_wall_millis();
     if (playback_trace_enabled()) {
       ENGINE_LOG(
-          "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f wall_ms=%.3f decoded=%u converted=%u seek=%d",
+          "MediaDecodeSession::decodeFrameAtSeconds - path=%s target=%.6f resolved=%.6f frame=%lld backend=%s decode_ms=%.3f raw_ms=%.3f hw_transfer_ms=%.3f materialize_ms=%.3f wall_ms=%.3f decoded=%u converted=%u seek=%d",
           info.source_path.c_str(),
           target_seconds,
           info.last_resolved_seconds,
           static_cast<long long>(info.last_resolved_frame_index),
           media_decode_backend_name(info.selected_backend),
           info.last_decode_millis,
+          info.last_raw_decode_millis,
+          info.last_hw_transfer_millis,
+          info.last_materialize_millis,
           info.last_wall_millis,
           info.last_decoded_frame_count,
           info.last_converted_frame_count,
@@ -1477,8 +1477,13 @@ struct MediaDecodeSession::Impl {
     const AVFrame* source = &frame;
     if (is_hw) {
       av_frame_unref(transfer_frame.frame);
+      const auto transfer_start = std::chrono::steady_clock::now();
       const int transfer_ret =
           av_hwframe_transfer_data(transfer_frame.frame, &frame, 0);
+      info.last_hw_transfer_millis +=
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - transfer_start)
+              .count();
       if (transfer_ret < 0) {
         last_error_message =
             "hw transfer failed: " + ffmpeg_utils::error_string(transfer_ret);
@@ -1500,6 +1505,7 @@ struct MediaDecodeSession::Impl {
       return false;
     }
 
+    const auto materialize_start = std::chrono::steady_clock::now();
     if (chroma_plane_count(source_format) > 0) {
       if (!extract_planar_frame(*source, source_format, out)) {
         last_error_message = "planar frame extraction failed";
@@ -1516,6 +1522,10 @@ struct MediaDecodeSession::Impl {
         return false;
       }
     }
+    info.last_materialize_millis +=
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - materialize_start)
+            .count();
     ++info.last_converted_frame_count;
     return true;
   }

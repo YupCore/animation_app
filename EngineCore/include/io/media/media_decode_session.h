@@ -74,6 +74,11 @@ struct MediaDecodeSessionInfo {
   // Time spent doing the exact decode/extract batch for the last request.
   // Excludes caller-side idle time between decode polls.
   double last_decode_millis = 0.0;
+  // Split of last_decode_millis. Raw decode is demux/send/receive work;
+  // hardware transfer is hwframe download; materialize is CPU-side frame copy.
+  double last_raw_decode_millis = 0.0;
+  double last_hw_transfer_millis = 0.0;
+  double last_materialize_millis = 0.0;
   // Full wall-clock time for the last request, including seeks, frame reuse,
   // and any blocking inside the decode path.
   double last_wall_millis = 0.0;

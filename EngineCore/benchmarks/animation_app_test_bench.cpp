@@ -71,6 +71,9 @@ struct MeasurementRow {
     std::int64_t resolved_frame_index = -1;
     double end_to_end_ms = 0.0;
     double decode_ms = 0.0;
+    double decode_raw_ms = 0.0;
+    double decode_hw_transfer_ms = 0.0;
+    double decode_materialize_ms = 0.0;
     double decode_wall_ms = 0.0;
     double upload_cpu_ms = 0.0;
     double render_cpu_ms = 0.0;
@@ -612,6 +615,7 @@ bool write_csv(
     }
     out << "pass_index,sample_offset,requested_seconds,requested_frame_index,"
            "resolved_seconds,resolved_frame_index,end_to_end_ms,decode_ms,"
+           "decode_raw_ms,decode_hw_transfer_ms,decode_materialize_ms,"
            "decode_wall_ms,upload_cpu_ms,present_cpu_ms,readback_cpu_ms,"
            "upload_gpu_ns,present_gpu_ns,checksum\n";
     out << std::fixed << std::setprecision(6);
@@ -624,6 +628,9 @@ bool write_csv(
             << row.resolved_frame_index << ','
             << row.end_to_end_ms << ','
             << row.decode_ms << ','
+            << row.decode_raw_ms << ','
+            << row.decode_hw_transfer_ms << ','
+            << row.decode_materialize_ms << ','
             << row.decode_wall_ms << ','
             << row.upload_cpu_ms << ','
             << row.present_cpu_ms << ','
@@ -983,6 +990,11 @@ bool run_direct_benchmark(
             }
 
             row.decode_ms = active_session->info().last_decode_millis;
+            row.decode_raw_ms = active_session->info().last_raw_decode_millis;
+            row.decode_hw_transfer_ms =
+                active_session->info().last_hw_transfer_millis;
+            row.decode_materialize_ms =
+                active_session->info().last_materialize_millis;
             row.decode_wall_ms = active_session->info().last_wall_millis;
             row.resolved_seconds = active_session->info().last_resolved_seconds;
             row.resolved_frame_index =
@@ -1148,6 +1160,11 @@ bool run_decode_only_benchmark(
             }
 
             row.decode_ms = active_session->info().last_decode_millis;
+            row.decode_raw_ms = active_session->info().last_raw_decode_millis;
+            row.decode_hw_transfer_ms =
+                active_session->info().last_hw_transfer_millis;
+            row.decode_materialize_ms =
+                active_session->info().last_materialize_millis;
             row.decode_wall_ms = active_session->info().last_wall_millis;
             row.resolved_seconds = active_session->info().last_resolved_seconds;
             row.resolved_frame_index =
@@ -1568,6 +1585,9 @@ int main(int argc, char** argv) {
 
     StatsSummary end_to_end_stats;
     StatsSummary decode_stats;
+    StatsSummary decode_raw_stats;
+    StatsSummary decode_hw_transfer_stats;
+    StatsSummary decode_materialize_stats;
     StatsSummary render_stats;
     StatsSummary upload_stats;
     StatsSummary present_stats;
@@ -1575,6 +1595,9 @@ int main(int argc, char** argv) {
     for (const MeasurementRow& row : rows) {
         end_to_end_stats.add(row.end_to_end_ms);
         decode_stats.add(row.decode_ms);
+        decode_raw_stats.add(row.decode_raw_ms);
+        decode_hw_transfer_stats.add(row.decode_hw_transfer_ms);
+        decode_materialize_stats.add(row.decode_materialize_ms);
         render_stats.add(row.render_cpu_ms);
         upload_stats.add(row.upload_cpu_ms);
         present_stats.add(row.present_cpu_ms);
@@ -1624,6 +1647,18 @@ int main(int argc, char** argv) {
         std::cout << "  decode_ms avg/min/max: " << decode_stats.average_ms()
                   << " / " << decode_stats.min_ms
                   << " / " << decode_stats.max_ms << '\n';
+        std::cout << "  decode_raw_ms avg/min/max: "
+                  << decode_raw_stats.average_ms()
+                  << " / " << decode_raw_stats.min_ms
+                  << " / " << decode_raw_stats.max_ms << '\n';
+        std::cout << "  decode_hw_transfer_ms avg/min/max: "
+                  << decode_hw_transfer_stats.average_ms()
+                  << " / " << decode_hw_transfer_stats.min_ms
+                  << " / " << decode_hw_transfer_stats.max_ms << '\n';
+        std::cout << "  decode_materialize_ms avg/min/max: "
+                  << decode_materialize_stats.average_ms()
+                  << " / " << decode_materialize_stats.min_ms
+                  << " / " << decode_materialize_stats.max_ms << '\n';
     }
     if (config.pipeline == BenchmarkPipeline::DecodeUploadPresent) {
         std::cout << "  upload_cpu_ms avg/min/max: " << upload_stats.average_ms()
