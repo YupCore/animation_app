@@ -4,6 +4,7 @@
 #include "io/media/media_importer.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -116,8 +117,11 @@ struct DecodedVideoFrame {
   // YUV plane data. `plane_offsets[i]` and `plane_strides[i]` describe
   // plane i. For NV12, plane 0 is Y (width x height) and plane 1 is the
   // interleaved UV plane (width/2 x height/2). For YUV420P, planes 0..2
-  // are Y, U, V.
+  // are Y, U, V. `plane_data` is the owned/tight fallback. Video decode may
+  // instead retain the FFmpeg frame and expose the original plane pointers.
   std::vector<std::uint8_t> plane_data;
+  std::shared_ptr<void> external_frame_owner;
+  std::array<const std::uint8_t*, 4> plane_ptrs{};
   std::array<std::size_t, 4> plane_offsets{};
   std::array<int, 4> plane_strides{};
   std::array<int, 4> plane_widths{};
@@ -128,6 +132,46 @@ struct DecodedVideoFrame {
 
   // RGBA8 fallback path used when the source format is already RGBA-like.
   std::vector<std::uint8_t> pixels;
+  const std::uint8_t* rgba_ptr = nullptr;
+  int rgba_stride = 0;
+
+  const std::uint8_t* planeData(int plane) const {
+    if (plane < 0 || plane >= static_cast<int>(plane_ptrs.size())) {
+      return nullptr;
+    }
+    if (plane_ptrs[static_cast<std::size_t>(plane)]) {
+      return plane_ptrs[static_cast<std::size_t>(plane)];
+    }
+    const std::size_t offset = plane_offsets[static_cast<std::size_t>(plane)];
+    return offset < plane_data.size() ? plane_data.data() + offset : nullptr;
+  }
+
+  const std::uint8_t* rgbaData() const {
+    return rgba_ptr ? rgba_ptr : pixels.data();
+  }
+
+  std::size_t payloadByteSize() const {
+    if (!plane_data.empty()) {
+      return plane_data.size();
+    }
+    if (!pixels.empty()) {
+      return pixels.size();
+    }
+    std::size_t total = 0u;
+    if (has_yuv_planes) {
+      for (std::size_t plane = 0; plane < plane_ptrs.size(); ++plane) {
+        if (plane_ptrs[plane] && plane_strides[plane] > 0 &&
+            plane_heights[plane] > 0) {
+          total += static_cast<std::size_t>(plane_strides[plane]) *
+                   static_cast<std::size_t>(plane_heights[plane]);
+        }
+      }
+    } else if (rgba_ptr && rgba_stride > 0 && height > 0) {
+      total = static_cast<std::size_t>(rgba_stride) *
+              static_cast<std::size_t>(height);
+    }
+    return total;
+  }
 };
 
 // Read one numbered image-sequence frame as RGBA8 into `out_image`.

@@ -35,6 +35,17 @@ using FfmpegPacket = ffmpeg_utils::FfmpegPacket;
 using FfmpegFrame = ffmpeg_utils::FfmpegFrame;
 using FfmpegBufferRef = ffmpeg_utils::FfmpegBufferRef;
 
+std::shared_ptr<void> retain_av_frame(const AVFrame& frame) {
+  AVFrame* clone = av_frame_clone(&frame);
+  if (!clone) {
+    return {};
+  }
+  return std::shared_ptr<void>(clone, [](void* ptr) {
+    AVFrame* owned = static_cast<AVFrame*>(ptr);
+    av_frame_free(&owned);
+  });
+}
+
 struct VideoFrameCache {
   bool valid = false;
   std::shared_ptr<const DecodedVideoFrame> frame;
@@ -410,6 +421,10 @@ bool extract_planar_frame(
   out->yuv_bits_per_sample = yuv_bits_per_sample(format);
   out->yuv_uv_swapped = format == AV_PIX_FMT_NV21;
   out->pixels.clear();
+  out->rgba_ptr = nullptr;
+  out->rgba_stride = 0;
+  out->external_frame_owner.reset();
+  out->plane_ptrs.fill(nullptr);
   out->plane_data.clear();
   out->plane_offsets.fill(0u);
   out->plane_strides.fill(0);
@@ -519,6 +534,8 @@ bool extract_rgba_frame(
   out->color_matrix = map_color_matrix(source.colorspace, format);
   out->color_transfer = map_color_transfer(source.color_trc);
   out->plane_data.clear();
+  out->external_frame_owner.reset();
+  out->plane_ptrs.fill(nullptr);
   out->plane_offsets.fill(0u);
   out->plane_strides.fill(0);
   out->plane_widths.fill(0);
@@ -528,6 +545,8 @@ bool extract_rgba_frame(
   if (source.linesize[0] < row_bytes) {
     return false;
   }
+  out->rgba_ptr = nullptr;
+  out->rgba_stride = row_bytes;
   const std::size_t total = static_cast<std::size_t>(row_bytes) *
                             static_cast<std::size_t>(height);
   out->pixels.resize(total);
@@ -549,6 +568,131 @@ bool extract_rgba_frame(
   } else {
     std::memset(out->pixels.data(), 0, total);
   }
+  return true;
+}
+
+bool attach_planar_frame_view(
+    const AVFrame& source,
+    AVPixelFormat format,
+    DecodedVideoFrame* out) {
+  if (!out) {
+    return false;
+  }
+  const int width = source.width;
+  const int height = source.height;
+  if (width <= 0 || height <= 0) {
+    return false;
+  }
+
+  const int chroma_planes = chroma_plane_count(format);
+  const int horizontal_subsample = yuv_is_420(format) ? 2 : 1;
+  const int vertical_subsample = yuv_is_420(format) ? 2 : 1;
+  const int chroma_width =
+      (width + horizontal_subsample - 1) / horizontal_subsample;
+  const int chroma_height =
+      (height + vertical_subsample - 1) / vertical_subsample;
+  const int sample_bytes = yuv_sample_bytes(format) == 2 ? 2 : 1;
+  const int y_row_bytes = width * sample_bytes;
+  const int planar_chroma_row_bytes = chroma_width * sample_bytes;
+  const int interleaved_chroma_row_bytes = chroma_width * 2 * sample_bytes;
+  if (!source.data[0] || source.linesize[0] < y_row_bytes) {
+    return false;
+  }
+  if (chroma_planes == 1) {
+    if (!source.data[1] || source.linesize[1] < interleaved_chroma_row_bytes) {
+      return false;
+    }
+  } else if (!source.data[1] || !source.data[2] ||
+             source.linesize[1] < planar_chroma_row_bytes ||
+             source.linesize[2] < planar_chroma_row_bytes) {
+    return false;
+  }
+
+  std::shared_ptr<void> owner = retain_av_frame(source);
+  if (!owner) {
+    return false;
+  }
+
+  out->width = width;
+  out->height = height;
+  out->source_format = static_cast<int>(format);
+  out->has_yuv_planes = true;
+  out->color_range = map_color_range(source.color_range);
+  out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->color_transfer = map_color_transfer(source.color_trc);
+  out->yuv_sample_bytes = sample_bytes;
+  out->yuv_bits_per_sample = yuv_bits_per_sample(format);
+  out->yuv_uv_swapped = format == AV_PIX_FMT_NV21;
+  out->pixels.clear();
+  out->rgba_ptr = nullptr;
+  out->rgba_stride = 0;
+  out->plane_data.clear();
+  out->plane_offsets.fill(0u);
+  out->plane_ptrs.fill(nullptr);
+  out->plane_strides.fill(0);
+  out->plane_widths.fill(0);
+  out->plane_heights.fill(0);
+  out->external_frame_owner = std::move(owner);
+
+  out->plane_ptrs[0] = source.data[0];
+  out->plane_strides[0] = source.linesize[0];
+  out->plane_widths[0] = width;
+  out->plane_heights[0] = height;
+  if (chroma_planes == 1) {
+    out->plane_ptrs[1] = source.data[1];
+    out->plane_strides[1] = source.linesize[1];
+    out->plane_widths[1] = chroma_width;
+    out->plane_heights[1] = chroma_height;
+  } else {
+    out->plane_ptrs[1] = source.data[1];
+    out->plane_ptrs[2] = source.data[2];
+    out->plane_strides[1] = source.linesize[1];
+    out->plane_strides[2] = source.linesize[2];
+    out->plane_widths[1] = chroma_width;
+    out->plane_widths[2] = chroma_width;
+    out->plane_heights[1] = chroma_height;
+    out->plane_heights[2] = chroma_height;
+  }
+  return true;
+}
+
+bool attach_rgba_frame_view(
+    const AVFrame& source,
+    AVPixelFormat format,
+    DecodedVideoFrame* out) {
+  if (!out) {
+    return false;
+  }
+  const int width = source.width;
+  const int height = source.height;
+  if (width <= 0 || height <= 0) {
+    return false;
+  }
+  const int row_bytes = width * 4;
+  if (!source.data[0] || source.linesize[0] < row_bytes) {
+    return false;
+  }
+  std::shared_ptr<void> owner = retain_av_frame(source);
+  if (!owner) {
+    return false;
+  }
+  out->width = width;
+  out->height = height;
+  out->source_format = static_cast<int>(format);
+  out->has_yuv_planes = false;
+  out->color_range = map_color_range(source.color_range);
+  out->color_matrix = map_color_matrix(source.colorspace, format);
+  out->color_transfer = map_color_transfer(source.color_trc);
+  out->plane_data.clear();
+  out->plane_offsets.fill(0u);
+  out->plane_ptrs.fill(nullptr);
+  out->plane_strides.fill(0);
+  out->plane_widths.fill(0);
+  out->plane_heights.fill(0);
+  out->pixels.clear();
+  out->rgba_ptr = source.data[0];
+  out->rgba_stride = source.linesize[0];
+  out->external_frame_owner = std::move(owner);
   return true;
 }
 
@@ -1463,10 +1607,9 @@ struct MediaDecodeSession::Impl {
   }
 
   // Resolve a raw decoded AVFrame into a DecodedVideoFrame. The output keeps
-  // the original ffmpeg pixel format untouched: planar YUV sources stay as
-  // plane bytes for the upload-cache shader pass, and RGBA-equivalent
-  // sources are copied as tightly packed RGBA8. No CPU color conversion or
-  // alpha-fill happens here.
+  // the original FFmpeg pixel format and retains the AVFrame buffers so the
+  // upload-cache shader pass can read the original planes directly. No CPU
+  // color conversion, alpha-fill, or tight frame copy happens here.
   bool extractDecodedFrame(const AVFrame& frame, DecodedVideoFrame* out) {
     if (!out) {
       return false;
@@ -1507,7 +1650,7 @@ struct MediaDecodeSession::Impl {
 
     const auto materialize_start = std::chrono::steady_clock::now();
     if (chroma_plane_count(source_format) > 0) {
-      if (!extract_planar_frame(*source, source_format, out)) {
+      if (!attach_planar_frame_view(*source, source_format, out)) {
         last_error_message = "planar frame extraction failed";
         return false;
       }
@@ -1517,7 +1660,7 @@ struct MediaDecodeSession::Impl {
       // detect it by `source_format` and can reroute through their own
       // conversion path; the renderer does not currently request such
       // codecs via the video source.
-      if (!extract_rgba_frame(*source, source_format, out)) {
+      if (!attach_rgba_frame_view(*source, source_format, out)) {
         last_error_message = "rgba frame extraction failed";
         return false;
       }

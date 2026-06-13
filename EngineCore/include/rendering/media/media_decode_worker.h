@@ -19,8 +19,8 @@ namespace AnimationAPP {
 namespace media { struct HardwareCapabilities; }
 
 struct MediaDecodeWorkerCacheConfig {
-    std::size_t max_frames = 12u;
-    std::size_t max_bytes = 384u * 1024u * 1024u;
+    std::size_t max_frames = 4u;
+    std::size_t max_bytes = 96u * 1024u * 1024u;
 };
 
 struct MediaDecodeWorkerKey {

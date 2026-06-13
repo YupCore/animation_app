@@ -120,9 +120,13 @@ bool MediaFrameUploadCache::uploadYuv(
     if (frame.plane_heights[0] <= 0 || frame.plane_strides[0] <= 0) {
         return false;
     }
+    if (!frame.planeData(0)) {
+        return false;
+    }
     const bool interleaved_chroma = yuv_has_interleaved_chroma(frame);
     if (interleaved_chroma) {
-        if (frame.plane_heights[1] <= 0 || frame.plane_strides[1] <= 0) {
+        if (frame.plane_heights[1] <= 0 || frame.plane_strides[1] <= 0 ||
+            !frame.planeData(1)) {
             return false;
         }
     } else {
@@ -165,7 +169,7 @@ bool MediaFrameUploadCache::uploadYuv(
             frame.plane_heights[0],
             GL_RED,
             yuv_upload_type(sample_bytes),
-            frame.plane_data.data() + frame.plane_offsets[0]);
+            frame.planeData(0));
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
 
@@ -187,7 +191,7 @@ bool MediaFrameUploadCache::uploadYuv(
             frame.plane_heights[1],
             GL_RG,
             yuv_upload_type(sample_bytes),
-            frame.plane_data.data() + frame.plane_offsets[1]);
+            frame.planeData(1));
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     } else {
         // YUV420P family: upload U and V directly as separate R textures.
@@ -196,8 +200,11 @@ bool MediaFrameUploadCache::uploadYuv(
         const int chroma_height = frame.plane_heights[1];
         const int u_stride = frame.plane_strides[1];
         const int v_stride = frame.plane_strides[2];
-        const std::uint8_t* u_src = frame.plane_data.data() + frame.plane_offsets[1];
-        const std::uint8_t* v_src = frame.plane_data.data() + frame.plane_offsets[2];
+        const std::uint8_t* u_src = frame.planeData(1);
+        const std::uint8_t* v_src = frame.planeData(2);
+        if (!u_src || !v_src) {
+            return false;
+        }
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, m_uv_scratch.getID());
         glPixelStorei(GL_UNPACK_ROW_LENGTH, u_stride / sample_bytes);
@@ -277,7 +284,8 @@ bool MediaFrameUploadCache::uploadRgba(
     }
     const std::size_t expected_size = static_cast<std::size_t>(frame.width) *
                                       static_cast<std::size_t>(frame.height) * 4u;
-    if (frame.pixels.size() < expected_size) {
+    if (!frame.rgbaData() ||
+        (!frame.rgba_ptr && frame.pixels.size() < expected_size)) {
         return false;
     }
 
@@ -292,7 +300,10 @@ bool MediaFrameUploadCache::uploadRgba(
     {
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, scratch_tex->getID());
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, frame.width);
+        const int source_stride = frame.rgba_stride > 0
+            ? frame.rgba_stride
+            : frame.width * 4;
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, source_stride / 4);
         glTexSubImage2D(
             GL_TEXTURE_2D,
             0,
@@ -302,7 +313,7 @@ bool MediaFrameUploadCache::uploadRgba(
             frame.height,
             GL_RGBA,
             GL_UNSIGNED_BYTE,
-            frame.pixels.data());
+            frame.rgbaData());
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
 

@@ -633,7 +633,7 @@ void MediaDecodeWorker::trimCacheLocked() {
 
 std::size_t MediaDecodeWorker::estimateFrameBytes(
     const DecodedVideoFrame& frame) {
-    return frame.pixels.size() + frame.plane_data.size();
+    return frame.payloadByteSize();
 }
 
 } // namespace AnimationAPP

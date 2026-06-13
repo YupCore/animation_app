@@ -670,10 +670,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
             std::chrono::duration_cast<std::chrono::microseconds>(
                 upload_end - upload_start)
                 .count());
-        const std::size_t payload_bytes =
-            decoded_frame->has_yuv_planes
-                ? decoded_frame->plane_data.size()
-                : decoded_frame->pixels.size();
+        const std::size_t payload_bytes = decoded_frame->payloadByteSize();
         ENGINE_LOG(
             "[playback.trace] media_upload source=%s frame=%lld format=%s bytes=%llu upload_us=%llu",
             source.sample_source_id.c_str(),
