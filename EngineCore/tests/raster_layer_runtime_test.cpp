@@ -1,15 +1,9 @@
-#ifdef _WIN32
-
-#include "gl_test_fixture.h"
-
 #include "project/project_document.h"
 #include "rendering/raster/raster_layer_runtime.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <filesystem>
-#include <memory>
 #include <utility>
 #include <vector>
 
@@ -66,9 +60,6 @@ RasterRuntimeDocument make_raster_runtime_document(
     result.layer_id = layer->id;
     return result;
 }
-
-class RasterLayerRuntimeGlFixture : public animationapp_test::GlTestFixture {};
-
 } // namespace
 
 TEST(RasterLayerRuntimeTest, ReusedDrawingSpansCreateOneRuntimeBinding) {
@@ -156,33 +147,3 @@ TEST(RasterLayerRuntimeTest, CrossLayerReferencesShareOneRuntimeState) {
     ASSERT_NE(second, nullptr);
     EXPECT_EQ(first, second);
 }
-
-TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
-    RasterRuntimeDocument fixture = make_raster_runtime_document({
-        {0, 2, 11u},
-    });
-
-    AnimationAPP::RasterLayerRuntimeTable runtimes;
-    ASSERT_TRUE(runtimes.rebuild(fixture.document));
-
-    const AnimationAPP::RasterLayerRuntimeKey key{
-        fixture.composition_id,
-        fixture.layer_id,
-        11u,
-    };
-    ASSERT_TRUE(runtimes.ensureDrawingRuntime(key, 16u, 16u));
-    AnimationAPP::RasterLayerRuntimeState* runtime = runtimes.find(key);
-    ASSERT_NE(runtime, nullptr);
-    ASSERT_NE(runtime->paint_workspace, nullptr);
-    ASSERT_TRUE(runtime->paint_workspace->isValid());
-
-    runtimes.backupAndReleaseGpuResourcesForPlatformBackup();
-    runtimes.recreateGpuResourcesForContextRestore();
-
-    runtime = runtimes.find(key);
-    ASSERT_NE(runtime, nullptr);
-    ASSERT_NE(runtime->paint_workspace, nullptr);
-    EXPECT_TRUE(runtime->paint_workspace->isValid());
-}
-
-#endif

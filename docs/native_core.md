@@ -920,24 +920,33 @@ Windows native quick path:
 ```bash
 cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --preset x64-debug-tests -S EngineCore"
 cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_core_tests"
-cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_tests"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_render_contract_tests"
+cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && cmake --build EngineCore/out/build/x64-debug-tests --target engine_gl_low_level_tests"
 cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir EngineCore/out/build/x64-debug-tests --output-on-failure"
 ```
+
+Current suite split:
+
+- `engine_core_tests`: pure/core tests. Discovered names are prefixed `core::`.
+- `engine_render_contract_tests`: renderer behavior coverage that requires the shared GL harness. Discovered names are prefixed `render_contract::`.
+- `engine_gl_low_level_tests`: explicit GL state/lifecycle/contract tests. Discovered names are prefixed `gl_low_level::`.
 
 Windows targeted-test path:
 
 - Prefer `cmd /c` or `shell: cmd` for `ctest` filter commands on Windows.
 - Do not send `ctest -R "A|B|C"` through PowerShell unless you have escaped it for PowerShell parsing. Unescaped `|` is a pipeline operator there and the command can fail before `ctest` sees the regex.
-- Good pattern:
+- Good patterns:
 
 ```bash
-cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"MyFixture\\.MyCase|OtherFixture\\.OtherCase\" --output-on-failure"
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -R \"^core::MediaProbeTest\\.ProbePngFileClassifiesAsStaticImage$\" --output-on-failure"
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-tests -R \"^render_contract::TiledLayerAssemblerFixture\\.AssemblesTilesIntoOneLayerSourceFramebuffer$\" --output-on-failure"
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-gl-low-level-tests -R \"^gl_low_level::LayerCompositePassContract\\.BeginCompositionTargetLeavesTargetBoundAndRestoresState$\" --output-on-failure"
 ```
 
 - If `ctest -R` unexpectedly reports `No tests were found`, do not guess. First list discovered names:
 
 ```bash
-cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -N | findstr /I TiledLayerAssembler"
+cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -N | findstr /I render_contract::TiledLayerAssembler"
 ```
 
 - Then either:
@@ -948,7 +957,11 @@ cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\
 cmd /c "cd /d D:\source\animation_app\EngineCore && call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --preset x64-debug-tests -I 571,575 --output-on-failure"
 ```
 
-- Practical rule: for one test, prefer exact full discovered name. For several adjacent tests in one fixture, `ctest -N` then `ctest -I` is often the least fragile option in this repo's Windows setup.
+- Practical rule: prefer the suite-specific preset when the bucket is known:
+  - `x64-debug-tests` for mixed/full runs and `core::...`
+  - `x64-debug-gl-tests` for `render_contract::...`
+  - `x64-debug-gl-low-level-tests` for `gl_low_level::...`
+- For one test, prefer the exact full discovered name including the prefix. For several adjacent tests in one fixture, `ctest -N` then `ctest -I` is often the least fragile option in this repo's Windows setup.
 
 Integrated Windows path:
 

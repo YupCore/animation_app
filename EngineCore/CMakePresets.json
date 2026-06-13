@@ -144,10 +144,18 @@
     },
     {
       "name": "x64-debug-gl-tests",
-      "displayName": "x64 Debug GL Test Build",
+      "displayName": "x64 Debug Render Contract Test Build",
       "configurePreset": "x64-debug-tests",
       "targets": [
-        "engine_gl_tests"
+        "engine_render_contract_tests"
+      ]
+    },
+    {
+      "name": "x64-debug-gl-low-level-tests",
+      "displayName": "x64 Debug GL Low-Level Test Build",
+      "configurePreset": "x64-debug-tests",
+      "targets": [
+        "engine_gl_low_level_tests"
       ]
     },
     {
@@ -177,14 +185,27 @@
     },
     {
       "name": "x64-debug-gl-tests",
-      "displayName": "x64 Debug GL Tests",
+      "displayName": "x64 Debug Render Contract Tests",
       "configurePreset": "x64-debug-tests",
       "output": {
         "outputOnFailure": true
       },
       "filter": {
         "include": {
-          "name": "(WglOpenGLFixture|WglEffectFixture|WglRendererFixture)\\..*"
+          "name": "^render_contract::.*"
+        }
+      }
+    },
+    {
+      "name": "x64-debug-gl-low-level-tests",
+      "displayName": "x64 Debug GL Low-Level Tests",
+      "configurePreset": "x64-debug-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "^gl_low_level::.*"
         }
       }
     }
