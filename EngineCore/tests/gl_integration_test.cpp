@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "common/linear_rgba_image.h"
 #include "engine_api.h"
@@ -97,15 +97,6 @@ std::string readTextFile(const std::filesystem::path& path) {
 
 std::filesystem::path engineCoreRoot() {
     return std::filesystem::path(__FILE__).parent_path().parent_path();
-}
-
-std::string shaderAssetsBasePath() {
-    std::string path = (engineCoreRoot() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
 }
 
 std::filesystem::path uniquePath(const char* stem, const char* ext) {
@@ -871,35 +862,7 @@ void setupPackedBlurLayout(GLuint vao, GLuint vbo) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-class WglOpenGLFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_contextReady = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_contextReady = false;
-    }
-
-    void SetUp() override {
-        if (!s_contextReady || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-
-        AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "");
-
-        while (glGetError() != GL_NO_ERROR) {
-        }
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_contextReady;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> WglOpenGLFixture::s_context;
-bool WglOpenGLFixture::s_contextReady = false;
+class WglOpenGLFixture : public animationapp_test::GlTestFixture {};
 
 } // namespace
 
@@ -3464,7 +3427,7 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewShowsPencilTextureTipOnHover) {
 
     constexpr int kSize = 128;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -3557,7 +3520,7 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewSurvivesDryMarkerPresetSwitch) {
 
     constexpr int kSize = 128;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8137,7 +8100,7 @@ TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveSta
 
     constexpr int kSize = 64;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8218,7 +8181,7 @@ TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveSta
 
     ASSERT_TRUE(::wglMakeCurrent(nullptr, nullptr) == TRUE);
     EXPECT_FALSE(renderer.loadProjectFromFile(project_path.string()));
-    ASSERT_TRUE(s_context->makeCurrent());
+    ASSERT_TRUE(GlTestFixture::sharedContext()->makeCurrent());
 
     std::vector<std::uint8_t> after_failed_load_pixels;
     export_pixels(&after_failed_load_pixels);
@@ -8274,7 +8237,7 @@ TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLi
         SCOPED_TRACE(case_name(failure_case));
 
         AnimationAPP::EngineInstance renderer;
-        const std::string assets_base = shaderAssetsBasePath();
+        const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
         const std::string docs_base = std::filesystem::temp_directory_path().string();
 
         EngineInitParams params{};
@@ -8448,7 +8411,7 @@ TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLi
                 break;
         }
         EXPECT_FALSE(operation_result);
-        ASSERT_TRUE(s_context->makeCurrent());
+        ASSERT_TRUE(GlTestFixture::sharedContext()->makeCurrent());
 
         ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
         const TimelineSnapshot after_failed_operation_timeline = capture_timeline();
@@ -8477,7 +8440,7 @@ TEST_F(WglOpenGLFixture, BrushColorMatchesSameOpaqueCompositionBackground) {
         1.0f);
 
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8566,7 +8529,7 @@ TEST_F(WglOpenGLFixture, RasterPayloadThumbnailAbiRejectsInvalidRequests) {
     }
 
     constexpr int kSize = 32;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8617,7 +8580,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
     constexpr int kSize = 32;
 
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8710,7 +8673,7 @@ TEST_F(WglOpenGLFixture, OutputSpaceBrushInputRendersAtTopLeftDisplayY) {
     constexpr int kMirroredY = kSize - 1 - kPointerY;
 
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};
@@ -8797,7 +8760,7 @@ TEST_F(WglOpenGLFixture, OutputSpaceBrushInputRendersAtTopLeftDisplayY) {
 TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
     constexpr int kSize = 512;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
     params.viewport_width = kSize;
@@ -9241,7 +9204,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
 
     constexpr int kSize = 512;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
     params.viewport_width = kSize;
@@ -9344,7 +9307,7 @@ TEST_F(WglOpenGLFixture, LiveStrokeRerendersWithoutManualCacheInvalidationWhileA
 
     constexpr int kSize = 128;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
     params.viewport_width = kSize;
@@ -9414,7 +9377,7 @@ TEST_F(WglOpenGLFixture, LiveStrokeRerendersWithoutManualCacheInvalidationWhileA
 TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
     constexpr int kSize = 1024;
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
     EngineInitParams params{};
     params.viewport_width = kSize;
@@ -9574,7 +9537,7 @@ TEST_F(WglOpenGLFixture, EffectParameterTimelineSummaryIncludesBlurChannel) {
     }
 
     AnimationAPP::EngineInstance renderer;
-    const std::string assets_base = shaderAssetsBasePath();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};

@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
@@ -13,31 +13,7 @@ namespace {
 // The preview-pump bypass surface needs the full CompositionRenderer cpp
 // linked in. These tests live in the GL target because the core target
 // keeps its link surface minimal.
-class CompositionRendererGlFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext>
-    CompositionRendererGlFixture::s_context;
-bool CompositionRendererGlFixture::s_context_ready = false;
+class CompositionRendererGlFixture : public animationapp_test::GlTestFixture {};
 
 TEST_F(CompositionRendererGlFixture, CompositionRenderRequestDefaultsAreConservative) {
     // The new preview_pump_bypass flag is opt-in. The default

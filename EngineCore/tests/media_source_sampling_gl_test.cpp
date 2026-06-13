@@ -1,7 +1,7 @@
 #ifdef _WIN32
 
 #include "test_image_write.h"
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
 #include "gpu/gl_includes.h"
@@ -9,7 +9,6 @@
 #include "engine_api.h"
 #include "io/media/media_importer.h"
 #include "project/project_document.h"
-#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -128,29 +127,13 @@ std::array<unsigned char, 4u> read_texture_pixel_top_left(
     return pixel;
 }
 
-class MediaSourceSamplingGlFixture : public ::testing::Test {
+class MediaSourceSamplingGlFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_path(), "");
-    }
-
     void TearDown() override {
         std::error_code ec;
         fs::remove_all(m_docs_path, ec);
         fs::remove_all(m_media_folder, ec);
+        GlTestFixture::TearDown();
     }
 
     bool create_engine() {
@@ -218,19 +201,12 @@ protected:
         return layer_id;
     }
 
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-
     AnimationAPP::EngineInstance m_renderer;
     std::string m_assets_path;
     std::string m_docs_path;
     std::string m_media_folder;
     int m_viewport_size = 32;
 };
-
-std::unique_ptr<AnimationAPP::WglContext>
-    MediaSourceSamplingGlFixture::s_context;
-bool MediaSourceSamplingGlFixture::s_context_ready = false;
 
 TEST_F(MediaSourceSamplingGlFixture, SmudgeUnderlaySamplesMediaLayerBelowActivePaint) {
     ASSERT_TRUE(create_engine());

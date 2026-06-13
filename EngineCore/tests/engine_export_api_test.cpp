@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "engine_api.h"
 
@@ -45,24 +45,8 @@ std::string unique_docs_path() {
     return result;
 }
 
-class EngineExportApiFixture : public ::testing::Test {
+class EngineExportApiFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context && s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-    }
-
     void TearDown() override {
         if (m_handle) {
             engine_destroy(m_handle);
@@ -72,6 +56,7 @@ protected:
             std::error_code ec;
             std::filesystem::remove_all(m_docs_path, ec);
         }
+        GlTestFixture::TearDown();
     }
 
     void create_engine() {
@@ -107,17 +92,11 @@ protected:
         return request;
     }
 
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-
     void* m_handle = nullptr;
     std::string m_assets_path;
     std::string m_docs_path;
     std::string m_output_path;
 };
-
-std::unique_ptr<AnimationAPP::WglContext> EngineExportApiFixture::s_context;
-bool EngineExportApiFixture::s_context_ready = false;
 
 } // namespace
 

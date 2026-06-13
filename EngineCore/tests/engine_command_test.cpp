@@ -1,7 +1,7 @@
 #ifdef _WIN32
 
 #include "test_image_write.h"
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
 #include "engine/engine_instance.h"
@@ -771,24 +771,8 @@ EngineStatus post_test_status_command(
     return static_cast<EngineStatus>(response.statusCode);
 }
 
-class EngineCommandFixture : public ::testing::Test {
+class EngineCommandFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-    }
-
     void TearDown() override {
         if (m_handle) {
             engine_destroy(m_handle);
@@ -798,6 +782,7 @@ protected:
             std::error_code ec;
             std::filesystem::remove_all(m_docs_path, ec);
         }
+        GlTestFixture::TearDown();
     }
 
     void create_engine() {
@@ -813,16 +798,10 @@ protected:
         ASSERT_NE(m_handle, nullptr) << (engine_last_error() ? engine_last_error() : "");
     }
 
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-
     void* m_handle = nullptr;
     std::string m_assets_path;
     std::string m_docs_path;
 };
-
-std::unique_ptr<AnimationAPP::WglContext> EngineCommandFixture::s_context;
-bool EngineCommandFixture::s_context_ready = false;
 
 } // namespace
 

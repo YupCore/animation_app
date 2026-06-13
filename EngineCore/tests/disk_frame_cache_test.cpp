@@ -1,5 +1,7 @@
 #ifdef _WIN32
 
+#include "gl_test_fixture.h"
+
 #include "assets/asset_resolver.h"
 #include "project/composition.h"
 #include "project/effect.h"
@@ -12,7 +14,6 @@
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "common/utilities.h"
-#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -28,16 +29,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string shader_assets_base_path() {
-    std::string path =
-        (fs::path(__FILE__).parent_path().parent_path() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
 
 fs::path unique_folder(const char* stem) {
     const auto stamp = static_cast<unsigned long long>(
@@ -142,33 +133,22 @@ fs::path disk_cache_file_path(
     return root / hash.substr(0u, 2u) / (hash + ".rgba");
 }
 
-class DiskFrameCacheGlFixture : public ::testing::Test {
+class DiskFrameCacheGlFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
     void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
+        GlTestFixture::SetUp();
         m_docs_root = unique_folder("disk_frame_cache_test");
         fs::remove_all(m_docs_root);
         fs::create_directories(m_docs_root);
         AnimationAPP::Utilities::setBasePaths(
-            shader_assets_base_path(),
+            GlTestFixture::shaderAssetsBasePath(),
             m_docs_root.string());
     }
 
     void TearDown() override {
         std::error_code ec;
         fs::remove_all(m_docs_root, ec);
+        GlTestFixture::TearDown();
     }
 
     fs::path disk_cache_root() const {
@@ -176,13 +156,7 @@ protected:
     }
 
     fs::path m_docs_root;
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
 };
-
-std::unique_ptr<AnimationAPP::WglContext> DiskFrameCacheGlFixture::s_context;
-bool DiskFrameCacheGlFixture::s_context_ready = false;
 
 TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {
     AnimationAPP::DiskFrameCache cache;

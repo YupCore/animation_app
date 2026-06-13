@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "gpu/gl_includes.h"
 #include "gpu/framebuffer.h"
@@ -59,22 +59,10 @@ void fill_top_to_bottom_rgba8(
     texture->update(bottom_to_top.data(), 0, 0, width, height);
 }
 
-class ReadbackPboRingGlFixture : public ::testing::Test {
+class ReadbackPboRingGlFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
     void SetUp() override {
-        if (!s_context_ready || !s_context) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
+        GlTestFixture::SetUp();
         // The bundled WglContext creates a legacy GL context via
         // wglCreateContext. Some drivers expose the PBO / fence
         // function pointers on legacy contexts but the underlying
@@ -90,14 +78,7 @@ protected:
             GTEST_SKIP() << "PBO / fence functions unavailable on this GL context";
         }
     }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
 };
-
-std::unique_ptr<AnimationAPP::WglContext>
-    ReadbackPboRingGlFixture::s_context;
-bool ReadbackPboRingGlFixture::s_context_ready = false;
 
 TEST_F(ReadbackPboRingGlFixture, WarmupCallReturnsFalseUntilSecondCall) {
     // The WGL test context is a legacy context. Some drivers report

@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "gpu/framebuffer.h"
 #include "gpu/gl_helpers.h"
@@ -33,38 +33,18 @@ std::string shader_assets_base_path() {
     return path;
 }
 
-class WglStateFixture : public ::testing::Test {
+class WglStateFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
     void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
+        GlTestFixture::SetUp();
         AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
-        while (glGetError() != GL_NO_ERROR) {
-        }
     }
 
     void TearDown() override {
         AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
+        GlTestFixture::TearDown();
     }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
 };
-
-std::unique_ptr<AnimationAPP::WglContext> WglStateFixture::s_context;
-bool WglStateFixture::s_context_ready = false;
 
 } // namespace
 

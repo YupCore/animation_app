@@ -1,13 +1,12 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "project/effect.h"
 #include "gpu/gl_helpers.h"
 #include "rendering/passes/effect_pass.h"
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_target_desc.h"
-#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 
@@ -19,46 +18,7 @@
 
 namespace {
 
-std::filesystem::path engineCoreRoot() {
-    return std::filesystem::path(__FILE__).parent_path().parent_path();
-}
-
-std::string shaderAssetsBasePath() {
-    std::string path = (engineCoreRoot() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
-
-class WglEffectFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "");
-        while (glGetError() != GL_NO_ERROR) {
-        }
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> WglEffectFixture::s_context;
-bool WglEffectFixture::s_context_ready = false;
+class WglEffectFixture : public animationapp_test::GlTestFixture {};
 
 struct ScopedEffectPass {
     ~ScopedEffectPass() {

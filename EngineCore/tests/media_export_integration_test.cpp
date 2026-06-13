@@ -3,7 +3,7 @@
 #include "engine/engine_instance.h"
 #include "io/media/media_export_session.h"
 #include "io/media/media_probe.h"
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include <gtest/gtest.h>
 
@@ -328,24 +328,8 @@ bool decode_first_frame_rgba8(const fs::path& path, DecodedFrame* out_frame) {
     return false;
 }
 
-class MediaExportIntegrationFixture : public ::testing::Test {
+class MediaExportIntegrationFixture : public animationapp_test::GlTestFixture {
 protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-    }
-
     std::unique_ptr<AnimationAPP::EngineInstance> create_engine() {
         std::string assets_path = engine_assets_path();
         docs_path_ = unique_docs_path();
@@ -365,15 +349,11 @@ protected:
             fs::remove_all(fs::path(docs_path_), error_code);
             docs_path_.clear();
         }
+        GlTestFixture::TearDown();
     }
 
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
     std::string docs_path_;
 };
-
-std::unique_ptr<AnimationAPP::WglContext> MediaExportIntegrationFixture::s_context;
-bool MediaExportIntegrationFixture::s_context_ready = false;
 
 } // namespace
 

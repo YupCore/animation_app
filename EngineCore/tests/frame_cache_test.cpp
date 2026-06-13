@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "rendering/composition/frame_cache.h"
 
@@ -64,30 +64,7 @@ AnimationAPP::FrameCacheKey make_layer_tier_key(
     return key;
 }
 
-class FrameCacheGlFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> FrameCacheGlFixture::s_context;
-bool FrameCacheGlFixture::s_context_ready = false;
+class FrameCacheGlFixture : public animationapp_test::GlTestFixture {};
 
 TEST_F(FrameCacheGlFixture, ExactKeyHitReturnsCachedTarget) {
     AnimationAPP::FrameCache cache;

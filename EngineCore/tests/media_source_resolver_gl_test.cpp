@@ -1,19 +1,16 @@
 #include "rendering/media/media_source_resolver.h"
 #include "test_image_write.h"
+#include "gl_test_fixture.h"
 
 #include "io/media/media_importer.h"
-#include "common/utilities.h"
-#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <process.h>
 #include <string>
 #include <thread>
@@ -22,16 +19,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string shader_assets_base_path() {
-    std::string path =
-        (fs::path(__FILE__).parent_path().parent_path() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
 
 fs::path unique_folder(const char* stem) {
     const auto stamp = static_cast<unsigned long long>(
@@ -214,31 +201,7 @@ AnimationAPP::Layer make_media_layer(
     return layer;
 }
 
-class MediaSourceResolverGlFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> MediaSourceResolverGlFixture::s_context;
-bool MediaSourceResolverGlFixture::s_context_ready = false;
+class MediaSourceResolverGlFixture : public animationapp_test::GlTestFixture {};
 
 TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientation) {
     const fs::path folder = unique_folder("media_source_resolver_static");

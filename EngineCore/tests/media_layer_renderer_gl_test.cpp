@@ -8,8 +8,7 @@
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
-#include "common/utilities.h"
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include <gtest/gtest.h>
 
@@ -29,16 +28,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string shader_assets_base_path() {
-    std::string path =
-        (fs::path(__FILE__).parent_path().parent_path() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
 
 fs::path engine_core_root() {
     return fs::path(__FILE__).parent_path().parent_path();
@@ -318,31 +307,7 @@ std::array<unsigned char, 4u> render_pixel(
     return pixel;
 }
 
-class MediaLayerRendererGlFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> MediaLayerRendererGlFixture::s_context;
-bool MediaLayerRendererGlFixture::s_context_ready = false;
+class MediaLayerRendererGlFixture : public animationapp_test::GlTestFixture {};
 
 TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb) {
     // 4x4 luma plane filled with mid-gray Y=128, 2x2 chroma plane with V=255

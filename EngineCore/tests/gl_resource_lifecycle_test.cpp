@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
@@ -23,11 +23,9 @@
 #include "rendering/raster/raster_paint_targets.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
-#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -44,15 +42,6 @@ std::filesystem::path engine_core_root() {
     return std::filesystem::path(__FILE__).parent_path().parent_path();
 }
 
-std::string shader_assets_base_path() {
-    std::string path = (engine_core_root() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
-
 bool supports_shaders() {
     return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
 }
@@ -61,36 +50,7 @@ struct LifecycleUniformLayout {
     float value[4] = {};
 };
 
-class GlLifecycleFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
-        while (glGetError() != GL_NO_ERROR) {
-        }
-    }
-
-    void TearDown() override {
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> GlLifecycleFixture::s_context;
-bool GlLifecycleFixture::s_context_ready = false;
+class GlLifecycleFixture : public animationapp_test::GlTestFixture {};
 
 static_assert(!std::is_copy_constructible_v<AnimationAPP::Mesh>);
 static_assert(!std::is_copy_assignable_v<AnimationAPP::Mesh>);
@@ -855,7 +815,7 @@ TEST_F(GlLifecycleFixture, WindowsContextLostSkipsRasterPlatformBackupReadback) 
 
     constexpr int kSize = 64;
     AnimationAPP::EngineInstance engine;
-    const std::string assets_base = shader_assets_base_path();
+    const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
     const std::string docs_base = std::filesystem::temp_directory_path().string();
 
     EngineInitParams params{};

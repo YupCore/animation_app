@@ -2,57 +2,17 @@
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
-#include "common/utilities.h"
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <filesystem>
+#include <cstdint>
 #include <memory>
-#include <string>
 #include <utility>
 
 namespace {
 
-std::string shaderAssetsBasePath() {
-  std::string path =
-      (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets")
-          .string();
-  std::replace(path.begin(), path.end(), '\\', '/');
-  if (!path.empty() && path.back() != '/') {
-    path.push_back('/');
-  }
-  return path;
-}
-
-class RasterLayerSourceResolverFixture : public ::testing::Test {
- protected:
-  static void SetUpTestSuite() {
-    s_context = std::make_unique<AnimationAPP::WglContext>();
-    s_context_ready = s_context->initialize();
-  }
-
-  static void TearDownTestSuite() {
-    s_context.reset();
-    s_context_ready = false;
-  }
-
-  void SetUp() override {
-    if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-      GTEST_SKIP() << "WGL test context unavailable";
-    }
-
-    AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "");
-  }
-
-  static std::unique_ptr<AnimationAPP::WglContext> s_context;
-  static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext>
-    RasterLayerSourceResolverFixture::s_context;
-bool RasterLayerSourceResolverFixture::s_context_ready = false;
+class RasterLayerSourceResolverFixture : public animationapp_test::GlTestFixture {};
 
 AnimationAPP::Layer makeRasterLayer(
     std::uint32_t layer_id,

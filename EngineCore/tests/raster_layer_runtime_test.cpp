@@ -1,17 +1,16 @@
 #ifdef _WIN32
 
-#include "gpu/wgl_context.h"
+#include "gl_test_fixture.h"
 
 #include "project/project_document.h"
 #include "rendering/raster/raster_layer_runtime.h"
-#include "common/utilities.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -21,19 +20,6 @@ struct RasterRuntimeDocument {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
 };
-
-std::filesystem::path engine_core_root() {
-    return std::filesystem::path(__FILE__).parent_path().parent_path();
-}
-
-std::string shader_assets_base_path() {
-    std::string path = (engine_core_root() / "assets").string();
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if (!path.empty() && path.back() != '/') {
-        path.push_back('/');
-    }
-    return path;
-}
 
 RasterRuntimeDocument make_raster_runtime_document(
     std::vector<AnimationAPP::ExposureSpan> exposures) {
@@ -81,31 +67,7 @@ RasterRuntimeDocument make_raster_runtime_document(
     return result;
 }
 
-class RasterLayerRuntimeGlFixture : public ::testing::Test {
-protected:
-    static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglContext>();
-        s_context_ready = s_context->initialize();
-    }
-
-    static void TearDownTestSuite() {
-        s_context.reset();
-        s_context_ready = false;
-    }
-
-    void SetUp() override {
-        if (!s_context_ready || !s_context || !s_context->makeCurrent()) {
-            GTEST_SKIP() << "WGL test context unavailable";
-        }
-        AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
-    }
-
-    static std::unique_ptr<AnimationAPP::WglContext> s_context;
-    static bool s_context_ready;
-};
-
-std::unique_ptr<AnimationAPP::WglContext> RasterLayerRuntimeGlFixture::s_context;
-bool RasterLayerRuntimeGlFixture::s_context_ready = false;
+class RasterLayerRuntimeGlFixture : public animationapp_test::GlTestFixture {};
 
 } // namespace
 
