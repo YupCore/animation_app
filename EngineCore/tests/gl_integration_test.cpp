@@ -244,27 +244,10 @@ uint32_t packRgba8(float r, float g, float b, float a) {
     return (rr << 24) | (gg << 16) | (bb << 8) | aa;
 }
 
-std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint textureId, int x, int y) {
-    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(textureId)) {
-        return {};
-    }
-
-    std::vector<unsigned char> pixel;
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-        pixel.resize(4u);
-        AnimationAPP::ScopedPackAlignment pack_alignment(1);
-        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-        if (glGetError() != GL_NO_ERROR) {
-            pixel.clear();
-        }
-    }
-
-    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
-    return pixel;
-}
-
 std::vector<unsigned char> readTexturePixel(GLuint textureId, int x, int y) {
-    return readTexturePixelGlBottomLeft(textureId, x, y);
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelBottomLeft(textureId, x, y);
+    return std::vector<unsigned char>(pixel.begin(), pixel.end());
 }
 
 std::vector<unsigned char> readTexturePixelTopLeft(
@@ -272,7 +255,9 @@ std::vector<unsigned char> readTexturePixelTopLeft(
     int textureHeight,
     int x,
     int y) {
-    return readTexturePixelGlBottomLeft(textureId, x, textureHeight - 1 - y);
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelTopLeft(textureId, textureHeight, x, y);
+    return std::vector<unsigned char>(pixel.begin(), pixel.end());
 }
 
 bool image_layout_is_valid(const AnimationAPP::ImageRgba8& image) {

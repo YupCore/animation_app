@@ -320,6 +320,21 @@ void MediaDecodeWorker::setHardwareCapabilities(
     m_failed_cache.clear();
 }
 
+void MediaDecodeWorker::setPreferredBackend(MediaDecodeBackend backend) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_preferred_backend == backend) {
+        return;
+    }
+    m_preferred_backend = backend;
+    m_video_sessions.clear();
+    for (const FailedEntry& failed : m_failed_cache) {
+        if (!failed.ready_signal_consumed && m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+    }
+    m_failed_cache.clear();
+}
+
 void MediaDecodeWorker::shutdown() {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -449,6 +464,7 @@ MediaDecodeSession* MediaDecodeWorker::acquireVideoSession(
     MediaDecodeOpenOptions open_options;
     open_options.stream_index = static_cast<std::int64_t>(key.stream_index);
     open_options.hardware_caps = hardware_caps.get();
+    open_options.preferred_backend = m_preferred_backend;
     if (!target->session.openVideoFile(key.resolved_path, open_options)) {
         ENGINE_LOG_ERROR(
             "MediaDecodeWorker::acquireVideoSession - failed to open %s",

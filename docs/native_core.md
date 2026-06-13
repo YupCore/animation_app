@@ -927,14 +927,15 @@ cmd /c "call D:\VS2026\VC\Auxiliary\Build\vcvars64.bat && ctest --test-dir Engin
 
 Current suite split:
 
-- `engine_core_tests`: pure/core tests. Discovered names are prefixed `core::`.
+- `engine_core_tests`: genuinely non-GL coverage. Keep this target free of OpenGL helper/object links and prefer test-only stubs over dragging render-only debug/GL plumbing back in. Discovered names are prefixed `core::`.
 - `engine_render_contract_tests`: renderer behavior coverage that requires the shared GL harness. Discovered names are prefixed `render_contract::`.
-- `engine_gl_low_level_tests`: explicit GL state/lifecycle/contract tests. Discovered names are prefixed `gl_low_level::`.
+- `engine_gl_low_level_tests`: explicit GL state/lifecycle/contract tests. This is where pass/FBO/readback/media-upload state contracts belong. Discovered names are prefixed `gl_low_level::`.
 
 Windows targeted-test path:
 
 - Prefer `cmd /c` or `shell: cmd` for `ctest` filter commands on Windows.
 - Do not send `ctest -R "A|B|C"` through PowerShell unless you have escaped it for PowerShell parsing. Unescaped `|` is a pipeline operator there and the command can fail before `ctest` sees the regex.
+- If a test build cache accidentally records `CMAKE_AR` as an MSYS/MinGW `ar.exe`, delete `EngineCore/out/build/x64-debug-tests` and re-run the documented `cmd /c` configure flow. If the environment still resolves the wrong archiver, reconfigure with `-D CMAKE_AR=D:\VS2026\VC\Tools\MSVC\14.50.35717\bin\Hostx64\x64\lib.exe` instead of trying to salvage the poisoned cache in place.
 - Good patterns:
 
 ```bash

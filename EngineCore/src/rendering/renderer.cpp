@@ -306,6 +306,11 @@ void Renderer::setHardwareCapabilities(
     m_compositionRenderer.setHardwareCapabilities(hardware_caps);
 }
 
+void Renderer::setPreferredDecodeBackend(MediaDecodeBackend backend)
+{
+    m_compositionRenderer.setPreferredDecodeBackend(backend);
+}
+
 void Renderer::setTransparencyBackground(
     TransparencyBackgroundMode mode,
     float r,

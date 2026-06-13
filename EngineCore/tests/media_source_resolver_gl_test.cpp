@@ -2,11 +2,11 @@
 #include "test_image_write.h"
 #include "gl_test_fixture.h"
 
-#include "gpu/gl_helpers.h"
 #include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -136,28 +136,6 @@ bool write_h264_test_video(const fs::path& file) {
     return _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
 }
 
-std::vector<unsigned char> read_texture_pixel_top_left(
-    GLuint texture_id,
-    int texture_height,
-    int x,
-    int y) {
-    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
-        return {};
-    }
-    std::vector<unsigned char> pixel(4u, 0u);
-    AnimationAPP::ScopedPackAlignment pack_alignment(1);
-    glReadPixels(
-        x,
-        texture_height - 1 - y,
-        1,
-        1,
-        GL_RGBA,
-        GL_UNSIGNED_BYTE,
-        pixel.data());
-    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
-    return pixel;
-}
-
 AnimationAPP::Composition make_composition() {
     AnimationAPP::Composition composition;
     composition.id = 1u;
@@ -233,9 +211,9 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
 
     const AnimationAPP::Texture* texture = framebuffer->getColorTexture();
     ASSERT_NE(texture, nullptr);
-    const std::vector<unsigned char> pixel =
-        read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 2, 2);
-    ASSERT_EQ(pixel.size(), 4u);
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelTopLeft(
+            texture->getID(), framebuffer->getHeight(), 2, 2);
     EXPECT_GT(pixel[0], 140u);
     EXPECT_LT(pixel[1], 16u);
     EXPECT_LT(pixel[2], 8u);
@@ -245,13 +223,12 @@ TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientatio
     const AnimationAPP::Framebuffer* cached_framebuffer = nullptr;
     ASSERT_TRUE(resolver.resolveCurrentFramebuffer(source, 0u, &cached_framebuffer));
     ASSERT_EQ(cached_framebuffer, framebuffer);
-    const std::vector<unsigned char> cached_pixel =
-        read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> cached_pixel =
+        animationapp_test::readTexturePixelTopLeft(
             cached_framebuffer->getColorTexture()->getID(),
             cached_framebuffer->getHeight(),
             2,
             2);
-    ASSERT_EQ(cached_pixel.size(), 4u);
     EXPECT_GT(cached_pixel[0], 140u);
     EXPECT_LT(cached_pixel[1], 16u);
     EXPECT_LT(cached_pixel[2], 8u);
@@ -302,12 +279,12 @@ TEST_F(MediaSourceResolverGlFixture, ImageSequenceUploadResolvesRequestedFrame) 
     }
     ASSERT_NE(framebuffer, nullptr);
 
-    const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelTopLeft(
         framebuffer->getColorTexture()->getID(),
         framebuffer->getHeight(),
         1,
         1);
-    ASSERT_EQ(pixel.size(), 4u);
     EXPECT_GT(pixel[0], 170u);
     EXPECT_GT(pixel[1], 20u);
     EXPECT_LT(pixel[1], 40u);
@@ -358,12 +335,12 @@ TEST_F(MediaSourceResolverGlFixture, VideoUploadUsesPreserveSourceTiming) {
     }
     ASSERT_NE(framebuffer, nullptr);
 
-    const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelTopLeft(
         framebuffer->getColorTexture()->getID(),
         framebuffer->getHeight(),
         4,
         4);
-    ASSERT_EQ(pixel.size(), 4u);
     EXPECT_GT(pixel[0], 5u);
     EXPECT_GT(pixel[1], 5u);
     EXPECT_GT(pixel[2], 8u);
@@ -419,12 +396,12 @@ TEST_F(MediaSourceResolverGlFixture, NoDropPreviewStillAllowsDroppedVideoSamples
     ASSERT_NE(framebuffer, nullptr);
     ASSERT_TRUE(framebuffer->isValid());
 
-    const std::vector<unsigned char> pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> pixel =
+        animationapp_test::readTexturePixelTopLeft(
         framebuffer->getColorTexture()->getID(),
         framebuffer->getHeight(),
         4,
         4);
-    ASSERT_EQ(pixel.size(), 4u);
     EXPECT_GT(pixel[3], 240u);
 
     std::error_code ec;

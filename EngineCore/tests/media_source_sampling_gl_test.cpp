@@ -4,7 +4,6 @@
 #include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
-#include "gpu/gl_helpers.h"
 #include "gpu/gl_includes.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
@@ -98,28 +97,6 @@ bool write_png_file(
         static_cast<std::streamsize>(bytes.size()));
     out.close();
     return out.good();
-}
-
-std::array<unsigned char, 4u> read_texture_pixel_top_left(
-    GLuint texture_id,
-    int texture_height,
-    int x,
-    int y) {
-    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
-        return {};
-    }
-    std::array<unsigned char, 4u> pixel{};
-    AnimationAPP::ScopedPackAlignment pack_alignment(1);
-    glReadPixels(
-        x,
-        texture_height - 1 - y,
-        1,
-        1,
-        GL_RGBA,
-        GL_UNSIGNED_BYTE,
-        pixel.data());
-    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
-    return pixel;
 }
 
 class MediaSourceSamplingGlFixture : public animationapp_test::GlTestFixture {

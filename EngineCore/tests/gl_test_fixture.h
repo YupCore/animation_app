@@ -25,6 +25,7 @@
 #ifdef _WIN32
 
 #include "common/utilities.h"
+#include "gpu/gl_helpers.h"
 #include "gpu/gl_includes.h"
 #include "gpu/wgl_context.h"
 #include "rendering/raster/tiled_raster_runtime.h"
@@ -33,6 +34,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -146,6 +148,67 @@ inline bool solidTileRestore(
         bounds.width,
         bounds.height,
         true);
+}
+
+inline void resetScratchFboStatsForTest() {
+    AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
+}
+
+inline std::array<unsigned char, 4u> readTexturePixelTopLeft(
+    GLuint texture_id,
+    int texture_height,
+    int x,
+    int y) {
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
+        return {};
+    }
+
+    std::array<unsigned char, 4u> pixel{};
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        AnimationAPP::ScopedPackAlignment pack_alignment(1);
+        glReadPixels(
+            x,
+            texture_height - 1 - y,
+            1,
+            1,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixel.data());
+        if (glGetError() != GL_NO_ERROR) {
+            pixel = {};
+        }
+    }
+
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
+    return pixel;
+}
+
+inline std::array<unsigned char, 4u> readTexturePixelBottomLeft(
+    GLuint texture_id,
+    int x,
+    int y) {
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
+        return {};
+    }
+
+    std::array<unsigned char, 4u> pixel{};
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        AnimationAPP::ScopedPackAlignment pack_alignment(1);
+        glReadPixels(
+            x,
+            y,
+            1,
+            1,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixel.data());
+        if (glGetError() != GL_NO_ERROR) {
+            pixel = {};
+        }
+    }
+
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
+    return pixel;
 }
 
 }  // namespace animationapp_test

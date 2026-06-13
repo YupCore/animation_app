@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include "common/utilities.h"
+#include "engine/engine_instance.h"
 #include "gpu/wgl_context.h"
 #include "io/media/media_decode_session.h"
 #include "rendering/media/media_frame_upload_cache.h"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -28,10 +30,16 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
+enum class BenchmarkPipeline {
+    Direct = 0,
+    Engine = 1,
+};
+
 struct BenchmarkConfig {
     fs::path input_path;
     AnimationAPP::MediaDecodeBackend backend =
         AnimationAPP::MediaDecodeBackend::None;
+    BenchmarkPipeline pipeline = BenchmarkPipeline::Direct;
     AnimationAPP::ViewportSamplingMode viewport_sampling =
         AnimationAPP::ViewportSamplingMode::Filtered;
     bool sample_by_seconds = false;
@@ -57,6 +65,7 @@ struct MeasurementRow {
     double decode_ms = 0.0;
     double decode_wall_ms = 0.0;
     double upload_cpu_ms = 0.0;
+    double render_cpu_ms = 0.0;
     double present_cpu_ms = 0.0;
     double readback_cpu_ms = 0.0;
     std::uint64_t upload_gpu_ns = 0u;
@@ -200,6 +209,16 @@ std::string_view backend_name(AnimationAPP::MediaDecodeBackend backend) {
     return AnimationAPP::media_decode_backend_name(backend);
 }
 
+std::string_view pipeline_name(BenchmarkPipeline pipeline) {
+    switch (pipeline) {
+        case BenchmarkPipeline::Direct:
+            return "direct";
+        case BenchmarkPipeline::Engine:
+            return "engine";
+    }
+    return "unknown";
+}
+
 std::optional<AnimationAPP::MediaDecodeBackend> parse_backend(
     std::string_view text) {
     if (text == "auto") {
@@ -222,6 +241,16 @@ std::optional<AnimationAPP::MediaDecodeBackend> parse_backend(
     }
     if (text == "cuda") {
         return AnimationAPP::MediaDecodeBackend::CUDA;
+    }
+    return std::nullopt;
+}
+
+std::optional<BenchmarkPipeline> parse_pipeline(std::string_view text) {
+    if (text == "direct") {
+        return BenchmarkPipeline::Direct;
+    }
+    if (text == "engine") {
+        return BenchmarkPipeline::Engine;
     }
     return std::nullopt;
 }
@@ -293,6 +322,7 @@ void print_help() {
     std::cout
         << "animation_app_test_bench\n"
         << "  --input <path> | --sample <bundled-name>\n"
+        << "  --pipeline direct|engine\n"
         << "  --backend auto|software|d3d11va|d3d12va|dxva2|qsv|cuda\n"
         << "  --sampling index|seconds\n"
         << "  --start <frame-index-or-seconds>\n"
@@ -355,6 +385,19 @@ bool parse_args(
                 return false;
             }
             config.backend = *backend;
+            continue;
+        }
+        if (arg == "--pipeline") {
+            const auto value = require_value("--pipeline");
+            if (!value) {
+                return false;
+            }
+            const auto pipeline = parse_pipeline(*value);
+            if (!pipeline) {
+                *out_error = "unsupported pipeline: " + *value;
+                return false;
+            }
+            config.pipeline = *pipeline;
             continue;
         }
         if (arg == "--sampling") {
@@ -522,6 +565,590 @@ bool write_csv(
     return true;
 }
 
+double resolved_source_fps(const AnimationAPP::MediaDecodeSessionInfo& info) {
+    if (info.source_fps_num == 0u || info.source_fps_den == 0u) {
+        return 1.0;
+    }
+    return static_cast<double>(info.source_fps_num) /
+           static_cast<double>(info.source_fps_den);
+}
+
+double requested_seconds_for_offset(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info,
+    std::uint32_t sample_offset) {
+    return config.start_seconds +
+           static_cast<double>(sample_offset) /
+               resolved_source_fps(session_info);
+}
+
+std::int64_t requested_frame_for_offset(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info,
+    std::uint32_t sample_offset) {
+    if (!config.sample_by_seconds) {
+        return config.start_frame_index +
+               static_cast<std::int64_t>(sample_offset);
+    }
+    const double requested_seconds =
+        requested_seconds_for_offset(config, session_info, sample_offset);
+    return static_cast<std::int64_t>(
+        std::llround(requested_seconds * resolved_source_fps(session_info)));
+}
+
+std::uint32_t benchmark_duration_frames(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info) {
+    const std::int64_t last_frame =
+        requested_frame_for_offset(config, session_info, config.count - 1u);
+    const std::int64_t bounded_last_frame = (std::max)(last_frame, 0ll);
+    const std::uint64_t duration =
+        static_cast<std::uint64_t>(bounded_last_frame) +
+        static_cast<std::uint64_t>(8u);
+    return static_cast<std::uint32_t>(
+        (std::min)(duration,
+                   static_cast<std::uint64_t>(
+                       std::numeric_limits<std::uint32_t>::max())));
+}
+
+std::string benchmark_docs_path() {
+    const fs::path path = engine_core_root() / "out" / "benchmark_docs";
+    std::error_code ec;
+    fs::create_directories(path, ec);
+    return path.string();
+}
+
+bool warmup_direct_path(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info,
+    AnimationAPP::MediaDecodeSession* session,
+    AnimationAPP::MediaFrameUploadCache* upload_cache,
+    AnimationAPP::RendererPresentation* presentation,
+    std::uint64_t source_revision,
+    std::vector<std::uint8_t>* readback_bytes,
+    int readback_stride,
+    std::string* out_error) {
+    if (!session || !upload_cache || !presentation || !readback_bytes) {
+        if (out_error) {
+            *out_error = "warmup_direct_path received null dependency";
+        }
+        return false;
+    }
+
+    for (std::uint32_t warmup_pass = 0; warmup_pass < config.warmup;
+         ++warmup_pass) {
+        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
+             ++sample_offset) {
+            std::shared_ptr<const AnimationAPP::DecodedVideoFrame> decoded_frame;
+            if (config.sample_by_seconds) {
+                const double seconds = requested_seconds_for_offset(
+                    config, session_info, sample_offset);
+                if (!session->decodeFrameAtSecondsShared(seconds, &decoded_frame)) {
+                    if (out_error) {
+                        *out_error =
+                            "warmup decode failed at seconds=" +
+                            std::to_string(seconds);
+                    }
+                    return false;
+                }
+            } else {
+                const std::int64_t frame_index = requested_frame_for_offset(
+                    config, session_info, sample_offset);
+                if (!session->decodeFrameAtIndexShared(frame_index, &decoded_frame)) {
+                    if (out_error) {
+                        *out_error =
+                            "warmup decode failed at frame=" +
+                            std::to_string(frame_index);
+                    }
+                    return false;
+                }
+            }
+            if (!decoded_frame) {
+                if (out_error) {
+                    *out_error = "warmup decode produced null frame";
+                }
+                return false;
+            }
+
+            AnimationAPP::MediaFrameUploadKey upload_key;
+            upload_key.source_id = config.input_path.string();
+            upload_key.source_revision = source_revision;
+            upload_key.stream_index =
+                static_cast<std::uint32_t>(session->info().stream_index);
+            upload_key.width = static_cast<std::uint32_t>(decoded_frame->width);
+            upload_key.height = static_cast<std::uint32_t>(decoded_frame->height);
+            upload_key.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+            upload_key.sampling_mode = config.sample_by_seconds
+                ? AnimationAPP::MediaFrameSamplingMode::SourceSeconds
+                : AnimationAPP::MediaFrameSamplingMode::SourceFrameIndex;
+            upload_key.source_frame_index =
+                session->info().last_resolved_frame_index;
+            upload_key.cache_time_units =
+                session->info().last_resolved_frame_index;
+            upload_key.color_transfer =
+                static_cast<AnimationAPP::Nv12ColorTransfer>(
+                    static_cast<std::uint8_t>(decoded_frame->color_transfer));
+
+            const AnimationAPP::Framebuffer* uploaded = nullptr;
+            if (!upload_cache->upload(upload_key, *decoded_frame, &uploaded) ||
+                !uploaded ||
+                !presentation->presentComposition(*uploaded, nullptr) ||
+                !presentation->readPixelsSync(
+                    readback_bytes->data(), readback_stride)) {
+                if (out_error) {
+                    *out_error = "warmup media path failed";
+                }
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+bool run_direct_benchmark(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info,
+    AnimationAPP::MediaDecodeSession* session,
+    int output_width,
+    int output_height,
+    std::uint64_t source_revision,
+    std::vector<MeasurementRow>* out_rows,
+    bool upload_gpu_available,
+    bool present_gpu_available,
+    const GpuTimerQuery* upload_gpu_timer,
+    const GpuTimerQuery* present_gpu_timer,
+    std::string* out_error) {
+    if (!session || !out_rows) {
+        if (out_error) {
+            *out_error = "run_direct_benchmark received null dependency";
+        }
+        return false;
+    }
+
+    AnimationAPP::RendererPresentation presentation;
+    if (!presentation.initialize() ||
+        !presentation.setViewport(0, 0, output_width, output_height) ||
+        !presentation.setSamplingMode(config.viewport_sampling)) {
+        if (out_error) {
+            *out_error = "failed to initialize presentation path";
+        }
+        return false;
+    }
+
+    AnimationAPP::MediaFrameUploadCache upload_cache;
+    std::vector<std::uint8_t> readback_bytes(
+        static_cast<std::size_t>(output_width) *
+            static_cast<std::size_t>(output_height) * 4u,
+        0u);
+    const int readback_stride = output_width * 4;
+    if (!warmup_direct_path(
+            config,
+            session_info,
+            session,
+            &upload_cache,
+            &presentation,
+            source_revision,
+            &readback_bytes,
+            readback_stride,
+            out_error)) {
+        presentation.shutdown();
+        upload_cache.shutdown();
+        return false;
+    }
+
+    out_rows->reserve(static_cast<std::size_t>(config.count) *
+                      static_cast<std::size_t>(config.iterations));
+
+    for (std::uint32_t pass_index = 0; pass_index < config.iterations;
+         ++pass_index) {
+        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
+             ++sample_offset) {
+            MeasurementRow row;
+            row.pass_index = pass_index;
+            row.sample_offset = sample_offset;
+            const Clock::time_point iteration_start = Clock::now();
+
+            std::shared_ptr<const AnimationAPP::DecodedVideoFrame> decoded_frame;
+            if (config.sample_by_seconds) {
+                row.requested_seconds = requested_seconds_for_offset(
+                    config, session_info, sample_offset);
+                if (!session->decodeFrameAtSecondsShared(
+                        row.requested_seconds,
+                        &decoded_frame)) {
+                    if (out_error) {
+                        *out_error =
+                            "decode failed at seconds=" +
+                            std::to_string(row.requested_seconds);
+                    }
+                    presentation.shutdown();
+                    upload_cache.shutdown();
+                    return false;
+                }
+                row.requested_frame_index = -1;
+            } else {
+                row.requested_frame_index = requested_frame_for_offset(
+                    config, session_info, sample_offset);
+                if (!session->decodeFrameAtIndexShared(
+                        row.requested_frame_index,
+                        &decoded_frame)) {
+                    if (out_error) {
+                        *out_error =
+                            "decode failed at frame=" +
+                            std::to_string(row.requested_frame_index);
+                    }
+                    presentation.shutdown();
+                    upload_cache.shutdown();
+                    return false;
+                }
+            }
+            if (!decoded_frame) {
+                if (out_error) {
+                    *out_error = "decode returned null frame";
+                }
+                presentation.shutdown();
+                upload_cache.shutdown();
+                return false;
+            }
+
+            row.decode_ms = session->info().last_decode_millis;
+            row.decode_wall_ms = session->info().last_wall_millis;
+            row.resolved_seconds = session->info().last_resolved_seconds;
+            row.resolved_frame_index = session->info().last_resolved_frame_index;
+
+            AnimationAPP::MediaFrameUploadKey upload_key;
+            upload_key.source_id = config.input_path.string();
+            upload_key.source_revision = source_revision;
+            upload_key.stream_index =
+                static_cast<std::uint32_t>(session->info().stream_index);
+            upload_key.width = static_cast<std::uint32_t>(decoded_frame->width);
+            upload_key.height = static_cast<std::uint32_t>(decoded_frame->height);
+            upload_key.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+            upload_key.sampling_mode = config.sample_by_seconds
+                ? AnimationAPP::MediaFrameSamplingMode::SourceSeconds
+                : AnimationAPP::MediaFrameSamplingMode::SourceFrameIndex;
+            upload_key.source_frame_index = row.resolved_frame_index;
+            upload_key.cache_time_units = row.resolved_frame_index;
+            upload_key.color_transfer =
+                static_cast<AnimationAPP::Nv12ColorTransfer>(
+                    static_cast<std::uint8_t>(decoded_frame->color_transfer));
+
+            const AnimationAPP::Framebuffer* uploaded = nullptr;
+            {
+                ScopeCpuTimer upload_timer(&row.upload_cpu_ms);
+                ScopeGpuTimer upload_gpu_scope(
+                    upload_gpu_available ? upload_gpu_timer : nullptr,
+                    &row.upload_gpu_ns);
+                if (!upload_cache.upload(upload_key, *decoded_frame, &uploaded) ||
+                    !uploaded) {
+                    if (out_error) {
+                        *out_error =
+                            "upload failed for frame=" +
+                            std::to_string(row.resolved_frame_index);
+                    }
+                    presentation.shutdown();
+                    upload_cache.shutdown();
+                    return false;
+                }
+            }
+
+            {
+                ScopeCpuTimer present_timer(&row.present_cpu_ms);
+                ScopeGpuTimer present_gpu_scope(
+                    present_gpu_available ? present_gpu_timer : nullptr,
+                    &row.present_gpu_ns);
+                if (!presentation.presentComposition(*uploaded, nullptr)) {
+                    if (out_error) {
+                        *out_error =
+                            "present failed for frame=" +
+                            std::to_string(row.resolved_frame_index);
+                    }
+                    presentation.shutdown();
+                    upload_cache.shutdown();
+                    return false;
+                }
+            }
+
+            {
+                ScopeCpuTimer readback_timer(&row.readback_cpu_ms);
+                if (!presentation.readPixelsSync(
+                        readback_bytes.data(),
+                        readback_stride)) {
+                    if (out_error) {
+                        *out_error =
+                            "sync readback failed for frame=" +
+                            std::to_string(row.resolved_frame_index);
+                    }
+                    presentation.shutdown();
+                    upload_cache.shutdown();
+                    return false;
+                }
+            }
+
+            row.render_cpu_ms = row.upload_cpu_ms + row.present_cpu_ms;
+            row.checksum =
+                fnv1a64(readback_bytes.data(), readback_bytes.size());
+            row.end_to_end_ms =
+                std::chrono::duration<double, std::milli>(
+                    Clock::now() - iteration_start)
+                    .count();
+            out_rows->push_back(row);
+        }
+    }
+
+    presentation.shutdown();
+    upload_cache.shutdown();
+    return true;
+}
+
+bool render_engine_frame_until_published(
+    void* engine_handle,
+    std::vector<std::uint8_t>* readback_bytes,
+    int readback_stride,
+    MeasurementRow* out_row,
+    std::string* out_error) {
+    if (!engine_handle || !readback_bytes || !out_row) {
+        if (out_error) {
+            *out_error =
+                "render_engine_frame_until_published received null dependency";
+        }
+        return false;
+    }
+
+    constexpr std::uint32_t kMaxAttempts = 256u;
+    for (std::uint32_t attempt = 0; attempt < kMaxAttempts; ++attempt) {
+        EngineFrameInfo frame_info = engine_render_frame(
+            engine_handle,
+            0,
+            readback_bytes->data(),
+            readback_stride);
+        out_row->render_cpu_ms +=
+            static_cast<double>(frame_info.render_time_us) / 1000.0;
+        out_row->readback_cpu_ms +=
+            static_cast<double>(frame_info.readback_time_us) / 1000.0;
+        out_row->resolved_frame_index = frame_info.frame_index;
+        if (frame_info.presentation_published != 0 &&
+            frame_info.content_rendered != 0) {
+            out_row->checksum =
+                fnv1a64(readback_bytes->data(), readback_bytes->size());
+            return true;
+        }
+    }
+
+    if (out_error) {
+        *out_error = "engine path did not publish rendered content in time";
+    }
+    return false;
+}
+
+bool run_engine_benchmark(
+    const BenchmarkConfig& config,
+    const AnimationAPP::MediaDecodeSessionInfo& session_info,
+    int output_width,
+    int output_height,
+    std::vector<MeasurementRow>* out_rows,
+    std::string* out_error) {
+    if (!out_rows) {
+        if (out_error) {
+            *out_error = "run_engine_benchmark received null row output";
+        }
+        return false;
+    }
+
+    const std::string assets_path = shader_assets_base_path();
+    const std::string docs_path = benchmark_docs_path();
+    EngineInitParams init_params{};
+    init_params.viewport_width = output_width;
+    init_params.viewport_height = output_height;
+    init_params.assets_path = assets_path.c_str();
+    init_params.docs_path = docs_path.c_str();
+    init_params.log_callback = nullptr;
+
+    std::unique_ptr<AnimationAPP::EngineInstance> engine =
+        AnimationAPP::EngineInstance::create(&init_params);
+    if (!engine) {
+        if (out_error) {
+            *out_error = "failed to create engine instance";
+        }
+        return false;
+    }
+    engine->renderer().setPreferredDecodeBackend(config.backend);
+    if (!engine->setViewportSamplingMode(config.viewport_sampling)) {
+        if (out_error) {
+            *out_error = "failed to set viewport sampling mode";
+        }
+        return false;
+    }
+
+    const std::uint32_t composition_id = 1u;
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = session_info.width;
+    create_params.height = session_info.height;
+    create_params.fps_numerator =
+        session_info.source_fps_num > 0u ? session_info.source_fps_num : 30u;
+    create_params.fps_denominator =
+        session_info.source_fps_den > 0u ? session_info.source_fps_den : 1u;
+    create_params.duration_frames =
+        benchmark_duration_frames(config, session_info);
+    if (engine_create_project(engine.get(), &create_params) != ENGINE_STATUS_OK) {
+        if (out_error) {
+            *out_error = std::string("engine_create_project failed: ") +
+                         (engine_last_error() ? engine_last_error() : "");
+        }
+        return false;
+    }
+
+    const std::string input_path = config.input_path.string();
+    EngineMediaImportFileParams import_params =
+        engine_media_import_file_params_defaults_v1();
+    import_params.composition_id = composition_id;
+    import_params.path = input_path.c_str();
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    if (engine_import_media_file(engine.get(), &import_params, &batch) !=
+        ENGINE_STATUS_OK) {
+        if (out_error) {
+            *out_error = std::string("engine_import_media_file failed: ") +
+                         (engine_last_error() ? engine_last_error() : "");
+        }
+        return false;
+    }
+    if (batch.item_count == 0u || !batch.items) {
+        engine_release_imported_media_batch(&batch);
+        if (out_error) {
+            *out_error = "engine_import_media_file returned no media items";
+        }
+        return false;
+    }
+
+    const EngineImportedMediaSummary imported = batch.items[0];
+    EngineMediaLayerCreateParams layer_params =
+        engine_media_layer_create_params_defaults_v1();
+    layer_params.composition_id = composition_id;
+    layer_params.label_slot = 0u;
+    layer_params.start_frame = 0;
+    layer_params.layer_duration_frames = (std::max)(
+        imported.default_layer_duration_frames,
+        create_params.duration_frames);
+    layer_params.source_type = imported.source_type;
+    layer_params.timing_mode = imported.timing_mode;
+    layer_params.alpha_mode = imported.alpha_mode;
+    layer_params.stream_index = imported.stream_index;
+    layer_params.width = imported.width;
+    layer_params.height = imported.height;
+    layer_params.source_fps_numerator = imported.source_fps_numerator;
+    layer_params.source_fps_denominator = imported.source_fps_denominator;
+    layer_params.interpret_fps_numerator = imported.interpret_fps_numerator;
+    layer_params.interpret_fps_denominator = imported.interpret_fps_denominator;
+    layer_params.duration_frames = imported.duration_frames;
+    layer_params.sequence_entry_count = imported.sequence_entry_count;
+    layer_params.source_in_frame = imported.source_in_frame;
+    layer_params.source_out_frame_exclusive =
+        imported.source_out_frame_exclusive;
+    layer_params.source_in_seconds = imported.source_in_seconds;
+    layer_params.source_out_seconds = imported.source_out_seconds;
+    layer_params.playback_rate = imported.playback_rate;
+    layer_params.source_revision = imported.source_revision;
+    layer_params.primary_uri = imported.primary_uri;
+    layer_params.name = "Benchmark Media Layer";
+    layer_params.sequence_pattern = imported.sequence_pattern;
+    layer_params.sequence_entries = imported.sequence_entries;
+
+    std::uint32_t layer_id = 0u;
+    const EngineStatus create_layer_status =
+        engine_create_media_layer(engine.get(), &layer_params, &layer_id);
+    engine_release_imported_media_batch(&batch);
+    if (create_layer_status != ENGINE_STATUS_OK || layer_id == 0u) {
+        if (out_error) {
+            *out_error = std::string("engine_create_media_layer failed: ") +
+                         (engine_last_error() ? engine_last_error() : "");
+        }
+        return false;
+    }
+
+    std::vector<std::uint8_t> readback_bytes(
+        static_cast<std::size_t>(output_width) *
+            static_cast<std::size_t>(output_height) * 4u,
+        0u);
+    const int readback_stride = output_width * 4;
+    out_rows->reserve(static_cast<std::size_t>(config.count) *
+                      static_cast<std::size_t>(config.iterations));
+
+    for (std::uint32_t warmup_pass = 0; warmup_pass < config.warmup;
+         ++warmup_pass) {
+        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
+             ++sample_offset) {
+            const std::int64_t frame_index = requested_frame_for_offset(
+                config, session_info, sample_offset);
+            if (engine_set_active_frame(engine.get(), composition_id, frame_index) !=
+                ENGINE_STATUS_OK) {
+                if (out_error) {
+                    *out_error = std::string("engine_set_active_frame failed: ") +
+                                 (engine_last_error() ? engine_last_error() : "");
+                }
+                return false;
+            }
+            MeasurementRow warmup_row;
+            if (!render_engine_frame_until_published(
+                    engine.get(),
+                    &readback_bytes,
+                    readback_stride,
+                    &warmup_row,
+                    out_error)) {
+                return false;
+            }
+        }
+    }
+
+    for (std::uint32_t pass_index = 0; pass_index < config.iterations;
+         ++pass_index) {
+        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
+             ++sample_offset) {
+            MeasurementRow row;
+            row.pass_index = pass_index;
+            row.sample_offset = sample_offset;
+            if (config.sample_by_seconds) {
+                row.requested_seconds = requested_seconds_for_offset(
+                    config, session_info, sample_offset);
+                row.requested_frame_index = -1;
+            } else {
+                row.requested_frame_index = requested_frame_for_offset(
+                    config, session_info, sample_offset);
+            }
+
+            const std::int64_t frame_index = requested_frame_for_offset(
+                config, session_info, sample_offset);
+            const Clock::time_point iteration_start = Clock::now();
+            if (engine_set_active_frame(engine.get(), composition_id, frame_index) !=
+                ENGINE_STATUS_OK) {
+                if (out_error) {
+                    *out_error = std::string("engine_set_active_frame failed: ") +
+                                 (engine_last_error() ? engine_last_error() : "");
+                }
+                return false;
+            }
+            if (!render_engine_frame_until_published(
+                    engine.get(),
+                    &readback_bytes,
+                    readback_stride,
+                    &row,
+                    out_error)) {
+                return false;
+            }
+
+            row.resolved_seconds = static_cast<double>(row.resolved_frame_index) /
+                                   resolved_source_fps(session_info);
+            row.end_to_end_ms =
+                std::chrono::duration<double, std::milli>(
+                    Clock::now() - iteration_start)
+                    .count();
+            out_rows->push_back(row);
+        }
+    }
+
+    return true;
+}
+
 BenchmarkConfig validated_config_or_exit(int argc, char** argv) {
     BenchmarkConfig config;
     std::string error;
@@ -594,188 +1221,50 @@ int main(int argc, char** argv) {
     const bool present_gpu_available = present_gpu_timer.initialize();
 
     std::vector<MeasurementRow> rows;
-    rows.reserve(static_cast<std::size_t>(config.count) *
-                 static_cast<std::size_t>(config.iterations));
-
-    for (std::uint32_t warmup_pass = 0; warmup_pass < config.warmup;
-         ++warmup_pass) {
-        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
-             ++sample_offset) {
-            std::shared_ptr<const AnimationAPP::DecodedVideoFrame> decoded_frame;
-            if (config.sample_by_seconds) {
-                const double seconds =
-                    config.start_seconds +
-                    static_cast<double>(sample_offset) /
-                        (session_info.source_fps_num > 0u
-                             ? static_cast<double>(session_info.source_fps_num) /
-                                   static_cast<double>(session_info.source_fps_den)
-                             : 1.0);
-                if (!session.decodeFrameAtSecondsShared(seconds, &decoded_frame)) {
-                    std::cerr << "warmup decode failed at seconds=" << seconds
-                              << '\n';
-                    return 1;
-                }
-            } else {
-                const std::int64_t frame_index =
-                    config.start_frame_index +
-                    static_cast<std::int64_t>(sample_offset);
-                if (!session.decodeFrameAtIndexShared(frame_index, &decoded_frame)) {
-                    std::cerr << "warmup decode failed at frame=" << frame_index
-                              << '\n';
-                    return 1;
-                }
-            }
-            if (!decoded_frame) {
-                std::cerr << "warmup decode produced null frame\n";
-                return 1;
-            }
-
-            AnimationAPP::MediaFrameUploadKey upload_key;
-            upload_key.source_id = config.input_path.string();
-            upload_key.source_revision = source_revision;
-            upload_key.stream_index =
-                static_cast<std::uint32_t>(session.info().stream_index);
-            upload_key.width = static_cast<std::uint32_t>(decoded_frame->width);
-            upload_key.height = static_cast<std::uint32_t>(decoded_frame->height);
-            upload_key.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
-            upload_key.sampling_mode = config.sample_by_seconds
-                ? AnimationAPP::MediaFrameSamplingMode::SourceSeconds
-                : AnimationAPP::MediaFrameSamplingMode::SourceFrameIndex;
-            upload_key.source_frame_index = session.info().last_resolved_frame_index;
-            upload_key.cache_time_units = session.info().last_resolved_frame_index;
-            upload_key.color_transfer = static_cast<AnimationAPP::Nv12ColorTransfer>(
-                static_cast<std::uint8_t>(decoded_frame->color_transfer));
-
-            const AnimationAPP::Framebuffer* uploaded = nullptr;
-            if (!upload_cache.upload(upload_key, *decoded_frame, &uploaded) ||
-                !uploaded || !presentation.presentComposition(*uploaded, nullptr) ||
-                !presentation.readPixelsSync(readback_bytes.data(), readback_stride)) {
-                std::cerr << "warmup media path failed\n";
-                return 1;
-            }
-        }
+    std::string benchmark_error;
+    bool benchmark_ok = false;
+    if (config.pipeline == BenchmarkPipeline::Direct) {
+        benchmark_ok = run_direct_benchmark(
+            config,
+            session_info,
+            &session,
+            output_width,
+            output_height,
+            source_revision,
+            &rows,
+            upload_gpu_available,
+            present_gpu_available,
+            &upload_gpu_timer,
+            &present_gpu_timer,
+            &benchmark_error);
+    } else {
+        benchmark_ok = run_engine_benchmark(
+            config,
+            session_info,
+            output_width,
+            output_height,
+            &rows,
+            &benchmark_error);
     }
-
-    for (std::uint32_t pass_index = 0; pass_index < config.iterations;
-         ++pass_index) {
-        for (std::uint32_t sample_offset = 0; sample_offset < config.count;
-             ++sample_offset) {
-            MeasurementRow row;
-            row.pass_index = pass_index;
-            row.sample_offset = sample_offset;
-            const Clock::time_point iteration_start = Clock::now();
-
-            std::shared_ptr<const AnimationAPP::DecodedVideoFrame> decoded_frame;
-            if (config.sample_by_seconds) {
-                const double fps =
-                    session_info.source_fps_num > 0u
-                        ? static_cast<double>(session_info.source_fps_num) /
-                              static_cast<double>(session_info.source_fps_den)
-                        : 1.0;
-                row.requested_seconds =
-                    config.start_seconds +
-                    static_cast<double>(sample_offset) / fps;
-                if (!session.decodeFrameAtSecondsShared(
-                        row.requested_seconds,
-                        &decoded_frame)) {
-                    std::cerr << "decode failed at seconds="
-                              << row.requested_seconds << '\n';
-                    return 1;
-                }
-                row.requested_frame_index = -1;
-            } else {
-                row.requested_frame_index =
-                    config.start_frame_index +
-                    static_cast<std::int64_t>(sample_offset);
-                if (!session.decodeFrameAtIndexShared(
-                        row.requested_frame_index,
-                        &decoded_frame)) {
-                    std::cerr << "decode failed at frame="
-                              << row.requested_frame_index << '\n';
-                    return 1;
-                }
-            }
-            if (!decoded_frame) {
-                std::cerr << "decode returned null frame\n";
-                return 1;
-            }
-
-            row.decode_ms = session.info().last_decode_millis;
-            row.decode_wall_ms = session.info().last_wall_millis;
-            row.resolved_seconds = session.info().last_resolved_seconds;
-            row.resolved_frame_index = session.info().last_resolved_frame_index;
-
-            AnimationAPP::MediaFrameUploadKey upload_key;
-            upload_key.source_id = config.input_path.string();
-            upload_key.source_revision = source_revision;
-            upload_key.stream_index =
-                static_cast<std::uint32_t>(session.info().stream_index);
-            upload_key.width = static_cast<std::uint32_t>(decoded_frame->width);
-            upload_key.height = static_cast<std::uint32_t>(decoded_frame->height);
-            upload_key.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
-            upload_key.sampling_mode = config.sample_by_seconds
-                ? AnimationAPP::MediaFrameSamplingMode::SourceSeconds
-                : AnimationAPP::MediaFrameSamplingMode::SourceFrameIndex;
-            upload_key.source_frame_index = row.resolved_frame_index;
-            upload_key.cache_time_units = row.resolved_frame_index;
-            upload_key.color_transfer = static_cast<AnimationAPP::Nv12ColorTransfer>(
-                static_cast<std::uint8_t>(decoded_frame->color_transfer));
-
-            const AnimationAPP::Framebuffer* uploaded = nullptr;
-            {
-                ScopeCpuTimer upload_timer(&row.upload_cpu_ms);
-                ScopeGpuTimer upload_gpu_scope(
-                    upload_gpu_available ? &upload_gpu_timer : nullptr,
-                    &row.upload_gpu_ns);
-                if (!upload_cache.upload(upload_key, *decoded_frame, &uploaded) ||
-                    !uploaded) {
-                    std::cerr << "upload failed for frame="
-                              << row.resolved_frame_index << '\n';
-                    return 1;
-                }
-            }
-
-            {
-                ScopeCpuTimer present_timer(&row.present_cpu_ms);
-                ScopeGpuTimer present_gpu_scope(
-                    present_gpu_available ? &present_gpu_timer : nullptr,
-                    &row.present_gpu_ns);
-                if (!presentation.presentComposition(*uploaded, nullptr)) {
-                    std::cerr << "present failed for frame="
-                              << row.resolved_frame_index << '\n';
-                    return 1;
-                }
-            }
-
-            {
-                ScopeCpuTimer readback_timer(&row.readback_cpu_ms);
-                if (!presentation.readPixelsSync(
-                        readback_bytes.data(),
-                        readback_stride)) {
-                    std::cerr << "sync readback failed for frame="
-                              << row.resolved_frame_index << '\n';
-                    return 1;
-                }
-            }
-
-            row.checksum =
-                fnv1a64(readback_bytes.data(), readback_bytes.size());
-            row.end_to_end_ms =
-                std::chrono::duration<double, std::milli>(
-                    Clock::now() - iteration_start)
-                    .count();
-            rows.push_back(row);
-        }
+    if (!benchmark_ok) {
+        std::cerr << benchmark_error << '\n';
+        upload_gpu_timer.shutdown();
+        present_gpu_timer.shutdown();
+        session.reset();
+        gl_context.destroy();
+        return 1;
     }
 
     StatsSummary end_to_end_stats;
     StatsSummary decode_stats;
+    StatsSummary render_stats;
     StatsSummary upload_stats;
     StatsSummary present_stats;
     StatsSummary readback_stats;
     for (const MeasurementRow& row : rows) {
         end_to_end_stats.add(row.end_to_end_ms);
         decode_stats.add(row.decode_ms);
+        render_stats.add(row.render_cpu_ms);
         upload_stats.add(row.upload_cpu_ms);
         present_stats.add(row.present_cpu_ms);
         readback_stats.add(row.readback_cpu_ms);
@@ -784,6 +1273,7 @@ int main(int argc, char** argv) {
     std::cout << std::fixed << std::setprecision(3);
     std::cout << "animation_app_test_bench\n";
     std::cout << "  input: " << config.input_path.string() << '\n';
+    std::cout << "  pipeline: " << pipeline_name(config.pipeline) << '\n';
     std::cout << "  selected_backend: "
               << backend_name(session.info().selected_backend) << '\n';
     std::cout << "  requested_backend: " << backend_name(config.backend) << '\n';
@@ -804,15 +1294,20 @@ int main(int argc, char** argv) {
     std::cout << "  end_to_end_ms avg/min/max: " << end_to_end_stats.average_ms()
               << " / " << end_to_end_stats.min_ms
               << " / " << end_to_end_stats.max_ms << '\n';
-    std::cout << "  decode_ms avg/min/max: " << decode_stats.average_ms()
-              << " / " << decode_stats.min_ms
-              << " / " << decode_stats.max_ms << '\n';
-    std::cout << "  upload_cpu_ms avg/min/max: " << upload_stats.average_ms()
-              << " / " << upload_stats.min_ms
-              << " / " << upload_stats.max_ms << '\n';
-    std::cout << "  present_cpu_ms avg/min/max: " << present_stats.average_ms()
-              << " / " << present_stats.min_ms
-              << " / " << present_stats.max_ms << '\n';
+    std::cout << "  render_cpu_ms avg/min/max: " << render_stats.average_ms()
+              << " / " << render_stats.min_ms
+              << " / " << render_stats.max_ms << '\n';
+    if (config.pipeline == BenchmarkPipeline::Direct) {
+        std::cout << "  decode_ms avg/min/max: " << decode_stats.average_ms()
+                  << " / " << decode_stats.min_ms
+                  << " / " << decode_stats.max_ms << '\n';
+        std::cout << "  upload_cpu_ms avg/min/max: " << upload_stats.average_ms()
+                  << " / " << upload_stats.min_ms
+                  << " / " << upload_stats.max_ms << '\n';
+        std::cout << "  present_cpu_ms avg/min/max: " << present_stats.average_ms()
+                  << " / " << present_stats.min_ms
+                  << " / " << present_stats.max_ms << '\n';
+    }
     std::cout << "  readback_cpu_ms avg/min/max: "
               << readback_stats.average_ms() << " / "
               << readback_stats.min_ms << " / "
@@ -829,8 +1324,6 @@ int main(int argc, char** argv) {
 
     upload_gpu_timer.shutdown();
     present_gpu_timer.shutdown();
-    presentation.shutdown();
-    upload_cache.shutdown();
     session.reset();
     gl_context.destroy();
     return 0;

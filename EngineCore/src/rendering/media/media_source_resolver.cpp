@@ -846,6 +846,11 @@ void MediaSourceResolver::setHardwareCapabilities(
     m_decode_worker.setHardwareCapabilities(hardware_caps);
 }
 
+void MediaSourceResolver::setPreferredDecodeBackend(
+    MediaDecodeBackend backend) {
+    m_decode_worker.setPreferredBackend(backend);
+}
+
 bool MediaSourceResolver::hasPendingDecodeWork() const {
     for (const MediaDecodeWorkerKey& key : m_current_video_decode_keys) {
         if (m_decode_worker.hasReadyResultFor(key)) {

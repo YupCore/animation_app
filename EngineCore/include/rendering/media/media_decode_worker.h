@@ -79,6 +79,7 @@ public:
     bool hasReadyResultFor(const MediaDecodeWorkerKey& key) const;
     MediaDecodeWorkerStats stats() const;
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
+    void setPreferredBackend(MediaDecodeBackend backend);
     void shutdown();
 
 private:
@@ -148,6 +149,7 @@ private:
     std::vector<FailedEntry> m_failed_cache;
     std::vector<VideoSessionEntry> m_video_sessions;
     std::shared_ptr<const media::HardwareCapabilities> m_hardware_caps;
+    MediaDecodeBackend m_preferred_backend = MediaDecodeBackend::None;
     std::uint64_t m_generation = 0u;
     std::uint64_t m_latest_drop_generation = 0u;
     std::uint64_t m_ready_signal_count = 0u;

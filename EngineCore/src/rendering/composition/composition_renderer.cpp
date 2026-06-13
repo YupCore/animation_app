@@ -675,6 +675,11 @@ void CompositionRenderer::setHardwareCapabilities(
     m_media_source_resolver.setHardwareCapabilities(hardware_caps);
 }
 
+void CompositionRenderer::setPreferredDecodeBackend(
+    MediaDecodeBackend backend) {
+    m_media_source_resolver.setPreferredDecodeBackend(backend);
+}
+
 bool CompositionRenderer::hasPendingMediaDecodeWork() const {
     return m_media_source_resolver.hasPendingDecodeWork();
 }

@@ -37,11 +37,11 @@ class WglStateFixture : public animationapp_test::GlTestFixture {
 protected:
     void SetUp() override {
         GlTestFixture::SetUp();
-        AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
+        animationapp_test::resetScratchFboStatsForTest();
     }
 
     void TearDown() override {
-        AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
+        animationapp_test::resetScratchFboStatsForTest();
         GlTestFixture::TearDown();
     }
 };

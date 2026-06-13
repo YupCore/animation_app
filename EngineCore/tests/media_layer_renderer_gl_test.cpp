@@ -169,28 +169,6 @@ bool write_h264_test_video(const fs::path& file) {
     return _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
 }
 
-std::array<unsigned char, 4u> read_texture_pixel_top_left(
-    GLuint texture_id,
-    int texture_height,
-    int x,
-    int y) {
-    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
-        return {};
-    }
-    std::array<unsigned char, 4u> pixel{};
-    AnimationAPP::ScopedPackAlignment pack_alignment(1);
-    glReadPixels(
-        x,
-        texture_height - 1 - y,
-        1,
-        1,
-        GL_RGBA,
-        GL_UNSIGNED_BYTE,
-        pixel.data());
-    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
-    return pixel;
-}
-
 AnimationAPP::Composition make_composition(
     std::uint32_t width,
     std::uint32_t height,
@@ -265,7 +243,7 @@ std::array<unsigned char, 4u> render_pixel(
             const AnimationAPP::Texture* maybe_texture =
                 maybe_output->getColorTexture();
             if (maybe_texture) {
-                pixel = read_texture_pixel_top_left(
+                pixel = animationapp_test::readTexturePixelTopLeft(
                     maybe_texture->getID(),
                     maybe_output->getHeight(),
                     x,
@@ -289,7 +267,7 @@ std::array<unsigned char, 4u> render_pixel(
     EXPECT_NE(texture, nullptr);
 
     if (texture && pixel[3] == 0u && !wait_for_content) {
-        pixel = read_texture_pixel_top_left(
+        pixel = animationapp_test::readTexturePixelTopLeft(
             texture->getID(),
             output->getHeight(),
             x,
@@ -355,14 +333,16 @@ TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb)
     ASSERT_NE(texture, nullptr);
 
     const std::array<unsigned char, 4u> top_left =
-        read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 0, 0);
+        animationapp_test::readTexturePixelTopLeft(
+            texture->getID(), framebuffer->getHeight(), 0, 0);
     // Linear-space mid-gray after sRGB inverse, encoded to RGBA8.
     EXPECT_LT(top_left[0], 80u);
     EXPECT_LT(top_left[1], 80u);
     EXPECT_LT(top_left[2], 80u);
 
     const std::array<unsigned char, 4u> top_right =
-        read_texture_pixel_top_left(texture->getID(), framebuffer->getHeight(), 3, 0);
+        animationapp_test::readTexturePixelTopLeft(
+            texture->getID(), framebuffer->getHeight(), 3, 0);
     EXPECT_GT(top_right[0], 190u);
     EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[1]) + 40);
     EXPECT_GT(static_cast<int>(top_right[0]), static_cast<int>(top_right[2]) + 80);
@@ -409,7 +389,7 @@ static std::array<unsigned char, 4u> upload_uniform_gray_and_read(
     if (!texture) {
         return {0u, 0u, 0u, 0u};
     }
-    return read_texture_pixel_top_left(
+    return animationapp_test::readTexturePixelTopLeft(
         texture->getID(),
         framebuffer->getHeight(),
         0,
@@ -750,7 +730,8 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderIncludesMediaLayerBel
 
     const AnimationAPP::Texture* texture = prefix_target.getColorTexture();
     ASSERT_NE(texture, nullptr);
-    const std::array<unsigned char, 4u> below_pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> below_pixel =
+        animationapp_test::readTexturePixelTopLeft(
         texture->getID(),
         prefix_target.getHeight(),
         3,
@@ -827,7 +808,8 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderRespectsTransformedMe
 
     const AnimationAPP::Texture* texture = prefix_target.getColorTexture();
     ASSERT_NE(texture, nullptr);
-    const std::array<unsigned char, 4u> inside_pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> inside_pixel =
+        animationapp_test::readTexturePixelTopLeft(
         texture->getID(),
         prefix_target.getHeight(),
         2,
@@ -837,7 +819,8 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderRespectsTransformedMe
     EXPECT_LT(inside_pixel[2], 100u);
     EXPECT_GT(inside_pixel[3], 240u);
 
-    const std::array<unsigned char, 4u> outside_pixel = read_texture_pixel_top_left(
+    const std::array<unsigned char, 4u> outside_pixel =
+        animationapp_test::readTexturePixelTopLeft(
         texture->getID(),
         prefix_target.getHeight(),
         7,
