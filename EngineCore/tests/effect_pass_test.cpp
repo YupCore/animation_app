@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "project/effect.h"
 #include "gpu/gl_helpers.h"
@@ -35,7 +35,7 @@ std::string shaderAssetsBasePath() {
 class WglEffectFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -53,11 +53,11 @@ protected:
         }
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> WglEffectFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> WglEffectFixture::s_context;
 bool WglEffectFixture::s_context_ready = false;
 
 struct ScopedEffectPass {

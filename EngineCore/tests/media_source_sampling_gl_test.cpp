@@ -1,7 +1,7 @@
 #ifdef _WIN32
 
 #include "test_image_write.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "brush_engine/brush.h"
 #include "gpu/gl_includes.h"
@@ -131,7 +131,7 @@ std::array<unsigned char, 4u> read_texture_pixel_top_left(
 class MediaSourceSamplingGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -218,7 +218,7 @@ protected:
         return layer_id;
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 
     AnimationAPP::EngineInstance m_renderer;
@@ -228,7 +228,7 @@ protected:
     int m_viewport_size = 32;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext>
+std::unique_ptr<AnimationAPP::WglContext>
     MediaSourceSamplingGlFixture::s_context;
 bool MediaSourceSamplingGlFixture::s_context_ready = false;
 

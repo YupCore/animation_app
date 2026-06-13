@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "engine_api.h"
 
@@ -48,7 +48,7 @@ std::string unique_docs_path() {
 class EngineExportApiFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context && s_context->initialize();
     }
 
@@ -107,7 +107,7 @@ protected:
         return request;
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 
     void* m_handle = nullptr;
@@ -116,7 +116,7 @@ protected:
     std::string m_output_path;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> EngineExportApiFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> EngineExportApiFixture::s_context;
 bool EngineExportApiFixture::s_context_ready = false;
 
 } // namespace

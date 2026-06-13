@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "gpu/framebuffer.h"
 #include "gpu/gl_helpers.h"
@@ -36,7 +36,7 @@ std::string shader_assets_base_path() {
 class WglStateFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -59,11 +59,11 @@ protected:
         AnimationAPP::GlHelpers::debugResetScratchFboStatsForTest();
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> WglStateFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> WglStateFixture::s_context;
 bool WglStateFixture::s_context_ready = false;
 
 } // namespace

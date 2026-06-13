@@ -3,7 +3,7 @@
 #include "engine/engine_instance.h"
 #include "io/media/media_export_session.h"
 #include "io/media/media_probe.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -331,7 +331,7 @@ bool decode_first_frame_rgba8(const fs::path& path, DecodedFrame* out_frame) {
 class MediaExportIntegrationFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -367,12 +367,12 @@ protected:
         }
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
     std::string docs_path_;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> MediaExportIntegrationFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> MediaExportIntegrationFixture::s_context;
 bool MediaExportIntegrationFixture::s_context_ready = false;
 
 } // namespace

@@ -12,7 +12,7 @@
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "common/utilities.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -144,7 +144,7 @@ fs::path disk_cache_file_path(
 class DiskFrameCacheGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -176,11 +176,11 @@ protected:
 
     fs::path m_docs_root;
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> DiskFrameCacheGlFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> DiskFrameCacheGlFixture::s_context;
 bool DiskFrameCacheGlFixture::s_context_ready = false;
 
 TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {

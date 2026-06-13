@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 option(ENGINECORE_BUILD_TESTS "Build EngineCore unit tests" OFF)
+option(ENGINECORE_BUILD_BENCHMARKS "Build EngineCore benchmark executables" OFF)
 
 # Common assets source path
 set(ASSETS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -258,6 +259,10 @@ if(ENGINECORE_BUILD_TESTS)
     include(CTest)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(ENGINECORE_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
 endif()
 
 # --- ANDROID DEPLOYMENT COMMANDS ---

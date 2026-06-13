@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
@@ -64,7 +64,7 @@ struct LifecycleUniformLayout {
 class GlLifecycleFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -85,11 +85,11 @@ protected:
     void TearDown() override {
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> GlLifecycleFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> GlLifecycleFixture::s_context;
 bool GlLifecycleFixture::s_context_ready = false;
 
 static_assert(!std::is_copy_constructible_v<AnimationAPP::Mesh>);

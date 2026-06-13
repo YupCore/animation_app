@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "common/linear_rgba_image.h"
 #include "engine_api.h"
@@ -874,7 +874,7 @@ void setupPackedBlurLayout(GLuint vao, GLuint vbo) {
 class WglOpenGLFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_contextReady = s_context->initialize();
     }
 
@@ -894,11 +894,11 @@ protected:
         }
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_contextReady;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> WglOpenGLFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> WglOpenGLFixture::s_context;
 bool WglOpenGLFixture::s_contextReady = false;
 
 } // namespace

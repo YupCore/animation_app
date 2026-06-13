@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "project/project_document.h"
 #include "rendering/raster/raster_layer_runtime.h"
@@ -84,7 +84,7 @@ RasterRuntimeDocument make_raster_runtime_document(
 class RasterLayerRuntimeGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -100,11 +100,11 @@ protected:
         AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> RasterLayerRuntimeGlFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> RasterLayerRuntimeGlFixture::s_context;
 bool RasterLayerRuntimeGlFixture::s_context_ready = false;
 
 } // namespace

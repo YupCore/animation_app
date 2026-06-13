@@ -26,6 +26,12 @@ enum class MediaDecodeBackend : std::uint8_t {
 const char* media_decode_backend_name(MediaDecodeBackend backend);
 bool is_hardware_media_decode_backend(MediaDecodeBackend backend);
 
+struct MediaDecodeOpenOptions {
+  std::int64_t stream_index = -1;
+  MediaDecodeBackend preferred_backend = MediaDecodeBackend::None;
+  const media::HardwareCapabilities* hardware_caps = nullptr;
+};
+
 // Color range and matrix used by the decoded source. The renderer uses
 // these to pick the right YUV->RGB matrix and offset in the conversion
 // shader. They are best-effort hints derived from AVFrame color metadata;
@@ -146,8 +152,7 @@ class MediaDecodeSession {
 
   bool openVideoFile(
       const std::string& path,
-      std::int64_t stream_index = -1,
-      const media::HardwareCapabilities* hardware_caps = nullptr);
+      const MediaDecodeOpenOptions& options = {});
   bool decodeFrameAtSeconds(double seconds, DecodedVideoFrame* out_frame);
   bool decodeFrameAtIndex(std::int64_t source_frame_index, DecodedVideoFrame* out_frame);
   bool decodeFrameAtSecondsShared(

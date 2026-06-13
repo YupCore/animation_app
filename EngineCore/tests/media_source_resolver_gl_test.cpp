@@ -3,7 +3,7 @@
 
 #include "io/media/media_importer.h"
 #include "common/utilities.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -217,7 +217,7 @@ AnimationAPP::Layer make_media_layer(
 class MediaSourceResolverGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -233,11 +233,11 @@ protected:
         AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> MediaSourceResolverGlFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> MediaSourceResolverGlFixture::s_context;
 bool MediaSourceResolverGlFixture::s_context_ready = false;
 
 TEST_F(MediaSourceResolverGlFixture, StaticImageUploadPreservesTopLeftOrientation) {

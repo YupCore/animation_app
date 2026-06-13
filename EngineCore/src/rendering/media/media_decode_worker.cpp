@@ -446,10 +446,10 @@ MediaDecodeSession* MediaDecodeWorker::acquireVideoSession(
         hardware_caps = m_hardware_caps;
     }
 
-    if (!target->session.openVideoFile(
-            key.resolved_path,
-            static_cast<std::int64_t>(key.stream_index),
-            hardware_caps.get())) {
+    MediaDecodeOpenOptions open_options;
+    open_options.stream_index = static_cast<std::int64_t>(key.stream_index);
+    open_options.hardware_caps = hardware_caps.get();
+    if (!target->session.openVideoFile(key.resolved_path, open_options)) {
         ENGINE_LOG_ERROR(
             "MediaDecodeWorker::acquireVideoSession - failed to open %s",
             key.resolved_path.c_str());

@@ -1,6 +1,6 @@
 #ifdef _WIN32
 
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include "gpu/gl_includes.h"
 #include "gpu/framebuffer.h"
@@ -62,7 +62,7 @@ void fill_top_to_bottom_rgba8(
 class ReadbackPboRingGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -75,7 +75,7 @@ protected:
         if (!s_context_ready || !s_context) {
             GTEST_SKIP() << "WGL test context unavailable";
         }
-        // The bundled WglTestContext creates a legacy GL context via
+        // The bundled WglContext creates a legacy GL context via
         // wglCreateContext. Some drivers expose the PBO / fence
         // function pointers on legacy contexts but the underlying
         // implementation rejects the blit+readback sequence we rely
@@ -91,11 +91,11 @@ protected:
         }
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext>
+std::unique_ptr<AnimationAPP::WglContext>
     ReadbackPboRingGlFixture::s_context;
 bool ReadbackPboRingGlFixture::s_context_ready = false;
 

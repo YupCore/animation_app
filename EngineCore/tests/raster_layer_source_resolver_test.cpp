@@ -3,7 +3,7 @@
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 #include "common/utilities.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -29,7 +29,7 @@ std::string shaderAssetsBasePath() {
 class RasterLayerSourceResolverFixture : public ::testing::Test {
  protected:
   static void SetUpTestSuite() {
-    s_context = std::make_unique<AnimationAPP::WglTestContext>();
+    s_context = std::make_unique<AnimationAPP::WglContext>();
     s_context_ready = s_context->initialize();
   }
 
@@ -46,11 +46,11 @@ class RasterLayerSourceResolverFixture : public ::testing::Test {
     AnimationAPP::Utilities::setBasePaths(shaderAssetsBasePath(), "");
   }
 
-  static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+  static std::unique_ptr<AnimationAPP::WglContext> s_context;
   static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext>
+std::unique_ptr<AnimationAPP::WglContext>
     RasterLayerSourceResolverFixture::s_context;
 bool RasterLayerSourceResolverFixture::s_context_ready = false;
 

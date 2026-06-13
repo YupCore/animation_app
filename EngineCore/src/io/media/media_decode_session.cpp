@@ -488,6 +488,10 @@ bool is_hardware_media_decode_backend(MediaDecodeBackend backend) {
   return false;
 }
 
+bool is_explicit_hardware_backend(MediaDecodeBackend backend) {
+  return is_hardware_media_decode_backend(backend);
+}
+
 bool read_image_sequence_frame_rgba8(
     const ImageSequenceSource& source,
     std::int64_t source_frame_index,
@@ -526,6 +530,8 @@ struct MediaDecodeSession::Impl {
   std::string last_error_message;
   VideoFrameCache current_frame;
   VideoFrameCache pending_frame;
+  MediaDecodeOpenOptions open_options;
+  bool runtime_fallback_to_software = true;
 
   void reset() {
     pending_frame.clear();
@@ -534,6 +540,8 @@ struct MediaDecodeSession::Impl {
     pending_packet_valid = false;
     last_error_message.clear();
     selected_hw_format = AV_PIX_FMT_NONE;
+    open_options = MediaDecodeOpenOptions{};
+    runtime_fallback_to_software = true;
     stream_start_pts = 0;
     stream_time_base = AVRational{0, 1};
     frame_width = 0;
@@ -580,16 +588,25 @@ struct MediaDecodeSession::Impl {
 
   bool openVideoFile(
       const std::string& path,
-      std::int64_t requested_stream_index,
+      const MediaDecodeOpenOptions& requested_options,
       bool allow_hardware,
-      const media::HardwareCapabilities* hardware_caps,
       const std::string& forced_fallback_reason = std::string()) {
+    MediaDecodeOpenOptions effective_options = requested_options;
+    if (effective_options.preferred_backend == MediaDecodeBackend::Software) {
+      allow_hardware = false;
+    }
+    const media::HardwareCapabilities* hardware_caps =
+        effective_options.hardware_caps;
+    const std::int64_t requested_stream_index = effective_options.stream_index;
+    const bool allow_runtime_fallback =
+        effective_options.preferred_backend == MediaDecodeBackend::None;
     reset();
+    open_options = effective_options;
+    runtime_fallback_to_software = allow_runtime_fallback;
     ffmpeg_utils::init_once();
     if (path.empty()) {
       return false;
     }
-
     const int open_ret =
         avformat_open_input(&format_context.ctx, path.c_str(), nullptr, nullptr);
     if (open_ret < 0) {
@@ -689,6 +706,18 @@ struct MediaDecodeSession::Impl {
           ffmpeg_utils::codec_id_from_av(stream->codecpar->codec_id);
       const std::vector<HwBackendCandidate> candidates =
           ordered_hw_backend_candidates(hardware_caps, codec_id);
+      std::vector<HwBackendCandidate> filtered_candidates;
+      if (effective_options.preferred_backend != MediaDecodeBackend::None &&
+          effective_options.preferred_backend != MediaDecodeBackend::Software) {
+        for (const HwBackendCandidate& candidate : candidates) {
+          if (candidate.backend == effective_options.preferred_backend) {
+            filtered_candidates.push_back(candidate);
+            break;
+          }
+        }
+      } else {
+        filtered_candidates = candidates;
+      }
       const auto record_backend_failure =
           [&](const HwBackendCandidate& candidate, const std::string& reason) {
             const std::string backend_name =
@@ -701,7 +730,7 @@ struct MediaDecodeSession::Impl {
                 backend_name.c_str(),
                 reason.c_str());
           };
-      for (const HwBackendCandidate& candidate : candidates) {
+      for (const HwBackendCandidate& candidate : filtered_candidates) {
         const AVCodecHWConfig* config =
             ffmpeg_utils::find_hw_config_for_device(
                 decoder, candidate.device_type);
@@ -767,6 +796,15 @@ struct MediaDecodeSession::Impl {
     }
 
     if (!opened_codec) {
+      if (is_explicit_hardware_backend(effective_options.preferred_backend)) {
+        ENGINE_LOG_ERROR(
+            "MediaDecodeSession::openVideoFile - forced backend unavailable path=%s backend=%s reason=%s",
+            path.c_str(),
+            media_decode_backend_name(effective_options.preferred_backend),
+            join_failure_reasons(failure_reasons).c_str());
+        reset();
+        return false;
+      }
       codec_context.ctx = avcodec_alloc_context3(decoder);
       if (!codec_context.ctx) {
         ENGINE_LOG_ERROR(
@@ -1115,16 +1153,20 @@ struct MediaDecodeSession::Impl {
     // GPU upload slot). We re-open the file as software and lose the
     // in-progress scrub. Acceptable because hw failures are rare and
     // graceful, and a parallel software context would be wasteful.
-    if (!is_hardware_media_decode_backend(info.selected_backend)) {
+    if (!runtime_fallback_to_software ||
+        !is_hardware_media_decode_backend(info.selected_backend)) {
       return false;
     }
     const std::string source_path = info.source_path;
-    const std::int64_t requested_stream = info.stream_index;
+    MediaDecodeOpenOptions fallback_options = open_options;
+    fallback_options.stream_index = info.stream_index;
+    fallback_options.preferred_backend = MediaDecodeBackend::Software;
+    fallback_options.hardware_caps = nullptr;
     ENGINE_LOG_WARN(
         "MediaDecodeSession::fallbackToSoftware - reopening path=%s reason=%s",
         source_path.c_str(),
         reason.c_str());
-    return openVideoFile(source_path, requested_stream, false, nullptr, reason);
+    return openVideoFile(source_path, fallback_options, false, reason);
   }
 
   bool seekToSeconds(double target_seconds) {
@@ -1362,9 +1404,8 @@ MediaDecodeSession& MediaDecodeSession::operator=(MediaDecodeSession&&) noexcept
 
 bool MediaDecodeSession::openVideoFile(
     const std::string& path,
-    std::int64_t stream_index,
-    const media::HardwareCapabilities* hardware_caps) {
-  return m_impl->openVideoFile(path, stream_index, true, hardware_caps);
+    const MediaDecodeOpenOptions& options) {
+  return m_impl->openVideoFile(path, options, true);
 }
 
 bool MediaDecodeSession::decodeFrameAtSeconds(

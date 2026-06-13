@@ -33,18 +33,19 @@ namespace AnimationAPP
 {
 	namespace Utilities
 	{
+		std::string& assetsBasePathStorage();
+		std::string& docsBasePathStorage();
+
 		// ====================================================================
 		// Path injection (set once at engine init from Dart/platform layer)
 		// ====================================================================
 
 		inline std::string& getAssetsBasePath() {
-			static std::string s_path = "assets/";
-			return s_path;
+			return assetsBasePathStorage();
 		}
 
 		inline std::string& getDocsBasePath() {
-			static std::string s_path = "";
-			return s_path;
+			return docsBasePathStorage();
 		}
 
 		inline void setBasePaths(const std::string& assets, const std::string& docs) {

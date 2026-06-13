@@ -9,7 +9,7 @@
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 #include "common/utilities.h"
-#include "wgl_test_context.h"
+#include "gpu/wgl_context.h"
 
 #include <gtest/gtest.h>
 
@@ -321,7 +321,7 @@ std::array<unsigned char, 4u> render_pixel(
 class MediaLayerRendererGlFixture : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
-        s_context = std::make_unique<AnimationAPP::WglTestContext>();
+        s_context = std::make_unique<AnimationAPP::WglContext>();
         s_context_ready = s_context->initialize();
     }
 
@@ -337,11 +337,11 @@ protected:
         AnimationAPP::Utilities::setBasePaths(shader_assets_base_path(), "");
     }
 
-    static std::unique_ptr<AnimationAPP::WglTestContext> s_context;
+    static std::unique_ptr<AnimationAPP::WglContext> s_context;
     static bool s_context_ready;
 };
 
-std::unique_ptr<AnimationAPP::WglTestContext> MediaLayerRendererGlFixture::s_context;
+std::unique_ptr<AnimationAPP::WglContext> MediaLayerRendererGlFixture::s_context;
 bool MediaLayerRendererGlFixture::s_context_ready = false;
 
 TEST_F(MediaLayerRendererGlFixture, Nv12UploadSamplesFullChromaPlaneAsLinearRgb) {
