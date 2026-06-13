@@ -3,6 +3,7 @@
 #include "common/log.h"
 #include "gpu/framebuffer.h"
 #include "gpu/fullscreen_triangle.h"
+#include "gpu/scratch_fbo.h"
 #include "gpu/texture.h"
 #include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_debug.h"
@@ -42,28 +43,12 @@ void apply_blend_state(
     apply_common_draw_state();
 }
 
-// Shared scratch framebuffer state. One FBO is lazily created and reused for
-// every texture clear/read/probe path; the previous read/draw FBO bindings are
-// stashed here so unbindScratchFramebuffer() can restore them.
-GLuint s_scratch_fbo = 0u;
-GLint s_scratch_prev_read_fbo = 0;
-GLint s_scratch_prev_draw_fbo = 0;
-bool s_scratch_in_use = false;
-std::uint32_t s_scratch_create_count = 0u;
-
-bool ensure_scratch_fbo() {
-    if (s_scratch_fbo != 0u) {
-        return true;
-    }
-    glGenFramebuffers(1, &s_scratch_fbo);
-    if (s_scratch_fbo == 0u) {
-        ENGINE_LOG("GlHelpers - failed to create scratch FBO");
-        return false;
-    }
-    ++s_scratch_create_count;
-    GlHelpers::labelObject(GL_FRAMEBUFFER, s_scratch_fbo, "gl_helpers.scratch_fbo");
-    return true;
-}
+// Shared scratch framebuffer owner. One FBO is lazily created and
+// reused for every texture clear/read/probe path. State previously
+// lived in five file-static globals; it is now encapsulated in a
+// ScratchFbo instance with explicit create / bind / unbind / destroy
+// lifecycle. See gpu/scratch_fbo.h for the ownership contract.
+ScratchFbo g_scratch_fbo;
 
 } // namespace
 
@@ -489,52 +474,23 @@ bool GlHelpers::blitFramebufferColor(
 // -----------------------------------------------------------------------
 
 bool GlHelpers::bindScratchFramebuffer(GLuint texture_id) {
-    if (texture_id == 0u) {
-        return false;
-    }
-    if (!ensure_scratch_fbo()) {
-        return false;
-    }
-
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &s_scratch_prev_read_fbo);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_scratch_prev_draw_fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, s_scratch_fbo);
-    glFramebufferTexture2D(
-        GL_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        texture_id,
-        0);
-    s_scratch_in_use = true;
-    return true;
+    return g_scratch_fbo.bind(texture_id);
 }
 
 void GlHelpers::unbindScratchFramebuffer() {
-    if (!s_scratch_in_use) {
-        return;
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_read_fbo));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(s_scratch_prev_draw_fbo));
-    s_scratch_in_use = false;
+    g_scratch_fbo.unbind();
 }
 
 void GlHelpers::shutdownScratchFbo() {
-    if (s_scratch_fbo != 0u) {
-        glDeleteFramebuffers(1, &s_scratch_fbo);
-        s_scratch_fbo = 0u;
-    }
-    s_scratch_in_use = false;
-    s_scratch_prev_read_fbo = 0;
-    s_scratch_prev_draw_fbo = 0;
+    g_scratch_fbo.destroy();
 }
 
 void GlHelpers::debugResetScratchFboStatsForTest() {
-    shutdownScratchFbo();
-    s_scratch_create_count = 0u;
+    g_scratch_fbo.shutdownForTest();
 }
 
 std::uint32_t GlHelpers::debugScratchFboCreateCountForTest() {
-    return s_scratch_create_count;
+    return g_scratch_fbo.debugCreateCount();
 }
 
 void GlHelpers::clearTexture2D(

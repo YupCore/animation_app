@@ -18,6 +18,7 @@
 #include "gpu/fullscreen_triangle.h"
 #include "gpu/gl_helpers.h"
 #include "gpu/mesh.h"
+#include "gpu/scratch_fbo.h"
 #include "gpu/shader.h"
 #include "gpu/texture.h"
 #include "gpu/uniform_buffer.h"
@@ -934,6 +935,101 @@ TEST_F(GlLifecycleFixture, PaintLayerRuntimeDirectContextRestoreKeepsPaintingUsa
         }
     }
     EXPECT_GT(dark_pixels, 40);
+}
+
+TEST_F(GlLifecycleFixture, ScratchFboOwnerLifecycleResetsFboNameOnDestroy) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    // The scratch FBO owner is the single explicit owner of the
+    // helper-owned FBO. Recreating the underlying GL context must
+    // not leave a dangling FBO name; this verifies the owner
+    // contract: create on first bind, count grows once, destroy
+    // resets the FBO name to 0, the next bind re-creates it.
+    constexpr std::uint32_t kSize = 4u;
+    AnimationAPP::ScratchFbo owner;
+
+    const unsigned char white_pixels[kSize * kSize * 4u] = {};
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create(
+        "ScratchFboLifecycleTexture",
+        static_cast<int>(kSize),
+        static_cast<int>(kSize),
+        white_pixels,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE));
+
+    EXPECT_EQ(owner.fboId(), 0u);
+    EXPECT_FALSE(owner.isBound());
+    EXPECT_EQ(owner.debugCreateCount(), 0u);
+
+    ASSERT_TRUE(owner.bind(texture.getID()));
+    EXPECT_NE(owner.fboId(), 0u);
+    EXPECT_TRUE(owner.isBound());
+    EXPECT_EQ(owner.debugCreateCount(), 1u);
+
+    owner.unbind();
+    EXPECT_FALSE(owner.isBound());
+    EXPECT_NE(owner.fboId(), 0u);
+
+    // A second bind reuses the same FBO; create count stays at 1.
+    ASSERT_TRUE(owner.bind(texture.getID()));
+    EXPECT_EQ(owner.debugCreateCount(), 1u);
+    owner.unbind();
+
+    owner.destroy();
+    EXPECT_EQ(owner.fboId(), 0u);
+    EXPECT_FALSE(owner.isBound());
+
+    // After destroy, a new bind creates a fresh FBO. The previous
+    // GL name does not survive destroy, so the GL context is not
+    // holding a stale FBO.
+    ASSERT_TRUE(owner.bind(texture.getID()));
+    EXPECT_EQ(owner.debugCreateCount(), 2u);
+    owner.unbind();
+
+    owner.destroy();
+}
+
+TEST_F(GlLifecycleFixture, ScratchFboOwnerMoveStealsState) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    constexpr std::uint32_t kSize = 2u;
+    const unsigned char black_pixels[kSize * kSize * 4u] = {};
+    AnimationAPP::Texture texture;
+    ASSERT_TRUE(texture.create(
+        "ScratchFboLifecycleMoveTexture",
+        static_cast<int>(kSize),
+        static_cast<int>(kSize),
+        black_pixels,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE));
+
+    AnimationAPP::ScratchFbo source;
+    ASSERT_TRUE(source.bind(texture.getID()));
+    const GLuint source_fbo = source.fboId();
+    ASSERT_NE(source_fbo, 0u);
+    source.unbind();
+
+    AnimationAPP::ScratchFbo dest = std::move(source);
+    EXPECT_EQ(source.fboId(), 0u);
+    EXPECT_EQ(dest.fboId(), source_fbo);
+
+    // The moved-into owner must still be usable. The moved-from
+    // owner must be reusable as a fresh owner.
+    ASSERT_TRUE(dest.bind(texture.getID()));
+    dest.unbind();
+    dest.destroy();
+
+    ASSERT_TRUE(source.bind(texture.getID()));
+    EXPECT_NE(source.fboId(), 0u);
+    source.unbind();
+    source.destroy();
 }
 
 #endif // _WIN32
