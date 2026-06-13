@@ -261,6 +261,59 @@ TEST_F(MediaFrameUploadContractFixture, Nv12UploadLeavesCacheTargetBoundAndResto
     EXPECT_GT(pixel[3], 240u);
 }
 
+TEST_F(MediaFrameUploadContractFixture, UploadBudgetCountsHalfFloatCacheStorage) {
+    AnimationAPP::MediaFrameUploadCacheConfig config;
+    config.max_entries = 4u;
+    config.max_bytes = 4u * 4u * 8u;
+    AnimationAPP::MediaFrameUploadCache cache(config);
+
+    AnimationAPP::MediaFrameUploadKey key1;
+    key1.source_id = "budget_rgba_1";
+    key1.width = 4u;
+    key1.height = 4u;
+    key1.color_transfer = AnimationAPP::Nv12ColorTransfer::Srgb;
+
+    AnimationAPP::MediaFrameUploadKey key2 = key1;
+    key2.source_id = "budget_rgba_2";
+
+    const AnimationAPP::Framebuffer* uploaded = nullptr;
+    ASSERT_TRUE(cache.upload(
+        key1,
+        make_rgba_image(4, 4, 10u, 20u, 30u),
+        &uploaded));
+    ASSERT_NE(uploaded, nullptr);
+
+    ASSERT_TRUE(cache.upload(
+        key2,
+        make_rgba_image(4, 4, 30u, 20u, 10u),
+        &uploaded));
+    ASSERT_NE(uploaded, nullptr);
+
+    EXPECT_EQ(cache.find(key1), nullptr);
+    EXPECT_NE(cache.find(key2), nullptr);
+}
+
+TEST_F(MediaFrameUploadContractFixture, UploadRejectsSingleFrameOverByteBudget) {
+    AnimationAPP::MediaFrameUploadCacheConfig config;
+    config.max_entries = 4u;
+    config.max_bytes = (4u * 4u * 8u) - 1u;
+    AnimationAPP::MediaFrameUploadCache cache(config);
+
+    AnimationAPP::MediaFrameUploadKey key;
+    key.source_id = "budget_rgba_oversized";
+    key.width = 4u;
+    key.height = 4u;
+    key.color_transfer = AnimationAPP::Nv12ColorTransfer::Srgb;
+
+    const AnimationAPP::Framebuffer* uploaded = nullptr;
+    EXPECT_FALSE(cache.upload(
+        key,
+        make_rgba_image(4, 4, 20u, 40u, 60u),
+        &uploaded));
+    EXPECT_EQ(uploaded, nullptr);
+    EXPECT_EQ(cache.find(key), nullptr);
+}
+
 }  // namespace
 
 #endif  // _WIN32

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace AnimationAPP {
@@ -56,8 +57,16 @@ bool MediaFrameUploadCache::upload(
         return false;
     }
 
-    const std::size_t expected_size = static_cast<std::size_t>(frame.width) *
-                                      static_cast<std::size_t>(frame.height) * 4u;
+    const TextureDesc cache_desc = make_media_cache_desc(frame.width, frame.height);
+    const std::uint64_t expected_size64 =
+        texture_desc_storage_byte_size(cache_desc);
+    if (expected_size64 == 0u ||
+        expected_size64 > static_cast<std::uint64_t>(
+            (std::numeric_limits<std::size_t>::max)())) {
+        return false;
+    }
+    const std::size_t expected_size =
+        static_cast<std::size_t>(expected_size64);
     Entry* entry = acquireEntry(key, expected_size);
     if (!entry) {
         return false;
@@ -65,7 +74,7 @@ bool MediaFrameUploadCache::upload(
     if (!ensure_framebuffer_target(
             entry->framebuffer,
             "MediaFrameUpload",
-            make_framebuffer_desc(make_media_cache_desc(frame.width, frame.height)))) {
+            make_framebuffer_desc(cache_desc))) {
         destroyEntry(entry);
         return false;
     }
@@ -78,20 +87,27 @@ bool MediaFrameUploadCache::upload(
 
     if (frame.has_yuv_planes) {
         if (!uploadYuv(key, frame, entry->framebuffer)) {
+            destroyEntry(entry);
             return false;
         }
     } else {
         if (!uploadRgba(frame, entry->framebuffer)) {
+            destroyEntry(entry);
             return false;
         }
     }
 
     entry->key = key;
-    if (entry->byte_size == 0u) {
+    if (entry->byte_size != expected_size) {
+        if (entry->byte_size <= m_live_bytes) {
+            m_live_bytes -= entry->byte_size;
+        } else {
+            m_live_bytes = 0u;
+        }
         entry->byte_size = expected_size;
         m_live_bytes += expected_size;
-        m_peak_bytes = std::max(m_peak_bytes, m_live_bytes);
     }
+    m_peak_bytes = std::max(m_peak_bytes, m_live_bytes);
     entry->last_use_tick = m_use_tick++;
     entry->valid = true;
     if (out_framebuffer) {
@@ -511,12 +527,19 @@ MediaFrameUploadCache::Entry* MediaFrameUploadCache::findEntry(
 MediaFrameUploadCache::Entry* MediaFrameUploadCache::acquireEntry(
     const MediaFrameUploadKey& key,
     std::size_t required_bytes) {
+    if (required_bytes == 0u || m_config.max_entries == 0u) {
+        return nullptr;
+    }
+    if (m_config.max_bytes != 0u && required_bytes > m_config.max_bytes) {
+        return nullptr;
+    }
     if (Entry* existing = findEntry(key)) {
         return existing;
     }
 
-    while (!m_entries.empty() &&
-           m_live_bytes + required_bytes > m_config.max_bytes) {
+    while (m_config.max_bytes != 0u &&
+           !m_entries.empty() &&
+           m_live_bytes > m_config.max_bytes - required_bytes) {
         if (!evictLeastRecentlyUsed()) {
             return nullptr;
         }

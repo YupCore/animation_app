@@ -362,50 +362,7 @@ int Texture::getChannelCount() const
 
 uint64_t Texture::getApproximateMemorySize() const
 {
-    int bytesPerPixel = 4; // Default to 4 (e.g., GL_RGBA8)
-    switch (m_desc.internal_format) {
-    case GL_R8:
-#ifdef GL_R16
-    case GL_R16:
-#endif
-    case GL_R16F:
-    case GL_R32F:
-        bytesPerPixel = 1;
-        break;
-    case GL_RG8:
-#ifdef GL_RG16
-    case GL_RG16:
-#endif
-    case GL_RG16F:
-    case GL_RG32F:
-        bytesPerPixel = 2;
-        break;
-    case GL_RGB8:
-#ifdef GL_RGB16
-    case GL_RGB16:
-#endif
-    case GL_RGB16F:
-    case GL_RGB32F:
-        bytesPerPixel = 3;
-        break;
-    case GL_RGBA8:
-#ifdef GL_RGBA16
-    case GL_RGBA16:
-#endif
-    case GL_RGBA16F:
-    case GL_RGBA32F:
-        bytesPerPixel = 4;
-        break;
-    default:
-        bytesPerPixel = 4; // Fallback
-        break;
-    }
-    size_t gpuSize =
-        static_cast<size_t>(m_desc.width) *
-        static_cast<size_t>(m_desc.height) *
-        static_cast<size_t>(m_desc.layer_count) *
-        static_cast<size_t>(bytesPerPixel);
-    return gpuSize;
+    return texture_desc_storage_byte_size(m_desc);
 }
 
 void Texture::updateBackupRegion(const void* data, int x, int y, int width, int height)

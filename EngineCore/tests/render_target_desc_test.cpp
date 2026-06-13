@@ -54,3 +54,16 @@ TEST(RenderTargetDescTest, ScratchFormatReflectsStoredPayload) {
     EXPECT_EQ(color.color.internal_format, GL_RGBA16F);
     EXPECT_EQ(color.color.format, GL_RGBA);
 }
+
+TEST(RenderTargetDescTest, StorageByteSizeCountsInternalFormat) {
+    const AnimationAPP::FramebufferDesc output =
+        AnimationAPP::make_output_rgba8_desc(8, 8);
+    const AnimationAPP::FramebufferDesc composition =
+        AnimationAPP::make_composition_output_desc(8, 8);
+    const AnimationAPP::FramebufferDesc coverage =
+        AnimationAPP::make_scratch_desc(8, 8, false);
+
+    EXPECT_EQ(AnimationAPP::texture_desc_storage_byte_size(output.color), 256u);
+    EXPECT_EQ(AnimationAPP::texture_desc_storage_byte_size(composition.color), 512u);
+    EXPECT_EQ(AnimationAPP::texture_desc_storage_byte_size(coverage.color), 128u);
+}

@@ -74,6 +74,11 @@ void remove_file_if_exists(const std::string& path) {
     fs::remove(fs::path(path), ec);
 }
 
+template <typename T>
+void release_vector_storage(std::vector<T>& values) {
+    std::vector<T>().swap(values);
+}
+
 } // namespace
 
 DiskFrameCache::DiskFrameCache(DiskFrameCacheConfig config)
@@ -151,6 +156,7 @@ bool DiskFrameCache::loadInto(const FrameCacheKey& key, Framebuffer& target) {
     if (!in || in.peek() != std::ifstream::traits_type::eof()) {
         in.close();
         remove_file_if_exists(path);
+        releaseScratchStorage();
         return false;
     }
     in.close();
@@ -160,14 +166,12 @@ bool DiskFrameCache::loadInto(const FrameCacheKey& key, Framebuffer& target) {
             static_cast<int>(header.width),
             static_cast<int>(header.height),
             target)) {
-        m_byte_scratch.clear();
-        m_upload_byte_scratch.clear();
+        releaseScratchStorage();
         return false;
     }
 
     fs::last_write_time(fs::path(path), fs::file_time_type::clock::now(), ec);
-    m_byte_scratch.clear();
-    m_upload_byte_scratch.clear();
+    releaseScratchStorage();
     return true;
 }
 
@@ -229,6 +233,7 @@ bool DiskFrameCache::store(const FrameCacheKey& key, const Framebuffer& source) 
         ENGINE_LOG_WARN(
             "DiskFrameCache::store - readback failed key=%s",
             frame_cache_key_hash_hex(key).c_str());
+        releaseScratchStorage();
         return false;
     }
 
@@ -247,9 +252,11 @@ bool DiskFrameCache::store(const FrameCacheKey& key, const Framebuffer& source) 
             "DiskFrameCache::store - write failed key=%s path=%s",
             frame_cache_key_hash_hex(key).c_str(),
             path.c_str());
+        releaseScratchStorage();
         return false;
     }
 
+    releaseScratchStorage();
     return true;
 }
 
@@ -258,10 +265,14 @@ void DiskFrameCache::trimToBudget() {
 }
 
 void DiskFrameCache::shutdown() {
+    releaseScratchStorage();
+}
+
+void DiskFrameCache::releaseScratchStorage() {
     m_readback_scratch = ReadbackBuffer{};
-    m_byte_scratch.clear();
-    m_upload_byte_scratch.clear();
-    m_upload_float_scratch.clear();
+    release_vector_storage(m_byte_scratch);
+    release_vector_storage(m_upload_byte_scratch);
+    release_vector_storage(m_upload_float_scratch);
 }
 
 std::string DiskFrameCache::resolveRootPath() const {

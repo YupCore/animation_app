@@ -13,7 +13,6 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint64_t kMegapixel = 1000000ull;
-constexpr std::uint64_t kRgbaBytesPerPixel = 4ull;
 
 bool exceeds_pixel_budget(
     std::uint32_t max_megapixels_per_entry,
@@ -60,9 +59,8 @@ std::uint64_t frame_byte_size(int width, int height) {
     if (width <= 0 || height <= 0) {
         return 0u;
     }
-    return static_cast<std::uint64_t>(width) *
-           static_cast<std::uint64_t>(height) *
-           kRgbaBytesPerPixel;
+    return texture_desc_storage_byte_size(
+        make_composition_output_desc(width, height).color);
 }
 
 void release_entry_storage(

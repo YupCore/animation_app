@@ -40,6 +40,7 @@ private:
     void cleanupForBudget(
         std::uint64_t incoming_bytes,
         const std::string& keep_path) const;
+    void releaseScratchStorage();
     bool writeFile(
         const std::string& path,
         const void* header_bytes,
