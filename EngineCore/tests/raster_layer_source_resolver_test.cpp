@@ -201,11 +201,8 @@ TEST_F(RasterLayerSourceResolverFixture,
   runtime_state.tiled_runtime =
       std::make_unique<AnimationAPP::TiledRasterRuntime>();
   ASSERT_TRUE(runtime_state.tiled_runtime->initialize(64, 64));
-  AnimationAPP::RasterTileRuntime* tile =
-      runtime_state.tiled_runtime->ensureTile({0, 0});
-  ASSERT_NE(tile, nullptr);
-  AnimationAPP::GlHelpers::clearFramebuffer(
-      tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+  ASSERT_TRUE(animationapp_test::solidTileRestore(
+      *runtime_state.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
   std::vector<AnimationAPP::RasterLayerBinding> bindings = {
       AnimationAPP::RasterLayerBinding{

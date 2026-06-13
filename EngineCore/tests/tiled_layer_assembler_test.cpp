@@ -38,39 +38,6 @@ std::vector<unsigned char> readTexturePixelTopLeft(
     return readTexturePixelGlBottomLeft(texture_id, x, texture_height - 1 - y);
 }
 
-bool restoreSolidTile(
-    AnimationAPP::TiledRasterRuntime& runtime,
-    AnimationAPP::RasterTileCoord coord,
-    std::uint8_t red,
-    std::uint8_t green,
-    std::uint8_t blue,
-    std::uint8_t alpha) {
-    const AnimationAPP::RasterIntRect bounds =
-        AnimationAPP::raster_tile_bounds(coord, runtime.width(), runtime.height());
-    if (AnimationAPP::raster_rect_empty(bounds)) {
-        return false;
-    }
-    const std::uint16_t linear_red = red ? 0x3C00u : 0x0000u;
-    const std::uint16_t linear_green = green ? 0x3C00u : 0x0000u;
-    const std::uint16_t linear_blue = blue ? 0x3C00u : 0x0000u;
-    const std::uint16_t linear_alpha = alpha ? 0x3C00u : 0x0000u;
-    std::vector<std::uint16_t> pixels(
-        static_cast<std::size_t>(bounds.width) *
-        static_cast<std::size_t>(bounds.height) * 4u);
-    for (std::size_t index = 0; index < pixels.size(); index += 4u) {
-        pixels[index + 0u] = linear_red;
-        pixels[index + 1u] = linear_green;
-        pixels[index + 2u] = linear_blue;
-        pixels[index + 3u] = linear_alpha;
-    }
-    return runtime.restoreTileLinearRgba16(
-        coord,
-        pixels.data(),
-        bounds.width,
-        bounds.height,
-        true);
-}
-
 class TiledLayerAssemblerFixture : public animationapp_test::GlTestFixture {
 protected:
     void SetUp() override {
@@ -131,7 +98,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTiledRuntimeInstanceChanges) {
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kSize), static_cast<int>(kSize)));
 
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
     const AnimationAPP::Framebuffer* assembled = nullptr;
@@ -152,7 +119,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTiledRuntimeInstanceChanges) {
 
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kSize), static_cast<int>(kSize)));
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
 
     ASSERT_TRUE(assembler.assembleSource(0u, runtime, 21u, 88u, &assembled));
     ASSERT_NE(assembled, nullptr);
@@ -178,7 +145,7 @@ TEST_F(TiledLayerAssemblerFixture, ReusesAssemblySlotWhenRevisionIsUnchanged) {
     runtime.height = kSize;
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kSize), static_cast<int>(kSize)));
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
     const AnimationAPP::Framebuffer* first_output = nullptr;
@@ -210,7 +177,7 @@ TEST_F(TiledLayerAssemblerFixture, KeepsDistinctDrawingSourcesInSeparateFramebuf
     ASSERT_TRUE(previous_runtime.tiled_runtime->initialize(
         static_cast<int>(kSize),
         static_cast<int>(kSize)));
-    ASSERT_TRUE(restoreSolidTile(
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
         *previous_runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     AnimationAPP::RasterLayerRuntimeState current_runtime;
@@ -220,7 +187,7 @@ TEST_F(TiledLayerAssemblerFixture, KeepsDistinctDrawingSourcesInSeparateFramebuf
     ASSERT_TRUE(current_runtime.tiled_runtime->initialize(
         static_cast<int>(kSize),
         static_cast<int>(kSize)));
-    ASSERT_TRUE(restoreSolidTile(
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
         *current_runtime.tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
@@ -273,8 +240,8 @@ TEST_F(TiledLayerAssemblerFixture, IncrementalTileUpdatePreservesUntouchedTiles)
     runtime.height = kHeight;
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kWidth), static_cast<int>(kHeight)));
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {1, 1}, 0u, 255u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {1, 1}, 0u, 255u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
     const AnimationAPP::Framebuffer* assembled = nullptr;
@@ -282,7 +249,7 @@ TEST_F(TiledLayerAssemblerFixture, IncrementalTileUpdatePreservesUntouchedTiles)
     ASSERT_NE(assembled, nullptr);
     ASSERT_NE(assembled->getColorTexture(), nullptr);
 
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 0u, 0u, 255u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 0u, 0u, 255u, 255u));
 
     ASSERT_TRUE(assembler.assembleSource(0u, runtime, 42u, 7u, &assembled));
     ASSERT_NE(assembled, nullptr);
@@ -318,7 +285,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTileLayoutChanges) {
     runtime.height = kHeight;
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kWidth), static_cast<int>(kHeight)));
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
     const AnimationAPP::Framebuffer* assembled = nullptr;
@@ -326,7 +293,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTileLayoutChanges) {
     ASSERT_NE(assembled, nullptr);
     ASSERT_NE(assembled->getColorTexture(), nullptr);
 
-    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {1, 1}, 0u, 255u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(*runtime.tiled_runtime, {1, 1}, 0u, 255u, 0u, 255u));
 
     ASSERT_TRUE(assembler.assembleSource(0u, runtime, 56u, 13u, &assembled));
     ASSERT_NE(assembled, nullptr);

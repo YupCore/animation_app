@@ -6,6 +6,8 @@
 //   - WGL context creation / makeCurrent()
 //   - shader-asset base path injection (Utilities::setBasePaths)
 //   - GL error drain before and after each test
+//   - small public helpers (e.g. solidTileRestore) for behavior tests
+//     that previously bypassed runtime APIs to reach internal state.
 //
 // The harness does NOT own:
 //   - per-test resource setup (derived tests create their own)
@@ -25,14 +27,17 @@
 #include "common/utilities.h"
 #include "gpu/gl_includes.h"
 #include "gpu/wgl_context.h"
+#include "rendering/raster/tiled_raster_runtime.h"
 
 #include <glad/glad.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace animationapp_test {
 
@@ -96,6 +101,52 @@ private:
     inline static std::unique_ptr<AnimationAPP::WglContext> s_context;
     inline static bool s_context_ready = false;
 };
+
+// Fill a tiled-runtime tile with a single solid color by going
+// through the public TiledRasterRuntime::restoreTileLinearRgba16
+// API. Behavior tests that previously did
+// `ensureTile(coord) + GlHelpers::clearFramebuffer(tile->framebuffer,
+// ...)` are calling this instead so they exercise the canonical
+// import path rather than poking runtime-owned framebuffers.
+//
+// The tile is created if it does not already exist; the resulting
+// pixels are linear half-float with 0x3C00 for "set" and 0x0000 for
+// "not set", which matches the half-float RGBA16 storage used by
+// TiledRasterRuntime.
+//
+// Returns true on success.
+inline bool solidTileRestore(
+    AnimationAPP::TiledRasterRuntime& runtime,
+    AnimationAPP::RasterTileCoord coord,
+    std::uint8_t red,
+    std::uint8_t green,
+    std::uint8_t blue,
+    std::uint8_t alpha) {
+    const AnimationAPP::RasterIntRect bounds =
+        AnimationAPP::raster_tile_bounds(coord, runtime.width(), runtime.height());
+    if (AnimationAPP::raster_rect_empty(bounds)) {
+        return false;
+    }
+    const std::uint16_t linear_red = red ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_green = green ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_blue = blue ? 0x3C00u : 0x0000u;
+    const std::uint16_t linear_alpha = alpha ? 0x3C00u : 0x0000u;
+    std::vector<std::uint16_t> pixels(
+        static_cast<std::size_t>(bounds.width) *
+        static_cast<std::size_t>(bounds.height) * 4u);
+    for (std::size_t index = 0; index < pixels.size(); index += 4u) {
+        pixels[index + 0u] = linear_red;
+        pixels[index + 1u] = linear_green;
+        pixels[index + 2u] = linear_blue;
+        pixels[index + 3u] = linear_alpha;
+    }
+    return runtime.restoreTileLinearRgba16(
+        coord,
+        pixels.data(),
+        bounds.width,
+        bounds.height,
+        true);
+}
 
 }  // namespace animationapp_test
 

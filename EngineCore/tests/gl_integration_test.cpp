@@ -4170,14 +4170,10 @@ TEST_F(WglOpenGLFixture, CompositionRendererCompositesMultiTileRasterAsOneLayer)
     runtime_states[0].tiled_runtime =
         std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kWidth, kHeight));
-    AnimationAPP::RasterTileRuntime* first_tile =
-        runtime_states[0].tiled_runtime->ensureTile({0, 0});
-    ASSERT_NE(first_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
-    AnimationAPP::RasterTileRuntime* second_tile =
-        runtime_states[0].tiled_runtime->ensureTile({1, 1});
-    ASSERT_NE(second_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(second_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
+        *runtime_states[0].tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
+        *runtime_states[0].tiled_runtime, {1, 1}, 0u, 255u, 0u, 255u));
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({
@@ -4263,10 +4259,8 @@ TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecre
     runtime_states[0].tiled_runtime =
         std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kSize, kSize));
-    AnimationAPP::RasterTileRuntime* first_tile =
-        runtime_states[0].tiled_runtime->ensureTile({0, 0});
-    ASSERT_NE(first_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(first_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
+        *runtime_states[0].tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     std::vector<AnimationAPP::RasterLayerBinding> bindings;
     bindings.push_back({
@@ -4302,10 +4296,8 @@ TEST_F(WglOpenGLFixture, CompositionRendererRebuildsTiledSourceAfterRuntimeRecre
     runtime_states[0].tiled_runtime =
         std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime_states[0].tiled_runtime->initialize(kSize, kSize));
-    AnimationAPP::RasterTileRuntime* recreated_tile =
-        runtime_states[0].tiled_runtime->ensureTile({0, 0});
-    ASSERT_NE(recreated_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(recreated_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(animationapp_test::solidTileRestore(
+        *runtime_states[0].tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
 
     ASSERT_TRUE(composition_renderer.renderComposition(
         document,
