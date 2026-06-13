@@ -97,7 +97,12 @@
       "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_gl_tests 2>&1\" | Select-Object -Last 20)",
       "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R RasterLayerSourceResolver --output-on-failure 2>&1\" | Select-Object -Last 5)",
       "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_gl_tests 2>&1\" | Select-Object -Last 50)",
-      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R WglState --output-on-failure 2>&1\" | Select-Object -Last 5)"
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R WglState --output-on-failure 2>&1\" | Select-Object -Last 5)",
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R 'LayerCompositePassContract|PresentPassContract|ReadbackHelpersContract' --output-on-failure 2>&1\" | Select-Object -Last 30)",
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R Contract --output-on-failure 2>&1\" | Select-Object -Last 30)",
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R BeginCompositionTargetLeaves --output-on-failure 2>&1\" | Select-Object -Last 30)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_gl_tests 2>&1\" | Select-Object -Last 10)",
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R Contract --output-on-failure 2>&1\" | Select-Object -Last 20)"
     ]
   },
   "enableAllProjectMcpServers": true,
