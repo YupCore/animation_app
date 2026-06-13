@@ -5,7 +5,6 @@
 #include "gpu/gl_helpers.h"
 //#include "rendering/render_debug.h"
 
-#include <chrono>
 #include <cstring>
 
 namespace AnimationAPP {
@@ -180,7 +179,6 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     // here: some drivers reject the blit if GL_PIXEL_PACK_BUFFER
     // carries a non-zero name from a previous call (the readback in
     // step 2 binds the PBO for the async write).
-    const auto blit_start = std::chrono::steady_clock::now();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
@@ -241,7 +239,6 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         write_slot.fence = nullptr;
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
-    const auto read_start = std::chrono::steady_clock::now();
     {
         const ScopedPackAlignment pack_alignment(1);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, write_slot.pbo);
@@ -254,7 +251,6 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     }
-    const auto read_end = std::chrono::steady_clock::now();
     write_slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!write_slot.fence) {
         ENGINE_LOG_ERROR("ReadbackPboRing - glFenceSync returned null");
@@ -312,7 +308,6 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     glBindBuffer(GL_PIXEL_PACK_BUFFER, read_slot.pbo);
     const std::size_t copy_bytes =
         static_cast<std::size_t>(pbo_row_bytes) * static_cast<std::size_t>(h);
-    const auto map_start = std::chrono::steady_clock::now();
     void* mapped = glMapBufferRange(
         GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
     if (!mapped) {
@@ -334,7 +329,6 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         }
     }
     glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-    const auto map_end = std::chrono::steady_clock::now();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     if (out_published_metadata) {
         *out_published_metadata = read_slot.metadata;

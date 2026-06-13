@@ -82,8 +82,6 @@ struct AssetURI {
                     } else {
                         ret += str[i];
                     }
-                } else if (str[i] == '+') {
-                    ret += ' ';
                 } else {
                     ret += str[i];
                 }

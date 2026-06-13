@@ -389,4 +389,43 @@ TEST(MediaSourceResolverTest, ResolveLayerRevalidatesVisibleLocalSource) {
     fs::remove_all(folder, ec);
 }
 
+TEST(MediaSourceResolverTest, ResolveLayerPreservesPlusInLocalFileUriPath) {
+    const fs::path folder = unique_folder("media_source_resolver_plus");
+    fs::remove_all(folder);
+    const fs::path nested = folder / "4K Video Downloader+";
+    fs::create_directories(nested);
+    const fs::path file = nested / "Starship Velociraptor.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 20u, 30u, 40u)).empty());
+
+    AnimationAPP::Composition composition = make_composition(24u, 1u);
+    AnimationAPP::Layer layer = make_media_layer();
+    AnimationAPP::MediaLayerContent& media = layer.content.media;
+    media.source_type = AnimationAPP::MediaSourceType::StaticImage;
+    media.primary_uri =
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString();
+    media.width = 8u;
+    media.height = 6u;
+    media.source_revision = 11u;
+    media.timing_mode = AnimationAPP::MediaTimingMode::UseCompositionFps;
+
+    AnimationAPP::MediaSourceResolver resolver;
+    AnimationAPP::MediaLayerSourceResult result;
+    ASSERT_TRUE(resolver.resolveLayer(
+        composition,
+        layer,
+        AnimationAPP::FrameTime{10},
+        &result));
+    ASSERT_EQ(result.status, AnimationAPP::MediaLayerRuntimeStatus::Ready);
+    EXPECT_NE(result.resolved_path.find('+'), std::string::npos);
+    EXPECT_EQ(
+        fs::path(result.resolved_path).filename().string(),
+        "Starship Velociraptor.png");
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
 } // namespace

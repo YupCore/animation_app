@@ -150,6 +150,19 @@ TEST(AssetResolverTest, ResolveFileUriReturnsParsedFilePathForMediaImport) {
     EXPECT_EQ(path, std::string("D:/media/test.png"));
 }
 
+TEST(AssetResolverTest, ResolveFileUriPreservesPlusInPath) {
+    const std::string raw =
+        "file:///F:/Videos/4K%20Video%20Downloader%2B/Starship%20Velociraptor.mp4";
+    const AssetURI uri = AssetURI::parse(raw);
+    ASSERT_TRUE(uri.isValid());
+    EXPECT_EQ(uri.scheme, AssetScheme::File);
+
+    const std::string path = AssetResolver::instance().resolve(uri);
+    EXPECT_EQ(
+        path,
+        std::string("F:/Videos/4K Video Downloader+/Starship Velociraptor.mp4"));
+}
+
 TEST(AssetResolverTest, SourceFileRevisionReturnsSizeAndMtimeForExistingFile) {
     const fs::path root =
         fs::temp_directory_path() / "animation_app_asset_resolver_test_revision_valid";
