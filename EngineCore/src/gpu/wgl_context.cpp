@@ -2,6 +2,7 @@
 
 #include "gpu/wgl_context.h"
 
+#include "gpu/gl_helpers.h"
 #include "gpu/gl_includes.h"
 
 namespace AnimationAPP {
@@ -94,12 +95,19 @@ bool WglContext::initialize() {
         destroy();
         return false;
     }
+    GlHelpers::shutdownScratchFbo();
     return true;
 }
 
 void WglContext::destroy() {
-    if (wglGetCurrentContext() == m_gl_context) {
-        wglMakeCurrent(nullptr, nullptr);
+    if (m_gl_context && m_device_context) {
+        if (wglGetCurrentContext() != m_gl_context) {
+            (void)wglMakeCurrent(m_device_context, m_gl_context);
+        }
+        if (wglGetCurrentContext() == m_gl_context) {
+            GlHelpers::shutdownScratchFbo();
+            wglMakeCurrent(nullptr, nullptr);
+        }
     }
     if (m_gl_context) {
         wglDeleteContext(m_gl_context);

@@ -167,9 +167,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTiledRuntimeInstanceChanges) {
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kSize), static_cast<int>(kSize)));
 
-    AnimationAPP::RasterTileRuntime* original_tile = runtime.tiled_runtime->ensureTile({0, 0});
-    ASSERT_NE(original_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(original_tile->framebuffer, 1.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
 
     AnimationAPP::TiledLayerAssembler assembler(&m_composite_pass);
     const AnimationAPP::Framebuffer* assembled = nullptr;
@@ -190,9 +188,7 @@ TEST_F(TiledLayerAssemblerFixture, RebuildsWhenTiledRuntimeInstanceChanges) {
 
     runtime.tiled_runtime = std::make_unique<AnimationAPP::TiledRasterRuntime>();
     ASSERT_TRUE(runtime.tiled_runtime->initialize(static_cast<int>(kSize), static_cast<int>(kSize)));
-    AnimationAPP::RasterTileRuntime* recreated_tile = runtime.tiled_runtime->ensureTile({0, 0});
-    ASSERT_NE(recreated_tile, nullptr);
-    AnimationAPP::GlHelpers::clearFramebuffer(recreated_tile->framebuffer, 0.0f, 1.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(restoreSolidTile(*runtime.tiled_runtime, {0, 0}, 0u, 255u, 0u, 255u));
 
     ASSERT_TRUE(assembler.assembleSource(0u, runtime, 21u, 88u, &assembled));
     ASSERT_NE(assembled, nullptr);

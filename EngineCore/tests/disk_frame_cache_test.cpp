@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -233,7 +234,9 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
     AnimationAPP::FrameCacheKey key_c = make_post_effect_key(23u);
 
     ASSERT_TRUE(cache.store(key_a, source));
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(cache.store(key_b, source));
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(cache.store(key_c, source));
 
     const fs::path path_a = disk_cache_file_path(root, key_a);
