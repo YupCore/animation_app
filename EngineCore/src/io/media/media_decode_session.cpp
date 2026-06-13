@@ -86,6 +86,107 @@ media::DecodeBackend capability_backend_for_decode_backend(
   return media::DecodeBackend::None;
 }
 
+const char* generic_decoder_name_for_codec(media::CodecId codec_id) {
+  switch (codec_id) {
+    case media::CodecId::H264:
+      return "h264";
+    case media::CodecId::HEVC:
+      return "hevc";
+    case media::CodecId::VP8:
+      return "vp8";
+    case media::CodecId::VP9:
+      return "vp9";
+    case media::CodecId::AV1:
+      return "av1";
+    case media::CodecId::None:
+      return nullptr;
+  }
+  return nullptr;
+}
+
+const char* qsv_decoder_name_for_codec(media::CodecId codec_id) {
+  switch (codec_id) {
+    case media::CodecId::H264:
+      return "h264_qsv";
+    case media::CodecId::HEVC:
+      return "hevc_qsv";
+    case media::CodecId::VP8:
+      return "vp8_qsv";
+    case media::CodecId::VP9:
+      return "vp9_qsv";
+    case media::CodecId::AV1:
+      return "av1_qsv";
+    case media::CodecId::None:
+      return nullptr;
+  }
+  return nullptr;
+}
+
+const char* cuvid_decoder_name_for_codec(media::CodecId codec_id) {
+  switch (codec_id) {
+    case media::CodecId::H264:
+      return "h264_cuvid";
+    case media::CodecId::HEVC:
+      return "hevc_cuvid";
+    case media::CodecId::VP8:
+      return "vp8_cuvid";
+    case media::CodecId::VP9:
+      return "vp9_cuvid";
+    case media::CodecId::AV1:
+      return "av1_cuvid";
+    case media::CodecId::None:
+      return nullptr;
+  }
+  return nullptr;
+}
+
+std::vector<const AVCodec*> decoder_candidates_for_backend(
+    media::CodecId codec_id,
+    MediaDecodeBackend backend) {
+  std::vector<const AVCodec*> candidates;
+  const auto try_add_by_name = [&](const char* decoder_name) {
+    if (!decoder_name) {
+      return;
+    }
+    const AVCodec* decoder = avcodec_find_decoder_by_name(decoder_name);
+    if (!decoder) {
+      return;
+    }
+    if (std::find(candidates.begin(), candidates.end(), decoder) ==
+        candidates.end()) {
+      candidates.push_back(decoder);
+    }
+  };
+
+  switch (backend) {
+    case MediaDecodeBackend::QSV:
+      try_add_by_name(qsv_decoder_name_for_codec(codec_id));
+      break;
+    case MediaDecodeBackend::CUDA:
+      try_add_by_name(generic_decoder_name_for_codec(codec_id));
+      try_add_by_name(cuvid_decoder_name_for_codec(codec_id));
+      break;
+    case MediaDecodeBackend::D3D11VA:
+    case MediaDecodeBackend::D3D12VA:
+    case MediaDecodeBackend::DXVA2:
+      try_add_by_name(generic_decoder_name_for_codec(codec_id));
+      break;
+    case MediaDecodeBackend::None:
+    case MediaDecodeBackend::Software:
+      break;
+  }
+
+  if (candidates.empty()) {
+    if (const AVCodecID av_codec_id = ffmpeg_utils::to_av_codec_id(codec_id);
+        av_codec_id != AV_CODEC_ID_NONE) {
+      if (const AVCodec* decoder = avcodec_find_decoder(av_codec_id)) {
+        candidates.push_back(decoder);
+      }
+    }
+  }
+  return candidates;
+}
+
 bool has_backend(
     const std::vector<HwBackendCandidate>& candidates,
     MediaDecodeBackend backend) {
@@ -676,9 +777,11 @@ struct MediaDecodeSession::Impl {
       return false;
     }
 
+    const media::CodecId codec_id =
+        ffmpeg_utils::codec_id_from_av(stream->codecpar->codec_id);
     info.source_path = path;
-    info.codec_name = decoder->name ? decoder->name
-                                    : avcodec_get_name(stream->codecpar->codec_id);
+    info.codec_name =
+        decoder->name ? decoder->name : avcodec_get_name(stream->codecpar->codec_id);
     info.stream_index = resolved_stream_index;
     info.width = stream->codecpar->width > 0
                      ? static_cast<std::uint32_t>(stream->codecpar->width)
@@ -702,8 +805,6 @@ struct MediaDecodeSession::Impl {
     std::vector<std::string> failure_reasons;
     bool opened_codec = false;
     if (allow_hardware) {
-      const media::CodecId codec_id =
-          ffmpeg_utils::codec_id_from_av(stream->codecpar->codec_id);
       const std::vector<HwBackendCandidate> candidates =
           ordered_hw_backend_candidates(hardware_caps, codec_id);
       std::vector<HwBackendCandidate> filtered_candidates;
@@ -731,67 +832,94 @@ struct MediaDecodeSession::Impl {
                 reason.c_str());
           };
       for (const HwBackendCandidate& candidate : filtered_candidates) {
-        const AVCodecHWConfig* config =
-            ffmpeg_utils::find_hw_config_for_device(
-                decoder, candidate.device_type);
-        if (!config) {
-          record_backend_failure(candidate, "unsupported by decoder");
-          continue;
-        }
+        const std::vector<const AVCodec*> decoder_candidates =
+            decoder_candidates_for_backend(codec_id, candidate.backend);
+        bool backend_attempted = false;
+        for (const AVCodec* candidate_decoder : decoder_candidates) {
+          if (!candidate_decoder) {
+            continue;
+          }
+          backend_attempted = true;
+          const AVCodecHWConfig* config =
+              ffmpeg_utils::find_hw_config_for_device(
+                  candidate_decoder, candidate.device_type);
+          if (!config) {
+            record_backend_failure(
+                candidate,
+                std::string("decoder ") + candidate_decoder->name +
+                    " does not advertise " +
+                    media_decode_backend_name(candidate.backend));
+            continue;
+          }
 
-        FfmpegBufferRef device_context;
-        const int device_ret = av_hwdevice_ctx_create(
-            &device_context.ref,
-            candidate.device_type,
-            candidate.device_name,
-            nullptr,
-            0);
-        if (device_ret < 0) {
-          record_backend_failure(
-              candidate,
-              "device init failed: " + ffmpeg_utils::error_string(device_ret));
-          continue;
-        }
+          FfmpegBufferRef device_context;
+          const int device_ret = av_hwdevice_ctx_create(
+              &device_context.ref,
+              candidate.device_type,
+              candidate.device_name,
+              nullptr,
+              0);
+          if (device_ret < 0) {
+            record_backend_failure(
+                candidate,
+                "device init failed: " + ffmpeg_utils::error_string(device_ret));
+            continue;
+          }
 
-        FfmpegCodecContext candidate_context;
-        candidate_context.ctx = avcodec_alloc_context3(decoder);
-        if (!candidate_context.ctx) {
-          record_backend_failure(candidate, "codec allocation failed");
-          continue;
-        }
-        const int params_ret = avcodec_parameters_to_context(
-            candidate_context.ctx, stream->codecpar);
-        if (params_ret < 0) {
-          record_backend_failure(
-              candidate,
-              "codec params failed: " + ffmpeg_utils::error_string(params_ret));
-          continue;
-        }
-        candidate_context.ctx->pkt_timebase = stream->time_base;
-        selected_hw_format = config->pix_fmt;
-        candidate_context.ctx->opaque = this;
-        candidate_context.ctx->get_format = &Impl::get_hw_format;
-        candidate_context.ctx->hw_device_ctx = av_buffer_ref(device_context.ref);
-        if (!candidate_context.ctx->hw_device_ctx) {
-          record_backend_failure(candidate, "device ref failed");
-          continue;
-        }
+          FfmpegCodecContext candidate_context;
+          candidate_context.ctx = avcodec_alloc_context3(candidate_decoder);
+          if (!candidate_context.ctx) {
+            record_backend_failure(
+                candidate,
+                std::string("codec allocation failed for ") +
+                    candidate_decoder->name);
+            continue;
+          }
+          const int params_ret = avcodec_parameters_to_context(
+              candidate_context.ctx, stream->codecpar);
+          if (params_ret < 0) {
+            record_backend_failure(
+                candidate,
+                "codec params failed: " + ffmpeg_utils::error_string(params_ret));
+            continue;
+          }
+          candidate_context.ctx->pkt_timebase = stream->time_base;
+          selected_hw_format = config->pix_fmt;
+          candidate_context.ctx->opaque = this;
+          candidate_context.ctx->get_format = &Impl::get_hw_format;
+          candidate_context.ctx->hw_device_ctx = av_buffer_ref(device_context.ref);
+          if (!candidate_context.ctx->hw_device_ctx) {
+            record_backend_failure(candidate, "device ref failed");
+            continue;
+          }
 
-        const int codec_open_ret =
-            avcodec_open2(candidate_context.ctx, decoder, nullptr);
-        if (codec_open_ret < 0) {
-          record_backend_failure(
-              candidate,
-              "codec open failed: " + ffmpeg_utils::error_string(codec_open_ret));
-          continue;
-        }
+          const int codec_open_ret =
+              avcodec_open2(candidate_context.ctx, candidate_decoder, nullptr);
+          if (codec_open_ret < 0) {
+            record_backend_failure(
+                candidate,
+                std::string("codec ") + candidate_decoder->name +
+                    " open failed: " + ffmpeg_utils::error_string(codec_open_ret));
+            continue;
+          }
 
-        codec_context = std::move(candidate_context);
-        hw_device_context = std::move(device_context);
-        info.selected_backend = candidate.backend;
-        info.fallback_reason = join_failure_reasons(failure_reasons);
-        opened_codec = true;
-        break;
+          decoder = candidate_decoder;
+          codec_context = std::move(candidate_context);
+          hw_device_context = std::move(device_context);
+          info.codec_name = candidate_decoder->name
+                                ? candidate_decoder->name
+                                : info.codec_name;
+          info.selected_backend = candidate.backend;
+          info.fallback_reason = join_failure_reasons(failure_reasons);
+          opened_codec = true;
+          break;
+        }
+        if (!backend_attempted) {
+          record_backend_failure(candidate, "no matching FFmpeg decoder found");
+        }
+        if (opened_codec) {
+          break;
+        }
       }
     }
 
