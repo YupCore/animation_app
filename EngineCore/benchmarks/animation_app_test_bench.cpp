@@ -972,6 +972,7 @@ bool run_engine_benchmark(
         }
         return false;
     }
+    engine->setPreviewFrameDropPolicy(false);
     engine->renderer().setPreferredDecodeBackend(config.backend);
     if (!engine->setViewportSamplingMode(config.viewport_sampling)) {
         if (out_error) {

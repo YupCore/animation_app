@@ -865,6 +865,50 @@ GL-dependent units can use the existing Windows WGL test harness under `EngineCo
 
 When adding code, ask whether it can be isolated from GL. If yes, keep it in a non-GL module and test it there.
 
+## How To Write Native Tests
+
+Write tests against the real contract of the owner you are changing.
+
+Start with the bucket:
+
+- Put pure logic, document math, serialization, URI/path handling, command validation, and transform math in `engine_core_tests`.
+- Put renderer behavior that needs a live GL path but is still testing feature behavior in `engine_render_contract_tests`.
+- Put explicit GL state/lifecycle/FBO/readback/upload contracts in `engine_gl_low_level_tests`.
+
+Choose the narrowest contract that proves the change:
+
+- For pure code, test inputs and outputs directly.
+- For renderer behavior, assert visible behavior or resolved data, not internal call sequences.
+- For low-level GL helpers/passes, assert the postconditions that matter: what stays bound, what is restored, what viewport/scissor/blend state is left behind, and what pixel/order contract the helper guarantees.
+
+Prefer these patterns:
+
+- Use one small fixture per subsystem or contract.
+- Reuse the shared WGL harness in `EngineCore/tests/gl_test_fixture.h` for GL-backed tests.
+- Reuse shared test helpers for tile restore, readback orientation, and scratch-FBO setup instead of open-coding them in each file.
+- Test the canonical API path, not an internal shortcut. If production imports tile data through `restoreTileLinearRgba16`, tests should prefer that over mutating runtime-owned framebuffers directly.
+- Name tests after the contract they pin down, not the implementation detail they happen to touch.
+- Add narrow regression tests when fixing lifecycle/state leaks. One failing contract test is better than burying the case inside a giant integration file.
+- Keep line-of-failure obvious. A reader should know from the test name and assertion message what contract broke.
+
+Avoid these patterns:
+
+- Do not put GL-linked code back into `engine_core_tests` just because a file lives outside `rendering/`.
+- Do not use full-engine source globs as a shortcut for making a test link. Trim the source set or move the test to the correct bucket.
+- Do not duplicate ad hoc `glReadPixels`, scratch-FBO bind/unbind, or tile framebuffer mutation helpers across files when a shared helper already exists.
+- Do not test private implementation order when the real contract is visible state, output pixels, returned data, or resource ownership.
+- Do not preserve stale accidental behavior in tests during cleanup work. Update the tests to the intended final contract.
+- Do not let a render-contract test become a low-level GL state test by accident. If the point of the test is FBO binding/viewport restoration, put it in the low-level bucket.
+- Do not hide environment/toolchain issues behind test edits. If the build cache or configure path is poisoned, fix the build setup first.
+
+Practical review questions before adding a native test:
+
+- Is this the smallest bucket that can honestly cover the behavior?
+- Am I testing the public owner contract instead of a shortcut around it?
+- If this test fails later, will the failure explain a real regression or just incidental churn?
+- Can the same regression be caught with a narrower contract test?
+- Did I reuse the existing harness/helper instead of adding another local variant?
+
 ## Performance Guidance
 
 Rendering/editor code should be designed for desktop and mobile.

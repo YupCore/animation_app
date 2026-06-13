@@ -580,7 +580,7 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
     }
     case MediaSourceType::Video: {
         MediaDecodeWorkerRequest decode_request;
-        decode_request.allow_frame_drop = true;
+        decode_request.allow_frame_drop = m_allow_frame_drop;
         decode_request.key =
             make_video_decode_key(source, source.frame_request);
         rememberActiveVideoDecodeKey(decode_request.key);
@@ -591,8 +591,9 @@ bool MediaSourceResolver::resolveCurrentFramebuffer(
             }
             return true;
         }
-        const MediaDecodeWorkerStatus status =
-            m_decode_worker.requestFrame(decode_request, &decoded_frame);
+        const MediaDecodeWorkerStatus status = m_allow_frame_drop
+            ? m_decode_worker.requestFrame(decode_request, &decoded_frame)
+            : m_decode_worker.waitForFrame(decode_request, &decoded_frame);
         if (status == MediaDecodeWorkerStatus::Pending) {
             if (const Framebuffer* cached =
                     findLastUploadedVideoFrameForSource(decode_request.key)) {
@@ -767,7 +768,7 @@ void MediaSourceResolver::prefetchPlaybackFrames(
         }
 
         MediaDecodeWorkerRequest decode_request;
-        decode_request.allow_frame_drop = true;
+        decode_request.allow_frame_drop = m_allow_frame_drop;
         decode_request.prefetch = true;
         decode_request.key = make_video_decode_key(source, future_request);
         if (decode_request.key == current_key ||
@@ -804,7 +805,7 @@ void MediaSourceResolver::prefetchPlaybackFrames(
             source.sample_source_id.c_str(),
             static_cast<long long>(frame.frame_index),
             m_allow_frame_drop ? 1 : 0,
-            1,
+            m_allow_frame_drop ? 1 : 0,
             requested,
             ready,
             pending,
