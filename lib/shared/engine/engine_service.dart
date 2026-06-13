@@ -1536,13 +1536,12 @@ class EngineService extends _$EngineService {
         'must be between 0 and 16',
       );
     }
-    final resolvedDuration =
-        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
-    if (resolvedDuration <= 0) {
+    final resolvedDuration = layerDurationFrames ?? 0;
+    if (resolvedDuration < 0) {
       throw ArgumentError.value(
         resolvedDuration,
         'layerDurationFrames',
-        'must be > 0',
+        'must be >= 0',
       );
     }
     final trimmedName = name?.trim() ?? '';
@@ -1592,13 +1591,12 @@ class EngineService extends _$EngineService {
         'must be between 0 and 16',
       );
     }
-    final resolvedDuration =
-        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
-    if (resolvedDuration <= 0) {
+    final resolvedDuration = layerDurationFrames ?? 0;
+    if (resolvedDuration < 0) {
       throw ArgumentError.value(
         resolvedDuration,
         'layerDurationFrames',
-        'must be > 0',
+        'must be >= 0',
       );
     }
     if (sourceStartSample < 0) {

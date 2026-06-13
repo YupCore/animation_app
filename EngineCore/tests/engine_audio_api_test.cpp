@@ -644,6 +644,52 @@ TEST_F(EngineAudioApiFixture, NoDropPlaybackIgnoresAudioClockFrameSkips)
     std::filesystem::remove(media_path, ec);
 }
 
+TEST_F(EngineAudioApiFixture, NoDropPlaybackWrapsPreviewAudioOnLoop)
+{
+    create_engine();
+    EngineCompositionSettingsParams composition =
+        engine_composition_settings_params_defaults_v1();
+    composition.width = 320u;
+    composition.height = 180u;
+    composition.fps_numerator = 30u;
+    composition.fps_denominator = 1u;
+    composition.duration_frames = 4u;
+    ASSERT_EQ(engine_create_project(m_handle, &composition), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 2), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(engine_play_audio_from(m_handle, 0.0), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EnginePresentationPumpParams pump =
+        engine_presentation_pump_params_defaults();
+    pump.playback_active = 1;
+    pump.playback_advance_frames = 3u;
+    pump.allow_frame_drop = 0;
+
+    EnginePresentationPumpResult result{};
+    result.struct_size =
+        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+    ASSERT_EQ(
+        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &result),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(result.playback_frame_advanced, 1);
+    EXPECT_EQ(result.queued_frame_index, 1);
+
+    EngineAudioPlaybackStatus status =
+        engine_audio_playback_status_defaults_v1();
+    ASSERT_EQ(
+        engine_query_audio_playback_status(m_handle, &status),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(status.state, ENGINE_AUDIO_PLAYBACK_STATE_PLAYING);
+    EXPECT_EQ(status.timeline_sample_cursor, 1600);
+    EXPECT_NEAR(status.timeline_seconds, 1.0 / 30.0, 0.0001);
+}
+
 TEST_F(EngineAudioApiFixture, VideoOnlyPresentationPumpKeepsFrameAdvanceCadence)
 {
     create_engine();

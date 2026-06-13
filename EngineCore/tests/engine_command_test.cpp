@@ -3530,6 +3530,36 @@ TEST_F(EngineCommandFixture, ImportMediaFileAndCreateMediaLayerRoundTrip) {
     EXPECT_TRUE(media->sequence_entries.empty());
     EXPECT_NE(media->primary_uri.find("phase11_media_import.png"), std::string::npos);
 
+    layer_params.start_frame = 60;
+    layer_params.layer_duration_frames = 0u;
+    layer_params.name = "Implicit Still";
+    std::uint32_t implicit_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_media_layer(m_handle, &layer_params, &implicit_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(implicit_layer_id, 0u);
+    EngineCompositionLayerList layer_list =
+        engine_composition_layer_list_defaults_v1();
+    std::array<EngineLayerSummary, 2> layer_summaries{};
+    for (EngineLayerSummary& summary : layer_summaries) {
+        summary = engine_layer_summary_defaults_v1();
+    }
+    ASSERT_EQ(
+        engine_get_composition_layers(
+            m_handle,
+            1u,
+            &layer_list,
+            layer_summaries.data(),
+            static_cast<std::uint32_t>(layer_summaries.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(layer_list.layer_count, 2u);
+    const EngineLayerSummary& implicit_summary = layer_summaries[1];
+    EXPECT_EQ(implicit_summary.layer_id, implicit_layer_id);
+    EXPECT_EQ(implicit_summary.start_frame, 60);
+    EXPECT_EQ(implicit_summary.end_frame_exclusive, 120);
+
     engine_release_imported_media_batch(&batch);
 }
 
@@ -4317,6 +4347,115 @@ TEST_F(EngineCommandFixture, DeletingImportedVideoLayerHalvesDoesNotDeleteSiblin
     EXPECT_NE(AnimationAPP::media_content(composition->layers[0]), nullptr);
     ASSERT_TRUE(session.getAudioLayerMixItems(1u, &items));
     EXPECT_TRUE(items.empty());
+}
+
+TEST_F(EngineCommandFixture, ImportedMediaDefaultDurationUsesTargetCompositionFps) {
+    create_engine();
+
+    EngineCompositionSettingsParams root_params =
+        engine_composition_settings_params_defaults_v1();
+    root_params.width = 32u;
+    root_params.height = 32u;
+    root_params.fps_numerator = 24u;
+    root_params.fps_denominator = 1u;
+    root_params.duration_frames = 12000u;
+    ASSERT_EQ(engine_create_project(m_handle, &root_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionSettingsParams target_params =
+        engine_composition_settings_params_defaults_v1();
+    target_params.width = 32u;
+    target_params.height = 32u;
+    target_params.fps_numerator = 30u;
+    target_params.fps_denominator = 1u;
+    target_params.duration_frames = 12000u;
+    std::uint32_t target_composition_id = 0u;
+    ASSERT_EQ(
+        engine_create_composition(
+            m_handle,
+            &target_params,
+            &target_composition_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::ProjectDocument& document = session.document();
+
+    AnimationAPP::ImportedMediaSource imported;
+    imported.source_id = 91u;
+    imported.content.source_type = AnimationAPP::MediaSourceType::Video;
+    imported.content.primary_uri = "file:///D:/media/clip.mp4";
+    imported.content.stream_index = 1u;
+    imported.content.width = 1920u;
+    imported.content.height = 1080u;
+    imported.content.source_fps_num = 30000u;
+    imported.content.source_fps_den = 1001u;
+    imported.content.interpret_fps_num = 0u;
+    imported.content.interpret_fps_den = 0u;
+    imported.content.duration_frames = 8347u;
+    imported.content.source_in_frame = 0;
+    imported.content.source_out_frame_exclusive = 8347;
+    imported.content.source_in_seconds = 0.0;
+    imported.content.source_out_seconds = 278.511567;
+    imported.content.playback_rate = 1.0f;
+    imported.content.timing_mode =
+        AnimationAPP::MediaTimingMode::PreserveSourceTiming;
+    imported.content.alpha_mode = AnimationAPP::MediaAlphaMode::Straight;
+    imported.display_name = "clip.mp4";
+    imported.default_layer_duration_frames = 6685u;
+    imported.has_video = true;
+    imported.has_audio = true;
+    imported.audio_stream_index = 2u;
+    imported.audio_sample_rate = 44100u;
+    imported.audio_channel_count = 2u;
+    imported.audio_duration_seconds = 278.511567;
+    imported.can_create_media_layer = true;
+    imported.can_create_audio_layer = true;
+    document.imported_media.push_back(imported);
+
+    std::uint32_t media_layer_id = 0u;
+    ASSERT_TRUE(session.createMediaLayer(
+        instance->renderer(),
+        target_composition_id,
+        imported,
+        AnimationAPP::FrameIndex{0},
+        0u,
+        1u,
+        "clip video",
+        &media_layer_id));
+
+    AnimationAPP::AudioLayerContent audio;
+    audio.imported_source_id = imported.source_id;
+    audio.stream_index = imported.audio_stream_index;
+    audio.source_start_sample = 0;
+    audio.source_length_samples = 0;
+    audio.gain = 1.0f;
+    audio.pan = 0.0f;
+
+    std::uint32_t audio_layer_id = 0u;
+    ASSERT_TRUE(session.createAudioLayer(
+        instance->renderer(),
+        target_composition_id,
+        audio,
+        true,
+        AnimationAPP::FrameIndex{0},
+        0u,
+        2u,
+        "clip audio",
+        &audio_layer_id));
+
+    const AnimationAPP::Composition* target =
+        AnimationAPP::find_composition_by_id(document, target_composition_id);
+    ASSERT_NE(target, nullptr);
+    const AnimationAPP::Layer* media_layer =
+        AnimationAPP::find_layer_by_id(*target, media_layer_id);
+    const AnimationAPP::Layer* audio_layer =
+        AnimationAPP::find_layer_by_id(*target, audio_layer_id);
+    ASSERT_NE(media_layer, nullptr);
+    ASSERT_NE(audio_layer, nullptr);
+    EXPECT_EQ(media_layer->frame_range.end_frame_exclusive, 8356);
+    EXPECT_EQ(audio_layer->frame_range.end_frame_exclusive, 8356);
 }
 
 TEST_F(EngineCommandFixture, LayerPropertiesCommandUpdatesSummaryAndClampsOpacity) {

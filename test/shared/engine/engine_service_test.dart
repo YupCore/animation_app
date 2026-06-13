@@ -2180,6 +2180,91 @@ void main() {
     },
   );
 
+  test(
+    'media and audio layer creation send zero for implicit duration',
+    () async {
+      final payloads = <String, Map<Object?, Object?>>{};
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'createMediaLayer':
+            payloads[call.method] = Map<Object?, Object?>.from(
+              call.arguments! as Map,
+            );
+            return <String, Object>{'statusCode': 0, 'layerId': 43};
+          case 'createAudioLayer':
+            payloads[call.method] = Map<Object?, Object?>.from(
+              call.arguments! as Map,
+            );
+            return <String, Object>{'statusCode': 0, 'layerId': 44};
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      final imported = EngineImportedMediaSource(
+        sourceId: 77,
+        sourceType: EngineMediaSourceType.video,
+        timingMode: EngineMediaTimingMode.preserveSourceTiming,
+        alphaMode: EngineMediaAlphaMode.straight,
+        hasVideo: true,
+        hasAudio: true,
+        canCreateMediaLayer: true,
+        canCreateAudioLayer: true,
+        audioStreamIndex: 1,
+        audioSampleRate: 48000,
+        audioChannelCount: 2,
+        streamIndex: 0,
+        width: 1920,
+        height: 1080,
+        sourceFpsNumerator: 30000,
+        sourceFpsDenominator: 1001,
+        interpretFpsNumerator: 0,
+        interpretFpsDenominator: 0,
+        durationFrames: 8347,
+        defaultLayerDurationFrames: 6685,
+        sourceInFrame: 0,
+        sourceOutFrameExclusive: 8347,
+        sourceInSeconds: 0,
+        sourceOutSeconds: 278.511567,
+        audioDurationSeconds: 278.511567,
+        playbackRate: 1,
+        sourceRevision: 1,
+        primaryUri: 'file:///D:/media/clip.mp4',
+        displayName: 'clip.mp4',
+        sequencePattern: '',
+        sequenceEntries: const <String>[],
+      );
+
+      await service.createMediaLayer(
+        compositionId: 1,
+        importedMedia: imported,
+        startFrame: 0,
+      );
+      await service.createAudioLayer(
+        compositionId: 1,
+        importedMedia: imported,
+        startFrame: 0,
+      );
+
+      expect(payloads['createMediaLayer']?['layerDurationFrames'], 0);
+      expect(payloads['createAudioLayer']?['layerDurationFrames'], 0);
+    },
+  );
+
   test('setAudioLayerProperties sends typed lifecycle payload', () async {
     Map<Object?, Object?>? payload;
     setLifecycleHandler((call) async {

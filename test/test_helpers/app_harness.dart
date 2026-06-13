@@ -1557,14 +1557,15 @@ class _HarnessEngineService extends EngineService {
       ),
     );
     final layerId = nextLayerId++;
-    final duration =
-        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
     final snapshot = state.projectSnapshot;
     final composition = snapshot?.compositions.firstWhere(
       (entry) => entry.id == compositionId,
       orElse: () => snapshot.compositions.first,
     );
     final compositionDuration = composition?.durationFrames ?? 1;
+    final duration =
+        layerDurationFrames ??
+        _defaultMediaLayerDurationForComposition(importedMedia, composition);
     final resolvedDuration = duration > compositionDuration
         ? compositionDuration
         : duration;
@@ -1634,14 +1635,15 @@ class _HarnessEngineService extends EngineService {
       ),
     );
     final layerId = nextLayerId++;
-    final duration =
-        layerDurationFrames ?? importedMedia.resolvedLayerDurationFrames;
     final snapshot = state.projectSnapshot;
     final composition = snapshot?.compositions.firstWhere(
       (entry) => entry.id == compositionId,
       orElse: () => snapshot.compositions.first,
     );
     final compositionDuration = composition?.durationFrames ?? 1;
+    final duration =
+        layerDurationFrames ??
+        _defaultMediaLayerDurationForComposition(importedMedia, composition);
     final resolvedDuration = duration > compositionDuration
         ? compositionDuration
         : duration;
@@ -3292,6 +3294,37 @@ List<EngineImportedMediaSource> _appendImportedMedia(
     }
   }
   return List<EngineImportedMediaSource>.unmodifiable(merged);
+}
+
+int _defaultMediaLayerDurationForComposition(
+  EngineImportedMediaSource imported,
+  EngineCompositionSnapshot? composition,
+) {
+  if (composition == null) {
+    return imported.resolvedLayerDurationFrames;
+  }
+  if (imported.sourceType == EngineMediaSourceType.staticImage) {
+    return composition.durationFrames <= 0 ? 1 : composition.durationFrames;
+  }
+  final fps = composition.fpsDenominator == 0
+      ? 0.0
+      : composition.fpsNumerator / composition.fpsDenominator;
+  final playbackRate = imported.playbackRate > 0 ? imported.playbackRate : 1.0;
+  if (fps > 0 &&
+      imported.timingMode == EngineMediaTimingMode.preserveSourceTiming) {
+    final seconds = imported.sourceType == EngineMediaSourceType.audio
+        ? imported.audioDurationSeconds
+        : imported.sourceOutSeconds - imported.sourceInSeconds;
+    if (seconds > 0) {
+      return ((seconds / playbackRate) * fps)
+          .ceil()
+          .clamp(1, composition.durationFrames)
+          .toInt();
+    }
+  }
+  return imported.resolvedLayerDurationFrames
+      .clamp(1, composition.durationFrames)
+      .toInt();
 }
 
 EngineCompositionSnapshot _copyComposition(

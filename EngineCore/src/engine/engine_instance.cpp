@@ -667,10 +667,19 @@ bool EngineInstance::advancePlaybackFrames(std::uint32_t frame_count)
     } else if (current_frame >= duration) {
         current_frame %= duration;
     }
-    std::int64_t next_frame =
-        (current_frame + static_cast<std::int64_t>(frame_count)) % duration;
+    const std::int64_t frame_advance = static_cast<std::int64_t>(frame_count);
+    const std::int64_t advanced_frame = current_frame + frame_advance;
+    std::int64_t next_frame = advanced_frame % duration;
     if (next_frame < 0) {
         next_frame = 0;
+    }
+    if (advanced_frame >= duration) {
+        // Loop restart needs audio seek too, or preview sound runs off the end
+        // of the composition while video wraps back to frame 0.
+        m_audio_preview_player.seek(
+            FrameTime(next_frame).to_seconds(
+                composition->fps_num,
+                composition->fps_den));
     }
     if (next_frame == composition->active_frame.frame_index) {
         return false;

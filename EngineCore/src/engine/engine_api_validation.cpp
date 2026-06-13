@@ -515,10 +515,6 @@ EngineStatus validate_media_layer_create_params(
         set_engine_api_error(error_sink, prefix + ": start_frame must be >= 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (params->layer_duration_frames == 0u) {
-        set_engine_api_error(error_sink, prefix + ": layer_duration_frames must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
     if (!has_non_whitespace_text(params->primary_uri)) {
         set_engine_api_error(error_sink, prefix + ": primary_uri must contain non-whitespace text");
         return ENGINE_STATUS_INVALID_ARGUMENT;
@@ -598,10 +594,6 @@ EngineStatus validate_audio_layer_create_params(
     }
     if (params->start_frame < 0) {
         set_engine_api_error(error_sink, prefix + ": start_frame must be >= 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->layer_duration_frames == 0u) {
-        set_engine_api_error(error_sink, prefix + ": layer_duration_frames must be > 0");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->source_start_sample < 0 || params->source_length_samples < 0) {

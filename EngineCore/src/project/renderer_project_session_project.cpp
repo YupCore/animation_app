@@ -337,6 +337,23 @@ namespace AnimationAPP
             static_cast<std::uint32_t>(std::ceil(layer_frames)));
     }
 
+    std::uint32_t default_audio_layer_duration_for_import(
+        const Composition& composition,
+        const ImportedMediaSource& source)
+    {
+        const double comp_fps = composition_fps(composition);
+        if (source.audio_duration_seconds <= 0.0 || comp_fps <= 0.0) {
+            return (std::max)(1u, source.default_layer_duration_frames);
+        }
+        const double layer_frames = source.audio_duration_seconds * comp_fps;
+        if (!std::isfinite(layer_frames) || layer_frames <= 0.0) {
+            return 1u;
+        }
+        return (std::max)(
+            1u,
+            static_cast<std::uint32_t>(std::ceil(layer_frames)));
+    }
+
     std::uint64_t next_imported_source_id(const ProjectDocument& document)
     {
         std::uint64_t max_id = 0u;
@@ -1920,7 +1937,7 @@ namespace AnimationAPP
 
         const std::uint32_t requested_duration =
             layer_duration_frames == 0u
-                ? source.default_layer_duration_frames
+                ? default_layer_duration_for_import(*composition, source.content)
                 : layer_duration_frames;
         if (requested_duration == 0u) {
             return false;
@@ -1989,7 +2006,7 @@ namespace AnimationAPP
         }
         const std::uint32_t resolved_duration =
             requested_duration == 0u
-                ? source->default_layer_duration_frames
+                ? default_audio_layer_duration_for_import(*composition, *source)
                 : requested_duration;
         if (resolved_duration == 0u) {
             return false;

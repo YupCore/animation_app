@@ -1094,7 +1094,7 @@ static bool ParseMediaLayerCreateParams(
           map, "labelSlot", context, &params.label_slot, error) ||
       !ReadRequiredInt64AllowZero(
           map, "startFrame", context, &params.start_frame, error) ||
-      !ReadRequiredUint32(
+      !ReadRequiredUint32AllowZero(
           map,
           "layerDurationFrames",
           context,
@@ -1258,7 +1258,7 @@ static bool ParseAudioLayerCreateParams(
           map, "streamIndex", context, &params.stream_index, error) ||
       !ReadRequiredInt64AllowZero(
           map, "startFrame", context, &params.start_frame, error) ||
-      !ReadRequiredUint32(
+      !ReadRequiredUint32AllowZero(
           map,
           "layerDurationFrames",
           context,
