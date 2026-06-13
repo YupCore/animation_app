@@ -178,60 +178,60 @@ namespace AnimationAPP::media {
 			};
 
 		// H.264 8-bit 4:2:0
-		add(CodecId::H264, DecodeBackend::D3D11VA, "h264", "d3d11", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::CUDA, "h264", "cuda", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::D3D12VA, "h264", "d3d12", "probe_h264_8bit_420.mp4");
+		add(CodecId::H264, DecodeBackend::D3D11VA, "h264", "d3d11", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::DXVA2, "h264", "dxva2_vld", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::QSV, "h264_qsv", "qsv", "probe_h264_8bit_420.mp4");
-		add(CodecId::H264, DecodeBackend::CUDA, "h264", "cuda", "probe_h264_8bit_420.mp4");
 		add(CodecId::H264, DecodeBackend::Vulkan, "h264", "vulkan", "probe_h264_8bit_420.mp4");
 
 		// HEVC Main 8-bit 4:2:0
-		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::D3D12VA, "hevc", "d3d12", "probe_hevc_main_8bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main_8bit_420.mp4");
-		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main_8bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main_8bit_420.mp4");
 
 		// HEVC Main10 10-bit 4:2:0
-		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::D3D12VA, "hevc", "d3d12", "probe_hevc_main10_10bit_420.mp4");
+		add(CodecId::HEVC, DecodeBackend::D3D11VA, "hevc", "d3d11", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::DXVA2, "hevc", "dxva2_vld", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::QSV, "hevc_qsv", "qsv", "probe_hevc_main10_10bit_420.mp4");
-		add(CodecId::HEVC, DecodeBackend::CUDA, "hevc", "cuda", "probe_hevc_main10_10bit_420.mp4");
 		add(CodecId::HEVC, DecodeBackend::Vulkan, "hevc", "vulkan", "probe_hevc_main10_10bit_420.mp4");
 
 		// VP8 8-bit 4:2:0
 		add(CodecId::VP8, DecodeBackend::CUDA, "vp8", "cuda", "probe_vp8_8bit_420.webm");
 
 		// VP9 Profile 0, 8-bit 4:2:0
-		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::D3D12VA, "vp9", "d3d12", "probe_vp9_profile0_8bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile0_8bit_420.webm");
-		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile0_8bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile0_8bit_420.webm");
 
 		// VP9 Profile 2, 10-bit 4:2:0
-		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::D3D12VA, "vp9", "d3d12", "probe_vp9_profile2_10bit_420.webm");
+		add(CodecId::VP9, DecodeBackend::D3D11VA, "vp9", "d3d11", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::DXVA2, "vp9", "dxva2_vld", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::QSV, "vp9_qsv", "qsv", "probe_vp9_profile2_10bit_420.webm");
-		add(CodecId::VP9, DecodeBackend::CUDA, "vp9", "cuda", "probe_vp9_profile2_10bit_420.webm");
 		add(CodecId::VP9, DecodeBackend::Vulkan, "vp9", "vulkan", "probe_vp9_profile2_10bit_420.webm");
 
 		// AV1 Main 8-bit 4:2:0
-		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main_8bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main_8bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main_8bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main_8bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main_8bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main_8bit_420.mkv");
 
 		// AV1 Main10 10-bit 4:2:0
-		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main10_10bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main10_10bit_420.mkv");
-		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main10_10bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::CUDA, "av1", "cuda", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D12VA, "av1", "d3d12", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::D3D11VA, "av1", "d3d11", "probe_av1_main10_10bit_420.mkv");
+		add(CodecId::AV1, DecodeBackend::QSV, "av1_qsv", "qsv", "probe_av1_main10_10bit_420.mkv");
 		add(CodecId::AV1, DecodeBackend::Vulkan, "av1", "vulkan", "probe_av1_main10_10bit_420.mkv");
 
 		return dec_caps_arr;

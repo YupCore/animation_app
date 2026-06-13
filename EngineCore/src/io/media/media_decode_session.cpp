@@ -68,11 +68,11 @@ struct HwBackendCandidate {
 
 const std::vector<HwBackendCandidate>& hw_backend_candidates() {
   static const std::vector<HwBackendCandidate> candidates = {
-      {MediaDecodeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA, nullptr},
+      {MediaDecodeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA, nullptr},
       {MediaDecodeBackend::D3D12VA, AV_HWDEVICE_TYPE_D3D12VA, nullptr},
+      {MediaDecodeBackend::D3D11VA, AV_HWDEVICE_TYPE_D3D11VA, nullptr},
       {MediaDecodeBackend::DXVA2, AV_HWDEVICE_TYPE_DXVA2, nullptr},
       {MediaDecodeBackend::QSV, AV_HWDEVICE_TYPE_QSV, "auto"},
-      {MediaDecodeBackend::CUDA, AV_HWDEVICE_TYPE_CUDA, nullptr},
   };
   return candidates;
 }
@@ -209,10 +209,39 @@ bool has_backend(
       });
 }
 
+std::vector<MediaDecodeBackend> preferred_hw_backend_order(
+    media::CodecId codec_id) {
+  switch (codec_id) {
+    case media::CodecId::VP8:
+      return {
+          MediaDecodeBackend::CUDA,
+          MediaDecodeBackend::D3D12VA,
+          MediaDecodeBackend::D3D11VA,
+          MediaDecodeBackend::DXVA2,
+          MediaDecodeBackend::QSV,
+      };
+    case media::CodecId::H264:
+    case media::CodecId::HEVC:
+    case media::CodecId::VP9:
+    case media::CodecId::AV1:
+    case media::CodecId::None:
+    default:
+      return {
+          MediaDecodeBackend::CUDA,
+          MediaDecodeBackend::D3D12VA,
+          MediaDecodeBackend::D3D11VA,
+          MediaDecodeBackend::DXVA2,
+          MediaDecodeBackend::QSV,
+      };
+  }
+}
+
 std::vector<HwBackendCandidate> ordered_hw_backend_candidates(
     const media::HardwareCapabilities* hardware_caps,
     media::CodecId codec_id) {
   const std::vector<HwBackendCandidate>& defaults = hw_backend_candidates();
+  const std::vector<MediaDecodeBackend> preference =
+      preferred_hw_backend_order(codec_id);
   if (!hardware_caps || codec_id == media::CodecId::None) {
     return defaults;
   }
@@ -238,14 +267,20 @@ std::vector<HwBackendCandidate> ordered_hw_backend_candidates(
 
   std::vector<HwBackendCandidate> ordered;
   ordered.reserve(defaults.size());
-  for (const HwBackendCandidate& candidate : defaults) {
-    const media::DecodeBackend backend =
-        capability_backend_for_decode_backend(candidate.backend);
+  for (const MediaDecodeBackend backend : preference) {
+    const media::DecodeBackend capability_backend =
+        capability_backend_for_decode_backend(backend);
     if (std::find(
             supported_backends.begin(),
             supported_backends.end(),
-            backend) != supported_backends.end()) {
-      ordered.push_back(candidate);
+            capability_backend) == supported_backends.end()) {
+      continue;
+    }
+    for (const HwBackendCandidate& candidate : defaults) {
+      if (candidate.backend == backend) {
+        ordered.push_back(candidate);
+        break;
+      }
     }
   }
   for (const HwBackendCandidate& candidate : defaults) {
@@ -939,6 +974,8 @@ struct MediaDecodeSession::Impl {
     }
     ffmpeg_utils::rational_to_uint32(
         source_fps, &info.source_fps_num, &info.source_fps_den);
+    const AVCodec* software_decoder =
+        avcodec_find_decoder(ffmpeg_utils::to_av_codec_id(codec_id));
     stream_index = resolved_stream_index;
     stream_time_base = stream->time_base;
     stream_start_pts =
@@ -948,7 +985,58 @@ struct MediaDecodeSession::Impl {
 
     std::vector<std::string> failure_reasons;
     bool opened_codec = false;
-    if (allow_hardware) {
+    const bool prefer_software_first =
+        effective_options.preferred_backend == MediaDecodeBackend::None &&
+        codec_id == media::CodecId::VP8;
+    const auto open_software_codec = [&]() -> bool {
+      const AVCodec* decoder_for_software =
+          software_decoder ? software_decoder : decoder;
+      codec_context.reset();
+      codec_context.ctx = avcodec_alloc_context3(decoder_for_software);
+      if (!codec_context.ctx) {
+        ENGINE_LOG_ERROR(
+            "MediaDecodeSession::openVideoFile - software codec allocation failed path=%s",
+            path.c_str());
+        return false;
+      }
+      const int params_ret =
+          avcodec_parameters_to_context(codec_context.ctx, stream->codecpar);
+      if (params_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecodeSession::openVideoFile - software codec params failed path=%s error=%s",
+            path.c_str(),
+            ffmpeg_utils::error_string(params_ret).c_str());
+        codec_context.reset();
+        return false;
+      }
+      codec_context.ctx->pkt_timebase = stream->time_base;
+      const int codec_open_ret =
+          avcodec_open2(codec_context.ctx, decoder_for_software, nullptr);
+      if (codec_open_ret < 0) {
+        ENGINE_LOG_ERROR(
+            "MediaDecodeSession::openVideoFile - software codec open failed path=%s error=%s",
+            path.c_str(),
+            ffmpeg_utils::error_string(codec_open_ret).c_str());
+        codec_context.reset();
+        return false;
+      }
+      info.codec_name = decoder_for_software->name
+                            ? decoder_for_software->name
+                            : info.codec_name;
+      info.selected_backend = MediaDecodeBackend::Software;
+      if (!forced_fallback_reason.empty()) {
+        failure_reasons.push_back(forced_fallback_reason);
+      }
+      info.fallback_reason = join_failure_reasons(failure_reasons);
+      selected_hw_format = AV_PIX_FMT_NONE;
+      hw_device_context.reset();
+      opened_codec = true;
+      return true;
+    };
+    if (prefer_software_first) {
+      (void)open_software_codec();
+    }
+    if (allow_hardware && !opened_codec) {
       const std::vector<HwBackendCandidate> candidates =
           ordered_hw_backend_candidates(hardware_caps, codec_id);
       std::vector<HwBackendCandidate> filtered_candidates;
@@ -1077,42 +1165,14 @@ struct MediaDecodeSession::Impl {
         reset();
         return false;
       }
-      codec_context.ctx = avcodec_alloc_context3(decoder);
-      if (!codec_context.ctx) {
-        ENGINE_LOG_ERROR(
-            "MediaDecodeSession::openVideoFile - software codec allocation failed path=%s",
-            path.c_str());
+      if (prefer_software_first) {
         reset();
         return false;
       }
-      const int params_ret =
-          avcodec_parameters_to_context(codec_context.ctx, stream->codecpar);
-      if (params_ret < 0) {
-        ENGINE_LOG_ERROR(
-            "MediaDecodeSession::openVideoFile - software codec params failed path=%s error=%s",
-            path.c_str(),
-            ffmpeg_utils::error_string(params_ret).c_str());
+      if (!open_software_codec()) {
         reset();
         return false;
       }
-      codec_context.ctx->pkt_timebase = stream->time_base;
-      const int codec_open_ret =
-          avcodec_open2(codec_context.ctx, decoder, nullptr);
-      if (codec_open_ret < 0) {
-        ENGINE_LOG_ERROR(
-            "MediaDecodeSession::openVideoFile - software codec open failed path=%s codec=%s error=%s",
-            path.c_str(),
-            info.codec_name.c_str(),
-            ffmpeg_utils::error_string(codec_open_ret).c_str());
-        reset();
-        return false;
-      }
-      info.selected_backend = MediaDecodeBackend::Software;
-      if (!forced_fallback_reason.empty()) {
-        failure_reasons.push_back(forced_fallback_reason);
-      }
-      info.fallback_reason = join_failure_reasons(failure_reasons);
-      selected_hw_format = AV_PIX_FMT_NONE;
     }
 
     packet.packet = av_packet_alloc();
