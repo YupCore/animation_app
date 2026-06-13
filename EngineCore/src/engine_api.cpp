@@ -1683,7 +1683,7 @@ EngineStatus engine_remove_imported_media(
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
     if (params->source_type >
-        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_VIDEO)) {
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO)) {
         SetLastError("engine_remove_imported_media: invalid source_type");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

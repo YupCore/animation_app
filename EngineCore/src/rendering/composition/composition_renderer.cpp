@@ -168,6 +168,10 @@ void CompositionRenderer::shutdown() {
     m_rolling_preview_slot.destroy();
 }
 
+void CompositionRenderer::discardMediaSource(const MediaLayerContent& content) {
+    m_media_source_resolver.discardSource(content);
+}
+
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
     return m_compositor.ensureOutputSize(width, height);
 }

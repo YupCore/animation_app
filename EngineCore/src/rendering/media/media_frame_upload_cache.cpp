@@ -499,6 +499,21 @@ void MediaFrameUploadCache::reloadShaders() {
     (void)m_rgba_to_linear_pass.reloadShaders();
 }
 
+void MediaFrameUploadCache::discardSource(const std::string& source_id) {
+    if (source_id.empty()) {
+        return;
+    }
+    auto entry_it = m_entries.begin();
+    while (entry_it != m_entries.end()) {
+        if (entry_it->key.source_id != source_id) {
+            ++entry_it;
+            continue;
+        }
+        destroyEntry(&(*entry_it));
+        entry_it = m_entries.erase(entry_it);
+    }
+}
+
 void MediaFrameUploadCache::destroyScratch() {
     m_nv12_pass.shutdown();
     m_rgba_to_linear_pass.shutdown();

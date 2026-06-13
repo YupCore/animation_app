@@ -831,6 +831,63 @@ void MediaSourceResolver::reloadShaders() {
     m_upload_cache.reloadShaders();
 }
 
+void MediaSourceResolver::discardSource(const MediaLayerContent& content) {
+    std::vector<std::string> source_ids;
+    if (!content.primary_uri.empty()) {
+        source_ids.push_back(content.primary_uri);
+    }
+    for (const std::string& entry : content.sequence_entries) {
+        if (entry.empty() ||
+            std::find(source_ids.begin(), source_ids.end(), entry) !=
+                source_ids.end()) {
+            continue;
+        }
+        source_ids.push_back(entry);
+    }
+    if (source_ids.empty()) {
+        return;
+    }
+
+    const auto matches_source = [&](const std::string& source_id) {
+        return std::find(source_ids.begin(), source_ids.end(), source_id) !=
+               source_ids.end();
+    };
+
+    m_resolved_sources.erase(
+        std::remove_if(
+            m_resolved_sources.begin(),
+            m_resolved_sources.end(),
+            [&](const ResolvedSourceEntry& entry) {
+                return matches_source(entry.source_id) ||
+                       matches_source(entry.uri_text);
+            }),
+        m_resolved_sources.end());
+
+    m_video_uploads.erase(
+        std::remove_if(
+            m_video_uploads.begin(),
+            m_video_uploads.end(),
+            [&](const VideoUploadEntry& entry) {
+                return matches_source(entry.decode_key.source_id) ||
+                       matches_source(entry.upload_key.source_id);
+            }),
+        m_video_uploads.end());
+
+    m_current_video_decode_keys.erase(
+        std::remove_if(
+            m_current_video_decode_keys.begin(),
+            m_current_video_decode_keys.end(),
+            [&](const MediaDecodeWorkerKey& key) {
+                return matches_source(key.source_id);
+            }),
+        m_current_video_decode_keys.end());
+
+    for (const std::string& source_id : source_ids) {
+        m_decode_worker.discardSource(source_id);
+        m_upload_cache.discardSource(source_id);
+    }
+}
+
 void MediaSourceResolver::setPreviewFrameDropPolicy(bool allow_frame_drop) {
     m_allow_frame_drop = allow_frame_drop;
 }

@@ -77,6 +77,47 @@ TEST(MediaDecodeWorkerTest, RequestReturnsPendingWithoutDecodeCompleting) {
     EXPECT_TRUE(worker.hasPendingOrReadyWork());
 }
 
+TEST(MediaDecodeWorkerTest, DiscardSourceDropsQueuedWork) {
+    AnimationAPP::MediaDecodeWorker worker(
+        1u,
+        AnimationAPP::MediaDecodeWorkerCacheConfig{},
+        false);
+
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{make_key(4), true},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+
+    worker.discardSource("clip");
+
+    const AnimationAPP::MediaDecodeWorkerStats stats = worker.stats();
+    EXPECT_EQ(stats.queued, 0u);
+    EXPECT_FALSE(worker.hasPendingOrReadyWork());
+    EXPECT_GE(stats.stale_jobs_dropped, 1u);
+}
+
+TEST(MediaDecodeWorkerTest, DiscardSourceAllowsFreshWorkForSameUri) {
+    AnimationAPP::MediaDecodeWorker worker(
+        1u,
+        AnimationAPP::MediaDecodeWorkerCacheConfig{},
+        false);
+
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{make_key(4), true},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+    worker.discardSource("clip");
+
+    EXPECT_EQ(
+        worker.requestFrame(
+            AnimationAPP::MediaDecodeWorkerRequest{make_key(4), true},
+            nullptr),
+        AnimationAPP::MediaDecodeWorkerStatus::Pending);
+    EXPECT_EQ(worker.stats().queued, 1u);
+}
+
 TEST(MediaDecodeWorkerTest, FrameDroppingKeepsLatestQueuedDecode) {
     AnimationAPP::MediaDecodeWorker worker(
         1u,

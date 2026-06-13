@@ -116,7 +116,9 @@ MediaDecodeWorkerStatus MediaDecodeWorker::requestFrame(
             m_queue.end());
         m_stats.stale_jobs_dropped +=
             static_cast<std::uint64_t>(old_size - m_queue.size());
-        if (m_in_flight.has_value() && m_in_flight->key == request.key) {
+        if (m_in_flight.has_value() &&
+            m_in_flight->key == request.key &&
+            !workItemDiscardedLocked(*m_in_flight)) {
             m_stats.queued = static_cast<std::uint64_t>(m_queue.size());
             if (playback_trace_enabled()) {
                 ENGINE_LOG(
@@ -335,6 +337,77 @@ void MediaDecodeWorker::setPreferredBackend(MediaDecodeBackend backend) {
     m_failed_cache.clear();
 }
 
+void MediaDecodeWorker::discardSource(const std::string& source_id) {
+    if (source_id.empty()) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const std::uint64_t discard_generation = ++m_generation;
+    const auto matches_source = [&](const MediaDecodeWorkerKey& key) {
+        return key.source_id == source_id;
+    };
+
+    const auto queue_before = m_queue.size();
+    m_queue.erase(
+        std::remove_if(
+            m_queue.begin(),
+            m_queue.end(),
+            [&](const WorkItem& item) { return matches_source(item.key); }),
+        m_queue.end());
+    m_stats.stale_jobs_dropped +=
+        static_cast<std::uint64_t>(queue_before - m_queue.size());
+    m_stats.queued = static_cast<std::uint64_t>(m_queue.size());
+
+    bool has_in_flight_match = false;
+    if (m_in_flight.has_value() && matches_source(m_in_flight->key)) {
+        has_in_flight_match = true;
+        m_discarded_sources.push_back(DiscardedSource{
+            source_id,
+            discard_generation,
+        });
+        while (m_discarded_sources.size() > 64u) {
+            m_discarded_sources.erase(m_discarded_sources.begin());
+        }
+    }
+
+    auto decoded_it = m_decoded_cache.begin();
+    while (decoded_it != m_decoded_cache.end()) {
+        if (!matches_source(decoded_it->key)) {
+            ++decoded_it;
+            continue;
+        }
+        if (!decoded_it->ready_signal_consumed && m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+        m_live_bytes -= (std::min)(m_live_bytes, decoded_it->byte_size);
+        decoded_it = m_decoded_cache.erase(decoded_it);
+    }
+
+    auto failed_it = m_failed_cache.begin();
+    while (failed_it != m_failed_cache.end()) {
+        if (!matches_source(failed_it->key)) {
+            ++failed_it;
+            continue;
+        }
+        if (!failed_it->ready_signal_consumed && m_ready_signal_count > 0u) {
+            --m_ready_signal_count;
+        }
+        failed_it = m_failed_cache.erase(failed_it);
+    }
+
+    for (VideoSessionEntry& entry : m_video_sessions) {
+        if (entry.valid && entry.source_id == source_id) {
+            entry.session.reset();
+            entry.valid = false;
+        }
+    }
+
+    if (has_in_flight_match) {
+        m_cv.notify_all();
+    }
+}
+
 void MediaDecodeWorker::shutdown() {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -351,6 +424,7 @@ void MediaDecodeWorker::shutdown() {
     m_decoded_cache.clear();
     m_failed_cache.clear();
     m_video_sessions.clear();
+    m_discarded_sources.clear();
     m_ready_signal_count = 0u;
     m_live_bytes = 0u;
 }
@@ -378,7 +452,9 @@ void MediaDecodeWorker::workerMain() {
 
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            if (item.allow_frame_drop &&
+            if (workItemDiscardedLocked(item)) {
+                ++m_stats.stale_results_dropped;
+            } else if (item.allow_frame_drop &&
                 !item.prefetch &&
                 item.generation < m_latest_drop_generation) {
                 ++m_stats.stale_results_dropped;
@@ -509,7 +585,9 @@ bool MediaDecodeWorker::decodeKeyAfter(
 
 bool MediaDecodeWorker::isQueuedOrInFlightLocked(
     const MediaDecodeWorkerKey& key) const {
-    if (m_in_flight.has_value() && m_in_flight->key == key) {
+    if (m_in_flight.has_value() &&
+        m_in_flight->key == key &&
+        !workItemDiscardedLocked(*m_in_flight)) {
         return true;
     }
     return std::any_of(
@@ -518,6 +596,16 @@ bool MediaDecodeWorker::isQueuedOrInFlightLocked(
         [&](const WorkItem& item) {
             return item.key == key;
         });
+}
+
+bool MediaDecodeWorker::workItemDiscardedLocked(const WorkItem& item) const {
+    for (const DiscardedSource& discarded : m_discarded_sources) {
+        if (discarded.source_id == item.key.source_id &&
+            item.generation <= discarded.generation) {
+            return true;
+        }
+    }
+    return false;
 }
 
 MediaDecodeWorker::DecodedEntry* MediaDecodeWorker::findDecodedLocked(

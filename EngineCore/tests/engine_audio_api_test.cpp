@@ -476,6 +476,61 @@ TEST_F(EngineAudioApiFixture, CreateAudioLayerAddsAudioLayerToComposition)
     std::filesystem::remove(media_path, ec);
 }
 
+TEST_F(EngineAudioApiFixture, RemoveImportedAudioAcceptsAudioSourceType)
+{
+    create_engine();
+    EngineCompositionSettingsParams composition =
+        engine_composition_settings_params_defaults_v1();
+    composition.width = 320u;
+    composition.height = 180u;
+    composition.fps_numerator = 24u;
+    composition.fps_denominator = 1u;
+    composition.duration_frames = 120u;
+    ASSERT_EQ(engine_create_project(m_handle, &composition), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::filesystem::path media_path =
+        unique_media_file_path("animationapp_audio_remove", ".wav");
+    ASSERT_TRUE(write_test_wav_file(media_path));
+
+    EngineMediaImportFileParams import_params =
+        engine_media_import_file_params_defaults_v1();
+    const std::string media_path_string = media_path.string();
+    import_params.path = media_path_string.c_str();
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    ASSERT_EQ(
+        engine_import_media_file(m_handle, &import_params, &batch),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(batch.item_count, 1u);
+    ASSERT_EQ(
+        batch.items[0].source_type,
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO));
+
+    EngineImportedMediaRemoveParams remove_params =
+        engine_imported_media_remove_params_defaults_v1();
+    remove_params.source_type =
+        static_cast<std::uint32_t>(ENGINE_MEDIA_SOURCE_TYPE_AUDIO);
+    remove_params.primary_uri = batch.items[0].primary_uri;
+    remove_params.match_source_type = 1u;
+    ASSERT_EQ(
+        engine_remove_imported_media(m_handle, &remove_params),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineImportedMediaBatch after = engine_imported_media_batch_defaults_v1();
+    ASSERT_EQ(
+        engine_get_project_imported_media(m_handle, &after),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(after.item_count, 0u);
+
+    engine_release_imported_media_batch(&after);
+    engine_release_imported_media_batch(&batch);
+    std::error_code ec;
+    std::filesystem::remove(media_path, ec);
+}
+
 TEST_F(EngineAudioApiFixture, AudioClockDrivesPresentationPumpWhenAudible)
 {
     create_engine();

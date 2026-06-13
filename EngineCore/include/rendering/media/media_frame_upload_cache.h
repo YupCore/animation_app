@@ -135,6 +135,7 @@ public:
 
     void shutdown();
     void reloadShaders();
+    void discardSource(const std::string& source_id);
 
 private:
     struct Entry {

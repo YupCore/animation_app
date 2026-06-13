@@ -72,6 +72,7 @@ public:
         FrameTime frame);
     void shutdown();
     void reloadShaders();
+    void discardSource(const MediaLayerContent& content);
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);

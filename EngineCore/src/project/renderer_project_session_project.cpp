@@ -1445,10 +1445,11 @@ namespace AnimationAPP
 
         bool changed = false;
         std::vector<std::uint64_t> removed_source_ids;
+        std::vector<MediaLayerContent> removed_media_contents;
         const auto media_end = std::remove_if(
             m_projectDocument.imported_media.begin(),
             m_projectDocument.imported_media.end(),
-            [&content, match_source_type, &removed_source_ids](
+            [&content, match_source_type, &removed_source_ids, &removed_media_contents](
                 const ImportedMediaSource& source) {
                 const bool matches = media_identity_matches(
                     source.content,
@@ -1456,6 +1457,7 @@ namespace AnimationAPP
                     match_source_type);
                 if (matches) {
                     removed_source_ids.push_back(source.source_id);
+                    removed_media_contents.push_back(source.content);
                 }
                 return matches;
             });
@@ -1530,6 +1532,10 @@ namespace AnimationAPP
             return false;
         }
 
+        for (const MediaLayerContent& removed_content : removed_media_contents) {
+            renderer.m_compositionRenderer.discardMediaSource(removed_content);
+        }
+        renderer.m_frameCache.invalidateAll();
         renderer.resetEditPreviewState();
         renderer.requestCompositionRender();
         return true;

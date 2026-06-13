@@ -65,6 +65,7 @@ public:
 
     bool initialize();
     void shutdown();
+    void discardMediaSource(const MediaLayerContent& content);
 
     bool ensureOutputSize(int width, int height);
     bool renderComposition(

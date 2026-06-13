@@ -314,6 +314,28 @@ TEST_F(MediaFrameUploadContractFixture, UploadRejectsSingleFrameOverByteBudget) 
     EXPECT_EQ(cache.find(key), nullptr);
 }
 
+TEST_F(MediaFrameUploadContractFixture, DiscardSourceDropsUploadedFrame) {
+    AnimationAPP::MediaFrameUploadCache cache;
+
+    AnimationAPP::MediaFrameUploadKey key;
+    key.source_id = "discard_uploaded_source";
+    key.width = 2u;
+    key.height = 2u;
+    key.color_transfer = AnimationAPP::Nv12ColorTransfer::Srgb;
+
+    const AnimationAPP::Framebuffer* uploaded = nullptr;
+    ASSERT_TRUE(cache.upload(
+        key,
+        make_rgba_image(2, 2, 70u, 80u, 90u),
+        &uploaded));
+    ASSERT_NE(uploaded, nullptr);
+    EXPECT_NE(cache.find(key), nullptr);
+
+    cache.discardSource(key.source_id);
+
+    EXPECT_EQ(cache.find(key), nullptr);
+}
+
 }  // namespace
 
 #endif  // _WIN32

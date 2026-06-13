@@ -80,6 +80,7 @@ public:
     MediaDecodeWorkerStats stats() const;
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
     void setPreferredBackend(MediaDecodeBackend backend);
+    void discardSource(const std::string& source_id);
     void shutdown();
 
 private:
@@ -114,6 +115,11 @@ private:
         bool valid = false;
     };
 
+    struct DiscardedSource {
+        std::string source_id;
+        std::uint64_t generation = 0u;
+    };
+
     void workerMain();
     bool decode(
         const WorkItem& item,
@@ -126,6 +132,7 @@ private:
         const MediaDecodeWorkerKey& lhs,
         const MediaDecodeWorkerKey& rhs);
     bool isQueuedOrInFlightLocked(const MediaDecodeWorkerKey& key) const;
+    bool workItemDiscardedLocked(const WorkItem& item) const;
     DecodedEntry* findDecodedLocked(const MediaDecodeWorkerKey& key);
     FailedEntry* findFailedLocked(const MediaDecodeWorkerKey& key);
     void insertDecodedLocked(
@@ -148,6 +155,7 @@ private:
     std::vector<DecodedEntry> m_decoded_cache;
     std::vector<FailedEntry> m_failed_cache;
     std::vector<VideoSessionEntry> m_video_sessions;
+    std::vector<DiscardedSource> m_discarded_sources;
     std::shared_ptr<const media::HardwareCapabilities> m_hardware_caps;
     MediaDecodeBackend m_preferred_backend = MediaDecodeBackend::None;
     std::uint64_t m_generation = 0u;
