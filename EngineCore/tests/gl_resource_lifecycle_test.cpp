@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include "gl_test_fixture.h"
+#include "gl_test_scopes.h"
 
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
@@ -627,7 +628,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresStaticVertexData) {
 
     auto draw_and_read_center = [&]() {
         AnimationAPP::GlHelpers::bindFramebuffer(framebuffer, true);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         shader.use();
@@ -714,7 +715,7 @@ TEST_F(GlLifecycleFixture, MeshRecreateRestoresLatestInstanceData) {
     ASSERT_TRUE(mesh.recreate());
 
     AnimationAPP::GlHelpers::bindFramebuffer(framebuffer, true);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedBlendDisable blend_disabled;
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     shader.use();

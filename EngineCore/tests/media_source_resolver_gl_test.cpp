@@ -2,6 +2,7 @@
 #include "test_image_write.h"
 #include "gl_test_fixture.h"
 
+#include "gpu/gl_helpers.h"
 #include "io/media/media_importer.h"
 
 #include <gtest/gtest.h>
@@ -140,16 +141,11 @@ std::vector<unsigned char> read_texture_pixel_top_left(
     int texture_height,
     int x,
     int y) {
-    GLuint fbo = 0u;
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(
-        GL_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        texture_id,
-        0);
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
+        return {};
+    }
     std::vector<unsigned char> pixel(4u, 0u);
+    AnimationAPP::ScopedPackAlignment pack_alignment(1);
     glReadPixels(
         x,
         texture_height - 1 - y,
@@ -158,8 +154,7 @@ std::vector<unsigned char> read_texture_pixel_top_left(
         GL_RGBA,
         GL_UNSIGNED_BYTE,
         pixel.data());
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
-    glDeleteFramebuffers(1, &fbo);
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
     return pixel;
 }
 

@@ -19,9 +19,8 @@ std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint texture_id, int x
     std::vector<unsigned char> pixel;
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
         pixel.resize(4u);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        AnimationAPP::ScopedPackAlignment pack_alignment(1);
         glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
         if (glGetError() != GL_NO_ERROR) {
             pixel.clear();
         }

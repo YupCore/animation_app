@@ -4,6 +4,7 @@
 #include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
+#include "gpu/gl_helpers.h"
 #include "gpu/gl_includes.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
@@ -104,16 +105,11 @@ std::array<unsigned char, 4u> read_texture_pixel_top_left(
     int texture_height,
     int x,
     int y) {
-    GLuint fbo = 0u;
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(
-        GL_FRAMEBUFFER,
-        GL_COLOR_ATTACHMENT0,
-        GL_TEXTURE_2D,
-        texture_id,
-        0);
+    if (!AnimationAPP::GlHelpers::bindScratchFramebuffer(texture_id)) {
+        return {};
+    }
     std::array<unsigned char, 4u> pixel{};
+    AnimationAPP::ScopedPackAlignment pack_alignment(1);
     glReadPixels(
         x,
         texture_height - 1 - y,
@@ -122,8 +118,7 @@ std::array<unsigned char, 4u> read_texture_pixel_top_left(
         GL_RGBA,
         GL_UNSIGNED_BYTE,
         pixel.data());
-    glBindFramebuffer(GL_FRAMEBUFFER, 0u);
-    glDeleteFramebuffers(1, &fbo);
+    AnimationAPP::GlHelpers::unbindScratchFramebuffer();
     return pixel;
 }
 

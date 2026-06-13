@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include "gl_test_fixture.h"
+#include "gl_test_scopes.h"
 
 #include "common/linear_rgba_image.h"
 #include "engine_api.h"
@@ -251,9 +252,8 @@ std::vector<unsigned char> readTexturePixelGlBottomLeft(GLuint textureId, int x,
     std::vector<unsigned char> pixel;
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
         pixel.resize(4u);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        AnimationAPP::ScopedPackAlignment pack_alignment(1);
         glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-        glPixelStorei(GL_PACK_ALIGNMENT, 4);
         if (glGetError() != GL_NO_ERROR) {
             pixel.clear();
         }
@@ -1117,10 +1117,8 @@ TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
     auto renderSegments = [&](const std::vector<uint32_t>& segments) {
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 64, 64);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glBlendEquation(GL_MAX);
+        animationapp_test::ScopedViewport viewport(0, 0, 64, 64);
+        AnimationAPP::ScopedBlendState blend_max(AnimationAPP::GlHelpers::BlendMode::Max);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, segments.size() * sizeof(uint32_t), segments.data(), GL_STREAM_DRAW);
         glBindVertexArray(vao);
@@ -1130,8 +1128,6 @@ TEST_F(WglOpenGLFixture, SoftMaskSegmentShaderKeepsSweptFalloffAndMaxOpacity) {
             4,
             static_cast<GLsizei>(segments.size() / AnimationAPP::PACKED_SOFT_SEGMENT_SIZE));
         glBindVertexArray(0);
-        glDisable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);
         return scratchFbo.getColorTexture()->read();
     };
 
@@ -1312,25 +1308,21 @@ TEST_F(WglOpenGLFixture, SoftMaskIncrementalSegmentsStayStrokeScoped) {
 
     auto drawSoftSegment = [&](const std::vector<uint32_t>& segment) {
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 64, 64);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glBlendEquation(GL_MAX);
+        animationapp_test::ScopedViewport viewport(0, 0, 64, 64);
+        AnimationAPP::ScopedBlendState blend_max(AnimationAPP::GlHelpers::BlendMode::Max);
         brushShader.use();
         glBindBuffer(GL_ARRAY_BUFFER, segmentVbo);
         glBufferData(GL_ARRAY_BUFFER, segment.size() * sizeof(uint32_t), segment.data(), GL_STREAM_DRAW);
         glBindVertexArray(segmentVao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
         glBindVertexArray(0);
-        glDisable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);
     };
 
     auto composite = [&]() {
         AnimationAPP::GlHelpers::bindFramebuffer(workFbo);
-        glViewport(0, 0, 64, 64);
-        glDisable(GL_BLEND);
-        glDisable(GL_FRAMEBUFFER_SRGB);
+        animationapp_test::ScopedViewport viewport(0, 0, 64, 64);
+        animationapp_test::ScopedBlendDisable blend_disabled;
+        animationapp_test::ScopedFramebuffersRgbDisable srgb_disabled;
         compositeShader.use();
         glActiveTexture(GL_TEXTURE0);
         cleanFbo.getColorTexture()->bind(0);
@@ -1510,8 +1502,8 @@ TEST_F(WglOpenGLFixture, CompositeShaderPaintsBlackOverWhiteWithScratchColor) {
     ASSERT_TRUE(outFbo.create("composite_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 1.0f, 1.0f, 1.0f, 1.0f);
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -1586,8 +1578,8 @@ TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
     AnimationAPP::Framebuffer outFbo;
     ASSERT_TRUE(outFbo.create("eraser_out", 1, 1, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -1613,7 +1605,7 @@ TEST_F(WglOpenGLFixture, CompositeShaderEraserReducesAlphaOnly) {
     const float fullCoverage = 1.0f;
     ASSERT_TRUE(scratchTex.create("eraser_scratch_full", 1, 1, &fullCoverage, GL_R16F, GL_RED, GL_FLOAT));
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
+    animationapp_test::ScopedViewport full_viewport(0, 0, 1, 1);
     canvasTex.bind(0);
     scratchTex.bind(1);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -1663,8 +1655,8 @@ TEST_F(WglOpenGLFixture, FilterApplyIgnoresInvalidMask) {
     glBindVertexArray(vao);
 
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
     filterApplyShader.use();
     filterApplyShader.setInt("uCanvas", 0);
     filterApplyShader.setInt("uFilterResult", 1);
@@ -1738,8 +1730,8 @@ TEST_F(WglOpenGLFixture, CompositeShaderStoresStraightColorOverTransparentDestin
 
     AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
 
     compositeShader.use();
     compositeShader.setInt("uCanvas", 0);
@@ -1797,8 +1789,8 @@ TEST_F(WglOpenGLFixture, FilterApplyCanReduceDestinationAlpha) {
     glBindVertexArray(vao);
 
     AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
 
     filterApplyShader.use();
     filterApplyShader.setInt("uCanvas", 0);
@@ -1891,8 +1883,8 @@ TEST_F(WglOpenGLFixture, BrushShaderMaskOpacityFlowReduceCoverage) {
         glBufferData(GL_ARRAY_BUFFER, instance.size() * sizeof(uint32_t), instance.data(), GL_STREAM_DRAW);
         AnimationAPP::GlHelpers::clearFramebuffer(outFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(outFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1);
         const std::vector<unsigned char> pixels = outFbo.getColorTexture()->read(0, 0, 8, 8);
@@ -1972,8 +1964,8 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeAndMixSampleCanvasColor) {
     ASSERT_TRUE(scratchFbo.create("scratch_out", 8, 8, false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
     AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-    glViewport(0, 0, 8, 8);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+    animationapp_test::ScopedBlendDisable blend_disabled;
 
     const std::vector<uint32_t> instance = makePackedStamp(
         glm::vec2(4.0f, 4.0f),
@@ -2123,8 +2115,8 @@ TEST_F(WglOpenGLFixture, BrushShaderTransparentSmudgeSamplesCanvasColor) {
     auto renderMode = [&](int mode) {
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
@@ -2302,8 +2294,8 @@ TEST_F(WglOpenGLFixture, BrushShaderBlurToolSamplesLiveCanvasInLinearRgb) {
     auto renderPixel = [&](AnimationAPP::Texture& canvasTex, int x, int y) {
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         brushShader.use();
         canvasTex.bind(6);
         glBindVertexArray(vao);
@@ -2403,9 +2395,9 @@ TEST_F(WglOpenGLFixture, PresentShaderEncodesLinearCanvasToSrgb) {
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
     AnimationAPP::GlHelpers::bindFramebuffer(output);
-    glViewport(0, 0, 1, 1);
-    glDisable(GL_BLEND);
-    glDisable(GL_FRAMEBUFFER_SRGB);
+    animationapp_test::ScopedViewport viewport(0, 0, 1, 1);
+    animationapp_test::ScopedBlendDisable blend_disabled;
+    animationapp_test::ScopedFramebuffersRgbDisable srgb_disabled;
     shader.use();
     shader.setInt("uCanvas", 0);
     canvasTex.bind(0);
@@ -2585,9 +2577,8 @@ TEST_F(WglOpenGLFixture, RendererPresentationCurrentSurfaceDoesNotDoubleEncode) 
     std::array<unsigned char, 4> pixel{};
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
     glReadBuffer(GL_BACK);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    AnimationAPP::ScopedPackAlignment pack_alignment(1);
     glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
     EXPECT_NEAR(static_cast<int>(pixel[0]), 188, 2);
     EXPECT_NEAR(static_cast<int>(pixel[1]), 188, 2);
@@ -2618,7 +2609,7 @@ TEST_F(WglOpenGLFixture, RendererPresentationReadPixelsSyncReturnsCurrentPixels)
     // (display top-to-bottom) without relying on the
     // implementation-defined clear value.
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, presentation.outputFramebuffer().getID());
-    glViewport(0, 0, kWidth, kHeight);
+    animationapp_test::ScopedViewport viewport(0, 0, kWidth, kHeight);
     glClearColor(0.25f, 0.5f, 0.75f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
@@ -2657,7 +2648,7 @@ TEST_F(WglOpenGLFixture, RendererPresentationReadPixelsWarmupReturnsCurrentPixel
     ASSERT_TRUE(presentation.setViewport(0, 0, kWidth, kHeight));
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, presentation.outputFramebuffer().getID());
-    glViewport(0, 0, kWidth, kHeight);
+    animationapp_test::ScopedViewport viewport(0, 0, kWidth, kHeight);
     glClearColor(0.40f, 0.60f, 0.80f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
@@ -3755,14 +3746,14 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
     AnimationAPP::Framebuffer source_red;
     ASSERT_TRUE(source_red.create("layer_composite_red", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::bindFramebuffer(source_red);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedBlendDisable blend_disabled;
     glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
     AnimationAPP::Framebuffer source_blue;
     ASSERT_TRUE(source_blue.create("layer_composite_blue", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::bindFramebuffer(source_blue);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedBlendDisable blend_disabled_2;
     glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
@@ -3888,7 +3879,7 @@ TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
     AnimationAPP::Framebuffer source;
     ASSERT_TRUE(source.create("layer_composite_transform_source", 4, 4, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST, GL_CLAMP_TO_EDGE));
     AnimationAPP::GlHelpers::bindFramebuffer(source);
-    glDisable(GL_BLEND);
+    animationapp_test::ScopedBlendDisable blend_disabled;
     glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
@@ -7732,8 +7723,8 @@ TEST_F(WglOpenGLFixture, BrushShaderSmudgeModesSampleDistinctly) {
     auto renderModeRed = [&](int mode) {
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
@@ -7865,8 +7856,8 @@ TEST_F(WglOpenGLFixture, BrushShaderAppSmudgeUsesCanvasSpaceDirectionAndCenter) 
         setupPackedInstanceLayout(vao, vbo);
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
@@ -8012,8 +8003,8 @@ TEST_F(WglOpenGLFixture, SourceBackedSmudgeModesDoNotPaintTransparentBrushColor)
     auto renderModePixel = [&](int mode) {
         AnimationAPP::GlHelpers::clearFramebuffer(scratchFbo, 0.0f, 0.0f, 0.0f, 0.0f);
         AnimationAPP::GlHelpers::bindFramebuffer(scratchFbo);
-        glViewport(0, 0, 8, 8);
-        glDisable(GL_BLEND);
+        animationapp_test::ScopedViewport viewport(0, 0, 8, 8);
+        animationapp_test::ScopedBlendDisable blend_disabled;
         const std::string modeFrag =
             staticBrushFragmentSource(brushFrag, 1, 1, 1, mode);
         EXPECT_FALSE(modeFrag.empty());
@@ -8179,8 +8170,10 @@ TEST_F(WglOpenGLFixture, LoadProjectFailureWithoutCurrentContextRollsBackLiveSta
         uniquePath("phase11_load_project_rollback", ".aapp");
     ASSERT_TRUE(renderer.saveProjectToFile(project_path.string()));
 
-    ASSERT_TRUE(::wglMakeCurrent(nullptr, nullptr) == TRUE);
-    EXPECT_FALSE(renderer.loadProjectFromFile(project_path.string()));
+    {
+        animationapp_test::ScopedCurrentContextReleased released;
+        EXPECT_FALSE(renderer.loadProjectFromFile(project_path.string()));
+    }
     ASSERT_TRUE(GlTestFixture::sharedContext()->makeCurrent());
 
     std::vector<std::uint8_t> after_failed_load_pixels;
@@ -8394,21 +8387,23 @@ TEST_F(WglOpenGLFixture, TimelineMutationFailureWithoutCurrentContextRollsBackLi
         const TimelineSnapshot before_timeline = capture_timeline();
         EXPECT_GT(render_alpha_at(26, 32), 180u);
 
-        ASSERT_TRUE(::wglMakeCurrent(nullptr, nullptr) == TRUE);
         bool operation_result = false;
-        switch (failure_case) {
-            case FailureCase::CreateBlankFrame:
-                operation_result = renderer.createBlankFrame(
-                    1u,
-                    raster_layer_id,
-                    AnimationAPP::FrameTime{1});
-                break;
-            case FailureCase::DuplicateDrawing:
-                operation_result = renderer.duplicateDrawing(
-                    1u,
-                    raster_layer_id,
-                    AnimationAPP::FrameTime{1});
-                break;
+        {
+            animationapp_test::ScopedCurrentContextReleased released;
+            switch (failure_case) {
+                case FailureCase::CreateBlankFrame:
+                    operation_result = renderer.createBlankFrame(
+                        1u,
+                        raster_layer_id,
+                        AnimationAPP::FrameTime{1});
+                    break;
+                case FailureCase::DuplicateDrawing:
+                    operation_result = renderer.duplicateDrawing(
+                        1u,
+                        raster_layer_id,
+                        AnimationAPP::FrameTime{1});
+                    break;
+            }
         }
         EXPECT_FALSE(operation_result);
         ASSERT_TRUE(GlTestFixture::sharedContext()->makeCurrent());
