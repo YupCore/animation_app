@@ -3850,6 +3850,186 @@ TEST_F(WglOpenGLFixture, LayerCompositeStraightKeepsTransparentBackgroundRgbOutO
     EXPECT_NEAR(static_cast<int>(pixel[3]), 128, 8);
 }
 
+TEST_F(WglOpenGLFixture, LayerCompositeBlendModesUseSrgbCoreMath) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    constexpr int kSize = 4;
+    const float mid_linear =
+        AnimationAPP::color_space::srgb_to_linear_channel(0.5f);
+
+    AnimationAPP::Framebuffer destination;
+    ASSERT_TRUE(destination.create(
+        "layer_blend_srgb_destination",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    AnimationAPP::GlHelpers::clearFramebuffer(
+        destination,
+        mid_linear,
+        mid_linear,
+        mid_linear,
+        1.0f);
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create(
+        "layer_blend_srgb_source",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    AnimationAPP::GlHelpers::clearFramebuffer(
+        source,
+        mid_linear,
+        mid_linear,
+        mid_linear,
+        1.0f);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "layer_blend_srgb_output",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect =
+        AnimationAPP::RasterIntRect{0, 0, kSize, kSize};
+    state.source_geometry.visible_local_rect =
+        state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect =
+        state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = kSize;
+    state.source_geometry.texture_height = kSize;
+    state.opacity = 1.0f;
+    state.composition_to_local = glm::mat3(1.0f);
+
+    ASSERT_TRUE(composite_pass.composite(
+        AnimationAPP::LayerCompositeRequest::overFramebuffer(
+            state,
+            AnimationAPP::BlendMode::ColorDodge,
+            source.getColorTexture()->getID(),
+            destination,
+            output)));
+
+    std::array<float, 4> pixel{};
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferFloatRgbaPixel(
+        output,
+        2,
+        2,
+        pixel.data()));
+    EXPECT_NEAR(pixel[0], 1.0f, 0.01f);
+    EXPECT_NEAR(pixel[1], 1.0f, 0.01f);
+    EXPECT_NEAR(pixel[2], 1.0f, 0.01f);
+    EXPECT_NEAR(pixel[3], 1.0f, 0.01f);
+}
+
+TEST_F(WglOpenGLFixture, LayerCompositeBlendModesRespectTransparentBackdrop) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+
+    constexpr int kSize = 4;
+    const float source_r = AnimationAPP::color_space::srgb_to_linear_channel(0.8f);
+    const float source_g = AnimationAPP::color_space::srgb_to_linear_channel(0.2f);
+    const float source_b = AnimationAPP::color_space::srgb_to_linear_channel(0.1f);
+
+    AnimationAPP::Framebuffer destination;
+    ASSERT_TRUE(destination.create(
+        "layer_blend_transparent_destination",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    AnimationAPP::GlHelpers::clearFramebuffer(destination, 0.0f, 1.0f, 0.0f, 0.0f);
+
+    AnimationAPP::Framebuffer source;
+    ASSERT_TRUE(source.create(
+        "layer_blend_transparent_source",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+    AnimationAPP::GlHelpers::clearFramebuffer(
+        source,
+        source_r,
+        source_g,
+        source_b,
+        0.5f);
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "layer_blend_transparent_output",
+        kSize,
+        kSize,
+        false,
+        GL_RGBA16F,
+        GL_RGBA,
+        GL_FLOAT,
+        GL_NEAREST,
+        GL_CLAMP_TO_EDGE));
+
+    AnimationAPP::LayerRenderTransform state;
+    state.source_geometry.full_local_rect =
+        AnimationAPP::RasterIntRect{0, 0, kSize, kSize};
+    state.source_geometry.visible_local_rect =
+        state.source_geometry.full_local_rect;
+    state.source_geometry.sample_local_rect =
+        state.source_geometry.full_local_rect;
+    state.source_geometry.texture_width = kSize;
+    state.source_geometry.texture_height = kSize;
+    state.opacity = 1.0f;
+    state.composition_to_local = glm::mat3(1.0f);
+
+    ASSERT_TRUE(composite_pass.composite(
+        AnimationAPP::LayerCompositeRequest::overFramebuffer(
+            state,
+            AnimationAPP::BlendMode::Multiply,
+            source.getColorTexture()->getID(),
+            destination,
+            output)));
+
+    std::array<float, 4> pixel{};
+    ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferFloatRgbaPixel(
+        output,
+        2,
+        2,
+        pixel.data()));
+    EXPECT_NEAR(pixel[0], source_r, 0.01f);
+    EXPECT_NEAR(pixel[1], source_g, 0.01f);
+    EXPECT_NEAR(pixel[2], source_b, 0.01f);
+    EXPECT_NEAR(pixel[3], 0.5f, 0.01f);
+}
+
 TEST_F(WglOpenGLFixture, LayerCompositePassAppliesTranslationTransform) {
     if (!supportsShaders() || !supportsFramebuffers()) {
         GTEST_SKIP() << "Required GL APIs unavailable";

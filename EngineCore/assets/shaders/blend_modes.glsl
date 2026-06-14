@@ -50,21 +50,60 @@ vec3 blendSetSaturation(vec3 color, float saturation) {
     return result;
 }
 
+vec3 blendColorBurnCore(vec3 source, vec3 destination) {
+    vec3 burned = vec3(1.0) - min(
+        vec3(1.0),
+        (vec3(1.0) - destination) / max(source, vec3(1.0e-6)));
+    burned = mix(vec3(0.0), burned, step(vec3(1.0e-6), source));
+    burned = mix(burned, vec3(1.0), step(vec3(1.0 - 1.0e-6), destination));
+    return clamp(burned, 0.0, 1.0);
+}
+
+vec3 blendColorDodgeCore(vec3 source, vec3 destination) {
+    vec3 dodged = min(
+        vec3(1.0),
+        destination / max(vec3(1.0) - source, vec3(1.0e-6)));
+    dodged = mix(dodged, vec3(1.0), step(vec3(1.0 - 1.0e-6), source));
+    dodged = mix(dodged, vec3(0.0), step(destination, vec3(1.0e-6)));
+    return clamp(dodged, 0.0, 1.0);
+}
+
+vec3 blendVividLightCore(vec3 source, vec3 destination) {
+    vec3 burn = blendColorBurnCore(2.0 * source, destination);
+    vec3 dodge = blendColorDodgeCore(2.0 * source - vec3(1.0), destination);
+    return mix(dodge, burn, step(source, vec3(0.5)));
+}
+
+vec4 blendCompositeStraight(
+    vec3 sourceRgb,
+    float sourceAlpha,
+    vec4 destination,
+    vec3 blendedRgb) {
+    float srcAlpha = clamp(sourceAlpha, 0.0, 1.0);
+    float dstAlpha = clamp(destination.a, 0.0, 1.0);
+    float outAlpha = srcAlpha + dstAlpha * (1.0 - srcAlpha);
+    if (outAlpha <= 1.0e-6) {
+        return vec4(0.0);
+    }
+    vec3 outPremul =
+        sourceRgb * srcAlpha * (1.0 - dstAlpha) +
+        destination.rgb * dstAlpha * (1.0 - srcAlpha) +
+        blendedRgb * srcAlpha * dstAlpha;
+    return vec4(clamp(outPremul / outAlpha, 0.0, 1.0), outAlpha);
+}
+
 vec3 applyBlendModeCore(int mode, vec3 source, vec3 destination) {
     switch (mode) {
         case 2: return min(destination, source);
         case 3: return destination * source;
-        case 4: return clamp(
-            vec3(1.0) - (vec3(1.0) - destination) / max(source, vec3(0.001)),
-            0.0,
-            1.0);
+        case 4: return blendColorBurnCore(source, destination);
         case 5: return max(destination + source - vec3(1.0), vec3(0.0));
         case 6: return blendGetLuminosity(source) < blendGetLuminosity(destination)
             ? source
             : destination;
         case 7: return max(destination, source);
         case 8: return vec3(1.0) - (vec3(1.0) - destination) * (vec3(1.0) - source);
-        case 9: return min(destination / max(vec3(1.0) - source, vec3(0.001)), vec3(1.0));
+        case 9: return blendColorDodgeCore(source, destination);
         case 10: return min(destination + source, vec3(1.0));
         case 11: return blendGetLuminosity(source) > blendGetLuminosity(destination)
             ? source
@@ -86,17 +125,13 @@ vec3 applyBlendModeCore(int mode, vec3 source, vec3 destination) {
             vec3 high = vec3(1.0) - 2.0 * (vec3(1.0) - source) * (vec3(1.0) - destination);
             return mix(high, low, step(source, vec3(0.5)));
         }
-        case 15: {
-            vec3 burn = vec3(1.0) - (vec3(1.0) - destination) / max(2.0 * source, vec3(0.001));
-            vec3 dodge = destination / max(vec3(1.0) - (2.0 * source - vec3(1.0)), vec3(0.001));
-            return clamp(mix(dodge, burn, step(source, vec3(0.5))), 0.0, 1.0);
-        }
+        case 15: return blendVividLightCore(source, destination);
         case 16: return clamp(destination + 2.0 * source - vec3(1.0), 0.0, 1.0);
         case 17: return mix(
             max(destination, 2.0 * source - vec3(1.0)),
             min(destination, 2.0 * source),
             step(source, vec3(0.5)));
-        case 18: return step(vec3(1.0), source + destination);
+        case 18: return step(vec3(0.5), blendVividLightCore(source, destination));
         case 19: return abs(destination - source);
         case 20: return destination + source - 2.0 * destination * source;
         case 21: return max(destination - source, vec3(0.0));

@@ -74,7 +74,23 @@ void main() {
             result = S;
             break;
         }
-        default: result = applyBlendModeCore(bufferUniformMode, S, D.rgb); break;
+        default: result = S; break;
+    }
+
+    if (bufferUniformMode > 1) {
+        vec3 sourceBlendRgb = linearToSrgb(S);
+        vec3 destinationBlendRgb = linearToSrgb(D.rgb);
+        vec3 blendedRgb = applyBlendModeCore(
+            bufferUniformMode,
+            sourceBlendRgb,
+            destinationBlendRgb);
+        vec4 blended = blendCompositeStraight(
+            sourceBlendRgb,
+            strokeAlpha,
+            vec4(destinationBlendRgb, D.a),
+            blendedRgb);
+        FragColor = vec4(srgbToLinear(blended.rgb), blended.a);
+        return;
     }
 
     FragColor = alphaOverStraight(result, strokeAlpha, D);
