@@ -1108,6 +1108,12 @@ bool DecodeTangentMode(
         case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::Manual):
             *out_tangent_mode = AnimationAPP::AnimationTangentMode::Manual;
             return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::Vector):
+            *out_tangent_mode = AnimationAPP::AnimationTangentMode::Vector;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::AnimationTangentMode::AutoClamped):
+            *out_tangent_mode = AnimationAPP::AnimationTangentMode::AutoClamped;
+            return true;
         default:
             return false;
     }
@@ -1616,9 +1622,7 @@ EngineStatus ApplySetKeyframeTangentsCommand(
         !std::isfinite(payload.in_tangent_slope) ||
         !std::isfinite(payload.out_tangent_slope) ||
         !std::isfinite(payload.in_tangent_frame_delta) ||
-        !std::isfinite(payload.out_tangent_frame_delta) ||
-        payload.in_tangent_frame_delta < 0.0f ||
-        payload.out_tangent_frame_delta < 0.0f) {
+        !std::isfinite(payload.out_tangent_frame_delta)) {
         SetLastError(std::string(context) + ": invalid keyframe tangents");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

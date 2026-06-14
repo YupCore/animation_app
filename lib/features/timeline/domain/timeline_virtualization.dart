@@ -595,24 +595,31 @@ TimelineBezierSegmentGeometry timelineBezierSegmentGeometry(
       inFrameDelta: 1e-6,
     );
   }
-  var outFrameDelta = current.outTangentFrameDelta > 0
-      ? current.outTangentFrameDelta
-      : segmentFrameDelta / 3;
-  var inFrameDelta = next.inTangentFrameDelta > 0
-      ? next.inTangentFrameDelta
-      : segmentFrameDelta / 3;
-  outFrameDelta = outFrameDelta.clamp(1e-6, segmentFrameDelta).toDouble();
-  inFrameDelta = inFrameDelta.clamp(1e-6, segmentFrameDelta).toDouble();
-  final combined = outFrameDelta + inFrameDelta;
-  if (combined > segmentFrameDelta) {
-    final scale = segmentFrameDelta / combined;
-    outFrameDelta *= scale;
-    inFrameDelta *= scale;
-  }
+  final outFrameDelta = _timelineResolveHandleFrameDelta(
+    current.outTangentFrameDelta,
+    segmentFrameDelta,
+  );
+  final inFrameDelta = _timelineResolveHandleFrameDelta(
+    next.inTangentFrameDelta,
+    segmentFrameDelta,
+  );
   return TimelineBezierSegmentGeometry(
     outFrameDelta: outFrameDelta,
     inFrameDelta: inFrameDelta,
   );
+}
+
+double _timelineResolveHandleFrameDelta(
+  double storedFrameDelta,
+  double segmentFrameDelta,
+) {
+  if (storedFrameDelta == 0) {
+    return segmentFrameDelta / 3;
+  }
+  if (storedFrameDelta.abs() < 1e-6) {
+    return storedFrameDelta.isNegative ? -1e-6 : 1e-6;
+  }
+  return storedFrameDelta;
 }
 
 double timelineEvaluateBezierSegmentValue(
@@ -674,23 +681,90 @@ double timelineBezierSegmentParameterForFrame(
   final clampedFrame = frameTime
       .clamp(current.frameTime, next.frameTime)
       .toDouble();
+  final linearT = ((clampedFrame - current.frameTime) / segmentFrameDelta)
+      .clamp(0.0, 1.0)
+      .toDouble();
+  return _timelineSolveBezierParameterForFrame(
+    current,
+    next,
+    clampedFrame,
+    preferredT: linearT,
+  );
+}
+
+double _timelineSolveBezierParameterForFrame(
+  EngineAnimationKeyframeSnapshot current,
+  EngineAnimationKeyframeSnapshot next,
+  double frameTime, {
+  required double preferredT,
+}) {
   final geometry = timelineBezierSegmentGeometry(current, next);
   final x0 = current.frameTime;
   final x1 = current.frameTime + geometry.outFrameDelta;
   final x2 = next.frameTime - geometry.inFrameDelta;
   final x3 = next.frameTime;
-  var low = 0.0;
-  var high = 1.0;
-  for (var i = 0; i < 24; i += 1) {
-    final mid = (low + high) / 2;
-    final x = _timelineCubic(x0, x1, x2, x3, mid);
-    if (x < clampedFrame) {
-      low = mid;
-    } else {
-      high = mid;
+  final roots = <double>[];
+  var previousT = 0.0;
+  var previousValue = _timelineCubic(x0, x1, x2, x3, previousT) - frameTime;
+  if (previousValue.abs() <= 1e-7) {
+    roots.add(previousT);
+  }
+  const steps = 96;
+  for (var index = 1; index <= steps; index += 1) {
+    final t = index / steps;
+    final value = _timelineCubic(x0, x1, x2, x3, t) - frameTime;
+    if (value.abs() <= 1e-7) {
+      roots.add(t);
+    } else if (previousValue.sign != value.sign) {
+      roots.add(
+        _timelineBisectBezierParameter(x0, x1, x2, x3, frameTime, previousT, t),
+      );
+    }
+    previousT = t;
+    previousValue = value;
+  }
+  if (roots.isEmpty) {
+    return preferredT;
+  }
+  roots.sort();
+  var best = roots.first;
+  var bestDistance = (best - preferredT).abs();
+  for (final root in roots.skip(1)) {
+    final distance = (root - preferredT).abs();
+    if (distance < bestDistance) {
+      best = root;
+      bestDistance = distance;
     }
   }
-  return (low + high) / 2;
+  return best;
+}
+
+double _timelineBisectBezierParameter(
+  double x0,
+  double x1,
+  double x2,
+  double x3,
+  double frameTime,
+  double low,
+  double high,
+) {
+  var lowValue = _timelineCubic(x0, x1, x2, x3, low) - frameTime;
+  var highValue = _timelineCubic(x0, x1, x2, x3, high) - frameTime;
+  for (var i = 0; i < 28; i += 1) {
+    final mid = (low + high) / 2;
+    final value = _timelineCubic(x0, x1, x2, x3, mid) - frameTime;
+    if (value.abs() <= 1e-7) {
+      return mid;
+    }
+    if (lowValue.sign == value.sign) {
+      low = mid;
+      lowValue = value;
+    } else {
+      high = mid;
+      highValue = value;
+    }
+  }
+  return lowValue.abs() < highValue.abs() ? low : high;
 }
 
 double _timelineCubic(double p0, double p1, double p2, double p3, double t) {

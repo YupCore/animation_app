@@ -715,6 +715,8 @@ TEST(EngineProjectDocumentTest, BezierEvaluationHonorsExplicitHandleFrameDistanc
 
   AnimationAPP::AnimationChannel weighted_handle = default_handle;
   weighted_handle.keyframes[0].out_tangent_frame_delta = 1.0f;
+  AnimationAPP::AnimationChannel backward_handle = default_handle;
+  backward_handle.keyframes[0].out_tangent_frame_delta = -3.0f;
 
   const float default_value = AnimationAPP::evaluate_animation_channel(
       default_handle,
@@ -724,8 +726,14 @@ TEST(EngineProjectDocumentTest, BezierEvaluationHonorsExplicitHandleFrameDistanc
       weighted_handle,
       AnimationAPP::FrameTime{6},
       0.0f);
+  const float backward_value = AnimationAPP::evaluate_animation_channel(
+      backward_handle,
+      AnimationAPP::FrameTime{6},
+      0.0f);
 
   EXPECT_GT(std::abs(default_value - weighted_value), 0.0001f);
+  EXPECT_TRUE(std::isfinite(backward_value));
+  EXPECT_GT(std::abs(default_value - backward_value), 0.0001f);
 }
 
 TEST(EngineProjectDocumentTest, SetLayerPropertiesWritesKeysForAnimatedChannelsAtActiveFrame) {

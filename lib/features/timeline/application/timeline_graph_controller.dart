@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/timeline/application/keyframes/timeline_channel_snapshot_io.dart';
@@ -582,26 +584,12 @@ class TimelineGraphController extends _$TimelineGraphController {
       }
       final nextKeyframes = <EngineAnimationKeyframeSnapshot>[];
       var channelUpdated = false;
-      for (final keyframe in channel.keyframes) {
+      for (var index = 0; index < channel.keyframes.length; index += 1) {
+        final keyframe = channel.keyframes[index];
         if (keyframe.timeUnits == operation.timeUnits) {
           channelUpdated = true;
           nextKeyframes.add(
-            EngineAnimationKeyframeSnapshot(
-              compositionId: keyframe.compositionId,
-              layerId: keyframe.layerId,
-              domain: keyframe.domain,
-              slotIndex: keyframe.slotIndex,
-              componentIndex: keyframe.componentIndex,
-              timeUnits: keyframe.timeUnits,
-              value: keyframe.value,
-              interpolation: EngineAnimationInterpolationMode.manualBezier,
-              inTangentMode: operation.inTangentMode,
-              outTangentMode: operation.outTangentMode,
-              inTangentSlope: operation.inTangentSlope,
-              outTangentSlope: operation.outTangentSlope,
-              inTangentFrameDelta: operation.inTangentFrameDelta,
-              outTangentFrameDelta: operation.outTangentFrameDelta,
-            ),
+            _resolveTangentWriteKeyframe(channel.keyframes, index, operation),
           );
         } else {
           nextKeyframes.add(_copyKeyframe(keyframe));
@@ -622,6 +610,81 @@ class TimelineGraphController extends _$TimelineGraphController {
       touchedProperties: touchedProperties,
       desired: desired,
       nextSelection: selection,
+    );
+  }
+
+  EngineAnimationKeyframeSnapshot _resolveTangentWriteKeyframe(
+    List<EngineAnimationKeyframeSnapshot> keyframes,
+    int index,
+    TimelineGraphTangentWriteOperation operation,
+  ) {
+    final keyframe = keyframes[index];
+    final previous = index > 0 ? keyframes[index - 1] : null;
+    final next = index + 1 < keyframes.length ? keyframes[index + 1] : null;
+    var inSlope = operation.inTangentSlope;
+    var outSlope = operation.outTangentSlope;
+    var inFrameDelta = operation.inTangentFrameDelta;
+    var outFrameDelta = operation.outTangentFrameDelta;
+    if (_isAutomaticTangentMode(operation.inTangentMode)) {
+      inSlope = _autoKeySlope(
+        previous,
+        keyframe,
+        next,
+        clamped:
+            operation.inTangentMode == EngineAnimationTangentMode.autoClamped,
+      );
+      inFrameDelta = 0.0;
+    }
+    if (_isAutomaticTangentMode(operation.outTangentMode)) {
+      outSlope = _autoKeySlope(
+        previous,
+        keyframe,
+        next,
+        clamped:
+            operation.outTangentMode == EngineAnimationTangentMode.autoClamped,
+      );
+      outFrameDelta = 0.0;
+    }
+    if (operation.inTangentMode == EngineAnimationTangentMode.vector) {
+      inSlope = _segmentSlope(previous, keyframe);
+      inFrameDelta = 0.0;
+    }
+    if (operation.outTangentMode == EngineAnimationTangentMode.vector) {
+      outSlope = _segmentSlope(keyframe, next);
+      outFrameDelta = 0.0;
+    }
+    final alignedIn =
+        operation.inTangentMode == EngineAnimationTangentMode.continuous;
+    final alignedOut =
+        operation.outTangentMode == EngineAnimationTangentMode.continuous;
+    if (alignedIn || alignedOut) {
+      final alignedSlope = alignedIn && alignedOut
+          ? (inSlope + outSlope) / 2
+          : alignedIn
+          ? outSlope
+          : inSlope;
+      if (alignedIn) {
+        inSlope = alignedSlope;
+      }
+      if (alignedOut) {
+        outSlope = alignedSlope;
+      }
+    }
+    return EngineAnimationKeyframeSnapshot(
+      compositionId: keyframe.compositionId,
+      layerId: keyframe.layerId,
+      domain: keyframe.domain,
+      slotIndex: keyframe.slotIndex,
+      componentIndex: keyframe.componentIndex,
+      timeUnits: keyframe.timeUnits,
+      value: keyframe.value,
+      interpolation: EngineAnimationInterpolationMode.manualBezier,
+      inTangentMode: operation.inTangentMode,
+      outTangentMode: operation.outTangentMode,
+      inTangentSlope: inSlope,
+      outTangentSlope: outSlope,
+      inTangentFrameDelta: inFrameDelta,
+      outTangentFrameDelta: outFrameDelta,
     );
   }
 
@@ -1014,9 +1077,7 @@ class TimelineGraphController extends _$TimelineGraphController {
           !keyframe.inTangentSlope.isFinite ||
           !keyframe.outTangentSlope.isFinite ||
           !keyframe.inTangentFrameDelta.isFinite ||
-          !keyframe.outTangentFrameDelta.isFinite ||
-          keyframe.inTangentFrameDelta < 0 ||
-          keyframe.outTangentFrameDelta < 0) {
+          !keyframe.outTangentFrameDelta.isFinite) {
         return false;
       }
       previousTimeUnits = keyframe.timeUnits;
@@ -1078,6 +1139,7 @@ class TimelineGraphController extends _$TimelineGraphController {
             previous,
             keyframe,
             next,
+            clamped: false,
           ),
           TimelineGraphPreset.easeIn => 0.0,
           TimelineGraphPreset.easeOut => incomingSlope,
@@ -1090,6 +1152,7 @@ class TimelineGraphController extends _$TimelineGraphController {
             previous,
             keyframe,
             next,
+            clamped: false,
           ),
           TimelineGraphPreset.easeIn => outgoingSlope,
           TimelineGraphPreset.easeOut => 0.0,
@@ -1170,20 +1233,37 @@ class TimelineGraphController extends _$TimelineGraphController {
   double _autoKeySlope(
     EngineAnimationKeyframeSnapshot? previous,
     EngineAnimationKeyframeSnapshot current,
-    EngineAnimationKeyframeSnapshot? next,
-  ) {
+    EngineAnimationKeyframeSnapshot? next, {
+    required bool clamped,
+  }) {
     final incoming = _segmentSlope(previous, current);
     final outgoing = _segmentSlope(current, next);
     if (previous == null) {
-      return outgoing;
+      return clamped ? _autoClampedSlope(0.0, outgoing) : outgoing;
     }
     if (next == null) {
-      return incoming;
+      return clamped ? _autoClampedSlope(incoming, 0.0) : incoming;
     }
     if (incoming == 0.0 || outgoing == 0.0 || incoming.sign != outgoing.sign) {
       return 0.0;
     }
+    if (clamped) {
+      return _autoClampedSlope(incoming, outgoing);
+    }
     return (incoming + outgoing) / 2;
+  }
+
+  bool _isAutomaticTangentMode(EngineAnimationTangentMode mode) {
+    return mode == EngineAnimationTangentMode.auto ||
+        mode == EngineAnimationTangentMode.autoClamped;
+  }
+
+  double _autoClampedSlope(double incoming, double outgoing) {
+    if (incoming == 0.0 || outgoing == 0.0 || incoming.sign != outgoing.sign) {
+      return 0.0;
+    }
+    final magnitude = math.min(incoming.abs(), outgoing.abs());
+    return incoming.isNegative ? -magnitude : magnitude;
   }
 
   List<TimelineClipboardKeyframe> _clipboardFromSelectedKeyframes(

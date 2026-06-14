@@ -1862,9 +1862,7 @@ bool set_layer_property_keyframe_tangents(
       !std::isfinite(in_tangent_slope) ||
       !std::isfinite(out_tangent_slope) ||
       !std::isfinite(in_tangent_frame_delta) ||
-      !std::isfinite(out_tangent_frame_delta) ||
-      in_tangent_frame_delta < 0.0f ||
-      out_tangent_frame_delta < 0.0f) {
+      !std::isfinite(out_tangent_frame_delta)) {
     return false;
   }
 

@@ -305,7 +305,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
                     operation: TimelineGraphTangentWriteOperation(
                       channelAddress: channelAddress,
                       timeUnits: keyframe.timeUnits,
-                      inTangentMode: keyframe.inTangentMode,
+                      inTangentMode: EngineAnimationTangentMode.manual,
                       outTangentMode: keyframe.outTangentMode,
                       inTangentSlope: next,
                       outTangentSlope: keyframe.outTangentSlope,
@@ -358,7 +358,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
                       channelAddress: channelAddress,
                       timeUnits: keyframe.timeUnits,
                       inTangentMode: keyframe.inTangentMode,
-                      outTangentMode: keyframe.outTangentMode,
+                      outTangentMode: EngineAnimationTangentMode.manual,
                       inTangentSlope: keyframe.inTangentSlope,
                       outTangentSlope: next,
                       inTangentFrameDelta: keyframe.inTangentFrameDelta,
@@ -1183,8 +1183,10 @@ String _interpolationLabel(EngineAnimationInterpolationMode interpolation) {
 
 String _tangentModeLabel(EngineAnimationTangentMode mode) {
   return switch (mode) {
-    EngineAnimationTangentMode.auto => 'Auto',
-    EngineAnimationTangentMode.continuous => 'Continuous',
-    EngineAnimationTangentMode.manual => 'Manual',
+    EngineAnimationTangentMode.auto => 'Automatic',
+    EngineAnimationTangentMode.continuous => 'Aligned',
+    EngineAnimationTangentMode.manual => 'Free',
+    EngineAnimationTangentMode.vector => 'Vector',
+    EngineAnimationTangentMode.autoClamped => 'Auto Clamped',
   };
 }

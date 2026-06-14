@@ -684,7 +684,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       final rawFrameDelta = tangentDrag.draggingInHandle
           ? (anchor.dx - localPosition.dx) / pixelsPerFrame
           : (localPosition.dx - anchor.dx) / pixelsPerFrame;
-      final frameDelta = math.max(_graphMinimumHandleFrameDelta, rawFrameDelta);
+      final frameDelta = _normalizeTangentFrameDelta(rawFrameDelta);
       final valueDelta =
           (anchor.dy - localPosition.dy) / plot.height * range.span;
       setState(() {
@@ -744,40 +744,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   ) {
     final tangentDrag = _tangentDragState;
     if (tangentDrag != null) {
-      final current = tangentDrag.keyframe;
-      final nextSlope = tangentDrag.previewSlope;
-      unawaited(
-        ref
-            .read(timelineGraphControllerProvider.notifier)
-            .applyGraphEdit(
-              TimelineGraphEditTransaction(
-                selection: ref.read(timelineSelectionControllerProvider),
-                operation: TimelineGraphTangentWriteOperation(
-                  channelAddress: tangentDrag.series.address,
-                  timeUnits: current.timeUnits,
-                  inTangentMode: tangentDrag.draggingInHandle
-                      ? EngineAnimationTangentMode.manual
-                      : current.inTangentMode,
-                  outTangentMode: tangentDrag.draggingInHandle
-                      ? current.outTangentMode
-                      : EngineAnimationTangentMode.manual,
-                  inTangentSlope: tangentDrag.draggingInHandle
-                      ? nextSlope
-                      : current.inTangentSlope,
-                  outTangentSlope: tangentDrag.draggingInHandle
-                      ? current.outTangentSlope
-                      : nextSlope,
-                  inTangentFrameDelta: tangentDrag.draggingInHandle
-                      ? tangentDrag.previewFrameDelta
-                      : current.inTangentFrameDelta,
-                  outTangentFrameDelta: tangentDrag.draggingInHandle
-                      ? current.outTangentFrameDelta
-                      : tangentDrag.previewFrameDelta,
-                ),
-              ),
-            ),
-      );
-      _clearLocalDragState();
+      unawaited(_commitTangentDrag(tangentDrag));
       return;
     }
 
@@ -821,6 +788,58 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             ),
           ),
     );
+    _clearLocalDragState();
+  }
+
+  Future<void> _commitTangentDrag(_GraphTangentDragState tangentDrag) async {
+    final current = tangentDrag.keyframe;
+    final aligned =
+        current.inTangentMode == EngineAnimationTangentMode.continuous ||
+        current.outTangentMode == EngineAnimationTangentMode.continuous;
+    final draggedMode = tangentDrag.draggingInHandle
+        ? current.inTangentMode
+        : current.outTangentMode;
+    final nextMode = draggedMode == EngineAnimationTangentMode.continuous
+        ? EngineAnimationTangentMode.continuous
+        : EngineAnimationTangentMode.manual;
+    final nextInMode = aligned
+        ? EngineAnimationTangentMode.continuous
+        : tangentDrag.draggingInHandle
+        ? nextMode
+        : current.inTangentMode;
+    final nextOutMode = aligned
+        ? EngineAnimationTangentMode.continuous
+        : tangentDrag.draggingInHandle
+        ? current.outTangentMode
+        : nextMode;
+    await ref
+        .read(timelineGraphControllerProvider.notifier)
+        .applyGraphEdit(
+          TimelineGraphEditTransaction(
+            selection: ref.read(timelineSelectionControllerProvider),
+            operation: TimelineGraphTangentWriteOperation(
+              channelAddress: tangentDrag.series.address,
+              timeUnits: current.timeUnits,
+              inTangentMode: nextInMode,
+              outTangentMode: nextOutMode,
+              inTangentSlope: tangentDrag.draggingInHandle || aligned
+                  ? tangentDrag.previewSlope
+                  : current.inTangentSlope,
+              outTangentSlope: !tangentDrag.draggingInHandle || aligned
+                  ? tangentDrag.previewSlope
+                  : current.outTangentSlope,
+              inTangentFrameDelta: tangentDrag.draggingInHandle
+                  ? tangentDrag.previewFrameDelta
+                  : current.inTangentFrameDelta,
+              outTangentFrameDelta: tangentDrag.draggingInHandle
+                  ? current.outTangentFrameDelta
+                  : tangentDrag.previewFrameDelta,
+            ),
+          ),
+        );
+    if (!mounted || _tangentDragState != tangentDrag) {
+      return;
+    }
     _clearLocalDragState();
   }
 
@@ -1402,6 +1421,15 @@ class _TimelineGraphPainter extends CustomPainter {
           tangentDrag.keyframe.timeUnits != keyframe.timeUnits) {
         return keyframe;
       }
+      final aligned =
+          keyframe.inTangentMode == EngineAnimationTangentMode.continuous ||
+          keyframe.outTangentMode == EngineAnimationTangentMode.continuous;
+      final draggedMode = tangentDrag.draggingInHandle
+          ? keyframe.inTangentMode
+          : keyframe.outTangentMode;
+      final previewMode = draggedMode == EngineAnimationTangentMode.continuous
+          ? EngineAnimationTangentMode.continuous
+          : EngineAnimationTangentMode.manual;
       return EngineAnimationKeyframeSnapshot(
         compositionId: keyframe.compositionId,
         layerId: keyframe.layerId,
@@ -1411,18 +1439,22 @@ class _TimelineGraphPainter extends CustomPainter {
         timeUnits: keyframe.timeUnits,
         value: keyframe.value,
         interpolation: EngineAnimationInterpolationMode.manualBezier,
-        inTangentMode: tangentDrag.draggingInHandle
-            ? EngineAnimationTangentMode.manual
+        inTangentMode: aligned
+            ? EngineAnimationTangentMode.continuous
+            : tangentDrag.draggingInHandle
+            ? previewMode
             : keyframe.inTangentMode,
-        outTangentMode: tangentDrag.draggingInHandle
+        outTangentMode: aligned
+            ? EngineAnimationTangentMode.continuous
+            : tangentDrag.draggingInHandle
             ? keyframe.outTangentMode
-            : EngineAnimationTangentMode.manual,
-        inTangentSlope: tangentDrag.draggingInHandle
+            : previewMode,
+        inTangentSlope: tangentDrag.draggingInHandle || aligned
             ? tangentDrag.previewSlope
             : keyframe.inTangentSlope,
-        outTangentSlope: tangentDrag.draggingInHandle
-            ? keyframe.outTangentSlope
-            : tangentDrag.previewSlope,
+        outTangentSlope: !tangentDrag.draggingInHandle || aligned
+            ? tangentDrag.previewSlope
+            : keyframe.outTangentSlope,
         inTangentFrameDelta: tangentDrag.draggingInHandle
             ? tangentDrag.previewFrameDelta
             : keyframe.inTangentFrameDelta,
@@ -1731,7 +1763,7 @@ double _keyframeTangentFrameDelta(
   final stored = draggingInHandle
       ? keyframe.inTangentFrameDelta
       : keyframe.outTangentFrameDelta;
-  return math.max(_graphMinimumHandleFrameDelta, stored);
+  return _normalizeTangentFrameDelta(stored);
 }
 
 Offset _tangentHandleOffset({
@@ -1745,11 +1777,20 @@ Offset _tangentHandleOffset({
 }) {
   final dx =
       (draggingInHandle ? -1 : 1) *
-      math.max(_graphMinimumHandleFrameDelta, frameDelta) *
+      _normalizeTangentFrameDelta(frameDelta) *
       pixelsPerFrame;
   final yScale = plotHeight / valueRange.span;
   final valueDelta = slope * frameDelta * (draggingInHandle ? -1 : 1);
   return Offset(point.dx + dx, point.dy - (valueDelta * yScale));
+}
+
+double _normalizeTangentFrameDelta(double frameDelta) {
+  if (frameDelta.abs() >= _graphMinimumHandleFrameDelta) {
+    return frameDelta;
+  }
+  return frameDelta.isNegative
+      ? -_graphMinimumHandleFrameDelta
+      : _graphMinimumHandleFrameDelta;
 }
 
 TimelineAnimatedPropertyId _propertyIdForKeyframe(

@@ -108,7 +108,9 @@ enum EngineAnimationInterpolationMode {
 enum EngineAnimationTangentMode {
   auto(0),
   continuous(1),
-  manual(2);
+  manual(2),
+  vector(3),
+  autoClamped(4);
 
   const EngineAnimationTangentMode(this.value);
   final int value;
@@ -549,11 +551,9 @@ class EngineAnimationKeyframeSnapshot {
       throw const FormatException('keyframe tangent distance invalid');
     }
     if ((inTangentFrameDelta is num &&
-            (!inTangentFrameDelta.toDouble().isFinite ||
-                inTangentFrameDelta < 0)) ||
+            !inTangentFrameDelta.toDouble().isFinite) ||
         (outTangentFrameDelta is num &&
-            (!outTangentFrameDelta.toDouble().isFinite ||
-                outTangentFrameDelta < 0))) {
+            !outTangentFrameDelta.toDouble().isFinite)) {
       throw const FormatException('keyframe tangent distance invalid');
     }
     return EngineAnimationKeyframeSnapshot(

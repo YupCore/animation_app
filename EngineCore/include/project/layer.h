@@ -160,6 +160,8 @@ enum class AnimationTangentMode : std::uint8_t {
   Auto = 0u,
   Continuous = 1u,
   Manual = 2u,
+  Vector = 3u,
+  AutoClamped = 4u,
 };
 
 struct AnimationKeyframe {
@@ -776,22 +778,47 @@ inline void resolve_animation_bezier_frame_deltas(
     *in_frame_delta = 0.000001f;
     return;
   }
-  float resolved_out = previous.out_tangent_frame_delta > 0.0f
+  float resolved_out = previous.out_tangent_frame_delta != 0.0f
       ? previous.out_tangent_frame_delta
       : segment_frame_delta / 3.0f;
-  float resolved_in = next.in_tangent_frame_delta > 0.0f
+  float resolved_in = next.in_tangent_frame_delta != 0.0f
       ? next.in_tangent_frame_delta
       : segment_frame_delta / 3.0f;
-  resolved_out = std::clamp(resolved_out, 0.000001f, segment_frame_delta);
-  resolved_in = std::clamp(resolved_in, 0.000001f, segment_frame_delta);
-  const float combined = resolved_out + resolved_in;
-  if (combined > segment_frame_delta) {
-    const float scale = segment_frame_delta / combined;
-    resolved_out *= scale;
-    resolved_in *= scale;
+  if (std::abs(resolved_out) < 0.000001f) {
+    resolved_out = std::signbit(resolved_out) ? -0.000001f : 0.000001f;
+  }
+  if (std::abs(resolved_in) < 0.000001f) {
+    resolved_in = std::signbit(resolved_in) ? -0.000001f : 0.000001f;
   }
   *out_frame_delta = resolved_out;
   *in_frame_delta = resolved_in;
+}
+
+inline float bisect_animation_bezier_parameter_for_frame(
+    float x0,
+    float x1,
+    float x2,
+    float x3,
+    float sample_frame,
+    float low,
+    float high) {
+  float low_value = animation_cubic(x0, x1, x2, x3, low) - sample_frame;
+  float high_value = animation_cubic(x0, x1, x2, x3, high) - sample_frame;
+  for (int iteration = 0; iteration < 28; ++iteration) {
+    const float mid = (low + high) * 0.5f;
+    const float value = animation_cubic(x0, x1, x2, x3, mid) - sample_frame;
+    if (std::abs(value) <= 0.0000001f) {
+      return mid;
+    }
+    if (std::signbit(low_value) == std::signbit(value)) {
+      low = mid;
+      low_value = value;
+    } else {
+      high = mid;
+      high_value = value;
+    }
+  }
+  return std::abs(low_value) < std::abs(high_value) ? low : high;
 }
 
 inline float solve_animation_bezier_parameter_for_frame(
@@ -816,18 +843,48 @@ inline float solve_animation_bezier_parameter_for_frame(
   const float x1 = x0 + out_frame_delta;
   const float x2 = x3 - in_frame_delta;
   const float target = std::clamp(sample_frame, x0, x3);
-  float low = 0.0f;
-  float high = 1.0f;
-  for (int iteration = 0; iteration < 24; ++iteration) {
-    const float mid = (low + high) * 0.5f;
-    const float x = animation_cubic(x0, x1, x2, x3, mid);
-    if (x < target) {
-      low = mid;
-    } else {
-      high = mid;
+  const float preferred =
+      std::clamp((target - x0) / std::max(0.000001f, x3 - x0), 0.0f, 1.0f);
+  std::array<float, 98> roots{};
+  std::size_t root_count = 0u;
+  float previous_t = 0.0f;
+  float previous_value = animation_cubic(x0, x1, x2, x3, previous_t) - target;
+  if (std::abs(previous_value) <= 0.0000001f) {
+    roots[root_count++] = previous_t;
+  }
+  constexpr int kRootScanSteps = 96;
+  for (int step = 1; step <= kRootScanSteps; ++step) {
+    const float t = static_cast<float>(step) /
+                    static_cast<float>(kRootScanSteps);
+    const float value = animation_cubic(x0, x1, x2, x3, t) - target;
+    if (std::abs(value) <= 0.0000001f) {
+      roots[root_count++] = t;
+    } else if (std::signbit(previous_value) != std::signbit(value)) {
+      roots[root_count++] = bisect_animation_bezier_parameter_for_frame(
+          x0,
+          x1,
+          x2,
+          x3,
+          target,
+          previous_t,
+          t);
+    }
+    previous_t = t;
+    previous_value = value;
+  }
+  if (root_count == 0u) {
+    return preferred;
+  }
+  float best = roots[0];
+  float best_distance = std::abs(best - preferred);
+  for (std::size_t index = 1u; index < root_count; ++index) {
+    const float distance = std::abs(roots[index] - preferred);
+    if (distance < best_distance) {
+      best = roots[index];
+      best_distance = distance;
     }
   }
-  return (low + high) * 0.5f;
+  return best;
 }
 
 inline float evaluate_animation_channel(

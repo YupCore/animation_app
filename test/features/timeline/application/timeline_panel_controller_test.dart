@@ -755,6 +755,48 @@ void main() {
       expect(keyframe.outTangentSlope, -0.25);
       expect(keyframe.inTangentFrameDelta, 0.75);
       expect(keyframe.outTangentFrameDelta, 1.25);
+
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphTangentWriteOperation(
+                channelAddress: TimelineGraphChannelAddress(
+                  layerId: 12,
+                  propertyId:
+                      TimelineTransformPropertyId.position.animatedProperty,
+                  componentIndex: 0,
+                ),
+                timeUnits: 2 * engineAnimationTimeUnitsPerFrame,
+                inTangentMode: EngineAnimationTangentMode.manual,
+                outTangentMode: EngineAnimationTangentMode.vector,
+                inTangentSlope: 1.5,
+                outTangentSlope: -0.25,
+                inTangentFrameDelta: 0.75,
+                outTangentFrameDelta: 1.25,
+              ),
+            ),
+          );
+      final vectorGroups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      final vectorKeyframe =
+          timelineChannelsForProperty(
+                groups: vectorGroups,
+                propertyId:
+                    TimelineTransformPropertyId.position.animatedProperty,
+              )
+              .expand((channel) => channel.keyframes)
+              .firstWhere(
+                (entry) =>
+                    entry.timeUnits == 2 * engineAnimationTimeUnitsPerFrame &&
+                    entry.componentIndex == 0,
+              );
+      expect(vectorKeyframe.outTangentMode, EngineAnimationTangentMode.vector);
+      expect(vectorKeyframe.outTangentSlope, 5);
     },
   );
 

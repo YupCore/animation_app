@@ -253,8 +253,33 @@ void main() {
           inTangentSlope: 0,
         ),
       ], 6);
+      final backwardHandleValue = timelineEvaluateChannelValueAtFrame([
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 0,
+          value: 0,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          outTangentSlope: 8,
+          outTangentFrameDelta: -3,
+        ),
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 12,
+          value: 12,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          inTangentSlope: 0,
+        ),
+      ], 6);
 
       expect(defaultHandleValue, isNot(closeTo(weightedHandleValue, 0.0001)));
+      expect(backwardHandleValue.isFinite, isTrue);
+      expect(backwardHandleValue, isNot(closeTo(defaultHandleValue, 0.0001)));
     });
 
     test('sampled layer properties prefer animated active-frame values', () {
