@@ -1053,7 +1053,7 @@ Future<void> _pumpMediaAndTimeline(
             height: 420,
             child: Row(
               children: [
-                SizedBox(width: 360, child: RightMediaPanel()),
+                SizedBox(width: 316, child: RightMediaPanel()),
                 SizedBox(
                   width: AppDims.timelineTrackNamesWidth,
                   child: TrackNamesPanel(),

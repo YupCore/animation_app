@@ -287,17 +287,15 @@ void main() {
     expect(full.thumbLeft, 0);
   });
 
-  test(
-    'graph plot rect aligns the X origin with the timeline frame gutter',
-    () {
-      final rect = graphPlotRect(const Size(400, 200));
-      // Left edge equals the timeline frame gutter so the graph X axis
-      // shares the same origin as the dope sheet ruler, the playhead
-      // and the keyframe diamonds. Top, right and bottom still get the
-      // standard graph plot inset.
-      expect(rect, const Rect.fromLTWH(12, 14, 374, 172));
-    },
-  );
+  test('graph plot rect fills the graph viewport', () {
+    final rect = graphPlotRect(const Size(400, 200));
+    // The graph viewport is already placed past the Y-axis lane by the
+    // scroller, so the plot rect is the full viewport. Pointer math and
+    // painting operate in viewport-local coordinates and align with the
+    // timeline ruler/playhead through that lane offset, not through an
+    // inset on this rect.
+    expect(rect, const Rect.fromLTWH(0, 0, 400, 200));
+  });
 
   test('graph leading inset offsets full timeline content', () {
     const leadingInset = AppDims.timelineGraphYAxisWidth;

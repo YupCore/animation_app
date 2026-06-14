@@ -123,6 +123,9 @@ class EngineFrameLibrarySnapshot {
     final referencesByPayload = <int, List<EngineFrameLibraryReference>>{};
     final payloadOrder = <int>[];
     final layerMetadata = <String, EngineFrameLibraryReference>{};
+    // Per-layer exposure lists captured during collection so we can number
+    // cels paint-layer-locally after all references are gathered.
+    final exposuresByLayerKey = <String, List<EngineExposureSpanSnapshot>>{};
 
     for (final composition in project.compositions) {
       final layerList = layersByCompositionId[composition.id];
@@ -156,6 +159,7 @@ class EngineFrameLibrarySnapshot {
         }
         final sortedExposures = rasterTimeline.exposures.toList()
           ..sort((left, right) => left.start.compareTo(right.start));
+        exposuresByLayerKey[layerKey] = sortedExposures;
         for (final exposure in sortedExposures) {
           if (exposure.isBlank) {
             continue;
@@ -188,14 +192,58 @@ class EngineFrameLibrarySnapshot {
       }
     }
 
+    // Sort layer keys up front: this drives both per-layer cel numbering and
+    // folder ordering, so a layer's first cel always gets ordinal 0.
+    final sortedLayerKeys = layerMetadata.keys.toList()
+      ..sort((leftKey, rightKey) {
+        final left = layerMetadata[leftKey]!;
+        final right = layerMetadata[rightKey]!;
+        final compCompare = left.compositionId.compareTo(right.compositionId);
+        if (compCompare != 0) {
+          return compCompare;
+        }
+        return left.layerOrder.compareTo(right.layerOrder);
+      });
+
+    // Cels are numbered per paint layer, not globally. Walk layers in display
+    // order and assign 0..N within each layer keyed by exposure start frame.
+    // Shared payloads (referenced by more than one layer) take the ordinal of
+    // the first layer they appear in.
+    final ordinalByPayload = <int, int>{};
+    for (final layerKey in sortedLayerKeys) {
+      final layerExposures = exposuresByLayerKey[layerKey] ?? const [];
+      var nextOrdinal = 0;
+      for (final exposure in layerExposures) {
+        if (exposure.isBlank) {
+          continue;
+        }
+        if (ordinalByPayload.containsKey(exposure.drawingId)) {
+          continue;
+        }
+        ordinalByPayload[exposure.drawingId] = nextOrdinal;
+        nextOrdinal += 1;
+      }
+    }
+    // Payloads that exist but have no exposure reference (e.g. imported but
+    // unused) keep their global creation order so labels stay stable.
+    var fallbackOrdinal = 0;
+    for (final payloadId in payloadOrder) {
+      if (ordinalByPayload.containsKey(payloadId)) {
+        continue;
+      }
+      ordinalByPayload[payloadId] = fallbackOrdinal;
+      fallbackOrdinal += 1;
+    }
+
     final frames = <EngineFrameLibraryFrame>[];
     for (var index = 0; index < payloadOrder.length; index += 1) {
       final payloadId = payloadOrder[index];
+      final ordinal = ordinalByPayload[payloadId] ?? index;
       frames.add(
         EngineFrameLibraryFrame(
           payloadId: payloadId,
-          ordinal: index,
-          displayName: _formatFrameOrdinal(index),
+          ordinal: ordinal,
+          displayName: _formatFrameOrdinal(ordinal),
           references: List.unmodifiable(
             referencesByPayload[payloadId] ?? const [],
           ),
@@ -225,16 +273,6 @@ class EngineFrameLibrarySnapshot {
     }
 
     final folders = <EngineFrameLibraryLayerFolder>[];
-    final sortedLayerKeys = layerMetadata.keys.toList()
-      ..sort((leftKey, rightKey) {
-        final left = layerMetadata[leftKey]!;
-        final right = layerMetadata[rightKey]!;
-        final compCompare = left.compositionId.compareTo(right.compositionId);
-        if (compCompare != 0) {
-          return compCompare;
-        }
-        return left.layerOrder.compareTo(right.layerOrder);
-      });
     for (final layerKey in sortedLayerKeys) {
       final reference = layerMetadata[layerKey]!;
       final layerFrames = framesByLayerKey[layerKey] ?? const [];
