@@ -2786,6 +2786,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
+    required double inTangentFrameDelta,
+    required double outTangentFrameDelta,
   }) async {
     final resolvedTimeUnits = _resolveTimeUnits(
       frames: frames,
@@ -2818,6 +2820,8 @@ class _HarnessEngineService extends EngineService {
                 outTangentMode: outTangentMode,
                 inTangentSlope: inTangentSlope,
                 outTangentSlope: outTangentSlope,
+                inTangentFrameDelta: inTangentFrameDelta,
+                outTangentFrameDelta: outTangentFrameDelta,
               )
             : keyframe,
     ];

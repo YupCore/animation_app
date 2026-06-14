@@ -719,6 +719,8 @@ void main() {
                 outTangentMode: EngineAnimationTangentMode.manual,
                 inTangentSlope: 1.5,
                 outTangentSlope: -0.25,
+                inTangentFrameDelta: 0.75,
+                outTangentFrameDelta: 1.25,
               ),
             ),
           );
@@ -751,6 +753,8 @@ void main() {
       expect(keyframe.outTangentMode, EngineAnimationTangentMode.manual);
       expect(keyframe.inTangentSlope, 1.5);
       expect(keyframe.outTangentSlope, -0.25);
+      expect(keyframe.inTangentFrameDelta, 0.75);
+      expect(keyframe.outTangentFrameDelta, 1.25);
     },
   );
 
@@ -4837,6 +4841,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
+    required double inTangentFrameDelta,
+    required double outTangentFrameDelta,
   }) async {
     final resolvedTimeUnits = _resolveTimeUnits(
       frames: frames,
@@ -4869,6 +4875,8 @@ class _TimelineEngineService extends EngineService {
                 outTangentMode: outTangentMode,
                 inTangentSlope: inTangentSlope,
                 outTangentSlope: outTangentSlope,
+                inTangentFrameDelta: inTangentFrameDelta,
+                outTangentFrameDelta: outTangentFrameDelta,
               )
             : keyframe,
     ];

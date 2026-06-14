@@ -116,6 +116,12 @@ std::uint64_t compute_layer_stack_structural_hash(
                 hash = hash_combine(
                     hash,
                     float_bits(keyframe.out_tangent_slope));
+                hash = hash_combine(
+                    hash,
+                    float_bits(keyframe.in_tangent_frame_delta));
+                hash = hash_combine(
+                    hash,
+                    float_bits(keyframe.out_tangent_frame_delta));
             }
         }
         hash = hash_combine(hash, layer.effect_stack.revision);

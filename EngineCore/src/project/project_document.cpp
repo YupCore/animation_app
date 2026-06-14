@@ -1855,10 +1855,16 @@ bool set_layer_property_keyframe_tangents(
     AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode,
     float in_tangent_slope,
-    float out_tangent_slope) {
+    float out_tangent_slope,
+    float in_tangent_frame_delta,
+    float out_tangent_frame_delta) {
   if (!frames || frame_count == 0u ||
       !std::isfinite(in_tangent_slope) ||
-      !std::isfinite(out_tangent_slope)) {
+      !std::isfinite(out_tangent_slope) ||
+      !std::isfinite(in_tangent_frame_delta) ||
+      !std::isfinite(out_tangent_frame_delta) ||
+      in_tangent_frame_delta < 0.0f ||
+      out_tangent_frame_delta < 0.0f) {
     return false;
   }
 
@@ -1893,13 +1899,17 @@ bool set_layer_property_keyframe_tangents(
     if (keyframe.in_tangent_mode == in_tangent_mode &&
         keyframe.out_tangent_mode == out_tangent_mode &&
         keyframe.in_tangent_slope == in_tangent_slope &&
-        keyframe.out_tangent_slope == out_tangent_slope) {
+        keyframe.out_tangent_slope == out_tangent_slope &&
+        keyframe.in_tangent_frame_delta == in_tangent_frame_delta &&
+        keyframe.out_tangent_frame_delta == out_tangent_frame_delta) {
       continue;
     }
     keyframe.in_tangent_mode = in_tangent_mode;
     keyframe.out_tangent_mode = out_tangent_mode;
     keyframe.in_tangent_slope = in_tangent_slope;
     keyframe.out_tangent_slope = out_tangent_slope;
+    keyframe.in_tangent_frame_delta = in_tangent_frame_delta;
+    keyframe.out_tangent_frame_delta = out_tangent_frame_delta;
     changed = true;
   }
   if (changed) {

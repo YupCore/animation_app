@@ -527,6 +527,10 @@ namespace AnimationAPP
                             static_cast<std::uint32_t>(keyframe.out_tangent_mode);
                         summary.in_tangent_slope = keyframe.in_tangent_slope;
                         summary.out_tangent_slope = keyframe.out_tangent_slope;
+                        summary.in_tangent_frame_delta =
+                            keyframe.in_tangent_frame_delta;
+                        summary.out_tangent_frame_delta =
+                            keyframe.out_tangent_frame_delta;
                         out_keyframes[keyframe_index] = summary;
                     }
                     ++keyframe_index;

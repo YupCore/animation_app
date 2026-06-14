@@ -11,6 +11,12 @@ void main() {
     required int componentIndex,
     required int frameIndex,
     required double value,
+    EngineAnimationInterpolationMode interpolation =
+        EngineAnimationInterpolationMode.linear,
+    double inTangentSlope = 0,
+    double outTangentSlope = 0,
+    double inTangentFrameDelta = 0,
+    double outTangentFrameDelta = 0,
   }) {
     return EngineAnimationKeyframeSnapshot(
       compositionId: 1,
@@ -20,11 +26,13 @@ void main() {
       componentIndex: componentIndex,
       frameIndex: frameIndex,
       value: value,
-      interpolation: EngineAnimationInterpolationMode.linear,
+      interpolation: interpolation,
       inTangentMode: EngineAnimationTangentMode.auto,
       outTangentMode: EngineAnimationTangentMode.auto,
-      inTangentSlope: 0,
-      outTangentSlope: 0,
+      inTangentSlope: inTangentSlope,
+      outTangentSlope: outTangentSlope,
+      inTangentFrameDelta: inTangentFrameDelta,
+      outTangentFrameDelta: outTangentFrameDelta,
     );
   }
 
@@ -197,6 +205,56 @@ void main() {
           ),
         ],
       );
+    });
+
+    test('bezier evaluation honors explicit handle frame distance', () {
+      final defaultHandleValue = timelineEvaluateChannelValueAtFrame([
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 0,
+          value: 0,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          outTangentSlope: 8,
+        ),
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 12,
+          value: 12,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          inTangentSlope: 0,
+        ),
+      ], 6);
+      final weightedHandleValue = timelineEvaluateChannelValueAtFrame([
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 0,
+          value: 0,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          outTangentSlope: 8,
+          outTangentFrameDelta: 1,
+        ),
+        keyframe(
+          layerId: 5,
+          domain: EngineAnimatedPropertyDomain.layerTransform,
+          slotIndex: TimelineTransformPropertyId.position.slotIndex,
+          componentIndex: 0,
+          frameIndex: 12,
+          value: 12,
+          interpolation: EngineAnimationInterpolationMode.manualBezier,
+          inTangentSlope: 0,
+        ),
+      ], 6);
+
+      expect(defaultHandleValue, isNot(closeTo(weightedHandleValue, 0.0001)));
     });
 
     test('sampled layer properties prefer animated active-frame values', () {

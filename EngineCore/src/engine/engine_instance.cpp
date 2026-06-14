@@ -1389,7 +1389,9 @@ bool EngineInstance::setPropertyKeyframeTangents(
     AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode,
     float in_tangent_slope,
-    float out_tangent_slope)
+    float out_tangent_slope,
+    float in_tangent_frame_delta,
+    float out_tangent_frame_delta)
 {
     const bool changed = m_projectSession.setPropertyKeyframeTangents(
         *m_renderer,
@@ -1403,7 +1405,9 @@ bool EngineInstance::setPropertyKeyframeTangents(
         in_tangent_mode,
         out_tangent_mode,
         in_tangent_slope,
-        out_tangent_slope);
+        out_tangent_slope,
+        in_tangent_frame_delta,
+        out_tangent_frame_delta);
     if (changed && domain == PropertyDomain::LayerAudio) {
         syncAudioPreviewState();
     }

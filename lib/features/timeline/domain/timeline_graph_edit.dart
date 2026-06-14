@@ -61,6 +61,8 @@ final class TimelineGraphTangentWriteOperation
     required this.outTangentMode,
     required this.inTangentSlope,
     required this.outTangentSlope,
+    required this.inTangentFrameDelta,
+    required this.outTangentFrameDelta,
   });
 
   final TimelineGraphChannelAddress channelAddress;
@@ -69,6 +71,8 @@ final class TimelineGraphTangentWriteOperation
   final EngineAnimationTangentMode outTangentMode;
   final double inTangentSlope;
   final double outTangentSlope;
+  final double inTangentFrameDelta;
+  final double outTangentFrameDelta;
 
   @override
   String get historyLabel => 'Edit Keyframe Tangents';

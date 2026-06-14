@@ -2758,6 +2758,8 @@ class EngineService extends _$EngineService {
     required EngineAnimationTangentMode outTangentMode,
     required double inTangentSlope,
     required double outTangentSlope,
+    required double inTangentFrameDelta,
+    required double outTangentFrameDelta,
   }) async {
     final resolvedTimeUnits = _resolveKeyframeTimes(
       frames: frames,
@@ -2781,7 +2783,9 @@ class EngineService extends _$EngineService {
       ..writeU32(inTangentMode.value)
       ..writeU32(outTangentMode.value)
       ..writeF32(inTangentSlope)
-      ..writeF32(outTangentSlope);
+      ..writeF32(outTangentSlope)
+      ..writeF32(inTangentFrameDelta)
+      ..writeF32(outTangentFrameDelta);
     await _invokeEngineStatusCommand(
       EngineCommandType.setKeyframeTangents,
       operation: 'setKeyframeTangents',

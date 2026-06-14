@@ -1196,6 +1196,8 @@ typedef struct {
     uint32_t out_tangent_mode;
     float in_tangent_slope;
     float out_tangent_slope;
+    float in_tangent_frame_delta;
+    float out_tangent_frame_delta;
 } EngineAnimationKeyframeSummary;
 
 static inline EngineAnimationKeyframeSummary engine_animation_keyframe_summary_defaults_v1(void) {
@@ -1216,6 +1218,8 @@ static inline EngineAnimationKeyframeSummary engine_animation_keyframe_summary_d
     summary.out_tangent_mode = 0u;
     summary.in_tangent_slope = 0.0f;
     summary.out_tangent_slope = 0.0f;
+    summary.in_tangent_frame_delta = 0.0f;
+    summary.out_tangent_frame_delta = 0.0f;
     return summary;
 }
 

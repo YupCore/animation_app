@@ -226,6 +226,8 @@ class TimelineGraphController extends _$TimelineGraphController {
               outTangentMode: current[existingIndex].outTangentMode,
               inTangentSlope: current[existingIndex].inTangentSlope,
               outTangentSlope: current[existingIndex].outTangentSlope,
+              inTangentFrameDelta: current[existingIndex].inTangentFrameDelta,
+              outTangentFrameDelta: current[existingIndex].outTangentFrameDelta,
             )
           : EngineAnimationKeyframeSnapshot(
               compositionId: 0,
@@ -412,6 +414,8 @@ class TimelineGraphController extends _$TimelineGraphController {
                       outTangentMode: keyframe.outTangentMode,
                       inTangentSlope: keyframe.inTangentSlope,
                       outTangentSlope: keyframe.outTangentSlope,
+                      inTangentFrameDelta: keyframe.inTangentFrameDelta,
+                      outTangentFrameDelta: keyframe.outTangentFrameDelta,
                     )
                   : _copyKeyframe(keyframe),
           ]..sort((left, right) => left.timeUnits.compareTo(right.timeUnits)),
@@ -595,6 +599,8 @@ class TimelineGraphController extends _$TimelineGraphController {
               outTangentMode: operation.outTangentMode,
               inTangentSlope: operation.inTangentSlope,
               outTangentSlope: operation.outTangentSlope,
+              inTangentFrameDelta: operation.inTangentFrameDelta,
+              outTangentFrameDelta: operation.outTangentFrameDelta,
             ),
           );
         } else {
@@ -760,6 +766,8 @@ class TimelineGraphController extends _$TimelineGraphController {
           outTangentMode: entry.keyframe.outTangentMode,
           inTangentSlope: entry.keyframe.inTangentSlope,
           outTangentSlope: entry.keyframe.outTangentSlope,
+          inTangentFrameDelta: entry.keyframe.inTangentFrameDelta,
+          outTangentFrameDelta: entry.keyframe.outTangentFrameDelta,
         ),
       );
       channel.keyframes.sort(
@@ -984,6 +992,8 @@ class TimelineGraphController extends _$TimelineGraphController {
       outTangentMode: keyframe.outTangentMode,
       inTangentSlope: keyframe.inTangentSlope,
       outTangentSlope: keyframe.outTangentSlope,
+      inTangentFrameDelta: keyframe.inTangentFrameDelta,
+      outTangentFrameDelta: keyframe.outTangentFrameDelta,
     );
   }
 
@@ -1002,7 +1012,11 @@ class TimelineGraphController extends _$TimelineGraphController {
           keyframe.timeUnits <= previousTimeUnits ||
           !keyframe.value.isFinite ||
           !keyframe.inTangentSlope.isFinite ||
-          !keyframe.outTangentSlope.isFinite) {
+          !keyframe.outTangentSlope.isFinite ||
+          !keyframe.inTangentFrameDelta.isFinite ||
+          !keyframe.outTangentFrameDelta.isFinite ||
+          keyframe.inTangentFrameDelta < 0 ||
+          keyframe.outTangentFrameDelta < 0) {
         return false;
       }
       previousTimeUnits = keyframe.timeUnits;
@@ -1081,6 +1095,8 @@ class TimelineGraphController extends _$TimelineGraphController {
           TimelineGraphPreset.easeOut => 0.0,
           TimelineGraphPreset.easeInOut => 0.0,
         },
+        inTangentFrameDelta: keyframe.inTangentFrameDelta,
+        outTangentFrameDelta: keyframe.outTangentFrameDelta,
       );
     }
     return working;
@@ -1130,6 +1146,8 @@ class TimelineGraphController extends _$TimelineGraphController {
             : tangentMode,
         inTangentSlope: keyframe.inTangentSlope,
         outTangentSlope: keyframe.outTangentSlope,
+        inTangentFrameDelta: keyframe.inTangentFrameDelta,
+        outTangentFrameDelta: keyframe.outTangentFrameDelta,
       );
     }
     return working;

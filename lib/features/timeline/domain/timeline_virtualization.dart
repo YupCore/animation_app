@@ -565,21 +565,153 @@ double timelineEvaluateChannelValueAtFrame(
     if (previous.interpolation == EngineAnimationInterpolationMode.linear) {
       return previous.value + (next.value - previous.value) * t;
     }
-    final dt = frameDeltaUnits / engineAnimationTimeUnitsPerFrame;
-    final m0 = previous.outTangentSlope * dt;
-    final m1 = next.inTangentSlope * dt;
-    final t2 = t * t;
-    final t3 = t2 * t;
-    final h00 = 2 * t3 - 3 * t2 + 1;
-    final h10 = t3 - 2 * t2 + t;
-    final h01 = -2 * t3 + 3 * t2;
-    final h11 = t3 - t2;
-    return (h00 * previous.value) +
-        (h10 * m0) +
-        (h01 * next.value) +
-        (h11 * m1);
+    return timelineEvaluateBezierSegmentValue(
+      previous,
+      next,
+      sampleTimeUnits / engineAnimationTimeUnitsPerFrame,
+    );
   }
   return keyframes.last.value;
+}
+
+class TimelineBezierSegmentGeometry {
+  const TimelineBezierSegmentGeometry({
+    required this.outFrameDelta,
+    required this.inFrameDelta,
+  });
+
+  final double outFrameDelta;
+  final double inFrameDelta;
+}
+
+TimelineBezierSegmentGeometry timelineBezierSegmentGeometry(
+  EngineAnimationKeyframeSnapshot current,
+  EngineAnimationKeyframeSnapshot next,
+) {
+  final segmentFrameDelta = next.frameTime - current.frameTime;
+  if (segmentFrameDelta <= 1e-6) {
+    return const TimelineBezierSegmentGeometry(
+      outFrameDelta: 1e-6,
+      inFrameDelta: 1e-6,
+    );
+  }
+  var outFrameDelta = current.outTangentFrameDelta > 0
+      ? current.outTangentFrameDelta
+      : segmentFrameDelta / 3;
+  var inFrameDelta = next.inTangentFrameDelta > 0
+      ? next.inTangentFrameDelta
+      : segmentFrameDelta / 3;
+  outFrameDelta = outFrameDelta.clamp(1e-6, segmentFrameDelta).toDouble();
+  inFrameDelta = inFrameDelta.clamp(1e-6, segmentFrameDelta).toDouble();
+  final combined = outFrameDelta + inFrameDelta;
+  if (combined > segmentFrameDelta) {
+    final scale = segmentFrameDelta / combined;
+    outFrameDelta *= scale;
+    inFrameDelta *= scale;
+  }
+  return TimelineBezierSegmentGeometry(
+    outFrameDelta: outFrameDelta,
+    inFrameDelta: inFrameDelta,
+  );
+}
+
+double timelineEvaluateBezierSegmentValue(
+  EngineAnimationKeyframeSnapshot current,
+  EngineAnimationKeyframeSnapshot next,
+  double frameTime,
+) {
+  final u = timelineBezierSegmentParameterForFrame(current, next, frameTime);
+  final geometry = timelineBezierSegmentGeometry(current, next);
+  final p0 = current.value;
+  final p1 = current.value + current.outTangentSlope * geometry.outFrameDelta;
+  final p2 = next.value - next.inTangentSlope * geometry.inFrameDelta;
+  final p3 = next.value;
+  return _timelineCubic(p0, p1, p2, p3, u);
+}
+
+double timelineEvaluateBezierSegmentSpeed(
+  EngineAnimationKeyframeSnapshot current,
+  EngineAnimationKeyframeSnapshot next,
+  double frameTime,
+) {
+  if (current.interpolation == EngineAnimationInterpolationMode.hold) {
+    return 0.0;
+  }
+  final segmentFrameDelta = next.frameTime - current.frameTime;
+  if (segmentFrameDelta <= 1e-6) {
+    return 0.0;
+  }
+  if (current.interpolation == EngineAnimationInterpolationMode.linear) {
+    return (next.value - current.value) / segmentFrameDelta;
+  }
+  final u = timelineBezierSegmentParameterForFrame(current, next, frameTime);
+  final geometry = timelineBezierSegmentGeometry(current, next);
+  final x0 = current.frameTime;
+  final x1 = current.frameTime + geometry.outFrameDelta;
+  final x2 = next.frameTime - geometry.inFrameDelta;
+  final x3 = next.frameTime;
+  final y0 = current.value;
+  final y1 = current.value + current.outTangentSlope * geometry.outFrameDelta;
+  final y2 = next.value - next.inTangentSlope * geometry.inFrameDelta;
+  final y3 = next.value;
+  final dx = _timelineCubicDerivative(x0, x1, x2, x3, u);
+  if (dx.abs() <= 1e-6) {
+    return 0.0;
+  }
+  final dy = _timelineCubicDerivative(y0, y1, y2, y3, u);
+  return dy / dx;
+}
+
+double timelineBezierSegmentParameterForFrame(
+  EngineAnimationKeyframeSnapshot current,
+  EngineAnimationKeyframeSnapshot next,
+  double frameTime,
+) {
+  final segmentFrameDelta = next.frameTime - current.frameTime;
+  if (segmentFrameDelta <= 1e-6) {
+    return 0.0;
+  }
+  final clampedFrame = frameTime
+      .clamp(current.frameTime, next.frameTime)
+      .toDouble();
+  final geometry = timelineBezierSegmentGeometry(current, next);
+  final x0 = current.frameTime;
+  final x1 = current.frameTime + geometry.outFrameDelta;
+  final x2 = next.frameTime - geometry.inFrameDelta;
+  final x3 = next.frameTime;
+  var low = 0.0;
+  var high = 1.0;
+  for (var i = 0; i < 24; i += 1) {
+    final mid = (low + high) / 2;
+    final x = _timelineCubic(x0, x1, x2, x3, mid);
+    if (x < clampedFrame) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return (low + high) / 2;
+}
+
+double _timelineCubic(double p0, double p1, double p2, double p3, double t) {
+  final inverse = 1 - t;
+  return inverse * inverse * inverse * p0 +
+      3 * inverse * inverse * t * p1 +
+      3 * inverse * t * t * p2 +
+      t * t * t * p3;
+}
+
+double _timelineCubicDerivative(
+  double p0,
+  double p1,
+  double p2,
+  double p3,
+  double t,
+) {
+  final inverse = 1 - t;
+  return 3 * inverse * inverse * (p1 - p0) +
+      6 * inverse * t * (p2 - p1) +
+      3 * t * t * (p3 - p2);
 }
 
 List<TimelineVisibleRow> timelineVisibleRows({

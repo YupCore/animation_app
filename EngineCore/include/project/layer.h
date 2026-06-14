@@ -173,6 +173,8 @@ struct AnimationKeyframe {
   AnimationTangentMode out_tangent_mode = AnimationTangentMode::Auto;
   float in_tangent_slope = 0.0f;
   float out_tangent_slope = 0.0f;
+  float in_tangent_frame_delta = 0.0f;
+  float out_tangent_frame_delta = 0.0f;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -190,7 +192,9 @@ struct AnimationKeyframe {
         in_tangent_mode_value,
         out_tangent_mode_value,
         self.in_tangent_slope,
-        self.out_tangent_slope);
+        self.out_tangent_slope,
+        self.in_tangent_frame_delta,
+        self.out_tangent_frame_delta);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.interpolation =
           static_cast<AnimationInterpolationMode>(interpolation_value);
@@ -736,6 +740,96 @@ inline AnimationChannel* find_animation_channel(
   return nullptr;
 }
 
+inline float animation_cubic(
+    float p0,
+    float p1,
+    float p2,
+    float p3,
+    float t) {
+  const float inverse = 1.0f - t;
+  return inverse * inverse * inverse * p0 +
+         3.0f * inverse * inverse * t * p1 +
+         3.0f * inverse * t * t * p2 +
+         t * t * t * p3;
+}
+
+inline float animation_cubic_derivative(
+    float p0,
+    float p1,
+    float p2,
+    float p3,
+    float t) {
+  const float inverse = 1.0f - t;
+  return 3.0f * inverse * inverse * (p1 - p0) +
+         6.0f * inverse * t * (p2 - p1) +
+         3.0f * t * t * (p3 - p2);
+}
+
+inline void resolve_animation_bezier_frame_deltas(
+    const AnimationKeyframe& previous,
+    const AnimationKeyframe& next,
+    float segment_frame_delta,
+    float* out_frame_delta,
+    float* in_frame_delta) {
+  if (segment_frame_delta <= 0.000001f) {
+    *out_frame_delta = 0.000001f;
+    *in_frame_delta = 0.000001f;
+    return;
+  }
+  float resolved_out = previous.out_tangent_frame_delta > 0.0f
+      ? previous.out_tangent_frame_delta
+      : segment_frame_delta / 3.0f;
+  float resolved_in = next.in_tangent_frame_delta > 0.0f
+      ? next.in_tangent_frame_delta
+      : segment_frame_delta / 3.0f;
+  resolved_out = std::clamp(resolved_out, 0.000001f, segment_frame_delta);
+  resolved_in = std::clamp(resolved_in, 0.000001f, segment_frame_delta);
+  const float combined = resolved_out + resolved_in;
+  if (combined > segment_frame_delta) {
+    const float scale = segment_frame_delta / combined;
+    resolved_out *= scale;
+    resolved_in *= scale;
+  }
+  *out_frame_delta = resolved_out;
+  *in_frame_delta = resolved_in;
+}
+
+inline float solve_animation_bezier_parameter_for_frame(
+    const AnimationKeyframe& previous,
+    const AnimationKeyframe& next,
+    float sample_frame,
+    float segment_frame_delta) {
+  float out_frame_delta = 0.0f;
+  float in_frame_delta = 0.0f;
+  resolve_animation_bezier_frame_deltas(
+      previous,
+      next,
+      segment_frame_delta,
+      &out_frame_delta,
+      &in_frame_delta);
+  const float x0 =
+      static_cast<float>(previous.frame.to_frame_units()) /
+      static_cast<float>(FrameTime::kSubframeResolution);
+  const float x3 =
+      static_cast<float>(next.frame.to_frame_units()) /
+      static_cast<float>(FrameTime::kSubframeResolution);
+  const float x1 = x0 + out_frame_delta;
+  const float x2 = x3 - in_frame_delta;
+  const float target = std::clamp(sample_frame, x0, x3);
+  float low = 0.0f;
+  float high = 1.0f;
+  for (int iteration = 0; iteration < 24; ++iteration) {
+    const float mid = (low + high) * 0.5f;
+    const float x = animation_cubic(x0, x1, x2, x3, mid);
+    if (x < target) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return (low + high) * 0.5f;
+}
+
 inline float evaluate_animation_channel(
     const AnimationChannel& channel,
     FrameTime frame,
@@ -783,18 +877,28 @@ inline float evaluate_animation_channel(
     const float dt =
         static_cast<float>(frame_delta_units) /
         static_cast<float>(FrameTime::kSubframeResolution);
-    const float m0 = previous->out_tangent_slope * dt;
-    const float m1 = next.in_tangent_slope * dt;
-    const float t2 = t * t;
-    const float t3 = t2 * t;
-    const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
-    const float h10 = t3 - 2.0f * t2 + t;
-    const float h01 = -2.0f * t3 + 3.0f * t2;
-    const float h11 = t3 - t2;
-    return h00 * previous->value +
-           h10 * m0 +
-           h01 * next.value +
-           h11 * m1;
+    float out_frame_delta = 0.0f;
+    float in_frame_delta = 0.0f;
+    resolve_animation_bezier_frame_deltas(
+        *previous,
+        next,
+        dt,
+        &out_frame_delta,
+        &in_frame_delta);
+    const float sample_frame =
+        static_cast<float>(sample_time_units) /
+        static_cast<float>(FrameTime::kSubframeResolution);
+    const float u = solve_animation_bezier_parameter_for_frame(
+        *previous,
+        next,
+        sample_frame,
+        dt);
+    const float p0 = previous->value;
+    const float p1 = previous->value +
+                     previous->out_tangent_slope * out_frame_delta;
+    const float p2 = next.value - next.in_tangent_slope * in_frame_delta;
+    const float p3 = next.value;
+    return animation_cubic(p0, p1, p2, p3, u);
   }
 
   return channel.keyframes.back().value;

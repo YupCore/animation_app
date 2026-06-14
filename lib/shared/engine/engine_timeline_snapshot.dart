@@ -471,6 +471,8 @@ class EngineAnimationKeyframeSnapshot {
     required this.outTangentMode,
     required this.inTangentSlope,
     required this.outTangentSlope,
+    this.inTangentFrameDelta = 0.0,
+    this.outTangentFrameDelta = 0.0,
   }) : assert(frameIndex != null || timeUnits != null),
        timeUnits = timeUnits ?? frameIndex! * engineAnimationTimeUnitsPerFrame;
 
@@ -490,6 +492,8 @@ class EngineAnimationKeyframeSnapshot {
   final EngineAnimationTangentMode outTangentMode;
   final double inTangentSlope;
   final double outTangentSlope;
+  final double inTangentFrameDelta;
+  final double outTangentFrameDelta;
 
   factory EngineAnimationKeyframeSnapshot.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
@@ -507,6 +511,8 @@ class EngineAnimationKeyframeSnapshot {
     final outTangentMode = map['outTangentMode'];
     final inTangentSlope = map['inTangentSlope'];
     final outTangentSlope = map['outTangentSlope'];
+    final inTangentFrameDelta = map['inTangentFrameDelta'];
+    final outTangentFrameDelta = map['outTangentFrameDelta'];
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('keyframe compositionId must be > 0');
     }
@@ -538,6 +544,18 @@ class EngineAnimationKeyframeSnapshot {
         outTangentSlope is! num) {
       throw const FormatException('keyframe payload invalid');
     }
+    if ((inTangentFrameDelta != null && inTangentFrameDelta is! num) ||
+        (outTangentFrameDelta != null && outTangentFrameDelta is! num)) {
+      throw const FormatException('keyframe tangent distance invalid');
+    }
+    if ((inTangentFrameDelta is num &&
+            (!inTangentFrameDelta.toDouble().isFinite ||
+                inTangentFrameDelta < 0)) ||
+        (outTangentFrameDelta is num &&
+            (!outTangentFrameDelta.toDouble().isFinite ||
+                outTangentFrameDelta < 0))) {
+      throw const FormatException('keyframe tangent distance invalid');
+    }
     return EngineAnimationKeyframeSnapshot(
       compositionId: compositionId,
       layerId: layerId,
@@ -553,6 +571,12 @@ class EngineAnimationKeyframeSnapshot {
       outTangentMode: EngineAnimationTangentMode.fromValue(outTangentMode),
       inTangentSlope: inTangentSlope.toDouble(),
       outTangentSlope: outTangentSlope.toDouble(),
+      inTangentFrameDelta: inTangentFrameDelta is num
+          ? inTangentFrameDelta.toDouble()
+          : 0.0,
+      outTangentFrameDelta: outTangentFrameDelta is num
+          ? outTangentFrameDelta.toDouble()
+          : 0.0,
     );
   }
 
@@ -570,7 +594,9 @@ class EngineAnimationKeyframeSnapshot {
         other.inTangentMode == inTangentMode &&
         other.outTangentMode == outTangentMode &&
         other.inTangentSlope == inTangentSlope &&
-        other.outTangentSlope == outTangentSlope;
+        other.outTangentSlope == outTangentSlope &&
+        other.inTangentFrameDelta == inTangentFrameDelta &&
+        other.outTangentFrameDelta == outTangentFrameDelta;
   }
 
   @override
@@ -587,6 +613,8 @@ class EngineAnimationKeyframeSnapshot {
     outTangentMode,
     inTangentSlope,
     outTangentSlope,
+    inTangentFrameDelta,
+    outTangentFrameDelta,
   );
 }
 

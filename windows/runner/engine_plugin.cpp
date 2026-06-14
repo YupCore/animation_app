@@ -2186,6 +2186,10 @@ static flutter::EncodableMap CompositionTimelineMap(
              flutter::EncodableValue(static_cast<double>(keyframe.in_tangent_slope))},
             {flutter::EncodableValue("outTangentSlope"),
              flutter::EncodableValue(static_cast<double>(keyframe.out_tangent_slope))},
+            {flutter::EncodableValue("inTangentFrameDelta"),
+             flutter::EncodableValue(static_cast<double>(keyframe.in_tangent_frame_delta))},
+            {flutter::EncodableValue("outTangentFrameDelta"),
+             flutter::EncodableValue(static_cast<double>(keyframe.out_tangent_frame_delta))},
         }));
       }
       property_channel_list.push_back(flutter::EncodableValue(flutter::EncodableMap{

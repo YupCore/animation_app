@@ -537,6 +537,8 @@ struct SetKeyframeTangentsCommandPayloadV1 {
     std::uint32_t out_tangent_mode = 0u;
     float in_tangent_slope = 0.0f;
     float out_tangent_slope = 0.0f;
+    float in_tangent_frame_delta = 0.0f;
+    float out_tangent_frame_delta = 0.0f;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -551,7 +553,9 @@ struct SetKeyframeTangentsCommandPayloadV1 {
             self.in_tangent_mode,
             self.out_tangent_mode,
             self.in_tangent_slope,
-            self.out_tangent_slope);
+            self.out_tangent_slope,
+            self.in_tangent_frame_delta,
+            self.out_tangent_frame_delta);
     }
 };
 
@@ -1610,7 +1614,11 @@ EngineStatus ApplySetKeyframeTangentsCommand(
     if (!DecodeTangentMode(payload.in_tangent_mode, &in_tangent_mode) ||
         !DecodeTangentMode(payload.out_tangent_mode, &out_tangent_mode) ||
         !std::isfinite(payload.in_tangent_slope) ||
-        !std::isfinite(payload.out_tangent_slope)) {
+        !std::isfinite(payload.out_tangent_slope) ||
+        !std::isfinite(payload.in_tangent_frame_delta) ||
+        !std::isfinite(payload.out_tangent_frame_delta) ||
+        payload.in_tangent_frame_delta < 0.0f ||
+        payload.out_tangent_frame_delta < 0.0f) {
         SetLastError(std::string(context) + ": invalid keyframe tangents");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -1630,7 +1638,9 @@ EngineStatus ApplySetKeyframeTangentsCommand(
             in_tangent_mode,
             out_tangent_mode,
             payload.in_tangent_slope,
-            payload.out_tangent_slope)) {
+            payload.out_tangent_slope,
+            payload.in_tangent_frame_delta,
+            payload.out_tangent_frame_delta)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe tangents");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

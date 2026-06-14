@@ -1664,54 +1664,7 @@ double? _evaluateAnimatedParameterValue({
 double _evaluateChannelValueAtFrame(
   List<EngineAnimationKeyframeSnapshot> keyframes,
   int frameIndex,
-) {
-  if (keyframes.isEmpty) {
-    return 0.0;
-  }
-  final sampleTimeUnits = frameIndex * engineAnimationTimeUnitsPerFrame;
-  var previous = keyframes.first;
-  if (sampleTimeUnits <= previous.timeUnits) {
-    return previous.value;
-  }
-  for (var index = 1; index < keyframes.length; index += 1) {
-    final next = keyframes[index];
-    if (sampleTimeUnits > next.timeUnits) {
-      previous = next;
-      continue;
-    }
-    if (sampleTimeUnits == next.timeUnits) {
-      return next.value;
-    }
-    final frameDeltaUnits = next.timeUnits - previous.timeUnits;
-    if (frameDeltaUnits <= 0) {
-      return next.value;
-    }
-    if (previous.interpolation == EngineAnimationInterpolationMode.hold) {
-      return previous.value;
-    }
-    final t = ((sampleTimeUnits - previous.timeUnits) / frameDeltaUnits).clamp(
-      0.0,
-      1.0,
-    );
-    if (previous.interpolation == EngineAnimationInterpolationMode.linear) {
-      return previous.value + (next.value - previous.value) * t;
-    }
-    final dt = frameDeltaUnits / engineAnimationTimeUnitsPerFrame;
-    final m0 = previous.outTangentSlope * dt;
-    final m1 = next.inTangentSlope * dt;
-    final t2 = t * t;
-    final t3 = t2 * t;
-    final h00 = 2 * t3 - 3 * t2 + 1;
-    final h10 = t3 - 2 * t2 + t;
-    final h01 = -2 * t3 + 3 * t2;
-    final h11 = t3 - t2;
-    return (h00 * previous.value) +
-        (h10 * m0) +
-        (h01 * next.value) +
-        (h11 * m1);
-  }
-  return keyframes.last.value;
-}
+) => timelineEvaluateChannelValueAtFrame(keyframes, frameIndex);
 
 String _effectLabel(EngineLayerEffectSnapshot effect) {
   if (effect.effectType == EngineEffectType.fastBlur.value) {

@@ -351,7 +351,9 @@ private:
         AnimationTangentMode in_tangent_mode,
         AnimationTangentMode out_tangent_mode,
         float in_tangent_slope,
-        float out_tangent_slope);
+        float out_tangent_slope,
+        float in_tangent_frame_delta,
+        float out_tangent_frame_delta);
     bool addLayerEffect(
         Renderer& renderer,
         std::uint32_t composition_id,

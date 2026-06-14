@@ -22,6 +22,8 @@ typedef TimelineTangentWrite = ({
   EngineAnimationTangentMode outTangentMode,
   double inTangentSlope,
   double outTangentSlope,
+  double inTangentFrameDelta,
+  double outTangentFrameDelta,
 });
 
 /// Capture one snapshot per component channel of every property in
@@ -157,6 +159,8 @@ Future<void> applyTimelineChannelSnapshots(
             outTangentMode: keyframe.outTangentMode,
             inTangentSlope: keyframe.inTangentSlope,
             outTangentSlope: keyframe.outTangentSlope,
+            inTangentFrameDelta: keyframe.inTangentFrameDelta,
+            outTangentFrameDelta: keyframe.outTangentFrameDelta,
           ), () => <int>[])
           .add(keyframe.timeUnits);
     }
@@ -183,6 +187,8 @@ Future<void> applyTimelineChannelSnapshots(
         outTangentMode: entry.key.outTangentMode,
         inTangentSlope: entry.key.inTangentSlope,
         outTangentSlope: entry.key.outTangentSlope,
+        inTangentFrameDelta: entry.key.inTangentFrameDelta,
+        outTangentFrameDelta: entry.key.outTangentFrameDelta,
       );
     }
   }

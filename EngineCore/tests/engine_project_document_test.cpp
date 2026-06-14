@@ -6,6 +6,7 @@
 #include <serializer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -688,6 +689,43 @@ TEST(EngineProjectDocumentTest, LayerAnimationRoundTripsThroughProjectSerializat
       1.5707963f * (8.0f / 12.0f),
       1e-5f);
   EXPECT_FLOAT_EQ(evaluated.opacity, 0.5f);
+}
+
+TEST(EngineProjectDocumentTest, BezierEvaluationHonorsExplicitHandleFrameDistance) {
+  AnimationAPP::AnimationChannel default_handle;
+  default_handle.domain = AnimationAPP::PropertyDomain::LayerTransform;
+  default_handle.slot_index = 1u;
+  default_handle.component_index = 0u;
+  default_handle.keyframes.push_back(AnimationAPP::AnimationKeyframe{
+      AnimationAPP::FrameTime{0},
+      0.0f,
+      AnimationAPP::AnimationInterpolationMode::ManualBezier,
+      AnimationAPP::AnimationTangentMode::Manual,
+      AnimationAPP::AnimationTangentMode::Manual,
+      0.0f,
+      8.0f});
+  default_handle.keyframes.push_back(AnimationAPP::AnimationKeyframe{
+      AnimationAPP::FrameTime{12},
+      12.0f,
+      AnimationAPP::AnimationInterpolationMode::ManualBezier,
+      AnimationAPP::AnimationTangentMode::Manual,
+      AnimationAPP::AnimationTangentMode::Manual,
+      0.0f,
+      0.0f});
+
+  AnimationAPP::AnimationChannel weighted_handle = default_handle;
+  weighted_handle.keyframes[0].out_tangent_frame_delta = 1.0f;
+
+  const float default_value = AnimationAPP::evaluate_animation_channel(
+      default_handle,
+      AnimationAPP::FrameTime{6},
+      0.0f);
+  const float weighted_value = AnimationAPP::evaluate_animation_channel(
+      weighted_handle,
+      AnimationAPP::FrameTime{6},
+      0.0f);
+
+  EXPECT_GT(std::abs(default_value - weighted_value), 0.0001f);
 }
 
 TEST(EngineProjectDocumentTest, SetLayerPropertiesWritesKeysForAnimatedChannelsAtActiveFrame) {

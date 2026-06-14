@@ -25,7 +25,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart'
 const double _graphPointHitRadius = 11;
 const double _graphPointRadius = 4.5;
 const double _graphSelectedPointRadius = 5.5;
-const double _graphHandlePixels = 28;
+const double _graphMinimumHandleFrameDelta = 0.05;
 
 class TimelineGraphViewport extends ConsumerStatefulWidget {
   const TimelineGraphViewport({
@@ -396,7 +396,8 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       }
       for (var step = 0; step <= 16; step += 1) {
         final t = step / 16;
-        yield _segmentSpeed(current, next, t).abs();
+        final frame = current.frameTime + frameDelta * t;
+        yield timelineEvaluateBezierSegmentSpeed(current, next, frame).abs();
       }
     }
   }
@@ -568,6 +569,11 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           previewSlope: tangentHit.draggingInHandle
               ? tangentHit.keyframe.inTangentSlope
               : tangentHit.keyframe.outTangentSlope,
+          previewFrameDelta: _keyframeTangentFrameDelta(
+            tangentHit.series,
+            tangentHit.keyframe,
+            draggingInHandle: tangentHit.draggingInHandle,
+          ),
         );
       });
       return;
@@ -672,16 +678,21 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         range,
         ref.read(timelinePanelControllerProvider).pixelsPerFrame,
       );
-      final frameDelta = math.max(
-        0.2,
-        (localPosition.dx - anchor.dx).abs() /
-            ref.read(timelinePanelControllerProvider).pixelsPerFrame,
-      );
+      final pixelsPerFrame = ref
+          .read(timelinePanelControllerProvider)
+          .pixelsPerFrame;
+      final rawFrameDelta = tangentDrag.draggingInHandle
+          ? (anchor.dx - localPosition.dx) / pixelsPerFrame
+          : (localPosition.dx - anchor.dx) / pixelsPerFrame;
+      final frameDelta = math.max(_graphMinimumHandleFrameDelta, rawFrameDelta);
       final valueDelta =
           (anchor.dy - localPosition.dy) / plot.height * range.span;
       setState(() {
         _tangentDragState = tangentDrag.copyWith(
-          previewSlope: valueDelta / frameDelta,
+          previewSlope: tangentDrag.draggingInHandle
+              ? -valueDelta / frameDelta
+              : valueDelta / frameDelta,
+          previewFrameDelta: frameDelta,
         );
       });
       return;
@@ -756,6 +767,12 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
                   outTangentSlope: tangentDrag.draggingInHandle
                       ? current.outTangentSlope
                       : nextSlope,
+                  inTangentFrameDelta: tangentDrag.draggingInHandle
+                      ? tangentDrag.previewFrameDelta
+                      : current.inTangentFrameDelta,
+                  outTangentFrameDelta: tangentDrag.draggingInHandle
+                      ? current.outTangentFrameDelta
+                      : tangentDrag.previewFrameDelta,
                 ),
               ),
             ),
@@ -953,6 +970,11 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             slope: draggingInHandle
                 ? keyframe.inTangentSlope
                 : keyframe.outTangentSlope,
+            frameDelta: _keyframeTangentFrameDelta(
+              entry,
+              keyframe,
+              draggingInHandle: draggingInHandle,
+            ),
             draggingInHandle: draggingInHandle,
             pixelsPerFrame: ref
                 .read(timelinePanelControllerProvider)
@@ -1128,7 +1150,7 @@ class _TimelineGraphPainter extends CustomPainter {
       if (graphView == TimelineGraphView.value &&
           selected &&
           _supportsTangents(preview.interpolation)) {
-        _paintTangentHandles(canvas, plot, point, preview, entry.color);
+        _paintTangentHandles(canvas, plot, point, entry, preview, entry.color);
       }
       final fill = Paint()
         ..color = selected
@@ -1166,13 +1188,64 @@ class _TimelineGraphPainter extends CustomPainter {
     for (var index = 0; index < entry.keyframes.length - 1; index += 1) {
       final current = _previewKeyframe(entry, entry.keyframes[index]);
       final next = _previewKeyframe(entry, entry.keyframes[index + 1]);
-      for (var step = 1; step <= 18; step += 1) {
-        final t = step / 18;
-        final frame =
-            current.frameTime + (next.frameTime - current.frameTime) * t;
-        final value = _segmentValue(current, next, t);
-        final point = _pointOffset(frame, value, plot, range, pixelsPerFrame);
-        path.lineTo(point.dx, point.dy);
+      if (current.interpolation == EngineAnimationInterpolationMode.hold) {
+        final holdPoint = _pointOffset(
+          next.frameTime,
+          current.value,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        final nextPoint = _pointOffset(
+          next.frameTime,
+          next.value,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        path.lineTo(holdPoint.dx, holdPoint.dy);
+        path.lineTo(nextPoint.dx, nextPoint.dy);
+      } else if (current.interpolation ==
+          EngineAnimationInterpolationMode.linear) {
+        final nextPoint = _pointOffset(
+          next.frameTime,
+          next.value,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        path.lineTo(nextPoint.dx, nextPoint.dy);
+      } else {
+        final geometry = timelineBezierSegmentGeometry(current, next);
+        final outHandle = _pointOffset(
+          current.frameTime + geometry.outFrameDelta,
+          current.value + current.outTangentSlope * geometry.outFrameDelta,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        final inHandle = _pointOffset(
+          next.frameTime - geometry.inFrameDelta,
+          next.value - next.inTangentSlope * geometry.inFrameDelta,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        final nextPoint = _pointOffset(
+          next.frameTime,
+          next.value,
+          plot,
+          range,
+          pixelsPerFrame,
+        );
+        path.cubicTo(
+          outHandle.dx,
+          outHandle.dy,
+          inHandle.dx,
+          inHandle.dy,
+          nextPoint.dx,
+          nextPoint.dy,
+        );
       }
     }
     canvas.drawPath(path, curve);
@@ -1220,7 +1293,11 @@ class _TimelineGraphPainter extends CustomPainter {
       // Compute the next segment's speed (slope of value change between
       // current and next keyframes). For hold interpolation, the segment
       // speed is 0 because the value doesn't change.
-      final nextSpeed = _segmentSpeed(current, next, 0.5).abs();
+      final nextSpeed = timelineEvaluateBezierSegmentSpeed(
+        current,
+        next,
+        (current.frameTime + next.frameTime) / 2,
+      ).abs();
       final nextPoint = _pointOffset(
         next.frameTime,
         nextSpeed,
@@ -1246,13 +1323,18 @@ class _TimelineGraphPainter extends CustomPainter {
       return 0.0;
     }
     final previous = keyframes[index - 1];
-    return _segmentSpeed(previous, keyframe, 0.5).abs();
+    return timelineEvaluateBezierSegmentSpeed(
+      previous,
+      keyframe,
+      (previous.frameTime + keyframe.frameTime) / 2,
+    ).abs();
   }
 
   void _paintTangentHandles(
     Canvas canvas,
     Rect plot,
     Offset point,
+    _GraphSeries entry,
     EngineAnimationKeyframeSnapshot keyframe,
     Color color,
   ) {
@@ -1276,9 +1358,17 @@ class _TimelineGraphPainter extends CustomPainter {
           : draggingInHandle
           ? keyframe.inTangentSlope
           : keyframe.outTangentSlope;
+      final frameDelta = dragging
+          ? tangentDragState!.previewFrameDelta
+          : _keyframeTangentFrameDelta(
+              entry,
+              keyframe,
+              draggingInHandle: draggingInHandle,
+            );
       final handle = _tangentHandleOffset(
         point: point,
         slope: slope,
+        frameDelta: frameDelta,
         draggingInHandle: draggingInHandle,
         pixelsPerFrame: pixelsPerFrame,
         valueRange: range,
@@ -1306,7 +1396,40 @@ class _TimelineGraphPainter extends CustomPainter {
     if (!selected ||
         dragState == null ||
         !dragState!.channels.contains(entry.address)) {
-      return keyframe;
+      final tangentDrag = tangentDragState;
+      if (tangentDrag == null ||
+          tangentDrag.series.address != entry.address ||
+          tangentDrag.keyframe.timeUnits != keyframe.timeUnits) {
+        return keyframe;
+      }
+      return EngineAnimationKeyframeSnapshot(
+        compositionId: keyframe.compositionId,
+        layerId: keyframe.layerId,
+        domain: keyframe.domain,
+        slotIndex: keyframe.slotIndex,
+        componentIndex: keyframe.componentIndex,
+        timeUnits: keyframe.timeUnits,
+        value: keyframe.value,
+        interpolation: EngineAnimationInterpolationMode.manualBezier,
+        inTangentMode: tangentDrag.draggingInHandle
+            ? EngineAnimationTangentMode.manual
+            : keyframe.inTangentMode,
+        outTangentMode: tangentDrag.draggingInHandle
+            ? keyframe.outTangentMode
+            : EngineAnimationTangentMode.manual,
+        inTangentSlope: tangentDrag.draggingInHandle
+            ? tangentDrag.previewSlope
+            : keyframe.inTangentSlope,
+        outTangentSlope: tangentDrag.draggingInHandle
+            ? keyframe.outTangentSlope
+            : tangentDrag.previewSlope,
+        inTangentFrameDelta: tangentDrag.draggingInHandle
+            ? tangentDrag.previewFrameDelta
+            : keyframe.inTangentFrameDelta,
+        outTangentFrameDelta: tangentDrag.draggingInHandle
+            ? keyframe.outTangentFrameDelta
+            : tangentDrag.previewFrameDelta,
+      );
     }
     return EngineAnimationKeyframeSnapshot(
       compositionId: keyframe.compositionId,
@@ -1321,6 +1444,8 @@ class _TimelineGraphPainter extends CustomPainter {
       outTangentMode: keyframe.outTangentMode,
       inTangentSlope: keyframe.inTangentSlope,
       outTangentSlope: keyframe.outTangentSlope,
+      inTangentFrameDelta: keyframe.inTangentFrameDelta,
+      outTangentFrameDelta: keyframe.outTangentFrameDelta,
     );
   }
 
@@ -1509,19 +1634,25 @@ class _GraphTangentDragState {
     required this.keyframe,
     required this.draggingInHandle,
     required this.previewSlope,
+    required this.previewFrameDelta,
   });
 
   final _GraphSeries series;
   final EngineAnimationKeyframeSnapshot keyframe;
   final bool draggingInHandle;
   final double previewSlope;
+  final double previewFrameDelta;
 
-  _GraphTangentDragState copyWith({double? previewSlope}) {
+  _GraphTangentDragState copyWith({
+    double? previewSlope,
+    double? previewFrameDelta,
+  }) {
     return _GraphTangentDragState(
       series: series,
       keyframe: keyframe,
       draggingInHandle: draggingInHandle,
       previewSlope: previewSlope ?? this.previewSlope,
+      previewFrameDelta: previewFrameDelta ?? this.previewFrameDelta,
     );
   }
 
@@ -1531,12 +1662,18 @@ class _GraphTangentDragState {
         other.series == series &&
         other.keyframe == keyframe &&
         other.draggingInHandle == draggingInHandle &&
-        other.previewSlope == previewSlope;
+        other.previewSlope == previewSlope &&
+        other.previewFrameDelta == previewFrameDelta;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(series, keyframe, draggingInHandle, previewSlope);
+  int get hashCode => Object.hash(
+    series,
+    keyframe,
+    draggingInHandle,
+    previewSlope,
+    previewFrameDelta,
+  );
 }
 
 Offset _pointOffset(
@@ -1560,70 +1697,59 @@ Offset _pointOffset(
   return Offset(x, y);
 }
 
-double _segmentValue(
-  EngineAnimationKeyframeSnapshot current,
-  EngineAnimationKeyframeSnapshot next,
-  double t,
-) {
-  if (current.interpolation == EngineAnimationInterpolationMode.hold) {
-    return current.value;
-  }
-  if (current.interpolation == EngineAnimationInterpolationMode.linear) {
-    return current.value + (next.value - current.value) * t;
-  }
-  final dt = math.max(1e-6, next.frameTime - current.frameTime);
-  final m0 = current.outTangentSlope * dt;
-  final m1 = next.inTangentSlope * dt;
-  final t2 = t * t;
-  final t3 = t2 * t;
-  final h00 = 2 * t3 - 3 * t2 + 1;
-  final h10 = t3 - 2 * t2 + t;
-  final h01 = -2 * t3 + 3 * t2;
-  final h11 = t3 - t2;
-  return h00 * current.value + h10 * m0 + h01 * next.value + h11 * m1;
-}
-
-double _segmentSpeed(
-  EngineAnimationKeyframeSnapshot current,
-  EngineAnimationKeyframeSnapshot next,
-  double t,
-) {
-  if (current.interpolation == EngineAnimationInterpolationMode.hold) {
-    return 0.0;
-  }
-  final dt = math.max(1e-6, next.frameTime - current.frameTime);
-  if (current.interpolation == EngineAnimationInterpolationMode.linear) {
-    return (next.value - current.value) / dt;
-  }
-  final m0 = current.outTangentSlope * dt;
-  final m1 = next.inTangentSlope * dt;
-  final t2 = t * t;
-  final dh00 = 6 * t2 - 6 * t;
-  final dh10 = 3 * t2 - 4 * t + 1;
-  final dh01 = -6 * t2 + 6 * t;
-  final dh11 = 3 * t2 - 2 * t;
-  return (dh00 * current.value + dh10 * m0 + dh01 * next.value + dh11 * m1) /
-      dt;
-}
-
 bool _supportsTangents(EngineAnimationInterpolationMode interpolation) {
   return interpolation == EngineAnimationInterpolationMode.autoBezier ||
       interpolation == EngineAnimationInterpolationMode.continuousBezier ||
       interpolation == EngineAnimationInterpolationMode.manualBezier;
 }
 
+double _keyframeTangentFrameDelta(
+  _GraphSeries entry,
+  EngineAnimationKeyframeSnapshot keyframe, {
+  required bool draggingInHandle,
+}) {
+  final index = entry.keyframes.indexWhere(
+    (candidate) => candidate.timeUnits == keyframe.timeUnits,
+  );
+  if (index < 0) {
+    return draggingInHandle
+        ? keyframe.inTangentFrameDelta
+        : keyframe.outTangentFrameDelta;
+  }
+  if (draggingInHandle && index > 0) {
+    return timelineBezierSegmentGeometry(
+      entry.keyframes[index - 1],
+      keyframe,
+    ).inFrameDelta;
+  }
+  if (!draggingInHandle && index + 1 < entry.keyframes.length) {
+    return timelineBezierSegmentGeometry(
+      keyframe,
+      entry.keyframes[index + 1],
+    ).outFrameDelta;
+  }
+  final stored = draggingInHandle
+      ? keyframe.inTangentFrameDelta
+      : keyframe.outTangentFrameDelta;
+  return math.max(_graphMinimumHandleFrameDelta, stored);
+}
+
 Offset _tangentHandleOffset({
   required Offset point,
   required double slope,
+  required double frameDelta,
   required bool draggingInHandle,
   required double pixelsPerFrame,
   required _GraphValueRange valueRange,
   required double plotHeight,
 }) {
-  final dx = draggingInHandle ? -_graphHandlePixels : _graphHandlePixels;
-  final frameDelta = math.max(0.2, dx.abs() / math.max(0.001, pixelsPerFrame));
+  final dx =
+      (draggingInHandle ? -1 : 1) *
+      math.max(_graphMinimumHandleFrameDelta, frameDelta) *
+      pixelsPerFrame;
   final yScale = plotHeight / valueRange.span;
-  return Offset(point.dx + dx, point.dy - (slope * frameDelta * yScale));
+  final valueDelta = slope * frameDelta * (draggingInHandle ? -1 : 1);
+  return Offset(point.dx + dx, point.dy - (valueDelta * yScale));
 }
 
 TimelineAnimatedPropertyId _propertyIdForKeyframe(
