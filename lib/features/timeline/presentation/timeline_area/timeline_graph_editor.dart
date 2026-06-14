@@ -7,6 +7,7 @@ import 'package:animation_app/features/timeline/application/timeline_selection_c
 import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_keyframe_context_menu.dart';
@@ -93,6 +94,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
           state.layers,
           state.animatedPropertyGroupsByLayerId,
           state.pixelsPerFrame,
+          state.softLockedLayerIds,
         ),
       ),
     );
@@ -159,6 +161,21 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
               timeUnits: selection.timeUnits,
             ),
         };
+        bool layerIdLocked(int layerId) {
+          for (final layer in documentState.$1) {
+            if (layer.id == layerId) {
+              return layer.locked ||
+                  documentState.$4.contains(
+                    timelineLayerLockKeyForLayer(layer),
+                  );
+            }
+          }
+          return false;
+        }
+
+        final selectionTouchesLockedLayer = selectionState.$3.any(
+          (selection) => layerIdLocked(selection.layerId),
+        );
         return Listener(
           behavior: HitTestBehavior.opaque,
           onPointerSignal: (event) {
@@ -238,6 +255,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             key: const ValueKey('timeline-graph-canvas'),
             width: widget.contentWidth,
             child: TimelineGraphKeyframeContextMenu(
+              enabled: !selectionTouchesLockedLayer,
               child: ClipRect(
                 clipper: _GraphPlotClipper(
                   plot: graphPlotRect(constraints.biggest),
@@ -530,6 +548,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         ? _tangentHitTest(localPosition, size, series, range, selectedFrames)
         : null;
     if (tangentHit != null) {
+      if (_graphSeriesLayerLocked(tangentHit.series)) {
+        return;
+      }
       setState(() {
         _tangentDragState = _GraphTangentDragState(
           series: tangentHit.series,
@@ -551,6 +572,7 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       selectedFrames,
     );
     if (pointHit != null) {
+      final hitLocked = _graphSeriesLayerLocked(pointHit.series);
       final selectionKey = _GraphSelectionKey(
         layerId: pointHit.series.address.layerId,
         propertyId: pointHit.series.address.propertyId,
@@ -569,6 +591,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             ),
       );
       if (!selectedFrames.contains(selectionKey)) {
+        return;
+      }
+      if (hitLocked) {
         return;
       }
       final draggedChannels = {
@@ -607,6 +632,16 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         );
       }
     });
+  }
+
+  bool _graphSeriesLayerLocked(_GraphSeries series) {
+    final state = ref.read(timelinePanelControllerProvider);
+    for (final layer in state.layers) {
+      if (layer.id == series.address.layerId) {
+        return timelineLayerIsEditLocked(state, layer);
+      }
+    }
+    return false;
   }
 
   void _handlePanUpdate(

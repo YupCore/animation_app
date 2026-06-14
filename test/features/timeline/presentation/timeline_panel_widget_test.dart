@@ -54,6 +54,59 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('layer lock glyph is hidden until hover or locked', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 21, name: 'Paint 21');
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, timelineLayers: [layer]),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final row = find.byKey(const ValueKey('timeline-layer-row-21'));
+    final nameCell = find.byKey(const ValueKey('timeline-layer-cell-name-21'));
+    final lock = find.byKey(const ValueKey('timeline-layer-lock-21'));
+    final lockGlyphOpacity = find.byKey(
+      const ValueKey('timeline-layer-lock-icon-opacity-21'),
+    );
+    expect(row, findsOneWidget);
+    expect(nameCell, findsOneWidget);
+    expect(lock, findsOneWidget);
+    expect(tester.widget<Opacity>(lockGlyphOpacity).opacity, 0.0);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(nameCell));
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(lockGlyphOpacity).opacity, 0.0);
+
+    await mouse.moveTo(tester.getCenter(lock));
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(lockGlyphOpacity).opacity, 0.62);
+
+    await tester.tap(lock);
+    await tester.pumpAndSettle();
+
+    expect(
+      container
+          .read(timelinePanelControllerProvider)
+          .softLockedLayerIds
+          .contains(timelineLayerLockKeyForLayer(layer)),
+      isTrue,
+    );
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(lockGlyphOpacity).opacity, 1.0);
+  });
+
   testWidgets('layer row expands transform properties tree', (
     WidgetTester tester,
   ) async {
@@ -351,10 +404,10 @@ void main() {
       find.byKey(const ValueKey('timeline-graph-fit-trigger')),
       findsOneWidget,
     );
-    await tester.ensureVisible(
+    await _tapCompactControl(
+      tester,
       find.byKey(const ValueKey('timeline-graph-fit-trigger')),
     );
-    await tester.tap(find.byKey(const ValueKey('timeline-graph-fit-trigger')));
     await tester.pump(const Duration(milliseconds: 250));
     expect(
       find.byKey(const ValueKey('timeline-graph-fit-all')),
@@ -750,12 +803,10 @@ void main() {
     final selectedToggle = find.byKey(
       const ValueKey('timeline-graph-show-toggle'),
     );
-    await tester.ensureVisible(selectedToggle);
-    await tester.tap(selectedToggle);
+    await _tapCompactControl(tester, selectedToggle);
     await tester.pumpAndSettle();
     final snapToggle = find.byKey(const ValueKey('timeline-graph-snap-toggle'));
-    await tester.ensureVisible(snapToggle);
-    await tester.tap(snapToggle);
+    await _tapCompactControl(tester, snapToggle);
     await tester.pumpAndSettle();
 
     final interpolationSelect = tester
@@ -5040,8 +5091,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final trigger = find.byKey(const ValueKey('timeline-graph-fit-trigger'));
-    await tester.ensureVisible(trigger);
-    await tester.tap(trigger);
+    await _tapCompactControl(tester, trigger);
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(
@@ -5101,8 +5151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final trigger = find.byKey(const ValueKey('timeline-graph-interp-more'));
-    await tester.ensureVisible(trigger);
-    await tester.tap(trigger);
+    await _tapCompactControl(tester, trigger);
     await tester.pump(const Duration(milliseconds: 250));
 
     for (final preset in [
@@ -5120,6 +5169,16 @@ void main() {
       findsOneWidget,
     );
   });
+}
+
+Future<void> _tapCompactControl(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  tester
+      .widgetList<GestureDetector>(
+        find.descendant(of: target, matching: find.byType(GestureDetector)),
+      )
+      .firstWhere((detector) => detector.onTap != null)
+      .onTap!();
 }
 
 EngineLayerSnapshot _layer({

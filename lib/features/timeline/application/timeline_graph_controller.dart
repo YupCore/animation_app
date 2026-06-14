@@ -185,6 +185,13 @@ class TimelineGraphController extends _$TimelineGraphController {
         propertyId: address.propertyId,
       ),
     };
+    final lockedLayerId = _lockedLayerIdForProperties(touchedProperties);
+    if (lockedLayerId != null) {
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setErrorMessage('Add keyframe failed: target layer is locked.');
+      return;
+    }
     final desired = _cloneChannelSnapshots(
       captureTimelineChannelSnapshots(
         touchedProperties,
@@ -321,6 +328,13 @@ class TimelineGraphController extends _$TimelineGraphController {
       ),
     };
     if (batch == null) {
+      return;
+    }
+    final lockedLayerId = _lockedLayerIdForProperties(batch.touchedProperties);
+    if (lockedLayerId != null) {
+      ref
+          .read(timelinePanelControllerProvider.notifier)
+          .setErrorMessage('${batch.label} failed: target layer is locked.');
       return;
     }
     await _commitWriteBatch(
@@ -664,7 +678,7 @@ class TimelineGraphController extends _$TimelineGraphController {
     final translated = <_TimelineClipboardWrite>[];
     for (final entry in operation.clipboard) {
       final layer = _layerById(entry.layerId);
-      if (layer == null || layer.locked) {
+      if (layer == null || timelineLayerIsEditLocked(_document, layer)) {
         ref
             .read(timelinePanelControllerProvider.notifier)
             .setErrorMessage(
@@ -1258,6 +1272,18 @@ class TimelineGraphController extends _$TimelineGraphController {
 
   TimelineSelectionState get _selection =>
       ref.read(timelineSelectionControllerProvider);
+
+  int? _lockedLayerIdForProperties(
+    Iterable<TimelineAnimatedPropertySelection> properties,
+  ) {
+    for (final property in properties) {
+      final layer = _layerById(property.layerId);
+      if (layer != null && timelineLayerIsEditLocked(_document, layer)) {
+        return layer.id;
+      }
+    }
+    return null;
+  }
 }
 
 class _TimelineClipboardWrite {

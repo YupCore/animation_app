@@ -483,6 +483,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
     this.minStartFrame,
     this.maxEndFrame,
     this.selected = false,
+    this.editable = true,
     this.labelColor,
     super.key,
   });
@@ -498,6 +499,7 @@ class TimelineExposureBlock extends ConsumerStatefulWidget {
   final int? minStartFrame;
   final int? maxEndFrame;
   final bool selected;
+  final bool editable;
   final Color? labelColor;
 
   @override
@@ -567,11 +569,13 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
                             .floor(),
                   );
                 },
-                onPanStart: (_) => _beginMoveDrag(),
-                onPanUpdate: (details) =>
-                    _updateMoveDrag(details.delta.dx, details.delta.dy),
-                onPanEnd: (_) => _commitMoveDrag(),
-                onPanCancel: _cancelMoveDrag,
+                onPanStart: widget.editable ? (_) => _beginMoveDrag() : null,
+                onPanUpdate: widget.editable
+                    ? (details) =>
+                          _updateMoveDrag(details.delta.dx, details.delta.dy)
+                    : null,
+                onPanEnd: widget.editable ? (_) => _commitMoveDrag() : null,
+                onPanCancel: widget.editable ? _cancelMoveDrag : null,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: blockColor.withValues(
@@ -603,30 +607,31 @@ class TimelineExposureBlockState extends ConsumerState<TimelineExposureBlock> {
                 ),
               ),
             ),
-            _RangeResizeHandles(
-              startHandleKey: ValueKey(
-                'timeline-exposure-start-${widget.exposure.layerId}-${widget.exposure.start}',
+            if (widget.editable)
+              _RangeResizeHandles(
+                startHandleKey: ValueKey(
+                  'timeline-exposure-start-${widget.exposure.layerId}-${widget.exposure.start}',
+                ),
+                endHandleKey: ValueKey(
+                  'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
+                ),
+                width: blockRect.width,
+                startVisible:
+                    _startHandleHovered ||
+                    _activeHandle == _RangeHandleSide.start,
+                endVisible:
+                    _endHandleHovered || _activeHandle == _RangeHandleSide.end,
+                onStartHoverChanged: (hovered) =>
+                    setState(() => _startHandleHovered = hovered),
+                onEndHoverChanged: (hovered) =>
+                    setState(() => _endHandleHovered = hovered),
+                onStartDragStart: () =>
+                    _beginExposureDrag(_RangeHandleSide.start),
+                onStartDragUpdate: _updateStartDrag,
+                onEndDragStart: () => _beginExposureDrag(_RangeHandleSide.end),
+                onEndDragUpdate: _updateEndDrag,
+                onDragEnd: _commitExposureDrag,
               ),
-              endHandleKey: ValueKey(
-                'timeline-exposure-end-${widget.exposure.layerId}-${widget.exposure.start}',
-              ),
-              width: blockRect.width,
-              startVisible:
-                  _startHandleHovered ||
-                  _activeHandle == _RangeHandleSide.start,
-              endVisible:
-                  _endHandleHovered || _activeHandle == _RangeHandleSide.end,
-              onStartHoverChanged: (hovered) =>
-                  setState(() => _startHandleHovered = hovered),
-              onEndHoverChanged: (hovered) =>
-                  setState(() => _endHandleHovered = hovered),
-              onStartDragStart: () =>
-                  _beginExposureDrag(_RangeHandleSide.start),
-              onStartDragUpdate: _updateStartDrag,
-              onEndDragStart: () => _beginExposureDrag(_RangeHandleSide.end),
-              onEndDragUpdate: _updateEndDrag,
-              onDragEnd: _commitExposureDrag,
-            ),
             if (_draftStart != null || _draftEnd != null)
               Positioned(
                 left: 6,

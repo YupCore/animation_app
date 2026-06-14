@@ -5,6 +5,7 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_popovers.dart';
@@ -99,10 +100,29 @@ class TimelineGraphToolbar extends ConsumerWidget {
     final activeInterpolation = ref.watch(
       timelineGraphActiveInterpolationProvider,
     );
-    final selectionEmpty = ref.watch(
-      timelineSelectionControllerProvider.select(
-        (s) => s.selectedKeyframes.isEmpty,
+    final selectedKeyframes = ref.watch(
+      timelineSelectionControllerProvider.select((s) => s.selectedKeyframes),
+    );
+    final selectionEmpty = selectedKeyframes.isEmpty;
+    final lockState = ref.watch(
+      timelinePanelControllerProvider.select(
+        (s) => (s.layers, s.softLockedLayerIds),
       ),
+    );
+    bool layerIsLocked(int layerId) {
+      for (final layer in lockState.$1) {
+        if (layer.id == layerId) {
+          return layer.locked ||
+              lockState.$2.contains(timelineLayerLockKeyForLayer(layer));
+        }
+      }
+      return false;
+    }
+
+    final activeCurveLocked =
+        activeCurve != null && layerIsLocked(activeCurve.layerId);
+    final selectionHitsLockedLayer = selectedKeyframes.any(
+      (keyframe) => layerIsLocked(keyframe.layerId),
     );
     final hasAnyAnimatedChannel = ref.watch(
       timelinePanelControllerProvider.select((s) {
@@ -207,14 +227,14 @@ class TimelineGraphToolbar extends ConsumerWidget {
               key: const ValueKey('timeline-graph-add-key'),
               icon: Icons.add_box_outlined,
               tooltip: 'Add keyframe at playhead',
-              enabled: activeCurve != null,
+              enabled: activeCurve != null && !activeCurveLocked,
               onTap: () => unawaited(graphController.addKeyframeAtPlayhead()),
             ),
             _IconActionButton(
               key: const ValueKey('timeline-graph-delete-key'),
               icon: Icons.delete_outline,
               tooltip: 'Delete selected keyframes',
-              enabled: !selectionEmpty,
+              enabled: !selectionEmpty && !selectionHitsLockedLayer,
               onTap: () => unawaited(
                 graphController.applyGraphEdit(
                   TimelineGraphEditTransaction(
@@ -240,7 +260,10 @@ class TimelineGraphToolbar extends ConsumerWidget {
                     activeInterpolation != null &&
                     timelineGraphPresetToEngineMode(preset) ==
                         activeInterpolation,
-                enabled: hasAnyAnimatedChannel && !selectionEmpty,
+                enabled:
+                    hasAnyAnimatedChannel &&
+                    !selectionEmpty &&
+                    !selectionHitsLockedLayer,
                 onTap: () =>
                     unawaited(graphController.applyGraphPreset(preset)),
               ),
@@ -248,8 +271,13 @@ class TimelineGraphToolbar extends ConsumerWidget {
               key: const ValueKey('timeline-graph-interp-more'),
               icon: Icons.expand_more,
               tooltip: 'More interpolation',
-              onTap: (buttonContext) =>
-                  _showInterpOverflowPopover(buttonContext),
+              onTap: (buttonContext) => _showInterpOverflowPopover(
+                buttonContext,
+                enabled:
+                    hasAnyAnimatedChannel &&
+                    !selectionEmpty &&
+                    !selectionHitsLockedLayer,
+              ),
             ),
           ],
         ),
@@ -339,7 +367,10 @@ class TimelineGraphToolbar extends ConsumerWidget {
     );
   }
 
-  static void _showInterpOverflowPopover(BuildContext context) {
+  static void _showInterpOverflowPopover(
+    BuildContext context, {
+    required bool enabled,
+  }) {
     final container = ProviderScope.containerOf(context, listen: false);
     unawaited(
       showPopover<void>(
@@ -354,6 +385,7 @@ class TimelineGraphToolbar extends ConsumerWidget {
           return UncontrolledProviderScope(
             container: container,
             child: _InterpOverflowMenu(
+              enabled: enabled,
               onPreset: (preset) {
                 final controller = container.read(
                   timelineGraphControllerProvider.notifier,
@@ -492,8 +524,9 @@ class _ChannelRow extends StatelessWidget {
 }
 
 class _InterpOverflowMenu extends StatelessWidget {
-  const _InterpOverflowMenu({required this.onPreset});
+  const _InterpOverflowMenu({required this.enabled, required this.onPreset});
 
+  final bool enabled;
   final void Function(TimelineGraphPreset preset) onPreset;
 
   @override
@@ -512,6 +545,7 @@ class _InterpOverflowMenu extends StatelessWidget {
                 key: ValueKey('timeline-graph-preset-${preset.name}'),
                 icon: _iconForOverflowPreset(preset),
                 label: _labelForOverflowPreset(preset),
+                enabled: enabled,
                 onTap: () => onPreset(preset),
               ),
             const _PopoverDivider(),
@@ -519,6 +553,7 @@ class _InterpOverflowMenu extends StatelessWidget {
               key: const ValueKey('timeline-graph-preset-manualBezier'),
               icon: TimelineGraphInterpIcons.manualIcon,
               label: 'Manual Bezier',
+              enabled: enabled,
               onTap: () {
                 final container = ProviderScope.containerOf(
                   context,
@@ -576,27 +611,33 @@ class _PopoverMenuRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.enabled = true,
     super.key,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13, color: colors.foreground),
+            Icon(
+              icon,
+              size: 13,
+              color: enabled ? colors.foreground : colors.mutedForeground,
+            ),
             const SizedBox(width: 6),
-            Text(label).xSmall.foreground,
+            enabled ? Text(label).xSmall.foreground : Text(label).xSmall.muted,
           ],
         ),
       ),

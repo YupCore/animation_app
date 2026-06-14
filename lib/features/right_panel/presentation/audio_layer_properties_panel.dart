@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_selection_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -49,7 +50,11 @@ class AudioLayerPropertiesPanel extends ConsumerWidget {
         }
       }
     }
-    final readOnly = layer.locked;
+    final readOnly = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, layer),
+      ),
+    );
 
     return ColoredBox(
       color: colors.panel,
@@ -281,7 +286,10 @@ LayerTransformEditorPropertyState _audioPropertyState({
       selectionState.primaryProperty?.layerId == layerId &&
           selectionState.primaryProperty?.propertyId == propertyId ||
       selectionState.selectedProperties.contains(
-        TimelineAnimatedPropertySelection(layerId: layerId, propertyId: propertyId),
+        TimelineAnimatedPropertySelection(
+          layerId: layerId,
+          propertyId: propertyId,
+        ),
       );
   return layerTransformEditorPropertyStateFromTimeline(
     groups: groups,
@@ -389,8 +397,7 @@ class _AudioPropertyRowState extends State<_AudioPropertyRow> {
   @override
   void didUpdateWidget(covariant _AudioPropertyRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_draft != null &&
-        (_draft! - widget.value).abs() < 0.000001) {
+    if (_draft != null && (_draft! - widget.value).abs() < 0.000001) {
       _draft = null;
     }
     if (_draft == null && oldWidget.value != widget.value) {
@@ -561,11 +568,7 @@ class _AudioToggleRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label).xSmall.foreground),
-          EditorSwitch(
-            value: value,
-            enabled: enabled,
-            onChanged: onChanged,
-          ),
+          EditorSwitch(value: value, enabled: enabled, onChanged: onChanged),
         ],
       ),
     );

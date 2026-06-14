@@ -17,6 +17,33 @@ enum TimelineViewMode { dopeSheet, graphEditor }
 
 enum TimelineTransformTarget { layer, cel }
 
+class TimelineLayerLockKey {
+  const TimelineLayerLockKey({
+    required this.compositionId,
+    required this.layerId,
+  });
+
+  final int compositionId;
+  final int layerId;
+
+  @override
+  bool operator ==(Object other) {
+    return other is TimelineLayerLockKey &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, layerId);
+}
+
+TimelineLayerLockKey timelineLayerLockKeyForLayer(EngineLayerSnapshot layer) {
+  return TimelineLayerLockKey(
+    compositionId: layer.compositionId,
+    layerId: layer.id,
+  );
+}
+
 class TimelinePanelState {
   static const double absoluteMinPixelsPerFrame = 0.001;
   static const double minPixelsPerFrame = 4;
@@ -26,6 +53,7 @@ class TimelinePanelState {
   final int? activeCompositionId;
   final int activeLayerId;
   final Set<int> selectedLayerIds;
+  final Set<TimelineLayerLockKey> softLockedLayerIds;
   final Set<int> expandedLayerIds;
   final Set<TimelineCelSelection> selectedCels;
   final List<TimelineCelSelection> celClipboard;
@@ -69,6 +97,7 @@ class TimelinePanelState {
     required this.activeCompositionId,
     required this.activeLayerId,
     required this.selectedLayerIds,
+    required this.softLockedLayerIds,
     required this.expandedLayerIds,
     required this.selectedCels,
     required this.celClipboard,
@@ -108,6 +137,7 @@ class TimelinePanelState {
     activeCompositionId: null,
     activeLayerId: 0,
     selectedLayerIds: {},
+    softLockedLayerIds: <TimelineLayerLockKey>{},
     expandedLayerIds: {},
     selectedCels: {},
     celClipboard: [],
@@ -147,6 +177,7 @@ class TimelinePanelState {
     int? Function()? activeCompositionId,
     int? activeLayerId,
     Set<int>? selectedLayerIds,
+    Set<TimelineLayerLockKey>? softLockedLayerIds,
     Set<int>? expandedLayerIds,
     Set<TimelineCelSelection>? selectedCels,
     List<TimelineCelSelection>? celClipboard,
@@ -188,6 +219,7 @@ class TimelinePanelState {
           : this.activeCompositionId,
       activeLayerId: activeLayerId ?? this.activeLayerId,
       selectedLayerIds: selectedLayerIds ?? this.selectedLayerIds,
+      softLockedLayerIds: softLockedLayerIds ?? this.softLockedLayerIds,
       expandedLayerIds: expandedLayerIds ?? this.expandedLayerIds,
       selectedCels: selectedCels ?? this.selectedCels,
       celClipboard: celClipboard ?? this.celClipboard,
@@ -237,6 +269,14 @@ class TimelinePanelState {
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
     );
   }
+}
+
+bool timelineLayerIsEditLocked(
+  TimelinePanelState state,
+  EngineLayerSnapshot layer,
+) {
+  return layer.locked ||
+      state.softLockedLayerIds.contains(timelineLayerLockKeyForLayer(layer));
 }
 
 class TimelineCelSelection {

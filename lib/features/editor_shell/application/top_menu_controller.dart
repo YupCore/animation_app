@@ -8,7 +8,6 @@ import 'package:animation_app/features/editor_shell/domain/editor_dock_models.da
 import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart';
 import 'package:animation_app/features/right_panel/application/media_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
-import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';

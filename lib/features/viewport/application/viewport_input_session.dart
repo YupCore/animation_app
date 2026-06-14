@@ -106,15 +106,15 @@ bool canForwardEngineViewportPointer({
   final isBrushTool = isEngineBrushTool(selectedTool);
   final isTransformTool =
       isEngineTransformTool(selectedTool) && transformGestureEnabled;
+  final toolInputEnabled =
+      activeLayerAcceptsInput && (isBrushTool || isTransformTool);
   switch (type) {
     case EnginePointerEventType.down:
-      return (isBrushTool && activeLayerAcceptsInput) || isTransformTool;
+      return toolInputEnabled;
     case EnginePointerEventType.move:
-      return ((isBrushTool && activeLayerAcceptsInput) || isTransformTool) &&
-          forwardedEngineStrokeActive;
+      return toolInputEnabled && forwardedEngineStrokeActive;
     case EnginePointerEventType.hover:
-      return ((isBrushTool && activeLayerAcceptsInput) || isTransformTool) &&
-          !forwardedEngineStrokeActive;
+      return toolInputEnabled && !forwardedEngineStrokeActive;
     case EnginePointerEventType.up:
     case EnginePointerEventType.cancel:
       return forwardedEngineStrokeActive;

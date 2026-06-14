@@ -17,11 +17,13 @@ class TimelineLayerRangePopoverButton extends StatelessWidget {
   const TimelineLayerRangePopoverButton({
     required this.layer,
     required this.durationFrames,
+    required this.enabled,
     super.key,
   });
 
   final EngineLayerSnapshot layer;
   final int durationFrames;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class TimelineLayerRangePopoverButton extends StatelessWidget {
         TimelineTinyButton(
           key: ValueKey('timeline-layer-range-popover-${layer.id}'),
           label: 'Range',
-          enabled: true,
+          enabled: enabled,
           selected: false,
           onTap: () {
             unawaited(
@@ -48,7 +50,7 @@ class TimelineLayerRangePopoverButton extends StatelessWidget {
                   child: _LayerRangeControls(
                     layer: layer,
                     durationFrames: durationFrames,
-                    enabled: true,
+                    enabled: enabled,
                   ),
                 ),
               ).future,

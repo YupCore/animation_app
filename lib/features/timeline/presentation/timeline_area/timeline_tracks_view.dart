@@ -8,6 +8,7 @@ import 'package:animation_app/features/timeline/application/timeline_graph_contr
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_range_editing.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_range_blocks.dart';
@@ -558,6 +559,11 @@ class TimelineTrackRow extends ConsumerWidget {
                     );
               })
               .toList(growable: false);
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, layer),
+      ),
+    );
 
     final row = Listener(
       onPointerDown: (event) {
@@ -604,7 +610,7 @@ class TimelineTrackRow extends ConsumerWidget {
                       : selected
                       ? 0.2
                       : 0.14,
-                ),
+                )!,
           child: Stack(
             children: [
               if (rasterTimeline != null && layerVisible)
@@ -654,6 +660,7 @@ class TimelineTrackRow extends ConsumerWidget {
                       selected: selectedCels.any(
                         (selected) => selected.matchesExposure(exposure),
                       ),
+                      editable: !editLocked,
                       labelColor: labelColor,
                     ),
                 if (layerVisible)
@@ -669,6 +676,7 @@ class TimelineTrackRow extends ConsumerWidget {
                     maxStartFrame: exposureBounds?.startFrame,
                     minEndFrame: exposureBounds?.endFrameExclusive,
                     showBody: false,
+                    showHandles: !editLocked,
                     labelColor: labelColor,
                   ),
               ] else if (layerVisible)
@@ -697,7 +705,8 @@ class TimelineTrackRow extends ConsumerWidget {
                   pixelsPerFrame: pixelsPerFrame,
                   active: active,
                   bodyInteractive: true,
-                  bodyMovable: !layer.locked,
+                  bodyMovable: !editLocked,
+                  showHandles: !editLocked,
                   labelColor: labelColor,
                 ),
             ],
@@ -709,7 +718,8 @@ class TimelineTrackRow extends ConsumerWidget {
       return row;
     }
     return DragTarget<EngineFrameLibraryFrame>(
-      onWillAcceptWithDetails: (_) => layer.kind == EngineLayerKind.raster,
+      onWillAcceptWithDetails: (_) =>
+          layer.kind == EngineLayerKind.raster && !editLocked,
       onAcceptWithDetails: (details) {
         final renderBox = context.findRenderObject() as widgets.RenderBox?;
         if (renderBox == null) {

@@ -389,7 +389,7 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
             : 0,
       ),
     );
-    final activeLayerAcceptsInput = ref.watch(
+    final activeLayerAcceptsBrushInput = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => _activeLayerAcceptsInputForTimelineState(
           state,
@@ -403,6 +403,9 @@ class _ViewportEngineHostState extends ConsumerState<_ViewportEngineHost> {
             timelineActiveLayerAcceptsTransform(state, activeCompositionId),
       ),
     );
+    final activeLayerAcceptsInput = (selectedTool == ToolId.transform
+        ? activeLayerAcceptsTransform
+        : activeLayerAcceptsBrushInput);
     if (engineInitialized && !projectReady && !_restoreCandidateRequested) {
       _restoreCandidateRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -660,7 +663,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
       (layer) =>
           layer.id == timelineState.activeLayerId &&
           layer.visible &&
-          !layer.locked,
+          !timelineLayerIsEditLocked(timelineState, layer),
     );
     if (activeLayers.isEmpty) {
       return;
@@ -798,7 +801,17 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
             timelineActiveLayerAcceptsBrushInput(state, activeCompositionId),
       ),
     );
-    final activeLayerAcceptsInput = timelineBrushInputEnabled && !historyBusy;
+    final timelineTransformInputEnabled = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) =>
+            timelineActiveLayerAcceptsTransform(state, activeCompositionId),
+      ),
+    );
+    final activeLayerAcceptsInput =
+        (selectedTool == ToolId.transform
+            ? timelineTransformInputEnabled
+            : timelineBrushInputEnabled) &&
+        !historyBusy;
     _engineReadyForInput = engineInitialized && projectReady;
     _activeLayerAcceptsInput = activeLayerAcceptsInput;
     _activeCompositionId = activeCompositionId;
@@ -820,9 +833,10 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     );
     ref.listen(
       timelinePanelControllerProvider.select(
-        (state) => _activeLayerAcceptsInputForTimelineState(
+        (state) => _activeLayerAcceptsViewportToolInput(
           state,
           activeCompositionId,
+          selectedTool,
         ),
       ),
       (previous, next) {
@@ -1084,12 +1098,17 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
       if (pickedLayer == null) {
         return;
       }
-
       if (timelineState.activeLayerId != pick.layerId) {
         await timelineController.selectLayer(pickedLayer);
         if (_disposed || _pendingCursorPickPointer != event.pointer) {
           return;
         }
+      }
+      if (timelineLayerIsEditLocked(timelineState, pickedLayer) ||
+          !pickedLayer.visible ||
+          !pickedLayer.containsFrame(timelineState.activeFrame)) {
+        _clearTransformDragBaseline();
+        return;
       }
 
       await timelineController.setTransformTarget(
@@ -1123,7 +1142,7 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
         context: _buildInputContext(
           selectedTool: ToolId.transform,
           activeCompositionId: activeCompositionId,
-          activeLayerAcceptsInput: activeLayerAcceptsInput,
+          activeLayerAcceptsInput: true,
         ),
         postPointer: _postPointer,
       );
@@ -1219,7 +1238,9 @@ MouseCursor _viewportCursor({
     return SystemMouseCursors.basic;
   }
   if (selectedTool == ToolId.transform) {
-    return SystemMouseCursors.move;
+    return activeLayerAcceptsInput
+        ? SystemMouseCursors.move
+        : SystemMouseCursors.basic;
   }
   if (isEngineBrushTool(selectedTool)) {
     return activeLayerAcceptsInput
@@ -1268,6 +1289,16 @@ bool _activeLayerAcceptsInputForTimelineState(
   // here so brush and transform input remain live while a preview frame
   // is still being published during playback.
   return timelineActiveLayerAcceptsBrushInput(state, activeCompositionId);
+}
+
+bool _activeLayerAcceptsViewportToolInput(
+  TimelinePanelState state,
+  int activeCompositionId,
+  ToolId selectedTool,
+) {
+  return selectedTool == ToolId.transform
+      ? timelineActiveLayerAcceptsTransform(state, activeCompositionId)
+      : _activeLayerAcceptsInputForTimelineState(state, activeCompositionId);
 }
 
 class _ViewportCompositionDropTarget extends ConsumerStatefulWidget {

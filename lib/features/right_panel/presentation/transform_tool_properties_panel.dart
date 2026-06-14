@@ -23,9 +23,11 @@ class TransformToolPropertiesPanel extends ConsumerWidget {
       return const Center(child: Text('No active layer selected'));
     }
 
+    final readOnly = timelineLayerIsEditLocked(timelineState, activeLayer);
     final isRaster = activeLayer.kind == EngineLayerKind.raster;
     final artworkAvailable =
         isRaster &&
+        !readOnly &&
         timelineState.activeCelDrawingId > 0 &&
         timelineState.activeCelTransform != null;
     final artworkTransform = timelineState.activeCelTransform;
@@ -43,7 +45,7 @@ class TransformToolPropertiesPanel extends ConsumerWidget {
                 active:
                     timelineState.transformTarget ==
                     TimelineTransformTarget.layer,
-                editable: true,
+                editable: !readOnly,
                 onActivate: () => unawaited(
                   ref
                       .read(timelinePanelControllerProvider.notifier)
@@ -60,8 +62,9 @@ class TransformToolPropertiesPanel extends ConsumerWidget {
                   showStopwatch: false,
                   showReset: false,
                   readOnly:
+                      readOnly ||
                       timelineState.transformTarget !=
-                      TimelineTransformTarget.layer,
+                          TimelineTransformTarget.layer,
                   onPreview: (next) {
                     unawaited(
                       ref
@@ -112,8 +115,9 @@ class TransformToolPropertiesPanel extends ConsumerWidget {
                           showOpacity: false,
                           showReset: false,
                           readOnly:
+                              readOnly ||
                               timelineState.transformTarget !=
-                              TimelineTransformTarget.cel,
+                                  TimelineTransformTarget.cel,
                           onPreview: (next) {
                             unawaited(
                               ref

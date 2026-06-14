@@ -74,7 +74,7 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     required TimelineAnimatedPropertyId propertyId,
   }) async {
     final compositionId = _activeCompositionIdForLayer(layer);
-    if (compositionId == null || layer.locked) {
+    if (compositionId == null || isLayerEditLocked(layer)) {
       return;
     }
     final before = captureTimelinePropertyChannelSnapshots(
@@ -238,7 +238,7 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     required TimelineAnimatedPropertyId propertyId,
   }) async {
     final compositionId = _activeCompositionIdForLayer(layer);
-    if (compositionId == null || layer.locked) {
+    if (compositionId == null || isLayerEditLocked(layer)) {
       return;
     }
     final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];

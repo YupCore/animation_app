@@ -5,6 +5,7 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_curve_style.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_edit.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -28,7 +29,11 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final documentState = ref.watch(
       timelinePanelControllerProvider.select(
-        (state) => (state.layers, state.animatedPropertyGroupsByLayerId),
+        (state) => (
+          state.layers,
+          state.animatedPropertyGroupsByLayerId,
+          state.softLockedLayerIds,
+        ),
       ),
     );
     final selectionState = ref.watch(
@@ -50,6 +55,12 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
       selectedKeyframes: selectionState.$3,
       groupsByLayerId: documentState.$2,
     );
+    final lockedLayerIds = {
+      for (final layer in documentState.$1)
+        if (layer.locked ||
+            documentState.$3.contains(timelineLayerLockKeyForLayer(layer)))
+          layer.id,
+    };
     final summary = _buildInspectorSummary(
       layers: documentState.$1,
       selectedProperty: selectionState.$1,
@@ -59,6 +70,7 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
       anchor: selectionState.$4,
       groupsByLayerId: documentState.$2,
       curveStyleResolver: styleResolver,
+      lockedLayerIds: lockedLayerIds,
     );
     final colors = ColorScheme.of(context);
     return DecoratedBox(
@@ -260,6 +272,7 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
             child: _TimelineGraphInterpolationSelect(
               fieldKey: const ValueKey('timeline-graph-keyframe-interpolation'),
               value: keyframe.interpolation,
+              enabled: !summary.locked,
               onChanged: (next) => unawaited(
                 graphController.applyGraphEdit(
                   TimelineGraphEditTransaction(
@@ -276,7 +289,7 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
             label: 'Frame',
             child: _TimelineGraphNumberField(
               fieldKey: const ValueKey('timeline-graph-keyframe-frame-input'),
-              enabled: true,
+              enabled: !summary.locked,
               value: keyframe.frameIndex.toDouble(),
               decimals: 0,
               suffix: 'frm',
@@ -304,7 +317,7 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
             label: 'Value',
             child: _TimelineGraphNumberField(
               fieldKey: const ValueKey('timeline-graph-keyframe-value-input'),
-              enabled: true,
+              enabled: !summary.locked,
               value: keyframe.value,
               decimals: 3,
               onSubmitted: (next) {
@@ -351,7 +364,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
             child: _TimelineGraphTangentModeSelect(
               fieldKey: const ValueKey('timeline-graph-left-tangent-mode'),
               value: keyframe.inTangentMode,
-              enabled: true,
+              enabled: !summary.locked,
               onChanged: (next) => unawaited(
                 graphController.applyGraphEdit(
                   TimelineGraphEditTransaction(
@@ -373,7 +386,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
             label: 'Left Slope',
             child: _TimelineGraphNumberField(
               fieldKey: const ValueKey('timeline-graph-left-slope-input'),
-              enabled: true,
+              enabled: !summary.locked,
               value: keyframe.inTangentSlope,
               decimals: 3,
               suffix: 'slope',
@@ -399,7 +412,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
             child: _TimelineGraphTangentModeSelect(
               fieldKey: const ValueKey('timeline-graph-right-tangent-mode'),
               value: keyframe.outTangentMode,
-              enabled: true,
+              enabled: !summary.locked,
               onChanged: (next) => unawaited(
                 graphController.applyGraphEdit(
                   TimelineGraphEditTransaction(
@@ -421,7 +434,7 @@ class _TimelineGraphTangentsSection extends ConsumerWidget {
             label: 'Right Slope',
             child: _TimelineGraphNumberField(
               fieldKey: const ValueKey('timeline-graph-right-slope-input'),
-              enabled: true,
+              enabled: !summary.locked,
               value: keyframe.outTangentSlope,
               decimals: 3,
               suffix: 'slope',
@@ -472,6 +485,7 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
               value:
                   summary.activeKeyframe?.interpolation ??
                   EngineAnimationInterpolationMode.linear,
+              enabled: !summary.locked,
               onChanged: (next) => unawaited(
                 graphController.applyGraphEdit(
                   TimelineGraphEditTransaction(
@@ -490,7 +504,7 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
               fieldKey: const ValueKey(
                 'timeline-graph-batch-frame-offset-input',
               ),
-              enabled: true,
+              enabled: !summary.locked,
               value: 0,
               decimals: 0,
               suffix: 'delta',
@@ -520,7 +534,7 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
               fieldKey: const ValueKey(
                 'timeline-graph-batch-value-offset-input',
               ),
-              enabled: allowValueOffset,
+              enabled: allowValueOffset && !summary.locked,
               value: 0,
               decimals: 3,
               suffix: 'delta',
@@ -565,11 +579,13 @@ class _TimelineGraphInterpolationSelect extends StatelessWidget {
   const _TimelineGraphInterpolationSelect({
     required this.fieldKey,
     required this.value,
+    required this.enabled,
     required this.onChanged,
   });
 
   final Key fieldKey;
   final EngineAnimationInterpolationMode value;
+  final bool enabled;
   final ValueChanged<EngineAnimationInterpolationMode> onChanged;
 
   @override
@@ -578,12 +594,14 @@ class _TimelineGraphInterpolationSelect extends StatelessWidget {
       key: fieldKey,
       value: value,
       itemBuilder: (context, item) => Text(_interpolationLabel(item)).small,
-      onChanged: (next) {
-        if (next == null) {
-          return;
-        }
-        onChanged(next);
-      },
+      onChanged: !enabled
+          ? null
+          : (next) {
+              if (next == null) {
+                return;
+              }
+              onChanged(next);
+            },
       popup: SelectPopup(
         items: SelectItemList(
           children: [
@@ -993,6 +1011,7 @@ enum _TimelineGraphInspectorMode {
 class _TimelineGraphInspectorSummary {
   const _TimelineGraphInspectorSummary({
     required this.mode,
+    required this.locked,
     required this.activeLayer,
     required this.activePropertyLabel,
     required this.activeChannel,
@@ -1008,6 +1027,7 @@ class _TimelineGraphInspectorSummary {
   });
 
   final _TimelineGraphInspectorMode mode;
+  final bool locked;
   final EngineLayerSnapshot? activeLayer;
   final String? activePropertyLabel;
   final TimelineGraphChannelAddress? activeChannel;
@@ -1057,6 +1077,7 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   required TimelineKeyframeSelection? anchor,
   required Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId,
   required TimelineGraphCurveStyleResolver curveStyleResolver,
+  required Set<int> lockedLayerIds,
 }) {
   final activeLayer = activeChannel == null
       ? (selectedProperty == null
@@ -1102,8 +1123,18 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
     selectedPropertyCount: selectedProperties.length,
     selectedKeyframes: selectedKeyframes,
   );
+  final locked =
+      (activeChannel != null &&
+          lockedLayerIds.contains(activeChannel.layerId)) ||
+      selectedKeyframes.any(
+        (selection) => lockedLayerIds.contains(selection.layerId),
+      ) ||
+      selectedProperties.any(
+        (selection) => lockedLayerIds.contains(selection.layerId),
+      );
   return _TimelineGraphInspectorSummary(
     mode: mode,
+    locked: locked,
     activeLayer: activeLayer,
     activePropertyLabel: activePropertyLabel,
     activeChannel: activeChannel,

@@ -26,7 +26,7 @@ bool timelineActiveLayerAcceptsBrushInput(
     return false;
   }
   return layer.visible &&
-      !layer.locked &&
+      !timelineLayerIsEditLocked(state, layer) &&
       layer.kind == EngineLayerKind.raster &&
       layer.containsFrame(state.activeFrame);
 }
@@ -40,7 +40,7 @@ bool timelineActiveLayerAcceptsTransform(
     return false;
   }
   return layer.visible &&
-      !layer.locked &&
+      !timelineLayerIsEditLocked(state, layer) &&
       layer.containsFrame(state.activeFrame);
 }
 

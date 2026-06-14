@@ -45,6 +45,7 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     }
     final targetLayer = state.layers.where((layer) => layer.id == layerId);
     if (targetLayer.isEmpty ||
+        isLayerEditLocked(targetLayer.first) ||
         targetLayer.first.kind != EngineLayerKind.raster ||
         !targetLayer.first.containsFrame(frameIndex)) {
       return;
@@ -256,6 +257,12 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
       );
       return;
     }
+    if (_spansHitLockedLayer(spans)) {
+      state = state.copyWith(
+        errorMessage: () => 'Paste cels failed: target layer is locked.',
+      );
+      return;
+    }
     await _runUndoableRasterCelBatchEdit(
       label: 'Paste Cels',
       compositionId: compositionId,
@@ -270,6 +277,12 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     final compositionId = state.activeCompositionId;
     final selected = state.selectedCels;
     if (compositionId == null || selected.isEmpty) {
+      return;
+    }
+    if (_selectedCelsHitLockedLayer(selected)) {
+      state = state.copyWith(
+        errorMessage: () => 'Delete cels failed: target layer is locked.',
+      );
       return;
     }
     final spans = buildTimelineDeleteSpans(cels: selected);
@@ -305,6 +318,12 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
       timelinesByLayerId: state.rasterLayerTimelinesByLayerId,
     );
     if (spans.isEmpty) {
+      return;
+    }
+    if (_spansHitLockedLayer(spans)) {
+      state = state.copyWith(
+        errorMessage: () => 'Move cels failed: target layer is locked.',
+      );
       return;
     }
     await _runUndoableRasterCelBatchEdit(
@@ -421,6 +440,7 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     final layer = state.layers.where((entry) => entry.id == exposure.layerId);
     final timeline = state.rasterLayerTimelinesByLayerId[exposure.layerId];
     if (layer.isEmpty ||
+        isLayerEditLocked(layer.first) ||
         layer.first.kind != EngineLayerKind.raster ||
         timeline == null ||
         !timeline.exposures.any(
@@ -525,6 +545,7 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     }
     final activeLayer = state.layers.where((layer) => layer.id == layerId);
     if (activeLayer.isEmpty ||
+        isLayerEditLocked(activeLayer.first) ||
         activeLayer.first.kind != EngineLayerKind.raster ||
         !activeLayer.first.containsFrame(frameIndex)) {
       return;
@@ -598,6 +619,7 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     final activeLayer = state.layers.where((layer) => layer.id == layerId);
     final timeline = state.rasterLayerTimelinesByLayerId[layerId];
     if (activeLayer.isEmpty ||
+        isLayerEditLocked(activeLayer.first) ||
         activeLayer.first.kind != EngineLayerKind.raster ||
         timeline == null) {
       return;
@@ -656,6 +678,10 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
     required EnginePrePostBehavior preBehavior,
     required EnginePrePostBehavior postBehavior,
   }) async {
+    final activeLayer = state.layers.where((layer) => layer.id == layerId);
+    if (activeLayer.isEmpty || isLayerEditLocked(activeLayer.first)) {
+      return;
+    }
     try {
       await ref
           .read(engineServiceProvider.notifier)
@@ -697,6 +723,33 @@ extension TimelinePanelRasterCelActions on TimelinePanelController {
       return;
     }
     state = state.copyWith(selectedCels: const {});
+  }
+
+  bool _selectedCelsHitLockedLayer(Iterable<TimelineCelSelection> cels) {
+    for (final cel in cels) {
+      final layer = _layerById(cel.layerId);
+      if (layer != null && isLayerEditLocked(layer)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _spansHitLockedLayer(Iterable<EngineRasterCelEditSpan> spans) {
+    for (final span in spans) {
+      final sourceLayer = _layerById(span.sourceLayerId);
+      if (sourceLayer != null && isLayerEditLocked(sourceLayer)) {
+        return true;
+      }
+      if (span.targetLayerId == 0) {
+        continue;
+      }
+      final targetLayer = _layerById(span.targetLayerId);
+      if (targetLayer != null && isLayerEditLocked(targetLayer)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void _applyActiveRasterExposureOptions({

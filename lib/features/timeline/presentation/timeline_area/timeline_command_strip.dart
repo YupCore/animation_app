@@ -33,6 +33,7 @@ class TimelineCommandStrip extends ConsumerWidget {
           state.fpsNumerator,
           state.fpsDenominator,
           state.durationFrames,
+          state.softLockedLayerIds,
         ),
       ),
     );
@@ -41,7 +42,11 @@ class TimelineCommandStrip extends ConsumerWidget {
     final layer = activeLayer.isEmpty ? null : activeLayer.first;
     final frameInLayer = layer?.containsFrame(timeline.$7) ?? false;
     final paintLayerSelected = layer?.kind == EngineLayerKind.raster;
-    final enabled = paintLayerSelected && rasterTimeline != null;
+    final editLocked =
+        layer != null &&
+        (layer.locked ||
+            timeline.$11.contains(timelineLayerLockKeyForLayer(layer)));
+    final enabled = paintLayerSelected && rasterTimeline != null && !editLocked;
     final celEnabled = enabled && frameInLayer;
     final graphMode = timeline.$1 == TimelineViewMode.graphEditor;
     final controller = ref.read(timelinePanelControllerProvider.notifier);
@@ -154,6 +159,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                           TimelineLayerRangePopoverButton(
                             layer: layer,
                             durationFrames: timeline.$10,
+                            enabled: !editLocked,
                           ),
                         if (paintLayerSelected && rasterTimeline != null)
                           TimelineExposurePopoverButton(
@@ -161,6 +167,7 @@ class TimelineCommandStrip extends ConsumerWidget {
                             rasterTimeline: rasterTimeline,
                           ),
                       ],
+                      const SizedBox(width: 6),
                     ],
                   ),
                 ),

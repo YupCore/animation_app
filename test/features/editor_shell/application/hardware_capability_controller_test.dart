@@ -1,5 +1,4 @@
 import 'package:animation_app/features/editor_shell/application/hardware_capability_controller.dart';
-import 'package:animation_app/features/editor_shell/domain/hardware_capability_state.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

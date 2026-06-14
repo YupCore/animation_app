@@ -852,6 +852,117 @@ void main() {
   );
 
   test(
+    'soft locked layers reject user edit commands without blocking animation state',
+    () async {
+      final layer = _layer(id: 12, positionX: 14, positionY: 18);
+      final animatedGroups = [
+        _animatedGroup(
+          layerId: 12,
+          propertyId: TimelineTransformPropertyId.rotation,
+          valuesByFrame: const {
+            2: [10],
+            6: [30],
+          },
+        ),
+      ];
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 2;
+      fakeEngine.animatedPropertyGroupOverrides[12] = animatedGroups;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 2,
+          animatedPropertyGroups: animatedGroups,
+        ),
+      );
+
+      controller.toggleLayerSoftLock(layer);
+
+      expect(
+        timelineLayerIsEditLocked(
+          container.read(timelinePanelControllerProvider),
+          layer,
+        ),
+        isTrue,
+      );
+      expect(
+        container
+            .read(timelinePanelControllerProvider)
+            .animatedPropertyGroupsByLayerId[12],
+        isNotEmpty,
+      );
+
+      await timelineSelectionController(container).selectKeyframe(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        frameIndex: 2,
+      );
+      await controller.togglePropertyAnimationForLayer(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation,
+      );
+      await controller.togglePropertyKeyAtCurrentFrame(
+        layer: layer,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      );
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: const TimelineGraphMoveOperation(
+                timeDeltaUnits: 2 * engineAnimationTimeUnitsPerFrame,
+              ),
+            ),
+          );
+      await controller.setLayerProperties(
+        layer,
+        properties: const TimelineLayerProperties(
+          anchorX: 0,
+          anchorY: 0,
+          positionX: 40,
+          positionY: 50,
+          scaleX: 1,
+          scaleY: 1,
+          rotationDegrees: 12,
+          opacity: 1,
+        ),
+      );
+      await controller.setLayerBlendMode(
+        layer,
+        blendMode: EngineLayerBlendMode.multiply,
+      );
+      await controller.setLayerFrameRange(
+        layer,
+        startFrame: 4,
+        endFrameExclusive: 40,
+      );
+
+      final keyframes = fakeEngine
+          .animatedPropertyGroupOverrides[12]!
+          .single
+          .channels
+          .single
+          .keyframes;
+      expect(keyframes.map((entry) => entry.frameIndex), [2, 6]);
+      expect(fakeEngine.layerPropertiesCalls, isEmpty);
+      expect(fakeEngine.blendModeCalls, isEmpty);
+      expect(fakeEngine.layerFrameRangeCalls, isEmpty);
+    },
+  );
+
+  test(
     'refreshActiveCompositionLayers clears rows when project is not ready',
     () async {
       final fakeEngine = _TimelineEngineService(

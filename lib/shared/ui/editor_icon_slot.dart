@@ -5,24 +5,30 @@ class EditorIconSlot extends StatelessWidget {
   final double width;
   final double height;
   final Widget child;
+  final BorderRadiusGeometry? borderRadius;
 
   const EditorIconSlot({
     super.key,
     required this.width,
     required this.child,
     this.height = 16,
+    this.borderRadius,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
 
-    return Container(
-      width: width,
-      height: height,
-      color: colors.iconSlot,
-      alignment: Alignment.center,
-      child: child,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.iconSlot,
+        borderRadius: borderRadius,
+      ),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Center(child: child),
+      ),
     );
   }
 }

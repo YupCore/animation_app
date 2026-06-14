@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
+import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_layer_effect_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -604,10 +605,9 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
               value: definition.clampStored(currentValue),
             );
         await controller.refreshActiveCompositionLayers();
-        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
-          layerId: layer.layerId,
-          propertyId: propertyId,
-        );
+        ref
+            .read(timelineSelectionControllerProvider.notifier)
+            .selectProperty(layerId: layer.layerId, propertyId: propertyId);
       }
       await _reloadEffectStack(layer, preserveExpanded: true);
     } catch (error) {
@@ -655,10 +655,9 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
               value: definition.clampStored(currentValue),
             );
         await controller.refreshActiveCompositionLayers();
-        ref.read(timelineSelectionControllerProvider.notifier).selectProperty(
-          layerId: layer.layerId,
-          propertyId: propertyId,
-        );
+        ref
+            .read(timelineSelectionControllerProvider.notifier)
+            .selectProperty(layerId: layer.layerId, propertyId: propertyId);
       }
       await _reloadEffectStack(layer, preserveExpanded: true);
     } catch (error) {
@@ -869,20 +868,20 @@ class _FxEffectHeaderState extends State<_FxEffectHeader> {
                   ),
                 ),
               ),
-               AppSmallIconButton(
-                 key: ValueKey('fx-effect-${widget.effect.effectIndex}-reset'),
-                 tooltip: 'Reset effect',
-                 enabled: !widget.readOnly,
-                 onPressed: widget.onReset,
-                 child: const Icon(LucideIcons.rotateCcw, size: 12),
-               ),
-               const SizedBox(width: 2),
-               AppSmallIconButton(
-                 key: ValueKey('fx-effect-${widget.effect.effectIndex}-remove'),
-                 tooltip: 'Remove effect',
-                 enabled: !widget.readOnly,
-                 onPressed: widget.onRemove,
-                 child: const Icon(LucideIcons.trash2, size: 12),
+              AppSmallIconButton(
+                key: ValueKey('fx-effect-${widget.effect.effectIndex}-reset'),
+                tooltip: 'Reset effect',
+                enabled: !widget.readOnly,
+                onPressed: widget.onReset,
+                child: const Icon(LucideIcons.rotateCcw, size: 12),
+              ),
+              const SizedBox(width: 2),
+              AppSmallIconButton(
+                key: ValueKey('fx-effect-${widget.effect.effectIndex}-remove'),
+                tooltip: 'Remove effect',
+                enabled: !widget.readOnly,
+                onPressed: widget.onRemove,
+                child: const Icon(LucideIcons.trash2, size: 12),
               ),
             ],
           ),
@@ -1590,7 +1589,7 @@ ProviderListenable<_ActiveFxLayerContext?> _activeFxLayerSelection() {
           compositionId: compositionId,
           layerId: layer.id,
           name: layer.name,
-          locked: layer.locked,
+          locked: timelineLayerIsEditLocked(state, layer),
         );
       }
     }

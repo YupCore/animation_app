@@ -446,6 +446,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     }
 
     final movingLayer = layers[oldIndex];
+    if (isLayerEditLocked(movingLayer)) {
+      return;
+    }
     final compositionId = _activeCompositionIdForLayer(movingLayer);
     if (compositionId == null) {
       return;
@@ -483,6 +486,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       return;
     }
     final movingLayer = layers[oldIndex];
+    if (isLayerEditLocked(movingLayer)) {
+      return;
+    }
     final compositionId = _activeCompositionIdForLayer(movingLayer);
     if (compositionId == null) {
       return;
@@ -839,7 +845,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     EngineLayerSnapshot layer, {
     required EngineLayerBlendMode blendMode,
   }) async {
-    if (layer.kind == EngineLayerKind.audio || layer.blendMode == blendMode) {
+    if (layer.kind == EngineLayerKind.audio ||
+        layer.blendMode == blendMode ||
+        isLayerEditLocked(layer)) {
       return;
     }
     final compositionId = _activeCompositionIdForLayer(layer);

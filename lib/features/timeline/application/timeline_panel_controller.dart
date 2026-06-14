@@ -57,6 +57,21 @@ class TimelinePanelController extends _$TimelinePanelController {
   TimelineSelectionState get _selectionState =>
       ref.read(timelineSelectionControllerProvider);
 
+  bool isLayerEditLocked(EngineLayerSnapshot layer) =>
+      timelineLayerIsEditLocked(state, layer);
+
+  void toggleLayerSoftLock(EngineLayerSnapshot layer) {
+    final nextLocks = Set<TimelineLayerLockKey>.from(state.softLockedLayerIds);
+    final key = timelineLayerLockKeyForLayer(layer);
+    if (!nextLocks.remove(key)) {
+      nextLocks.add(key);
+    }
+    state = state.copyWith(
+      softLockedLayerIds: nextLocks,
+      errorMessage: () => null,
+    );
+  }
+
   // ---- Playback public facade. The state machine lives in
   // ---- `TimelinePlaybackDriver`; these methods just forward so the
   // ---- call sites can stay stable across refactors. ----
@@ -86,7 +101,7 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (layer.locked || layer.kind != EngineLayerKind.audio) {
+    if (isLayerEditLocked(layer) || layer.kind != EngineLayerKind.audio) {
       return;
     }
     final before = timelineSampleAudioLayerProperties(
@@ -98,20 +113,22 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (before == after) {
       return;
     }
-    await ref.read(editorHistoryControllerProvider.notifier).perform(
-      ValueChangeHistoryCommand<TimelineAudioLayerProperties>(
-        label: 'Audio Layer Properties',
-        before: before,
-        after: after,
-        apply: (ref, value) => ref
-            .read(timelinePanelControllerProvider.notifier)
-            ._applyAudioLayerProperties(
-              layer: layer,
-              compositionId: compositionId,
-              properties: value,
-            ),
-      ),
-    );
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<TimelineAudioLayerProperties>(
+            label: 'Audio Layer Properties',
+            before: before,
+            after: after,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                ._applyAudioLayerProperties(
+                  layer: layer,
+                  compositionId: compositionId,
+                  properties: value,
+                ),
+          ),
+        );
   }
 
   Future<void> _applyAudioLayerProperties({
@@ -122,19 +139,21 @@ class TimelinePanelController extends _$TimelinePanelController {
     if (compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (layer.locked || layer.kind != EngineLayerKind.audio) {
+    if (isLayerEditLocked(layer) || layer.kind != EngineLayerKind.audio) {
       return;
     }
     final normalized = _normalizeAudioLayerProperties(properties);
     try {
-      await ref.read(engineServiceProvider.notifier).setAudioLayerProperties(
-        compositionId: compositionId,
-        layerId: layer.id,
-        gain: normalized.gain,
-        pan: normalized.pan,
-        muted: normalized.muted,
-        solo: normalized.solo,
-      );
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setAudioLayerProperties(
+            compositionId: compositionId,
+            layerId: layer.id,
+            gain: normalized.gain,
+            pan: normalized.pan,
+            muted: normalized.muted,
+            solo: normalized.solo,
+          );
     } catch (error) {
       state = state.copyWith(
         loading: false,

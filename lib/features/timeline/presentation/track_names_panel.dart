@@ -36,7 +36,7 @@ const double _timelineLabelColumnMinWidth = 30;
 const double _timelineOrderColumnMinWidth = 24;
 const double _timelineNameColumnMinWidth = 72;
 const double _timelineFxColumnMinWidth = 24;
-const double _timelineModeColumnMinWidth = 92;
+const double _timelineModeColumnMinWidth = AppDims.timelineBlendModeWidth;
 const double _timelineParentColumnMinWidth = 72;
 const double _timelineVerticalScrollbarGutterWidth = 14;
 const double _timelineLayerIconButtonGap = 3;
@@ -369,7 +369,7 @@ class _TimelineLayerTable extends ConsumerStatefulWidget {
 class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
   double _visibilityWidth = 24;
   final double _soundWidth = 24;
-  final double _lockWidth = 20;
+  final double _lockWidth = 24;
   double _labelWidth = 32;
   double _orderWidth = 28;
   double _nameWidth = 92;
@@ -712,7 +712,7 @@ class _TimelineLayerHeaderRow extends StatelessWidget {
           _headerCell(
             key: const ValueKey('timeline-layer-header-cell-lock'),
             width: widths.lock,
-            child: Center(child: SvgPicture.asset(CustomIcon.lock, width: 11)),
+            child: const SizedBox.shrink(),
           ),
           _resizableCell(
             key: const ValueKey('timeline-layer-header-cell-label'),
@@ -758,7 +758,11 @@ class _TimelineLayerHeaderRow extends StatelessWidget {
             width: widths.mode,
             handleKey: const ValueKey('timeline-layer-resize-mode'),
             onResize: onResizeMode,
-            child: const Text('Mode').xSmall.textCenter.foreground,
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8, right: 8),
+              child: const Text('Mode').xSmall.singleLine.ellipsis.foreground,
+            ),
           ),
           _resizableCell(
             key: const ValueKey('timeline-layer-header-cell-parent'),
@@ -1474,6 +1478,11 @@ class _TimelineLayerTableRowState
     ResolvedEditorLabel resolvedLabel,
     bool expanded,
   ) {
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, widget.layer),
+      ),
+    );
     final widths = widget.widths;
     return SizedBox(
       width: widget.tableWidth,
@@ -1537,9 +1546,16 @@ class _TimelineLayerTableRowState
                 SizedBox(
                   key: ValueKey('timeline-layer-cell-lock-${widget.layer.id}'),
                   width: widths.lock,
-                  child: _TimelineIconButton(
+                  child: _TimelineLayerLockButton(
+                    layerId: widget.layer.id,
+                    editLocked: editLocked,
+                    nativeLocked: widget.layer.locked,
                     width: widths.lock,
-                    child: SvgPicture.asset(CustomIcon.lock, width: 13),
+                    onTap: () {
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .toggleLayerSoftLock(widget.layer);
+                    },
                   ),
                 ),
                 SizedBox(
@@ -1567,7 +1583,9 @@ class _TimelineLayerTableRowState
                       ? const SizedBox.shrink()
                       : _TimelineIconButton(
                           key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
+                          enabled: true,
                           width: widths.fx,
+                          onTap: () {},
                           child: SvgPicture.asset(
                             CustomIcon.fx,
                             width: 14,
@@ -1627,6 +1645,11 @@ class _TimelineLayerTableRowState
 
   Widget _buildEffectsPanel(ColorScheme colors) {
     final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, widget.layer),
+      ),
+    );
     final viewMode = ref.watch(
       timelinePanelControllerProvider.select((state) => state.viewMode),
     );
@@ -1701,26 +1724,30 @@ class _TimelineLayerTableRowState
                           viewMode,
                         ),
                       ),
-                  onToggleAnimation: () {
-                    unawaited(
-                      ref
-                          .read(timelinePanelControllerProvider.notifier)
-                          .toggleAnimatedPropertyForLayer(
-                            layer: widget.layer,
-                            propertyId: propertyId,
-                          ),
-                    );
-                  },
-                  onToggleKeyframe: () {
-                    unawaited(
-                      ref
-                          .read(timelinePanelControllerProvider.notifier)
-                          .togglePropertyKeyAtCurrentFrame(
-                            layer: widget.layer,
-                            propertyId: propertyId,
-                          ),
-                    );
-                  },
+                  onToggleAnimation: editLocked
+                      ? null
+                      : () {
+                          unawaited(
+                            ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .toggleAnimatedPropertyForLayer(
+                                  layer: widget.layer,
+                                  propertyId: propertyId,
+                                ),
+                          );
+                        },
+                  onToggleKeyframe: editLocked
+                      ? null
+                      : () {
+                          unawaited(
+                            ref
+                                .read(timelinePanelControllerProvider.notifier)
+                                .togglePropertyKeyAtCurrentFrame(
+                                  layer: widget.layer,
+                                  propertyId: propertyId,
+                                ),
+                          );
+                        },
                   onPreviousKey: () {
                     unawaited(
                       ref
@@ -1752,6 +1779,11 @@ class _TimelineLayerTableRowState
   }
 
   Widget _buildTransformPanel(ColorScheme colors) {
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, widget.layer),
+      ),
+    );
     final selectionState = ref.watch(timelineSelectionControllerProvider);
     final viewMode = ref.watch(
       timelinePanelControllerProvider.select((state) => state.viewMode),
@@ -1802,7 +1834,7 @@ class _TimelineLayerTableRowState
           timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
             widget.widths,
           ),
-          readOnly: widget.layer.locked,
+          readOnly: editLocked,
           showStopwatch: true,
           propertyStates: propertyUiState,
           value: transformValue,
@@ -2091,46 +2123,68 @@ class _TimelineLayerBlendModeCell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const popupWidth = 192.0;
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, layer),
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Select<EngineLayerBlendMode>(
-        key: ValueKey('timeline-layer-blend-mode-select-${layer.id}'),
-        value: layer.blendMode,
-        itemBuilder: (context, item) =>
-            Text(_layerBlendModeLabel(item)).xSmall.singleLine.ellipsis,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-        constraints: const BoxConstraints(minWidth: 84),
-        popupWidthConstraint: PopoverConstraint.intrinsic,
-        popupConstraints: const BoxConstraints(
-          minWidth: popupWidth,
-          maxWidth: popupWidth,
-          maxHeight: 192,
-        ),
-        onChanged: (next) {
-          if (next != null) {
-            unawaited(
-              ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  .setLayerBlendMode(layer, blendMode: next),
-            );
-          }
-        },
-        popup: SelectPopup(
-          shrinkWrap: true,
-          items: SelectItemList(
-            children: [
-              for (final mode in EngineLayerBlendMode.values)
-                SelectItemButton(
-                  value: mode,
-                  child: Text(
-                    _layerBlendModeLabel(mode),
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+      padding: const EdgeInsets.only(left: 6, right: 6),
+      child: IgnorePointer(
+        ignoring: editLocked,
+        child: Opacity(
+          opacity: editLocked ? 0.62 : 1.0,
+          child: ComponentTheme<SelectTheme>(
+            data: SelectTheme(
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            ),
+            child: Select<EngineLayerBlendMode>(
+              key: ValueKey('timeline-layer-blend-mode-select-${layer.id}'),
+              filled: true,
+              value: layer.blendMode,
+              itemBuilder: (context, item) =>
+                  Text(_layerBlendModeLabel(item)).xSmall.singleLine.ellipsis,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 0),
+              constraints: const BoxConstraints(
+                minWidth: 96,
+                minHeight: 16,
+                maxHeight: 16,
+              ),
+              popupWidthConstraint: PopoverConstraint.intrinsic,
+              popupConstraints: const BoxConstraints(
+                minWidth: popupWidth,
+                maxWidth: popupWidth,
+                maxHeight: 192,
+              ),
+              onChanged: (next) {
+                if (next != null) {
+                  unawaited(
+                    ref
+                        .read(timelinePanelControllerProvider.notifier)
+                        .setLayerBlendMode(layer, blendMode: next),
+                  );
+                }
+              },
+              popup: SelectPopup(
+                shrinkWrap: true,
+                items: SelectItemList(
+                  children: [
+                    for (final mode in EngineLayerBlendMode.values)
+                      SelectItemButton(
+                        value: mode,
+                        child: Text(
+                          _layerBlendModeLabel(mode),
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ).call,
+            ),
           ),
-        ).call,
+        ),
       ),
     );
   }
@@ -2216,8 +2270,8 @@ class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
   final String label;
   final LayerTransformEditorPropertyState state;
   final VoidCallback onSelect;
-  final VoidCallback onToggleAnimation;
-  final VoidCallback onToggleKeyframe;
+  final VoidCallback? onToggleAnimation;
+  final VoidCallback? onToggleKeyframe;
   final VoidCallback onPreviousKey;
   final VoidCallback onNextKey;
 
@@ -2244,9 +2298,9 @@ class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
                     tooltip: state.animated
                         ? 'Disable animation'
                         : 'Enable animation',
-                    enabled: true,
+                    enabled: onToggleAnimation != null,
                     selected: state.animated,
-                    onPressed: onToggleAnimation,
+                    onPressed: onToggleAnimation ?? () {},
                     child: SvgPicture.asset(
                       CustomIcon.stopwatch,
                       width: 12,
@@ -2286,9 +2340,9 @@ class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
                       tooltip: state.keyAtCurrentFrame
                           ? 'Remove key at current frame'
                           : 'Add key at current frame',
-                      enabled: state.animated,
+                      enabled: state.animated && onToggleKeyframe != null,
                       selected: state.keyAtCurrentFrame,
-                      onPressed: onToggleKeyframe,
+                      onPressed: onToggleKeyframe ?? () {},
                       child: const _TimelineTreeKeyDiamondIcon(),
                     ),
                   ),
@@ -2754,11 +2808,68 @@ class _TimelineIconButton extends StatelessWidget {
         : width;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : () {},
+      onTap: enabled ? onTap : null,
       child: Center(
         child: EditorIconSlot(
           width: slotWidth,
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
           child: enabled ? child : Opacity(opacity: 0.55, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineLayerLockButton extends StatefulWidget {
+  const _TimelineLayerLockButton({
+    required this.layerId,
+    required this.editLocked,
+    required this.nativeLocked,
+    required this.width,
+    required this.onTap,
+  });
+
+  final int layerId;
+  final bool editLocked;
+  final bool nativeLocked;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  State<_TimelineLayerLockButton> createState() =>
+      _TimelineLayerLockButtonState();
+}
+
+class _TimelineLayerLockButtonState extends State<_TimelineLayerLockButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.editLocked || _hovered;
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: _TimelineIconButton(
+        key: ValueKey('timeline-layer-lock-${widget.layerId}'),
+        enabled: !widget.nativeLocked,
+        width: widget.width,
+        onTap: widget.nativeLocked ? null : widget.onTap,
+        child: Opacity(
+          key: ValueKey('timeline-layer-lock-icon-opacity-${widget.layerId}'),
+          opacity: widget.editLocked
+              ? 1.0
+              : visible
+              ? 0.62
+              : 0.0,
+          child: SvgPicture.asset(CustomIcon.lock, width: 13),
         ),
       ),
     );

@@ -16,7 +16,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (layer.locked) {
+    if (isLayerEditLocked(layer)) {
       return;
     }
     final before = timelineLayerPropertiesFromLayer(layer);
@@ -255,7 +255,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (layer.locked) {
+    if (isLayerEditLocked(layer)) {
       return;
     }
     final normalized = normalizeTimelineLayerProperties(properties);
@@ -359,6 +359,9 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
+    if (isLayerEditLocked(layer)) {
+      return;
+    }
     if (!state.layers.any((entry) => entry.id == layer.id)) {
       return;
     }
@@ -415,6 +418,9 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     final layer = matching.first;
     final compositionId = _activeCompositionIdForLayer(layer);
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
+      return;
+    }
+    if (isLayerEditLocked(layer)) {
       return;
     }
     try {
