@@ -291,10 +291,9 @@ void main() {
       // surrounding `ShadcnApp` + `Scaffold` + `Center` may impose a
       // height different from the SizedBox's 200.
       final canvasSize = tester.getSize(canvas);
-      final plotHeight = canvasSize.height - (graphPlotInset * 2);
       final expectedDelta = graphYScrollDeltaValue(
         scrollDeltaY: -120,
-        plotHeight: plotHeight,
+        plotHeight: canvasSize.height,
         range: baseline,
         scrollFactor: AppDims.graphYScrollFactor,
       );
@@ -360,10 +359,9 @@ void main() {
     final canvas = find.byKey(const ValueKey('timeline-graph-canvas'));
     final center = tester.getCenter(canvas);
     final canvasSize = tester.getSize(canvas);
-    final plotHeight = canvasSize.height - (graphPlotInset * 2);
     final expectedDelta = graphYScrollDeltaValue(
       scrollDeltaY: 80,
-      plotHeight: plotHeight,
+      plotHeight: canvasSize.height,
       range: baseline,
       scrollFactor: AppDims.graphYScrollFactor,
     );

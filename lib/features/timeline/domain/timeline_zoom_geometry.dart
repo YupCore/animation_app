@@ -7,14 +7,9 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 const double timelineMinFrameContentWidth = 360;
 const double timelineScrollbarMinThumbWidth = 32;
 
-/// Uniform inset applied to the value-vs-time plot rect used by the graph
-/// editor and its Y axis ruler. Sharing this keeps the ruler ticks aligned
-/// with the curve plot.
-const double graphPlotInset = 14;
-
 double timelineLeadingInsetForViewMode(TimelineViewMode viewMode) {
   return viewMode == TimelineViewMode.graphEditor
-      ? AppDims.timelineGraphYAxisWidth
+      ? AppDims.timelineGraphYAxisWidth - AppDims.timelineFrameStartGutter
       : 0;
 }
 
@@ -248,23 +243,11 @@ class TimelineGraphValueRange {
 
 /// Plot rect used by the graph editor.
 ///
-/// The rect is inset from the widget edges so the curve and the ruler
-/// never paint on top of the surrounding scroll track or the next lane.
-/// The left edge uses the timeline's `timelineFrameStartGutter` so that
-/// the X axis here is byte-identical to the X axis of the dope sheet
-/// (ruler, playhead, keyframe diamonds). Top, right and bottom keep
-/// the standard `graphPlotInset` margin.
+/// The graph viewport is already placed after the Y-axis lane. Its plot fills
+/// that viewport so marquee selection, background, and clipping occupy the
+/// whole timeline graph area.
 Rect graphPlotRect(Size size) {
-  final left = AppDims.timelineFrameStartGutter;
-  final inset = graphPlotInset;
-  final right = size.width - inset;
-  final bottom = size.height - inset;
-  return Rect.fromLTRB(
-    left,
-    inset,
-    math.max(left, right),
-    math.max(inset, bottom),
-  );
+  return Rect.fromLTRB(0, 0, math.max(0, size.width), math.max(0, size.height));
 }
 
 /// Pure math for the graph editor's Y pan response.

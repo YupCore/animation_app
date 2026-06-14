@@ -334,16 +334,6 @@ void main() {
     );
   });
 
-  test('graph plot rect clamps width and height to zero on tiny widgets', () {
-    final rect = graphPlotRect(const Size(20, 10));
-    // 20 - 12 - 14 is negative; width must clamp to 0. Height 10 - 28 is
-    // negative; height must clamp to 0.
-    expect(rect.left, AppDims.timelineFrameStartGutter);
-    expect(rect.top, graphPlotInset);
-    expect(rect.width, 0);
-    expect(rect.height, 0);
-  });
-
   test('graph value range span floors at a positive minimum', () {
     const flat = TimelineGraphValueRange(min: 5, max: 5);
     expect(flat.span, 0.0001);

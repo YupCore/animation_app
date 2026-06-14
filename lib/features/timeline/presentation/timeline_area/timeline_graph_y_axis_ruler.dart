@@ -74,12 +74,7 @@ class _GraphYAxisRulerPainter extends CustomPainter {
       Offset(size.width - 0.5, size.height),
       border,
     );
-    final plot = Rect.fromLTRB(
-      0,
-      graphPlotInset,
-      size.width,
-      math.max(graphPlotInset, size.height - graphPlotInset),
-    );
+    final plot = Rect.fromLTRB(0, 0, size.width, math.max(0, size.height));
     if (plot.height <= 0) {
       return;
     }
