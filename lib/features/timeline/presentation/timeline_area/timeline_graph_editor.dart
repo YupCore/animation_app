@@ -863,9 +863,22 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
   }
 
   void _applyGraphSelection(Set<TimelineKeyframeSelection> selection) {
-    final current = ref
-        .read(timelineSelectionControllerProvider)
-        .selectedKeyframes;
+    final currentState = ref.read(timelineSelectionControllerProvider);
+    if (selection.isEmpty) {
+      if (_isControlPressed()) {
+        return;
+      }
+      ref
+          .read(timelineSelectionControllerProvider.notifier)
+          .restoreState(
+            currentState.copyWith(
+              selectedKeyframes: const {},
+              keyframeAnchor: () => null,
+            ),
+          );
+      return;
+    }
+    final current = currentState.selectedKeyframes;
     ref
         .read(timelineSelectionControllerProvider.notifier)
         .replaceSelectedKeyframes(

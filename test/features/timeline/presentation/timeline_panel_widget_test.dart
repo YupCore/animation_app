@@ -9,6 +9,7 @@ import 'package:animation_app/features/timeline/presentation/timeline_area/timel
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_controls.dart';
+import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_y_axis_ruler.dart';
 import 'package:animation_app/features/timeline/presentation/track_names_panel.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
@@ -670,6 +671,102 @@ void main() {
       find.descendant(of: inspector, matching: find.text('Curve focus')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('empty graph marquee preserves selected property row', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.position.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 10,
+                      ),
+                    ],
+                  ),
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                    componentIndex: 1,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.position.slotIndex,
+                        componentIndex: 1,
+                        frameIndex: 12,
+                        value: 20,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+    final property = TimelineAnimatedPropertySelection(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
+    );
+    timelineSelectionController(container).selectProperty(
+      layerId: property.layerId,
+      propertyId: property.propertyId,
+    );
+    await tester.pumpAndSettle();
+
+    expect(timelineSelectionState(container).primaryProperty, property);
+    expect(timelineSelectionState(container).selectedProperties, {property});
+    expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
+
+    final yAxisRect = tester.getRect(find.byType(TimelineGraphYAxisRuler));
+    final marquee = await tester.startGesture(
+      Offset(yAxisRect.right + 20, yAxisRect.top + 20),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await marquee.moveTo(Offset(yAxisRect.right + 80, yAxisRect.top + 60));
+    await tester.pump();
+    await marquee.up();
+    await tester.pumpAndSettle();
+
+    expect(timelineSelectionState(container).primaryProperty, property);
+    expect(timelineSelectionState(container).selectedProperties, {property});
+    expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
   });
 
   testWidgets('graph key selection syncs dope-sheet selection', (
