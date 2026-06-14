@@ -769,6 +769,94 @@ void main() {
     expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
   });
 
+  testWidgets('empty graph click clears selected keyframes', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.position.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.position.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 10,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+    final property = TimelineAnimatedPropertySelection(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
+    );
+    timelineSelectionController(container).selectProperty(
+      layerId: property.layerId,
+      propertyId: property.propertyId,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: property.propertyId,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: property.layerId,
+        propertyId: property.propertyId,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
+    await tester.pumpAndSettle();
+
+    expect(timelineSelectionState(container).primaryProperty, property);
+    expect(timelineSelectionState(container).selectedProperties, {property});
+    expect(timelineSelectionState(container).selectedKeyframes, {
+      TimelineKeyframeSelection(
+        layerId: property.layerId,
+        propertyId: property.propertyId,
+        frameIndex: 12,
+      ),
+    });
+
+    final yAxisRect = tester.getRect(find.byType(TimelineGraphYAxisRuler));
+    await tester.tapAt(Offset(yAxisRect.right + 20, yAxisRect.top + 20));
+    await tester.pumpAndSettle();
+
+    expect(timelineSelectionState(container).primaryProperty, property);
+    expect(timelineSelectionState(container).selectedProperties, {property});
+    expect(timelineSelectionState(container).selectedKeyframes, isEmpty);
+  });
+
   testWidgets('graph key selection syncs dope-sheet selection', (
     WidgetTester tester,
   ) async {
