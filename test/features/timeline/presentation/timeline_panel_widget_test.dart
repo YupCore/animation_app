@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_graph_state.dart';
@@ -550,7 +551,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Rotation'), findsWidgets);
-    expect(find.text('Single key'), findsOneWidget);
+    expect(find.text('1 selected key'), findsOneWidget);
   });
 
   testWidgets('graph property multi-selection updates inspector', (
@@ -668,7 +669,7 @@ void main() {
       const ValueKey('timeline-graph-inspector-panel'),
     );
     expect(
-      find.descendant(of: inspector, matching: find.text('Curve focus')),
+      find.descendant(of: inspector, matching: find.text('1 key on curve')),
       findsOneWidget,
     );
   });
@@ -1113,7 +1114,8 @@ void main() {
     await tester.tap(find.text('Graph').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('No curve selected'), findsOneWidget);
+    expect(find.text('Selection'), findsNothing);
+    expect(find.text('No curve selected'), findsNothing);
     expect(
       find.text('Select a curve in graph view or dope sheet to start editing.'),
       findsOneWidget,
@@ -1133,19 +1135,19 @@ void main() {
               _animatedGroup(
                 layerId: 21,
                 domain: EngineAnimatedPropertyDomain.layerTransform,
-                slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                slotIndex: TimelineTransformPropertyId.position.slotIndex,
                 channels: [
                   _animatedChannel(
                     layerId: 21,
                     domain: EngineAnimatedPropertyDomain.layerTransform,
-                    slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                    slotIndex: TimelineTransformPropertyId.position.slotIndex,
                     componentIndex: 0,
                     keyframes: [
                       _animatedKeyframe(
                         layerId: 21,
                         domain: EngineAnimatedPropertyDomain.layerTransform,
                         slotIndex:
-                            TimelineTransformPropertyId.rotation.slotIndex,
+                            TimelineTransformPropertyId.position.slotIndex,
                         componentIndex: 0,
                         frameIndex: 12,
                         value: 15,
@@ -1154,7 +1156,7 @@ void main() {
                         layerId: 21,
                         domain: EngineAnimatedPropertyDomain.layerTransform,
                         slotIndex:
-                            TimelineTransformPropertyId.rotation.slotIndex,
+                            TimelineTransformPropertyId.position.slotIndex,
                         componentIndex: 0,
                         frameIndex: 24,
                         value: 45,
@@ -1175,13 +1177,15 @@ void main() {
     await tester.pumpAndSettle();
     timelineSelectionController(container).selectProperty(
       layerId: 21,
-      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      propertyId: TimelineTransformPropertyId.position.animatedProperty,
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Curve focus'), findsOneWidget);
+    expect(find.text('Selection'), findsNothing);
+    expect(find.text('Curve focus'), findsNothing);
+    expect(find.text('Position X'), findsWidgets);
+    expect(find.text('Position Position X'), findsNothing);
     expect(find.text('2 keys on curve'), findsOneWidget);
-    expect(find.text('F13 - F25'), findsWidgets);
     expect(
       find.text(
         'Select a keyframe in graph view or dope sheet to edit tangents.',
@@ -1270,7 +1274,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Batch on curve'), findsOneWidget);
+      expect(find.text('Selection'), findsNothing);
+      expect(find.text('Batch on curve'), findsNothing);
+      expect(find.text('2 selected keys'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('timeline-graph-batch-frame-offset-input')),
         findsOneWidget,
@@ -1381,7 +1387,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Mixed batch'), findsOneWidget);
+    expect(find.text('Selection'), findsNothing);
+    expect(find.text('Mixed batch'), findsNothing);
+    expect(find.text('2 selected keys'), findsOneWidget);
+    expect(find.text('Position Position X'), findsNothing);
     expect(
       find.textContaining(
         'Value offset is hidden for mixed-property selections',
@@ -1597,6 +1606,88 @@ void main() {
 
     valueField = tester.widget<shadcn.TextField>(frameInput);
     expect(valueField.controller!.text, '12');
+  });
+
+  testWidgets('graph inspector focused committed field redraws after undo', (
+    WidgetTester tester,
+  ) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          timelineLayers: [_layer(id: 21, name: 'Paint 21')],
+          animatedPropertyGroups: {
+            21: [
+              _animatedGroup(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerTransform,
+                slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                channels: [
+                  _animatedChannel(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerTransform,
+                    slotIndex: TimelineTransformPropertyId.rotation.slotIndex,
+                    componentIndex: 0,
+                    keyframes: [
+                      _animatedKeyframe(
+                        layerId: 21,
+                        domain: EngineAnimatedPropertyDomain.layerTransform,
+                        slotIndex:
+                            TimelineTransformPropertyId.rotation.slotIndex,
+                        componentIndex: 0,
+                        frameIndex: 12,
+                        value: 15,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    await tester.tap(find.text('Graph').first);
+    await tester.pumpAndSettle();
+    timelineSelectionController(container).selectProperty(
+      layerId: 21,
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+    );
+    await timelineSelectionController(container).selectKeyframe(
+      layer: _layer(id: 21, name: 'Paint 21'),
+      propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+      channelAddress: TimelineGraphChannelAddress(
+        layerId: 21,
+        propertyId: TimelineTransformPropertyId.rotation.animatedProperty,
+        componentIndex: 0,
+      ),
+      frameIndex: 12,
+    );
+    await tester.pumpAndSettle();
+
+    final valueInput = find.byKey(
+      const ValueKey('timeline-graph-keyframe-value-input'),
+    );
+    await tester.ensureVisible(valueInput);
+    await tester.tap(valueInput);
+    await tester.pump();
+    await tester.enterText(valueInput, '35');
+    final editedField = tester.widget<shadcn.TextField>(valueInput);
+    editedField.onSubmitted?.call('35');
+    await tester.pumpAndSettle();
+
+    expect(FocusManager.instance.primaryFocus, isNotNull);
+    var valueField = tester.widget<shadcn.TextField>(valueInput);
+    expect(valueField.controller!.text, '35.000');
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+    await tester.pumpAndSettle();
+
+    valueField = tester.widget<shadcn.TextField>(valueInput);
+    expect(valueField.controller!.text, '15.000');
   });
 
   testWidgets('graph inspector text drafts do not rebuild timeline shell', (

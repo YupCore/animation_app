@@ -62,7 +62,6 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
           layer.id,
     };
     final summary = _buildInspectorSummary(
-      layers: documentState.$1,
       selectedProperty: selectionState.$1,
       selectedGraphProperties: selectionState.$2,
       activeChannel: activeChannel,
@@ -89,8 +88,6 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TimelineGraphSelectionSection(summary: summary),
-                  const SizedBox(height: 8),
                   switch (summary.mode) {
                     _TimelineGraphInspectorMode.empty =>
                       const _TimelineGraphInspectorSection(
@@ -133,87 +130,6 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
   }
 }
 
-class _TimelineGraphSelectionSection extends StatelessWidget {
-  const _TimelineGraphSelectionSection({required this.summary});
-
-  final _TimelineGraphInspectorSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final selectionLabel = switch (summary.mode) {
-      _TimelineGraphInspectorMode.empty => 'No curve selected',
-      _TimelineGraphInspectorMode.curveOnly => 'Curve focus',
-      _TimelineGraphInspectorMode.singleKey => 'Single key',
-      _TimelineGraphInspectorMode.multiKeySingleChannel => 'Batch on curve',
-      _TimelineGraphInspectorMode.multiKeyMixed => 'Mixed batch',
-    };
-    return _TimelineGraphInspectorSection(
-      title: 'Selection',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (summary.activeChannel != null) ...[
-            _TimelineGraphCurveBadge(summary: summary),
-            const SizedBox(height: 8),
-          ],
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _TimelineGraphBadge(label: selectionLabel),
-              _TimelineGraphBadge(label: summary.selectionCountLabel),
-              if (summary.activeKeyframe != null)
-                _TimelineGraphBadge(
-                  label: _interpolationLabel(
-                    summary.activeKeyframe!.interpolation,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (summary.activeLayer != null)
-            _TimelineGraphInspectorReadout(
-              label: 'Layer',
-              value: summary.activeLayer!.name,
-            ),
-          if (summary.activeChannel != null ||
-              summary.activePropertyLabel != null)
-            _TimelineGraphInspectorReadout(
-              label: 'Property',
-              value:
-                  summary.activeChannel?.propertyId.label ??
-                  summary.activePropertyLabel!,
-            ),
-          if (summary.activeChannel != null)
-            _TimelineGraphInspectorReadout(
-              label: 'Channel',
-              value: summary.activeChannel!.shortLabel,
-            ),
-          if (summary.mode == _TimelineGraphInspectorMode.multiKeyMixed)
-            _TimelineGraphInspectorReadout(
-              label: 'Scope',
-              value:
-                  '${summary.selectedKeyCount} keys / ${summary.selectedChannelCount} channels / ${summary.selectedLayerCount} layers',
-            )
-          else if (summary.activeChannel != null)
-            _TimelineGraphInspectorReadout(
-              label: 'Curve Span',
-              value: summary.curveSpanLabel,
-            ),
-          if (summary.mode == _TimelineGraphInspectorMode.empty)
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: _TimelineGraphHint(
-                message:
-                    'Select a property row, keyframe, or graph point to inspect it here.',
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _TimelineGraphCurveOnlySection extends StatelessWidget {
   const _TimelineGraphCurveOnlySection({required this.summary});
 
@@ -226,21 +142,7 @@ class _TimelineGraphCurveOnlySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TimelineGraphInspectorReadout(
-            label: 'Channel',
-            value:
-                summary.activeChannel?.shortLabel ??
-                summary.activePropertyLabel ??
-                'No curve',
-          ),
-          _TimelineGraphInspectorReadout(
-            label: 'Key Count',
-            value: '${summary.keyframeCount}',
-          ),
-          _TimelineGraphInspectorReadout(
-            label: 'Frame Span',
-            value: summary.curveSpanLabel,
-          ),
+          _TimelineGraphKeyframeContext(summary: summary),
           const SizedBox(height: 2),
           const _TimelineGraphHint(
             message:
@@ -267,6 +169,8 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _TimelineGraphKeyframeContext(summary: summary),
+          const SizedBox(height: 8),
           _TimelineGraphInspectorFieldRow(
             label: 'Interpolation',
             child: _TimelineGraphInterpolationSelect(
@@ -478,6 +382,8 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _TimelineGraphKeyframeContext(summary: summary),
+          const SizedBox(height: 8),
           _TimelineGraphInspectorFieldRow(
             label: 'Interpolation',
             child: _TimelineGraphInterpolationSelect(
@@ -571,6 +477,34 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _TimelineGraphKeyframeContext extends StatelessWidget {
+  const _TimelineGraphKeyframeContext({required this.summary});
+
+  final _TimelineGraphInspectorSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeChannel = summary.activeChannel;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (activeChannel != null) ...[
+          _TimelineGraphCurveBadge(summary: summary),
+          const SizedBox(height: 8),
+          _TimelineGraphInspectorReadout(
+            label: 'Channel',
+            value: activeChannel.shortLabel,
+          ),
+        ],
+        _TimelineGraphInspectorReadout(
+          label: 'Selected',
+          value: summary.selectionCountLabel,
+        ),
+      ],
     );
   }
 }
@@ -748,34 +682,12 @@ class _TimelineGraphCurveBadge extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                '${summary.activeChannel!.propertyId.label} ${summary.activeChannel!.shortLabel}',
+                summary.activeChannel!.shortLabel,
                 overflow: TextOverflow.ellipsis,
               ).xSmall.medium.foreground,
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TimelineGraphBadge extends StatelessWidget {
-  const _TimelineGraphBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.editorSubsectionSurface,
-        border: Border.all(color: colors.editorControlBorder),
-        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-        child: Text(label).xSmall.muted,
       ),
     );
   }
@@ -895,11 +807,13 @@ class _TimelineGraphNumberField extends StatefulWidget {
 class _TimelineGraphNumberFieldState extends State<_TimelineGraphNumberField> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
+  late String _sourceText;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: _format(widget.value));
+    _sourceText = _format(widget.value);
+    _controller = TextEditingController(text: _sourceText);
     _focusNode = FocusNode();
     _focusNode.addListener(_handleFocusChange);
   }
@@ -907,8 +821,18 @@ class _TimelineGraphNumberFieldState extends State<_TimelineGraphNumberField> {
   @override
   void didUpdateWidget(covariant _TimelineGraphNumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_focusNode.hasFocus && oldWidget.value != widget.value) {
-      _controller.text = _format(widget.value);
+    final nextSourceText = _format(widget.value);
+    if (nextSourceText == _sourceText) {
+      return;
+    }
+    final currentText = _controller.text;
+    final hasLocalDraft =
+        _focusNode.hasFocus &&
+        currentText != _sourceText &&
+        currentText != nextSourceText;
+    _sourceText = nextSourceText;
+    if (!hasLocalDraft) {
+      _setControllerText(nextSourceText);
     }
   }
 
@@ -935,7 +859,7 @@ class _TimelineGraphNumberFieldState extends State<_TimelineGraphNumberField> {
                     event.logicalKey != LogicalKeyboardKey.escape) {
                   return KeyEventResult.ignored;
                 }
-                _controller.text = _format(widget.value);
+                _setControllerText(_sourceText);
                 _focusNode.unfocus();
                 return KeyEventResult.handled;
               },
@@ -983,21 +907,28 @@ class _TimelineGraphNumberFieldState extends State<_TimelineGraphNumberField> {
 
   void _commit() {
     if (!widget.enabled) {
-      _controller.text = _format(widget.value);
+      _setControllerText(_sourceText);
       return;
     }
     final parsed = double.tryParse(_controller.text.trim());
     if (parsed == null) {
-      _controller.text = _format(widget.value);
+      _setControllerText(_sourceText);
       return;
     }
     widget.onSubmitted(parsed);
-    _controller.text = _format(
-      widget.resetToSourceAfterCommit ? widget.value : parsed,
+    _setControllerText(
+      widget.resetToSourceAfterCommit ? _sourceText : _format(parsed),
     );
   }
 
   String _format(double value) => value.toStringAsFixed(widget.decimals);
+
+  void _setControllerText(String text) {
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }
 
 enum _TimelineGraphInspectorMode {
@@ -1012,34 +943,20 @@ class _TimelineGraphInspectorSummary {
   const _TimelineGraphInspectorSummary({
     required this.mode,
     required this.locked,
-    required this.activeLayer,
-    required this.activePropertyLabel,
     required this.activeChannel,
     required this.activeChannelColor,
     required this.activeKeyframe,
     required this.keyframeCount,
-    required this.firstFrame,
-    required this.lastFrame,
     required this.selectedKeyCount,
-    required this.selectedLayerCount,
-    required this.selectedPropertyCount,
-    required this.selectedChannelCount,
   });
 
   final _TimelineGraphInspectorMode mode;
   final bool locked;
-  final EngineLayerSnapshot? activeLayer;
-  final String? activePropertyLabel;
   final TimelineGraphChannelAddress? activeChannel;
   final Color activeChannelColor;
   final EngineAnimationKeyframeSnapshot? activeKeyframe;
   final int keyframeCount;
-  final int? firstFrame;
-  final int? lastFrame;
   final int selectedKeyCount;
-  final int selectedLayerCount;
-  final int selectedPropertyCount;
-  final int selectedChannelCount;
 
   bool get supportsTangents =>
       activeKeyframe != null &&
@@ -1047,29 +964,17 @@ class _TimelineGraphInspectorSummary {
 
   String get selectionCountLabel => switch (mode) {
     _TimelineGraphInspectorMode.empty => 'Idle',
-    _TimelineGraphInspectorMode.curveOnly => '$keyframeCount keys on curve',
+    _TimelineGraphInspectorMode.curveOnly =>
+      '$keyframeCount ${keyframeCount == 1 ? 'key' : 'keys'} on curve',
     _TimelineGraphInspectorMode.singleKey => '1 selected key',
     _TimelineGraphInspectorMode.multiKeySingleChannel =>
       '$selectedKeyCount selected keys',
     _TimelineGraphInspectorMode.multiKeyMixed =>
       '$selectedKeyCount selected keys',
   };
-
-  String get curveSpanLabel {
-    final startFrame = firstFrame;
-    final endFrame = lastFrame;
-    if (keyframeCount == 0 || startFrame == null || endFrame == null) {
-      return 'No keys';
-    }
-    if (startFrame == endFrame) {
-      return 'F${startFrame + 1}';
-    }
-    return 'F${startFrame + 1} - F${endFrame + 1}';
-  }
 }
 
 _TimelineGraphInspectorSummary _buildInspectorSummary({
-  required List<EngineLayerSnapshot> layers,
   required TimelineAnimatedPropertySelection? selectedProperty,
   required Set<TimelineAnimatedPropertySelection> selectedGraphProperties,
   required TimelineGraphChannelAddress? activeChannel,
@@ -1079,13 +984,6 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   required TimelineGraphCurveStyleResolver curveStyleResolver,
   required Set<int> lockedLayerIds,
 }) {
-  final activeLayer = activeChannel == null
-      ? (selectedProperty == null
-            ? null
-            : _layerById(layers, selectedProperty.layerId))
-      : _layerById(layers, activeChannel.layerId);
-  final activePropertyLabel =
-      activeChannel?.propertyId.label ?? selectedProperty?.propertyId.label;
   final activeKeyframe = activeChannel == null
       ? null
       : _activeKeyframeForChannel(
@@ -1097,12 +995,6 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   final activeChannelKeyframes = activeChannel == null
       ? const <EngineAnimationKeyframeSnapshot>[]
       : _keyframesForChannel(activeChannel, groupsByLayerId);
-  final activeChannelFrames = [
-    for (final keyframe in activeChannelKeyframes) keyframe.frameIndex,
-  ]..sort();
-  final selectedLayers = {
-    for (final selection in selectedKeyframes) selection.layerId,
-  };
   final selectedProperties = {
     for (final selection in selectedKeyframes)
       TimelineAnimatedPropertySelection(
@@ -1112,11 +1004,6 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
     ...selectedGraphProperties,
     ?selectedProperty,
   };
-  final selectedChannelCount = _selectedChannelCount(
-    activeChannel: activeChannel,
-    selectedProperties: selectedProperties,
-    groupsByLayerId: groupsByLayerId,
-  );
   final mode = _resolveInspectorMode(
     activeChannel: activeChannel,
     activeKeyframe: activeKeyframe,
@@ -1135,8 +1022,6 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
   return _TimelineGraphInspectorSummary(
     mode: mode,
     locked: locked,
-    activeLayer: activeLayer,
-    activePropertyLabel: activePropertyLabel,
     activeChannel: activeChannel,
     activeChannelColor: activeChannel == null
         ? const Color(0x00000000)
@@ -1148,14 +1033,7 @@ _TimelineGraphInspectorSummary _buildInspectorSummary({
               .swatchColor,
     activeKeyframe: activeKeyframe,
     keyframeCount: activeChannelKeyframes.length,
-    firstFrame: activeChannelFrames.isEmpty ? null : activeChannelFrames.first,
-    lastFrame: activeChannelFrames.isEmpty ? null : activeChannelFrames.last,
     selectedKeyCount: selectedKeyframes.length,
-    selectedLayerCount: selectedLayers.isEmpty
-        ? (activeLayer == null ? 0 : 1)
-        : selectedLayers.length,
-    selectedPropertyCount: selectedProperties.length,
-    selectedChannelCount: selectedChannelCount,
   );
 }
 
@@ -1189,26 +1067,6 @@ _TimelineGraphInspectorMode _resolveInspectorMode({
   return uniqueLayers.length > 1 || uniqueProperties.length > 1
       ? _TimelineGraphInspectorMode.multiKeyMixed
       : _TimelineGraphInspectorMode.multiKeySingleChannel;
-}
-
-int _selectedChannelCount({
-  required TimelineGraphChannelAddress? activeChannel,
-  required Set<TimelineAnimatedPropertySelection> selectedProperties,
-  required Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId,
-}) {
-  if (selectedProperties.isEmpty) {
-    return activeChannel == null ? 0 : 1;
-  }
-  final channels = <TimelineGraphChannelAddress>{};
-  for (final selection in selectedProperties) {
-    channels.addAll(
-      timelineGraphChannelAddresses(
-        layerId: selection.layerId,
-        groups: groupsByLayerId[selection.layerId] ?? const [],
-      ).where((address) => address.propertyId == selection.propertyId),
-    );
-  }
-  return channels.isEmpty ? (activeChannel == null ? 0 : 1) : channels.length;
 }
 
 TimelineGraphChannelAddress? _resolveActiveChannel({
@@ -1257,15 +1115,6 @@ TimelineGraphChannelAddress? _resolveActiveChannel({
       groups: groups,
     )) {
       return address;
-    }
-  }
-  return null;
-}
-
-EngineLayerSnapshot? _layerById(List<EngineLayerSnapshot> layers, int layerId) {
-  for (final layer in layers) {
-    if (layer.id == layerId) {
-      return layer;
     }
   }
   return null;
