@@ -124,6 +124,37 @@ void main() {
     expect(importCalls.single.folderPath, 'D:/media/shot');
   });
 
+  testWidgets('audio file import skips image placement chooser', (
+    WidgetTester tester,
+  ) async {
+    final importCalls = <EngineImportMediaFileCall>[];
+    var choosePlacementCalls = 0;
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          projectSnapshot: defaultHarnessProjectSnapshot(),
+          importMediaFileCalls: importCalls,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(mediaImportControllerProvider.notifier)
+        .importMediaFileWithProbe(
+          explicitPath: 'D:/media/song.ogg',
+          choosePlacement: (_) async {
+            choosePlacementCalls += 1;
+            return MediaImportPlacement.mediaLayer;
+          },
+        );
+
+    expect(choosePlacementCalls, 0);
+    expect(importCalls, hasLength(1));
+    expect(importCalls.single.path, 'D:/media/song.ogg');
+  });
+
   testWidgets('imported media tiles render after file import with kind label', (
     WidgetTester tester,
   ) async {
@@ -308,7 +339,7 @@ void main() {
       final tile = find.byKey(const ValueKey('media-import-tile-1'));
       expect(tile, findsOneWidget);
       expect(find.text('Audio'), findsOneWidget);
-      expect(find.byKey(const ValueKey('media-import-drag-1')), findsNothing);
+      expect(find.byKey(const ValueKey('media-import-drag-1')), findsOneWidget);
 
       await tester.tap(
         tile,
@@ -718,6 +749,10 @@ Future<void> _pumpMediaAndTimeline(
   WidgetTester tester,
   ProviderContainer container,
 ) async {
+  await tester.binding.setSurfaceSize(
+    const Size(360 + AppDims.timelineTrackNamesWidth, 600),
+  );
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -728,7 +763,7 @@ Future<void> _pumpMediaAndTimeline(
         ),
         home: const EditorComponentThemes(
           child: SizedBox(
-            width: 760,
+            width: 360 + AppDims.timelineTrackNamesWidth,
             height: 420,
             child: Row(
               children: [

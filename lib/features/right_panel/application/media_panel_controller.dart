@@ -378,7 +378,7 @@ class MediaImportController extends Notifier<MediaImportState> {
         );
         return;
       }
-      if (!probe.isVideo) {
+      if (probe.isStill || probe.isSequence) {
         final placement = await choosePlacement(probe);
         if (placement == null) {
           state = state.copyWith(importingKind: null);

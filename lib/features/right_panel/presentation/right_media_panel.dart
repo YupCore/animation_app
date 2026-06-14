@@ -1077,7 +1077,8 @@ class _ImportedMediaTile extends ConsumerWidget {
           child: const Text('Remove From Project...'),
         ),
       ],
-      child: imported.canCreateMediaLayer
+      child:
+          (imported.canCreateMediaLayer || imported.canCreateAudioLayer)
           ? _MediaDragWrapper(
               key: ValueKey('media-import-drag-${imported.sourceId}'),
               dragPayload: dragPayload,

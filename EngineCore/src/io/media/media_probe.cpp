@@ -129,6 +129,37 @@ bool rational_to_fps(const AVRational& r, std::uint32_t* out_num,
 
 using FfmpegFormatContext = ffmpeg_utils::FfmpegInputFormatContext;
 
+bool is_playable_video_stream(const AVStream* stream) {
+  if (!stream || !stream->codecpar) {
+    return false;
+  }
+  if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
+    return false;
+  }
+  if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0) {
+    return false;
+  }
+  return stream->codecpar->width > 0 && stream->codecpar->height > 0;
+}
+
+int find_primary_video_stream_index(AVFormatContext* fmt) {
+  if (!fmt) {
+    return -1;
+  }
+  const int best_index =
+      av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+  if (best_index >= 0 && best_index < fmt->nb_streams &&
+      is_playable_video_stream(fmt->streams[best_index])) {
+    return best_index;
+  }
+  for (unsigned int index = 0; index < fmt->nb_streams; ++index) {
+    if (is_playable_video_stream(fmt->streams[index])) {
+      return static_cast<int>(index);
+    }
+  }
+  return -1;
+}
+
 double stream_duration_seconds(
     const AVFormatContext* fmt,
     const AVStream* stream) {
@@ -167,14 +198,10 @@ bool populate_probe(
                                          : "");
   }
 
-  const int video_stream_index = av_find_best_stream(
-      fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+  const int video_stream_index = find_primary_video_stream_index(fmt);
   if (video_stream_index >= 0) {
     AVStream* video_stream = fmt->streams[video_stream_index];
-    if (video_stream && video_stream->codecpar &&
-        video_stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
-        video_stream->codecpar->width > 0 &&
-        video_stream->codecpar->height > 0) {
+    if (is_playable_video_stream(video_stream)) {
       out_result->has_video = true;
       out_result->width =
           static_cast<std::uint32_t>(video_stream->codecpar->width);

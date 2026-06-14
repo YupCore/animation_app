@@ -164,6 +164,57 @@ bool write_test_wav(const fs::path& file) {
   return out.good();
 }
 
+bool write_test_flac_with_attached_cover_art(const fs::path& file) {
+  const fs::path ffmpeg = ffmpeg_exe_path();
+  if (!fs::is_regular_file(ffmpeg)) {
+    return false;
+  }
+  const fs::path work_folder = file.parent_path() / "cover_art_audio";
+  std::error_code ec;
+  fs::remove_all(work_folder, ec);
+  fs::create_directories(work_folder, ec);
+  if (ec) {
+    return false;
+  }
+  const fs::path audio_file = work_folder / "tone.wav";
+  const fs::path cover_file = work_folder / "cover.png";
+  if (!write_test_wav(audio_file) ||
+      write_png(cover_file, make_solid(8, 8, 10, 40, 200)).empty()) {
+    fs::remove_all(work_folder, ec);
+    return false;
+  }
+  const std::vector<std::string> args = {
+      ffmpeg.string(),
+      "-y",
+      "-loglevel",
+      "error",
+      "-i",
+      audio_file.string(),
+      "-i",
+      cover_file.string(),
+      "-map",
+      "0:a",
+      "-map",
+      "1:v",
+      "-c:a",
+      "flac",
+      "-c:v",
+      "png",
+      "-disposition:v:0",
+      "attached_pic",
+      file.string(),
+  };
+  std::vector<const char*> argv;
+  argv.reserve(args.size() + 1u);
+  for (const auto& arg : args) {
+    argv.push_back(arg.c_str());
+  }
+  argv.push_back(nullptr);
+  const bool ok = _spawnv(_P_WAIT, ffmpeg.string().c_str(), argv.data()) == 0;
+  fs::remove_all(work_folder, ec);
+  return ok;
+}
+
 }  // namespace
 
 TEST(MediaProbeTest, ProbePngFileClassifiesAsStaticImage) {
@@ -312,6 +363,29 @@ TEST(MediaProbeTest, ProbeWavFileClassifiesAsAudio) {
   EXPECT_TRUE(result.isValid());
   EXPECT_TRUE(result.has_audio);
   EXPECT_FALSE(result.has_video);
+  EXPECT_EQ(result.audio_sample_rate, 48000u);
+  EXPECT_EQ(result.audio_channel_count, 2u);
+  EXPECT_GT(result.audio_duration_seconds, 0.0);
+
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+}
+
+TEST(MediaProbeTest, ProbeAudioWithAttachedCoverArtStillClassifiesAsAudio) {
+  const fs::path folder = unique_folder("media_probe_audio_cover");
+  fs::remove_all(folder);
+  fs::create_directories(folder);
+  const fs::path file = folder / "tone.flac";
+  ASSERT_TRUE(write_test_flac_with_attached_cover_art(file));
+
+  const AnimationAPP::MediaProbeResult result =
+      AnimationAPP::probe_media_file(file.string());
+  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::Audio);
+  EXPECT_TRUE(result.isValid());
+  EXPECT_TRUE(result.has_audio);
+  EXPECT_FALSE(result.has_video);
+  EXPECT_EQ(result.width, 0u);
+  EXPECT_EQ(result.height, 0u);
   EXPECT_EQ(result.audio_sample_rate, 48000u);
   EXPECT_EQ(result.audio_channel_count, 2u);
   EXPECT_GT(result.audio_duration_seconds, 0.0);
