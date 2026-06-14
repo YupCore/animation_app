@@ -12,6 +12,7 @@ import 'package:animation_app/features/timeline/presentation/timeline_area/timel
 import 'package:animation_app/features/timeline/presentation/timeline_scroll_controller_utils.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide IconButton;
@@ -108,7 +109,7 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                 scrollDirection: Axis.horizontal,
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
-                  onPointerSignal: widget.onPointerSignal,
+                  onPointerSignal: _handlePointerSignal,
                   child: SizedBox(
                     width: contentWidth,
                     child: LayoutBuilder(
@@ -153,6 +154,8 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
                                                       frameContentWidth,
                                                   controller: widget
                                                       .graphViewportController,
+                                                  onPointerSignal:
+                                                      _handlePointerSignal,
                                                   yRangeNotifier:
                                                       _yRangeNotifier,
                                                 ),
@@ -205,6 +208,43 @@ class _TimelineScrollerState extends ConsumerState<TimelineScroller> {
           ],
         );
       },
+    );
+  }
+
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) {
+      widget.onPointerSignal?.call(event);
+      return;
+    }
+    if (_isHorizontalWheelIntent(event.scrollDelta)) {
+      event.respond(allowPlatformDefault: false);
+      _scrollHorizontally(event.scrollDelta);
+      return;
+    }
+    widget.onPointerSignal?.call(event);
+  }
+
+  bool _isHorizontalWheelIntent(Offset scrollDelta) {
+    return HardwareKeyboard.instance.isShiftPressed ||
+        scrollDelta.dx.abs() > scrollDelta.dy.abs();
+  }
+
+  void _scrollHorizontally(Offset scrollDelta) {
+    final controller = widget.horizontalScrollController;
+    if (!controller.hasClients) {
+      return;
+    }
+    final position = controller.positions.first;
+    final delta = scrollDelta.dx.abs() > scrollDelta.dy.abs()
+        ? scrollDelta.dx
+        : scrollDelta.dy;
+    if (delta == 0) {
+      return;
+    }
+    position.jumpTo(
+      (position.pixels + delta)
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble(),
     );
   }
 }

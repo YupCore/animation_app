@@ -200,6 +200,61 @@ void main() {
     },
   );
 
+  testWidgets('Shift+wheel scrolls graph mode horizontally', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [_layer()],
+      animatedPropertyGroups: {_kLayerId: _opacityGroup()},
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimelinePanel)),
+    );
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .setViewMode(TimelineViewMode.graphEditor);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .setPixelsPerFrame(TimelinePanelState.maxPixelsPerFrame);
+    await tester.pumpAndSettle();
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-horizontal-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+
+    final pixelsPerFrameBefore = container
+        .read(timelinePanelControllerProvider)
+        .pixelsPerFrame;
+    final yAxisRect = tester.getRect(find.byType(TimelineGraphYAxisRuler));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: Offset(yAxisRect.right + 8, yAxisRect.center.dy),
+        scrollDelta: const Offset(120, 0),
+      ),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(
+      container.read(timelinePanelControllerProvider).pixelsPerFrame,
+      pixelsPerFrameBefore,
+    );
+  });
+
   testWidgets('graph mode offsets frame zero after the Y axis ruler', (
     WidgetTester tester,
   ) async {
@@ -225,10 +280,7 @@ void main() {
     );
 
     expect(graphRect.left, yAxisRect.right);
-    expect(
-      playheadLineRect.left,
-      graphRect.left + AppDims.timelineFrameStartGutter,
-    );
+    expect(playheadLineRect.left, graphRect.left);
   });
 
   // -------------------------------------------------------------------

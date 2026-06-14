@@ -31,12 +31,14 @@ class TimelineGraphViewport extends ConsumerStatefulWidget {
   const TimelineGraphViewport({
     required this.contentWidth,
     required this.controller,
+    this.onPointerSignal,
     this.yRangeNotifier,
     super.key,
   });
 
   final double contentWidth;
   final TimelineGraphViewportController controller;
+  final void Function(PointerSignalEvent event)? onPointerSignal;
 
   /// Optional sink the viewport writes the resolved Y range into on every
   /// change. The Y axis ruler (and any other widget that needs the
@@ -182,11 +184,18 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
             if (event is! PointerScrollEvent) {
               return;
             }
+            if (HardwareKeyboard.instance.isShiftPressed ||
+                event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()) {
+              widget.onPointerSignal?.call(event);
+              return;
+            }
             // Graph mode is a free 2D canvas for the value-vs-time plot.
-            // Claim the wheel event so the parent horizontal scroll view
-            // does not also react, then branch on the Ctrl modifier:
-            //   Ctrl + wheel  -> cursor-anchored Y zoom (intensity 0.9)
-            //   plain wheel   -> scroll the Y range up/down
+            // Claim plain/Ctrl vertical wheel so the parent horizontal
+            // scroll view does not also react. Shift+wheel and native
+            // horizontal wheel deltas intentionally fall through to that
+            // parent, matching dope sheet horizontal scrolling.
+            //   Ctrl + wheel -> cursor-anchored Y zoom (intensity 0.9)
+            //   plain wheel  -> scroll the Y range up/down
             // The X timeline zoom is owned by the panel-level Ctrl+wheel
             // handler; it only fires when the wheel lands outside the
             // graph viewport because we consume the event here.
