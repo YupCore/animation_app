@@ -50,7 +50,8 @@ class LayerTransformEditorPropertyState {
   );
 }
 
-LayerTransformEditorPropertyState layerTransformEditorPropertyStateFromTimeline({
+LayerTransformEditorPropertyState
+layerTransformEditorPropertyStateFromTimeline({
   required List<EngineAnimatedPropertyGroupSnapshot> groups,
   required TimelineAnimatedPropertyId propertyId,
   required int activeFrame,
@@ -184,7 +185,10 @@ class LayerTransformEditor extends StatefulWidget {
     this.compact = false,
     this.layout = LayerTransformEditorLayout.inspector,
     this.timelineLeadingWidth = 0,
+    this.expanded = true,
     this.onCollapse,
+    this.onToggleExpanded,
+    this.headerToggleKey,
     this.propertyStates = const {},
     this.onSelectProperty,
     this.onTogglePropertyAnimation,
@@ -208,7 +212,10 @@ class LayerTransformEditor extends StatefulWidget {
   final bool compact;
   final LayerTransformEditorLayout layout;
   final double timelineLeadingWidth;
+  final bool expanded;
   final VoidCallback? onCollapse;
+  final VoidCallback? onToggleExpanded;
+  final Key? headerToggleKey;
   final Map<TimelineTransformPropertyId, LayerTransformEditorPropertyState>
   propertyStates;
   final ValueChanged<TimelineTransformPropertyId>? onSelectProperty;
@@ -278,265 +285,277 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
               ],
             ),
           ),
-        if (widget.showAnchor)
+        if (!_isTimelineTree || widget.expanded) ...[
+          if (widget.showAnchor)
+            _PairRow(
+              rowKey: ValueKey('${widget.keyPrefix}-row-anchorPoint'),
+              keyframeButtonKey: ValueKey(
+                '${widget.keyPrefix}-keyframe-anchorPoint',
+              ),
+              layout: widget.layout,
+              timelineLeadingWidth: widget.timelineLeadingWidth,
+              label: 'Anchor Point',
+              showStopwatch: widget.showStopwatch,
+              fieldWidth: fieldWidth,
+              propertyState: _propertyState(
+                TimelineTransformPropertyId.anchorPoint,
+              ),
+              onPropertyTap: widget.onSelectProperty == null
+                  ? null
+                  : () => widget.onSelectProperty!(
+                      TimelineTransformPropertyId.anchorPoint,
+                    ),
+              onToggleAnimation: widget.onTogglePropertyAnimation == null
+                  ? null
+                  : () => widget.onTogglePropertyAnimation!(
+                      TimelineTransformPropertyId.anchorPoint,
+                    ),
+              onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+                  ? null
+                  : () => widget.onTogglePropertyKeyframe!(
+                      TimelineTransformPropertyId.anchorPoint,
+                    ),
+              onPreviousKey: widget.onPreviousPropertyKeyframe == null
+                  ? null
+                  : () => widget.onPreviousPropertyKeyframe!(
+                      TimelineTransformPropertyId.anchorPoint,
+                    ),
+              onNextKey: widget.onNextPropertyKeyframe == null
+                  ? null
+                  : () => widget.onNextPropertyKeyframe!(
+                      TimelineTransformPropertyId.anchorPoint,
+                    ),
+              left: _field(
+                id: '${widget.keyPrefix}-anchor-x',
+                value: _draft.anchorX,
+                decimals: 1,
+                onPreview: (next) =>
+                    _apply(_draft.copyWith(anchorX: next), commit: false),
+                onCommit: (next) => _apply(_draft.copyWith(anchorX: next)),
+              ),
+              right: _field(
+                id: '${widget.keyPrefix}-anchor-y',
+                value: _draft.anchorY,
+                decimals: 1,
+                onPreview: (next) =>
+                    _apply(_draft.copyWith(anchorY: next), commit: false),
+                onCommit: (next) => _apply(_draft.copyWith(anchorY: next)),
+              ),
+            ),
+          SizedBox(height: spacing),
           _PairRow(
-            rowKey: ValueKey('${widget.keyPrefix}-row-anchorPoint'),
+            rowKey: ValueKey('${widget.keyPrefix}-row-position'),
             keyframeButtonKey: ValueKey(
-              '${widget.keyPrefix}-keyframe-anchorPoint',
+              '${widget.keyPrefix}-keyframe-position',
             ),
             layout: widget.layout,
             timelineLeadingWidth: widget.timelineLeadingWidth,
-            label: 'Anchor Point',
+            label: 'Position',
             showStopwatch: widget.showStopwatch,
             fieldWidth: fieldWidth,
-            propertyState: _propertyState(
-              TimelineTransformPropertyId.anchorPoint,
-            ),
+            propertyState: _propertyState(TimelineTransformPropertyId.position),
             onPropertyTap: widget.onSelectProperty == null
                 ? null
                 : () => widget.onSelectProperty!(
-                    TimelineTransformPropertyId.anchorPoint,
+                    TimelineTransformPropertyId.position,
                   ),
             onToggleAnimation: widget.onTogglePropertyAnimation == null
                 ? null
                 : () => widget.onTogglePropertyAnimation!(
-                    TimelineTransformPropertyId.anchorPoint,
+                    TimelineTransformPropertyId.position,
                   ),
             onToggleKeyframe: widget.onTogglePropertyKeyframe == null
                 ? null
                 : () => widget.onTogglePropertyKeyframe!(
-                    TimelineTransformPropertyId.anchorPoint,
+                    TimelineTransformPropertyId.position,
                   ),
             onPreviousKey: widget.onPreviousPropertyKeyframe == null
                 ? null
                 : () => widget.onPreviousPropertyKeyframe!(
-                    TimelineTransformPropertyId.anchorPoint,
+                    TimelineTransformPropertyId.position,
                   ),
             onNextKey: widget.onNextPropertyKeyframe == null
                 ? null
                 : () => widget.onNextPropertyKeyframe!(
-                    TimelineTransformPropertyId.anchorPoint,
+                    TimelineTransformPropertyId.position,
                   ),
             left: _field(
-              id: '${widget.keyPrefix}-anchor-x',
-              value: _draft.anchorX,
+              id: '${widget.keyPrefix}-position-x',
+              value: _draft.positionX,
               decimals: 1,
               onPreview: (next) =>
-                  _apply(_draft.copyWith(anchorX: next), commit: false),
-              onCommit: (next) => _apply(_draft.copyWith(anchorX: next)),
+                  _apply(_draft.copyWith(positionX: next), commit: false),
+              onCommit: (next) => _apply(_draft.copyWith(positionX: next)),
             ),
             right: _field(
-              id: '${widget.keyPrefix}-anchor-y',
-              value: _draft.anchorY,
+              id: '${widget.keyPrefix}-position-y',
+              value: _draft.positionY,
               decimals: 1,
               onPreview: (next) =>
-                  _apply(_draft.copyWith(anchorY: next), commit: false),
-              onCommit: (next) => _apply(_draft.copyWith(anchorY: next)),
+                  _apply(_draft.copyWith(positionY: next), commit: false),
+              onCommit: (next) => _apply(_draft.copyWith(positionY: next)),
             ),
           ),
-        SizedBox(height: spacing),
-        _PairRow(
-          rowKey: ValueKey('${widget.keyPrefix}-row-position'),
-          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-position'),
-          layout: widget.layout,
-          timelineLeadingWidth: widget.timelineLeadingWidth,
-          label: 'Position',
-          showStopwatch: widget.showStopwatch,
-          fieldWidth: fieldWidth,
-          propertyState: _propertyState(TimelineTransformPropertyId.position),
-          onPropertyTap: widget.onSelectProperty == null
-              ? null
-              : () => widget.onSelectProperty!(
-                  TimelineTransformPropertyId.position,
-                ),
-          onToggleAnimation: widget.onTogglePropertyAnimation == null
-              ? null
-              : () => widget.onTogglePropertyAnimation!(
-                  TimelineTransformPropertyId.position,
-                ),
-          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
-              ? null
-              : () => widget.onTogglePropertyKeyframe!(
-                  TimelineTransformPropertyId.position,
-                ),
-          onPreviousKey: widget.onPreviousPropertyKeyframe == null
-              ? null
-              : () => widget.onPreviousPropertyKeyframe!(
-                  TimelineTransformPropertyId.position,
-                ),
-          onNextKey: widget.onNextPropertyKeyframe == null
-              ? null
-              : () => widget.onNextPropertyKeyframe!(
-                  TimelineTransformPropertyId.position,
-                ),
-          left: _field(
-            id: '${widget.keyPrefix}-position-x',
-            value: _draft.positionX,
-            decimals: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(positionX: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(positionX: next)),
-          ),
-          right: _field(
-            id: '${widget.keyPrefix}-position-y',
-            value: _draft.positionY,
-            decimals: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(positionY: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(positionY: next)),
-          ),
-        ),
-        SizedBox(height: spacing),
-        _PairRow(
-          rowKey: ValueKey('${widget.keyPrefix}-row-scale'),
-          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-scale'),
-          layout: widget.layout,
-          timelineLeadingWidth: widget.timelineLeadingWidth,
-          label: 'Scale',
-          showStopwatch: widget.showStopwatch,
-          fieldWidth: fieldWidth,
-          unit: '%',
-          propertyState: _propertyState(TimelineTransformPropertyId.scale),
-          onPropertyTap: widget.onSelectProperty == null
-              ? null
-              : () =>
-                    widget.onSelectProperty!(TimelineTransformPropertyId.scale),
-          onToggleAnimation: widget.onTogglePropertyAnimation == null
-              ? null
-              : () => widget.onTogglePropertyAnimation!(
-                  TimelineTransformPropertyId.scale,
-                ),
-          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
-              ? null
-              : () => widget.onTogglePropertyKeyframe!(
-                  TimelineTransformPropertyId.scale,
-                ),
-          onPreviousKey: widget.onPreviousPropertyKeyframe == null
-              ? null
-              : () => widget.onPreviousPropertyKeyframe!(
-                  TimelineTransformPropertyId.scale,
-                ),
-          onNextKey: widget.onNextPropertyKeyframe == null
-              ? null
-              : () => widget.onNextPropertyKeyframe!(
-                  TimelineTransformPropertyId.scale,
-                ),
-          leadingControl: _ScaleLinkButton(
-            key: ValueKey('${widget.keyPrefix}-scale-link'),
-            linked: _scaleLinked,
-            enabled: !widget.readOnly,
-            onTap: () => setState(() => _scaleLinked = !_scaleLinked),
-          ),
-          left: _field(
-            id: '${widget.keyPrefix}-scale-x',
-            value: _draft.scaleX,
-            decimals: _isTimelineTree ? 0 : 1,
-            percentMode: true,
-            onPreview: (next) => _applyScaleX(next, commit: false),
-            onCommit: (next) => _applyScaleX(next),
-          ),
-          right: _field(
-            id: '${widget.keyPrefix}-scale-y',
-            value: _draft.scaleY,
-            decimals: _isTimelineTree ? 0 : 1,
-            percentMode: true,
-            onPreview: (next) => _applyScaleY(next, commit: false),
-            onCommit: (next) => _applyScaleY(next),
-          ),
-        ),
-        SizedBox(height: spacing),
-        _SingleRow(
-          rowKey: ValueKey('${widget.keyPrefix}-row-rotation'),
-          keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-rotation'),
-          layout: widget.layout,
-          timelineLeadingWidth: widget.timelineLeadingWidth,
-          label: 'Rotation',
-          showStopwatch: widget.showStopwatch,
-          fieldWidth: fieldWidth,
-          propertyState: _propertyState(TimelineTransformPropertyId.rotation),
-          onPropertyTap: widget.onSelectProperty == null
-              ? null
-              : () => widget.onSelectProperty!(
-                  TimelineTransformPropertyId.rotation,
-                ),
-          onToggleAnimation: widget.onTogglePropertyAnimation == null
-              ? null
-              : () => widget.onTogglePropertyAnimation!(
-                  TimelineTransformPropertyId.rotation,
-                ),
-          onToggleKeyframe: widget.onTogglePropertyKeyframe == null
-              ? null
-              : () => widget.onTogglePropertyKeyframe!(
-                  TimelineTransformPropertyId.rotation,
-                ),
-          onPreviousKey: widget.onPreviousPropertyKeyframe == null
-              ? null
-              : () => widget.onPreviousPropertyKeyframe!(
-                  TimelineTransformPropertyId.rotation,
-                ),
-          onNextKey: widget.onNextPropertyKeyframe == null
-              ? null
-              : () => widget.onNextPropertyKeyframe!(
-                  TimelineTransformPropertyId.rotation,
-                ),
-          field: _field(
-            id: '${widget.keyPrefix}-rotation',
-            value: _draft.rotationDegrees,
-            decimals: 1,
-            onPreview: (next) =>
-                _apply(_draft.copyWith(rotationDegrees: next), commit: false),
-            onCommit: (next) => _apply(_draft.copyWith(rotationDegrees: next)),
-          ),
-        ),
-        if (widget.showOpacity) ...[
           SizedBox(height: spacing),
-          _SingleRow(
-            rowKey: ValueKey('${widget.keyPrefix}-row-opacity'),
-            keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-opacity'),
+          _PairRow(
+            rowKey: ValueKey('${widget.keyPrefix}-row-scale'),
+            keyframeButtonKey: ValueKey('${widget.keyPrefix}-keyframe-scale'),
             layout: widget.layout,
             timelineLeadingWidth: widget.timelineLeadingWidth,
-            label: 'Opacity',
+            label: 'Scale',
             showStopwatch: widget.showStopwatch,
             fieldWidth: fieldWidth,
             unit: '%',
-            propertyState: _propertyState(TimelineTransformPropertyId.opacity),
+            propertyState: _propertyState(TimelineTransformPropertyId.scale),
             onPropertyTap: widget.onSelectProperty == null
                 ? null
                 : () => widget.onSelectProperty!(
-                    TimelineTransformPropertyId.opacity,
+                    TimelineTransformPropertyId.scale,
                   ),
             onToggleAnimation: widget.onTogglePropertyAnimation == null
                 ? null
                 : () => widget.onTogglePropertyAnimation!(
-                    TimelineTransformPropertyId.opacity,
+                    TimelineTransformPropertyId.scale,
                   ),
             onToggleKeyframe: widget.onTogglePropertyKeyframe == null
                 ? null
                 : () => widget.onTogglePropertyKeyframe!(
-                    TimelineTransformPropertyId.opacity,
+                    TimelineTransformPropertyId.scale,
                   ),
             onPreviousKey: widget.onPreviousPropertyKeyframe == null
                 ? null
                 : () => widget.onPreviousPropertyKeyframe!(
-                    TimelineTransformPropertyId.opacity,
+                    TimelineTransformPropertyId.scale,
                   ),
             onNextKey: widget.onNextPropertyKeyframe == null
                 ? null
                 : () => widget.onNextPropertyKeyframe!(
-                    TimelineTransformPropertyId.opacity,
+                    TimelineTransformPropertyId.scale,
                   ),
-            field: _field(
-              id: '${widget.keyPrefix}-opacity',
-              value: _draft.opacity,
+            leadingControl: _ScaleLinkButton(
+              key: ValueKey('${widget.keyPrefix}-scale-link'),
+              linked: _scaleLinked,
+              enabled: !widget.readOnly,
+              onTap: () => setState(() => _scaleLinked = !_scaleLinked),
+            ),
+            left: _field(
+              id: '${widget.keyPrefix}-scale-x',
+              value: _draft.scaleX,
               decimals: _isTimelineTree ? 0 : 1,
               percentMode: true,
-              minValue: 0,
-              maxValue: 1,
-              onPreview: (next) =>
-                  _apply(_draft.copyWith(opacity: next), commit: false),
-              onCommit: (next) => _apply(_draft.copyWith(opacity: next)),
+              onPreview: (next) => _applyScaleX(next, commit: false),
+              onCommit: (next) => _applyScaleX(next),
+            ),
+            right: _field(
+              id: '${widget.keyPrefix}-scale-y',
+              value: _draft.scaleY,
+              decimals: _isTimelineTree ? 0 : 1,
+              percentMode: true,
+              onPreview: (next) => _applyScaleY(next, commit: false),
+              onCommit: (next) => _applyScaleY(next),
             ),
           ),
+          SizedBox(height: spacing),
+          _SingleRow(
+            rowKey: ValueKey('${widget.keyPrefix}-row-rotation'),
+            keyframeButtonKey: ValueKey(
+              '${widget.keyPrefix}-keyframe-rotation',
+            ),
+            layout: widget.layout,
+            timelineLeadingWidth: widget.timelineLeadingWidth,
+            label: 'Rotation',
+            showStopwatch: widget.showStopwatch,
+            fieldWidth: fieldWidth,
+            propertyState: _propertyState(TimelineTransformPropertyId.rotation),
+            onPropertyTap: widget.onSelectProperty == null
+                ? null
+                : () => widget.onSelectProperty!(
+                    TimelineTransformPropertyId.rotation,
+                  ),
+            onToggleAnimation: widget.onTogglePropertyAnimation == null
+                ? null
+                : () => widget.onTogglePropertyAnimation!(
+                    TimelineTransformPropertyId.rotation,
+                  ),
+            onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+                ? null
+                : () => widget.onTogglePropertyKeyframe!(
+                    TimelineTransformPropertyId.rotation,
+                  ),
+            onPreviousKey: widget.onPreviousPropertyKeyframe == null
+                ? null
+                : () => widget.onPreviousPropertyKeyframe!(
+                    TimelineTransformPropertyId.rotation,
+                  ),
+            onNextKey: widget.onNextPropertyKeyframe == null
+                ? null
+                : () => widget.onNextPropertyKeyframe!(
+                    TimelineTransformPropertyId.rotation,
+                  ),
+            field: _field(
+              id: '${widget.keyPrefix}-rotation',
+              value: _draft.rotationDegrees,
+              decimals: 1,
+              onPreview: (next) =>
+                  _apply(_draft.copyWith(rotationDegrees: next), commit: false),
+              onCommit: (next) =>
+                  _apply(_draft.copyWith(rotationDegrees: next)),
+            ),
+          ),
+          if (widget.showOpacity) ...[
+            SizedBox(height: spacing),
+            _SingleRow(
+              rowKey: ValueKey('${widget.keyPrefix}-row-opacity'),
+              keyframeButtonKey: ValueKey(
+                '${widget.keyPrefix}-keyframe-opacity',
+              ),
+              layout: widget.layout,
+              timelineLeadingWidth: widget.timelineLeadingWidth,
+              label: 'Opacity',
+              showStopwatch: widget.showStopwatch,
+              fieldWidth: fieldWidth,
+              unit: '%',
+              propertyState: _propertyState(
+                TimelineTransformPropertyId.opacity,
+              ),
+              onPropertyTap: widget.onSelectProperty == null
+                  ? null
+                  : () => widget.onSelectProperty!(
+                      TimelineTransformPropertyId.opacity,
+                    ),
+              onToggleAnimation: widget.onTogglePropertyAnimation == null
+                  ? null
+                  : () => widget.onTogglePropertyAnimation!(
+                      TimelineTransformPropertyId.opacity,
+                    ),
+              onToggleKeyframe: widget.onTogglePropertyKeyframe == null
+                  ? null
+                  : () => widget.onTogglePropertyKeyframe!(
+                      TimelineTransformPropertyId.opacity,
+                    ),
+              onPreviousKey: widget.onPreviousPropertyKeyframe == null
+                  ? null
+                  : () => widget.onPreviousPropertyKeyframe!(
+                      TimelineTransformPropertyId.opacity,
+                    ),
+              onNextKey: widget.onNextPropertyKeyframe == null
+                  ? null
+                  : () => widget.onNextPropertyKeyframe!(
+                      TimelineTransformPropertyId.opacity,
+                    ),
+              field: _field(
+                id: '${widget.keyPrefix}-opacity',
+                value: _draft.opacity,
+                decimals: _isTimelineTree ? 0 : 1,
+                percentMode: true,
+                minValue: 0,
+                maxValue: 1,
+                onPreview: (next) =>
+                    _apply(_draft.copyWith(opacity: next), commit: false),
+                onCommit: (next) => _apply(_draft.copyWith(opacity: next)),
+              ),
+            ),
+          ],
         ],
         if (!_isTimelineTree && !widget.showReset)
           Divider(color: colors.border.withValues(alpha: 0.55), height: 1),
@@ -552,17 +571,26 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
   }
 
   Widget _buildTimelineHeader() {
+    final onToggleExpanded = widget.onToggleExpanded ?? widget.onCollapse;
     return SizedBox(
       key: ValueKey('${widget.keyPrefix}-timeline-header'),
       height: AppDims.timelineTransformTreeRowHeight,
       child: Row(
         children: [
           SizedBox(width: widget.timelineLeadingWidth),
-          _PropertyIconAction(
-            width: 16,
-            enabled: widget.onCollapse != null,
-            onPressed: widget.onCollapse,
-            child: const Icon(LucideIcons.chevronDown, size: 13),
+          KeyedSubtree(
+            key: widget.headerToggleKey,
+            child: _PropertyIconAction(
+              width: 16,
+              enabled: onToggleExpanded != null,
+              onPressed: onToggleExpanded,
+              child: Icon(
+                widget.expanded
+                    ? LucideIcons.chevronDown
+                    : LucideIcons.chevronRight,
+                size: 13,
+              ),
+            ),
           ),
           Text('Transform').xSmall.foreground,
           const SizedBox(width: 8),

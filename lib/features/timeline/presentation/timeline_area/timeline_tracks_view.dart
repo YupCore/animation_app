@@ -56,6 +56,11 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
+    final expandedTransformLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedTransformLayerIds,
+      ),
+    );
     final animatedPropertyGroupsByLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.animatedPropertyGroupsByLayerId,
@@ -64,6 +69,7 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
+      expandedTransformLayerIds: expandedTransformLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
     );
@@ -204,6 +210,7 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
     return timelineVisibleRows(
       layers: state.layers,
       expandedLayerIds: state.expandedLayerIds,
+      expandedTransformLayerIds: state.expandedTransformLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: state.animatedPropertyGroupsByLayerId,
     );

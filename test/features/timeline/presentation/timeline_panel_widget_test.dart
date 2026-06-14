@@ -28,6 +28,18 @@ import '../../../test_helpers/app_harness.dart';
 import '../../../test_helpers/rebuild_log.dart';
 import '../../../test_helpers/timeline_test_accessors.dart';
 
+Future<void> _expandTimelineLayer(WidgetTester tester, int layerId) async {
+  await tester.tap(find.byKey(ValueKey('timeline-layer-expand-$layerId')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _expandTimelineTransform(WidgetTester tester, int layerId) async {
+  await tester.tap(
+    find.byKey(ValueKey('timeline-layer-transform-expand-$layerId')),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('empty active composition shows no fake layers', (
     WidgetTester tester,
@@ -177,6 +189,7 @@ void main() {
 
     await tester.tap(expandButton);
     await tester.pumpAndSettle();
+    await _expandTimelineTransform(tester, 21);
 
     expect(
       find.byKey(const ValueKey('timeline-layer-transform-panel-21')),
@@ -259,8 +272,8 @@ void main() {
       },
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
 
     expect(
       find.byKey(
@@ -361,8 +374,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
 
     expect(
       find.byKey(const ValueKey('timeline-layer-effects-panel-21')),
@@ -524,8 +536,8 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
     await tester.tap(
       find.byKey(
         ValueKey(
@@ -1823,8 +1835,8 @@ void main() {
           .setActiveFrame(12);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-      await tester.pumpAndSettle();
+      await _expandTimelineLayer(tester, 21);
+      await _expandTimelineTransform(tester, 21);
 
       final field = find.byKey(const ValueKey('timeline-layer-21-opacity'));
       expect(
@@ -1939,8 +1951,8 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
 
     final row = find.byKey(
       const ValueKey('timeline-property-track-row-21-rotation'),
@@ -2025,8 +2037,8 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
 
     final key = find.byKey(
       ValueKey(
@@ -2143,8 +2155,8 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
 
     final rotationRow = find.byKey(
       const ValueKey('timeline-property-track-row-21-rotation'),
@@ -2433,8 +2445,8 @@ void main() {
     addTearDown(container.dispose);
     await pumpAnimationApp(tester, container: container);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
     final initialDx = tester
         .getTopLeft(find.byKey(const ValueKey('timeline-playhead-line')))
         .dx;
@@ -3814,8 +3826,8 @@ void main() {
       timelineLayers: [_layer(id: 21, name: 'Paint 21')],
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-21')));
-    await tester.pumpAndSettle();
+    await _expandTimelineLayer(tester, 21);
+    await _expandTimelineTransform(tester, 21);
 
     final transformPanel = find.byKey(
       const ValueKey('timeline-layer-transform-panel-21'),
@@ -4013,6 +4025,10 @@ void main() {
     await pumpAnimationApp(tester, initialized: true, timelineLayers: layers);
 
     await tester.tap(find.byKey(const ValueKey('timeline-layer-expand-56')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-transform-expand-56')),
+    );
     await tester.pumpAndSettle();
 
     final leftTransformHeader = find.byKey(

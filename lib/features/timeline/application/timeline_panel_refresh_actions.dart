@@ -31,6 +31,9 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       activeLayerId: keepCurrentRows ? state.activeLayerId : 0,
       selectedLayerIds: keepCurrentRows ? state.selectedLayerIds : const {},
       expandedLayerIds: keepCurrentRows ? state.expandedLayerIds : const {},
+      expandedTransformLayerIds: keepCurrentRows
+          ? state.expandedTransformLayerIds
+          : const {},
       selectedCels: keepCurrentRows ? state.selectedCels : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       rasterLayerTimelinesByLayerId: keepCurrentRows
@@ -118,6 +121,12 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       activeLayerId: activeLayerId,
       selectedLayerIds: retainedCels.isEmpty ? selectedLayerIds : const {},
       expandedLayerIds: retainedExpanded,
+      expandedTransformLayerIds: sameComposition
+          ? {
+              for (final layerId in state.expandedTransformLayerIds)
+                if (availableLayerIds.contains(layerId)) layerId,
+            }
+          : <int>{},
       selectedCels: retainedCels,
       durationFrames: durationFrames,
       activeFrame: clampTimelineFrame(
@@ -226,6 +235,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         state.activeLayerId == 0 &&
         state.selectedLayerIds.isEmpty &&
         state.expandedLayerIds.isEmpty &&
+        state.expandedTransformLayerIds.isEmpty &&
         _selectionState.primaryProperty == null &&
         _selectionState.selectedKeyframes.isEmpty &&
         _selectionState.keyframeAnchor == null &&

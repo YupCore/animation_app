@@ -403,6 +403,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
     final expandedLayerIds = ref.watch(
       timelinePanelControllerProvider.select((state) => state.expandedLayerIds),
     );
+    final expandedTransformLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedTransformLayerIds,
+      ),
+    );
     final animatedPropertyGroupsByLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.animatedPropertyGroupsByLayerId,
@@ -411,6 +416,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
+      expandedTransformLayerIds: expandedTransformLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
     );
@@ -502,6 +508,8 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                 displayOrder: row.displayOrder,
                                 widths: widths,
                                 tableWidth: tableWidth,
+                                transformExpanded: expandedTransformLayerIds
+                                    .contains(row.layer.id),
                               );
                               return Column(
                                 key: ValueKey<int>(row.layer.id),
@@ -1278,6 +1286,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
     required this.displayOrder,
     required this.widths,
     required this.tableWidth,
+    required this.transformExpanded,
     super.key,
   });
 
@@ -1285,6 +1294,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
   final int displayOrder;
   final _TimelineLayerColumnWidths widths;
   final double tableWidth;
+  final bool transformExpanded;
 
   @override
   ConsumerState<_TimelineLayerTableRow> createState() =>
@@ -1468,7 +1478,10 @@ class _TimelineLayerTableRowState
             ),
             if (expanded) ...[
               _buildEffectsPanel(colors),
-              _buildTransformPanel(colors),
+              _buildTransformPanel(
+                colors,
+                transformExpanded: widget.transformExpanded,
+              ),
             ],
           ],
         ),
@@ -1806,7 +1819,10 @@ class _TimelineLayerTableRowState
     );
   }
 
-  Widget _buildTransformPanel(ColorScheme colors) {
+  Widget _buildTransformPanel(
+    ColorScheme colors, {
+    required bool transformExpanded,
+  }) {
     final editLocked = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => timelineLayerIsEditLocked(state, widget.layer),
@@ -1858,6 +1874,10 @@ class _TimelineLayerTableRowState
         color: colors.trackItem.withValues(alpha: 0.94),
         child: LayerTransformEditor(
           layout: LayerTransformEditorLayout.timelineTree,
+          expanded: transformExpanded,
+          headerToggleKey: ValueKey(
+            'timeline-layer-transform-expand-${widget.layer.id}',
+          ),
           keyPrefix: 'timeline-layer-${widget.layer.id}',
           timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
             widget.widths,
@@ -1866,10 +1886,10 @@ class _TimelineLayerTableRowState
           showStopwatch: true,
           propertyStates: propertyUiState,
           value: transformValue,
-          onCollapse: () {
+          onToggleExpanded: () {
             ref
                 .read(timelinePanelControllerProvider.notifier)
-                .toggleLayerExpanded(widget.layer.id);
+                .toggleLayerTransformExpanded(widget.layer.id);
           },
           onSelectProperty: (propertyId) => ref
               .read(timelineSelectionControllerProvider.notifier)

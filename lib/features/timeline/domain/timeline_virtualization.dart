@@ -791,6 +791,7 @@ double _timelineCubicDerivative(
 List<TimelineVisibleRow> timelineVisibleRows({
   required List<EngineLayerSnapshot> layers,
   required Set<int> expandedLayerIds,
+  required Set<int> expandedTransformLayerIds,
   required String searchQuery,
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
       const {},
@@ -808,6 +809,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
       continue;
     }
     final expanded = expandedLayerIds.contains(layer.id);
+    final transformExpanded = expandedTransformLayerIds.contains(layer.id);
     rows.add(
       TimelineVisibleRow(
         kind: TimelineVisibleRowKind.layer,
@@ -884,27 +886,29 @@ List<TimelineVisibleRow> timelineVisibleRows({
         layer: layer,
         visualIndex: visualIndex,
         displayOrder: displayOrder,
-        expanded: true,
         targetIndexBefore: 0,
         targetIndexAfter: 0,
         height: AppDims.timelineTransformTreeRowHeight,
         groupKey: 'transform',
+        expanded: transformExpanded,
       ),
     );
-    for (final propertyId in TimelineTransformPropertyId.values) {
-      rows.add(
-        TimelineVisibleRow(
-          kind: TimelineVisibleRowKind.property,
-          layer: layer,
-          visualIndex: visualIndex,
-          displayOrder: displayOrder,
-          expanded: true,
-          targetIndexBefore: 0,
-          targetIndexAfter: 0,
-          height: AppDims.timelineTransformTreeRowHeight,
-          propertyId: propertyId.animatedProperty,
-        ),
-      );
+    if (transformExpanded) {
+      for (final propertyId in TimelineTransformPropertyId.values) {
+        rows.add(
+          TimelineVisibleRow(
+            kind: TimelineVisibleRowKind.property,
+            layer: layer,
+            visualIndex: visualIndex,
+            displayOrder: displayOrder,
+            expanded: true,
+            targetIndexBefore: 0,
+            targetIndexAfter: 0,
+            height: AppDims.timelineTransformTreeRowHeight,
+            propertyId: propertyId.animatedProperty,
+          ),
+        );
+      }
     }
   }
   return rows;

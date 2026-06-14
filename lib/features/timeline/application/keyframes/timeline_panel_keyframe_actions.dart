@@ -30,8 +30,12 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     );
     final expandedLayerIds = Set<int>.from(state.expandedLayerIds)
       ..add(layerId);
+    final expandedTransformLayerIds = Set<int>.from(
+      state.expandedTransformLayerIds,
+    )..add(layerId);
     state = state.copyWith(
       expandedLayerIds: expandedLayerIds,
+      expandedTransformLayerIds: expandedTransformLayerIds,
       errorMessage: () => null,
     );
     ref

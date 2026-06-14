@@ -89,6 +89,7 @@ void main() {
 
       final state = container.read(timelinePanelControllerProvider);
       expect(state.expandedLayerIds, {12});
+      expect(state.expandedTransformLayerIds, {12});
       expect(
         timelineSelectionState(container).primaryProperty,
         TimelineAnimatedPropertySelection(
