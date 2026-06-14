@@ -1141,14 +1141,20 @@ Map<int, String> _celLabelsFor(
   List<EngineExposureSpanSnapshot> exposures,
   EngineFrameLibrarySnapshot? frameLibrary,
 ) {
+  // Cels are numbered per paint layer, not globally. Keep a separate ordinal
+  // counter for each layerId so the first cel of every layer starts at 0000
+  // even when other layers already have cels with higher payload indices.
+  final perLayerOrdinal = <int, int>{};
   final labels = <int, String>{};
   for (final exposure in exposures) {
     if (exposure.isBlank || labels.containsKey(exposure.drawingId)) {
       continue;
     }
+    final nextOrdinal = perLayerOrdinal[exposure.layerId] ?? 0;
     labels[exposure.drawingId] =
         frameLibrary?.labelForPayload(exposure.drawingId) ??
-        formatEngineFrameLibraryOrdinal(labels.length);
+        formatEngineFrameLibraryOrdinal(nextOrdinal);
+    perLayerOrdinal[exposure.layerId] = nextOrdinal + 1;
   }
   return labels;
 }
