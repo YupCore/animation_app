@@ -658,6 +658,7 @@ void main() {
           layerId: 12,
           propertyId: TimelineTransformPropertyId.position,
           valuesByFrame: const {
+            0: [0, 10],
             2: [10, 20],
             6: [30, 40],
           },
@@ -756,6 +757,48 @@ void main() {
       expect(keyframe.outTangentSlope, -0.25);
       expect(keyframe.inTangentFrameDelta, 0.75);
       expect(keyframe.outTangentFrameDelta, 1.25);
+
+      await container
+          .read(timelineGraphControllerProvider.notifier)
+          .applyGraphEdit(
+            TimelineGraphEditTransaction(
+              selection: timelineSelectionState(container),
+              operation: TimelineGraphTangentWriteOperation(
+                channelAddress: TimelineGraphChannelAddress(
+                  layerId: 12,
+                  propertyId:
+                      TimelineTransformPropertyId.position.animatedProperty,
+                  componentIndex: 0,
+                ),
+                timeUnits: 2 * engineAnimationTimeUnitsPerFrame,
+                inTangentMode: EngineAnimationTangentMode.manual,
+                outTangentMode: EngineAnimationTangentMode.manual,
+                inTangentSlope: 1.5,
+                outTangentSlope: -0.25,
+                inTangentFrameDelta: -5,
+                outTangentFrameDelta: 10,
+              ),
+            ),
+          );
+      final clampedGroups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      final clampedKeyframe =
+          timelineChannelsForProperty(
+                groups: clampedGroups,
+                propertyId:
+                    TimelineTransformPropertyId.position.animatedProperty,
+              )
+              .expand((channel) => channel.keyframes)
+              .firstWhere(
+                (entry) =>
+                    entry.componentIndex == 0 &&
+                    entry.timeUnits == 2 * engineAnimationTimeUnitsPerFrame,
+              );
+      expect(clampedKeyframe.inTangentFrameDelta, 2);
+      expect(clampedKeyframe.outTangentFrameDelta, 4);
 
       await container
           .read(timelineGraphControllerProvider.notifier)

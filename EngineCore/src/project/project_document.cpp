@@ -1890,24 +1890,64 @@ bool set_layer_property_keyframe_tangents(
     selected_frame_units.insert(frames[index].to_frame_units());
   }
   bool changed = false;
-  for (AnimationKeyframe& keyframe : channel->keyframes) {
+  for (std::size_t keyframe_index = 0u;
+       keyframe_index < channel->keyframes.size();
+       ++keyframe_index) {
+    AnimationKeyframe& keyframe = channel->keyframes[keyframe_index];
     if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
+    }
+    float next_in_tangent_frame_delta = in_tangent_frame_delta;
+    float next_out_tangent_frame_delta = out_tangent_frame_delta;
+    if (in_tangent_mode == AnimationTangentMode::Auto ||
+        in_tangent_mode == AnimationTangentMode::AutoClamped ||
+        in_tangent_mode == AnimationTangentMode::Vector) {
+      next_in_tangent_frame_delta = 0.0f;
+    } else if (keyframe_index > 0u) {
+      const float segment_frame_delta =
+          static_cast<float>(
+              keyframe.frame.to_frame_units() -
+              channel->keyframes[keyframe_index - 1u].frame.to_frame_units()) /
+          static_cast<float>(FrameTime::kSubframeResolution);
+      next_in_tangent_frame_delta = clamp_animation_bezier_explicit_frame_delta(
+          next_in_tangent_frame_delta,
+          segment_frame_delta);
+    } else {
+      next_in_tangent_frame_delta =
+          std::max(std::abs(next_in_tangent_frame_delta), 0.000001f);
+    }
+    if (out_tangent_mode == AnimationTangentMode::Auto ||
+        out_tangent_mode == AnimationTangentMode::AutoClamped ||
+        out_tangent_mode == AnimationTangentMode::Vector) {
+      next_out_tangent_frame_delta = 0.0f;
+    } else if (keyframe_index + 1u < channel->keyframes.size()) {
+      const float segment_frame_delta =
+          static_cast<float>(
+              channel->keyframes[keyframe_index + 1u].frame.to_frame_units() -
+              keyframe.frame.to_frame_units()) /
+          static_cast<float>(FrameTime::kSubframeResolution);
+      next_out_tangent_frame_delta =
+          clamp_animation_bezier_explicit_frame_delta(
+              next_out_tangent_frame_delta,
+              segment_frame_delta);
+    } else {
+      next_out_tangent_frame_delta =
+          std::max(std::abs(next_out_tangent_frame_delta), 0.000001f);
     }
     if (keyframe.in_tangent_mode == in_tangent_mode &&
         keyframe.out_tangent_mode == out_tangent_mode &&
         keyframe.in_tangent_slope == in_tangent_slope &&
         keyframe.out_tangent_slope == out_tangent_slope &&
-        keyframe.in_tangent_frame_delta == in_tangent_frame_delta &&
-        keyframe.out_tangent_frame_delta == out_tangent_frame_delta) {
+        keyframe.in_tangent_frame_delta == next_in_tangent_frame_delta &&
+        keyframe.out_tangent_frame_delta == next_out_tangent_frame_delta) {
       continue;
     }
     keyframe.in_tangent_mode = in_tangent_mode;
     keyframe.out_tangent_mode = out_tangent_mode;
     keyframe.in_tangent_slope = in_tangent_slope;
     keyframe.out_tangent_slope = out_tangent_slope;
-    keyframe.in_tangent_frame_delta = in_tangent_frame_delta;
-    keyframe.out_tangent_frame_delta = out_tangent_frame_delta;
+    keyframe.in_tangent_frame_delta = next_in_tangent_frame_delta;
+    keyframe.out_tangent_frame_delta = next_out_tangent_frame_delta;
     changed = true;
   }
   if (changed) {

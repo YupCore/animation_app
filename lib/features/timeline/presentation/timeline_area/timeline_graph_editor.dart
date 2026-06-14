@@ -684,7 +684,12 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
       final rawFrameDelta = tangentDrag.draggingInHandle
           ? (anchor.dx - localPosition.dx) / pixelsPerFrame
           : (localPosition.dx - anchor.dx) / pixelsPerFrame;
-      final frameDelta = _normalizeTangentFrameDelta(rawFrameDelta);
+      final frameDelta = _clampPreviewTangentFrameDelta(
+        tangentDrag.series,
+        tangentDrag.keyframe,
+        draggingInHandle: tangentDrag.draggingInHandle,
+        rawFrameDelta: rawFrameDelta,
+      );
       final valueDelta =
           (anchor.dy - localPosition.dy) / plot.height * range.span;
       setState(() {
@@ -1766,6 +1771,45 @@ double _keyframeTangentFrameDelta(
   return _normalizeTangentFrameDelta(stored);
 }
 
+double _clampPreviewTangentFrameDelta(
+  _GraphSeries entry,
+  EngineAnimationKeyframeSnapshot keyframe, {
+  required bool draggingInHandle,
+  required double rawFrameDelta,
+}) {
+  final index = entry.keyframes.indexWhere(
+    (candidate) => candidate.timeUnits == keyframe.timeUnits,
+  );
+  if (index < 0) {
+    return _normalizeTangentFrameDelta(rawFrameDelta);
+  }
+  if (draggingInHandle && index > 0) {
+    final segmentFrameDelta =
+        keyframe.frameTime - entry.keyframes[index - 1].frameTime;
+    return timelineClampBezierHandleFrameDelta(
+      rawFrameDelta,
+      segmentFrameDelta,
+      minimumFrameDelta: math.min(
+        _graphMinimumHandleFrameDelta,
+        segmentFrameDelta,
+      ),
+    );
+  }
+  if (!draggingInHandle && index + 1 < entry.keyframes.length) {
+    final segmentFrameDelta =
+        entry.keyframes[index + 1].frameTime - keyframe.frameTime;
+    return timelineClampBezierHandleFrameDelta(
+      rawFrameDelta,
+      segmentFrameDelta,
+      minimumFrameDelta: math.min(
+        _graphMinimumHandleFrameDelta,
+        segmentFrameDelta,
+      ),
+    );
+  }
+  return _normalizeTangentFrameDelta(rawFrameDelta);
+}
+
 Offset _tangentHandleOffset({
   required Offset point,
   required double slope,
@@ -1786,11 +1830,9 @@ Offset _tangentHandleOffset({
 
 double _normalizeTangentFrameDelta(double frameDelta) {
   if (frameDelta.abs() >= _graphMinimumHandleFrameDelta) {
-    return frameDelta;
+    return frameDelta.abs();
   }
-  return frameDelta.isNegative
-      ? -_graphMinimumHandleFrameDelta
-      : _graphMinimumHandleFrameDelta;
+  return _graphMinimumHandleFrameDelta;
 }
 
 TimelineAnimatedPropertyId _propertyIdForKeyframe(

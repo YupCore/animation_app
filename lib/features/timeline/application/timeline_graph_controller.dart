@@ -670,6 +670,22 @@ class TimelineGraphController extends _$TimelineGraphController {
         outSlope = alignedSlope;
       }
     }
+    if (operation.inTangentMode == EngineAnimationTangentMode.manual ||
+        operation.inTangentMode == EngineAnimationTangentMode.continuous) {
+      inFrameDelta = _clampExplicitTangentFrameDelta(
+        inFrameDelta,
+        previous,
+        keyframe,
+      );
+    }
+    if (operation.outTangentMode == EngineAnimationTangentMode.manual ||
+        operation.outTangentMode == EngineAnimationTangentMode.continuous) {
+      outFrameDelta = _clampExplicitTangentFrameDelta(
+        outFrameDelta,
+        keyframe,
+        next,
+      );
+    }
     return EngineAnimationKeyframeSnapshot(
       compositionId: keyframe.compositionId,
       layerId: keyframe.layerId,
@@ -1228,6 +1244,18 @@ class TimelineGraphController extends _$TimelineGraphController {
       return 0.0;
     }
     return (end.value - start.value) / frameDelta;
+  }
+
+  double _clampExplicitTangentFrameDelta(
+    double frameDelta,
+    EngineAnimationKeyframeSnapshot? start,
+    EngineAnimationKeyframeSnapshot? end,
+  ) {
+    if (start == null || end == null) {
+      return math.max(frameDelta.abs(), timelineBezierMinimumFrameDelta);
+    }
+    final segmentFrameDelta = end.frameTime - start.frameTime;
+    return timelineClampBezierHandleFrameDelta(frameDelta, segmentFrameDelta);
   }
 
   double _autoKeySlope(

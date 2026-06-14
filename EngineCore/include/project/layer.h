@@ -767,6 +767,18 @@ inline float animation_cubic_derivative(
          3.0f * t * t * (p3 - p2);
 }
 
+inline float clamp_animation_bezier_explicit_frame_delta(
+    float frame_delta,
+    float segment_frame_delta) {
+  constexpr float kMinimumFrameDelta = 0.000001f;
+  if (segment_frame_delta <= kMinimumFrameDelta) {
+    return kMinimumFrameDelta;
+  }
+  const float minimum =
+      std::min(kMinimumFrameDelta, segment_frame_delta);
+  return std::clamp(std::abs(frame_delta), minimum, segment_frame_delta);
+}
+
 inline void resolve_animation_bezier_frame_deltas(
     const AnimationKeyframe& previous,
     const AnimationKeyframe& next,
@@ -784,11 +796,15 @@ inline void resolve_animation_bezier_frame_deltas(
   float resolved_in = next.in_tangent_frame_delta != 0.0f
       ? next.in_tangent_frame_delta
       : segment_frame_delta / 3.0f;
-  if (std::abs(resolved_out) < 0.000001f) {
-    resolved_out = std::signbit(resolved_out) ? -0.000001f : 0.000001f;
+  if (previous.out_tangent_frame_delta != 0.0f) {
+    resolved_out = clamp_animation_bezier_explicit_frame_delta(
+        resolved_out,
+        segment_frame_delta);
   }
-  if (std::abs(resolved_in) < 0.000001f) {
-    resolved_in = std::signbit(resolved_in) ? -0.000001f : 0.000001f;
+  if (next.in_tangent_frame_delta != 0.0f) {
+    resolved_in = clamp_animation_bezier_explicit_frame_delta(
+        resolved_in,
+        segment_frame_delta);
   }
   *out_frame_delta = resolved_out;
   *in_frame_delta = resolved_in;

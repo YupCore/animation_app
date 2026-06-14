@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -8,6 +10,7 @@ const double timelineLayerDropSlotHeight = 4;
 const int timelineTransformPropertyRowCount = 5;
 const int timelineVerticalOverscanRows = 3;
 const double timelineHorizontalOverscanPx = 64;
+const double timelineBezierMinimumFrameDelta = 1e-6;
 const double timelineExpandedLayerSectionExtent =
     AppDims.timelineTrackRowHeight +
     (AppDims.timelineTransformTreeRowHeight * 11) +
@@ -616,10 +619,22 @@ double _timelineResolveHandleFrameDelta(
   if (storedFrameDelta == 0) {
     return segmentFrameDelta / 3;
   }
-  if (storedFrameDelta.abs() < 1e-6) {
-    return storedFrameDelta.isNegative ? -1e-6 : 1e-6;
+  return timelineClampBezierHandleFrameDelta(
+    storedFrameDelta,
+    segmentFrameDelta,
+  );
+}
+
+double timelineClampBezierHandleFrameDelta(
+  double frameDelta,
+  double segmentFrameDelta, {
+  double minimumFrameDelta = timelineBezierMinimumFrameDelta,
+}) {
+  if (segmentFrameDelta <= timelineBezierMinimumFrameDelta) {
+    return timelineBezierMinimumFrameDelta;
   }
-  return storedFrameDelta;
+  final minFrameDelta = math.min(minimumFrameDelta, segmentFrameDelta);
+  return frameDelta.abs().clamp(minFrameDelta, segmentFrameDelta).toDouble();
 }
 
 double timelineEvaluateBezierSegmentValue(

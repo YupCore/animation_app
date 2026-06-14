@@ -207,80 +207,177 @@ void main() {
       );
     });
 
-    test('bezier evaluation honors explicit handle frame distance', () {
-      final defaultHandleValue = timelineEvaluateChannelValueAtFrame([
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 0,
-          value: 0,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          outTangentSlope: 8,
-        ),
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 12,
-          value: 12,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          inTangentSlope: 0,
-        ),
-      ], 6);
-      final weightedHandleValue = timelineEvaluateChannelValueAtFrame([
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 0,
-          value: 0,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          outTangentSlope: 8,
-          outTangentFrameDelta: 1,
-        ),
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 12,
-          value: 12,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          inTangentSlope: 0,
-        ),
-      ], 6);
-      final backwardHandleValue = timelineEvaluateChannelValueAtFrame([
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 0,
-          value: 0,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          outTangentSlope: 8,
-          outTangentFrameDelta: -3,
-        ),
-        keyframe(
-          layerId: 5,
-          domain: EngineAnimatedPropertyDomain.layerTransform,
-          slotIndex: TimelineTransformPropertyId.position.slotIndex,
-          componentIndex: 0,
-          frameIndex: 12,
-          value: 12,
-          interpolation: EngineAnimationInterpolationMode.manualBezier,
-          inTangentSlope: 0,
-        ),
-      ], 6);
+    test(
+      'bezier evaluation clamps explicit handle frame distance to segment bounds',
+      () {
+        final defaultHandleValue = timelineEvaluateChannelValueAtFrame([
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 0,
+            value: 0,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            outTangentSlope: 8,
+          ),
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 12,
+            value: 12,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            inTangentSlope: 0,
+          ),
+        ], 6);
+        final weightedHandleValue = timelineEvaluateChannelValueAtFrame([
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 0,
+            value: 0,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            outTangentSlope: 8,
+            outTangentFrameDelta: 1,
+          ),
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 12,
+            value: 12,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            inTangentSlope: 0,
+          ),
+        ], 6);
+        final backwardHandleValue = timelineEvaluateChannelValueAtFrame([
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 0,
+            value: 0,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            outTangentSlope: 8,
+            outTangentFrameDelta: -3,
+          ),
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 12,
+            value: 12,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            inTangentSlope: 0,
+          ),
+        ], 6);
+        final mirroredHandleValue = timelineEvaluateChannelValueAtFrame([
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 0,
+            value: 0,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            outTangentSlope: 8,
+            outTangentFrameDelta: 3,
+          ),
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 12,
+            value: 12,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            inTangentSlope: 0,
+          ),
+        ], 6);
+        final oversizedHandleValue = timelineEvaluateChannelValueAtFrame([
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 0,
+            value: 0,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            outTangentSlope: 8,
+            outTangentFrameDelta: 30,
+          ),
+          keyframe(
+            layerId: 5,
+            domain: EngineAnimatedPropertyDomain.layerTransform,
+            slotIndex: TimelineTransformPropertyId.position.slotIndex,
+            componentIndex: 0,
+            frameIndex: 12,
+            value: 12,
+            interpolation: EngineAnimationInterpolationMode.manualBezier,
+            inTangentSlope: 0,
+          ),
+        ], 6);
 
-      expect(defaultHandleValue, isNot(closeTo(weightedHandleValue, 0.0001)));
-      expect(backwardHandleValue.isFinite, isTrue);
-      expect(backwardHandleValue, isNot(closeTo(defaultHandleValue, 0.0001)));
-    });
+        expect(defaultHandleValue, isNot(closeTo(weightedHandleValue, 0.0001)));
+        expect(backwardHandleValue, closeTo(mirroredHandleValue, 0.0001));
+        expect(oversizedHandleValue.isFinite, isTrue);
+        expect(
+          oversizedHandleValue,
+          isNot(closeTo(defaultHandleValue, 0.0001)),
+        );
+        expect(
+          timelineBezierSegmentGeometry(
+            keyframe(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: TimelineTransformPropertyId.position.slotIndex,
+              componentIndex: 0,
+              frameIndex: 0,
+              value: 0,
+              outTangentFrameDelta: -3,
+            ),
+            keyframe(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: TimelineTransformPropertyId.position.slotIndex,
+              componentIndex: 0,
+              frameIndex: 12,
+              value: 12,
+            ),
+          ).outFrameDelta,
+          3,
+        );
+        expect(
+          timelineBezierSegmentGeometry(
+            keyframe(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: TimelineTransformPropertyId.position.slotIndex,
+              componentIndex: 0,
+              frameIndex: 0,
+              value: 0,
+              outTangentFrameDelta: 30,
+            ),
+            keyframe(
+              layerId: 5,
+              domain: EngineAnimatedPropertyDomain.layerTransform,
+              slotIndex: TimelineTransformPropertyId.position.slotIndex,
+              componentIndex: 0,
+              frameIndex: 12,
+              value: 12,
+            ),
+          ).outFrameDelta,
+          12,
+        );
+      },
+    );
 
     test('sampled layer properties prefer animated active-frame values', () {
       final groups = [
