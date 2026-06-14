@@ -1523,9 +1523,9 @@ class _TimelineLayerTableRowState
                 SizedBox(
                   key: ValueKey('timeline-layer-cell-sound-${widget.layer.id}'),
                   width: widths.sound,
-                  child: _TimelineIconButton(
-                    key: ValueKey('timeline-layer-sound-${widget.layer.id}'),
-                    enabled: true,
+                  child: _TimelineLayerAudioButton(
+                    layerId: widget.layer.id,
+                    audioEnabled: widget.layer.audioEnabled,
                     width: widths.sound,
                     onTap: () {
                       unawaited(
@@ -1534,13 +1534,6 @@ class _TimelineLayerTableRowState
                             .toggleLayerAudioEnabled(widget.layer),
                       );
                     },
-                    child: Opacity(
-                      opacity: widget.layer.audioEnabled ? 1.0 : 0.45,
-                      child: SvgPicture.asset(
-                        CustomIcon.soundSpeaker,
-                        width: 16,
-                      ),
-                    ),
                   ),
                 ),
                 SizedBox(
@@ -2870,6 +2863,59 @@ class _TimelineLayerLockButtonState extends State<_TimelineLayerLockButton> {
               ? 0.62
               : 0.0,
           child: SvgPicture.asset(CustomIcon.lock, width: 13),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineLayerAudioButton extends StatefulWidget {
+  const _TimelineLayerAudioButton({
+    required this.layerId,
+    required this.audioEnabled,
+    required this.width,
+    required this.onTap,
+  });
+
+  final int layerId;
+  final bool audioEnabled;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  State<_TimelineLayerAudioButton> createState() =>
+      _TimelineLayerAudioButtonState();
+}
+
+class _TimelineLayerAudioButtonState extends State<_TimelineLayerAudioButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: _TimelineIconButton(
+        key: ValueKey('timeline-layer-sound-${widget.layerId}'),
+        enabled: true,
+        width: widget.width,
+        onTap: widget.onTap,
+        child: Opacity(
+          key: ValueKey('timeline-layer-sound-icon-opacity-${widget.layerId}'),
+          opacity: widget.audioEnabled
+              ? 1.0
+              : _hovered
+              ? 0.45
+              : 0.0,
+          child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 16),
         ),
       ),
     );

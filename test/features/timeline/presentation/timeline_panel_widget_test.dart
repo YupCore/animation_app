@@ -107,6 +107,60 @@ void main() {
     expect(tester.widget<Opacity>(lockGlyphOpacity).opacity, 1.0);
   });
 
+  testWidgets('layer sound glyph stays visible when enabled', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 21, name: 'Paint 21', audioEnabled: true);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, timelineLayers: [layer]),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final sound = find.byKey(const ValueKey('timeline-layer-sound-21'));
+    final soundGlyphOpacity = find.byKey(
+      const ValueKey('timeline-layer-sound-icon-opacity-21'),
+    );
+    expect(sound, findsOneWidget);
+    expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 1.0);
+  });
+
+  testWidgets('layer sound glyph is hidden until hover when muted', (
+    WidgetTester tester,
+  ) async {
+    final layer = _layer(id: 21, name: 'Paint 21', audioEnabled: false);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(initialized: true, timelineLayers: [layer]),
+      ],
+    );
+    addTearDown(container.dispose);
+    await pumpAnimationApp(tester, container: container);
+
+    final nameCell = find.byKey(const ValueKey('timeline-layer-cell-name-21'));
+    final sound = find.byKey(const ValueKey('timeline-layer-sound-21'));
+    final soundGlyphOpacity = find.byKey(
+      const ValueKey('timeline-layer-sound-icon-opacity-21'),
+    );
+    expect(sound, findsOneWidget);
+    expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 0.0);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(nameCell));
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 0.0);
+
+    await mouse.moveTo(tester.getCenter(sound));
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 0.45);
+  });
+
   testWidgets('layer row expands transform properties tree', (
     WidgetTester tester,
   ) async {
@@ -5188,6 +5242,7 @@ EngineLayerSnapshot _layer({
   EngineLayerKind kind = EngineLayerKind.raster,
   EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
   int sourceCompositionId = 0,
+  bool audioEnabled = true,
   int startFrame = 0,
   int endFrameExclusive = 600,
   int labelSlot = 0,
@@ -5206,6 +5261,7 @@ EngineLayerSnapshot _layer({
     kind: kind,
     name: name,
     visible: true,
+    audioEnabled: audioEnabled,
     locked: false,
     fxCount: fxCount,
     blendMode: blendMode,
