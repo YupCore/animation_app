@@ -1,3 +1,35 @@
+const int BLEND_NORMAL = 0;
+const int BLEND_DISSOLVE = 1;
+const int BLEND_DARKEN = 2;
+const int BLEND_MULTIPLY = 3;
+const int BLEND_COLOR_BURN = 4;
+const int BLEND_LINEAR_BURN = 5;
+const int BLEND_DARKER_COLOR = 6;
+const int BLEND_LIGHTEN = 7;
+const int BLEND_SCREEN = 8;
+const int BLEND_COLOR_DODGE = 9;
+const int BLEND_LINEAR_DODGE = 10;
+const int BLEND_LIGHTER_COLOR = 11;
+const int BLEND_OVERLAY = 12;
+const int BLEND_SOFT_LIGHT = 13;
+const int BLEND_HARD_LIGHT = 14;
+const int BLEND_VIVID_LIGHT = 15;
+const int BLEND_LINEAR_LIGHT = 16;
+const int BLEND_PIN_LIGHT = 17;
+const int BLEND_HARD_MIX = 18;
+const int BLEND_DIFFERENCE = 19;
+const int BLEND_EXCLUSION = 20;
+const int BLEND_SUBTRACT = 21;
+const int BLEND_DIVIDE = 22;
+const int BLEND_HUE = 23;
+const int BLEND_SATURATION = 24;
+const int BLEND_COLOR = 25;
+const int BLEND_LUMINOSITY = 26;
+
+bool blendModeUsesSrgbCore(int mode) {
+    return mode > BLEND_DISSOLVE;
+}
+
 float blendGetLuminosity(vec3 color) {
     return 0.3 * color.r + 0.59 * color.g + 0.11 * color.b;
 }
@@ -92,58 +124,78 @@ vec4 blendCompositeStraight(
     return vec4(clamp(outPremul / outAlpha, 0.0, 1.0), outAlpha);
 }
 
-vec3 applyBlendModeCore(int mode, vec3 source, vec3 destination) {
+vec3 applyBlendModeSrgbCore(int mode, vec3 source, vec3 destination) {
     switch (mode) {
-        case 2: return min(destination, source);
-        case 3: return destination * source;
-        case 4: return blendColorBurnCore(source, destination);
-        case 5: return max(destination + source - vec3(1.0), vec3(0.0));
-        case 6: return blendGetLuminosity(source) < blendGetLuminosity(destination)
+        case BLEND_DARKEN: return min(destination, source);
+        case BLEND_MULTIPLY: return destination * source;
+        case BLEND_COLOR_BURN: return blendColorBurnCore(source, destination);
+        case BLEND_LINEAR_BURN: return max(destination + source - vec3(1.0), vec3(0.0));
+        case BLEND_DARKER_COLOR: return blendGetLuminosity(source) < blendGetLuminosity(destination)
             ? source
             : destination;
-        case 7: return max(destination, source);
-        case 8: return vec3(1.0) - (vec3(1.0) - destination) * (vec3(1.0) - source);
-        case 9: return blendColorDodgeCore(source, destination);
-        case 10: return min(destination + source, vec3(1.0));
-        case 11: return blendGetLuminosity(source) > blendGetLuminosity(destination)
+        case BLEND_LIGHTEN: return max(destination, source);
+        case BLEND_SCREEN: return vec3(1.0) - (vec3(1.0) - destination) * (vec3(1.0) - source);
+        case BLEND_COLOR_DODGE: return blendColorDodgeCore(source, destination);
+        case BLEND_LINEAR_DODGE: return min(destination + source, vec3(1.0));
+        case BLEND_LIGHTER_COLOR: return blendGetLuminosity(source) > blendGetLuminosity(destination)
             ? source
             : destination;
-        case 12: {
+        case BLEND_OVERLAY: {
             vec3 low = 2.0 * destination * source;
             vec3 high = vec3(1.0) - 2.0 * (vec3(1.0) - destination) * (vec3(1.0) - source);
             return mix(high, low, step(destination, vec3(0.5)));
         }
-        case 13: {
+        case BLEND_SOFT_LIGHT: {
             vec3 low =
                 destination - (vec3(1.0) - 2.0 * source) * destination * (vec3(1.0) - destination);
             vec3 high =
                 destination + (2.0 * source - vec3(1.0)) * (sqrt(destination) - destination);
             return mix(high, low, step(source, vec3(0.5)));
         }
-        case 14: {
+        case BLEND_HARD_LIGHT: {
             vec3 low = 2.0 * source * destination;
             vec3 high = vec3(1.0) - 2.0 * (vec3(1.0) - source) * (vec3(1.0) - destination);
             return mix(high, low, step(source, vec3(0.5)));
         }
-        case 15: return blendVividLightCore(source, destination);
-        case 16: return clamp(destination + 2.0 * source - vec3(1.0), 0.0, 1.0);
-        case 17: return mix(
+        case BLEND_VIVID_LIGHT: return blendVividLightCore(source, destination);
+        case BLEND_LINEAR_LIGHT: return clamp(destination + 2.0 * source - vec3(1.0), 0.0, 1.0);
+        case BLEND_PIN_LIGHT: return mix(
             max(destination, 2.0 * source - vec3(1.0)),
             min(destination, 2.0 * source),
             step(source, vec3(0.5)));
-        case 18: return step(vec3(0.5), blendVividLightCore(source, destination));
-        case 19: return abs(destination - source);
-        case 20: return destination + source - 2.0 * destination * source;
-        case 21: return max(destination - source, vec3(0.0));
-        case 22: return clamp(destination / max(source, vec3(0.001)), 0.0, 1.0);
-        case 23: return blendSetLuminosity(
+        case BLEND_HARD_MIX: return step(vec3(0.5), blendVividLightCore(source, destination));
+        case BLEND_DIFFERENCE: return abs(destination - source);
+        case BLEND_EXCLUSION: return destination + source - 2.0 * destination * source;
+        case BLEND_SUBTRACT: return max(destination - source, vec3(0.0));
+        case BLEND_DIVIDE: return clamp(destination / max(source, vec3(0.001)), 0.0, 1.0);
+        case BLEND_HUE: return blendSetLuminosity(
             blendSetSaturation(source, blendGetSaturation(destination)),
             blendGetLuminosity(destination));
-        case 24: return blendSetLuminosity(
+        case BLEND_SATURATION: return blendSetLuminosity(
             blendSetSaturation(destination, blendGetSaturation(source)),
             blendGetLuminosity(destination));
-        case 25: return blendSetLuminosity(source, blendGetLuminosity(destination));
-        case 26: return blendSetLuminosity(destination, blendGetLuminosity(source));
+        case BLEND_COLOR: return blendSetLuminosity(source, blendGetLuminosity(destination));
+        case BLEND_LUMINOSITY: return blendSetLuminosity(destination, blendGetLuminosity(source));
         default: return source;
     }
+}
+
+vec4 blendCompositeStraightLinear(
+    int mode,
+    vec3 sourceLinearRgb,
+    float sourceAlpha,
+    vec4 destinationLinear) {
+    if (!blendModeUsesSrgbCore(mode)) {
+        return alphaOverStraight(sourceLinearRgb, sourceAlpha, destinationLinear);
+    }
+
+    vec3 sourceSrgb = linearToSrgb(sourceLinearRgb);
+    vec3 destinationSrgb = linearToSrgb(destinationLinear.rgb);
+    vec3 blendedSrgb = applyBlendModeSrgbCore(mode, sourceSrgb, destinationSrgb);
+    vec4 resultSrgb = blendCompositeStraight(
+        sourceSrgb,
+        sourceAlpha,
+        vec4(destinationSrgb, destinationLinear.a),
+        blendedSrgb);
+    return vec4(srgbToLinear(resultSrgb.rgb), resultSrgb.a);
 }

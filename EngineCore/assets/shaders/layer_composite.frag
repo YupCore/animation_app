@@ -18,12 +18,12 @@ uniform int uBlendMode;
 uniform int uTintMode;
 uniform vec4 uTint;
 
+#include "color_space.glsl"
 #include "alpha_common.glsl"
 #include "blend_modes.glsl"
-#include "color_space.glsl"
 
 const int TINT_MODE_LINEAR_COLOR = -1;
-const int TINT_MODE_COLOR = 0;
+const int TINT_MODE_PRESERVE_SOURCE_COLOR = 0;
 const int TINT_MODE_HALF_COLOR = 1;
 const int TINT_MODE_MONOCHROME = 2;
 
@@ -64,37 +64,24 @@ void main() {
         1.0 - ((source_pixel.y + 0.5) / uSourceTextureSize.y));
     vec4 source = texture(uLayerTexture, uv);
     source.a = clamp(source.a * uOpacity, 0.0, 1.0);
-    bool srgb_working_space =
-        uBlendMode > 1 || uTintMode != TINT_MODE_LINEAR_COLOR;
-    vec3 destination_rgb = srgb_working_space
-        ? linearToSrgb(destination.rgb)
-        : destination.rgb;
-    vec3 source_rgb = srgb_working_space
-        ? linearToSrgb(source.rgb)
-        : source.rgb;
+    vec3 source_rgb = source.rgb;
     if (uTintMode == TINT_MODE_HALF_COLOR) {
-        source_rgb = mix(source_rgb, uTint.rgb, 0.5);
+        source_rgb = srgbToLinear(mix(linearToSrgb(source.rgb), uTint.rgb, 0.5));
         source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     } else if (uTintMode == TINT_MODE_MONOCHROME) {
-        source_rgb = uTint.rgb;
+        source_rgb = srgbToLinear(uTint.rgb);
         source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     }
 
-    if (uBlendMode == 1) {
+    if (uBlendMode == BLEND_DISSOLVE) {
         source.a = dissolveNoise(gl_FragCoord.xy) >= source.a && source.a < 1.0
             ? 0.0
             : 1.0;
     }
 
-    vec3 composited_source_rgb = uBlendMode <= 1
-        ? source_rgb
-        : applyBlendModeCore(uBlendMode, source_rgb, destination_rgb);
-    vec4 result = blendCompositeStraight(
+    FragColor = blendCompositeStraightLinear(
+        uBlendMode,
         source_rgb,
         source.a,
-        vec4(destination_rgb, destination.a),
-        composited_source_rgb);
-    FragColor = srgb_working_space
-        ? vec4(srgbToLinear(result.rgb), result.a)
-        : result;
+        destination);
 }

@@ -21,9 +21,9 @@ uniform bool uScratchStoresColor;
 
 out vec4 FragColor;
 
+#include "color_space.glsl"
 #include "alpha_common.glsl"
 #include "blend_modes.glsl"
-#include "color_space.glsl"
 
 vec2 rotate(vec2 p, float a) {
     float s = sin(a);
@@ -56,14 +56,8 @@ void main() {
         return;
     }
 
-    if (bufferUniformMode == 0) {
-        FragColor = alphaOverStraight(S, strokeAlpha, D);
-        return;
-    }
-
-    vec3 result = S;
     switch (bufferUniformMode) {
-        case 1: {
+        case BLEND_DISSOLVE: {
             vec2 coord = gl_FragCoord.xy / 64.0;
             coord -= 0.5;
             coord = rotate(coord, 0.73);
@@ -71,27 +65,10 @@ void main() {
             vec4 textureNoise = texture(uNoiseMap, coord);
             float avgNoise = (textureNoise.r + textureNoise.g + textureNoise.b) / 3.0;
             strokeAlpha = (avgNoise >= strokeAlpha && strokeAlpha < 1.0) ? 0.0 : 1.0;
-            result = S;
             break;
         }
-        default: result = S; break;
+        default: break;
     }
 
-    if (bufferUniformMode > 1) {
-        vec3 sourceBlendRgb = linearToSrgb(S);
-        vec3 destinationBlendRgb = linearToSrgb(D.rgb);
-        vec3 blendedRgb = applyBlendModeCore(
-            bufferUniformMode,
-            sourceBlendRgb,
-            destinationBlendRgb);
-        vec4 blended = blendCompositeStraight(
-            sourceBlendRgb,
-            strokeAlpha,
-            vec4(destinationBlendRgb, D.a),
-            blendedRgb);
-        FragColor = vec4(srgbToLinear(blended.rgb), blended.a);
-        return;
-    }
-
-    FragColor = alphaOverStraight(result, strokeAlpha, D);
+    FragColor = blendCompositeStraightLinear(bufferUniformMode, S, strokeAlpha, D);
 }

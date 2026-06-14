@@ -14,7 +14,7 @@ namespace {
 LayerCompositeTintMode onion_tint_mode_for(OnionSkinColorMode mode) {
     switch (mode) {
         case OnionSkinColorMode::Color:
-            return LayerCompositeTintMode::Color;
+            return LayerCompositeTintMode::PreserveSourceColor;
         case OnionSkinColorMode::HalfColor:
             return LayerCompositeTintMode::HalfColor;
         case OnionSkinColorMode::Monochrome:

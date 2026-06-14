@@ -67,7 +67,7 @@ TEST(OverlayPlannerTest, EmitsOrderedBeforeLayerOnionInserts) {
     EXPECT_FLOAT_EQ(plan.inserts[2].opacity, 0.7f);
     EXPECT_EQ(
         plan.inserts[2].tint_mode,
-        AnimationAPP::LayerCompositeTintMode::Color);
+        AnimationAPP::LayerCompositeTintMode::PreserveSourceColor);
 }
 
 TEST(OverlayPlannerTest, SkipsNonActiveOrDisabledOnionLayers) {
