@@ -15,7 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart'
-    hide Column, Expanded, IconButton, Row;
+    hide Column, Expanded, Flexible, IconButton, Row;
 
 const double _graphPanelHeaderHeight = 28;
 const double _graphInspectorLabelWidth = 84;
@@ -139,6 +139,7 @@ class _TimelineGraphCurveOnlySection extends StatelessWidget {
   Widget build(BuildContext context) {
     return _TimelineGraphInspectorSection(
       title: 'Keyframe',
+      titleBadgeLabel: summary.selectionCountLabel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -166,6 +167,7 @@ class _TimelineGraphSingleKeySection extends ConsumerWidget {
     final channelAddress = summary.activeChannel!;
     return _TimelineGraphInspectorSection(
       title: 'Keyframe',
+      titleBadgeLabel: summary.selectionCountLabel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -379,6 +381,7 @@ class _TimelineGraphBatchEditSection extends ConsumerWidget {
     final graphController = ref.read(timelineGraphControllerProvider.notifier);
     return _TimelineGraphInspectorSection(
       title: 'Batch Edit',
+      titleBadgeLabel: summary.selectionCountLabel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -495,15 +498,7 @@ class _TimelineGraphKeyframeContext extends StatelessWidget {
         if (activeChannel != null) ...[
           _TimelineGraphCurveBadge(summary: summary),
           const SizedBox(height: 8),
-          _TimelineGraphInspectorReadout(
-            label: 'Channel',
-            value: activeChannel.shortLabel,
-          ),
         ],
-        _TimelineGraphInspectorReadout(
-          label: 'Selected',
-          value: summary.selectionCountLabel,
-        ),
       ],
     );
   }
@@ -624,14 +619,17 @@ class _TimelineGraphInspectorSection extends StatelessWidget {
   const _TimelineGraphInspectorSection({
     required this.title,
     required this.child,
+    this.titleBadgeLabel,
   });
 
   final String title;
   final Widget child;
+  final String? titleBadgeLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final badgeLabel = titleBadgeLabel;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.editorControlSurfaceRaised,
@@ -643,11 +641,41 @@ class _TimelineGraphInspectorSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title).xSmall.medium.foreground,
+            Row(
+              children: [
+                Text(title).xSmall.medium.foreground,
+                if (badgeLabel != null) ...[
+                  const SizedBox(width: 10),
+                  Flexible(child: _TimelineGraphHeaderBadge(label: badgeLabel)),
+                ],
+              ],
+            ),
             const SizedBox(height: 8),
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TimelineGraphHeaderBadge extends StatelessWidget {
+  const _TimelineGraphHeaderBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.editorSubsectionSurface,
+        border: Border.all(color: colors.editorControlBorder),
+        borderRadius: BorderRadius.circular(AppDims.radiusSm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Text(label, overflow: TextOverflow.ellipsis).xSmall.muted,
       ),
     );
   }
@@ -688,40 +716,6 @@ class _TimelineGraphCurveBadge extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TimelineGraphInspectorReadout extends StatelessWidget {
-  const _TimelineGraphInspectorReadout({
-    required this.label,
-    required this.value,
-  });
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: _graphInspectorLabelWidth,
-            child: Text(label).xSmall.muted,
-          ),
-          Expanded(
-            child: Text(
-              value,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: colors.foreground, fontSize: 11),
-            ),
-          ),
-        ],
       ),
     );
   }
