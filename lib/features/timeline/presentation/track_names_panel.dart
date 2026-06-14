@@ -31,15 +31,17 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 const double _timelineLayerNameInputMinWidth = 72;
 const double _timelineLayerNameInputHeight = AppDims.timelineTrackRowHeight - 2;
 const double _timelineColumnMaxWidth = 220;
-const double _timelineVisibilityColumnMinWidth = 22;
-const double _timelineLabelColumnMinWidth = 30;
+const double _timelineIconColumnMinWidth = 24;
+const double _timelineLabelColumnMinWidth = 44;
+const double _timelineLabelCellGap = 4;
 const double _timelineOrderColumnMinWidth = 24;
 const double _timelineNameColumnMinWidth = 72;
-const double _timelineFxColumnMinWidth = 24;
+const double _timelineFxColumnMinWidth = 28;
 const double _timelineModeColumnMinWidth = AppDims.timelineBlendModeWidth;
 const double _timelineParentColumnMinWidth = 72;
 const double _timelineVerticalScrollbarGutterWidth = 14;
-const double _timelineLayerIconButtonGap = 3;
+const double _timelineLayerIconSlotSize = 18;
+const double _timelineLayerLabelSwatchInset = 1;
 const double _timelineLayerHeaderSeparatorInset = 3;
 const double _timelineColumnResizeHandleWidth = 10;
 const double _timelineLayerSearchHeight = 20;
@@ -370,10 +372,10 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
   double _visibilityWidth = 24;
   final double _soundWidth = 24;
   final double _lockWidth = 24;
-  double _labelWidth = 32;
+  double _labelWidth = 44;
   double _orderWidth = 28;
   double _nameWidth = 92;
-  double _fxWidth = 24;
+  double _fxWidth = 28;
   double _modeWidth = AppDims.timelineBlendModeWidth;
   double _parentWidth = 92;
   late final widgets.ScrollController _fallbackVerticalScrollController;
@@ -591,7 +593,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                               setState(() {
                                 _visibilityWidth = (_visibilityWidth + delta)
                                     .clamp(
-                                      _timelineVisibilityColumnMinWidth,
+                                      _timelineIconColumnMinWidth,
                                       _timelineColumnMaxWidth,
                                     );
                               });
@@ -960,7 +962,7 @@ MenuButton _labelMenuItem(
   );
 }
 
-class _TimelineLayerLabelButton extends ConsumerWidget {
+class _TimelineLayerLabelButton extends ConsumerStatefulWidget {
   const _TimelineLayerLabelButton({
     required this.layer,
     required this.resolvedLabel,
@@ -970,48 +972,85 @@ class _TimelineLayerLabelButton extends ConsumerWidget {
   final ResolvedEditorLabel resolvedLabel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TimelineLayerLabelButton> createState() =>
+      _TimelineLayerLabelButtonState();
+}
+
+class _TimelineLayerLabelButtonState
+    extends ConsumerState<_TimelineLayerLabelButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final resolvedLabel = widget.resolvedLabel;
     final swatchColor = resolvedLabel.hasLabel
         ? _colorFromArgb(resolvedLabel.colorArgb)
         : colors.muted.withValues(alpha: 0.36);
-    return GestureDetector(
-      key: ValueKey('timeline-layer-label-button-${layer.id}'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _openLabelPicker(context),
-      child: Center(
-        child: AppTooltip(
-          message: resolvedLabel.hasLabel
-              ? resolvedLabel.missing
-                    ? '${resolvedLabel.name} (missing)'
-                    : resolvedLabel.name
-              : EditorPreferences.noneLabelName,
-          child: Container(
-            width: 13,
-            height: 13,
-            decoration: BoxDecoration(
-              color: swatchColor,
-              border: Border.all(
-                color: resolvedLabel.missing
-                    ? colors.destructive
-                    : colors.border.withValues(alpha: 0.85),
-              ),
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: resolvedLabel.hasLabel
-                ? const SizedBox.shrink()
-                : Center(
-                    child: SizedBox(
-                      width: 5,
-                      height: 5,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.mutedForeground.withValues(alpha: 0.5),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
+    final slotInset = _timelineLayerLabelSwatchInset;
+    final slotSize = _timelineLayerIconSlotSize;
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        key: ValueKey('timeline-layer-label-button-${widget.layer.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openLabelPicker(context),
+        child: Center(
+          child: AppTooltip(
+            message: resolvedLabel.hasLabel
+                ? resolvedLabel.missing
+                      ? '${resolvedLabel.name} (missing)'
+                      : resolvedLabel.name
+                : EditorPreferences.noneLabelName,
+            child: EditorIconSlot(
+              width: slotSize,
+              height: slotSize,
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              child: Padding(
+                padding: EdgeInsets.all(slotInset),
+                child: Container(
+                  width: slotSize - slotInset * 2,
+                  height: slotSize - slotInset * 2,
+                  decoration: BoxDecoration(
+                    color: swatchColor,
+                    border: Border.all(
+                      width: resolvedLabel.missing ? 1 : 0.5,
+                      color: resolvedLabel.missing
+                          ? colors.destructive
+                          : colors.foreground.withValues(
+                              alpha: _hovered ? 0.35 : 0.18,
+                            ),
                     ),
+                    borderRadius: BorderRadius.circular(1.5),
                   ),
+                  child: resolvedLabel.hasLabel
+                      ? const SizedBox.shrink()
+                      : Center(
+                          child: SizedBox(
+                            width: 4,
+                            height: 4,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.mutedForeground.withValues(
+                                  alpha: 0.6,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1028,7 +1067,7 @@ class _TimelineLayerLabelButton extends ConsumerWidget {
         heightConstraint: PopoverConstraint.flexible,
         modal: false,
         regionGroupId: 'timeline-layer-label-picker',
-        builder: (_) => _TimelineLabelPicker(layer: layer),
+        builder: (_) => _TimelineLabelPicker(layer: widget.layer),
       ).future,
     );
   }
@@ -1503,7 +1542,6 @@ class _TimelineLayerTableRowState
                     key: ValueKey(
                       'timeline-layer-visibility-${widget.layer.id}',
                     ),
-                    width: widths.visibility,
                     enabled: true,
                     onTap: () {
                       unawaited(
@@ -1516,7 +1554,7 @@ class _TimelineLayerTableRowState
                       widget.layer.visible
                           ? CustomIcon.eye
                           : CustomIcon.eyeHalfObscured,
-                      width: 15,
+                      width: AppDims.timelineIconInner,
                     ),
                   ),
                 ),
@@ -1526,7 +1564,6 @@ class _TimelineLayerTableRowState
                   child: _TimelineLayerAudioButton(
                     layerId: widget.layer.id,
                     audioEnabled: widget.layer.audioEnabled,
-                    width: widths.sound,
                     onTap: () {
                       unawaited(
                         ref
@@ -1543,7 +1580,6 @@ class _TimelineLayerTableRowState
                     layerId: widget.layer.id,
                     editLocked: editLocked,
                     nativeLocked: widget.layer.locked,
-                    width: widths.lock,
                     onTap: () {
                       ref
                           .read(timelinePanelControllerProvider.notifier)
@@ -1577,11 +1613,10 @@ class _TimelineLayerTableRowState
                       : _TimelineIconButton(
                           key: ValueKey('timeline-layer-fx-${widget.layer.id}'),
                           enabled: true,
-                          width: widths.fx,
                           onTap: () {},
                           child: SvgPicture.asset(
                             CustomIcon.fx,
-                            width: 14,
+                            width: AppDims.timelineIconInner,
                             colorFilter: ColorFilter.mode(
                               colors.mutedForeground.withValues(alpha: 0.5),
                               BlendMode.srcIn,
@@ -1958,29 +1993,37 @@ class _TimelineLayerTableRowState
     bool expanded,
     ResolvedEditorLabel resolvedLabel,
   ) {
-    return Row(
-      children: [
-        _TimelineIconButton(
-          key: ValueKey('timeline-layer-expand-${widget.layer.id}'),
-          width: 14,
-          enabled: true,
-          onTap: () {
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .toggleLayerExpanded(widget.layer.id);
-          },
-          child: Icon(
-            expanded ? Icons.expand_more : Icons.chevron_right,
-            size: 13,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: TextButton(
+              key: ValueKey('timeline-layer-expand-${widget.layer.id}'),
+              enabled: true,
+              size: ButtonSize.xSmall,
+              density: ButtonDensity.iconDense,
+              shape: ButtonShape.circle,
+              onPressed: () {
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .toggleLayerExpanded(widget.layer.id);
+              },
+              child: Icon(
+                expanded ? Icons.expand_more : Icons.chevron_right,
+                size: 13,
+              ),
+            ),
           ),
-        ),
-        Expanded(
-          child: _TimelineLayerLabelButton(
+          const SizedBox(width: _timelineLabelCellGap),
+          _TimelineLayerLabelButton(
             layer: widget.layer,
             resolvedLabel: resolvedLabel,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2782,29 +2825,25 @@ class _TimelineReorderLine extends StatelessWidget {
 
 class _TimelineIconButton extends StatelessWidget {
   const _TimelineIconButton({
-    required this.width,
     required this.child,
     this.enabled = false,
     this.onTap,
     super.key,
   });
 
-  final double width;
   final Widget child;
   final bool enabled;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final slotWidth = width > _timelineLayerIconButtonGap
-        ? width - _timelineLayerIconButtonGap
-        : width;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
       child: Center(
         child: EditorIconSlot(
-          width: slotWidth,
+          width: _timelineLayerIconSlotSize,
+          height: _timelineLayerIconSlotSize,
           borderRadius: BorderRadius.circular(AppDims.radiusSm),
           child: enabled ? child : Opacity(opacity: 0.55, child: child),
         ),
@@ -2818,14 +2857,12 @@ class _TimelineLayerLockButton extends StatefulWidget {
     required this.layerId,
     required this.editLocked,
     required this.nativeLocked,
-    required this.width,
     required this.onTap,
   });
 
   final int layerId;
   final bool editLocked;
   final bool nativeLocked;
-  final double width;
   final VoidCallback onTap;
 
   @override
@@ -2853,7 +2890,6 @@ class _TimelineLayerLockButtonState extends State<_TimelineLayerLockButton> {
       child: _TimelineIconButton(
         key: ValueKey('timeline-layer-lock-${widget.layerId}'),
         enabled: !widget.nativeLocked,
-        width: widget.width,
         onTap: widget.nativeLocked ? null : widget.onTap,
         child: Opacity(
           key: ValueKey('timeline-layer-lock-icon-opacity-${widget.layerId}'),
@@ -2873,13 +2909,11 @@ class _TimelineLayerAudioButton extends StatefulWidget {
   const _TimelineLayerAudioButton({
     required this.layerId,
     required this.audioEnabled,
-    required this.width,
     required this.onTap,
   });
 
   final int layerId;
   final bool audioEnabled;
-  final double width;
   final VoidCallback onTap;
 
   @override
@@ -2906,7 +2940,6 @@ class _TimelineLayerAudioButtonState extends State<_TimelineLayerAudioButton> {
       child: _TimelineIconButton(
         key: ValueKey('timeline-layer-sound-${widget.layerId}'),
         enabled: true,
-        width: widget.width,
         onTap: widget.onTap,
         child: Opacity(
           key: ValueKey('timeline-layer-sound-icon-opacity-${widget.layerId}'),
@@ -2915,7 +2948,10 @@ class _TimelineLayerAudioButtonState extends State<_TimelineLayerAudioButton> {
               : _hovered
               ? 0.45
               : 0.0,
-          child: SvgPicture.asset(CustomIcon.soundSpeaker, width: 16),
+          child: SvgPicture.asset(
+            CustomIcon.soundSpeaker,
+            width: AppDims.timelineIconInner,
+          ),
         ),
       ),
     );

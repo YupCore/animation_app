@@ -104,7 +104,12 @@
       "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_gl_tests 2>&1\" | Select-Object -Last 10)",
       "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R Contract --output-on-failure 2>&1\" | Select-Object -Last 20)",
       "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat && cmake --preset x64-debug-tests -S . 2>&1\" | Select-Object -Last 60)",
-      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat && cmake --build out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\")"
+      "PowerShell(cmd /c \"cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat && cmake --build out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\")",
+      "Bash(where flutter *)",
+      "Bash(Select-Object -First 1)",
+      "PowerShell(Get-Command *)",
+      "PowerShell(flutter analyze *)",
+      "PowerShell(flutter test *)"
     ]
   },
   "enableAllProjectMcpServers": true,
