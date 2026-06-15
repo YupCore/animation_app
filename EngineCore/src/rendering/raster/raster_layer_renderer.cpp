@@ -68,7 +68,7 @@ bool resolve_layer_mask_source_input(
         const Layer* source_layer =
             find_layer_by_id(*request.composition, slot.source_layer_id);
         if (!source_layer || !raster_content(*source_layer)) {
-            return false;
+            continue;
         }
         RasterLayerSourceResult mask_source;
         if (!source_resolver.resolveLayer(
@@ -77,7 +77,7 @@ bool resolve_layer_mask_source_input(
                 *request.runtime_lookup,
                 request.frame,
                 &mask_source)) {
-            return false;
+            continue;
         }
 
         const Framebuffer* resolved_mask_framebuffer = nullptr;
@@ -86,31 +86,32 @@ bool resolve_layer_mask_source_input(
                 mask_source,
                 false,
                 &resolved_mask_framebuffer)) {
-            return false;
+            continue;
+        }
+        if (!resolved_mask_framebuffer || !resolved_mask_framebuffer->isValid()) {
+            continue;
         }
 
         const Framebuffer* processed_mask_framebuffer = resolved_mask_framebuffer;
-        if (resolved_mask_framebuffer && resolved_mask_framebuffer->isValid()) {
-            const FrameCacheKey post_effect_key = make_post_effect_key(
-                make_raster_key_source(
-                    mask_source,
+        const FrameCacheKey post_effect_key = make_post_effect_key(
+            make_raster_key_source(mask_source, request.frame, request.quality_tier),
+            *resolved_mask_framebuffer);
+        if (!post_processor.process(
+                LayerPostProcessRequest{
+                    mask_source.layer,
                     request.frame,
-                    request.quality_tier),
-                *resolved_mask_framebuffer);
-            if (!post_processor.process(
-                    LayerPostProcessRequest{
-                        mask_source.layer,
-                        request.frame,
-                        &mask_source,
-                        resolved_mask_framebuffer,
-                        request.cache,
-                        &post_effect_key,
-                        nullptr,
-                    },
-                    &processed_mask_framebuffer,
-                    nullptr)) {
-                return false;
-            }
+                    &mask_source,
+                    resolved_mask_framebuffer,
+                    request.cache,
+                    &post_effect_key,
+                    nullptr,
+                },
+                &processed_mask_framebuffer,
+                nullptr)) {
+            continue;
+        }
+        if (!processed_mask_framebuffer || !processed_mask_framebuffer->isValid()) {
+            continue;
         }
 
         out_mask_inputs->push_back(LayerMaskSourceInput{

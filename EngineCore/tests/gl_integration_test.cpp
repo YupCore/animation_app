@@ -5350,7 +5350,32 @@ TEST_F(WglOpenGLFixture,
 }
 
 TEST_F(WglOpenGLFixture,
-       CompositionRendererAppliesOpaqueWhiteRasterMaskAndHidesSourceLayer) {
+       CompositionRendererKeepsRasterMaskSourceLayerRenderable) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 8;
+  SingleMaskScene scene(kSize, kSize, kSize, kSize,
+                        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+                        makeSolidCanvas(kSize, kSize, 0u, 255u, 0u));
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+  ASSERT_TRUE(composition_renderer.initialize());
+
+  ASSERT_TRUE(composition_renderer.renderComposition(
+      scene.document, scene.composition_id, AnimationAPP::FrameTime{0},
+      scene.lookup));
+  const AnimationAPP::Framebuffer *output =
+      composition_renderer.currentOutput();
+  ASSERT_NE(output, nullptr);
+  expectFramebufferPixelNear(*output, kSize / 2, kSize / 2, 0u, 255u, 0u);
+}
+
+TEST_F(WglOpenGLFixture,
+       CompositionRendererSkipsUnavailableRasterMaskSourceWithoutClearingTarget) {
   if (!supportsShaders() || !supportsFramebuffers()) {
     GTEST_SKIP() << "Required GL APIs unavailable";
   }
@@ -5359,6 +5384,10 @@ TEST_F(WglOpenGLFixture,
   SingleMaskScene scene(kSize, kSize, kSize, kSize,
                         makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
                         makeSolidCanvas(kSize, kSize, 255u, 255u, 255u));
+  ASSERT_GE(scene.runtime_states.size(), 2u);
+  scene.runtime_states[1].paint_workspace.reset();
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5384,6 +5413,8 @@ TEST_F(WglOpenGLFixture,
   SingleMaskScene scene(kSize, kSize, kSize, kSize,
                         makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
                         makeSolidCanvas(kSize, kSize, 0u, 0u, 0u, 0u));
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5415,6 +5446,8 @@ TEST_F(WglOpenGLFixture, CompositionRendererInvertedRasterMaskFlipsCoverage) {
                         makeSolidCanvas(kSize, kSize, 255u, 255u, 255u));
   ASSERT_NE(scene.target(), nullptr);
   scene.target()->masks.front().inverted = true;
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5449,6 +5482,8 @@ TEST_F(WglOpenGLFixture,
                         makeHalfMaskCanvas(kLayerSize, kLayerSize));
   ASSERT_NE(scene.target(), nullptr);
   scene.target()->transform.position = {1.0f, 0.0f};
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5482,6 +5517,8 @@ TEST_F(WglOpenGLFixture,
                         makeHalfMaskCanvas(kSize, kSize));
   ASSERT_NE(scene.target(), nullptr);
   scene.target()->masks.front().feather_radius = 2.0f;
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5521,6 +5558,8 @@ TEST_F(WglOpenGLFixture,
   SingleMaskScene scene(kSize, kSize, kSize, kSize,
                         makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
                         makeHalfMaskCanvas(kSize, kSize));
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5574,6 +5613,10 @@ TEST_F(WglOpenGLFixture,
   MultiMaskScene scene(
       kSize, kSize, kSize, kSize, makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
+  ASSERT_NE(scene.sourceA(), nullptr);
+  ASSERT_NE(scene.sourceB(), nullptr);
+  scene.sourceA()->visible = false;
+  scene.sourceB()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5612,6 +5655,10 @@ TEST_F(WglOpenGLFixture,
   MultiMaskScene scene(
       kSize, kSize, kSize, kSize, makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
+  ASSERT_NE(scene.sourceA(), nullptr);
+  ASSERT_NE(scene.sourceB(), nullptr);
+  scene.sourceA()->visible = false;
+  scene.sourceB()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
@@ -5665,6 +5712,10 @@ TEST_F(WglOpenGLFixture,
   MultiMaskScene scene(
       kSize, kSize, kSize, kSize, makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
+  ASSERT_NE(scene.sourceA(), nullptr);
+  ASSERT_NE(scene.sourceB(), nullptr);
+  scene.sourceA()->visible = false;
+  scene.sourceB()->visible = false;
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());

@@ -276,15 +276,15 @@ namespace AnimationAPP
         }
         const std::vector<LayerMaskSlot> slots =
             evaluate_layer_mask_slots(*target, composition->active_frame);
-        if (slot_capacity < slots.size()) {
-            return false;
-        }
         *out_list = engine_layer_mask_list_defaults_v1();
         out_list->composition_id = composition_id;
         out_list->target_layer_id = layer_id;
         out_list->slot_count = static_cast<std::uint32_t>(slots.size());
         if (!out_slots) {
             return true;
+        }
+        if (slot_capacity < slots.size()) {
+            return false;
         }
         for (std::size_t index = 0u; index < slots.size(); ++index) {
             const LayerMaskSlot& slot = slots[index];

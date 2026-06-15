@@ -519,20 +519,6 @@ bool CompositionRenderer::renderCompositionToTarget(
 
     const std::size_t layer_count =
         std::min(layer_end_exclusive, composition.layers.size());
-    std::vector<std::uint32_t> mask_source_layer_ids;
-    mask_source_layer_ids.reserve(layer_count);
-    for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
-        for (const LayerMaskSlot& slot : composition.layers[layer_index].masks) {
-            if (slot.source_layer_id == 0u) {
-                continue;
-            }
-            mask_source_layer_ids.push_back(slot.source_layer_id);
-        }
-    }
-    std::sort(mask_source_layer_ids.begin(), mask_source_layer_ids.end());
-    mask_source_layer_ids.erase(
-        std::unique(mask_source_layer_ids.begin(), mask_source_layer_ids.end()),
-        mask_source_layer_ids.end());
     CompositionCompositor::Session composite_session;
     if (!m_compositor.begin(
             output_target,
@@ -546,12 +532,6 @@ bool CompositionRenderer::renderCompositionToTarget(
     for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
         if (!is_renderable_layer(layer, frame)) {
-            continue;
-        }
-        if (std::binary_search(
-                mask_source_layer_ids.begin(),
-                mask_source_layer_ids.end(),
-                layer.id)) {
             continue;
         }
 

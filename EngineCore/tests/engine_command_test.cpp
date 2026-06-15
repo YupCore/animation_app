@@ -1884,6 +1884,83 @@ TEST_F(EngineCommandFixture, ProjectCompositionAndLayerCommandsCrossAbi) {
         << (engine_last_error() ? engine_last_error() : "");
 }
 
+TEST_F(EngineCommandFixture, LayerMaskSlotsSupportBridgeTwoPassRead) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 32u;
+    create_params.height = 32u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    layer_params.creation_mode =
+        static_cast<std::uint32_t>(ENGINE_EXPOSURE_CREATION_SINGLE_FRAME);
+
+    std::uint32_t target_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &target_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(target_layer_id, 0u);
+
+    std::uint32_t source_layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &source_layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(source_layer_id, 0u);
+
+    ASSERT_EQ(
+        engine_assign_layer_mask(
+            m_handle,
+            1u,
+            target_layer_id,
+            source_layer_id,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerMaskList list = engine_layer_mask_list_defaults_v1();
+    ASSERT_EQ(
+        engine_get_layer_mask_slots(
+            m_handle,
+            1u,
+            target_layer_id,
+            &list,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    EXPECT_EQ(list.composition_id, 1u);
+    EXPECT_EQ(list.target_layer_id, target_layer_id);
+    ASSERT_EQ(list.slot_count, 1u);
+
+    std::vector<EngineLayerMaskSlotSummary> slots(
+        list.slot_count,
+        engine_layer_mask_slot_defaults_v1());
+    ASSERT_EQ(
+        engine_get_layer_mask_slots(
+            m_handle,
+            1u,
+            target_layer_id,
+            &list,
+            slots.data(),
+            static_cast<std::uint32_t>(slots.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(slots.size(), 1u);
+    EXPECT_EQ(slots[0].composition_id, 1u);
+    EXPECT_EQ(slots[0].target_layer_id, target_layer_id);
+    EXPECT_EQ(slots[0].source_layer_id, source_layer_id);
+    EXPECT_EQ(slots[0].order, 0u);
+    EXPECT_NE(slots[0].slot_id, 0u);
+}
+
 TEST_F(EngineCommandFixture, SetActiveFrameDoesNotCreateRasterDrawings) {
     create_engine();
 
