@@ -55,7 +55,8 @@ class EnginePlugin : public flutter::Plugin {
       int canvas_width,
       int canvas_height,
       const std::string& assets,
-      const std::string& docs);
+      const std::string& docs,
+      const std::string& user_effects);
   void Resize(int width, int height);
   void Shutdown();
   bool ResizeOutputTexture(int canvas_width, int canvas_height);

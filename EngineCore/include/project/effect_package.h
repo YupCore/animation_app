@@ -171,6 +171,8 @@ struct EffectPackage {
   std::vector<EffectScratchBuffer> scratch_buffers;
   std::map<std::string, EffectProgram, std::less<>> programs;
   EffectImplementation implementation;
+  std::filesystem::path package_root;
+  std::string last_known_package_hash;
 
   [[nodiscard]] static EffectPackage from_json(const nlohmann::json& json);
 };

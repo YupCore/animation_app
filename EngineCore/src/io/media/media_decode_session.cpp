@@ -731,86 +731,6 @@ bool attach_rgba_frame_view(
   return true;
 }
 
-bool materialize_owned_frame(
-    const DecodedVideoFrame& source,
-    DecodedVideoFrame* out) {
-  if (!out) {
-    return false;
-  }
-  DecodedVideoFrame owned = source;
-  owned.external_frame_owner.reset();
-
-  if (source.has_yuv_planes) {
-    owned.plane_data.clear();
-    owned.plane_ptrs.fill(nullptr);
-    owned.plane_offsets.fill(0u);
-    for (std::size_t plane = 0; plane < source.plane_ptrs.size(); ++plane) {
-      const std::uint8_t* src = source.planeData(static_cast<int>(plane));
-      const int width = source.plane_widths[plane];
-      const int height = source.plane_heights[plane];
-      const int stride = source.plane_strides[plane];
-      if (!src || width <= 0 || height <= 0 || stride <= 0) {
-        owned.plane_strides[plane] = 0;
-        owned.plane_widths[plane] = 0;
-        owned.plane_heights[plane] = 0;
-        continue;
-      }
-      const int channels =
-          plane == 1 && chroma_plane_count(
-                            static_cast<AVPixelFormat>(source.source_format)) == 1
-              ? 2
-              : 1;
-      const int sample_bytes = source.yuv_sample_bytes == 2 ? 2 : 1;
-      const int row_bytes = width * channels * sample_bytes;
-      owned.plane_offsets[plane] = owned.plane_data.size();
-      owned.plane_strides[plane] = row_bytes;
-      if (!copy_plane_tight(
-              owned.plane_data,
-              owned.plane_offsets[plane],
-              src,
-              stride,
-              row_bytes,
-              height)) {
-        return false;
-      }
-    }
-    owned.rgba_ptr = nullptr;
-    owned.rgba_stride = 0;
-    owned.pixels.clear();
-  } else {
-    const std::uint8_t* src = source.rgbaData();
-    if (!src || source.width <= 0 || source.height <= 0 ||
-        source.rgba_stride < source.width * 4) {
-      return false;
-    }
-    const int row_bytes = source.width * 4;
-    owned.pixels.assign(
-        static_cast<std::size_t>(row_bytes) *
-            static_cast<std::size_t>(source.height),
-        0u);
-    for (int row = 0; row < source.height; ++row) {
-      std::memcpy(
-          owned.pixels.data() +
-              static_cast<std::size_t>(row) *
-                  static_cast<std::size_t>(row_bytes),
-          src + static_cast<std::size_t>(row) *
-                    static_cast<std::size_t>(source.rgba_stride),
-          static_cast<std::size_t>(row_bytes));
-    }
-    owned.rgba_ptr = nullptr;
-    owned.rgba_stride = row_bytes;
-    owned.plane_data.clear();
-    owned.plane_ptrs.fill(nullptr);
-    owned.plane_offsets.fill(0u);
-    owned.plane_strides.fill(0);
-    owned.plane_widths.fill(0);
-    owned.plane_heights.fill(0);
-  }
-
-  *out = std::move(owned);
-  return true;
-}
-
 }  // namespace
 
 const char* media_decode_backend_name(MediaDecodeBackend backend) {
@@ -1827,33 +1747,6 @@ bool MediaDecodeSession::openVideoFile(
     const std::string& path,
     const MediaDecodeOpenOptions& options) {
   return m_impl->openVideoFile(path, options, true);
-}
-
-bool MediaDecodeSession::decodeFrameAtSeconds(
-    double seconds,
-    DecodedVideoFrame* out_frame) {
-  if (!out_frame) {
-    return false;
-  }
-  std::shared_ptr<const DecodedVideoFrame> shared_frame;
-  if (!decodeFrameAtSecondsShared(seconds, &shared_frame) || !shared_frame) {
-    return false;
-  }
-  return materialize_owned_frame(*shared_frame, out_frame);
-}
-
-bool MediaDecodeSession::decodeFrameAtIndex(
-    std::int64_t source_frame_index,
-    DecodedVideoFrame* out_frame) {
-  if (!out_frame) {
-    return false;
-  }
-  std::shared_ptr<const DecodedVideoFrame> shared_frame;
-  if (!decodeFrameAtIndexShared(source_frame_index, &shared_frame) ||
-      !shared_frame) {
-    return false;
-  }
-  return materialize_owned_frame(*shared_frame, out_frame);
 }
 
 bool MediaDecodeSession::decodeFrameAtSecondsShared(

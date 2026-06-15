@@ -5,6 +5,7 @@
 #include "io/media/codec_capability_probe.h"
 #include "io/media/hardware_capability_cache.h"
 #include "io/media/media_export_session.h"
+#include "project/effect_package_index.h"
 #include "project/renderer_project_session.h"
 #include "rendering/renderer.h"
 
@@ -192,6 +193,8 @@ public:
                            EngineLayerEffectList *out_list,
                            EngineLayerEffectSummary *out_effects,
                            std::uint32_t effect_capacity) const;
+  [[nodiscard]] std::optional<std::string> getEffectPackageListJson() const;
+  [[nodiscard]] std::optional<std::string> getEffectDiagnosticsJson() const;
   bool getLayerMaskSlots(std::uint32_t composition_id, std::uint32_t layer_id,
                          EngineLayerMaskList *out_list,
                          EngineLayerMaskSlotSummary *out_slots,
@@ -378,6 +381,8 @@ private:
   EngineHardwareCapsProgress m_hardwareCapsProgress =
       engine_hardware_caps_progress_defaults_v1();
   std::string m_hardwareCapsTestMediaDir;
+  std::filesystem::path m_userEffectsPath;
+  EffectPackageIndex m_effectPackageIndex;
 };
 
 } // namespace AnimationAPP

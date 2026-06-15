@@ -1036,6 +1036,64 @@ size_t engine_hardware_caps_json(void *handle, char *out_buffer,
   return text.size();
 }
 
+size_t engine_get_effect_package_list(void *handle, char *out_json,
+                                      uint32_t json_capacity) {
+  if (!handle) {
+    SetLastError("engine_get_effect_package_list: null engine handle");
+    return 0u;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  if (!engine) {
+    SetLastError("engine_get_effect_package_list: invalid renderer handle");
+    return 0u;
+  }
+
+  const std::optional<std::string> json = engine->getEffectPackageListJson();
+  if (!json.has_value()) {
+    ClearLastError();
+    if (out_json != nullptr && json_capacity > 0u) {
+      out_json[0] = '\0';
+    }
+    return 0u;
+  }
+
+  if (out_json != nullptr && json_capacity > 0u) {
+    CopyBoundedText(out_json, static_cast<size_t>(json_capacity), *json);
+  }
+  ClearLastError();
+  return json->size();
+}
+
+size_t engine_get_effect_diagnostics(void *handle, char *out_json,
+                                     uint32_t json_capacity) {
+  if (!handle) {
+    SetLastError("engine_get_effect_diagnostics: null engine handle");
+    return 0u;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  if (!engine) {
+    SetLastError("engine_get_effect_diagnostics: invalid renderer handle");
+    return 0u;
+  }
+
+  const std::optional<std::string> json = engine->getEffectDiagnosticsJson();
+  if (!json.has_value()) {
+    ClearLastError();
+    if (out_json != nullptr && json_capacity > 0u) {
+      out_json[0] = '\0';
+    }
+    return 0u;
+  }
+
+  if (out_json != nullptr && json_capacity > 0u) {
+    CopyBoundedText(out_json, static_cast<size_t>(json_capacity), *json);
+  }
+  ClearLastError();
+  return json->size();
+}
+
 EngineStatus
 engine_start_media_export(void *handle,
                           const EngineMediaExportRequest *request) {

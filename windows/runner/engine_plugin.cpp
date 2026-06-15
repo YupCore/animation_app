@@ -3620,7 +3620,8 @@ void EnginePlugin::LogBridgeTransportMetricsIfNeeded() {
 // ---------------------------------------------------------------------------
 
 int64_t EnginePlugin::Init(int canvas_width, int canvas_height,
-                           const std::string &assets, const std::string &docs) {
+                           const std::string &assets, const std::string &docs,
+                           const std::string &user_effects) {
   if (engine_) {
     return default_texture_id_;
   }
@@ -3642,6 +3643,7 @@ int64_t EnginePlugin::Init(int canvas_width, int canvas_height,
   params.viewport_height = canvas_height;
   params.assets_path = assets.c_str();
   params.docs_path = docs.c_str();
+  params.user_effects_path = user_effects.c_str();
   params.log_callback = nullptr; // Phase 5 wires up Dart log sink.
 
   engine_ = engine_create(&params);
@@ -4326,8 +4328,10 @@ void EnginePlugin::HandleLifecycleCall(
 
     std::string assets = GetArg<std::string>(*args, "assetsPath", "assets/");
     std::string docs = GetArg<std::string>(*args, "docsPath", "");
+    std::string user_effects =
+        GetArg<std::string>(*args, "userEffectsPath", "");
 
-    int64_t tid = Init(w, h, assets, docs);
+    int64_t tid = Init(w, h, assets, docs, user_effects);
     const bool init_succeeded =
         tid != -1 || (viewport_debug_enabled_ && engine_ != nullptr);
     if (!init_succeeded) {
@@ -4342,6 +4346,72 @@ void EnginePlugin::HandleLifecycleCall(
       };
       result->Success(flutter::EncodableValue(payload));
     }
+
+  } else if (name == "getEffectPackageList") {
+    if (!engine_) {
+      result->Error("EFFECT_PACKAGE_LIST_FAILED", "missing engine instance");
+      return;
+    }
+
+    std::string packages_json = "[]";
+    try {
+      RunEngineTaskSync([this, &packages_json]() {
+        if (!engine_) {
+          return;
+        }
+        const size_t needed = engine_get_effect_package_list(engine_, nullptr, 0u);
+        if (needed == 0u) {
+          return;
+        }
+        std::vector<char> buffer(needed + 1u, '\0');
+        engine_get_effect_package_list(
+            engine_, buffer.data(), static_cast<uint32_t>(buffer.size()));
+        packages_json.assign(buffer.data());
+      });
+    } catch (const std::exception &e) {
+      result->Error("EFFECT_PACKAGE_LIST_FAILED", e.what());
+      return;
+    }
+
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("packagesJson"),
+         flutter::EncodableValue(packages_json)},
+    }));
+
+  } else if (name == "getEffectDiagnostics") {
+    if (!engine_) {
+      result->Error("EFFECT_DIAGNOSTICS_FAILED", "missing engine instance");
+      return;
+    }
+
+    std::string diagnostics_json = "[]";
+    try {
+      RunEngineTaskSync([this, &diagnostics_json]() {
+        if (!engine_) {
+          return;
+        }
+        const size_t needed = engine_get_effect_diagnostics(engine_, nullptr, 0u);
+        if (needed == 0u) {
+          return;
+        }
+        std::vector<char> buffer(needed + 1u, '\0');
+        engine_get_effect_diagnostics(
+            engine_, buffer.data(), static_cast<uint32_t>(buffer.size()));
+        diagnostics_json.assign(buffer.data());
+      });
+    } catch (const std::exception &e) {
+      result->Error("EFFECT_DIAGNOSTICS_FAILED", e.what());
+      return;
+    }
+
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("diagnosticsJson"),
+         flutter::EncodableValue(diagnostics_json)},
+    }));
 
   } else if (name == "logMessage") {
     const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());

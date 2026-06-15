@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:animation_app/shared/engine/engine_effect_package.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -14,6 +16,7 @@ import 'package:animation_app/shared/engine/binary/binary_reader.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import '../../test_helpers/engine_defaults_fixture.dart';
 
@@ -213,6 +216,15 @@ void main() {
         ? windowsAppData
         : r'D:\tmp\support';
     expect(initPayload?['docsPath'], expectedPrefsBase);
+    expect(
+      initPayload?['userEffectsPath'],
+      p.join(
+        p.dirname(Platform.resolvedExecutable),
+        'assets',
+        'effects',
+        'user',
+      ),
+    );
     final defaults = container.read(engineServiceProvider).engineDefaults;
     expect(defaults, isNotNull);
     expect(defaults!.newProjectComposition.width, 1920);
@@ -300,6 +312,67 @@ void main() {
       r'D:\tmp\opened.animproj',
     );
   });
+
+  test(
+    'getEffectPackageList and getEffectDiagnostics parse JSON lifecycle payloads',
+    () async {
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'getEffectPackageList':
+            return <String, Object?>{
+              'statusCode': 0,
+              'packagesJson': jsonEncode(<Object?>[
+                <String, Object?>{
+                  'id': 'app.effects.invert',
+                  'version': '1.0.0',
+                  'name': 'Invert',
+                  'category': 'color',
+                  'tags': <String>['utility'],
+                  'thumbnailRef': r'D:\assets\effects\invert\assets\thumb.webp',
+                  'boundsExpansionPx': 0.0,
+                  'timeDependent': false,
+                  'parameterGroupCount': 1,
+                  'programCount': 1,
+                  'operationCount': 1,
+                },
+              ]),
+            };
+          case 'getEffectDiagnostics':
+            return <String, Object?>{
+              'statusCode': 0,
+              'diagnosticsJson': jsonEncode(<Object?>[
+                <String, Object?>{
+                  'packagePath': r'D:\assets\effects\user\broken',
+                  'effectId': 'app.effects.broken',
+                  'category': 'validation',
+                  'fieldPath': 'shaderApi',
+                  'message': 'unsupported shader API',
+                },
+              ]),
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      final packages = await service.getEffectPackageList();
+      final diagnostics = await service.getEffectDiagnostics();
+
+      expect(packages, hasLength(1));
+      expect(packages.single, isA<EngineEffectPackageInfo>());
+      expect(packages.single.id, 'app.effects.invert');
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single, isA<EngineEffectDiagnostic>());
+      expect(diagnostics.single.fieldPath, 'shaderApi');
+    },
+  );
 
   test(
     'save/load reject nonzero engine status and keep previous path',

@@ -20,7 +20,7 @@ struct CompositionDefaults {
   std::uint32_t fps_numerator = 60u;
   std::uint32_t fps_denominator = 1u;
   std::uint32_t duration_frames = 600u;
-  std::array<float, 4> background_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+  std::array<float, 4> background_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {

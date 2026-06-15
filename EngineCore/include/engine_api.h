@@ -110,6 +110,7 @@ typedef struct {
   int viewport_height;
   const char *assets_path; // absolute path to the engine assets folder
   const char *docs_path;   // absolute base path for app preferences/cache
+  const char *user_effects_path; // absolute user-writable effect package root
   void (*log_callback)(int level, const char *msg);
 } EngineInitParams;
 
@@ -2133,6 +2134,10 @@ engine_hardware_caps_initialize(void *handle,
                                 EngineHardwareCapsReprobeResult *out_result);
 size_t engine_hardware_caps_json(void *handle, char *out_buffer,
                                  size_t out_buffer_size);
+size_t engine_get_effect_package_list(void *handle, char *out_json,
+                                      uint32_t json_capacity);
+size_t engine_get_effect_diagnostics(void *handle, char *out_json,
+                                     uint32_t json_capacity);
 EngineStatus engine_start_media_export(void *handle,
                                        const EngineMediaExportRequest *request);
 EngineStatus engine_poll_media_export(void *handle,

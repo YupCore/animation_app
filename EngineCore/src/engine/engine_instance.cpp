@@ -110,6 +110,14 @@ bool EngineInstance::initEngine(const EngineInitParams *params) {
                                    : Utilities::getAssetsBasePath()) /
          "test_media")
             .string();
+    if (params->user_effects_path != nullptr &&
+        params->user_effects_path[0] != '\0') {
+      m_userEffectsPath = params->user_effects_path;
+    } else {
+      m_userEffectsPath =
+          std::filesystem::path(Utilities::getAssetsBasePath()) / "effects" /
+          "user";
+    }
   }
   if (!m_renderer) {
     m_renderer = std::make_unique<Renderer>(m_projectSession);
@@ -117,6 +125,9 @@ bool EngineInstance::initEngine(const EngineInitParams *params) {
   if (!m_renderer->initEngine(params)) {
     return false;
   }
+  m_effectPackageIndex.rebuild(
+      std::filesystem::path(Utilities::getAssetsBasePath()) / "effects",
+      m_userEffectsPath);
   return true;
 }
 
@@ -837,6 +848,14 @@ bool EngineInstance::getLayerEffectStack(std::uint32_t composition_id,
                                          std::uint32_t effect_capacity) const {
   return m_projectSession.getLayerEffectStack(
       composition_id, layer_id, out_list, out_effects, effect_capacity);
+}
+
+std::optional<std::string> EngineInstance::getEffectPackageListJson() const {
+  return m_effectPackageIndex.package_list_json();
+}
+
+std::optional<std::string> EngineInstance::getEffectDiagnosticsJson() const {
+  return m_effectPackageIndex.diagnostics_json();
 }
 
 bool EngineInstance::getLayerMaskSlots(std::uint32_t composition_id,

@@ -151,14 +151,14 @@ std::uint8_t sample_yuv_plane_byte(
   if (stride <= 0) {
     return 0u;
   }
-  const std::size_t offset = frame.plane_offsets[plane] +
-                             static_cast<std::size_t>(y) *
-                                 static_cast<std::size_t>(stride) +
-                             static_cast<std::size_t>(x);
-  if (offset >= frame.plane_data.size()) {
+  const std::uint8_t* plane_data = frame.planeData(plane);
+  if (!plane_data) {
     return 0u;
   }
-  return frame.plane_data[offset];
+  const std::size_t offset = static_cast<std::size_t>(y) *
+                                 static_cast<std::size_t>(stride) +
+                             static_cast<std::size_t>(x);
+  return plane_data[offset];
 }
 
 bool sample_decoded_pixel(
@@ -172,14 +172,17 @@ bool sample_decoded_pixel(
     return false;
   }
   if (!frame.has_yuv_planes) {
-    const std::size_t index = static_cast<std::size_t>(
-        (y * frame.width + x) * 4);
-    if (index + 2u >= frame.pixels.size()) {
+    const std::uint8_t* rgba = frame.rgbaData();
+    if (!rgba || frame.rgba_stride < frame.width * 4) {
       return false;
     }
-    *out_r = frame.pixels[index + 0u];
-    *out_g = frame.pixels[index + 1u];
-    *out_b = frame.pixels[index + 2u];
+    const std::size_t index =
+        static_cast<std::size_t>(y) *
+            static_cast<std::size_t>(frame.rgba_stride) +
+        static_cast<std::size_t>(x) * 4u;
+    *out_r = rgba[index + 0u];
+    *out_g = rgba[index + 1u];
+    *out_b = rgba[index + 2u];
     return true;
   }
   const std::uint8_t y_byte = sample_yuv_plane_byte(frame, 0, x, y);
@@ -204,13 +207,14 @@ bool sample_decoded_pixel(
     const std::uint8_t uv = sample_yuv_plane_byte(frame, 1, chroma_x, chroma_y);
     u_byte = uv;
     if (frame.plane_strides[1] > 0) {
-      const std::size_t uv_offset = frame.plane_offsets[1] +
-                                    static_cast<std::size_t>(chroma_y) *
-                                        static_cast<std::size_t>(frame.plane_strides[1]) +
-                                    static_cast<std::size_t>(chroma_x) * 2u;
-      if (uv_offset + 1u < frame.plane_data.size()) {
-        u_byte = frame.plane_data[uv_offset + 0u];
-        v_byte = frame.plane_data[uv_offset + 1u];
+      const std::uint8_t* uv_plane = frame.planeData(1);
+      if (uv_plane) {
+        const std::size_t uv_offset =
+            static_cast<std::size_t>(chroma_y) *
+                static_cast<std::size_t>(frame.plane_strides[1]) +
+            static_cast<std::size_t>(chroma_x) * 2u;
+        u_byte = uv_plane[uv_offset + 0u];
+        v_byte = uv_plane[uv_offset + 1u];
       }
     }
   } else {
@@ -363,9 +367,10 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   // test converts them through the same BT.709 limited-range math the
   // GPU shader uses, so we still verify the colors end up close to the
   // source PNGs.
-  AnimationAPP::DecodedVideoFrame frame0;
-  ASSERT_TRUE(session.decodeFrameAtIndex(0, &frame0));
-  expect_pixel_near(frame0, 20, 40, 60);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame0;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(0, &frame0));
+  ASSERT_NE(frame0, nullptr);
+  expect_pixel_near(*frame0, 20, 40, 60);
   EXPECT_FALSE(session.info().last_seek_performed);
 
   std::shared_ptr<const AnimationAPP::DecodedVideoFrame> shared0a;
@@ -375,17 +380,20 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   ASSERT_NE(shared0a, nullptr);
   EXPECT_EQ(shared0a.get(), shared0b.get());
 
-  AnimationAPP::DecodedVideoFrame frame5;
-  ASSERT_TRUE(session.decodeFrameAtIndex(5, &frame5));
-  expect_pixel_near(frame5, 110, 65, 75);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame5;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(5, &frame5));
+  ASSERT_NE(frame5, nullptr);
+  expect_pixel_near(*frame5, 110, 65, 75);
 
-  AnimationAPP::DecodedVideoFrame frame10;
-  ASSERT_TRUE(session.decodeFrameAtIndex(10, &frame10));
-  expect_pixel_near(frame10, 200, 90, 90);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame10;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(10, &frame10));
+  ASSERT_NE(frame10, nullptr);
+  expect_pixel_near(*frame10, 200, 90, 90);
 
-  AnimationAPP::DecodedVideoFrame frame2;
-  ASSERT_TRUE(session.decodeFrameAtSeconds(2.0 / 12.0, &frame2));
-  expect_pixel_near(frame2, 56, 50, 66);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame2;
+  ASSERT_TRUE(session.decodeFrameAtSecondsShared(2.0 / 12.0, &frame2));
+  ASSERT_NE(frame2, nullptr);
+  expect_pixel_near(*frame2, 56, 50, 66);
   EXPECT_GE(session.info().last_decode_millis, 0.0);
   EXPECT_GE(session.info().last_resolved_seconds, 0.0);
   EXPECT_GE(session.info().last_resolved_frame_index, 0);
@@ -397,12 +405,12 @@ TEST(MediaDecodeSessionTest, OpenVideoFileReportsBackendAndDecodesFrames) {
   // holds one of the four model values, not a raw ffmpeg constant.
   using AnimationAPP::MediaColorTransfer;
   EXPECT_TRUE(
-      frame0.color_transfer == MediaColorTransfer::Unknown ||
-      frame0.color_transfer == MediaColorTransfer::Linear ||
-      frame0.color_transfer == MediaColorTransfer::Srgb ||
-      frame0.color_transfer == MediaColorTransfer::Bt709)
+      frame0->color_transfer == MediaColorTransfer::Unknown ||
+      frame0->color_transfer == MediaColorTransfer::Linear ||
+      frame0->color_transfer == MediaColorTransfer::Srgb ||
+      frame0->color_transfer == MediaColorTransfer::Bt709)
       << "color_transfer must be a model enum value, got "
-      << static_cast<int>(frame0.color_transfer);
+      << static_cast<int>(frame0->color_transfer);
 
   std::error_code ec;
   fs::remove_all(folder, ec);
@@ -418,20 +426,23 @@ TEST(MediaDecodeSessionTest, SequentialSecondRequestsPreservePendingFrameBoundar
   AnimationAPP::MediaDecodeSession session;
   ASSERT_TRUE(session.openVideoFile(file.string()));
 
-  AnimationAPP::DecodedVideoFrame before_boundary;
-  ASSERT_TRUE(session.decodeFrameAtSeconds(2.4 / 12.0, &before_boundary));
-  expect_pixel_near(before_boundary, 56, 50, 66);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> before_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSecondsShared(2.4 / 12.0, &before_boundary));
+  ASSERT_NE(before_boundary, nullptr);
+  expect_pixel_near(*before_boundary, 56, 50, 66);
 
-  AnimationAPP::DecodedVideoFrame still_before_boundary;
-  ASSERT_TRUE(session.decodeFrameAtSeconds(2.9 / 12.0, &still_before_boundary));
-  expect_pixel_near(still_before_boundary, 56, 50, 66);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> still_before_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSecondsShared(2.9 / 12.0, &still_before_boundary));
+  ASSERT_NE(still_before_boundary, nullptr);
+  expect_pixel_near(*still_before_boundary, 56, 50, 66);
   EXPECT_FALSE(session.info().last_seek_performed);
   EXPECT_EQ(session.info().last_decoded_frame_count, 0u);
   EXPECT_EQ(session.info().last_converted_frame_count, 0u);
 
-  AnimationAPP::DecodedVideoFrame after_boundary;
-  ASSERT_TRUE(session.decodeFrameAtSeconds(3.1 / 12.0, &after_boundary));
-  expect_pixel_near(after_boundary, 74, 55, 69);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> after_boundary;
+  ASSERT_TRUE(session.decodeFrameAtSecondsShared(3.1 / 12.0, &after_boundary));
+  ASSERT_NE(after_boundary, nullptr);
+  expect_pixel_near(*after_boundary, 74, 55, 69);
   EXPECT_FALSE(session.info().last_seek_performed);
   EXPECT_EQ(session.info().last_decoded_frame_count, 0u);
   EXPECT_EQ(session.info().last_converted_frame_count, 0u);
@@ -450,13 +461,15 @@ TEST(MediaDecodeSessionTest, ForwardRequestsSkipIntermediateRgbaConversions) {
   AnimationAPP::MediaDecodeSession session;
   ASSERT_TRUE(session.openVideoFile(file.string()));
 
-  AnimationAPP::DecodedVideoFrame frame2;
-  ASSERT_TRUE(session.decodeFrameAtIndex(2, &frame2));
-  expect_pixel_near(frame2, 56, 50, 66);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame2;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(2, &frame2));
+  ASSERT_NE(frame2, nullptr);
+  expect_pixel_near(*frame2, 56, 50, 66);
 
-  AnimationAPP::DecodedVideoFrame frame10;
-  ASSERT_TRUE(session.decodeFrameAtIndex(10, &frame10));
-  expect_pixel_near(frame10, 200, 90, 90);
+  std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame10;
+  ASSERT_TRUE(session.decodeFrameAtIndexShared(10, &frame10));
+  ASSERT_NE(frame10, nullptr);
+  expect_pixel_near(*frame10, 200, 90, 90);
   EXPECT_FALSE(session.info().last_seek_performed);
   EXPECT_GT(session.info().last_decoded_frame_count, 0u);
   EXPECT_LE(session.info().last_converted_frame_count, 2u);
@@ -478,11 +491,12 @@ TEST(MediaDecodeSessionTest, ScrubLikeRequestsPreserveHardwareBackend) {
   const std::vector<std::int64_t> requests = {
       0, 120, 240, 360, 60, 900, 1740, 1620, 780, 3300, 640, 120};
   for (const std::int64_t frame_index : requests) {
-    AnimationAPP::DecodedVideoFrame frame;
-    ASSERT_TRUE(session.decodeFrameAtIndex(frame_index, &frame))
+    std::shared_ptr<const AnimationAPP::DecodedVideoFrame> frame;
+    ASSERT_TRUE(session.decodeFrameAtIndexShared(frame_index, &frame))
         << "frame " << frame_index;
-    EXPECT_EQ(frame.width, 1920);
-    EXPECT_EQ(frame.height, 1080);
+    ASSERT_NE(frame, nullptr);
+    EXPECT_EQ(frame->width, 1920);
+    EXPECT_EQ(frame->height, 1080);
     if (AnimationAPP::is_hardware_media_decode_backend(opened_backend)) {
       EXPECT_EQ(session.info().selected_backend, opened_backend)
           << "hardware backend changed while decoding frame " << frame_index

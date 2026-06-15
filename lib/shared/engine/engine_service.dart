@@ -12,6 +12,7 @@ import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
 import 'engine_audio_models.dart';
+import 'engine_effect_package.dart';
 import 'engine_export_models.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
@@ -872,12 +873,14 @@ class EngineService extends _$EngineService {
     final prefsBasePath = await _nativePreferencesBasePath();
     final exeDir = p.dirname(Platform.resolvedExecutable);
     final assetsPath = p.join(exeDir, 'assets') + Platform.pathSeparator;
+    final userEffectsPath = p.join(exeDir, 'assets', 'effects', 'user');
 
     final result = await _lifecycle.invokeMethod<Object>('init', {
       'width': width,
       'height': height,
       'assetsPath': assetsPath,
       'docsPath': prefsBasePath,
+      'userEffectsPath': userEffectsPath,
     });
 
     final textureId = switch (result) {
@@ -1718,6 +1721,38 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
+      'getEffectPackageList',
+      const {},
+    );
+    final payload = _readRequiredLifecycleJsonList(
+      result,
+      operation: 'getEffectPackageList',
+      field: 'packagesJson',
+    );
+    return List<EngineEffectPackageInfo>.unmodifiable(
+      payload.map(EngineEffectPackageInfo.fromMethodChannelMap),
+    );
+  }
+
+  Future<List<EngineEffectDiagnostic>> getEffectDiagnostics() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
+      'getEffectDiagnostics',
+      const {},
+    );
+    final payload = _readRequiredLifecycleJsonList(
+      result,
+      operation: 'getEffectDiagnostics',
+      field: 'diagnosticsJson',
+    );
+    return List<EngineEffectDiagnostic>.unmodifiable(
+      payload.map(EngineEffectDiagnostic.fromMethodChannelMap),
+    );
+  }
+
   Future<void> removeLayerEffect({
     required int compositionId,
     required int layerId,
@@ -2424,6 +2459,50 @@ class EngineService extends _$EngineService {
       'layerId': layerId,
     });
     return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
+  }
+
+  List<Map<dynamic, dynamic>> _readRequiredLifecycleJsonList(
+    Object? result, {
+    required String operation,
+    required String field,
+  }) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: '$operation response has unexpected shape.',
+        details: result,
+      );
+    }
+    final rawJson = result[field];
+    if (rawJson is! String) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: '$operation response missing $field.',
+        details: result,
+      );
+    }
+
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! List) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: '$operation $field must decode to a list.',
+        details: rawJson,
+      );
+    }
+
+    return decoded
+        .map((entry) {
+          if (entry is! Map) {
+            throw PlatformException(
+              code: 'BAD_ENGINE_RESPONSE',
+              message: '$operation list contains a non-map entry.',
+              details: rawJson,
+            );
+          }
+          return entry;
+        })
+        .toList(growable: false);
   }
 
   Future<EngineLayerMaskStackSnapshot> getLayerMaskStack(
