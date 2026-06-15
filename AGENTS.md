@@ -107,6 +107,18 @@ Before adding a new abstraction, answer:
 
 If the answer is weak, do not add the abstraction.
 
+## Reuse Before New Code
+
+Before adding a helper, widget, utility, controller method, render helper, test helper, or chunk of reusable logic:
+
+- Search the repo for an existing implementation first.
+- Check whether the same behavior already exists in another file under a different name or slightly different shape.
+- Reuse or extend the canonical existing owner instead of cloning the logic into the local file.
+- If two files already implement the same idea, collapse them to one shared implementation instead of adding a third variant.
+- If a helper becomes just a local duplicate of something shared, delete the local copy and move callers to the shared path.
+
+Do not create near-duplicate helpers/widgets/logic just because the existing code lives in another feature or another layer. First prove the existing implementation cannot be reused safely. If that proof is weak, reuse the existing code.
+
 ## Flutter Rebuild Discipline
 
 The editor UI must not repaint or rebuild whole chrome regions because one control hovered, dragged, focused, or committed a tiny value. Treat broad rebuild churn as a correctness bug, not a harmless Flutter detail.

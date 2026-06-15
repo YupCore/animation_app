@@ -44,6 +44,7 @@ Good native workflow:
    For overloaded/common names such as `handlePointer` or `renderFrame`, search with the full container when possible, such as `PaintEditSession::handlePointer`.
 3. Use `get_hover` and `get_diagnostics` when a type, overload, or compile issue is unclear.
 4. Prefer clangd navigation over manual file scanning once you are inside a C++ change.
+5. Before adding a new helper, utility, pass helper, or test helper, search for an existing implementation elsewhere in `EngineCore` and reuse or extend the canonical owner instead of cloning logic into the current file.
 
 ### Refreshing the clangd index after edits
 
@@ -169,10 +170,11 @@ Write the smallest native code that expresses the current behavior clearly.
 Use this order:
 
 1. Write direct behavior in the owner that already owns the data.
-2. Extract a helper only after duplication or a real lifetime boundary exists.
-3. Add safety checks for real invalid input, resource failure, context loss, or threading failure.
-4. Add a type boundary only when it protects GPU lifetime, CPU document state, asset IO, bridge IO, platform glue, or hot-path performance.
-5. Delete dead placeholders and fake abstractions before adding new files.
+2. Search for an existing helper or utility in another file before inventing a new local one.
+3. Extract a helper only after duplication or a real lifetime boundary exists.
+4. Add safety checks for real invalid input, resource failure, context loss, or threading failure.
+5. Add a type boundary only when it protects GPU lifetime, CPU document state, asset IO, bridge IO, platform glue, or hot-path performance.
+6. Delete dead placeholders and fake abstractions before adding new files.
 
 Good simplification:
 
@@ -251,8 +253,10 @@ return encode_undo_token(kBrushStrokeUndoTokenMagic,
 Review question for every new helper:
 
 - If I delete this function and inline the call, do I lose anything real besides a layer of indirection?
+- Did I verify this behavior does not already exist in another file under a different helper, pass utility, or test helper name?
 
 If answer is no, delete it.
+If existing code already does the job, reuse it or move both call sites to one canonical helper. Do not keep parallel near-duplicates in different translation units.
 
 Before adding an abstraction, answer:
 
@@ -1023,6 +1027,8 @@ After native work, check:
 - Did any class gain unrelated lifecycle, IO, UI, GL, and command responsibilities?
 - Did I add an abstraction with only one implementation and no real test/platform seam?
 - Did I add a manager/coordinator/service that only forwards calls?
+- Did I create a new local helper even though an equivalent helper/utility already existed in another file?
+- If similar native logic already existed, did I collapse to one canonical owner instead of preserving duplicates?
 - Did I add a GL resource without clear create/destroy/recreate ownership?
 - Did I mix viewport size with document/canvas size?
 - Did I hide an error behind stale state, `false`, `nullptr`, or a generic status?

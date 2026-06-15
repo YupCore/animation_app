@@ -14,7 +14,9 @@ Flutter should not become the renderer. Flutter owns editor UI and high-level st
 - Use local widget state for short-lived visual state.
 - Do not put business logic in widgets.
 - Do not call method channels or native bindings from arbitrary widgets.
-- Do not duplicate existing shared components.
+- Search existing feature files and `lib/shared` before adding helpers, widgets, or controller logic.
+- Do not duplicate existing shared components, helpers, or logic in local files.
+- If the same widget/helper/logic already exists elsewhere, reuse it, extend it, or move both callers to one canonical owner.
 - Do not hand-edit generated Riverpod files.
 - Do not add architecture layers just because future engine work might need them.
 - Do not add repositories/services/controllers that only forward `copyWith` changes.
@@ -29,10 +31,11 @@ AnimationAPP should be built from the minimum code needed to express the current
 Use this order:
 
 1. Write the direct behavior.
-2. Extract repeated code only after duplication exists.
-3. Add safety checks where real bad input, async failure, or platform failure can happen.
-4. Add a boundary only when it protects UI state, native bridge IO, persistence, platform glue, or hot-path performance.
-5. Delete dead placeholders and fake abstractions before adding new files.
+2. Check whether the behavior already exists elsewhere in the repo and reuse that implementation if it does.
+3. Extract repeated code only after duplication exists and the shared owner is clear.
+4. Add safety checks where real bad input, async failure, or platform failure can happen.
+5. Add a boundary only when it protects UI state, native bridge IO, persistence, platform glue, or hot-path performance.
+6. Delete dead placeholders and fake abstractions before adding new files.
 
 Good simplification:
 
@@ -306,6 +309,15 @@ Split files by responsibility, not by random private class count. A 300-line fil
 ## Shared UI Rules
 
 Add a widget to `lib/shared/ui` only when it is part of the editor-wide design language or reused by multiple features.
+
+Before building a new shared or feature-local widget/helper, check:
+
+- `lib/shared/ui`
+- `lib/shared/theme`
+- sibling files in the current feature
+- nearby feature panels that may already solve the same interaction or layout problem
+
+Do not create a local variant just because the existing shared piece is in another file. Reuse the existing implementation or refactor it into a clearer canonical owner if multiple features need the same behavior.
 
 Good shared widgets:
 
@@ -686,6 +698,8 @@ After each implementation phase, check:
 - Did this add fewer lines than it removed? If not, is the extra code buying real safety or testability?
 - Did I create a new layer that only forwards calls? Inline it.
 - Did I add a generic helper before proving repeated code exists? Delete or narrow it.
+- Did I search for an existing widget/helper/logic path before adding a new local one?
+- If similar code already existed elsewhere, did I reuse it or collapse both call sites to one canonical implementation?
 - Did I leave dead menu items, fake actions, placeholder models, or unused providers? Remove them.
 - Did any domain file import `shadcn_flutter`, `flutter/widgets.dart`, or another UI package without a strong reason?
 - Did any presentation file directly mutate another feature's controller?
