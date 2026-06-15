@@ -1,4 +1,5 @@
 #include "rendering/visual_transform.h"
+#include "common/constants.h"
 
 #include "gpu/framebuffer.h"
 
@@ -432,21 +433,20 @@ bool decompose_visual_transform_matrix(
         return false;
     }
 
-    constexpr float kPi = 3.14159265358979323846f;
     const float rotation_a = std::atan2(unit_x.y, unit_x.x);
-    const float rotation_b = rotation_a + kPi;
+    const float rotation_b = rotation_a + PI_F;
     const float scale_x_a = scale_x_abs;
     const float scale_y_a = scale_y_signed;
     const float scale_x_b = -scale_x_abs;
     const float scale_y_b = -scale_y_signed;
 
-    const auto angle_delta = [kPi](float lhs, float rhs) {
+    const auto angle_delta = [](float lhs, float rhs) {
         float delta = lhs - rhs;
-        while (delta > kPi) {
-            delta -= 2.0f * kPi;
+        while (delta > PI_F) {
+            delta -= 2.0f * PI_F;
         }
-        while (delta < -kPi) {
-            delta += 2.0f * kPi;
+        while (delta < -PI_F) {
+            delta += 2.0f * PI_F;
         }
         return std::abs(delta);
     };

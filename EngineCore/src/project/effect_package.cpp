@@ -1,4 +1,5 @@
 #include "project/effect_package.h"
+#include "common/constants.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -6,8 +7,6 @@
 namespace AnimationAPP {
 
 namespace {
-
-constexpr float kPi = 3.14159265358979323846f;
 
 [[noreturn]] void throw_field_error(
     std::string_view field_path,
@@ -185,7 +184,7 @@ EffectParameterValue parse_parameter_value(
       if (!json.is_number()) {
         throw_field_error(field_path, "must be a number");
       }
-      return json.get<float>() * (kPi / 180.0f);
+      return json.get<float>() * (PI_F / 180.0f);
     case EffectParameterType::Percent:
       if (!json.is_number()) {
         throw_field_error(field_path, "must be a number");

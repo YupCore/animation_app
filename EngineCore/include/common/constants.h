@@ -14,9 +14,13 @@ namespace AnimationAPP {
 	constexpr int BRUSH_VER = 1;  // Reset version for new format
 
 	// Mathematical constants
-	constexpr double PI = 3.14159265358979323846f;
-	constexpr double TWO_PI = 6.28318530717958647692f;
-	constexpr double HALF_PI = 1.57079632679489661923f;
+	constexpr double PI = 3.14159265358979323846;
+	constexpr double TWO_PI = 6.28318530717958647692;
+	constexpr double HALF_PI = 1.57079632679489661923;
+
+	constexpr float PI_F = 3.1415927f;
+	constexpr float TWO_PI_F = 6.2831855f;
+	constexpr float HALF_PI_F = 1.5707964f;
 
 	// Speed normalization factor for velocity-based brush dynamics
 	// Maps typical drawing speeds (0-600+ px/sec) to 0.0-1.0 range

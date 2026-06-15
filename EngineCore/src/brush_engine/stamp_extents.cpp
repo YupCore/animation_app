@@ -127,7 +127,7 @@ float stamp_source_padding_px(
         float max_displacement = pickup_length.x * radius_blend.x * safe_size;
         if (mode == static_cast<int>(LiquifyMode::TwirlClockwise) ||
             mode == static_cast<int>(LiquifyMode::TwirlCounterClockwise)) {
-            const float angle = std::clamp(pickup_length.x, 0.0f, 1.0f) * 3.14159265f;
+            const float angle = std::clamp(pickup_length.x, 0.0f, 1.0f) * PI_F;
             max_displacement = safe_size * std::sin(angle * 0.5f);
         } else if (mode == static_cast<int>(LiquifyMode::Pucker) ||
                    mode == static_cast<int>(LiquifyMode::Bloat)) {

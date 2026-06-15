@@ -9,6 +9,7 @@
 #include <glm.hpp>
 #include <string>
 #include <vector>
+#include "constants.h"
 // TODO: future compatibility with other platforms require platform-specific APIs
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -155,11 +156,9 @@ namespace AnimationAPP
 		}
 
 		inline uint16_t packRotation(float radians) {
-			constexpr float PI = 3.14159265f;
-			constexpr float TWO_PI = 6.28318530f;
-			float wrapped = std::remainder(radians, TWO_PI);
-			wrapped = std::clamp(wrapped, -PI, PI);
-			int32_t packed = static_cast<int32_t>(std::round(wrapped / PI * 32767.0f));
+			float wrapped = std::remainder(radians, TWO_PI_F);
+			wrapped = std::clamp(wrapped, -PI_F, PI_F);
+			int32_t packed = static_cast<int32_t>(std::round(wrapped / PI_F * 32767.0f));
 			return static_cast<uint16_t>(packed & 0xFFFF);
 		}
 
