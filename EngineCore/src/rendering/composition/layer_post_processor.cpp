@@ -92,8 +92,10 @@ bool LayerPostProcessor::buildLayerContent(
         BlendMode::Normal,
     });
 
+    LayerPostProcessRequest process_request = request;
+    process_request.render_transform = &render_transform;
     const Framebuffer* processed_source = nullptr;
-    if (!process(request, &processed_source, out_steps)) {
+    if (!process(process_request, &processed_source, out_steps)) {
         return false;
     }
     if (!processed_source || !processed_source->isValid()) {
@@ -296,7 +298,7 @@ bool LayerPostProcessor::executeMaskStage(
     if (!has_mask_stage(request)) {
         return true;
     }
-    if (!request.raster_source ||
+    if (!request.render_transform ||
         !request.mask_sources ||
         !ensureMaskTarget(
             input_framebuffer->getWidth(),
@@ -342,7 +344,7 @@ bool LayerPostProcessor::executeMaskStage(
             continue;
         }
         if (!m_mask_pass.combineCoverage(LayerMaskPassRequest{
-                &request.raster_source->render_transform,
+                request.render_transform,
                 current_coverage,
                 &mask_source.slot,
                 mask_source.source_framebuffer

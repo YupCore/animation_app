@@ -4,6 +4,7 @@
 #include "common/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
+#include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/overlays/overlay_planner.h"
 #include "rendering/render_debug.h"
@@ -45,82 +46,6 @@ LayerCacheKeySource make_raster_key_source(
         raster_source_desc_revision(source),
         source.identity.drawing_id);
     return out;
-}
-
-bool resolve_layer_mask_source_input(
-    const RasterLayerRenderer::Request& request,
-    RasterLayerSourceResolver& source_resolver,
-    LayerPostProcessor& post_processor,
-    const Layer& target_layer,
-    std::vector<LayerMaskSourceInput>* out_mask_inputs) {
-    if (!out_mask_inputs) {
-        return false;
-    }
-    out_mask_inputs->clear();
-    const std::vector<LayerMaskSlot> evaluated_slots =
-        evaluate_layer_mask_slots(target_layer, request.frame);
-    out_mask_inputs->reserve(evaluated_slots.size());
-
-    for (const LayerMaskSlot& slot : evaluated_slots) {
-        if (slot.source_layer_id == 0u) {
-            continue;
-        }
-        const Layer* source_layer =
-            find_layer_by_id(*request.composition, slot.source_layer_id);
-        if (!source_layer || !raster_content(*source_layer)) {
-            continue;
-        }
-        RasterLayerSourceResult mask_source;
-        if (!source_resolver.resolveLayer(
-                *request.composition,
-                *source_layer,
-                *request.runtime_lookup,
-                request.frame,
-                &mask_source)) {
-            continue;
-        }
-
-        const Framebuffer* resolved_mask_framebuffer = nullptr;
-        if (!source_resolver.resolveCurrentFramebuffer(
-                request.render_depth,
-                mask_source,
-                false,
-                &resolved_mask_framebuffer)) {
-            continue;
-        }
-        if (!resolved_mask_framebuffer || !resolved_mask_framebuffer->isValid()) {
-            continue;
-        }
-
-        const Framebuffer* processed_mask_framebuffer = resolved_mask_framebuffer;
-        const FrameCacheKey post_effect_key = make_post_effect_key(
-            make_raster_key_source(mask_source, request.frame, request.quality_tier),
-            *resolved_mask_framebuffer);
-        if (!post_processor.process(
-                LayerPostProcessRequest{
-                    mask_source.layer,
-                    request.frame,
-                    &mask_source,
-                    resolved_mask_framebuffer,
-                    request.cache,
-                    &post_effect_key,
-                    nullptr,
-                },
-                &processed_mask_framebuffer,
-                nullptr)) {
-            continue;
-        }
-        if (!processed_mask_framebuffer || !processed_mask_framebuffer->isValid()) {
-            continue;
-        }
-
-        out_mask_inputs->push_back(LayerMaskSourceInput{
-            slot,
-            processed_mask_framebuffer,
-            mask_source.render_transform,
-        });
-    }
-    return true;
 }
 
 } // namespace
@@ -207,11 +132,16 @@ bool RasterLayerRenderer::renderLayer(
             make_raster_key_source(source, request.frame, request.quality_tier),
             *source_for_layer);
         std::vector<LayerMaskSourceInput> mask_source_inputs;
-        if (!resolve_layer_mask_source_input(
-                request,
+        if (!resolve_layer_mask_source_inputs(
+                *request.composition,
+                *source.layer,
+                *request.runtime_lookup,
+                request.frame,
+                request.render_depth,
+                request.cache,
+                request.quality_tier,
                 *m_source_resolver,
                 *m_post_processor,
-                *source.layer,
                 &mask_source_inputs)) {
             return false;
         }

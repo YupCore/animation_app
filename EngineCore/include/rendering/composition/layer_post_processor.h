@@ -27,6 +27,7 @@ struct LayerPostProcessRequest {
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
     const std::vector<LayerMaskSourceInput>* mask_sources = nullptr;
+    const LayerRenderTransform* render_transform = nullptr;
 };
 
 struct LayerPostProcessStageResult {

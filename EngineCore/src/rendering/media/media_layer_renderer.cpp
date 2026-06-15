@@ -4,6 +4,7 @@
 #include "common/log.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
+#include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/media/media_source_resolver.h"
 
@@ -45,8 +46,10 @@ LayerCacheKeySource make_media_key_source(
 
 MediaLayerRenderer::MediaLayerRenderer(
     MediaSourceResolver* source_resolver,
+    RasterLayerSourceResolver* raster_source_resolver,
     LayerPostProcessor* post_processor)
     : m_source_resolver(source_resolver),
+      m_raster_source_resolver(raster_source_resolver),
       m_post_processor(post_processor) {}
 
 bool MediaLayerRenderer::renderLayer(
@@ -54,8 +57,10 @@ bool MediaLayerRenderer::renderLayer(
     std::vector<LayerStepResult>* out_items) {
     if (!request.composition ||
         !request.layer ||
+        !request.runtime_lookup ||
         !out_items ||
         !m_source_resolver ||
+        !m_raster_source_resolver ||
         !m_post_processor) {
         ENGINE_LOG_ERROR(
             "MediaLayerRenderer::renderLayer - invalid request or renderer dependencies");
@@ -103,6 +108,20 @@ bool MediaLayerRenderer::renderLayer(
     const FrameCacheKey post_effect_key = make_post_effect_key(
         make_media_key_source(source, request.frame, request.quality_tier),
         *source_for_layer);
+    std::vector<LayerMaskSourceInput> mask_source_inputs;
+    if (!resolve_layer_mask_source_inputs(
+            *request.composition,
+            *source.layer,
+            *request.runtime_lookup,
+            request.frame,
+            request.render_depth,
+            request.cache,
+            request.quality_tier,
+            *m_raster_source_resolver,
+            *m_post_processor,
+            &mask_source_inputs)) {
+        return false;
+    }
     if (!m_post_processor->buildLayerContent(
             LayerPostProcessRequest{
                 source.layer,
@@ -111,6 +130,7 @@ bool MediaLayerRenderer::renderLayer(
                 source_for_layer,
                 request.cache,
                 &post_effect_key,
+                mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
             },
             source.render_transform,
             out_items)) {

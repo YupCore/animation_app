@@ -18,6 +18,7 @@ class Framebuffer;
 class FrameCache;
 class CompositionLayerSourceResolver;
 class LayerPostProcessor;
+class RasterLayerSourceResolver;
 
 class CompositionLayerRenderer {
 public:
@@ -36,6 +37,7 @@ public:
 
     explicit CompositionLayerRenderer(
         CompositionLayerSourceResolver* source_resolver,
+        RasterLayerSourceResolver* raster_source_resolver,
         LayerPostProcessor* post_processor);
 
     bool renderLayer(
@@ -44,6 +46,7 @@ public:
 
 private:
     CompositionLayerSourceResolver* m_source_resolver = nullptr;
+    RasterLayerSourceResolver* m_raster_source_resolver = nullptr;
     LayerPostProcessor* m_post_processor = nullptr;
 };
 

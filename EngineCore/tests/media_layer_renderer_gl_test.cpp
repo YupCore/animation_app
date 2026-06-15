@@ -8,12 +8,12 @@
 #include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
+#include "rendering/raster/raster_layer_runtime.h"
 #include "gpu/gl_helpers.h"
 #include "gl_test_fixture.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -213,12 +213,56 @@ AnimationAPP::Layer make_media_layer(
     return layer;
 }
 
+AnimationAPP::Layer make_raster_mask_layer(
+    std::uint32_t id,
+    std::uint32_t width,
+    std::uint32_t height,
+    bool visible) {
+    AnimationAPP::Layer layer;
+    layer.id = id;
+    layer.kind = AnimationAPP::LayerKind::Raster;
+    layer.visible = visible;
+    layer.opacity = 1.0f;
+    layer.frame_range.start_frame = 0;
+    layer.frame_range.end_frame_exclusive = 120;
+    layer.content.raster.width = width;
+    layer.content.raster.height = height;
+    layer.content.raster.exposures.push_back({0, 120, 1u});
+    return layer;
+}
+
+std::unique_ptr<AnimationAPP::PaintLayerRuntime> make_left_half_alpha_mask(
+    int width,
+    int height) {
+    constexpr std::uint16_t kHalfZero = 0x0000u;
+    constexpr std::uint16_t kHalfOne = 0x3C00u;
+    auto runtime = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    EXPECT_TRUE(runtime->initialize(width, height));
+    std::vector<std::uint16_t> pixels(
+        static_cast<std::size_t>(width * height * 4),
+        kHalfZero);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            pixels[index + 3u] = x < width / 2 ? kHalfOne : kHalfZero;
+        }
+    }
+    EXPECT_TRUE(runtime->importLinearRgba16(
+        pixels.data(),
+        width,
+        height,
+        true));
+    return runtime;
+}
+
 std::array<unsigned char, 4u> render_pixel(
     const AnimationAPP::ProjectDocument& document,
     std::uint32_t composition_id,
     AnimationAPP::FrameTime frame,
     int x,
     int y,
+    const AnimationAPP::RasterLayerRuntimeLookup* runtime_lookup = nullptr,
     bool wait_for_content = false) {
     AnimationAPP::LayerCompositePass composite_pass;
     EXPECT_TRUE(composite_pass.initialize());
@@ -229,7 +273,9 @@ std::array<unsigned char, 4u> render_pixel(
     AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
     EXPECT_TRUE(renderer.initialize());
 
-    const AnimationAPP::RasterLayerRuntimeLookup runtime_lookup{};
+    const AnimationAPP::RasterLayerRuntimeLookup empty_runtime_lookup{};
+    const AnimationAPP::RasterLayerRuntimeLookup& resolved_runtime_lookup =
+        runtime_lookup ? *runtime_lookup : empty_runtime_lookup;
     bool rendered = false;
     std::array<unsigned char, 4u> pixel{};
     for (int attempt = 0; attempt < 80; ++attempt) {
@@ -237,7 +283,7 @@ std::array<unsigned char, 4u> render_pixel(
             document,
             composition_id,
             frame,
-            runtime_lookup));
+            resolved_runtime_lookup));
         const AnimationAPP::Framebuffer* maybe_output = renderer.currentOutput();
         if (maybe_output && maybe_output->isValid()) {
             const AnimationAPP::Texture* maybe_texture =
@@ -475,6 +521,80 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughComposition
     fs::remove_all(folder, ec);
 }
 
+TEST_F(MediaLayerRendererGlFixture, StaticImageLayerUsesHiddenRasterMaskSource) {
+    const fs::path folder = unique_folder("media_layer_renderer_mask");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const fs::path file = folder / "still.png";
+    ASSERT_FALSE(write_png(file, make_solid(8, 6, 200u, 40u, 20u)).empty());
+
+    AnimationAPP::ProjectDocument document;
+    AnimationAPP::Composition composition = make_composition(8u, 6u, 8u);
+    AnimationAPP::Layer media_layer = make_media_layer(
+        AnimationAPP::MediaSourceType::StaticImage,
+        AnimationAPP::AssetURI{
+            AnimationAPP::AssetScheme::File,
+            file.generic_string()}
+            .toString(),
+        8u,
+        6u);
+    media_layer.id = 11u;
+    composition.layers.push_back(media_layer);
+    composition.layers.push_back(make_raster_mask_layer(12u, 8u, 6u, false));
+    document.compositions.push_back(composition);
+    ASSERT_TRUE(AnimationAPP::add_layer_mask(
+        document,
+        composition.id,
+        11u,
+        12u,
+        0u,
+        nullptr));
+
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states(1);
+    runtime_states[0].drawing_id = 1u;
+    runtime_states[0].width = 8u;
+    runtime_states[0].height = 6u;
+    runtime_states[0].paint_workspace = make_left_half_alpha_mask(8, 6);
+    std::vector<AnimationAPP::RasterLayerBinding> bindings = {
+        AnimationAPP::RasterLayerBinding{composition.id, 12u, 1u, 0u},
+    };
+    AnimationAPP::RasterLayerRuntimeLookup lookup{&bindings, &runtime_states};
+
+    const auto add_left =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 1, 2, &lookup);
+    const auto add_right =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
+    EXPECT_GT(add_left[0], 140u);
+    EXPECT_GT(add_left[3], 240u);
+    EXPECT_LT(add_right[3], 16u);
+
+    ASSERT_FALSE(document.compositions.empty());
+    ASSERT_FALSE(document.compositions[0].layers.empty());
+    ASSERT_FALSE(document.compositions[0].layers[0].masks.empty());
+    document.compositions[0].layers[0].masks[0].inverted = true;
+    const auto inverted_left =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 1, 2, &lookup);
+    const auto inverted_right =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
+    EXPECT_LT(inverted_left[3], 16u);
+    EXPECT_GT(inverted_right[0], 140u);
+    EXPECT_GT(inverted_right[3], 240u);
+
+    document.compositions[0].layers[0].masks[0].inverted = false;
+    document.compositions[0].layers[0].masks[0].mode =
+        AnimationAPP::LayerMaskMode::Subtract;
+    const auto subtract_left =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 1, 2, &lookup);
+    const auto subtract_right =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
+    EXPECT_LT(subtract_left[3], 16u);
+    EXPECT_GT(subtract_right[0], 140u);
+    EXPECT_GT(subtract_right[3], 240u);
+
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
 TEST_F(MediaLayerRendererGlFixture, ImageSequenceLayerUsesRequestedFrame) {
     const fs::path folder = unique_folder("media_layer_renderer_sequence");
     fs::remove_all(folder);
@@ -559,6 +679,7 @@ TEST_F(MediaLayerRendererGlFixture, VideoLayerUsesRequestedTimelineFrame) {
             AnimationAPP::FrameTime{6},
             4,
             4,
+            nullptr,
             true);
     EXPECT_GT(pixel[0], 5u);
     EXPECT_GT(pixel[1], 5u);

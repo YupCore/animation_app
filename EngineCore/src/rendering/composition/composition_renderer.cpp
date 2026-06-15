@@ -148,9 +148,11 @@ CompositionRenderer::CompositionRenderer(
           &m_overlay_planner),
       m_composition_layer_renderer(
           &m_composition_source_resolver,
+          &m_raster_source_resolver,
           &m_layer_post_processor),
       m_media_layer_renderer(
           &m_media_source_resolver,
+          &m_raster_source_resolver,
           &m_layer_post_processor) {}
 
 bool CompositionRenderer::initialize() {
@@ -559,7 +561,9 @@ bool CompositionRenderer::renderCompositionToTarget(
                     MediaLayerRenderer::Request{
                         &composition,
                         &layer,
+                        &runtime_lookup,
                         frame,
+                        render_depth,
                         layer_cache,
                         layer_cache_quality_tier,
                     },

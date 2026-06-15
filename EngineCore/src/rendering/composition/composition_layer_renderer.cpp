@@ -6,6 +6,7 @@
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/composition_layer_source_resolver.h"
+#include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/layer_render_output.h"
 
@@ -42,8 +43,10 @@ LayerCacheKeySource make_composition_key_source(
 
 CompositionLayerRenderer::CompositionLayerRenderer(
     CompositionLayerSourceResolver* source_resolver,
+    RasterLayerSourceResolver* raster_source_resolver,
     LayerPostProcessor* post_processor)
     : m_source_resolver(source_resolver),
+      m_raster_source_resolver(raster_source_resolver),
       m_post_processor(post_processor) {}
 
 bool CompositionLayerRenderer::renderLayer(
@@ -57,6 +60,7 @@ bool CompositionLayerRenderer::renderLayer(
         !request.recursion_stack ||
         !request.composition_renderer ||
         !m_source_resolver ||
+        !m_raster_source_resolver ||
         !m_post_processor) {
         ENGINE_LOG_ERROR(
             "CompositionLayerRenderer::renderLayer - invalid request or renderer dependencies");
@@ -126,6 +130,20 @@ bool CompositionLayerRenderer::renderLayer(
     const FrameCacheKey post_effect_key = make_post_effect_key(
         make_composition_key_source(source, request.frame, request.quality_tier),
         *source_for_layer);
+    std::vector<LayerMaskSourceInput> mask_source_inputs;
+    if (!resolve_layer_mask_source_inputs(
+            *request.parent_composition,
+            *source.layer,
+            *request.runtime_lookup,
+            request.frame,
+            request.recursion_depth,
+            request.cache,
+            request.quality_tier,
+            *m_raster_source_resolver,
+            *m_post_processor,
+            &mask_source_inputs)) {
+        return false;
+    }
     if (!m_post_processor->buildLayerContent(
             LayerPostProcessRequest{
                 source.layer,
@@ -134,6 +152,7 @@ bool CompositionLayerRenderer::renderLayer(
                 source_for_layer,
                 request.cache,
                 &post_effect_key,
+                mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
             },
             source.render_transform,
             out_items)) {
