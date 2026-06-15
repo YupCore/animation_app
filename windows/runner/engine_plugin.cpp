@@ -6912,8 +6912,8 @@ void EnginePlugin::HandleLifecycleCall(
                             &target_layer_id, &parse_error) ||
         !ReadRequiredUint64AllowZero(*args, "slotId", "setLayerMaskMode",
                                      &slot_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "mode", "setLayerMaskMode", &mode,
-                            &parse_error)) {
+        !ReadRequiredUint32AllowZero(*args, "mode", "setLayerMaskMode", &mode,
+                                     &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }

@@ -3463,6 +3463,17 @@ void main() {
       expect(slot.opacity, closeTo(0.35, 0.0001));
       expect(slot.featherRadius, closeTo(4.0, 0.0001));
 
+      await service.setLayerMaskMode(
+        compositionId: 1,
+        targetLayerId: 21,
+        slotId: 41,
+        mode: EngineLayerMaskMode.none,
+      );
+      stack = await service.getLayerMaskStack(1, 21);
+      slot = stack.slots.single;
+      expect(slot.enabled, isFalse);
+      expect(slot.mode, EngineLayerMaskMode.none);
+
       await service.removeLayerMask(
         compositionId: 1,
         targetLayerId: 21,
