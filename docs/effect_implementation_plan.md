@@ -71,7 +71,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - Delete in **Phase 4** when `EffectExecutor` owns live effect execution.
 - `EngineCore/assets/shaders/effect_color_multiply.frag`
 - `EngineCore/assets/shaders/effect_fast_blur.frag`
-  - Keep through **Phase 7**. Delete in **Phase 8** only after bundled package replacements land and the app/browser can add those replacements through the new package path.
+  - Delete in **Phase 3**. Preserve source under `docs/legacy/` as re-implementation reference only. Temporary loss of the old built-in runtime path is acceptable for this repo.
 - `EffectType`, `param0..param3`, old layer-effect bridge structs/methods, and Flutter `EngineEffectType.*`
   - Delete in **Phase 7** when the bridge/UI/runtime all speak package IDs + parameter maps end-to-end.
 
@@ -246,12 +246,15 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `RejectsPathEscape` (S22)
   - `RejectsVersionDirective` (S15)
   - `PreservesLineNumbers` (S29)
-- **DO NOT DELETE YET**: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag` stay live until Phase 8 ships real package replacements. Phase 3 is shader ABI/compiler work only; it does not cut over the old built-in effect runtime.
+- **DELETE NOW**: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag`.
+  - Copy their source to `docs/legacy/effect_color_multiply.frag` and `docs/legacy/effect_fast_blur.frag`.
+  - Treat those legacy files as rewrite targets for later package work, not live runtime assets.
+  - Temporary runtime gap is acceptable here: old built-in effect rendering may fail until the new package/executor path lands.
 
 ### Out of scope
 
 - Effect runtime dispatch. Phase 4.
-- Effects still rendered via the old `EffectPass` for now (it is removed in Phase 4).
+- `EffectPass` still exists structurally for now, but its old asset-backed shader path is intentionally gone. Do not preserve that path with shims or replacement wrappers.
 - The compiler only produces `CompiledEffectProgram` (GL handle + uniform-location table). It does not yet bind any effect.
 
 ### Success criteria
@@ -359,7 +362,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 - A layer with an `Effect` of `effect_id="app.effects.invert"`, `version="1.0.0"`, and parameter map renders through the new executor.
 - The frame cache key changes when the package hash changes.
-- The two legacy `effect_*.frag` files and `EffectPass` are deleted; nothing in the engine references them.
+- `EffectPass` is deleted; the old `effect_*.frag` files were already removed in Phase 3 and remain only under `docs/legacy/` as historical rewrite references.
 - `engine_core_tests` + `engine_render_contract_tests` + `engine_gl_low_level_tests` pass.
 
 ---
@@ -541,12 +544,14 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `effect.json`
   - `shaders/main.frag`
   - `assets/thumb.webp`
+  - implementation should be informed by `docs/legacy/effect_color_multiply.frag`, but not constrained to copy its structure
 - **NEW** `EngineCore/assets/effects/app.effects.fastBlur/`:
   - package replacement for the legacy fast-blur built-in
   - `effect.json`
   - `shaders/blur.frag`
   - `shaders/composite.frag`
   - `assets/thumb.webp`
+  - implementation should be informed by `docs/legacy/effect_fast_blur.frag`, but not constrained to copy its structure
 - **NEW** `EngineCore/assets/effects/app.effects.invert/`:
   - `effect.json` matching S31 example
   - `shaders/main.frag` (straight-alpha aware per S31 hint about preserving `src.a`)
@@ -556,9 +561,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `shaders/blur.frag` (single program with a `uTexelStep` direction uniform — the `builtin.gaussianBlur` op applies it twice, once horizontal once vertical, by setting `uTexelStep = (texel.w, 0)` then `(0, texel.h)`)
   - `shaders/composite.frag`
   - `assets/thumb.webp`
-- **DELETE** now that replacements are live:
-  - `EngineCore/assets/shaders/effect_color_multiply.frag`
-  - `EngineCore/assets/shaders/effect_fast_blur.frag`
+- No asset deletion in this phase for those old built-in shaders; they were already removed in Phase 3.
 - **NEW** `test/features/effect_packages/e2e_test.dart`:
   - Boots a real engine harness (existing test harness), loads a project with `app.effects.invert` on one layer, asserts rendered pixels differ from raw input in the expected way.
 - **NEW** `EngineCore/tests/effect_packages_e2e_test.cpp` (joins `engine_render_contract_tests`):
