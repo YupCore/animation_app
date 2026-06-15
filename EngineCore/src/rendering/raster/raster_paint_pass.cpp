@@ -121,6 +121,7 @@ void BrushDrawCache::invalidate() {
     cached_mask_use_texture_array = -1;
     cached_mask_layer_count = -1;
     cached_mask_composite_op = -1;
+    cached_canvas_state_premul_linear = -1;
     cached_instance_translation_x = std::numeric_limits<float>::infinity();
     cached_instance_translation_y = std::numeric_limits<float>::infinity();
 }
@@ -373,6 +374,11 @@ void RasterPaintPass::renderBrushInstances(
                          material_state.mask_composite_op,
                          &m_draw_cache->cached_mask_composite_op,
                          shader_changed);
+    const int canvas_state_premul_linear = uses_canvas_sample_source ? 1 : 0;
+    set_cached_uniform_i(*brush_shader, uniforms->u_canvas_state_premul_linear,
+                         canvas_state_premul_linear,
+                         &m_draw_cache->cached_canvas_state_premul_linear,
+                         shader_changed);
     set_cached_uniform_vec2(
         *brush_shader,
         uniforms->u_instance_translation,
@@ -591,6 +597,7 @@ void RasterPaintPass::composeCanvasSampleRect(
         underlay_texture ? underlay_texture->getID() : m_targets->work_dest->getColorTexture()->getID());
     source_over.setInt(so_uniforms.u_has_destination, has_underlay ? 1 : 0);
     source_over.setInt(so_uniforms.u_use_source_rect_mapping, 1);
+    source_over.setInt(so_uniforms.u_output_premul, 1);
     source_over.setIVec4(so_uniforms.u_dest_rect, sc_x, sc_y, sc_w, sc_h);
     source_over.setIVec2(so_uniforms.u_source_origin, source_x, source_y);
     source_over.setIVec2(so_uniforms.u_canvas_size, m_targets->width, m_targets->height);

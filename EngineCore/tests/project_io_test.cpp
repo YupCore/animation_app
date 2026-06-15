@@ -564,7 +564,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_roundtrip");
     ASSERT_TRUE(
@@ -575,7 +575,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -629,7 +629,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_stored_rgba16f = read_unexpected_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_empty_root_roundtrip");
@@ -642,7 +642,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -719,7 +719,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_multi_payload_roundtrip");
     ASSERT_TRUE(
@@ -730,7 +730,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -785,7 +785,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactStoredRgba16PayloadAndChunkWords) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadAndChunkWords) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -822,7 +822,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactStoredRgba16PayloadAndChunkWo
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_linear_layer;
+    source.read_layer_linear_rgba16f = read_single_linear_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_linear_rgba16_roundtrip");
@@ -899,7 +899,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactStoredRgba16PayloadAndChunkWo
     RawSinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_linear_layer;
+    sink.write_layer_linear_rgba16f = write_collect_linear_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -921,7 +921,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactStoredRgba16PayloadAndChunkWo
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveRejectsStoredRgba16PayloadWithMismatchedDimensions) {
+TEST(ProjectIoTest, SaveRejectsLinearRgba16PayloadWithMismatchedDimensions) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -957,7 +957,7 @@ TEST(ProjectIoTest, SaveRejectsStoredRgba16PayloadWithMismatchedDimensions) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_linear_layer;
+    source.read_layer_linear_rgba16f = read_single_linear_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_linear_rgba16_mismatch");
@@ -995,7 +995,7 @@ TEST(ProjectIoTest, SaveRejectsInvalidRasterLayerContent) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_orphan_raster_metadata");
@@ -1022,7 +1022,7 @@ TEST(ProjectIoTest, LoadRejectsInvalidHeaderOrVersion) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     EXPECT_FALSE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -1035,7 +1035,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
         AnimationAPP::make_default_project_document();
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_stored_rgba16f = read_unexpected_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_audio_version");
@@ -1048,9 +1048,9 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 17u);
+    EXPECT_EQ(version, 16u);
 
-    bytes[4] = 16u;
+    bytes[4] = 15u;
     bytes[5] = 0u;
     bytes[6] = 0u;
     bytes[7] = 0u;
@@ -1060,7 +1060,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1130,7 +1130,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_stored_rgba16f = read_unexpected_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_audio_roundtrip");
@@ -1143,7 +1143,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1207,7 +1207,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_chunk_bounds");
     ASSERT_TRUE(
@@ -1222,7 +1222,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     EXPECT_FALSE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -1264,7 +1264,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_corrupt_overlap");
@@ -1318,7 +1318,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1375,7 +1375,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_stored_rgba16f = read_single_layer;
+    source.read_layer_linear_rgba16f = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_detached_comp_roundtrip");
@@ -1388,7 +1388,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1463,7 +1463,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_stored_rgba16f = read_unexpected_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_media_roundtrip");
@@ -1476,7 +1476,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1547,7 +1547,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_stored_rgba16f = read_unexpected_layer;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_corrupt_cycle");
@@ -1667,7 +1667,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_stored_rgba16f = write_collect_layer;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,

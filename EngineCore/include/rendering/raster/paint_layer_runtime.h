@@ -111,15 +111,9 @@ public:
 
     // Export current clean PaintLayerRuntime content as raw linear RGBA16F words in GL row order.
     bool exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const;
-    bool exportStoredLinearRgba16(std::vector<std::uint16_t>* out_pixels) const;
 
     // Import linear RGBA16F pixels into the clean PaintLayerRuntime surface.
     bool importLinearRgba16(
-        const std::uint16_t* pixels,
-        int width,
-        int height,
-        bool pixels_top_to_bottom);
-    bool importStoredLinearRgba16(
         const std::uint16_t* pixels,
         int width,
         int height,

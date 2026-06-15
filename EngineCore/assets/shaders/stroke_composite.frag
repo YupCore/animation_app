@@ -51,7 +51,7 @@ void main() {
     if (bufferUniformMode == -1) {
         float eraseStrength = clamp(strokeAlpha, 0.0, 1.0);
         float outAlpha = D.a * (1.0 - eraseStrength);
-        vec3 outRgb = D.rgb * (1.0 - eraseStrength);
+        vec3 outRgb = outAlpha <= 1e-6 ? vec3(0.0) : D.rgb;
         FragColor = vec4(outRgb, outAlpha);
         return;
     }
@@ -70,5 +70,5 @@ void main() {
         default: break;
     }
 
-    FragColor = blendCompositePremulLinear(bufferUniformMode, S, strokeAlpha, D);
+    FragColor = blendCompositeStraightLinear(bufferUniformMode, S, strokeAlpha, D);
 }

@@ -3,7 +3,6 @@
 #include "common/numeric_utils.h"
 #include "common/log.h"
 #include "gpu/gl_helpers.h"
-#include "rendering/color_space.h"
 #include "rendering/render_target_desc.h"
 
 #include <algorithm>
@@ -72,32 +71,6 @@ bool linear_rgba_region_is_zero(
         }
     }
     return true;
-}
-
-void convert_linear_half_buffer_to_premul(
-    std::vector<std::uint16_t>* rgba_words) {
-    if (!rgba_words) {
-        return;
-    }
-    for (std::size_t index = 0; index + 3u < rgba_words->size(); index += 4u) {
-        glm::vec4 color =
-            color_space::unpack_linear_half_rgba(rgba_words->data() + index);
-        color = color_space::straight_to_premul_rgba(color);
-        color_space::pack_linear_half_rgba(color, rgba_words->data() + index);
-    }
-}
-
-void convert_linear_half_buffer_to_straight(
-    std::vector<std::uint16_t>* rgba_words) {
-    if (!rgba_words) {
-        return;
-    }
-    for (std::size_t index = 0; index + 3u < rgba_words->size(); index += 4u) {
-        glm::vec4 color =
-            color_space::unpack_linear_half_rgba(rgba_words->data() + index);
-        color = color_space::premul_to_straight_rgba(color);
-        color_space::pack_linear_half_rgba(color, rgba_words->data() + index);
-    }
 }
 
 FramebufferDesc make_linear_half_canvas_desc(int width, int height) {
@@ -287,38 +260,6 @@ bool TiledRasterRuntime::importLinearRgba16(
     if (!pixels || width <= 0 || height <= 0) {
         return false;
     }
-    std::vector<std::uint16_t> premul_storage;
-    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
-        pixels,
-        width,
-        height,
-        pixels_top_to_bottom,
-        &premul_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (premul_storage.empty()) {
-        premul_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
-    convert_linear_half_buffer_to_premul(&premul_storage);
-    return importStoredLinearRgba16(
-        premul_storage.data(),
-        width,
-        height,
-        false);
-}
-
-bool TiledRasterRuntime::importStoredLinearRgba16(
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    if (!pixels || width <= 0 || height <= 0) {
-        return false;
-    }
     if (!initialize(width, height)) {
         return false;
     }
@@ -332,15 +273,6 @@ bool TiledRasterRuntime::importStoredLinearRgba16(
         height,
         pixels_top_to_bottom,
         &upload_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (upload_storage.empty()) {
-        upload_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
     Framebuffer source;
     if (!source.create("TiledRasterRuntime_ImportLinear", make_linear_half_canvas_desc(width, height))) {
         return false;
@@ -353,7 +285,7 @@ bool TiledRasterRuntime::importStoredLinearRgba16(
             0,
             width,
             height,
-            upload_storage.data())) {
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -374,40 +306,6 @@ bool TiledRasterRuntime::importLinearRgba16Rect(
     if (!pixels || width != m_width || height != m_height || !isInitialized()) {
         return false;
     }
-    std::vector<std::uint16_t> premul_storage;
-    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
-        pixels,
-        width,
-        height,
-        pixels_top_to_bottom,
-        &premul_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (premul_storage.empty()) {
-        premul_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
-    convert_linear_half_buffer_to_premul(&premul_storage);
-    return importStoredLinearRgba16Rect(
-        premul_storage.data(),
-        width,
-        height,
-        false,
-        rect);
-}
-
-bool TiledRasterRuntime::importStoredLinearRgba16Rect(
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom,
-    RasterIntRect rect) {
-    if (!pixels || width != m_width || height != m_height || !isInitialized()) {
-        return false;
-    }
     rect = raster_rect_intersection(rect, raster_layer_bounds(m_width, m_height));
     if (raster_rect_empty(rect)) {
         return true;
@@ -419,15 +317,6 @@ bool TiledRasterRuntime::importStoredLinearRgba16Rect(
         height,
         pixels_top_to_bottom,
         &upload_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (upload_storage.empty()) {
-        upload_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
     Framebuffer source;
     if (!source.create("TiledRasterRuntime_ImportLinearRect", make_linear_half_canvas_desc(width, height))) {
         return false;
@@ -440,7 +329,7 @@ bool TiledRasterRuntime::importStoredLinearRgba16Rect(
             0,
             width,
             height,
-            upload_storage.data())) {
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -450,40 +339,6 @@ bool TiledRasterRuntime::importStoredLinearRgba16Rect(
 }
 
 bool TiledRasterRuntime::importLinearRgba16Subrect(
-    const std::uint16_t* pixels,
-    int source_width,
-    int source_height,
-    bool pixels_top_to_bottom,
-    RasterIntRect dest_rect) {
-    if (!pixels || source_width <= 0 || source_height <= 0 || !isInitialized()) {
-        return false;
-    }
-    std::vector<std::uint16_t> premul_storage;
-    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
-        pixels,
-        source_width,
-        source_height,
-        pixels_top_to_bottom,
-        &premul_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (premul_storage.empty()) {
-        premul_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(source_width) *
-                static_cast<std::size_t>(source_height) * 4u);
-    }
-    convert_linear_half_buffer_to_premul(&premul_storage);
-    return importStoredLinearRgba16Subrect(
-        premul_storage.data(),
-        source_width,
-        source_height,
-        false,
-        dest_rect);
-}
-
-bool TiledRasterRuntime::importStoredLinearRgba16Subrect(
     const std::uint16_t* pixels,
     int source_width,
     int source_height,
@@ -514,15 +369,6 @@ bool TiledRasterRuntime::importStoredLinearRgba16Subrect(
         source_height,
         pixels_top_to_bottom,
         &upload_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (upload_storage.empty()) {
-        upload_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(source_width) *
-                static_cast<std::size_t>(source_height) * 4u);
-    }
     Framebuffer source;
     if (!source.create(
             "TiledRasterRuntime_ImportLinearSubrect",
@@ -537,7 +383,7 @@ bool TiledRasterRuntime::importStoredLinearRgba16Subrect(
             0,
             source_width,
             source_height,
-            upload_storage.data())) {
+            upload_pixels)) {
         source.destroy();
         return false;
     }
@@ -550,16 +396,6 @@ bool TiledRasterRuntime::importStoredLinearRgba16Subrect(
 }
 
 bool TiledRasterRuntime::exportTileLinearRgba16(
-    RasterTileCoord coord,
-    std::vector<std::uint16_t>* out_pixels) const {
-    if (!exportTileStoredLinearRgba16(coord, out_pixels)) {
-        return false;
-    }
-    convert_linear_half_buffer_to_straight(out_pixels);
-    return true;
-}
-
-bool TiledRasterRuntime::exportTileStoredLinearRgba16(
     RasterTileCoord coord,
     std::vector<std::uint16_t>* out_pixels) const {
     if (!out_pixels) {
@@ -576,45 +412,25 @@ bool TiledRasterRuntime::exportTileStoredLinearRgba16(
         static_cast<std::size_t>(tile_width) *
         static_cast<std::size_t>(tile_height) *
         4u);
-    const bool ok = GlHelpers::readFramebufferHalfFloatRgbaRect(
+    return GlHelpers::readFramebufferHalfFloatRgbaRect(
         tile->framebuffer,
         0,
         0,
         tile_width,
         tile_height,
         out_pixels->data());
-    return ok;
 }
 
 bool TiledRasterRuntime::exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const {
-    if (!exportStoredLinearRgba16(out_pixels)) {
-        return false;
-    }
-    convert_linear_half_buffer_to_straight(out_pixels);
-    return true;
-}
-
-bool TiledRasterRuntime::exportStoredLinearRgba16(
-    std::vector<std::uint16_t>* out_pixels) const {
     if (!out_pixels || !isInitialized()) {
         return false;
     }
-    return exportStoredLinearRgba16Rect(
+    return exportLinearRgba16Rect(
         RasterIntRect{0, 0, m_width, m_height},
         out_pixels);
 }
 
 bool TiledRasterRuntime::exportLinearRgba16Rect(
-    RasterIntRect rect,
-    std::vector<std::uint16_t>* out_pixels) const {
-    if (!exportStoredLinearRgba16Rect(rect, out_pixels)) {
-        return false;
-    }
-    convert_linear_half_buffer_to_straight(out_pixels);
-    return true;
-}
-
-bool TiledRasterRuntime::exportStoredLinearRgba16Rect(
     RasterIntRect rect,
     std::vector<std::uint16_t>* out_pixels) const {
     if (!out_pixels || !isInitialized()) {
@@ -854,55 +670,7 @@ bool TiledRasterRuntime::restoreTileLinearRgba16(
     return importTileLinearRgba16(coord, pixels, width, height, pixels_top_to_bottom);
 }
 
-bool TiledRasterRuntime::restoreTileStoredLinearRgba16(
-    RasterTileCoord coord,
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    return importTileStoredLinearRgba16(
-        coord,
-        pixels,
-        width,
-        height,
-        pixels_top_to_bottom);
-}
-
 bool TiledRasterRuntime::importTileLinearRgba16(
-    RasterTileCoord coord,
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    if (!pixels) {
-        return false;
-    }
-    std::vector<std::uint16_t> premul_storage;
-    const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
-        pixels,
-        width,
-        height,
-        pixels_top_to_bottom,
-        &premul_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (premul_storage.empty()) {
-        premul_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
-    convert_linear_half_buffer_to_premul(&premul_storage);
-    return importTileStoredLinearRgba16(
-        coord,
-        premul_storage.data(),
-        width,
-        height,
-        false);
-}
-
-bool TiledRasterRuntime::importTileStoredLinearRgba16(
     RasterTileCoord coord,
     const std::uint16_t* pixels,
     int width,
@@ -931,15 +699,6 @@ bool TiledRasterRuntime::importTileStoredLinearRgba16(
         height,
         pixels_top_to_bottom,
         &upload_storage);
-    if (!upload_pixels) {
-        return false;
-    }
-    if (upload_storage.empty()) {
-        upload_storage.assign(
-            upload_pixels,
-            upload_pixels + static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u);
-    }
     RasterTileRuntime* tile = ensureTile(coord);
     if (!tile || !tile->framebuffer.isValid()) {
         return false;
@@ -952,7 +711,7 @@ bool TiledRasterRuntime::importTileStoredLinearRgba16(
             0,
             width,
             height,
-            upload_storage.data())) {
+            upload_pixels)) {
         return false;
     }
     markTileModified(*tile, bounds);
@@ -962,7 +721,7 @@ bool TiledRasterRuntime::importTileStoredLinearRgba16(
 void TiledRasterRuntime::backupAndReleaseGpuResourcesForPlatformBackup() {
     for (RasterTileRuntime& tile : m_tiles) {
         tile.backup_linear_pixels.clear();
-        (void)exportTileStoredLinearRgba16(tile.coord, &tile.backup_linear_pixels);
+        (void)exportTileLinearRgba16(tile.coord, &tile.backup_linear_pixels);
         tile.framebuffer.destroy();
     }
 }
@@ -975,7 +734,7 @@ bool TiledRasterRuntime::recreateGpuResourcesForContextRestore() {
         }
         const RasterIntRect bounds = raster_tile_bounds(tile.coord, m_width, m_height);
         if (!backup.empty() &&
-            !importTileStoredLinearRgba16(
+            !importTileLinearRgba16(
                 tile.coord,
                 backup.data(),
                 bounds.width,

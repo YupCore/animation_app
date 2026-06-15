@@ -682,7 +682,9 @@ void main()
     } else {
         float blurGateDelta =
             localBlurDelta(uCanvasTexelSize, canvasColor, canvasPremul.a);
-        blurGateDelta = max(blurGateDelta, abs(blurResult.a - canvasPremul.a));
+        if (uCanvasStatePremulLinear != 0) {
+            blurGateDelta = max(blurGateDelta, abs(blurResult.a - canvasPremul.a));
+        }
         blurMask = coverage * blurStrength * smoothstep(
             0.002,
             0.08,

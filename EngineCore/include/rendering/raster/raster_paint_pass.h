@@ -28,6 +28,7 @@ struct BrushDrawCache {
     int cached_mask_use_texture_array = -1;
     int cached_mask_layer_count = -1;
     int cached_mask_composite_op = -1;
+    int cached_canvas_state_premul_linear = -1;
     float cached_instance_translation_x = 0.0f;
     float cached_instance_translation_y = 0.0f;
 
@@ -74,10 +75,8 @@ public:
         const glm::mat4& projection,
         const BrushSettings& settings);
 
-    // Contract: overwrites the premultiplied work destination from the
-    // premultiplied clean source plus the current scratch output, converting
-    // at the shader writeback boundary when that scratch path stores straight
-    // filter/color data, with an optional top-left scissor rect.
+    // Contract: overwrites work destination from clean source plus scratch using
+    // straight linear RGBA and optional top-left scissor rect.
     void compositeToCanvas(
         int sc_x,
         int sc_y,

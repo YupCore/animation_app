@@ -151,16 +151,7 @@ std::size_t count_raster_runtime_entries(const ProjectDocument& document);
 bool export_raster_runtime_linear_rgba16f(
     const RasterLayerRuntimeState& runtime,
     std::vector<std::uint16_t>* out_pixels);
-bool export_raster_runtime_stored_rgba16f(
-    const RasterLayerRuntimeState& runtime,
-    std::vector<std::uint16_t>* out_pixels);
 bool import_raster_runtime_linear_rgba16f(
-    RasterLayerRuntimeState& runtime,
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom);
-bool import_raster_runtime_stored_rgba16f(
     RasterLayerRuntimeState& runtime,
     const std::uint16_t* pixels,
     int width,

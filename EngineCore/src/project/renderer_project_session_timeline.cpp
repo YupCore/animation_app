@@ -335,7 +335,7 @@ bool active_composition_output_changes_for_frame(
             return false;
         }
         std::vector<std::uint16_t> pixels;
-        if (!export_raster_runtime_stored_rgba16f(*source_state, &pixels)) {
+        if (!export_raster_runtime_linear_rgba16f(*source_state, &pixels)) {
             return false;
         }
 
@@ -374,7 +374,7 @@ bool active_composition_output_changes_for_frame(
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
             RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id});
         if (!new_state ||
-            !import_raster_runtime_stored_rgba16f(
+            !import_raster_runtime_linear_rgba16f(
                 *new_state,
                 pixels.data(),
                 static_cast<int>(updated_raster->width),

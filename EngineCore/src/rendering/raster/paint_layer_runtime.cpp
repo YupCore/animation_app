@@ -51,57 +51,6 @@ namespace AnimationAPP {
         return scratch->data();
     }
 
-    void convert_linear_half_buffer_to_premul(
-        std::vector<std::uint16_t>* rgba_words) {
-        if (!rgba_words) {
-            return;
-        }
-        for (std::size_t index = 0; index + 3u < rgba_words->size(); index += 4u) {
-            glm::vec4 color =
-                color_space::unpack_linear_half_rgba(rgba_words->data() + index);
-            color = color_space::straight_to_premul_rgba(color);
-            color_space::pack_linear_half_rgba(color, rgba_words->data() + index);
-        }
-    }
-
-    void convert_linear_half_buffer_to_straight(
-        std::vector<std::uint16_t>* rgba_words) {
-        if (!rgba_words) {
-            return;
-        }
-        for (std::size_t index = 0; index + 3u < rgba_words->size(); index += 4u) {
-            glm::vec4 color =
-                color_space::unpack_linear_half_rgba(rgba_words->data() + index);
-            color = color_space::premul_to_straight_rgba(color);
-            color_space::pack_linear_half_rgba(color, rgba_words->data() + index);
-        }
-    }
-
-    bool read_stored_pixels(
-        const Framebuffer& framebuffer,
-        int width,
-        int height,
-        std::vector<std::uint16_t>* out_pixels) {
-        if (!out_pixels || width <= 0 || height <= 0) {
-            return false;
-        }
-        out_pixels->resize(
-            static_cast<std::size_t>(width) *
-            static_cast<std::size_t>(height) *
-            4u);
-        if (!GlHelpers::readFramebufferHalfFloatRgbaRect(
-                framebuffer,
-                0,
-                0,
-                width,
-                height,
-                out_pixels->data())) {
-            out_pixels->clear();
-            return false;
-        }
-        return true;
-    }
-
     } // namespace
 
     #pragma region Constructors Destructors
@@ -1811,16 +1760,14 @@ namespace AnimationAPP {
         m_brushDrawCache.invalidate();
     }
 
-    bool PaintLayerRuntime::exportStoredLinearRgba16(
-        std::vector<std::uint16_t>* out_pixels) const
+    bool PaintLayerRuntime::exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const
     {
         if (!out_pixels) {
             return false;
         }
         out_pixels->clear();
         if (usesBoundedWorkspace() && m_workspaceWindow.canonicalRuntime()) {
-            return m_workspaceWindow.canonicalRuntime()->exportStoredLinearRgba16(
-                out_pixels);
+            return m_workspaceWindow.canonicalRuntime()->exportLinearRgba16(out_pixels);
         }
         if (!isValid()) {
             return false;
@@ -1828,24 +1775,25 @@ namespace AnimationAPP {
         if (m_width <= 0 || m_height <= 0) {
             return false;
         }
-        return read_stored_pixels(
-            *m_paintTargets.clean_source,
-            m_width,
-            m_height,
-            out_pixels);
-    }
 
-    bool PaintLayerRuntime::exportLinearRgba16(
-        std::vector<std::uint16_t>* out_pixels) const
-    {
-        if (!exportStoredLinearRgba16(out_pixels)) {
+        out_pixels->resize(
+            static_cast<std::size_t>(m_width) *
+            static_cast<std::size_t>(m_height) *
+            4u);
+        if (!GlHelpers::readFramebufferHalfFloatRgbaRect(
+                *m_paintTargets.clean_source,
+                0,
+                0,
+                m_width,
+                m_height,
+                out_pixels->data())) {
+            out_pixels->clear();
             return false;
         }
-        convert_linear_half_buffer_to_straight(out_pixels);
         return true;
     }
 
-    bool PaintLayerRuntime::importStoredLinearRgba16(
+    bool PaintLayerRuntime::importLinearRgba16(
         const std::uint16_t* pixels,
         int width,
         int height,
@@ -1871,22 +1819,13 @@ namespace AnimationAPP {
             height,
             pixels_top_to_bottom,
             &upload_storage);
-        if (!upload_pixels) {
-            return false;
-        }
-        if (upload_storage.empty()) {
-            upload_storage.assign(
-                upload_pixels,
-                upload_pixels + static_cast<std::size_t>(width) *
-                    static_cast<std::size_t>(height) * 4u);
-        }
         if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
                 *m_paintTargets.clean_source->getColorTexture(),
                 0,
                 0,
                 width,
                 height,
-                upload_storage.data())) {
+                upload_pixels)) {
             return false;
         }
         if (!GlHelpers::uploadTextureHalfFloatRgbaRect(
@@ -1895,44 +1834,10 @@ namespace AnimationAPP {
                 0,
                 width,
                 height,
-                upload_storage.data())) {
+                upload_pixels)) {
             return false;
         }
         return true;
-    }
-
-    bool PaintLayerRuntime::importLinearRgba16(
-        const std::uint16_t* pixels,
-        int width,
-        int height,
-        bool pixels_top_to_bottom)
-    {
-        if (!pixels || width <= 0 || height <= 0) {
-            return false;
-        }
-
-        std::vector<std::uint16_t> premul_storage;
-        const std::uint16_t* upload_pixels = pixels_in_gl_row_order(
-            pixels,
-            width,
-            height,
-            pixels_top_to_bottom,
-            &premul_storage);
-        if (!upload_pixels) {
-            return false;
-        }
-        if (premul_storage.empty()) {
-            premul_storage.assign(
-                upload_pixels,
-                upload_pixels + static_cast<std::size_t>(width) *
-                    static_cast<std::size_t>(height) * 4u);
-        }
-        convert_linear_half_buffer_to_premul(&premul_storage);
-        return importStoredLinearRgba16(
-            premul_storage.data(),
-            width,
-            height,
-            false);
     }
 
     int PaintLayerRuntime::applyBrushSettings(const BrushSettings& settings)

@@ -41,6 +41,8 @@ bool cache_brush_uniforms(
         shader.getUniformLocation("uMaskUseTextureArray");
     uniforms->u_mask_layer_count = shader.getUniformLocation("uMaskLayerCount");
     uniforms->u_mask_composite_op = shader.getUniformLocation("uMaskCompositeOp");
+    uniforms->u_canvas_state_premul_linear =
+        shader.getUniformLocation("uCanvasStatePremulLinear");
     return true;
 }
 
@@ -88,6 +90,7 @@ bool cache_source_over_uniforms(
     uniforms->u_use_source_rect_mapping =
         shader.getUniformLocation("uUseSourceRectMapping");
     uniforms->u_has_destination = shader.getUniformLocation("uHasDestination");
+    uniforms->u_output_premul = shader.getUniformLocation("uOutputPremul");
     return true;
 }
 
@@ -481,6 +484,7 @@ bool BrushProgramSet::initialize() {
     source_over_shader.bindSamplerUnit("uDestination", 0);
     source_over_shader.setInt("uUseSourceRectMapping", 0);
     source_over_shader.setInt("uHasDestination", 0);
+    source_over_shader.setInt("uOutputPremul", 0);
 
     return createInstanceMeshes();
 }

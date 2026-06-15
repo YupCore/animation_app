@@ -16,7 +16,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 17u;
+constexpr std::uint32_t kProjectFileVersion = 16u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -487,7 +487,7 @@ bool save_project(
     if (!path || !*path) {
         return false;
     }
-    if (!raster_source.read_layer_stored_rgba16f) {
+    if (!raster_source.read_layer_linear_rgba16f) {
         return false;
     }
     if (!document_raster_topology_valid(document)) {
@@ -532,21 +532,21 @@ bool save_project(
     }
 
     for (const RasterPayloadRef& payload_ref : payload_refs) {
-        LinearRgba16Image stored_image;
-        if (!raster_source.read_layer_stored_rgba16f(
+        LinearRgba16Image image;
+        if (!raster_source.read_layer_linear_rgba16f(
                 raster_source.user_context,
                 payload_ref.composition_id,
                 payload_ref.layer_id,
                 payload_ref.drawing_id,
-                &stored_image)) {
+                &image)) {
             return false;
         }
-        if (!linear_rgba16_image_layout_valid(stored_image) ||
-            stored_image.width != static_cast<int>(payload_ref.width) ||
-            stored_image.height != static_cast<int>(payload_ref.height)) {
+        if (!linear_rgba16_image_layout_valid(image) ||
+            image.width != static_cast<int>(payload_ref.width) ||
+            image.height != static_cast<int>(payload_ref.height)) {
             return false;
         }
-        if (stored_image.pixels.size() >
+        if (image.pixels.size() >
             static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
         }
@@ -557,7 +557,7 @@ bool save_project(
             payload_ref.drawing_id,
             payload_ref.width,
             payload_ref.height,
-            static_cast<std::uint32_t>(stored_image.pixels.size()),
+            static_cast<std::uint32_t>(image.pixels.size()),
         };
         if (!write_u32(stream, chunk.composition_id) ||
             !write_u32(stream, chunk.layer_id) ||
@@ -568,9 +568,9 @@ bool save_project(
             return false;
         }
         stream.write(
-            reinterpret_cast<const char*>(stored_image.pixels.data()),
+            reinterpret_cast<const char*>(image.pixels.data()),
             static_cast<std::streamsize>(
-                stored_image.pixels.size() * sizeof(std::uint16_t)));
+                image.pixels.size() * sizeof(std::uint16_t)));
         if (!stream.good()) {
             return false;
         }
@@ -586,7 +586,7 @@ bool load_project(
     if (!document || !path || !*path) {
         return false;
     }
-    if (!raster_sink.write_layer_stored_rgba16f) {
+    if (!raster_sink.write_layer_linear_rgba16f) {
         return false;
     }
 
@@ -692,19 +692,19 @@ bool load_project(
         if (cursor > bytes.size() || bytes.size() - cursor < pixel_bytes) {
             return false;
         }
-        LinearRgba16Image stored_image;
-        stored_image.width = static_cast<int>(chunk.width);
-        stored_image.height = static_cast<int>(chunk.height);
-        stored_image.pixels.resize(expected_pixel_words);
-        std::memcpy(stored_image.pixels.data(), bytes.data() + cursor, pixel_bytes);
+        LinearRgba16Image image;
+        image.width = static_cast<int>(chunk.width);
+        image.height = static_cast<int>(chunk.height);
+        image.pixels.resize(expected_pixel_words);
+        std::memcpy(image.pixels.data(), bytes.data() + cursor, pixel_bytes);
         cursor += pixel_bytes;
 
-        if (!raster_sink.write_layer_stored_rgba16f(
+        if (!raster_sink.write_layer_linear_rgba16f(
                 raster_sink.user_context,
                 chunk.composition_id,
                 chunk.layer_id,
                 chunk.drawing_id,
-                stored_image)) {
+                image)) {
             return false;
         }
     }

@@ -34,7 +34,7 @@ float dissolveNoise(vec2 frag_coord) {
 void main() {
     vec4 destination = uUseDestination
         ? texture(uDestinationTexture, fragmentUv)
-        : straightToPremul(uDestinationColor);
+        : uDestinationColor;
     vec2 target_pixel = vec2(
         gl_FragCoord.x - 0.5,
         uTargetSize.y - gl_FragCoord.y - 0.5);
@@ -63,27 +63,25 @@ void main() {
         (source_pixel.x + 0.5) / uSourceTextureSize.x,
         1.0 - ((source_pixel.y + 0.5) / uSourceTextureSize.y));
     vec4 source = texture(uLayerTexture, uv);
-    float source_alpha = clamp(source.a * uOpacity, 0.0, 1.0);
-    vec3 source_rgb = source.a <= 1e-6
-        ? vec3(0.0)
-        : clamp(source.rgb / source.a, 0.0, 1.0);
+    source.a = clamp(source.a * uOpacity, 0.0, 1.0);
+    vec3 source_rgb = source.rgb;
     if (uTintMode == TINT_MODE_HALF_COLOR) {
-        source_rgb = srgbToLinear(mix(linearToSrgb(source_rgb), uTint.rgb, 0.5));
-        source_alpha = clamp(source_alpha * uTint.a, 0.0, 1.0);
+        source_rgb = srgbToLinear(mix(linearToSrgb(source.rgb), uTint.rgb, 0.5));
+        source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     } else if (uTintMode == TINT_MODE_MONOCHROME) {
         source_rgb = srgbToLinear(uTint.rgb);
-        source_alpha = clamp(source_alpha * uTint.a, 0.0, 1.0);
+        source.a = clamp(source.a * uTint.a, 0.0, 1.0);
     }
 
     if (uBlendMode == BLEND_DISSOLVE) {
-        source_alpha = dissolveNoise(gl_FragCoord.xy) >= source_alpha && source_alpha < 1.0
+        source.a = dissolveNoise(gl_FragCoord.xy) >= source.a && source.a < 1.0
             ? 0.0
             : 1.0;
     }
 
-    FragColor = blendCompositePremulLinear(
+    FragColor = blendCompositeStraightLinear(
         uBlendMode,
         source_rgb,
-        source_alpha,
+        source.a,
         destination);
 }

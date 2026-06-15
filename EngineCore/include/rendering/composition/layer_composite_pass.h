@@ -85,18 +85,17 @@ public:
     bool isInitialized() const { return m_triangle.isValid() && m_shader.isValid(); }
     GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
-    // Contract: binds target for draw, sets viewport, clears to premultiplied
-    // background, disables blend/scissor/depth/cull and framebuffer sRGB.
+    // Contract: binds target for draw, sets viewport, clears to background,
+    // disables blend/scissor/depth/cull and framebuffer sRGB.
     void beginCompositionTarget(
         Framebuffer& target,
         const glm::vec4& background_rgba);
 
     bool composite(const LayerCompositeRequest& request);
 
-    // Contract: reads premultiplied destination, computes premultiplied
-    // composition in shader, and overwrites target. destination and target
-    // must be different framebuffers.
-    bool compositeRasterLayer(
+    // Contract: reads destination, computes straight-alpha over in shader, and
+    // overwrites target. destination and target must be different framebuffers.
+    bool compositeRasterLayerStraight(
         const LayerRenderTransform& state,
         GLuint source_texture_id,
         const Framebuffer& destination,
@@ -106,7 +105,7 @@ public:
         GLuint source_texture_id,
         const glm::vec4& destination_color,
         Framebuffer& target);
-    bool compositeTintedRasterLayer(
+    bool compositeTintedRasterLayerStraight(
         const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
@@ -118,7 +117,7 @@ public:
         const glm::vec4& tint,
         const glm::vec4& destination_color,
         Framebuffer& target);
-    bool compositeOnionRasterLayer(
+    bool compositeOnionRasterLayerStraight(
         const LayerRenderTransform& state,
         GLuint source_texture_id,
         const glm::vec4& tint,
