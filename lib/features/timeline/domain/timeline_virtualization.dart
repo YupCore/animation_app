@@ -836,6 +836,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
   required Set<int> expandedLayerIds,
   required Set<int> expandedTransformLayerIds,
   required Set<int> expandedMaskLayerIds,
+  Set<String> collapsedMaskSlotKeys = const {},
   required String searchQuery,
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
       const {},
@@ -945,19 +946,26 @@ List<TimelineVisibleRow> timelineVisibleRows({
             maskStacksByTargetLayerId[layer.id]?.slots ??
             const <EngineLayerMaskSlotSnapshot>[];
         for (var slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
+          final slot = slots[slotIndex];
+          final slotExpanded = !collapsedMaskSlotKeys.contains(
+            '${layer.id}:${slot.slotId}',
+          );
           rows.add(
             TimelineVisibleRow(
               kind: TimelineVisibleRowKind.group,
               layer: layer,
               visualIndex: visualIndex,
               displayOrder: displayOrder,
-              expanded: true,
+              expanded: slotExpanded,
               targetIndexBefore: 0,
               targetIndexAfter: 0,
               height: AppDims.timelineTransformTreeRowHeight,
               groupKey: 'mask_$slotIndex',
             ),
           );
+          if (!slotExpanded) {
+            continue;
+          }
           for (final componentIndex in const [0, 1]) {
             rows.add(
               TimelineVisibleRow(

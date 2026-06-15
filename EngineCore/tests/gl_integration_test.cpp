@@ -5438,6 +5438,33 @@ TEST_F(WglOpenGLFixture, CompositionRendererAppliesRasterMaskOpacity) {
 }
 
 TEST_F(WglOpenGLFixture,
+       CompositionRendererUsesRasterMaskAlphaInsteadOfLuminance) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 8;
+  SingleMaskScene scene(kSize, kSize, kSize, kSize,
+                        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+                        makeSolidCanvas(kSize, kSize, 0u, 0u, 0u));
+  ASSERT_NE(scene.source(), nullptr);
+  scene.source()->visible = false;
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+  ASSERT_TRUE(composition_renderer.initialize());
+
+  ASSERT_TRUE(composition_renderer.renderComposition(
+      scene.document, scene.composition_id, AnimationAPP::FrameTime{0},
+      scene.lookup));
+  const AnimationAPP::Framebuffer *output =
+      composition_renderer.currentOutput();
+  ASSERT_NE(output, nullptr);
+  expectFramebufferPixelNear(*output, kSize / 2, kSize / 2, 255u, 0u, 0u);
+}
+
+TEST_F(WglOpenGLFixture,
        CompositionRendererTransparentRasterMaskClearsTargetOutput) {
   if (!supportsShaders() || !supportsFramebuffers()) {
     GTEST_SKIP() << "Required GL APIs unavailable";

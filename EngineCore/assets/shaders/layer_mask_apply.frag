@@ -69,8 +69,7 @@ float sampleMaskCoverageAtSourcePixel(vec2 source_pixel) {
         (source_pixel.x + 0.5) / uMaskTextureSize.x,
         1.0 - ((source_pixel.y + 0.5) / uMaskTextureSize.y));
     vec4 mask_sample = texture(uMaskTexture, uv);
-    float luminance = dot(mask_sample.rgb, vec3(0.2126, 0.7152, 0.0722));
-    return clamp(luminance * mask_sample.a, 0.0, 1.0);
+    return clamp(mask_sample.a, 0.0, 1.0);
 }
 
 float featherMaskCoverage(vec2 source_pixel, float feather_radius) {

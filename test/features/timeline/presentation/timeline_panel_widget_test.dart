@@ -223,6 +223,8 @@ void main() {
 
       await _expandTimelineMasks(tester, 21);
 
+      expect(find.text('Masks'), findsOneWidget);
+      expect(find.text('Masks (1)'), findsNothing);
       expect(
         find.byKey(const ValueKey('timeline-layer-mask-panel-21')),
         findsOneWidget,
@@ -236,6 +238,18 @@ void main() {
       expect(
         find.byKey(const ValueKey('timeline-property-track-row-21-mask_0_0')),
         findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-slot-expand-21-301')),
+      );
+      await tester.pump();
+
+      expect(find.text('Mask Opacity'), findsNothing);
+      expect(find.text('Mask Feather'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('timeline-property-track-row-21-mask_0_0')),
+        findsNothing,
       );
     },
   );

@@ -557,6 +557,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
         (state) => state.expandedMaskLayerIds,
       ),
     );
+    final collapsedMaskSlotKeys = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.collapsedMaskSlotKeys,
+      ),
+    );
     final maskStacksByTargetLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.maskStacksByTargetLayerId,
@@ -572,6 +577,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       expandedLayerIds: expandedLayerIds,
       expandedTransformLayerIds: expandedTransformLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds,
+      collapsedMaskSlotKeys: collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId,
@@ -2036,6 +2042,7 @@ class _TimelineLayerTableRowState
           ),
           timelineLayerIsEditLocked(state, widget.layer),
           propertyStates,
+          state.collapsedMaskSlotKeys,
         );
       }),
     );
@@ -2044,6 +2051,7 @@ class _TimelineLayerTableRowState
     final assignCandidate = maskUi.$3;
     final editLocked = maskUi.$4;
     final propertyStates = maskUi.$5;
+    final collapsedMaskSlotKeys = maskUi.$6;
     return SizedBox(
       width: widget.tableWidth,
       child: ColoredBox(
@@ -2051,7 +2059,7 @@ class _TimelineLayerTableRowState
         color: colors.trackItem.withValues(alpha: 0.94),
         child: AnimatedPropertyGroupSection(
           layout: AnimatedPropertyGroupLayout.timelineTree,
-          title: slots.isEmpty ? 'Masks' : 'Masks (${slots.length})',
+          title: 'Masks',
           expanded: masksExpanded,
           headerToggleKey: ValueKey(
             'timeline-layer-mask-expand-${widget.layer.id}',
@@ -2114,6 +2122,9 @@ class _TimelineLayerTableRowState
                 editLocked: editLocked,
                 viewMode: viewMode,
                 propertyStates: propertyStates,
+                slotExpanded: !collapsedMaskSlotKeys.contains(
+                  '${widget.layer.id}:${slots[slotIndex].slotId}',
+                ),
               ),
           ],
         ),
@@ -2130,6 +2141,7 @@ class _TimelineLayerTableRowState
     required TimelineViewMode viewMode,
     required Map<TimelineAnimatedPropertyId, TimelineDerivedPropertyState>
     propertyStates,
+    required bool slotExpanded,
   }) {
     final opacityProperty = TimelineAnimatedPropertyId.fromLayerMask(
       slotIndex: slotIndex,
@@ -2147,11 +2159,15 @@ class _TimelineLayerTableRowState
         leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
         label: 'Mask ${slotIndex + 1}',
         sourceName: sourceLayer?.name ?? 'Layer ${slot.sourceLayerId}',
+        expanded: slotExpanded,
         mode: slot.effectiveMode,
         inverted: slot.inverted,
         canMutate: !editLocked,
         canMoveUp: slotIndex > 0,
         canMoveDown: slotIndex + 1 < slots.length,
+        toggleKey: ValueKey(
+          'timeline-layer-mask-slot-expand-${widget.layer.id}-${slot.slotId}',
+        ),
         enabledKey: ValueKey(
           'timeline-layer-mask-enabled-${widget.layer.id}-${slot.slotId}',
         ),
@@ -2177,6 +2193,14 @@ class _TimelineLayerTableRowState
                   mode: mode,
                 ),
           );
+        },
+        onToggleExpanded: () {
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .toggleLayerMaskSlotExpanded(
+                layerId: widget.layer.id,
+                slotId: slot.slotId,
+              );
         },
         onToggleInverted: () {
           unawaited(
@@ -2222,58 +2246,60 @@ class _TimelineLayerTableRowState
           );
         },
       ),
-      _buildMaskPropertyRow(
-        propertyId: opacityProperty,
-        slot: slot,
-        label: 'Mask Opacity',
-        value: slot.opacity,
-        decimals: 0,
-        percentMode: true,
-        minValue: 0,
-        maxValue: 1,
-        editLocked: editLocked,
-        viewMode: viewMode,
-        propertyState:
-            propertyStates[opacityProperty] ??
-            TimelineDerivedPropertyState.empty,
-        onCommit: (value) {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .setLayerMaskOpacity(
-                  targetLayer: widget.layer,
-                  slotId: slot.slotId,
-                  opacity: value,
-                ),
-          );
-        },
-      ),
-      _buildMaskPropertyRow(
-        propertyId: featherProperty,
-        slot: slot,
-        label: 'Mask Feather',
-        value: slot.featherRadius,
-        decimals: 1,
-        percentMode: false,
-        minValue: 0,
-        maxValue: null,
-        editLocked: editLocked,
-        viewMode: viewMode,
-        propertyState:
-            propertyStates[featherProperty] ??
-            TimelineDerivedPropertyState.empty,
-        onCommit: (value) {
-          unawaited(
-            ref
-                .read(timelinePanelControllerProvider.notifier)
-                .setLayerMaskFeather(
-                  targetLayer: widget.layer,
-                  slotId: slot.slotId,
-                  featherRadius: value,
-                ),
-          );
-        },
-      ),
+      if (slotExpanded)
+        _buildMaskPropertyRow(
+          propertyId: opacityProperty,
+          slot: slot,
+          label: 'Mask Opacity',
+          value: slot.opacity,
+          decimals: 0,
+          percentMode: true,
+          minValue: 0,
+          maxValue: 1,
+          editLocked: editLocked,
+          viewMode: viewMode,
+          propertyState:
+              propertyStates[opacityProperty] ??
+              TimelineDerivedPropertyState.empty,
+          onCommit: (value) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .setLayerMaskOpacity(
+                    targetLayer: widget.layer,
+                    slotId: slot.slotId,
+                    opacity: value,
+                  ),
+            );
+          },
+        ),
+      if (slotExpanded)
+        _buildMaskPropertyRow(
+          propertyId: featherProperty,
+          slot: slot,
+          label: 'Mask Feather',
+          value: slot.featherRadius,
+          decimals: 1,
+          percentMode: false,
+          minValue: 0,
+          maxValue: null,
+          editLocked: editLocked,
+          viewMode: viewMode,
+          propertyState:
+              propertyStates[featherProperty] ??
+              TimelineDerivedPropertyState.empty,
+          onCommit: (value) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .setLayerMaskFeather(
+                    targetLayer: widget.layer,
+                    slotId: slot.slotId,
+                    featherRadius: value,
+                  ),
+            );
+          },
+        ),
     ];
   }
 
@@ -2296,7 +2322,8 @@ class _TimelineLayerTableRowState
         'timeline-layer-mask-property-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
       ),
       layout: AnimatedPropertyGroupLayout.timelineTree,
-      timelineLeadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+      timelineLeadingWidth:
+          _timelineTransformTreeLeadingWidth(widget.widths) + 32,
       label: label,
       showStopwatch: true,
       propertyState: _animatedPropertyStateFromDerived(propertyState),
@@ -2945,17 +2972,20 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
     required this.leadingWidth,
     required this.label,
     required this.sourceName,
+    required this.expanded,
     required this.mode,
     required this.inverted,
     required this.canMutate,
     required this.canMoveUp,
     required this.canMoveDown,
+    required this.toggleKey,
     required this.enabledKey,
     required this.invertedKey,
     required this.moveUpKey,
     required this.moveDownKey,
     required this.removeKey,
     required this.onModeChanged,
+    required this.onToggleExpanded,
     required this.onToggleInverted,
     required this.onMoveUp,
     required this.onMoveDown,
@@ -2966,17 +2996,20 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
   final double leadingWidth;
   final String label;
   final String sourceName;
+  final bool expanded;
   final EngineLayerMaskMode mode;
   final bool inverted;
   final bool canMutate;
   final bool canMoveUp;
   final bool canMoveDown;
+  final Key toggleKey;
   final Key enabledKey;
   final Key invertedKey;
   final Key moveUpKey;
   final Key moveDownKey;
   final Key removeKey;
   final ValueChanged<EngineLayerMaskMode> onModeChanged;
+  final VoidCallback onToggleExpanded;
   final VoidCallback onToggleInverted;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
@@ -2988,7 +3021,19 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
       height: AppDims.timelineTransformTreeRowHeight,
       child: Row(
         children: [
-          SizedBox(width: leadingWidth + 32),
+          SizedBox(width: leadingWidth + 16),
+          KeyedSubtree(
+            key: toggleKey,
+            child: AnimatedPropertyIconAction(
+              width: 16,
+              enabled: true,
+              onPressed: onToggleExpanded,
+              child: Icon(
+                expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 13,
+              ),
+            ),
+          ),
           SizedBox(
             width: 60,
             child: Text(label).xSmall.singleLine.ellipsis.foreground,
