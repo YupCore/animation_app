@@ -7,13 +7,44 @@
 #include "rendering/render_target_utils.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 namespace AnimationAPP {
 
 namespace {
+
+std::uint64_t hash_layer_mask_slots(
+    const ProjectDocument& document,
+    const Composition& composition,
+    const Layer& layer) {
+    std::uint64_t hash = kHashSeed64;
+    hash = hash_combine(hash, static_cast<std::uint64_t>(layer.masks.size()));
+    for (const LayerMaskSlot& slot : layer.masks) {
+        hash = hash_combine(hash, slot.source_layer_id);
+        hash = hash_combine(hash, slot.enabled ? 1u : 0u);
+        hash = hash_combine(hash, slot.inverted ? 1u : 0u);
+        hash = hash_combine(hash, float_bits(slot.opacity));
+        hash = hash_combine(hash, float_bits(slot.feather_radius));
+        const Layer* source = find_layer_by_id(composition, slot.source_layer_id);
+        if (!source) {
+            continue;
+        }
+        hash = hash_combine(hash, source->render_revision);
+        hash = hash_combine(hash, source->transform_revision);
+        hash = hash_combine(hash, source->content_revision);
+        hash = hash_combine(hash, source->effect_stack.revision);
+        if (const CompositionLayerContent* content = composition_content(*source)) {
+            hash = hash_combine(hash, content->source_composition_id);
+            const Composition* child =
+                find_composition_by_id(document, content->source_composition_id);
+            if (child) {
+                hash = hash_combine(hash, child->render_revision);
+            }
+        }
+    }
+    return hash;
+}
 
 // Cheap "did anything structural change" signature for the layer_stack_revision.
 // Two signatures compare equal if and only if the structural hash is guaranteed
@@ -32,6 +63,9 @@ std::uint64_t compute_layer_stack_structural_signature(
         signature = hash_combine(signature, layer.transform_revision);
         signature = hash_combine(signature, layer.content_revision);
         signature = hash_combine(signature, layer.effect_stack.revision);
+        signature = hash_combine(
+            signature,
+            hash_layer_mask_slots(document, composition, layer));
         if (const CompositionLayerContent* content = composition_content(layer)) {
             signature = hash_combine(signature, content->source_composition_id);
             const Composition* source =
@@ -86,6 +120,7 @@ std::uint64_t compute_layer_stack_structural_hash(
         hash = hash_combine(hash, layer.render_revision);
         hash = hash_combine(hash, layer.transform_revision);
         hash = hash_combine(hash, layer.content_revision);
+        hash = hash_combine(hash, hash_layer_mask_slots(document, composition, layer));
         hash = hash_combine(
             hash,
             static_cast<std::uint64_t>(layer.animation.channels.size()));

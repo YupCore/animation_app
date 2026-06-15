@@ -3114,6 +3114,147 @@ void main() {
     expect(state.layers.single.blendMode, EngineLayerBlendMode.screen);
   });
 
+  test('assign remove mask undo redo refresh layer summaries', () async {
+    final targetLayer = _layer(id: 12);
+    final sourceLayer = _layer(id: 14, order: 1);
+    final fakeEngine = _TimelineEngineService(layers: [targetLayer, sourceLayer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [targetLayer, sourceLayer],
+      ),
+    );
+
+    await controller.assignLayerMask(
+      targetLayer: targetLayer,
+      sourceLayer: sourceLayer,
+    );
+
+    var state = container.read(timelinePanelControllerProvider);
+    var refreshedTarget = state.layers.firstWhere((layer) => layer.id == 12);
+    var refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+    expect(fakeEngine.assignMaskCalls, [const (1, 12, 14)]);
+    expect(fakeEngine.layerQueries, [1]);
+    expect(fakeEngine.timelineQueries, [1]);
+    expect(refreshedTarget.maskCount, 1);
+    expect(refreshedSource.isMaskSource, isTrue);
+    expect(refreshedSource.maskTargetLayerId, 12);
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    state = container.read(timelinePanelControllerProvider);
+    refreshedTarget = state.layers.firstWhere((layer) => layer.id == 12);
+    refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+    expect(fakeEngine.removeMaskCalls, [const (1, 12)]);
+    expect(refreshedTarget.maskCount, 0);
+    expect(refreshedSource.isMaskSource, isFalse);
+    expect(refreshedSource.maskTargetLayerId, 0);
+
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+
+    state = container.read(timelinePanelControllerProvider);
+    refreshedTarget = state.layers.firstWhere((layer) => layer.id == 12);
+    refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+    expect(fakeEngine.assignMaskCalls, [
+      const (1, 12, 14),
+      const (1, 12, 14),
+    ]);
+    expect(refreshedTarget.maskCount, 1);
+    expect(refreshedSource.isMaskSource, isTrue);
+    expect(refreshedSource.maskTargetLayerId, 12);
+
+    await controller.removeLayerMask(refreshedTarget);
+
+    state = container.read(timelinePanelControllerProvider);
+    refreshedTarget = state.layers.firstWhere((layer) => layer.id == 12);
+    refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+    expect(fakeEngine.removeMaskCalls, [const (1, 12), const (1, 12)]);
+    expect(refreshedTarget.maskCount, 0);
+    expect(refreshedSource.isMaskSource, isFalse);
+    expect(refreshedSource.maskTargetLayerId, 0);
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    state = container.read(timelinePanelControllerProvider);
+    refreshedTarget = state.layers.firstWhere((layer) => layer.id == 12);
+    refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+    expect(fakeEngine.assignMaskCalls, [
+      const (1, 12, 14),
+      const (1, 12, 14),
+      const (1, 12, 14),
+    ]);
+    expect(refreshedTarget.maskCount, 1);
+    expect(refreshedSource.isMaskSource, isTrue);
+    expect(refreshedSource.maskTargetLayerId, 12);
+  });
+
+  test('mask toggles and opacity participate in undo redo', () async {
+    final targetLayer = _layer(id: 12, maskCount: 1);
+    final sourceLayer = _layer(
+      id: 14,
+      order: 1,
+      isMaskSource: true,
+      maskTargetLayerId: 12,
+    );
+    final fakeEngine = _TimelineEngineService(layers: [targetLayer, sourceLayer]);
+    fakeEngine.maskSlotsByTargetLayerId[12] = const EngineLayerMaskSlotSnapshot(
+      compositionId: 1,
+      targetLayerId: 12,
+      hasSlot: true,
+      sourceLayerId: 14,
+      enabled: true,
+      inverted: false,
+      opacity: 0.5,
+      featherRadius: 0.0,
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [targetLayer, sourceLayer],
+      ),
+    );
+
+    await controller.toggleLayerMaskEnabled(targetLayer);
+    await controller.toggleLayerMaskInverted(targetLayer);
+    await controller.setLayerMaskOpacity(targetLayer: targetLayer, opacity: 0.2);
+
+    var slot = await fakeEngine.getLayerMaskSlot(1, 12);
+    expect(fakeEngine.maskEnabledCalls, [const (1, 12, false)]);
+    expect(fakeEngine.maskInvertedCalls, [const (1, 12, true)]);
+    expect(fakeEngine.maskOpacityCalls, [const (1, 12, 0.2)]);
+    expect(slot.enabled, isFalse);
+    expect(slot.inverted, isTrue);
+    expect(slot.opacity, closeTo(0.2, 0.0001));
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    slot = await fakeEngine.getLayerMaskSlot(1, 12);
+    expect(slot.enabled, isTrue);
+    expect(slot.inverted, isFalse);
+    expect(slot.opacity, closeTo(0.5, 0.0001));
+
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+
+    slot = await fakeEngine.getLayerMaskSlot(1, 12);
+    expect(slot.enabled, isFalse);
+    expect(slot.inverted, isTrue);
+    expect(slot.opacity, closeTo(0.2, 0.0001));
+  });
+
   test(
     'createRasterLayerAndEditName creates, selects, refreshes, queues inline rename',
     () async {
@@ -3822,6 +3963,9 @@ EngineLayerSnapshot _layer({
   bool audioMuted = false,
   bool audioSolo = false,
   EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
+  int maskCount = 0,
+  bool isMaskSource = false,
+  int maskTargetLayerId = 0,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -3835,6 +3979,9 @@ EngineLayerSnapshot _layer({
     fxCount: 0,
     blendMode: blendMode,
     sourceCompositionId: 0,
+    maskCount: maskCount,
+    isMaskSource: isMaskSource,
+    maskTargetLayerId: maskTargetLayerId,
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
     anchorX: anchorX,
@@ -4042,6 +4189,9 @@ EngineLayerSnapshot _copyLayer(
   int? order,
   int? startFrame,
   int? endFrameExclusive,
+  int? maskCount,
+  bool? isMaskSource,
+  int? maskTargetLayerId,
   double? anchorX,
   double? anchorY,
   double? positionX,
@@ -4063,6 +4213,9 @@ EngineLayerSnapshot _copyLayer(
     fxCount: layer.fxCount,
     blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
+    maskCount: maskCount ?? layer.maskCount,
+    isMaskSource: isMaskSource ?? layer.isMaskSource,
+    maskTargetLayerId: maskTargetLayerId ?? layer.maskTargetLayerId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
     anchorX: anchorX ?? layer.anchorX,
@@ -4136,6 +4289,15 @@ class _TimelineEngineService extends EngineService {
   audioEnabledCalls = [];
   final List<(int compositionId, int layerId, EngineLayerBlendMode blendMode)>
   blendModeCalls = [];
+  final List<(int compositionId, int targetLayerId, int sourceLayerId)>
+  assignMaskCalls = [];
+  final List<(int compositionId, int targetLayerId)> removeMaskCalls = [];
+  final List<(int compositionId, int targetLayerId, bool enabled)>
+  maskEnabledCalls = [];
+  final List<(int compositionId, int targetLayerId, bool inverted)>
+  maskInvertedCalls = [];
+  final List<(int compositionId, int targetLayerId, double opacity)>
+  maskOpacityCalls = [];
   final List<
     (
       int compositionId,
@@ -4167,6 +4329,7 @@ class _TimelineEngineService extends EngineService {
   exposureFrameRangeCalls = [];
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
       {};
+  final Map<int, EngineLayerMaskSlotSnapshot> maskSlotsByTargetLayerId = {};
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
   animatedPropertyGroupOverrides = {};
   final List<int> createRasterLayerCalls = [];
@@ -4553,6 +4716,126 @@ class _TimelineEngineService extends EngineService {
         else
           layer,
     ];
+  }
+
+  @override
+  Future<EngineLayerMaskSlotSnapshot> getLayerMaskSlot(
+    int compositionId,
+    int layerId,
+  ) async {
+    return maskSlotsByTargetLayerId[layerId] ??
+        EngineLayerMaskSlotSnapshot(
+          compositionId: compositionId,
+          targetLayerId: layerId,
+          hasSlot: false,
+          sourceLayerId: 0,
+          enabled: false,
+          inverted: false,
+          opacity: 1.0,
+          featherRadius: 0.0,
+        );
+  }
+
+  @override
+  Future<void> assignLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int sourceLayerId,
+  }) async {
+    assignMaskCalls.add((compositionId, targetLayerId, sourceLayerId));
+    maskSlotsByTargetLayerId[targetLayerId] = EngineLayerMaskSlotSnapshot(
+      compositionId: compositionId,
+      targetLayerId: targetLayerId,
+      hasSlot: true,
+      sourceLayerId: sourceLayerId,
+      enabled: true,
+      inverted: false,
+      opacity: 1.0,
+      featherRadius: 0.0,
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> removeLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+  }) async {
+    removeMaskCalls.add((compositionId, targetLayerId));
+    maskSlotsByTargetLayerId.remove(targetLayerId);
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskEnabled({
+    required int compositionId,
+    required int targetLayerId,
+    required bool enabled,
+  }) async {
+    maskEnabledCalls.add((compositionId, targetLayerId, enabled));
+    final current = maskSlotsByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskSlotsByTargetLayerId[targetLayerId] = EngineLayerMaskSlotSnapshot(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      hasSlot: current.hasSlot,
+      sourceLayerId: current.sourceLayerId,
+      enabled: enabled,
+      inverted: current.inverted,
+      opacity: current.opacity,
+      featherRadius: current.featherRadius,
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskInverted({
+    required int compositionId,
+    required int targetLayerId,
+    required bool inverted,
+  }) async {
+    maskInvertedCalls.add((compositionId, targetLayerId, inverted));
+    final current = maskSlotsByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskSlotsByTargetLayerId[targetLayerId] = EngineLayerMaskSlotSnapshot(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      hasSlot: current.hasSlot,
+      sourceLayerId: current.sourceLayerId,
+      enabled: current.enabled,
+      inverted: inverted,
+      opacity: current.opacity,
+      featherRadius: current.featherRadius,
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskOpacity({
+    required int compositionId,
+    required int targetLayerId,
+    required double opacity,
+  }) async {
+    maskOpacityCalls.add((compositionId, targetLayerId, opacity));
+    final current = maskSlotsByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskSlotsByTargetLayerId[targetLayerId] = EngineLayerMaskSlotSnapshot(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      hasSlot: current.hasSlot,
+      sourceLayerId: current.sourceLayerId,
+      enabled: current.enabled,
+      inverted: current.inverted,
+      opacity: opacity,
+      featherRadius: current.featherRadius,
+    );
+    _syncMaskSummaryFlags();
   }
 
   @override
@@ -5345,6 +5628,25 @@ class _TimelineEngineService extends EngineService {
       ];
     }
     throw ArgumentError('frames or timeUnits required');
+  }
+
+  void _syncMaskSummaryFlags() {
+    final targetBySource = <int, int>{};
+    for (final entry in maskSlotsByTargetLayerId.entries) {
+      final slot = entry.value;
+      if (slot.hasSlot && slot.sourceLayerId > 0) {
+        targetBySource[slot.sourceLayerId] = entry.key;
+      }
+    }
+    layers = [
+      for (final layer in layers)
+        _copyLayer(
+          layer,
+          maskCount: maskSlotsByTargetLayerId.containsKey(layer.id) ? 1 : 0,
+          isMaskSource: targetBySource.containsKey(layer.id),
+          maskTargetLayerId: targetBySource[layer.id] ?? 0,
+        ),
+    ];
   }
 }
 

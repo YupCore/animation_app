@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rendering/composition/disk_frame_cache.h"
+#include "rendering/composition/layer_mask_pass.h"
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
 #include "gpu/framebuffer.h"
@@ -12,6 +13,12 @@
 
 namespace AnimationAPP {
 
+struct LayerMaskSourceInput {
+    const LayerMaskSlot* slot = nullptr;
+    const Framebuffer* source_framebuffer = nullptr;
+    LayerRenderTransform render_transform;
+};
+
 struct LayerPostProcessRequest {
     const Layer* layer = nullptr;
     FrameTime frame;
@@ -19,6 +26,7 @@ struct LayerPostProcessRequest {
     const Framebuffer* source_framebuffer = nullptr;
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
+    const LayerMaskSourceInput* mask_source = nullptr;
 };
 
 struct LayerPostProcessStageResult {
@@ -63,7 +71,12 @@ private:
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
         LayerPostProcessStageResult* out_stage);
+    bool executeMaskStage(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        LayerPostProcessStageResult* out_stage);
     bool ensureEffectChainTargets(int width, int height);
+    bool ensureMaskTarget(int width, int height);
     bool executeEffectChain(
         const Layer& layer,
         FrameTime frame,
@@ -80,6 +93,8 @@ private:
     DiskFrameCache m_disk_cache;
     Framebuffer m_effect_output;
     Framebuffer m_effect_scratch;
+    LayerMaskPass m_mask_pass;
+    Framebuffer m_mask_output;
     // Non-owning. When set, evaluate_layer_effects() lookups inside
     // executeEffectChain() are routed through this cache instead of
     // allocating a fresh vector per layer per frame.

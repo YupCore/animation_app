@@ -32,6 +32,13 @@ bool has_effect_stage(const LayerPostProcessRequest& request) {
            request.layer->effect_stack.has_enabled_effects();
 }
 
+bool has_mask_stage(const LayerPostProcessRequest& request) {
+    return request.mask_source &&
+           request.mask_source->slot &&
+           request.mask_source->slot->source_layer_id != 0u &&
+           request.mask_source->slot->enabled;
+}
+
 // Returns true when the raster source's paint workspace is currently
 // mid-stroke. Only raster layers have a paint workspace; media and
 // composition layers return false. Used to skip the disk cache store
@@ -124,6 +131,14 @@ bool LayerPostProcessor::process(
         current_source = stage.output_framebuffer;
     }
 
+    if (!executeMaskStage(request, current_source, &stage)) {
+        return false;
+    }
+    append_stage_step(out_steps, stage);
+    if (stage.executed) {
+        current_source = stage.output_framebuffer;
+    }
+
     *out_result_framebuffer = current_source;
     return true;
 }
@@ -132,6 +147,8 @@ void LayerPostProcessor::shutdown() {
     m_disk_cache.shutdown();
     m_effect_output.destroy();
     m_effect_scratch.destroy();
+    m_mask_output.destroy();
+    m_mask_pass.shutdown();
 }
 
 // Tries to load the post-effect framebuffer for the request's cache key
@@ -259,6 +276,45 @@ bool LayerPostProcessor::executeEffectStage(
     return true;
 }
 
+bool LayerPostProcessor::executeMaskStage(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    LayerPostProcessStageResult* out_stage) {
+    if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
+        return false;
+    }
+    *out_stage = {};
+    if (!has_mask_stage(request)) {
+        return true;
+    }
+    if (!request.raster_source ||
+        !ensureMaskTarget(
+            input_framebuffer->getWidth(),
+            input_framebuffer->getHeight())) {
+        return false;
+    }
+
+    out_stage->kind = LayerStepKind::ApplyMask;
+    out_stage->input_framebuffer = input_framebuffer;
+    out_stage->executed = true;
+
+    if (!m_mask_pass.apply(LayerMaskPassRequest{
+            &request.raster_source->render_transform,
+            input_framebuffer,
+            request.mask_source->slot,
+            request.mask_source->source_framebuffer
+                ? &request.mask_source->render_transform
+                : nullptr,
+            request.mask_source->source_framebuffer,
+            &m_mask_output,
+        })) {
+        return false;
+    }
+
+    out_stage->output_framebuffer = &m_mask_output;
+    return true;
+}
+
 bool LayerPostProcessor::ensureEffectChainTargets(int width, int height) {
     if (width <= 0 || height <= 0) {
         return false;
@@ -267,6 +323,18 @@ bool LayerPostProcessor::ensureEffectChainTargets(int width, int height) {
     const FramebufferDesc desc = make_composition_output_desc(width, height);
     return ensure_framebuffer_target(m_effect_output, "LayerEffectOutput", desc) &&
            ensure_framebuffer_target(m_effect_scratch, "LayerEffectScratch", desc);
+}
+
+bool LayerPostProcessor::ensureMaskTarget(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    if (!m_mask_pass.isInitialized() && !m_mask_pass.initialize()) {
+        return false;
+    }
+
+    const FramebufferDesc desc = make_composition_output_desc(width, height);
+    return ensure_framebuffer_target(m_mask_output, "LayerMaskOutput", desc);
 }
 
 bool LayerPostProcessor::executeEffectChain(

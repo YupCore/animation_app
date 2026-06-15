@@ -12,7 +12,8 @@ namespace AnimationAPP {
 enum class LayerStepKind : std::uint8_t {
     RenderLayer = 0u,
     ApplyEffects = 1u,
-    CompositeItem = 2u,
+    ApplyMask = 2u,
+    CompositeItem = 3u,
 };
 
 enum class LayerRenderOutputPlacement : std::uint8_t {
