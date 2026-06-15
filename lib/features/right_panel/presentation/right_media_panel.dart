@@ -1077,8 +1077,7 @@ class _ImportedMediaTile extends ConsumerWidget {
           child: const Text('Remove From Project...'),
         ),
       ],
-      child:
-          (imported.canCreateMediaLayer || imported.canCreateAudioLayer)
+      child: (imported.canCreateMediaLayer || imported.canCreateAudioLayer)
           ? _MediaDragWrapper(
               key: ValueKey('media-import-drag-${imported.sourceId}'),
               dragPayload: dragPayload,
@@ -1799,6 +1798,14 @@ class _CompositionSettingsPopoverState
                   );
               if (context.mounted) {
                 await closeOverlay(context);
+              }
+            } on PlatformException catch (error) {
+              final message = error.message ?? error.toString();
+              if (mounted) {
+                setState(() {
+                  _busy = false;
+                  _errorMessage = message;
+                });
               }
             } catch (error) {
               if (mounted) {

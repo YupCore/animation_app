@@ -173,18 +173,6 @@ List<TopMenuGroup> buildTopMenuGroups({
             ),
           ],
         ),
-        const TopMenuItem(divider: true),
-        TopMenuItem(
-          action: TopMenuActionId.compositionSettings,
-          label: 'Composition Settings...',
-          shortcut: 'Ctrl+Alt+K',
-          enabled: isTopMenuActionEnabled(
-            TopMenuActionId.compositionSettings,
-            engineInitialized: engineInitialized,
-            projectReady: projectReady,
-            hasActiveComposition: hasActiveComposition,
-          ),
-        ),
       ],
     ),
     TopMenuGroup(
@@ -251,6 +239,18 @@ List<TopMenuGroup> buildTopMenuGroups({
           shortcut: 'Ctrl+N',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.newComposition,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+          ),
+        ),
+        const TopMenuItem(divider: true),
+        TopMenuItem(
+          action: TopMenuActionId.compositionSettings,
+          label: 'Composition Settings...',
+          shortcut: 'Ctrl+Alt+K',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.compositionSettings,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,

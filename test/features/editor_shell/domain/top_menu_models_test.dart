@@ -2,53 +2,71 @@ import 'package:animation_app/features/editor_shell/domain/top_menu_models.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'top menu model exposes file and windows groups with all action ids',
-    () {
-      final groups = buildTopMenuGroups(
-        engineInitialized: true,
-        projectReady: true,
-        hasActiveComposition: true,
-        canUndo: true,
-        canRedo: true,
-      );
+  test('top menu model exposes groups with all action ids', () {
+    final groups = buildTopMenuGroups(
+      engineInitialized: true,
+      projectReady: true,
+      hasActiveComposition: true,
+      canUndo: true,
+      canRedo: true,
+    );
 
-      expect(groups.map((group) => group.label), <String>[
-        'File',
-        'Edit',
-        'Composition',
-        'Layer',
-        'Windows',
-      ]);
+    expect(groups.map((group) => group.label), <String>[
+      'File',
+      'Edit',
+      'Composition',
+      'Layer',
+      'Windows',
+    ]);
 
-      final actions = groups
-          .expand((group) => _flattenItems(group.items))
-          .where((item) => !item.divider)
-          .map((item) => item.action)
-          .whereType<TopMenuActionId>()
-          .toSet();
-      expect(actions, TopMenuActionId.values.toSet());
+    final actions = groups
+        .expand((group) => _flattenItems(group.items))
+        .where((item) => !item.divider)
+        .map((item) => item.action)
+        .whereType<TopMenuActionId>()
+        .toSet();
+    expect(actions, TopMenuActionId.values.toSet());
 
-      final enabledEntries = groups
-          .expand((group) => _flattenItems(group.items))
-          .where((item) => !item.divider);
-      expect(enabledEntries.every((item) => item.enabled), isTrue);
-      expect(
-        enabledEntries
-            .singleWhere((item) => item.action == TopMenuActionId.newLayer)
-            .label,
-        'New Layer',
-      );
-      expect(
-        enabledEntries
-            .singleWhere(
-              (item) => item.action == TopMenuActionId.togglePropertiesPanel,
-            )
-            .label,
-        'Tool Properties',
-      );
-    },
-  );
+    final enabledEntries = groups
+        .expand((group) => _flattenItems(group.items))
+        .where((item) => !item.divider);
+    expect(enabledEntries.every((item) => item.enabled), isTrue);
+    expect(
+      enabledEntries
+          .singleWhere((item) => item.action == TopMenuActionId.newLayer)
+          .label,
+      'New Layer',
+    );
+    expect(
+      enabledEntries
+          .singleWhere(
+            (item) => item.action == TopMenuActionId.togglePropertiesPanel,
+          )
+          .label,
+      'Tool Properties',
+    );
+
+    final fileGroup = groups.firstWhere((group) => group.label == 'File');
+    expect(
+      fileGroup.items
+          .where((item) => item.action != null)
+          .map((item) => item.action),
+      isNot(contains(TopMenuActionId.compositionSettings)),
+    );
+
+    final compositionGroup = groups.firstWhere(
+      (group) => group.label == 'Composition',
+    );
+    expect(
+      compositionGroup.items
+          .where((item) => item.action != null)
+          .map((item) => item.action),
+      <TopMenuActionId>[
+        TopMenuActionId.newComposition,
+        TopMenuActionId.compositionSettings,
+      ],
+    );
+  });
 
   test('file actions disable when engine is not initialized', () {
     final groups = buildTopMenuGroups(

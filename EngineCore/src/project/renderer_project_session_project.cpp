@@ -1066,13 +1066,6 @@ namespace AnimationAPP
             !fps_changed) {
             return true;
         }
-        if (size_changed &&
-            std::any_of(
-                composition->layers.begin(),
-                composition->layers.end(),
-                [](const Layer& layer) { return raster_content(layer) != nullptr; })) {
-            return false;
-        }
 
         SessionRestorePoint restore_point{
             m_projectDocument,

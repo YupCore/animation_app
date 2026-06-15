@@ -5636,7 +5636,7 @@ TEST_F(EngineCommandFixture, CompositionSettingsRejectInvalidBeforeMutatingDocum
     EXPECT_EQ(composition->duration_frames, 10u);
 }
 
-TEST_F(EngineCommandFixture, CompositionSettingsRejectSizeChangeWithRasterLayers) {
+TEST_F(EngineCommandFixture, CompositionSettingsAllowsSizeChangeWithRasterLayers) {
     create_engine();
 
     EngineCompositionSettingsParams create_params =
@@ -5659,9 +5659,33 @@ TEST_F(EngineCommandFixture, CompositionSettingsRejectSizeChangeWithRasterLayers
     update_params.composition_id = 1u;
     update_params.width = 1280u;
     update_params.height = 720u;
-    EXPECT_EQ(
+    ASSERT_EQ(
         engine_update_composition_settings(m_handle, &update_params),
-        ENGINE_STATUS_ENGINE_FAILURE);
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    const std::string save_path =
+        m_docs_path + "/composition_settings_resize_raster_layers.animapp";
+    ASSERT_EQ(engine_save_project(m_handle, save_path.c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    AnimationAPP::ProjectDocument loaded;
+    ASSERT_TRUE(load_saved_project_document(save_path, &loaded));
+
+    const AnimationAPP::Composition* composition =
+        AnimationAPP::find_composition_by_id(loaded, 1u);
+    ASSERT_NE(composition, nullptr);
+    EXPECT_EQ(composition->width, 1280u);
+    EXPECT_EQ(composition->height, 720u);
+
+    const AnimationAPP::Layer* raster_layer =
+        AnimationAPP::find_layer_by_id(*composition, layer_id);
+    ASSERT_NE(raster_layer, nullptr);
+    const AnimationAPP::RasterLayer* raster =
+        AnimationAPP::raster_content(*raster_layer);
+    ASSERT_NE(raster, nullptr);
+    EXPECT_EQ(raster->width, 1920u);
+    EXPECT_EQ(raster->height, 1080u);
 }
 
 TEST_F(EngineCommandFixture, ChildCompositionSettingsInvalidateParentRender) {
