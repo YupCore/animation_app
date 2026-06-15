@@ -1,13 +1,10 @@
 import 'dart:async';
 
-import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
-
-enum AudioLayerEditorLayout { inspector, timelineTree }
 
 enum AudioLayerEditorPropertyId { gain, pan, muted, solo }
 
@@ -67,7 +64,7 @@ class AudioLayerEditor extends StatefulWidget {
     this.showReset = false,
     this.onResetValue,
     this.keyPrefix = 'audio-layer',
-    this.layout = AudioLayerEditorLayout.inspector,
+    this.layout = AnimatedPropertyGroupLayout.inspector,
     this.timelineLeadingWidth = 0,
     this.expanded = true,
     this.onToggleExpanded,
@@ -88,13 +85,12 @@ class AudioLayerEditor extends StatefulWidget {
   final bool showReset;
   final ValueChanged<AudioLayerEditorValue>? onResetValue;
   final String keyPrefix;
-  final AudioLayerEditorLayout layout;
+  final AnimatedPropertyGroupLayout layout;
   final double timelineLeadingWidth;
   final bool expanded;
   final VoidCallback? onToggleExpanded;
   final Key? headerToggleKey;
-  final Map<AudioLayerEditorPropertyId, LayerTransformEditorPropertyState>
-  propertyStates;
+  final Map<AudioLayerEditorPropertyId, AnimatedPropertyState> propertyStates;
   final ValueChanged<AudioLayerEditorPropertyId>? onSelectProperty;
   final ValueChanged<AudioLayerEditorPropertyId>? onTogglePropertyAnimation;
   final ValueChanged<AudioLayerEditorPropertyId>? onTogglePropertyKeyframe;
@@ -110,11 +106,7 @@ class _AudioLayerEditorState extends State<AudioLayerEditor> {
   bool _hasLocalDraft = false;
 
   bool get _isTimelineTree =>
-      widget.layout == AudioLayerEditorLayout.timelineTree;
-
-  LayerTransformEditorLayout get _sharedLayout => _isTimelineTree
-      ? LayerTransformEditorLayout.timelineTree
-      : LayerTransformEditorLayout.inspector;
+      widget.layout == AnimatedPropertyGroupLayout.timelineTree;
 
   @override
   void initState() {
@@ -139,98 +131,55 @@ class _AudioLayerEditorState extends State<AudioLayerEditor> {
   @override
   Widget build(BuildContext context) {
     final spacing = _isTimelineTree ? 0.0 : AppDims.gapSm;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AnimatedPropertyGroupSection(
+      layout: widget.layout,
+      title: 'Audio',
+      expanded: widget.expanded,
+      onToggleExpanded: widget.onToggleExpanded,
+      headerToggleKey: widget.headerToggleKey,
+      timelineLeadingWidth: widget.timelineLeadingWidth,
+      showInspectorHeader: widget.showReset,
+      showResetAction: widget.showReset,
+      showTimelineResetAction: widget.showReset,
+      resetEnabled: !widget.readOnly,
+      onReset: _handleReset,
+      inspectorHeaderBottomSpacing: spacing,
       children: [
-        if (_isTimelineTree) _buildTimelineHeader(),
-        if (!_isTimelineTree && widget.showReset)
-          Padding(
-            padding: EdgeInsets.only(bottom: spacing),
-            child: Row(
-              children: [
-                Text('Audio').small.foreground,
-                const Spacer(),
-                AnimatedPropertyTextAction(
-                  label: 'Reset',
-                  enabled: !widget.readOnly,
-                  onPressed: _handleReset,
-                ),
-              ],
-            ),
-          ),
-        if (!_isTimelineTree || widget.expanded) ...[
-          _buildNumericRow(
-            property: AudioLayerEditorPropertyId.gain,
-            label: 'Gain',
-            value: _draft.gain,
-            min: 0,
-            max: 4,
-            decimals: 2,
-            suffix: 'x',
-            onCommit: (value) => _apply(_draft.copyWith(gain: value)),
-          ),
-          SizedBox(height: spacing),
-          _buildNumericRow(
-            property: AudioLayerEditorPropertyId.pan,
-            label: 'Pan',
-            value: _draft.pan,
-            min: -1,
-            max: 1,
-            decimals: 2,
-            onCommit: (value) => _apply(_draft.copyWith(pan: value)),
-          ),
-          SizedBox(height: spacing),
-          _buildToggleRow(
-            property: AudioLayerEditorPropertyId.muted,
-            label: 'Muted',
-            value: _draft.muted,
-            onChanged: (value) => _apply(_draft.copyWith(muted: value)),
-          ),
-          SizedBox(height: spacing),
-          _buildToggleRow(
-            property: AudioLayerEditorPropertyId.solo,
-            label: 'Solo',
-            value: _draft.solo,
-            onChanged: (value) => _apply(_draft.copyWith(solo: value)),
-          ),
-        ],
+        _buildNumericRow(
+          property: AudioLayerEditorPropertyId.gain,
+          label: 'Gain',
+          value: _draft.gain,
+          min: 0,
+          max: 4,
+          decimals: 2,
+          suffix: 'x',
+          onCommit: (value) => _apply(_draft.copyWith(gain: value)),
+        ),
+        SizedBox(height: spacing),
+        _buildNumericRow(
+          property: AudioLayerEditorPropertyId.pan,
+          label: 'Pan',
+          value: _draft.pan,
+          min: -1,
+          max: 1,
+          decimals: 2,
+          onCommit: (value) => _apply(_draft.copyWith(pan: value)),
+        ),
+        SizedBox(height: spacing),
+        _buildToggleRow(
+          property: AudioLayerEditorPropertyId.muted,
+          label: 'Muted',
+          value: _draft.muted,
+          onChanged: (value) => _apply(_draft.copyWith(muted: value)),
+        ),
+        SizedBox(height: spacing),
+        _buildToggleRow(
+          property: AudioLayerEditorPropertyId.solo,
+          label: 'Solo',
+          value: _draft.solo,
+          onChanged: (value) => _apply(_draft.copyWith(solo: value)),
+        ),
       ],
-    );
-  }
-
-  Widget _buildTimelineHeader() {
-    final colors = ColorScheme.of(context);
-    return SizedBox(
-      height: AppDims.timelineTransformTreeRowHeight,
-      child: Row(
-        children: [
-          SizedBox(width: widget.timelineLeadingWidth + 4),
-          GestureDetector(
-            key: widget.headerToggleKey,
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onToggleExpanded,
-            child: SizedBox(
-              width: 16,
-              child: Center(
-                child: Icon(
-                  widget.expanded
-                      ? LucideIcons.chevronDown
-                      : LucideIcons.chevronRight,
-                  size: 12,
-                  color: colors.editorValueText,
-                ),
-              ),
-            ),
-          ),
-          Expanded(child: Text('Audio').small.foreground),
-          if (widget.showReset)
-            AnimatedPropertyTextAction(
-              label: 'Reset',
-              enabled: !widget.readOnly,
-              onPressed: _handleReset,
-            ),
-        ],
-      ),
     );
   }
 
@@ -246,10 +195,12 @@ class _AudioLayerEditorState extends State<AudioLayerEditor> {
   }) {
     return AnimatedPropertyEditorRow(
       rowKey: ValueKey('${widget.keyPrefix}-row-${property.name}'),
-      layout: _sharedLayout,
+      layout: widget.layout,
       timelineLeadingWidth: widget.timelineLeadingWidth,
       label: label,
       showStopwatch: widget.showStopwatch,
+      animationActionEnabled: !widget.readOnly,
+      keyframeActionEnabled: !widget.readOnly,
       propertyState: _propertyState(property),
       onPropertyTap: _callback(property, widget.onSelectProperty),
       onToggleAnimation: _callback(property, widget.onTogglePropertyAnimation),
@@ -300,10 +251,12 @@ class _AudioLayerEditorState extends State<AudioLayerEditor> {
   }) {
     return AnimatedPropertyEditorRow(
       rowKey: ValueKey('${widget.keyPrefix}-row-${property.name}'),
-      layout: _sharedLayout,
+      layout: widget.layout,
       timelineLeadingWidth: widget.timelineLeadingWidth,
       label: label,
       showStopwatch: widget.showStopwatch,
+      animationActionEnabled: !widget.readOnly,
+      keyframeActionEnabled: !widget.readOnly,
       propertyState: _propertyState(property),
       onPropertyTap: _callback(property, widget.onSelectProperty),
       onToggleAnimation: _callback(property, widget.onTogglePropertyAnimation),
@@ -329,11 +282,8 @@ class _AudioLayerEditorState extends State<AudioLayerEditor> {
     );
   }
 
-  LayerTransformEditorPropertyState _propertyState(
-    AudioLayerEditorPropertyId propertyId,
-  ) {
-    return widget.propertyStates[propertyId] ??
-        LayerTransformEditorPropertyState.empty;
+  AnimatedPropertyState _propertyState(AudioLayerEditorPropertyId propertyId) {
+    return widget.propertyStates[propertyId] ?? AnimatedPropertyState.empty;
   }
 
   VoidCallback? _callback(

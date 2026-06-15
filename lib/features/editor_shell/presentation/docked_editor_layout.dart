@@ -61,7 +61,7 @@ final List<_DockPanelMeta> _dockPanels = [
   ),
   _DockPanelMeta(
     id: EditorDockPanelId.properties,
-    title: 'Properties',
+    title: 'Tool Properties',
     windowTitleBuilder: _emptyWindowTitle,
     widgetBuilder: _buildPropertiesPanel,
     defaultSize: AppDims.rightPanelSidebarWidth,

@@ -39,6 +39,14 @@ void main() {
             .label,
         'New Layer',
       );
+      expect(
+        enabledEntries
+            .singleWhere(
+              (item) => item.action == TopMenuActionId.togglePropertiesPanel,
+            )
+            .label,
+        'Tool Properties',
+      );
     },
   );
 

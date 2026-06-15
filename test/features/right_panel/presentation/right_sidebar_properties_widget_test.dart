@@ -1,6 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/editor_tool_coordinator.dart';
-import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
+import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
@@ -225,26 +225,16 @@ void main() {
     );
   });
 
-  testWidgets('active audio layer shows audio properties and commits edits', (
+  testWidgets('active audio layer does not override tool properties', (
     WidgetTester tester,
   ) async {
-    final audioCalls = <EngineSetAudioLayerPropertiesCall>[];
-    final layer = _layer(
-      id: 10,
-      kind: EngineLayerKind.audio,
-      audioSourceId: 77,
-      audioGain: 0.8,
-      audioPan: -0.25,
-      audioMuted: false,
-      audioSolo: false,
-    );
+    final layer = _layer(id: 10, kind: EngineLayerKind.audio);
     final container = ProviderContainer.test(
       overrides: [
         readyEngineServiceOverride(
           initialized: true,
           timelineLayers: [layer],
-          projectSnapshot: _projectSnapshotWithAudioSource(),
-          setAudioLayerPropertiesCalls: audioCalls,
+          projectSnapshot: _projectSnapshot(),
         ),
       ],
     );
@@ -259,49 +249,17 @@ void main() {
             activeLayerId: 10,
             layers: [layer],
           ),
-          timeline: EngineCompositionTimelineSnapshot(
-            compositionId: 1,
-            activeLayerId: 10,
-            activeFrame: 0,
-            durationFrames: 600,
-            fpsNumerator: 24,
-            fpsDenominator: 1,
-            rasterLayers: const [],
-          ),
         );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('audio-layer-summary-card')), findsOneWidget);
-    expect(find.text('voice.wav'), findsOneWidget);
-    expect(find.byKey(const ValueKey('audio-layer-gain')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('audio-layer-gain')));
-    await tester.pump();
-    await tester.enterText(find.byType(EditableText).last, '1.5');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    expect(audioCalls, hasLength(1));
-    expect(audioCalls.single.gain, 1.5);
-    expect(audioCalls.single.pan, -0.25);
-
-    await tester.tap(
-      find.byKey(const ValueKey('audio-layer-gain-toggle-animation')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const ValueKey('audio-layer-gain-toggle-keyframe')),
-      findsOneWidget,
-    );
-
     await container
         .read(editorToolCoordinatorProvider)
         .selectTool(ToolId.transform);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('audio-layer-summary-card')), findsOneWidget);
-    expect(find.byKey(const Key('transform-tool-section-frame')), findsNothing);
+    expect(find.byKey(const Key('audio-layer-summary-card')), findsNothing);
+    expect(
+      find.byKey(const Key('transform-tool-section-frame')),
+      findsOneWidget,
+    );
   });
 }
 
@@ -394,62 +352,6 @@ EngineProjectSnapshot _projectSnapshot() {
         backgroundG: 1,
         backgroundB: 1,
         backgroundA: 1,
-      ),
-    ],
-  );
-}
-
-EngineProjectSnapshot _projectSnapshotWithAudioSource() {
-  return EngineProjectSnapshot(
-    defaultCompositionId: 1,
-    activeCompositionId: 1,
-    compositions: const [
-      EngineCompositionSnapshot(
-        id: 1,
-        name: 'Root',
-        width: 1920,
-        height: 1080,
-        fpsNumerator: 24,
-        fpsDenominator: 1,
-        durationFrames: 600,
-        backgroundR: 1,
-        backgroundG: 1,
-        backgroundB: 1,
-        backgroundA: 1,
-      ),
-    ],
-    importedMedia: const [
-      EngineImportedMediaSource(
-        sourceId: 77,
-        sourceType: EngineMediaSourceType.audio,
-        timingMode: EngineMediaTimingMode.preserveSourceTiming,
-        alphaMode: EngineMediaAlphaMode.straight,
-        hasVideo: false,
-        hasAudio: true,
-        canCreateMediaLayer: false,
-        canCreateAudioLayer: true,
-        audioSampleRate: 48000,
-        audioChannelCount: 2,
-        streamIndex: 1,
-        width: 0,
-        height: 0,
-        sourceFpsNumerator: 0,
-        sourceFpsDenominator: 1,
-        interpretFpsNumerator: 0,
-        interpretFpsDenominator: 1,
-        durationFrames: 120,
-        defaultLayerDurationFrames: 120,
-        sourceInFrame: 0,
-        sourceOutFrameExclusive: 120,
-        sourceInSeconds: 0,
-        sourceOutSeconds: 5,
-        audioDurationSeconds: 5,
-        playbackRate: 1,
-        sourceRevision: 1,
-        primaryUri: 'file:///D:/media/voice.wav',
-        displayName: 'voice.wav',
-        sequencePattern: '',
-        sequenceEntries: <String>[],
       ),
     ],
   );

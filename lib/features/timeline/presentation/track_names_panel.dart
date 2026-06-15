@@ -1760,7 +1760,7 @@ class _TimelineLayerTableRowState
                   ),
                   leadingWidth: leadingWidth,
                   label: propertyId.label,
-                  state: _layerTransformPropertyStateFromDerived(
+                  state: _animatedPropertyStateFromDerived(
                     propertyStates[propertyId] ??
                         TimelineDerivedPropertyState.empty,
                   ),
@@ -1846,7 +1846,7 @@ class _TimelineLayerTableRowState
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         return {
           for (final propertyId in TimelineTransformPropertyId.values)
-            propertyId: _layerTransformPropertyStateFromDerived(
+            propertyId: _animatedPropertyStateFromDerived(
               timelineDerivedPropertyState(
                 groups: groups,
                 propertyId: propertyId.animatedProperty,
@@ -1881,7 +1881,7 @@ class _TimelineLayerTableRowState
         key: ValueKey('timeline-layer-transform-panel-${widget.layer.id}'),
         color: colors.trackItem.withValues(alpha: 0.94),
         child: LayerTransformEditor(
-          layout: LayerTransformEditorLayout.timelineTree,
+          layout: AnimatedPropertyGroupLayout.timelineTree,
           expanded: transformExpanded,
           headerToggleKey: ValueKey(
             'timeline-layer-transform-expand-${widget.layer.id}',
@@ -1999,7 +1999,7 @@ class _TimelineLayerTableRowState
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         return {
           for (final property in AudioLayerEditorPropertyId.values)
-            property: _layerTransformPropertyStateFromDerived(
+            property: _animatedPropertyStateFromDerived(
               timelineDerivedPropertyState(
                 groups: groups,
                 propertyId: _timelineAudioPropertyId(property),
@@ -2034,7 +2034,7 @@ class _TimelineLayerTableRowState
         key: ValueKey('timeline-layer-audio-panel-${widget.layer.id}'),
         color: colors.trackItem.withValues(alpha: 0.94),
         child: AudioLayerEditor(
-          layout: AudioLayerEditorLayout.timelineTree,
+          layout: AnimatedPropertyGroupLayout.timelineTree,
           expanded: audioExpanded,
           headerToggleKey: ValueKey(
             'timeline-layer-transform-expand-${widget.layer.id}',
@@ -2436,10 +2436,10 @@ TimelineAudioLayerProperties _timelineAudioPropertiesFromEditor(
   );
 }
 
-LayerTransformEditorPropertyState _layerTransformPropertyStateFromDerived(
+AnimatedPropertyState _animatedPropertyStateFromDerived(
   TimelineDerivedPropertyState value,
 ) {
-  return LayerTransformEditorPropertyState(
+  return AnimatedPropertyState(
     animated: value.animated,
     selected: value.selected,
     keyAtCurrentFrame: value.keyAtCurrentFrame,
@@ -2511,7 +2511,7 @@ class _TimelineAnimatedPropertyTreeRow extends StatelessWidget {
 
   final double leadingWidth;
   final String label;
-  final LayerTransformEditorPropertyState state;
+  final AnimatedPropertyState state;
   final VoidCallback onSelect;
   final VoidCallback? onToggleAnimation;
   final VoidCallback? onToggleKeyframe;

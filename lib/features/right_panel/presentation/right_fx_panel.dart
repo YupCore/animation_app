@@ -9,7 +9,6 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
-import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
@@ -18,7 +17,6 @@ import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart'
     hide Column, Expanded, Positioned, Row, Stack;
 
@@ -921,35 +919,47 @@ class _FxToggleParameterRow extends ConsumerWidget {
       ),
     );
     final colors = ColorScheme.of(context);
-    return _FxParameterShell(
-      selected: uiState.propertyState.selected,
+    return AnimatedPropertyEditorRow(
+      rowKey: key,
+      layout: AnimatedPropertyGroupLayout.inspector,
+      timelineLeadingWidth: 0,
       label: definition.label,
+      showStopwatch: true,
       propertyState: uiState.propertyState,
-      readOnly: readOnly,
       onToggleAnimation: () => onToggleAnimation(uiState.currentStoredValue),
       onToggleKeyframe: () => onToggleKeyframe(uiState.currentStoredValue),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.editorControlSurface,
-            borderRadius: BorderRadius.circular(AppDims.radiusSm),
-            border: Border.all(color: colors.editorControlBorder),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDims.gapSm,
-              vertical: 3,
+      animationActionEnabled: !readOnly,
+      keyframeActionEnabled: !readOnly,
+      keyframeIcon: const Icon(LucideIcons.diamond, size: 11),
+      labelWidth: 132,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDims.panelPad,
+        vertical: 4,
+      ),
+      values: Expanded(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.editorControlSurface,
+              borderRadius: BorderRadius.circular(AppDims.radiusSm),
+              border: Border.all(color: colors.editorControlBorder),
             ),
-            child: EditorSwitch(
-              key: ValueKey(
-                'fx-effect-${effect.effectIndex}-parameter-${definition.parameterIndex}-toggle',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDims.gapSm,
+                vertical: 3,
               ),
-              value: uiState.currentStoredValue >= 0.5,
-              enabled: !readOnly,
-              onChanged: (enabled) {
-                unawaited(onCommit(enabled ? 1.0 : 0.0));
-              },
+              child: EditorSwitch(
+                key: ValueKey(
+                  'fx-effect-${effect.effectIndex}-parameter-${definition.parameterIndex}-toggle',
+                ),
+                value: uiState.currentStoredValue >= 0.5,
+                enabled: !readOnly,
+                onChanged: (enabled) {
+                  unawaited(onCommit(enabled ? 1.0 : 0.0));
+                },
+              ),
             ),
           ),
         ),
@@ -1019,91 +1029,102 @@ class _FxNumericParameterRowState
     final displayValue = _draftDisplayValue ?? externalDisplayValue;
     _syncControllerText(displayValue);
 
-    return _FxParameterShell(
-      selected: uiState.propertyState.selected,
+    return AnimatedPropertyEditorRow(
+      rowKey: widget.key,
+      layout: AnimatedPropertyGroupLayout.inspector,
+      timelineLeadingWidth: 0,
       label: widget.definition.label,
+      showStopwatch: true,
       propertyState: uiState.propertyState,
-      readOnly: widget.readOnly,
       onToggleAnimation: () =>
           widget.onToggleAnimation(uiState.currentStoredValue),
       onToggleKeyframe: () =>
           widget.onToggleKeyframe(uiState.currentStoredValue),
-      trailingActions: [
-        AppSmallIconButton(
-          key: ValueKey(
-            'fx-effect-${widget.effect.effectIndex}-parameter-${widget.definition.parameterIndex}-reset',
-          ),
-          tooltip: 'Reset parameter',
-          enabled: !widget.readOnly,
-          onPressed: () {
-            unawaited(widget.onReset());
-          },
-          child: const Icon(LucideIcons.rotateCcw, size: 11),
-        ),
-      ],
-      child: Row(
-        children: [
-          Expanded(
-            child: _FxImmediateSlider(
+      animationActionEnabled: !widget.readOnly,
+      keyframeActionEnabled: !widget.readOnly,
+      keyframeIcon: const Icon(LucideIcons.diamond, size: 11),
+      labelWidth: 132,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDims.panelPad,
+        vertical: 4,
+      ),
+      values: Expanded(
+        child: Row(
+          children: [
+            Expanded(
+              child: _FxImmediateSlider(
+                key: ValueKey(
+                  'fx-effect-${widget.effect.effectIndex}-parameter-${widget.definition.parameterIndex}-slider',
+                ),
+                value: displayValue,
+                min: widget.definition.minDisplay,
+                max: widget.definition.maxDisplay,
+                enabled: !widget.readOnly,
+                onChanged: _handleDraftChanged,
+                onChangeEnd: _commitDraftValue,
+              ),
+            ),
+            const SizedBox(width: AppDims.gapMd),
+            Focus(
+              onFocusChange: (focused) {
+                _fieldFocused = focused;
+                if (!focused) {
+                  _commitControllerDraft();
+                }
+              },
+              child: SizedBox(
+                width: 72,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.editorControlSurface,
+                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                    border: Border.all(color: colors.editorControlBorder),
+                  ),
+                  child: DragInputField(
+                    controller: _controller,
+                    onChanged: (raw) {
+                      final parsed = _parseDisplayDraft(raw);
+                      if (parsed == null) {
+                        return;
+                      }
+                      _handleDraftChanged(parsed);
+                    },
+                    onSubmitted: (_) => _commitControllerDraft(),
+                    enabled: !widget.readOnly,
+                    inlineEditing: true,
+                    wholeNumbers: widget.definition.decimalPlaces == 0,
+                    decimalPlaces: widget.definition.decimalPlaces,
+                    step: widget.definition.displayStep,
+                    min: widget.definition.minDisplay,
+                    max: widget.definition.maxDisplay,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDims.gapSm,
+                      vertical: 4,
+                    ),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: colors.editorValueText,
+                      fontSize: 11,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            AppSmallIconButton(
               key: ValueKey(
-                'fx-effect-${widget.effect.effectIndex}-parameter-${widget.definition.parameterIndex}-slider',
+                'fx-effect-${widget.effect.effectIndex}-parameter-${widget.definition.parameterIndex}-reset',
               ),
-              value: displayValue,
-              min: widget.definition.minDisplay,
-              max: widget.definition.maxDisplay,
+              tooltip: 'Reset parameter',
               enabled: !widget.readOnly,
-              onChanged: _handleDraftChanged,
-              onChangeEnd: _commitDraftValue,
+              onPressed: () {
+                unawaited(widget.onReset());
+              },
+              child: const Icon(LucideIcons.rotateCcw, size: 11),
             ),
-          ),
-          const SizedBox(width: AppDims.gapMd),
-          Focus(
-            onFocusChange: (focused) {
-              _fieldFocused = focused;
-              if (!focused) {
-                _commitControllerDraft();
-              }
-            },
-            child: SizedBox(
-              width: 72,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.editorControlSurface,
-                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                  border: Border.all(color: colors.editorControlBorder),
-                ),
-                child: DragInputField(
-                  controller: _controller,
-                  onChanged: (raw) {
-                    final parsed = _parseDisplayDraft(raw);
-                    if (parsed == null) {
-                      return;
-                    }
-                    _handleDraftChanged(parsed);
-                  },
-                  onSubmitted: (_) => _commitControllerDraft(),
-                  enabled: !widget.readOnly,
-                  inlineEditing: true,
-                  wholeNumbers: widget.definition.decimalPlaces == 0,
-                  decimalPlaces: widget.definition.decimalPlaces,
-                  step: widget.definition.displayStep,
-                  min: widget.definition.minDisplay,
-                  max: widget.definition.maxDisplay,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDims.gapSm,
-                    vertical: 4,
-                  ),
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: colors.editorValueText,
-                    fontSize: 11,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1162,97 +1183,6 @@ class _FxNumericParameterRowState
     if (_controller.text != nextText) {
       _controller.text = nextText;
     }
-  }
-}
-
-class _FxParameterShell extends StatelessWidget {
-  const _FxParameterShell({
-    required this.selected,
-    required this.label,
-    required this.propertyState,
-    required this.readOnly,
-    required this.onToggleAnimation,
-    required this.onToggleKeyframe,
-    required this.child,
-    this.trailingActions = const <Widget>[],
-  });
-
-  final bool selected;
-  final String label;
-  final LayerTransformEditorPropertyState propertyState;
-  final bool readOnly;
-  final VoidCallback onToggleAnimation;
-  final VoidCallback onToggleKeyframe;
-  final Widget child;
-  final List<Widget> trailingActions;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected
-            ? colors.primary.withValues(alpha: 0.08)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppDims.panelPad,
-          vertical: 4,
-        ),
-        child: Row(
-          children: [
-            AppSmallIconButton(
-              tooltip: propertyState.animated
-                  ? 'Disable animation'
-                  : 'Enable animation',
-              selected: propertyState.animated,
-              enabled: !readOnly,
-              onPressed: onToggleAnimation,
-              iconSize: 11,
-              child: SvgPicture.asset(
-                CustomIcon.stopwatch,
-                width: 11,
-                height: 11,
-                colorFilter: const ColorFilter.mode(
-                  Color(0xFFFFFFFF),
-                  BlendMode.srcIn,
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Visibility(
-              visible: propertyState.animated,
-              maintainState: true,
-              maintainAnimation: true,
-              maintainSize: true,
-              child: AppSmallIconButton(
-                tooltip: propertyState.keyAtCurrentFrame
-                    ? 'Remove key at current frame'
-                    : 'Add key at current frame',
-                selected: propertyState.keyAtCurrentFrame,
-                enabled: !readOnly,
-                onPressed: onToggleKeyframe,
-                iconSize: 11,
-                child: const Icon(LucideIcons.diamond, size: 11),
-              ),
-            ),
-            const SizedBox(width: AppDims.gapMd),
-            SizedBox(
-              width: 132,
-              child: Text(label).xSmall.singleLine.ellipsis.foreground,
-            ),
-            const SizedBox(width: AppDims.gapMd),
-            Expanded(child: child),
-            for (final action in trailingActions) ...[
-              const SizedBox(width: 2),
-              action,
-            ],
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -1477,7 +1407,7 @@ class _FxParameterUiState {
     required this.currentStoredValue,
   });
 
-  final LayerTransformEditorPropertyState propertyState;
+  final AnimatedPropertyState propertyState;
   final double currentStoredValue;
 
   @override
@@ -1633,7 +1563,7 @@ ProviderListenable<_FxParameterUiState> _effectParameterUiStateSelection({
         ? (rawCurrentStoredValue / step).round() * step
         : rawCurrentStoredValue;
     return _FxParameterUiState(
-      propertyState: layerTransformEditorPropertyStateFromTimeline(
+      propertyState: animatedPropertyStateFromTimeline(
         groups: groups,
         propertyId: propertyId,
         activeFrame: state.activeFrame,

@@ -312,7 +312,7 @@ List<TopMenuGroup> buildTopMenuGroups({
         ),
         TopMenuItem(
           action: TopMenuActionId.togglePropertiesPanel,
-          label: 'Properties',
+          label: 'Tool Properties',
           shortcut: 'Ctrl+Alt+4',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.togglePropertiesPanel,

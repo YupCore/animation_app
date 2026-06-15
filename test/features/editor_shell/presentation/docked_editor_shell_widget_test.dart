@@ -77,6 +77,7 @@ void main() {
       find.byKey(const ValueKey('right-dock-label-properties')),
       findsOneWidget,
     );
+    expect(find.text('Tool Properties'), findsOneWidget);
     expect(find.byKey(const ValueKey('right-dock-label-media')), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-effects')),
@@ -128,6 +129,7 @@ void main() {
       find.byKey(const ValueKey('right-dock-label-properties')),
       findsOneWidget,
     );
+    expect(find.text('Tool Properties'), findsOneWidget);
     expect(find.byKey(const ValueKey('right-dock-label-media')), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-effects')),
@@ -229,6 +231,7 @@ void main() {
       find.byKey(const ValueKey('right-dock-label-properties')),
       findsOneWidget,
     );
+    expect(find.text('Tool Properties'), findsOneWidget);
     expect(find.byKey(const ValueKey('right-dock-label-media')), findsNothing);
     expect(
       find.byKey(const ValueKey('right-dock-label-effects')),

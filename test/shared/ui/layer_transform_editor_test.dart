@@ -91,10 +91,12 @@ void main() {
               onTogglePropertyAnimation: (_) {},
               onTogglePropertyKeyframe: (_) {},
               propertyStates: const {
-                TimelineTransformPropertyId.position:
-                    LayerTransformEditorPropertyState(animated: false),
-                TimelineTransformPropertyId.scale:
-                    LayerTransformEditorPropertyState(animated: true),
+                TimelineTransformPropertyId.position: AnimatedPropertyState(
+                  animated: false,
+                ),
+                TimelineTransformPropertyId.scale: AnimatedPropertyState(
+                  animated: true,
+                ),
               },
             ),
           ),
