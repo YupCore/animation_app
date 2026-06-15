@@ -14,9 +14,8 @@
 namespace {
 
 template <typename TValue>
-bool Encode(const TValue& value,
-            std::vector<std::uint8_t>& out_payload,
-            std::string* error) {
+bool Encode(const TValue &value, std::vector<std::uint8_t> &out_payload,
+            std::string *error) {
   try {
     std::vector<unsigned char> buffer;
     zpp::serializer::memory_output_archive archive(buffer);
@@ -26,7 +25,7 @@ bool Encode(const TValue& value,
       error->clear();
     }
     return true;
-  } catch (const std::exception& ex) {
+  } catch (const std::exception &ex) {
     if (error) {
       *error = ex.what();
     }
@@ -35,12 +34,10 @@ bool Encode(const TValue& value,
 }
 
 template <typename TValue>
-bool Decode(const std::uint8_t* payload,
-            std::size_t payload_size,
-            TValue& out_value,
-            std::string* error) {
+bool Decode(const std::uint8_t *payload, std::size_t payload_size,
+            TValue &out_value, std::string *error) {
   try {
-    const auto* bytes = reinterpret_cast<const unsigned char*>(payload);
+    const auto *bytes = reinterpret_cast<const unsigned char *>(payload);
     zpp::serializer::memory_view_input_archive archive(bytes, payload_size);
     archive(out_value);
     if (archive.offset() != payload_size) {
@@ -53,7 +50,7 @@ bool Decode(const std::uint8_t* payload,
       error->clear();
     }
     return true;
-  } catch (const std::exception& ex) {
+  } catch (const std::exception &ex) {
     if (error) {
       *error = ex.what();
     }
@@ -70,47 +67,42 @@ struct MaskHarness {
   std::uint32_t source_b_id = 0u;
 
   MaskHarness() {
-    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
-        document, document.active_composition_id);
+    AnimationAPP::Composition *composition =
+        AnimationAPP::find_composition_by_id(document,
+                                             document.active_composition_id);
     composition_id = composition->id;
-    AnimationAPP::Layer* target = AnimationAPP::create_raster_layer(
-        document,
-        composition->id,
-        AnimationAPP::ExposureCreationMode::HoldUntilNext,
-        0u);
+    AnimationAPP::Layer *target = AnimationAPP::create_raster_layer(
+        document, composition->id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
     target_id = target->id;
-    AnimationAPP::Layer* source_a = AnimationAPP::create_raster_layer(
-        document,
-        composition->id,
-        AnimationAPP::ExposureCreationMode::HoldUntilNext,
-        0u);
+    AnimationAPP::Layer *source_a = AnimationAPP::create_raster_layer(
+        document, composition->id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
     source_a_id = source_a->id;
-    AnimationAPP::Layer* source_b = AnimationAPP::create_raster_layer(
-        document,
-        composition->id,
-        AnimationAPP::ExposureCreationMode::HoldUntilNext,
-        0u);
+    AnimationAPP::Layer *source_b = AnimationAPP::create_raster_layer(
+        document, composition->id,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
     source_b_id = source_b->id;
   }
 
-  AnimationAPP::Composition* composition() {
+  AnimationAPP::Composition *composition() {
     return AnimationAPP::find_composition_by_id(document, composition_id);
   }
 
-  AnimationAPP::Layer* target() {
+  AnimationAPP::Layer *target() {
     return AnimationAPP::find_layer_by_id(*composition(), target_id);
   }
 
-  AnimationAPP::Layer* source_a() {
+  AnimationAPP::Layer *source_a() {
     return AnimationAPP::find_layer_by_id(*composition(), source_a_id);
   }
 
-  AnimationAPP::Layer* source_b() {
+  AnimationAPP::Layer *source_b() {
     return AnimationAPP::find_layer_by_id(*composition(), source_b_id);
   }
 };
 
-}  // namespace
+} // namespace
 
 TEST(LayerMaskTest, AddMaskHappyPathCreatesOrderedSlotAndBumpsRevisions) {
   MaskHarness h;
@@ -124,12 +116,7 @@ TEST(LayerMaskTest, AddMaskHappyPathCreatesOrderedSlotAndBumpsRevisions) {
 
   AnimationAPP::LayerMaskSlot out_slot;
   ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      h.source_a_id,
-      0u,
-      &out_slot));
+      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, &out_slot));
 
   EXPECT_NE(out_slot.slot_id, 0u);
   EXPECT_EQ(out_slot.source_layer_id, h.source_a_id);
@@ -150,28 +137,21 @@ TEST(LayerMaskTest, StackSupportsMultipleSlotsWithStableIdsAndGetById) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      h.source_a_id,
-      0u,
-      &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      h.source_b_id,
-      0u,
-      &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
 
   ASSERT_EQ(h.target()->masks.size(), 2u);
   EXPECT_NE(first_slot.slot_id, second_slot.slot_id);
   EXPECT_EQ(h.target()->masks[0].slot_id, first_slot.slot_id);
   EXPECT_EQ(h.target()->masks[1].slot_id, second_slot.slot_id);
 
-  const AnimationAPP::LayerMaskSlot* fetched = AnimationAPP::get_layer_mask_slot(
-      h.document, h.composition_id, h.target_id, second_slot.slot_id);
+  const AnimationAPP::LayerMaskSlot *fetched =
+      AnimationAPP::get_layer_mask_slot(h.document, h.composition_id,
+                                        h.target_id, second_slot.slot_id);
   ASSERT_NE(fetched, nullptr);
   EXPECT_EQ(fetched->slot_id, second_slot.slot_id);
   EXPECT_EQ(fetched->source_layer_id, h.source_b_id);
@@ -181,37 +161,37 @@ TEST(LayerMaskTest, RemoveLayerMaskRemovesRequestedSlotOnly) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_b_id, 0u, &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
 
-  ASSERT_TRUE(AnimationAPP::remove_layer_mask(
-      h.document, h.composition_id, h.target_id, first_slot.slot_id));
+  ASSERT_TRUE(AnimationAPP::remove_layer_mask(h.document, h.composition_id,
+                                              h.target_id, first_slot.slot_id));
 
   ASSERT_EQ(h.target()->masks.size(), 1u);
   EXPECT_EQ(h.target()->masks.front().slot_id, second_slot.slot_id);
-  EXPECT_EQ(
-      AnimationAPP::get_layer_mask_slot(
-          h.document, h.composition_id, h.target_id, first_slot.slot_id),
-      nullptr);
+  EXPECT_EQ(AnimationAPP::get_layer_mask_slot(h.document, h.composition_id,
+                                              h.target_id, first_slot.slot_id),
+            nullptr);
 }
 
 TEST(LayerMaskTest, ReorderLayerMaskMovesSlotBeforeRequestedSlot) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_b_id, 0u, &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
 
-  ASSERT_TRUE(AnimationAPP::reorder_layer_mask(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      second_slot.slot_id,
-      first_slot.slot_id));
+  ASSERT_TRUE(AnimationAPP::reorder_layer_mask(h.document, h.composition_id,
+                                               h.target_id, second_slot.slot_id,
+                                               first_slot.slot_id));
   ASSERT_EQ(h.target()->masks.size(), 2u);
   EXPECT_EQ(h.target()->masks[0].slot_id, second_slot.slot_id);
   EXPECT_EQ(h.target()->masks[1].slot_id, first_slot.slot_id);
@@ -227,30 +207,28 @@ TEST(LayerMaskTest, AddMaskRejectsSelfReferenceZeroIdsAndMissingLayers) {
   MaskHarness h;
   EXPECT_FALSE(AnimationAPP::add_layer_mask(
       h.document, h.composition_id, h.target_id, h.target_id, 0u, nullptr));
-  EXPECT_FALSE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, 0u, h.source_a_id, 0u, nullptr));
-  EXPECT_FALSE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, 0u, 0u, nullptr));
-  EXPECT_FALSE(AnimationAPP::add_layer_mask(
-      h.document, 999999u, h.target_id, h.source_a_id, 0u, nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, h.composition_id, 0u,
+                                            h.source_a_id, 0u, nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                            h.target_id, 0u, 0u, nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, 999999u, h.target_id,
+                                            h.source_a_id, 0u, nullptr));
   EXPECT_FALSE(AnimationAPP::add_layer_mask(
       h.document, h.composition_id, 999999u, h.source_a_id, 0u, nullptr));
-  EXPECT_FALSE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, 999999u, 0u, nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                            h.target_id, 999999u, 0u, nullptr));
 }
 
 TEST(LayerMaskTest, AddMaskRejectsNonRasterSource) {
   MaskHarness h;
-  AnimationAPP::Composition* second = AnimationAPP::create_composition(
+  AnimationAPP::Composition *second = AnimationAPP::create_composition(
       h.document, AnimationAPP::CompositionCreateParams{});
   ASSERT_NE(second, nullptr);
-  AnimationAPP::Layer* raster_target = AnimationAPP::create_raster_layer(
-      h.document,
-      second->id,
-      AnimationAPP::ExposureCreationMode::HoldUntilNext,
+  AnimationAPP::Layer *raster_target = AnimationAPP::create_raster_layer(
+      h.document, second->id, AnimationAPP::ExposureCreationMode::HoldUntilNext,
       0u);
   ASSERT_NE(raster_target, nullptr);
-  AnimationAPP::Layer* comp_layer = AnimationAPP::create_composition_layer(
+  AnimationAPP::Layer *comp_layer = AnimationAPP::create_composition_layer(
       h.document, second->id, h.document.default_composition_id, 0u);
   ASSERT_NE(comp_layer, nullptr);
 
@@ -260,22 +238,16 @@ TEST(LayerMaskTest, AddMaskRejectsNonRasterSource) {
 
 TEST(LayerMaskTest, AddMaskRejectsSourceAlreadyOwnedByOtherTarget) {
   MaskHarness h;
-  AnimationAPP::Layer* other_target = AnimationAPP::create_raster_layer(
-      h.document,
-      h.composition_id,
-      AnimationAPP::ExposureCreationMode::HoldUntilNext,
-      0u);
+  AnimationAPP::Layer *other_target = AnimationAPP::create_raster_layer(
+      h.document, h.composition_id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
   ASSERT_NE(other_target, nullptr);
 
   ASSERT_TRUE(AnimationAPP::add_layer_mask(
       h.document, h.composition_id, h.target_id, h.source_a_id, 0u, nullptr));
-  EXPECT_FALSE(AnimationAPP::add_layer_mask(
-      h.document,
-      h.composition_id,
-      other_target->id,
-      h.source_a_id,
-      0u,
-      nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                            other_target->id, h.source_a_id, 0u,
+                                            nullptr));
 }
 
 TEST(LayerMaskTest, AddMaskRejectsDuplicatePreferredSlotId) {
@@ -290,10 +262,12 @@ TEST(LayerMaskTest, SettersTargetSpecificSlotAndClampOpacity) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_b_id, 0u, &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
 
   ASSERT_TRUE(AnimationAPP::set_layer_mask_enabled(
       h.document, h.composition_id, h.target_id, second_slot.slot_id, false));
@@ -301,27 +275,33 @@ TEST(LayerMaskTest, SettersTargetSpecificSlotAndClampOpacity) {
       h.document, h.composition_id, h.target_id, second_slot.slot_id, true));
   ASSERT_TRUE(AnimationAPP::set_layer_mask_opacity(
       h.document, h.composition_id, h.target_id, second_slot.slot_id, 2.5f));
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_feather(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id, 4.0f));
 
   EXPECT_TRUE(h.target()->masks[0].enabled);
   EXPECT_FALSE(h.target()->masks[1].enabled);
   EXPECT_TRUE(h.target()->masks[1].inverted);
   EXPECT_FLOAT_EQ(h.target()->masks[1].opacity, 1.0f);
+  EXPECT_FLOAT_EQ(h.target()->masks[1].feather_radius, 4.0f);
 
   ASSERT_TRUE(AnimationAPP::set_layer_mask_opacity(
       h.document, h.composition_id, h.target_id, second_slot.slot_id, -0.5f));
   EXPECT_FLOAT_EQ(h.target()->masks[1].opacity, 0.0f);
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_feather(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id, -3.0f));
+  EXPECT_FLOAT_EQ(h.target()->masks[1].feather_radius, 0.0f);
 
   EXPECT_FALSE(AnimationAPP::set_layer_mask_opacity(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      second_slot.slot_id,
+      h.document, h.composition_id, h.target_id, second_slot.slot_id,
       std::numeric_limits<float>::quiet_NaN()));
   EXPECT_FALSE(AnimationAPP::set_layer_mask_opacity(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      second_slot.slot_id,
+      h.document, h.composition_id, h.target_id, second_slot.slot_id,
+      std::numeric_limits<float>::infinity()));
+  EXPECT_FALSE(AnimationAPP::set_layer_mask_feather(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id,
+      std::numeric_limits<float>::quiet_NaN()));
+  EXPECT_FALSE(AnimationAPP::set_layer_mask_feather(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id,
       std::numeric_limits<float>::infinity()));
 }
 
@@ -329,13 +309,15 @@ TEST(LayerMaskTest, DeleteSourceLayerCascadesMatchingSlotsOnly) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_b_id, 0u, &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
 
-  ASSERT_TRUE(AnimationAPP::delete_layer(
-      h.document, h.composition_id, h.source_a_id));
+  ASSERT_TRUE(
+      AnimationAPP::delete_layer(h.document, h.composition_id, h.source_a_id));
 
   ASSERT_EQ(h.target()->masks.size(), 1u);
   EXPECT_EQ(h.target()->masks.front().slot_id, second_slot.slot_id);
@@ -344,58 +326,52 @@ TEST(LayerMaskTest, DeleteSourceLayerCascadesMatchingSlotsOnly) {
 
 TEST(LayerMaskTest, DeleteTargetLayerReleasesSourceForReuse) {
   MaskHarness h;
-  AnimationAPP::Layer* other_target = AnimationAPP::create_raster_layer(
-      h.document,
-      h.composition_id,
-      AnimationAPP::ExposureCreationMode::HoldUntilNext,
-      0u);
+  AnimationAPP::Layer *other_target = AnimationAPP::create_raster_layer(
+      h.document, h.composition_id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
   ASSERT_NE(other_target, nullptr);
   ASSERT_TRUE(AnimationAPP::add_layer_mask(
       h.document, h.composition_id, h.target_id, h.source_a_id, 0u, nullptr));
-  ASSERT_TRUE(AnimationAPP::delete_layer(
-      h.document, h.composition_id, h.target_id));
-  EXPECT_TRUE(AnimationAPP::add_layer_mask(
-      h.document,
-      h.composition_id,
-      other_target->id,
-      h.source_a_id,
-      0u,
-      nullptr));
+  ASSERT_TRUE(
+      AnimationAPP::delete_layer(h.document, h.composition_id, h.target_id));
+  EXPECT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           other_target->id, h.source_a_id, 0u,
+                                           nullptr));
 }
 
 TEST(LayerMaskTest, SerializationRoundTripPreservesStackOrderIdsAndValues) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;
   AnimationAPP::LayerMaskSlot second_slot;
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_a_id, 500u, &first_slot));
-  ASSERT_TRUE(AnimationAPP::add_layer_mask(
-      h.document, h.composition_id, h.target_id, h.source_b_id, 700u, &second_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 500u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 700u,
+                                           &second_slot));
   ASSERT_TRUE(AnimationAPP::set_layer_mask_enabled(
       h.document, h.composition_id, h.target_id, first_slot.slot_id, false));
   ASSERT_TRUE(AnimationAPP::set_layer_mask_inverted(
       h.document, h.composition_id, h.target_id, second_slot.slot_id, true));
   ASSERT_TRUE(AnimationAPP::set_layer_mask_opacity(
       h.document, h.composition_id, h.target_id, second_slot.slot_id, 0.25f));
-  ASSERT_TRUE(AnimationAPP::reorder_layer_mask(
-      h.document,
-      h.composition_id,
-      h.target_id,
-      second_slot.slot_id,
-      first_slot.slot_id));
+  ASSERT_TRUE(AnimationAPP::reorder_layer_mask(h.document, h.composition_id,
+                                               h.target_id, second_slot.slot_id,
+                                               first_slot.slot_id));
 
   std::vector<std::uint8_t> payload;
   std::string error;
   ASSERT_TRUE(Encode(h.document, payload, &error)) << error;
 
   AnimationAPP::ProjectDocument restored;
-  ASSERT_TRUE(Decode(payload.data(), payload.size(), restored, &error)) << error;
+  ASSERT_TRUE(Decode(payload.data(), payload.size(), restored, &error))
+      << error;
   ASSERT_TRUE(AnimationAPP::validate_raster_layer_schema(restored));
 
-  const AnimationAPP::Composition* composition =
+  const AnimationAPP::Composition *composition =
       AnimationAPP::find_composition_by_id(restored, h.composition_id);
   ASSERT_NE(composition, nullptr);
-  const AnimationAPP::Layer* restored_target =
+  const AnimationAPP::Layer *restored_target =
       AnimationAPP::find_layer_by_id(*composition, h.target_id);
   ASSERT_NE(restored_target, nullptr);
   ASSERT_EQ(restored_target->masks.size(), 2u);
@@ -445,7 +421,8 @@ TEST(LayerMaskTest, IsSupportedLayerMaskSlotValidatesSlotIdsAndFiniteValues) {
   EXPECT_FALSE(AnimationAPP::is_supported_layer_mask_slot(nan_opacity));
 }
 
-TEST(LayerMaskTest, ValidatorRejectsSelfReferenceDuplicateSlotIdAndDuplicateSourceOwnership) {
+TEST(LayerMaskTest,
+     ValidatorRejectsSelfReferenceDuplicateSlotIdAndDuplicateSourceOwnership) {
   MaskHarness h;
   ASSERT_TRUE(AnimationAPP::add_layer_mask(
       h.document, h.composition_id, h.target_id, h.source_a_id, 0u, nullptr));
@@ -460,18 +437,12 @@ TEST(LayerMaskTest, ValidatorRejectsSelfReferenceDuplicateSlotIdAndDuplicateSour
   EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(h.document));
 
   h.target()->masks[1].slot_id += 1000u;
-  AnimationAPP::Layer* other_target = AnimationAPP::create_raster_layer(
-      h.document,
-      h.composition_id,
-      AnimationAPP::ExposureCreationMode::HoldUntilNext,
-      0u);
+  AnimationAPP::Layer *other_target = AnimationAPP::create_raster_layer(
+      h.document, h.composition_id,
+      AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
   ASSERT_NE(other_target, nullptr);
-  other_target->masks.push_back(AnimationAPP::LayerMaskSlot{
-      h.target()->masks[1].slot_id + 1u,
-      h.source_a_id,
-      true,
-      false,
-      1.0f,
-      0.0f});
+  other_target->masks.push_back(
+      AnimationAPP::LayerMaskSlot{h.target()->masks[1].slot_id + 1u,
+                                  h.source_a_id, true, false, 1.0f, 0.0f});
   EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(h.document));
 }

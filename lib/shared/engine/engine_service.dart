@@ -2514,6 +2514,28 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setLayerMaskFeather({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required double featherRadius,
+  }) async {
+    _requireProjectReady();
+    if (!featherRadius.isFinite) {
+      throw ArgumentError.value(
+        featherRadius,
+        'featherRadius',
+        'must be finite',
+      );
+    }
+    await _invokeLifecycleStatus('setLayerMaskFeather', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'slotId': slotId,
+      'featherRadius': featherRadius,
+    });
+  }
+
   Future<void> reorderLayerMask({
     required int compositionId,
     required int targetLayerId,

@@ -276,92 +276,153 @@ void main() {
     );
   });
 
-  testWidgets('mask popover toggles enabled invert and opacity presets', (
+  testWidgets(
+    'mask popover toggles enabled invert opacity and feather presets',
+    (WidgetTester tester) async {
+      final enabledCalls = <EngineSetLayerMaskEnabledCall>[];
+      final invertedCalls = <EngineSetLayerMaskInvertedCall>[];
+      final opacityCalls = <EngineSetLayerMaskOpacityCall>[];
+      final featherCalls = <EngineSetLayerMaskFeatherCall>[];
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Fill'),
+          _layer(id: 22, name: 'Matte', order: 1),
+        ],
+        maskStacksByTargetLayerId: const {
+          21: EngineLayerMaskStackSnapshot(
+            compositionId: 1,
+            targetLayerId: 21,
+            slots: [
+              EngineLayerMaskSlotSnapshot(
+                compositionId: 1,
+                targetLayerId: 21,
+                slotId: 301,
+                order: 0,
+                sourceLayerId: 22,
+                enabled: true,
+                inverted: false,
+                opacity: 1,
+                featherRadius: 0,
+              ),
+            ],
+          ),
+        },
+        setLayerMaskEnabledCalls: enabledCalls,
+        setLayerMaskInvertedCalls: invertedCalls,
+        setLayerMaskOpacityCalls: opacityCalls,
+        setLayerMaskFeatherCalls: featherCalls,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+      );
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(
+            const ValueKey('timeline-layer-mask-enabled-row-21-301'),
+          ),
+          matching: find.byType(EditorSwitch),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(
+            const ValueKey('timeline-layer-mask-invert-row-21-301'),
+          ),
+          matching: find.byType(EditorSwitch),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(
+        find
+            .byKey(const ValueKey('timeline-layer-mask-opacity-21-301-25'))
+            .last,
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-feather-21-301-4')).last,
+      );
+      await tester.pump();
+
+      expect(enabledCalls, [
+        const EngineSetLayerMaskEnabledCall(
+          compositionId: 1,
+          targetLayerId: 21,
+          slotId: 301,
+          enabled: false,
+        ),
+      ]);
+      expect(invertedCalls, [
+        const EngineSetLayerMaskInvertedCall(
+          compositionId: 1,
+          targetLayerId: 21,
+          slotId: 301,
+          inverted: true,
+        ),
+      ]);
+      expect(opacityCalls, [
+        const EngineSetLayerMaskOpacityCall(
+          compositionId: 1,
+          targetLayerId: 21,
+          slotId: 301,
+          opacity: 0.25,
+        ),
+      ]);
+      expect(featherCalls, [
+        const EngineSetLayerMaskFeatherCall(
+          compositionId: 1,
+          targetLayerId: 21,
+          slotId: 301,
+          featherRadius: 4.0,
+        ),
+      ]);
+    },
+  );
+
+  testWidgets('mask popover blocks invalid multi-selection before assign', (
     WidgetTester tester,
   ) async {
-    final enabledCalls = <EngineSetLayerMaskEnabledCall>[];
-    final invertedCalls = <EngineSetLayerMaskInvertedCall>[];
-    final opacityCalls = <EngineSetLayerMaskOpacityCall>[];
+    final assignCalls = <EngineAssignLayerMaskCall>[];
     await pumpAnimationApp(
       tester,
       initialized: true,
       timelineLayers: [
         _layer(id: 21, name: 'Fill'),
-        _layer(id: 22, name: 'Matte', order: 1),
+        _layer(id: 22, name: 'Matte A', order: 1),
+        _layer(id: 23, name: 'Matte B', order: 2),
       ],
-      maskStacksByTargetLayerId: const {
-        21: EngineLayerMaskStackSnapshot(
-          compositionId: 1,
-          targetLayerId: 21,
-          slots: [
-            EngineLayerMaskSlotSnapshot(
-              compositionId: 1,
-              targetLayerId: 21,
-              slotId: 301,
-              order: 0,
-              sourceLayerId: 22,
-              enabled: true,
-              inverted: false,
-              opacity: 1,
-              featherRadius: 0,
-            ),
-          ],
-        ),
-      },
-      setLayerMaskEnabledCalls: enabledCalls,
-      setLayerMaskInvertedCalls: invertedCalls,
-      setLayerMaskOpacityCalls: opacityCalls,
+      assignLayerMaskCalls: assignCalls,
     );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-23')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 
     await tester.tap(
       find.byKey(const ValueKey('timeline-layer-mask-button-21')),
     );
     await tester.pump(const Duration(milliseconds: 180));
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(
-          const ValueKey('timeline-layer-mask-enabled-row-21-301'),
-        ),
-        matching: find.byType(EditorSwitch),
-      ),
+
+    expect(
+      find.text('Select exactly one source layer besides the target layer.'),
+      findsOneWidget,
     );
-    await tester.pump();
+
     await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-invert-row-21-301')),
-        matching: find.byType(EditorSwitch),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-opacity-21-301-25')).last,
+      find.byKey(const ValueKey('timeline-layer-mask-assign-21')).last,
     );
     await tester.pump();
 
-    expect(enabledCalls, [
-      const EngineSetLayerMaskEnabledCall(
-        compositionId: 1,
-        targetLayerId: 21,
-        slotId: 301,
-        enabled: false,
-      ),
-    ]);
-    expect(invertedCalls, [
-      const EngineSetLayerMaskInvertedCall(
-        compositionId: 1,
-        targetLayerId: 21,
-        slotId: 301,
-        inverted: true,
-      ),
-    ]);
-    expect(opacityCalls, [
-      const EngineSetLayerMaskOpacityCall(
-        compositionId: 1,
-        targetLayerId: 21,
-        slotId: 301,
-        opacity: 0.25,
-      ),
-    ]);
+    expect(assignCalls, isEmpty);
   });
 
   testWidgets('mask popover reorders and removes stack slots', (

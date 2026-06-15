@@ -4,12 +4,12 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <set>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_set>
@@ -28,7 +28,7 @@ bool onion_skin_project_debug_enabled() {
   return enabled;
 }
 
-std::string drawing_id_list_for_debug(const std::vector<DrawingId>& drawings) {
+std::string drawing_id_list_for_debug(const std::vector<DrawingId> &drawings) {
   std::ostringstream stream;
   stream << "[";
   for (std::size_t index = 0u; index < drawings.size(); ++index) {
@@ -41,23 +41,24 @@ std::string drawing_id_list_for_debug(const std::vector<DrawingId>& drawings) {
   return stream.str();
 }
 
-const char* exposure_resolve_state_name(ExposureResolveState state) {
+const char *exposure_resolve_state_name(ExposureResolveState state) {
   switch (state) {
-    case ExposureResolveState::InRange:
-      return "in_range";
-    case ExposureResolveState::BeforeRange:
-      return "before_range";
-    case ExposureResolveState::AfterRange:
-      return "after_range";
-    case ExposureResolveState::NoExposure:
-      return "no_exposure";
+  case ExposureResolveState::InRange:
+    return "in_range";
+  case ExposureResolveState::BeforeRange:
+    return "before_range";
+  case ExposureResolveState::AfterRange:
+    return "after_range";
+  case ExposureResolveState::NoExposure:
+    return "no_exposure";
   }
   return "unknown";
 }
 
 template <typename ItemContainer>
-auto find_by_id(ItemContainer& items, std::uint32_t id) -> decltype(&items.front()) {
-  for (auto& item : items) {
+auto find_by_id(ItemContainer &items, std::uint32_t id)
+    -> decltype(&items.front()) {
+  for (auto &item : items) {
     if (item.id == id) {
       return &item;
     }
@@ -66,11 +67,10 @@ auto find_by_id(ItemContainer& items, std::uint32_t id) -> decltype(&items.front
 }
 
 template <typename ItemContainer>
-std::uint32_t next_id_after_max(
-    const ItemContainer& items,
-    std::uint32_t first_id) {
+std::uint32_t next_id_after_max(const ItemContainer &items,
+                                std::uint32_t first_id) {
   std::uint32_t next_id = first_id;
-  for (const auto& item : items) {
+  for (const auto &item : items) {
     if (item.id >= next_id) {
       next_id = item.id + 1u;
     }
@@ -78,15 +78,12 @@ std::uint32_t next_id_after_max(
   return next_id;
 }
 
-bool composition_params_valid(const CompositionCreateParams& params) {
-  return params.width > 0u &&
-         params.height > 0u &&
-         params.fps_num > 0u &&
-         params.fps_den > 0u &&
-         params.duration_frames > 0u;
+bool composition_params_valid(const CompositionCreateParams &params) {
+  return params.width > 0u && params.height > 0u && params.fps_num > 0u &&
+         params.fps_den > 0u && params.duration_frames > 0u;
 }
 
-bool composition_name_valid(const std::string& name) {
+bool composition_name_valid(const std::string &name) {
   if (name.empty()) {
     return false;
   }
@@ -98,7 +95,7 @@ bool composition_name_valid(const std::string& name) {
   return false;
 }
 
-bool layer_transform_is_finite(const LayerTransform& transform) {
+bool layer_transform_is_finite(const LayerTransform &transform) {
   return std::isfinite(transform.position[0]) &&
          std::isfinite(transform.position[1]) &&
          std::isfinite(transform.scale[0]) &&
@@ -108,19 +105,18 @@ bool layer_transform_is_finite(const LayerTransform& transform) {
          std::isfinite(transform.anchor[1]);
 }
 
-bool has_composition_id(
-    const ProjectDocument& document,
-    std::uint32_t composition_id) {
+bool has_composition_id(const ProjectDocument &document,
+                        std::uint32_t composition_id) {
   return find_composition_by_id(document, composition_id) != nullptr;
 }
 
-const RasterPayloadDescriptor* find_raster_payload_descriptor(
-    const ProjectDocument& document,
-    DrawingId drawing_id) {
+const RasterPayloadDescriptor *
+find_raster_payload_descriptor(const ProjectDocument &document,
+                               DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
     return nullptr;
   }
-  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+  for (const RasterPayloadDescriptor &payload : document.raster_payloads) {
     if (payload.drawing_id == drawing_id) {
       return &payload;
     }
@@ -128,15 +124,12 @@ const RasterPayloadDescriptor* find_raster_payload_descriptor(
   return nullptr;
 }
 
-bool register_raster_payload(
-    ProjectDocument& document,
-    DrawingId drawing_id,
-    std::uint32_t width,
-    std::uint32_t height) {
+bool register_raster_payload(ProjectDocument &document, DrawingId drawing_id,
+                             std::uint32_t width, std::uint32_t height) {
   if (drawing_id == kInvalidDrawingId || width == 0u || height == 0u) {
     return false;
   }
-  for (RasterPayloadDescriptor& payload : document.raster_payloads) {
+  for (RasterPayloadDescriptor &payload : document.raster_payloads) {
     if (payload.drawing_id != drawing_id) {
       continue;
     }
@@ -149,11 +142,9 @@ bool register_raster_payload(
   return true;
 }
 
-bool drawing_id_exists(
-    const ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    DrawingId drawing_id) {
+bool drawing_id_exists(const ProjectDocument &document,
+                       std::uint32_t composition_id, std::uint32_t layer_id,
+                       DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
     return true;
   }
@@ -162,13 +153,13 @@ bool drawing_id_exists(
   }
   (void)composition_id;
   (void)layer_id;
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
-      for (const ExposureSpan& exposure : raster->exposures) {
+      for (const ExposureSpan &exposure : raster->exposures) {
         if (exposure.drawing_id == drawing_id) {
           return true;
         }
@@ -178,26 +169,23 @@ bool drawing_id_exists(
   return false;
 }
 
-FrameIndex span_end_exclusive(const ExposureSpan& span) {
+FrameIndex span_end_exclusive(const ExposureSpan &span) {
   return span.start + span.length;
 }
 
-bool frame_in_composition_range(const Composition& composition, FrameTime frame) {
-  return composition.duration_frames > 0u &&
-         frame.to_frame_units() >= 0 &&
+bool frame_in_composition_range(const Composition &composition,
+                                FrameTime frame) {
+  return composition.duration_frames > 0u && frame.to_frame_units() >= 0 &&
          frame.to_frame_units() <
              static_cast<std::int64_t>(composition.duration_frames) *
                  static_cast<std::int64_t>(FrameTime::kSubframeResolution);
 }
 
-bool find_raster_frame_target(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    Composition** out_composition,
-    Layer** out_layer,
-    RasterLayer** out_raster) {
+bool find_raster_frame_target(ProjectDocument &document,
+                              std::uint32_t composition_id,
+                              std::uint32_t layer_id, FrameTime frame,
+                              Composition **out_composition, Layer **out_layer,
+                              RasterLayer **out_raster) {
   if (!out_composition || !out_layer || !out_raster) {
     return false;
   }
@@ -205,14 +193,13 @@ bool find_raster_frame_target(
   *out_layer = nullptr;
   *out_raster = nullptr;
 
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition || !frame_in_composition_range(*composition, frame)) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
-  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-  if (!layer || !raster ||
-      layer->locked ||
+  Layer *layer = find_layer_by_id(*composition, layer_id);
+  RasterLayer *raster = layer ? raster_content(*layer) : nullptr;
+  if (!layer || !raster || layer->locked ||
       !layer->frame_range.contains(frame)) {
     return false;
   }
@@ -226,17 +213,13 @@ bool find_raster_frame_target(
   return true;
 }
 
-bool raster_layer_contains_drawing_id(
-    const RasterLayer& raster_layer,
-    DrawingId drawing_id);
+bool raster_layer_contains_drawing_id(const RasterLayer &raster_layer,
+                                      DrawingId drawing_id);
 
-void coalesce_exposure_spans(RasterLayer& raster);
+void coalesce_exposure_spans(RasterLayer &raster);
 
-bool replace_exposure_range(
-    RasterLayer& raster,
-    FrameIndex start,
-    FrameIndex length,
-    DrawingId drawing_id) {
+bool replace_exposure_range(RasterLayer &raster, FrameIndex start,
+                            FrameIndex length, DrawingId drawing_id) {
   if (length <= 0) {
     return false;
   }
@@ -248,7 +231,7 @@ bool replace_exposure_range(
   std::vector<ExposureSpan> next;
   next.reserve(raster.exposures.size() + 2u);
   bool inserted = false;
-  for (const ExposureSpan& exposure : raster.exposures) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     const FrameIndex exposure_end = span_end_exclusive(exposure);
     if (exposure_end <= start) {
       next.push_back(exposure);
@@ -264,7 +247,8 @@ bool replace_exposure_range(
     }
 
     if (exposure.start < start) {
-      next.push_back({exposure.start, start - exposure.start, exposure.drawing_id});
+      next.push_back(
+          {exposure.start, start - exposure.start, exposure.drawing_id});
     }
     if (exposure_end > end) {
       if (!inserted) {
@@ -278,36 +262,32 @@ bool replace_exposure_range(
     next.push_back({start, length, drawing_id});
   }
 
-  std::sort(
-      next.begin(),
-      next.end(),
-      [](const ExposureSpan& lhs, const ExposureSpan& rhs) {
-        return lhs.start < rhs.start;
-      });
+  std::sort(next.begin(), next.end(),
+            [](const ExposureSpan &lhs, const ExposureSpan &rhs) {
+              return lhs.start < rhs.start;
+            });
   raster.exposures = std::move(next);
   coalesce_exposure_spans(raster);
   return true;
 }
 
-void coalesce_exposure_spans(RasterLayer& raster) {
+void coalesce_exposure_spans(RasterLayer &raster) {
   if (raster.exposures.size() < 2u) {
     return;
   }
-  std::sort(
-      raster.exposures.begin(),
-      raster.exposures.end(),
-      [](const ExposureSpan& lhs, const ExposureSpan& rhs) {
-        return lhs.start < rhs.start;
-      });
+  std::sort(raster.exposures.begin(), raster.exposures.end(),
+            [](const ExposureSpan &lhs, const ExposureSpan &rhs) {
+              return lhs.start < rhs.start;
+            });
 
   std::vector<ExposureSpan> merged;
   merged.reserve(raster.exposures.size());
-  for (const ExposureSpan& exposure : raster.exposures) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     if (exposure.length <= 0) {
       continue;
     }
     if (!merged.empty()) {
-      ExposureSpan& previous = merged.back();
+      ExposureSpan &previous = merged.back();
       if (previous.drawing_id == exposure.drawing_id &&
           span_end_exclusive(previous) == exposure.start) {
         previous.length += exposure.length;
@@ -319,10 +299,9 @@ void coalesce_exposure_spans(RasterLayer& raster) {
   raster.exposures = std::move(merged);
 }
 
-const ExposureSpan* exposure_containing_frame(
-    const RasterLayer& raster,
-    FrameIndex frame) {
-  for (const ExposureSpan& exposure : raster.exposures) {
+const ExposureSpan *exposure_containing_frame(const RasterLayer &raster,
+                                              FrameIndex frame) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     if (exposure.start <= frame && frame < span_end_exclusive(exposure)) {
       return &exposure;
     }
@@ -330,12 +309,10 @@ const ExposureSpan* exposure_containing_frame(
   return nullptr;
 }
 
-FrameIndex next_exposure_start_after(
-    const RasterLayer& raster,
-    FrameIndex frame,
-    FrameIndex fallback) {
+FrameIndex next_exposure_start_after(const RasterLayer &raster,
+                                     FrameIndex frame, FrameIndex fallback) {
   FrameIndex next_start = fallback;
-  for (const ExposureSpan& exposure : raster.exposures) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     if (exposure.start > frame && exposure.start < next_start) {
       next_start = exposure.start;
     }
@@ -343,24 +320,20 @@ FrameIndex next_exposure_start_after(
   return next_start;
 }
 
-FrameIndex raster_layer_edit_end(
-    const Composition& composition,
-    const Layer& layer) {
+FrameIndex raster_layer_edit_end(const Composition &composition,
+                                 const Layer &layer) {
   return std::min<FrameIndex>(
       static_cast<FrameIndex>(composition.duration_frames),
       layer.frame_range.end_frame_exclusive);
 }
 
-void assign_normalized_exposures(
-    RasterLayer& raster,
-    std::vector<ExposureSpan> exposures,
-    FrameIndex layer_end) {
-  std::sort(
-      exposures.begin(),
-      exposures.end(),
-      [](const ExposureSpan& lhs, const ExposureSpan& rhs) {
-        return lhs.start < rhs.start;
-      });
+void assign_normalized_exposures(RasterLayer &raster,
+                                 std::vector<ExposureSpan> exposures,
+                                 FrameIndex layer_end) {
+  std::sort(exposures.begin(), exposures.end(),
+            [](const ExposureSpan &lhs, const ExposureSpan &rhs) {
+              return lhs.start < rhs.start;
+            });
 
   std::vector<ExposureSpan> trimmed;
   trimmed.reserve(exposures.size());
@@ -380,18 +353,15 @@ void assign_normalized_exposures(
   coalesce_exposure_spans(raster);
 }
 
-bool shift_insert_exposure_span(
-    RasterLayer& raster,
-    FrameIndex frame,
-    FrameIndex length,
-    DrawingId drawing_id,
-    FrameIndex layer_end) {
+bool shift_insert_exposure_span(RasterLayer &raster, FrameIndex frame,
+                                FrameIndex length, DrawingId drawing_id,
+                                FrameIndex layer_end) {
   if (frame < 0 || frame >= layer_end || length <= 0 ||
       frame + length > layer_end) {
     return false;
   }
 
-  for (const ExposureSpan& exposure : raster.exposures) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     const FrameIndex exposure_end = span_end_exclusive(exposure);
     if (exposure_end <= frame) {
       continue;
@@ -409,102 +379,94 @@ bool shift_insert_exposure_span(
 
   std::vector<ExposureSpan> next;
   next.reserve(raster.exposures.size() + 2u);
-  for (const ExposureSpan& exposure : raster.exposures) {
+  for (const ExposureSpan &exposure : raster.exposures) {
     const FrameIndex exposure_end = span_end_exclusive(exposure);
     if (exposure_end <= frame) {
       next.push_back(exposure);
       continue;
     }
     if (exposure.start < frame && frame < exposure_end) {
-      next.push_back({exposure.start, frame - exposure.start, exposure.drawing_id});
-      next.push_back({frame + length, exposure_end - frame, exposure.drawing_id});
+      next.push_back(
+          {exposure.start, frame - exposure.start, exposure.drawing_id});
+      next.push_back(
+          {frame + length, exposure_end - frame, exposure.drawing_id});
       continue;
     }
-    next.push_back({exposure.start + length, exposure.length, exposure.drawing_id});
+    next.push_back(
+        {exposure.start + length, exposure.length, exposure.drawing_id});
   }
   next.push_back({frame, length, drawing_id});
   assign_normalized_exposures(raster, std::move(next), layer_end);
   return true;
 }
 
-bool apply_creation_mode_exposure(
-    RasterLayer& raster,
-    FrameIndex frame,
-    FrameIndex layer_end,
-    DrawingId drawing_id) {
+bool apply_creation_mode_exposure(RasterLayer &raster, FrameIndex frame,
+                                  FrameIndex layer_end, DrawingId drawing_id) {
   if (frame < 0 || frame >= layer_end) {
     return false;
   }
 
   switch (raster.creation_mode) {
-    case ExposureCreationMode::SingleFrame:
-      return replace_exposure_range(raster, frame, 1, drawing_id);
+  case ExposureCreationMode::SingleFrame:
+    return replace_exposure_range(raster, frame, 1, drawing_id);
 
-    case ExposureCreationMode::FixedExposure: {
-      const FrameIndex requested_length = std::min<FrameIndex>(
-          static_cast<FrameIndex>(
-              std::max<std::uint32_t>(1u, raster.fixed_exposure_length)),
-          layer_end - frame);
-      FrameIndex end = frame + requested_length;
-      for (const ExposureSpan& exposure : raster.exposures) {
-        const FrameIndex exposure_end = span_end_exclusive(exposure);
-        if (exposure_end <= frame || exposure.start >= end) {
-          continue;
-        }
-        if (frame <= exposure.start && end >= exposure_end) {
-          end = std::min(end, exposure_end - 1);
-        }
+  case ExposureCreationMode::FixedExposure: {
+    const FrameIndex requested_length =
+        std::min<FrameIndex>(static_cast<FrameIndex>(std::max<std::uint32_t>(
+                                 1u, raster.fixed_exposure_length)),
+                             layer_end - frame);
+    FrameIndex end = frame + requested_length;
+    for (const ExposureSpan &exposure : raster.exposures) {
+      const FrameIndex exposure_end = span_end_exclusive(exposure);
+      if (exposure_end <= frame || exposure.start >= end) {
+        continue;
       }
-      if (end <= frame) {
+      if (frame <= exposure.start && end >= exposure_end) {
+        end = std::min(end, exposure_end - 1);
+      }
+    }
+    if (end <= frame) {
+      return false;
+    }
+    return replace_exposure_range(raster, frame, end - frame, drawing_id);
+  }
+
+  case ExposureCreationMode::ShiftReplace: {
+    const ExposureSpan *current = exposure_containing_frame(raster, frame);
+    const FrameIndex length =
+        current ? span_end_exclusive(*current) - frame : 1;
+    return shift_insert_exposure_span(raster, frame, length, drawing_id,
+                                      layer_end);
+  }
+
+  case ExposureCreationMode::HoldUntilNext:
+  default: {
+    const ExposureSpan *current = exposure_containing_frame(raster, frame);
+    const FrameIndex next_start =
+        next_exposure_start_after(raster, frame, layer_end);
+    if (current && current->start == frame) {
+      const FrameIndex preserve_end = next_start;
+      const FrameIndex preserve_start = preserve_end - 1;
+      if (preserve_start <= frame || preserve_start >= preserve_end) {
+        const FrameIndex end = std::max(frame + 1, next_start);
+        return replace_exposure_range(raster, frame, end - frame, drawing_id);
+      }
+      const DrawingId preserved_drawing_id = current->drawing_id;
+      if (!replace_exposure_range(raster, frame, preserve_start - frame,
+                                  drawing_id)) {
         return false;
       }
-      return replace_exposure_range(raster, frame, end - frame, drawing_id);
+      return replace_exposure_range(raster, preserve_start, 1,
+                                    preserved_drawing_id);
     }
-
-    case ExposureCreationMode::ShiftReplace: {
-      const ExposureSpan* current = exposure_containing_frame(raster, frame);
-      const FrameIndex length = current
-          ? span_end_exclusive(*current) - frame
-          : 1;
-      return shift_insert_exposure_span(raster, frame, length, drawing_id, layer_end);
-    }
-
-    case ExposureCreationMode::HoldUntilNext:
-    default: {
-      const ExposureSpan* current = exposure_containing_frame(raster, frame);
-      const FrameIndex next_start =
-          next_exposure_start_after(raster, frame, layer_end);
-      if (current && current->start == frame) {
-        const FrameIndex preserve_end = next_start;
-        const FrameIndex preserve_start = preserve_end - 1;
-        if (preserve_start <= frame || preserve_start >= preserve_end) {
-          const FrameIndex end = std::max(frame + 1, next_start);
-          return replace_exposure_range(raster, frame, end - frame, drawing_id);
-        }
-        const DrawingId preserved_drawing_id = current->drawing_id;
-        if (!replace_exposure_range(
-                raster,
-                frame,
-                preserve_start - frame,
-                drawing_id)) {
-          return false;
-        }
-        return replace_exposure_range(
-            raster,
-            preserve_start,
-            1,
-            preserved_drawing_id);
-      }
-      const FrameIndex end = std::max(frame + 1, next_start);
-      return replace_exposure_range(raster, frame, end - frame, drawing_id);
-    }
+    const FrameIndex end = std::max(frame + 1, next_start);
+    return replace_exposure_range(raster, frame, end - frame, drawing_id);
+  }
   }
 }
 
-void mark_raster_exposure_changed(
-    Composition& composition,
-    Layer& layer,
-    RasterLayer& raster) {
+void mark_raster_exposure_changed(Composition &composition, Layer &layer,
+                                  RasterLayer &raster) {
   ++raster.drawing_token;
   ++layer.render_revision;
   ++layer.content_revision;
@@ -512,36 +474,31 @@ void mark_raster_exposure_changed(
   ++composition.structure_revision;
 }
 
-bool insert_exposure_span(RasterLayer& raster, ExposureSpan span) {
+bool insert_exposure_span(RasterLayer &raster, ExposureSpan span) {
   if (span.length <= 0) {
     return false;
   }
   auto it = std::lower_bound(
-      raster.exposures.begin(),
-      raster.exposures.end(),
-      span.start,
-      [](const ExposureSpan& exposure, FrameIndex start) {
+      raster.exposures.begin(), raster.exposures.end(), span.start,
+      [](const ExposureSpan &exposure, FrameIndex start) {
         return exposure.start < start;
       });
   if (it != raster.exposures.begin()) {
-    const ExposureSpan& previous = *(it - 1);
+    const ExposureSpan &previous = *(it - 1);
     if (span.start < span_end_exclusive(previous)) {
       return false;
     }
   }
-  if (it != raster.exposures.end() &&
-      span_end_exclusive(span) > it->start) {
+  if (it != raster.exposures.end() && span_end_exclusive(span) > it->start) {
     return false;
   }
   raster.exposures.insert(it, span);
   return true;
 }
 
-bool composition_reaches(
-    const ProjectDocument& document,
-    std::uint32_t current_id,
-    std::uint32_t target_id,
-    std::vector<std::uint32_t>* stack) {
+bool composition_reaches(const ProjectDocument &document,
+                         std::uint32_t current_id, std::uint32_t target_id,
+                         std::vector<std::uint32_t> *stack) {
   if (current_id == target_id) {
     return true;
   }
@@ -553,21 +510,18 @@ bool composition_reaches(
   }
   stack->push_back(current_id);
 
-  const Composition* current = find_composition_by_id(document, current_id);
+  const Composition *current = find_composition_by_id(document, current_id);
   if (!current) {
     stack->pop_back();
     return false;
   }
-  for (const Layer& layer : current->layers) {
-    const CompositionLayerContent* content = composition_content(layer);
+  for (const Layer &layer : current->layers) {
+    const CompositionLayerContent *content = composition_content(layer);
     if (!content || content->source_composition_id == 0u) {
       continue;
     }
-    if (composition_reaches(
-            document,
-            content->source_composition_id,
-            target_id,
-            stack)) {
+    if (composition_reaches(document, content->source_composition_id, target_id,
+                            stack)) {
       stack->pop_back();
       return true;
     }
@@ -576,16 +530,13 @@ bool composition_reaches(
   return false;
 }
 
-bool upsert_animation_keyframe(
-    AnimationChannel& channel,
-    FrameTime frame,
-    float value,
-    bool* out_changed = nullptr) {
+bool upsert_animation_keyframe(AnimationChannel &channel, FrameTime frame,
+                               float value, bool *out_changed = nullptr) {
   if (out_changed) {
     *out_changed = false;
   }
   const std::int64_t target_time_units = frame.to_frame_units();
-  for (AnimationKeyframe& keyframe : channel.keyframes) {
+  for (AnimationKeyframe &keyframe : channel.keyframes) {
     if (keyframe.frame.to_frame_units() != target_time_units) {
       continue;
     }
@@ -603,10 +554,8 @@ bool upsert_animation_keyframe(
   keyframe.frame = frame;
   keyframe.value = value;
   auto it = std::lower_bound(
-      channel.keyframes.begin(),
-      channel.keyframes.end(),
-      target_time_units,
-      [](const AnimationKeyframe& lhs, std::int64_t rhs) {
+      channel.keyframes.begin(), channel.keyframes.end(), target_time_units,
+      [](const AnimationKeyframe &lhs, std::int64_t rhs) {
         return lhs.frame.to_frame_units() < rhs;
       });
   channel.keyframes.insert(it, keyframe);
@@ -616,18 +565,14 @@ bool upsert_animation_keyframe(
   return true;
 }
 
-bool write_animated_or_static_property(
-    Layer& layer,
-    FrameTime frame,
-    LayerAnimationChannelId channel_id,
-    float value,
-    float* fallback_value) {
+bool write_animated_or_static_property(Layer &layer, FrameTime frame,
+                                       LayerAnimationChannelId channel_id,
+                                       float value, float *fallback_value) {
   if (!fallback_value) {
     return false;
   }
-  AnimationChannel* channel = find_animation_channel(
-      layer.animation,
-      layer_animation_channel_domain(channel_id),
+  AnimationChannel *channel = find_animation_channel(
+      layer.animation, layer_animation_channel_domain(channel_id),
       layer_animation_channel_slot_index(channel_id),
       layer_animation_channel_component_index(channel_id));
   if (!channel || channel->keyframes.empty()) {
@@ -638,49 +583,33 @@ bool write_animated_or_static_property(
 }
 
 bool resolve_supported_layer_animation_channel(
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    LayerAnimationChannelId* out_channel_id) {
-  return try_get_layer_animation_channel_id(
-      domain,
-      slot_index,
-      component_index,
-      out_channel_id);
+    PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, LayerAnimationChannelId *out_channel_id) {
+  return try_get_layer_animation_channel_id(domain, slot_index, component_index,
+                                            out_channel_id);
 }
 
-bool layer_supports_property_channel(
-    const Layer& layer,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index) {
-  if (find_animation_channel(
-          layer.animation,
-          domain,
-          slot_index,
-          component_index)) {
+bool layer_supports_property_channel(const Layer &layer, PropertyDomain domain,
+                                     std::uint32_t slot_index,
+                                     std::uint32_t component_index) {
+  if (find_animation_channel(layer.animation, domain, slot_index,
+                             component_index)) {
     return true;
   }
   if (domain == PropertyDomain::LayerEffectParameter) {
     return slot_index < layer.effect_stack.effects.size() &&
            component_index < 4u;
   }
-  return is_supported_layer_animation_property_address(
-      domain,
-      slot_index,
-      component_index);
+  return is_supported_layer_animation_property_address(domain, slot_index,
+                                                       component_index);
 }
 
-AnimationChannel* ensure_animation_channel(
-    LayerAnimation& animation,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index) {
-  if (AnimationChannel* existing = find_animation_channel(
-          animation,
-          domain,
-          slot_index,
-          component_index)) {
+AnimationChannel *ensure_animation_channel(LayerAnimation &animation,
+                                           PropertyDomain domain,
+                                           std::uint32_t slot_index,
+                                           std::uint32_t component_index) {
+  if (AnimationChannel *existing = find_animation_channel(
+          animation, domain, slot_index, component_index)) {
     return existing;
   }
 
@@ -689,13 +618,11 @@ AnimationChannel* ensure_animation_channel(
   channel.slot_index = slot_index;
   channel.component_index = component_index;
   auto it = std::lower_bound(
-      animation.channels.begin(),
-      animation.channels.end(),
-      channel,
-      [](const AnimationChannel& lhs, const AnimationChannel& rhs) {
+      animation.channels.begin(), animation.channels.end(), channel,
+      [](const AnimationChannel &lhs, const AnimationChannel &rhs) {
         if (lhs.domain != rhs.domain) {
           return static_cast<std::uint8_t>(lhs.domain) <
-              static_cast<std::uint8_t>(rhs.domain);
+                 static_cast<std::uint8_t>(rhs.domain);
         }
         if (lhs.slot_index != rhs.slot_index) {
           return lhs.slot_index < rhs.slot_index;
@@ -706,19 +633,18 @@ AnimationChannel* ensure_animation_channel(
   return &(*it);
 }
 
-Layer* find_editable_layer_for_animation(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    Composition** out_composition) {
+Layer *find_editable_layer_for_animation(ProjectDocument &document,
+                                         std::uint32_t composition_id,
+                                         std::uint32_t layer_id,
+                                         Composition **out_composition) {
   if (out_composition) {
     *out_composition = nullptr;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition || composition->duration_frames == 0u) {
     return nullptr;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer || layer->locked) {
     return nullptr;
   }
@@ -728,65 +654,58 @@ Layer* find_editable_layer_for_animation(
   return layer;
 }
 
-float evaluated_layer_channel_value(
-    const Layer& layer,
-    FrameTime frame,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index) {
+float evaluated_layer_channel_value(const Layer &layer, FrameTime frame,
+                                    PropertyDomain domain,
+                                    std::uint32_t slot_index,
+                                    std::uint32_t component_index) {
   if (domain == PropertyDomain::LayerEffectParameter) {
     const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
     if (slot_index >= effects.size()) {
       return 0.0f;
     }
     switch (component_index) {
-      case 0u:
-        return effects[slot_index].param0;
-      case 1u:
-        return effects[slot_index].param1;
-      case 2u:
-        return effects[slot_index].param2;
-      case 3u:
-        return effects[slot_index].param3;
-      default:
-        return 0.0f;
+    case 0u:
+      return effects[slot_index].param0;
+    case 1u:
+      return effects[slot_index].param1;
+    case 2u:
+      return effects[slot_index].param2;
+    case 3u:
+      return effects[slot_index].param3;
+    default:
+      return 0.0f;
     }
   }
   LayerAnimationChannelId channel_id;
   if (!resolve_supported_layer_animation_channel(
-          domain,
-          slot_index,
-          component_index,
-          &channel_id)) {
+          domain, slot_index, component_index, &channel_id)) {
     return 0.0f;
   }
   const EvaluatedLayerProperties properties =
       evaluate_layer_properties(layer, frame);
   switch (channel_id) {
-    case LayerAnimationChannelId::AnchorX:
-      return properties.transform.anchor[0];
-    case LayerAnimationChannelId::AnchorY:
-      return properties.transform.anchor[1];
-    case LayerAnimationChannelId::PositionX:
-      return properties.transform.position[0];
-    case LayerAnimationChannelId::PositionY:
-      return properties.transform.position[1];
-    case LayerAnimationChannelId::ScaleX:
-      return properties.transform.scale[0];
-    case LayerAnimationChannelId::ScaleY:
-      return properties.transform.scale[1];
-    case LayerAnimationChannelId::Rotation:
-      return properties.transform.rotation_radians;
-    case LayerAnimationChannelId::Opacity:
-      return properties.opacity;
+  case LayerAnimationChannelId::AnchorX:
+    return properties.transform.anchor[0];
+  case LayerAnimationChannelId::AnchorY:
+    return properties.transform.anchor[1];
+  case LayerAnimationChannelId::PositionX:
+    return properties.transform.position[0];
+  case LayerAnimationChannelId::PositionY:
+    return properties.transform.position[1];
+  case LayerAnimationChannelId::ScaleX:
+    return properties.transform.scale[0];
+  case LayerAnimationChannelId::ScaleY:
+    return properties.transform.scale[1];
+  case LayerAnimationChannelId::Rotation:
+    return properties.transform.rotation_radians;
+  case LayerAnimationChannelId::Opacity:
+    return properties.opacity;
   }
   return 0.0f;
 }
 
-void mark_layer_animation_changed(
-    Composition& composition,
-    Layer& layer,
-    PropertyDomain domain) {
+void mark_layer_animation_changed(Composition &composition, Layer &layer,
+                                  PropertyDomain domain) {
   if (domain == PropertyDomain::LayerEffectParameter) {
     ++layer.effect_stack.revision;
   } else {
@@ -798,16 +717,14 @@ void mark_layer_animation_changed(
 
 // Forward-declared mask helpers. Definitions live in the trailing
 // anonymous namespace block at the end of the file.
-void remove_masks_referencing_source(
-    Composition& composition,
-    std::uint32_t source_layer_id);
+void remove_masks_referencing_source(Composition &composition,
+                                     std::uint32_t source_layer_id);
 
-}  // namespace
+} // namespace
 
-const ExposureSpan* find_exposure_span(
-    const RasterLayer& layer,
-    FrameTime frame) {
-  for (const ExposureSpan& exposure : layer.exposures) {
+const ExposureSpan *find_exposure_span(const RasterLayer &layer,
+                                       FrameTime frame) {
+  for (const ExposureSpan &exposure : layer.exposures) {
     if (exposure.contains(frame)) {
       return &exposure;
     }
@@ -815,16 +732,13 @@ const ExposureSpan* find_exposure_span(
   return nullptr;
 }
 
-const ExposureSpan* find_raster_exposure(
-    const RasterLayer& layer,
-    FrameTime frame) {
+const ExposureSpan *find_raster_exposure(const RasterLayer &layer,
+                                         FrameTime frame) {
   return find_exposure_span(layer, frame);
 }
 
-bool resolve_drawing_for_frame(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    RasterDrawingResolveResult* out_result) {
+bool resolve_drawing_for_frame(const RasterLayer &raster_layer, FrameTime frame,
+                               RasterDrawingResolveResult *out_result) {
   if (!out_result) {
     return false;
   }
@@ -848,7 +762,7 @@ bool resolve_drawing_for_frame(
   }
 
   for (std::size_t index = 0u; index < raster_layer.exposures.size(); ++index) {
-    const ExposureSpan& exposure = raster_layer.exposures[index];
+    const ExposureSpan &exposure = raster_layer.exposures[index];
     if (resolved_frame >= exposure.start &&
         resolved_frame < span_end_exclusive(exposure)) {
       out_result->drawing_id = exposure.drawing_id;
@@ -862,7 +776,7 @@ bool resolve_drawing_for_frame(
   return false;
 }
 
-ProjectDocument make_project_document(const CompositionCreateParams& params) {
+ProjectDocument make_project_document(const CompositionCreateParams &params) {
   ProjectDocument document;
   if (!composition_params_valid(params)) {
     return document;
@@ -893,60 +807,58 @@ ProjectDocument make_default_project_document() {
   return make_project_document(params);
 }
 
-Composition* find_composition_by_id(ProjectDocument& document, std::uint32_t id) {
+Composition *find_composition_by_id(ProjectDocument &document,
+                                    std::uint32_t id) {
   return find_by_id(document.compositions, id);
 }
 
-const Composition* find_composition_by_id(
-    const ProjectDocument& document,
-    std::uint32_t id) {
+const Composition *find_composition_by_id(const ProjectDocument &document,
+                                          std::uint32_t id) {
   return find_by_id(document.compositions, id);
 }
 
-Composition* find_default_composition(ProjectDocument& document) {
+Composition *find_default_composition(ProjectDocument &document) {
   return find_composition_by_id(document, document.default_composition_id);
 }
 
-const Composition* find_default_composition(const ProjectDocument& document) {
+const Composition *find_default_composition(const ProjectDocument &document) {
   return find_composition_by_id(document, document.default_composition_id);
 }
 
-Layer* find_layer_by_id(Composition& composition, std::uint32_t id) {
+Layer *find_layer_by_id(Composition &composition, std::uint32_t id) {
   return find_by_id(composition.layers, id);
 }
 
-const Layer* find_layer_by_id(const Composition& composition, std::uint32_t id) {
+const Layer *find_layer_by_id(const Composition &composition,
+                              std::uint32_t id) {
   return find_by_id(composition.layers, id);
 }
 
-RasterLayer* find_raster_layer_by_layer_id(
-    Composition& composition,
-    std::uint32_t layer_id) {
-  Layer* layer = find_layer_by_id(composition, layer_id);
+RasterLayer *find_raster_layer_by_layer_id(Composition &composition,
+                                           std::uint32_t layer_id) {
+  Layer *layer = find_layer_by_id(composition, layer_id);
   return layer ? raster_content(*layer) : nullptr;
 }
 
-const RasterLayer* find_raster_layer_by_layer_id(
-    const Composition& composition,
-    std::uint32_t layer_id) {
-  const Layer* layer = find_layer_by_id(composition, layer_id);
+const RasterLayer *find_raster_layer_by_layer_id(const Composition &composition,
+                                                 std::uint32_t layer_id) {
+  const Layer *layer = find_layer_by_id(composition, layer_id);
   return layer ? raster_content(*layer) : nullptr;
 }
 
-RasterLayer* find_editable_raster_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id) {
-  Composition* composition = find_composition_by_id(document, composition_id);
+RasterLayer *find_editable_raster_layer(ProjectDocument &document,
+                                        std::uint32_t composition_id,
+                                        std::uint32_t layer_id) {
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return nullptr;
   }
 
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return nullptr;
   }
-  RasterLayer* raster = raster_content(*layer);
+  RasterLayer *raster = raster_content(*layer);
   if (!raster || !layer->visible || layer->locked) {
     return nullptr;
   }
@@ -958,10 +870,8 @@ RasterLayer* find_editable_raster_layer(
   }
 
   DrawingId drawing_id = kInvalidDrawingId;
-  if (!resolve_raster_drawing_for_frame(
-          *raster,
-          composition->active_frame,
-          &drawing_id)) {
+  if (!resolve_raster_drawing_for_frame(*raster, composition->active_frame,
+                                        &drawing_id)) {
     return nullptr;
   }
   if (drawing_id == kInvalidDrawingId) {
@@ -970,34 +880,33 @@ RasterLayer* find_editable_raster_layer(
   return raster;
 }
 
-std::uint32_t next_composition_id(const ProjectDocument& document) {
+std::uint32_t next_composition_id(const ProjectDocument &document) {
   return next_id_after_max(document.compositions, 0u);
 }
 
-std::uint32_t next_layer_id(const Composition& composition) {
+std::uint32_t next_layer_id(const Composition &composition) {
   return next_id_after_max(composition.layers, 1u);
 }
 
-DrawingId next_raster_drawing_id(
-    const ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id) {
+DrawingId next_raster_drawing_id(const ProjectDocument &document,
+                                 std::uint32_t composition_id,
+                                 std::uint32_t layer_id) {
   (void)composition_id;
   (void)layer_id;
   DrawingId next_id = 1u;
-  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
+  for (const RasterPayloadDescriptor &payload : document.raster_payloads) {
     if (payload.drawing_id != kInvalidDrawingId &&
         payload.drawing_id >= next_id) {
       next_id = payload.drawing_id + 1u;
     }
   }
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
-      for (const ExposureSpan& exposure : raster->exposures) {
+      for (const ExposureSpan &exposure : raster->exposures) {
         if (exposure.drawing_id != kInvalidDrawingId &&
             exposure.drawing_id >= next_id) {
           next_id = exposure.drawing_id + 1u;
@@ -1008,40 +917,36 @@ DrawingId next_raster_drawing_id(
   return next_id;
 }
 
-bool collect_raster_drawing_ids(
-    const RasterLayer& raster_layer,
-    std::vector<DrawingId>* out_drawing_ids) {
+bool collect_raster_drawing_ids(const RasterLayer &raster_layer,
+                                std::vector<DrawingId> *out_drawing_ids) {
   if (!out_drawing_ids) {
     return false;
   }
   out_drawing_ids->clear();
-  for (const ExposureSpan& exposure : raster_layer.exposures) {
+  for (const ExposureSpan &exposure : raster_layer.exposures) {
     if (exposure.drawing_id == kInvalidDrawingId) {
       continue;
     }
-    if (std::find(
-            out_drawing_ids->begin(),
-            out_drawing_ids->end(),
-            exposure.drawing_id) == out_drawing_ids->end()) {
+    if (std::find(out_drawing_ids->begin(), out_drawing_ids->end(),
+                  exposure.drawing_id) == out_drawing_ids->end()) {
       out_drawing_ids->push_back(exposure.drawing_id);
     }
   }
   return true;
 }
 
-bool raster_payload_is_referenced(
-    const ProjectDocument& document,
-    DrawingId drawing_id) {
+bool raster_payload_is_referenced(const ProjectDocument &document,
+                                  DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
     return false;
   }
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
-      for (const ExposureSpan& exposure : raster->exposures) {
+      for (const ExposureSpan &exposure : raster->exposures) {
         if (exposure.drawing_id == drawing_id) {
           return true;
         }
@@ -1052,49 +957,46 @@ bool raster_payload_is_referenced(
 }
 
 bool collect_raster_payload_descriptors(
-    const ProjectDocument& document,
-    std::vector<RasterPayloadDescriptor>* out_payloads) {
+    const ProjectDocument &document,
+    std::vector<RasterPayloadDescriptor> *out_payloads) {
   if (!out_payloads) {
     return false;
   }
   out_payloads->clear();
-  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
-    if (payload.drawing_id == kInvalidDrawingId ||
-        payload.width == 0u ||
+  for (const RasterPayloadDescriptor &payload : document.raster_payloads) {
+    if (payload.drawing_id == kInvalidDrawingId || payload.width == 0u ||
         payload.height == 0u) {
       return false;
     }
-    auto duplicate = std::find_if(
-        out_payloads->begin(),
-        out_payloads->end(),
-        [&payload](const RasterPayloadDescriptor& existing) {
-          return existing.drawing_id == payload.drawing_id;
-        });
+    auto duplicate =
+        std::find_if(out_payloads->begin(), out_payloads->end(),
+                     [&payload](const RasterPayloadDescriptor &existing) {
+                       return existing.drawing_id == payload.drawing_id;
+                     });
     if (duplicate != out_payloads->end()) {
       return false;
     }
     out_payloads->push_back(payload);
   }
 
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
       if (raster->width == 0u || raster->height == 0u) {
         return false;
       }
-      for (const ExposureSpan& exposure : raster->exposures) {
+      for (const ExposureSpan &exposure : raster->exposures) {
         if (exposure.drawing_id == kInvalidDrawingId) {
           continue;
         }
-        auto existing = std::find_if(
-            out_payloads->begin(),
-            out_payloads->end(),
-            [&exposure](const RasterPayloadDescriptor& payload) {
-              return payload.drawing_id == exposure.drawing_id;
-            });
+        auto existing =
+            std::find_if(out_payloads->begin(), out_payloads->end(),
+                         [&exposure](const RasterPayloadDescriptor &payload) {
+                           return payload.drawing_id == exposure.drawing_id;
+                         });
         if (existing != out_payloads->end()) {
           if (existing->width != raster->width ||
               existing->height != raster->height) {
@@ -1110,9 +1012,8 @@ bool collect_raster_payload_descriptors(
   return true;
 }
 
-Composition* create_composition(
-    ProjectDocument& document,
-    const CompositionCreateParams& params) {
+Composition *create_composition(ProjectDocument &document,
+                                const CompositionCreateParams &params) {
   if (!composition_params_valid(params)) {
     return nullptr;
   }
@@ -1134,9 +1035,8 @@ Composition* create_composition(
   return &document.compositions.back();
 }
 
-bool set_default_composition(
-    ProjectDocument& document,
-    std::uint32_t composition_id) {
+bool set_default_composition(ProjectDocument &document,
+                             std::uint32_t composition_id) {
   if (!has_composition_id(document, composition_id)) {
     return false;
   }
@@ -1144,14 +1044,12 @@ bool set_default_composition(
   return true;
 }
 
-bool rename_composition(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    const std::string& name) {
+bool rename_composition(ProjectDocument &document, std::uint32_t composition_id,
+                        const std::string &name) {
   if (!composition_name_valid(name)) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
@@ -1159,21 +1057,19 @@ bool rename_composition(
   return true;
 }
 
-bool delete_composition(
-    ProjectDocument& document,
-    std::uint32_t composition_id) {
+bool delete_composition(ProjectDocument &document,
+                        std::uint32_t composition_id) {
   if (composition_id == 0u ||
       composition_id == document.default_composition_id ||
       document.compositions.size() <= 1u) {
     return false;
   }
 
-  auto composition_it = std::find_if(
-      document.compositions.begin(),
-      document.compositions.end(),
-      [composition_id](const Composition& composition) {
-        return composition.id == composition_id;
-      });
+  auto composition_it =
+      std::find_if(document.compositions.begin(), document.compositions.end(),
+                   [composition_id](const Composition &composition) {
+                     return composition.id == composition_id;
+                   });
   if (composition_it == document.compositions.end()) {
     return false;
   }
@@ -1183,18 +1079,16 @@ bool delete_composition(
     document.active_composition_id = document.default_composition_id;
   }
 
-  for (Composition& composition : document.compositions) {
+  for (Composition &composition : document.compositions) {
     const std::size_t old_size = composition.layers.size();
     composition.layers.erase(
-        std::remove_if(
-            composition.layers.begin(),
-            composition.layers.end(),
-            [composition_id](const Layer& layer) {
-              const CompositionLayerContent* content =
-                  composition_content(layer);
-              return content &&
-                     content->source_composition_id == composition_id;
-            }),
+        std::remove_if(composition.layers.begin(), composition.layers.end(),
+                       [composition_id](const Layer &layer) {
+                         const CompositionLayerContent *content =
+                             composition_content(layer);
+                         return content && content->source_composition_id ==
+                                               composition_id;
+                       }),
         composition.layers.end());
     if (composition.layers.size() == old_size) {
       continue;
@@ -1210,19 +1104,16 @@ bool delete_composition(
   return true;
 }
 
-bool rename_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    const std::string& name) {
+bool rename_layer(ProjectDocument &document, std::uint32_t composition_id,
+                  std::uint32_t layer_id, const std::string &name) {
   if (!composition_name_valid(name) || layer_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
@@ -1230,19 +1121,17 @@ bool rename_layer(
   return true;
 }
 
-bool set_layer_label_slot(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint32_t label_slot) {
+bool set_layer_label_slot(ProjectDocument &document,
+                          std::uint32_t composition_id, std::uint32_t layer_id,
+                          std::uint32_t label_slot) {
   if (layer_id == 0u || label_slot > 16u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
@@ -1254,19 +1143,16 @@ bool set_layer_label_slot(
   return true;
 }
 
-bool set_layer_visible(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    bool visible) {
+bool set_layer_visible(ProjectDocument &document, std::uint32_t composition_id,
+                       std::uint32_t layer_id, bool visible) {
   if (layer_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
@@ -1279,19 +1165,17 @@ bool set_layer_visible(
   return true;
 }
 
-bool set_layer_audio_enabled(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    bool audio_enabled) {
+bool set_layer_audio_enabled(ProjectDocument &document,
+                             std::uint32_t composition_id,
+                             std::uint32_t layer_id, bool audio_enabled) {
   if (layer_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
@@ -1304,16 +1188,14 @@ bool set_layer_audio_enabled(
   return true;
 }
 
-bool set_layer_frame_range(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameRange frame_range) {
+bool set_layer_frame_range(ProjectDocument &document,
+                           std::uint32_t composition_id, std::uint32_t layer_id,
+                           FrameRange frame_range) {
   if (layer_id == 0u || !frame_range.is_valid() ||
       frame_range.start_frame < 0) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
@@ -1321,12 +1203,12 @@ bool set_layer_frame_range(
       static_cast<FrameIndex>(composition->duration_frames)) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
-  if (const RasterLayer* raster = raster_content(*layer)) {
-    for (const ExposureSpan& exposure : raster->exposures) {
+  if (const RasterLayer *raster = raster_content(*layer)) {
+    for (const ExposureSpan &exposure : raster->exposures) {
       if (exposure.start < frame_range.start_frame ||
           span_end_exclusive(exposure) > frame_range.end_frame_exclusive) {
         return false;
@@ -1347,20 +1229,17 @@ bool set_layer_frame_range(
   return true;
 }
 
-bool set_layer_properties(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    const LayerTransform& transform,
-    float opacity) {
+bool set_layer_properties(ProjectDocument &document,
+                          std::uint32_t composition_id, std::uint32_t layer_id,
+                          const LayerTransform &transform, float opacity) {
   if (layer_id == 0u || !std::isfinite(opacity)) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
@@ -1389,53 +1268,29 @@ bool set_layer_properties(
 
   const FrameTime active_frame = composition->active_frame;
   if (!write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::PositionX,
-          transform.position[0],
-          &layer->transform.position[0]) ||
+          *layer, active_frame, LayerAnimationChannelId::PositionX,
+          transform.position[0], &layer->transform.position[0]) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::PositionY,
-          transform.position[1],
-          &layer->transform.position[1]) ||
+          *layer, active_frame, LayerAnimationChannelId::PositionY,
+          transform.position[1], &layer->transform.position[1]) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::ScaleX,
-          transform.scale[0],
-          &layer->transform.scale[0]) ||
+          *layer, active_frame, LayerAnimationChannelId::ScaleX,
+          transform.scale[0], &layer->transform.scale[0]) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::ScaleY,
-          transform.scale[1],
-          &layer->transform.scale[1]) ||
+          *layer, active_frame, LayerAnimationChannelId::ScaleY,
+          transform.scale[1], &layer->transform.scale[1]) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::Rotation,
-          transform.rotation_radians,
-          &layer->transform.rotation_radians) ||
+          *layer, active_frame, LayerAnimationChannelId::Rotation,
+          transform.rotation_radians, &layer->transform.rotation_radians) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::AnchorX,
-          transform.anchor[0],
-          &layer->transform.anchor[0]) ||
+          *layer, active_frame, LayerAnimationChannelId::AnchorX,
+          transform.anchor[0], &layer->transform.anchor[0]) ||
       !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::AnchorY,
-          transform.anchor[1],
-          &layer->transform.anchor[1]) ||
-      !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::Opacity,
-          clamped_opacity,
-          &layer->opacity)) {
+          *layer, active_frame, LayerAnimationChannelId::AnchorY,
+          transform.anchor[1], &layer->transform.anchor[1]) ||
+      !write_animated_or_static_property(*layer, active_frame,
+                                         LayerAnimationChannelId::Opacity,
+                                         clamped_opacity, &layer->opacity)) {
     return false;
   }
   ++layer->transform_revision;
@@ -1444,19 +1299,17 @@ bool set_layer_properties(
   return true;
 }
 
-bool set_layer_blend_mode(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    BlendMode blend_mode) {
+bool set_layer_blend_mode(ProjectDocument &document,
+                          std::uint32_t composition_id, std::uint32_t layer_id,
+                          BlendMode blend_mode) {
   if (layer_id == 0u || !is_supported_blend_mode(blend_mode)) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer || !layer_kind_supports_blend_mode(layer->kind)) {
     return false;
   }
@@ -1470,53 +1323,42 @@ bool set_layer_blend_mode(
   return true;
 }
 
-bool set_audio_layer_properties(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    float gain,
-    float pan,
-    bool audio_enabled,
-    bool solo) {
+bool set_audio_layer_properties(ProjectDocument &document,
+                                std::uint32_t composition_id,
+                                std::uint32_t layer_id, float gain, float pan,
+                                bool audio_enabled, bool solo) {
   if (layer_id == 0u || !std::isfinite(gain) || !std::isfinite(pan)) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* layer = find_layer_by_id(*composition, layer_id);
+  Layer *layer = find_layer_by_id(*composition, layer_id);
   if (!layer) {
     return false;
   }
-  AudioLayerContent* audio = audio_content(*layer);
+  AudioLayerContent *audio = audio_content(*layer);
   if (!audio) {
     return false;
   }
 
   const EvaluatedAudioLayerProperties evaluated =
       evaluate_audio_layer_properties(*layer, composition->active_frame);
-  const bool changed =
-      evaluated.gain != gain || evaluated.pan != pan ||
-      layer->audio_enabled != audio_enabled ||
-      audio->solo != solo;
+  const bool changed = evaluated.gain != gain || evaluated.pan != pan ||
+                       layer->audio_enabled != audio_enabled ||
+                       audio->solo != solo;
   if (!changed) {
     return true;
   }
 
   const FrameTime active_frame = composition->active_frame;
-  if (!write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::AudioGain,
-          gain,
-          &audio->gain) ||
-      !write_animated_or_static_property(
-          *layer,
-          active_frame,
-          LayerAnimationChannelId::AudioPan,
-          pan,
-          &audio->pan)) {
+  if (!write_animated_or_static_property(*layer, active_frame,
+                                         LayerAnimationChannelId::AudioGain,
+                                         gain, &audio->gain) ||
+      !write_animated_or_static_property(*layer, active_frame,
+                                         LayerAnimationChannelId::AudioPan, pan,
+                                         &audio->pan)) {
     return false;
   }
 
@@ -1525,117 +1367,88 @@ bool set_audio_layer_properties(
   return true;
 }
 
-bool toggle_layer_property_animation(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index) {
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+bool toggle_layer_property_animation(ProjectDocument &document,
+                                     std::uint32_t composition_id,
+                                     std::uint32_t layer_id,
+                                     PropertyDomain domain,
+                                     std::uint32_t slot_index,
+                                     std::uint32_t component_index) {
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition) {
     return false;
   }
 
-  AnimationChannel* channel = find_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = find_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   if (channel && !channel->keyframes.empty()) {
     layer->animation.channels.erase(
-        std::remove_if(
-            layer->animation.channels.begin(),
-            layer->animation.channels.end(),
-            [domain, slot_index, component_index](const AnimationChannel& entry) {
-              return entry.domain == domain &&
-                  entry.slot_index == slot_index &&
-                  entry.component_index == component_index;
-            }),
+        std::remove_if(layer->animation.channels.begin(),
+                       layer->animation.channels.end(),
+                       [domain, slot_index,
+                        component_index](const AnimationChannel &entry) {
+                         return entry.domain == domain &&
+                                entry.slot_index == slot_index &&
+                                entry.component_index == component_index;
+                       }),
         layer->animation.channels.end());
     mark_layer_animation_changed(*composition, *layer, domain);
     return true;
   }
 
-  if (!layer_supports_property_channel(
-          *layer,
-          domain,
-          slot_index,
-          component_index)) {
+  if (!layer_supports_property_channel(*layer, domain, slot_index,
+                                       component_index)) {
     return false;
   }
 
-  channel = ensure_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  channel = ensure_animation_channel(layer->animation, domain, slot_index,
+                                     component_index);
   if (!channel) {
     return false;
   }
   const FrameTime frame = composition->active_frame;
   channel->keyframes.clear();
   if (!upsert_animation_keyframe(
-          *channel,
-          frame,
-          evaluated_layer_channel_value(
-              *layer,
-              frame,
-              domain,
-              slot_index,
-              component_index))) {
+          *channel, frame,
+          evaluated_layer_channel_value(*layer, frame, domain, slot_index,
+                                        component_index))) {
     return false;
   }
   mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
-bool set_layer_property_keyframe(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    FrameTime frame,
-    float value) {
+bool set_layer_property_keyframe(ProjectDocument &document,
+                                 std::uint32_t composition_id,
+                                 std::uint32_t layer_id, PropertyDomain domain,
+                                 std::uint32_t slot_index,
+                                 std::uint32_t component_index, FrameTime frame,
+                                 float value) {
   const std::int64_t frame_units = frame.to_frame_units();
   if (!std::isfinite(value) || frame_units < 0) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition ||
       frame_units >=
           static_cast<std::int64_t>(composition->duration_frames) *
               static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
     return false;
   }
-  if (!layer_supports_property_channel(
-          *layer,
-          domain,
-          slot_index,
-          component_index)) {
+  if (!layer_supports_property_channel(*layer, domain, slot_index,
+                                       component_index)) {
     return false;
   }
 
-  AnimationChannel* channel = ensure_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = ensure_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   bool changed = false;
-  if (!channel || !upsert_animation_keyframe(*channel, frame, value, &changed)) {
+  if (!channel ||
+      !upsert_animation_keyframe(*channel, frame, value, &changed)) {
     return false;
   }
   if (changed) {
@@ -1645,33 +1458,23 @@ bool set_layer_property_keyframe(
 }
 
 bool delete_layer_property_keyframes(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    const FrameTime* frames,
+    ProjectDocument &document, std::uint32_t composition_id,
+    std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, const FrameTime *frames,
     std::size_t frame_count) {
   if (!frames || frame_count == 0u) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition) {
     return false;
   }
 
-  AnimationChannel* channel = find_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = find_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   if (!channel) {
     return true;
   }
@@ -1683,9 +1486,8 @@ bool delete_layer_property_keyframes(
   const std::size_t before_count = channel->keyframes.size();
   channel->keyframes.erase(
       std::remove_if(
-          channel->keyframes.begin(),
-          channel->keyframes.end(),
-          [&selected_frame_units](const AnimationKeyframe& keyframe) {
+          channel->keyframes.begin(), channel->keyframes.end(),
+          [&selected_frame_units](const AnimationKeyframe &keyframe) {
             return selected_frame_units.count(keyframe.frame.to_frame_units()) >
                    0u;
           }),
@@ -1695,14 +1497,14 @@ bool delete_layer_property_keyframes(
   }
   if (channel->keyframes.empty()) {
     layer->animation.channels.erase(
-        std::remove_if(
-            layer->animation.channels.begin(),
-            layer->animation.channels.end(),
-            [domain, slot_index, component_index](const AnimationChannel& entry) {
-              return entry.domain == domain &&
-                  entry.slot_index == slot_index &&
-                  entry.component_index == component_index;
-            }),
+        std::remove_if(layer->animation.channels.begin(),
+                       layer->animation.channels.end(),
+                       [domain, slot_index,
+                        component_index](const AnimationChannel &entry) {
+                         return entry.domain == domain &&
+                                entry.slot_index == slot_index &&
+                                entry.component_index == component_index;
+                       }),
         layer->animation.channels.end());
   }
   mark_layer_animation_changed(*composition, *layer, domain);
@@ -1710,35 +1512,24 @@ bool delete_layer_property_keyframes(
 }
 
 bool move_layer_property_keyframes(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    const FrameTime* frames,
-    std::size_t frame_count,
-    FrameTime frame_delta) {
+    ProjectDocument &document, std::uint32_t composition_id,
+    std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, const FrameTime *frames,
+    std::size_t frame_count, FrameTime frame_delta) {
   const std::int64_t frame_delta_units = frame_delta.to_frame_units();
   if (!frames || frame_count == 0u || frame_delta_units == 0) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition) {
     return false;
   }
 
-  AnimationChannel* channel = find_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = find_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   if (!channel) {
     return true;
   }
@@ -1748,7 +1539,7 @@ bool move_layer_property_keyframes(
     selected_frame_units.insert(frames[index].to_frame_units());
   }
   std::set<std::int64_t> target_frame_units;
-  for (const AnimationKeyframe& keyframe : channel->keyframes) {
+  for (const AnimationKeyframe &keyframe : channel->keyframes) {
     const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
     if (selected_frame_units.count(keyframe_units) == 0u) {
       continue;
@@ -1763,7 +1554,7 @@ bool move_layer_property_keyframes(
     }
   }
 
-  for (const AnimationKeyframe& keyframe : channel->keyframes) {
+  for (const AnimationKeyframe &keyframe : channel->keyframes) {
     const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
     if (selected_frame_units.count(keyframe_units) != 0u) {
       continue;
@@ -1774,57 +1565,44 @@ bool move_layer_property_keyframes(
   }
 
   bool moved = false;
-  for (AnimationKeyframe& keyframe : channel->keyframes) {
+  for (AnimationKeyframe &keyframe : channel->keyframes) {
     const std::int64_t keyframe_units = keyframe.frame.to_frame_units();
     if (selected_frame_units.count(keyframe_units) == 0u) {
       continue;
     }
-    keyframe.frame = FrameTime::from_frame_units(
-        keyframe_units + frame_delta_units);
+    keyframe.frame =
+        FrameTime::from_frame_units(keyframe_units + frame_delta_units);
     moved = true;
   }
   if (!moved) {
     return true;
   }
-  std::sort(
-      channel->keyframes.begin(),
-      channel->keyframes.end(),
-      [](const AnimationKeyframe& lhs, const AnimationKeyframe& rhs) {
-        return lhs.frame.to_frame_units() < rhs.frame.to_frame_units();
-      });
+  std::sort(channel->keyframes.begin(), channel->keyframes.end(),
+            [](const AnimationKeyframe &lhs, const AnimationKeyframe &rhs) {
+              return lhs.frame.to_frame_units() < rhs.frame.to_frame_units();
+            });
   mark_layer_animation_changed(*composition, *layer, domain);
   return true;
 }
 
 bool set_layer_property_keyframe_interpolation(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    const FrameTime* frames,
-    std::size_t frame_count,
-    AnimationInterpolationMode interpolation) {
+    ProjectDocument &document, std::uint32_t composition_id,
+    std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, const FrameTime *frames,
+    std::size_t frame_count, AnimationInterpolationMode interpolation) {
   if (!frames || frame_count == 0u) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition) {
     return false;
   }
 
-  AnimationChannel* channel = find_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = find_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   if (!channel) {
     return true;
   }
@@ -1834,7 +1612,7 @@ bool set_layer_property_keyframe_interpolation(
     selected_frame_units.insert(frames[index].to_frame_units());
   }
   bool changed = false;
-  for (AnimationKeyframe& keyframe : channel->keyframes) {
+  for (AnimationKeyframe &keyframe : channel->keyframes) {
     if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
     }
@@ -1851,43 +1629,29 @@ bool set_layer_property_keyframe_interpolation(
 }
 
 bool set_layer_property_keyframe_tangents(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    PropertyDomain domain,
-    std::uint32_t slot_index,
-    std::uint32_t component_index,
-    const FrameTime* frames,
-    std::size_t frame_count,
-    AnimationTangentMode in_tangent_mode,
-    AnimationTangentMode out_tangent_mode,
-    float in_tangent_slope,
-    float out_tangent_slope,
-    float in_tangent_frame_delta,
+    ProjectDocument &document, std::uint32_t composition_id,
+    std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, const FrameTime *frames,
+    std::size_t frame_count, AnimationTangentMode in_tangent_mode,
+    AnimationTangentMode out_tangent_mode, float in_tangent_slope,
+    float out_tangent_slope, float in_tangent_frame_delta,
     float out_tangent_frame_delta) {
-  if (!frames || frame_count == 0u ||
-      !std::isfinite(in_tangent_slope) ||
+  if (!frames || frame_count == 0u || !std::isfinite(in_tangent_slope) ||
       !std::isfinite(out_tangent_slope) ||
       !std::isfinite(in_tangent_frame_delta) ||
       !std::isfinite(out_tangent_frame_delta)) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = find_editable_layer_for_animation(
-      document,
-      composition_id,
-      layer_id,
-      &composition);
+  Composition *composition = nullptr;
+  Layer *layer = find_editable_layer_for_animation(document, composition_id,
+                                                   layer_id, &composition);
   if (!layer || !composition) {
     return false;
   }
 
-  AnimationChannel* channel = find_animation_channel(
-      layer->animation,
-      domain,
-      slot_index,
-      component_index);
+  AnimationChannel *channel = find_animation_channel(
+      layer->animation, domain, slot_index, component_index);
   if (!channel) {
     return true;
   }
@@ -1898,9 +1662,8 @@ bool set_layer_property_keyframe_tangents(
   }
   bool changed = false;
   for (std::size_t keyframe_index = 0u;
-       keyframe_index < channel->keyframes.size();
-       ++keyframe_index) {
-    AnimationKeyframe& keyframe = channel->keyframes[keyframe_index];
+       keyframe_index < channel->keyframes.size(); ++keyframe_index) {
+    AnimationKeyframe &keyframe = channel->keyframes[keyframe_index];
     if (selected_frame_units.count(keyframe.frame.to_frame_units()) == 0u) {
       continue;
     }
@@ -1917,8 +1680,7 @@ bool set_layer_property_keyframe_tangents(
               channel->keyframes[keyframe_index - 1u].frame.to_frame_units()) /
           static_cast<float>(FrameTime::kSubframeResolution);
       next_in_tangent_frame_delta = clamp_animation_bezier_explicit_frame_delta(
-          next_in_tangent_frame_delta,
-          segment_frame_delta);
+          next_in_tangent_frame_delta, segment_frame_delta);
     } else {
       next_in_tangent_frame_delta =
           std::max(std::abs(next_in_tangent_frame_delta), 0.000001f);
@@ -1935,8 +1697,7 @@ bool set_layer_property_keyframe_tangents(
           static_cast<float>(FrameTime::kSubframeResolution);
       next_out_tangent_frame_delta =
           clamp_animation_bezier_explicit_frame_delta(
-              next_out_tangent_frame_delta,
-              segment_frame_delta);
+              next_out_tangent_frame_delta, segment_frame_delta);
     } else {
       next_out_tangent_frame_delta =
           std::max(std::abs(next_out_tangent_frame_delta), 0.000001f);
@@ -1963,22 +1724,19 @@ bool set_layer_property_keyframe_tangents(
   return true;
 }
 
-bool delete_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id) {
+bool delete_layer(ProjectDocument &document, std::uint32_t composition_id,
+                  std::uint32_t layer_id) {
   if (layer_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
 
   auto layer_it = std::find_if(
-      composition->layers.begin(),
-      composition->layers.end(),
-      [layer_id](const Layer& layer) { return layer.id == layer_id; });
+      composition->layers.begin(), composition->layers.end(),
+      [layer_id](const Layer &layer) { return layer.id == layer_id; });
   if (layer_it == composition->layers.end()) {
     return false;
   }
@@ -1997,15 +1755,12 @@ bool delete_layer(
   return true;
 }
 
-bool move_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint32_t before_layer_id) {
+bool move_layer(ProjectDocument &document, std::uint32_t composition_id,
+                std::uint32_t layer_id, std::uint32_t before_layer_id) {
   if (layer_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
@@ -2027,8 +1782,7 @@ bool move_layer(
   if (before_layer_id != 0u && before_index == composition->layers.size()) {
     return false;
   }
-  if (before_layer_id == layer_id ||
-      layer_index == before_index ||
+  if (before_layer_id == layer_id || layer_index == before_index ||
       layer_index + 1u == before_index) {
     return true;
   }
@@ -2043,20 +1797,18 @@ bool move_layer(
   }
   const std::size_t insert_index =
       before_layer_id == 0u ? composition->layers.size() : before_index;
-  composition->layers.insert(
-      composition->layers.begin() + insert_index,
-      std::move(moving));
+  composition->layers.insert(composition->layers.begin() + insert_index,
+                             std::move(moving));
   ++composition->render_revision;
   ++composition->structure_revision;
   return true;
 }
 
-Layer* create_raster_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    ExposureCreationMode creation_mode,
-    std::uint32_t label_slot) {
-  Composition* composition = find_composition_by_id(document, composition_id);
+Layer *create_raster_layer(ProjectDocument &document,
+                           std::uint32_t composition_id,
+                           ExposureCreationMode creation_mode,
+                           std::uint32_t label_slot) {
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition || composition->width == 0u || composition->height == 0u ||
       label_slot > 16u) {
     return nullptr;
@@ -2073,19 +1825,17 @@ Layer* create_raster_layer(
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(composition->duration_frames);
-  layer.transform.anchor = {
-      static_cast<float>(composition->width) * 0.5f,
-      static_cast<float>(composition->height) * 0.5f};
+  layer.transform.anchor = {static_cast<float>(composition->width) * 0.5f,
+                            static_cast<float>(composition->height) * 0.5f};
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
 
-  RasterLayer& raster_layer = layer.content.raster;
+  RasterLayer &raster_layer = layer.content.raster;
   raster_layer.width = composition->width;
   raster_layer.height = composition->height;
   raster_layer.creation_mode = creation_mode;
-  raster_layer.fixed_exposure_length =
-      EngineDefaults::kFixedExposureLength;
+  raster_layer.fixed_exposure_length = EngineDefaults::kFixedExposureLength;
   raster_layer.pre_behavior =
       static_cast<PrePostBehavior>(EngineDefaults::kPreBehavior);
   raster_layer.post_behavior =
@@ -2099,35 +1849,29 @@ Layer* create_raster_layer(
   return &composition->layers.back();
 }
 
-bool composition_reference_would_cycle(
-    const ProjectDocument& document,
-    std::uint32_t parent_composition_id,
-    std::uint32_t source_composition_id) {
+bool composition_reference_would_cycle(const ProjectDocument &document,
+                                       std::uint32_t parent_composition_id,
+                                       std::uint32_t source_composition_id) {
   if (parent_composition_id == source_composition_id) {
     return true;
   }
   std::vector<std::uint32_t> stack;
-  return composition_reaches(
-      document,
-      source_composition_id,
-      parent_composition_id,
-      &stack);
+  return composition_reaches(document, source_composition_id,
+                             parent_composition_id, &stack);
 }
 
-Layer* create_composition_layer(
-    ProjectDocument& document,
-    std::uint32_t parent_composition_id,
-    std::uint32_t source_composition_id,
-    std::uint32_t label_slot) {
-  Composition* parent = find_composition_by_id(document, parent_composition_id);
-  const Composition* source = find_composition_by_id(document, source_composition_id);
+Layer *create_composition_layer(ProjectDocument &document,
+                                std::uint32_t parent_composition_id,
+                                std::uint32_t source_composition_id,
+                                std::uint32_t label_slot) {
+  Composition *parent = find_composition_by_id(document, parent_composition_id);
+  const Composition *source =
+      find_composition_by_id(document, source_composition_id);
   if (!parent || !source || label_slot > 16u) {
     return nullptr;
   }
-  if (composition_reference_would_cycle(
-          document,
-          parent_composition_id,
-          source_composition_id)) {
+  if (composition_reference_would_cycle(document, parent_composition_id,
+                                        source_composition_id)) {
     return nullptr;
   }
 
@@ -2143,9 +1887,8 @@ Layer* create_composition_layer(
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(parent->duration_frames);
   layer.content.composition.source_composition_id = source_composition_id;
-  layer.transform.anchor = {
-      static_cast<float>(source->width) * 0.5f,
-      static_cast<float>(source->height) * 0.5f};
+  layer.transform.anchor = {static_cast<float>(source->width) * 0.5f,
+                            static_cast<float>(source->height) * 0.5f};
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
@@ -2156,16 +1899,13 @@ Layer* create_composition_layer(
   return &parent->layers.back();
 }
 
-Layer* create_media_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    const MediaLayerContent& content,
-    FrameRange frame_range,
-    std::uint32_t label_slot,
-    const std::string& name) {
-  Composition* composition = find_composition_by_id(document, composition_id);
-  if (!composition || label_slot > 16u ||
-      frame_range.start_frame < 0 ||
+Layer *create_media_layer(ProjectDocument &document,
+                          std::uint32_t composition_id,
+                          const MediaLayerContent &content,
+                          FrameRange frame_range, std::uint32_t label_slot,
+                          const std::string &name) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition || label_slot > 16u || frame_range.start_frame < 0 ||
       frame_range.end_frame_exclusive <= frame_range.start_frame ||
       frame_range.end_frame_exclusive >
           static_cast<std::int64_t>(composition->duration_frames) ||
@@ -2183,9 +1923,8 @@ Layer* create_media_layer(
   layer.opacity = 1.0f;
   layer.frame_range = frame_range;
   layer.content.media = content;
-  layer.transform.anchor = {
-      static_cast<float>(content.width) * 0.5f,
-      static_cast<float>(content.height) * 0.5f};
+  layer.transform.anchor = {static_cast<float>(content.width) * 0.5f,
+                            static_cast<float>(content.height) * 0.5f};
   layer.render_revision = 1u;
   layer.transform_revision = 1u;
   layer.content_revision = 1u;
@@ -2197,16 +1936,13 @@ Layer* create_media_layer(
   return &composition->layers.back();
 }
 
-Layer* create_audio_layer(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    const AudioLayerContent& content,
-    FrameRange frame_range,
-    std::uint32_t label_slot,
-    const std::string& name) {
-  Composition* composition = find_composition_by_id(document, composition_id);
-  if (!composition || label_slot > 16u ||
-      frame_range.start_frame < 0 ||
+Layer *create_audio_layer(ProjectDocument &document,
+                          std::uint32_t composition_id,
+                          const AudioLayerContent &content,
+                          FrameRange frame_range, std::uint32_t label_slot,
+                          const std::string &name) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition || label_slot > 16u || frame_range.start_frame < 0 ||
       frame_range.end_frame_exclusive <= frame_range.start_frame ||
       frame_range.end_frame_exclusive >
           static_cast<std::int64_t>(composition->duration_frames) ||
@@ -2235,22 +1971,19 @@ Layer* create_audio_layer(
   return &composition->layers.back();
 }
 
-bool precompose_layers(
-    ProjectDocument& document,
-    std::uint32_t parent_composition_id,
-    const std::uint32_t* layer_ids,
-    std::size_t layer_count,
-    const std::string& name,
-    PrecomposeLayersResult* out_result,
-    std::uint32_t label_slot) {
+bool precompose_layers(ProjectDocument &document,
+                       std::uint32_t parent_composition_id,
+                       const std::uint32_t *layer_ids, std::size_t layer_count,
+                       const std::string &name,
+                       PrecomposeLayersResult *out_result,
+                       std::uint32_t label_slot) {
   if (!layer_ids || layer_count < 2u || !composition_name_valid(name) ||
-      label_slot > 16u ||
-      !out_result) {
+      label_slot > 16u || !out_result) {
     return false;
   }
   *out_result = PrecomposeLayersResult{};
 
-  Composition* parent = find_composition_by_id(document, parent_composition_id);
+  Composition *parent = find_composition_by_id(document, parent_composition_id);
   if (!parent || parent->width == 0u || parent->height == 0u ||
       parent->duration_frames == 0u) {
     return false;
@@ -2268,6 +2001,19 @@ bool precompose_layers(
     }
     selected_ids.push_back(layer_id);
   }
+  for (const Layer &layer : parent->layers) {
+    const bool target_selected =
+        std::find(selected_ids.begin(), selected_ids.end(), layer.id) !=
+        selected_ids.end();
+    for (const LayerMaskSlot &slot : layer.masks) {
+      const bool source_selected =
+          std::find(selected_ids.begin(), selected_ids.end(),
+                    slot.source_layer_id) != selected_ids.end();
+      if (target_selected != source_selected) {
+        return false;
+      }
+    }
+  }
 
   const std::uint32_t new_composition_id = next_composition_id(document);
   const std::uint32_t precomp_layer_id = next_layer_id(*parent);
@@ -2275,13 +2021,14 @@ bool precompose_layers(
       static_cast<FrameIndex>(parent->duration_frames);
   FrameIndex selected_start = parent_duration;
   FrameIndex selected_end = 0;
-  for (const Layer& layer : parent->layers) {
+  for (const Layer &layer : parent->layers) {
     if (std::find(selected_ids.begin(), selected_ids.end(), layer.id) ==
         selected_ids.end()) {
       continue;
     }
     selected_start = std::min(selected_start, layer.frame_range.start_frame);
-    selected_end = std::max(selected_end, layer.frame_range.end_frame_exclusive);
+    selected_end =
+        std::max(selected_end, layer.frame_range.end_frame_exclusive);
   }
   selected_start = std::max<FrameIndex>(0, selected_start);
   selected_end = std::min(parent_duration, selected_end);
@@ -2315,9 +2062,8 @@ bool precompose_layers(
   precomp_layer.frame_range.start_frame = selected_start;
   precomp_layer.frame_range.end_frame_exclusive = selected_end;
   precomp_layer.content.composition.source_composition_id = new_composition_id;
-  precomp_layer.transform.anchor = {
-      static_cast<float>(precomp.width) * 0.5f,
-      static_cast<float>(precomp.height) * 0.5f};
+  precomp_layer.transform.anchor = {static_cast<float>(precomp.width) * 0.5f,
+                                    static_cast<float>(precomp.height) * 0.5f};
   precomp_layer.render_revision = 1u;
   precomp_layer.transform_revision = 1u;
   precomp_layer.content_revision = 1u;
@@ -2326,10 +2072,9 @@ bool precompose_layers(
   next_parent_layers.reserve(parent->layers.size() - layer_count + 1u);
 
   bool inserted_precomp_layer = false;
-  for (const Layer& layer : parent->layers) {
-    const bool selected =
-        std::find(selected_ids.begin(), selected_ids.end(), layer.id) !=
-        selected_ids.end();
+  for (const Layer &layer : parent->layers) {
+    const bool selected = std::find(selected_ids.begin(), selected_ids.end(),
+                                    layer.id) != selected_ids.end();
     if (selected) {
       if (!inserted_precomp_layer) {
         next_parent_layers.push_back(precomp_layer);
@@ -2337,20 +2082,15 @@ bool precompose_layers(
       }
 
       Layer moved_layer = layer;
-      if (const RasterLayer* moved_raster = raster_content(moved_layer)) {
+      if (const RasterLayer *moved_raster = raster_content(moved_layer)) {
         std::vector<DrawingId> drawing_ids;
         if (!collect_raster_drawing_ids(*moved_raster, &drawing_ids)) {
           return false;
         }
         for (const DrawingId drawing_id : drawing_ids) {
-          out_result->raster_runtime_remaps.push_back(
-              RasterRuntimeRemap{
-                  parent_composition_id,
-                  moved_layer.id,
-                  drawing_id,
-                  new_composition_id,
-                  moved_layer.id,
-                  drawing_id});
+          out_result->raster_runtime_remaps.push_back(RasterRuntimeRemap{
+              parent_composition_id, moved_layer.id, drawing_id,
+              new_composition_id, moved_layer.id, drawing_id});
         }
       }
       precomp.layers.push_back(std::move(moved_layer));
@@ -2376,10 +2116,9 @@ bool precompose_layers(
   return validate_raster_layer_schema(document);
 }
 
-bool resolve_raster_drawing_for_frame(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    DrawingId* out_drawing_id) {
+bool resolve_raster_drawing_for_frame(const RasterLayer &raster_layer,
+                                      FrameTime frame,
+                                      DrawingId *out_drawing_id) {
   if (!out_drawing_id) {
     return false;
   }
@@ -2393,9 +2132,9 @@ bool resolve_raster_drawing_for_frame(
   return true;
 }
 
-const LayerTransform* find_layer_source_instance_transform(
-    const Layer& layer,
-    std::uint64_t source_instance_id) {
+const LayerTransform *
+find_layer_source_instance_transform(const Layer &layer,
+                                     std::uint64_t source_instance_id) {
   if (source_instance_id == 0u) {
     return nullptr;
   }
@@ -2406,21 +2145,22 @@ const LayerTransform* find_layer_source_instance_transform(
   return &it->second;
 }
 
-bool get_layer_source_instance_transform(
-    const ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id,
-    LayerTransform* out_transform) {
+bool get_layer_source_instance_transform(const ProjectDocument &document,
+                                         std::uint32_t composition_id,
+                                         std::uint32_t layer_id,
+                                         std::uint64_t source_instance_id,
+                                         LayerTransform *out_transform) {
   if (!out_transform || source_instance_id == 0u) {
     return false;
   }
-  const Composition* composition = find_composition_by_id(document, composition_id);
-  const Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  const Composition *composition =
+      find_composition_by_id(document, composition_id);
+  const Layer *layer =
+      composition ? find_layer_by_id(*composition, layer_id) : nullptr;
   if (!layer) {
     return false;
   }
-  if (const LayerTransform* transform_override =
+  if (const LayerTransform *transform_override =
           find_layer_source_instance_transform(*layer, source_instance_id)) {
     *out_transform = *transform_override;
   } else {
@@ -2429,23 +2169,23 @@ bool get_layer_source_instance_transform(
   return true;
 }
 
-bool set_layer_source_instance_transform(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id,
-    const LayerTransform& transform) {
+bool set_layer_source_instance_transform(ProjectDocument &document,
+                                         std::uint32_t composition_id,
+                                         std::uint32_t layer_id,
+                                         std::uint64_t source_instance_id,
+                                         const LayerTransform &transform) {
   if (source_instance_id == 0u || !layer_transform_is_finite(transform)) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
-  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  Composition *composition = find_composition_by_id(document, composition_id);
+  Layer *layer =
+      composition ? find_layer_by_id(*composition, layer_id) : nullptr;
   if (!composition || !layer) {
     return false;
   }
 
-  const auto [it, inserted] =
-      layer->source_instance_transforms.try_emplace(source_instance_id, transform);
+  const auto [it, inserted] = layer->source_instance_transforms.try_emplace(
+      source_instance_id, transform);
   if (!inserted) {
     if (it->second.position == transform.position &&
         it->second.scale == transform.scale &&
@@ -2461,16 +2201,16 @@ bool set_layer_source_instance_transform(
   return true;
 }
 
-bool reset_layer_source_instance_transform(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    std::uint64_t source_instance_id) {
+bool reset_layer_source_instance_transform(ProjectDocument &document,
+                                           std::uint32_t composition_id,
+                                           std::uint32_t layer_id,
+                                           std::uint64_t source_instance_id) {
   if (source_instance_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
-  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  Composition *composition = find_composition_by_id(document, composition_id);
+  Layer *layer =
+      composition ? find_layer_by_id(*composition, layer_id) : nullptr;
   if (!composition || !layer) {
     return false;
   }
@@ -2486,10 +2226,9 @@ bool reset_layer_source_instance_transform(
   return true;
 }
 
-bool resolve_raster_drawing_for_onion_skin(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    DrawingId* out_drawing_id) {
+bool resolve_raster_drawing_for_onion_skin(const RasterLayer &raster_layer,
+                                           FrameTime frame,
+                                           DrawingId *out_drawing_id) {
   if (!out_drawing_id) {
     return false;
   }
@@ -2508,49 +2247,46 @@ bool resolve_raster_drawing_for_onion_skin(
   }
   *out_drawing_id = result.drawing_id;
   if (onion_skin_project_debug_enabled()) {
-    ENGINE_LOG(
-        "[onion.debug] resolve frame=%lld drawing=%llu span=%llu state=%s exposures=%llu",
-        static_cast<long long>(frame.frame_index),
-        static_cast<unsigned long long>(result.drawing_id),
-        static_cast<unsigned long long>(result.span_index),
-        exposure_resolve_state_name(result.state),
-        static_cast<unsigned long long>(raster_layer.exposures.size()));
+    ENGINE_LOG("[onion.debug] resolve frame=%lld drawing=%llu span=%llu "
+               "state=%s exposures=%llu",
+               static_cast<long long>(frame.frame_index),
+               static_cast<unsigned long long>(result.drawing_id),
+               static_cast<unsigned long long>(result.span_index),
+               exposure_resolve_state_name(result.state),
+               static_cast<unsigned long long>(raster_layer.exposures.size()));
   }
   return true;
 }
 
-bool target_accepts_payload(
-    const ProjectDocument& document,
-    const RasterLayer& target_raster,
-    DrawingId drawing_id);
+bool target_accepts_payload(const ProjectDocument &document,
+                            const RasterLayer &target_raster,
+                            DrawingId drawing_id);
 
 namespace {
 
 bool push_onion_drawing_if_useful(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
+    const RasterLayer &raster_layer, FrameTime frame,
     DrawingId current_drawing_id,
-    const std::vector<DrawingId>* excluded_drawings,
-    std::vector<DrawingId>* drawings) {
+    const std::vector<DrawingId> *excluded_drawings,
+    std::vector<DrawingId> *drawings) {
   if (!drawings) {
     return false;
   }
 
   DrawingId drawing_id = kInvalidDrawingId;
-  if (!resolve_raster_drawing_for_onion_skin(
-          raster_layer,
-          frame,
-          &drawing_id) ||
-      drawing_id == kInvalidDrawingId ||
-      drawing_id == current_drawing_id) {
+  if (!resolve_raster_drawing_for_onion_skin(raster_layer, frame,
+                                             &drawing_id) ||
+      drawing_id == kInvalidDrawingId || drawing_id == current_drawing_id) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=%s",
-          static_cast<long long>(frame.frame_index),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id),
-          drawing_id == kInvalidDrawingId ? "invalid_or_unresolved" :
-              (drawing_id == current_drawing_id ? "current_drawing" : "resolve_failed"));
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=%s",
+                 static_cast<long long>(frame.frame_index),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id),
+                 drawing_id == kInvalidDrawingId
+                     ? "invalid_or_unresolved"
+                     : (drawing_id == current_drawing_id ? "current_drawing"
+                                                         : "resolve_failed"));
     }
     return false;
   }
@@ -2558,120 +2294,109 @@ bool push_onion_drawing_if_useful(
   if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
       drawings->end()) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_same_side",
-          static_cast<long long>(frame.frame_index),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id));
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=duplicate_same_side",
+                 static_cast<long long>(frame.frame_index),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id));
     }
     return false;
   }
   if (excluded_drawings &&
-      std::find(
-          excluded_drawings->begin(),
-          excluded_drawings->end(),
-          drawing_id) != excluded_drawings->end()) {
+      std::find(excluded_drawings->begin(), excluded_drawings->end(),
+                drawing_id) != excluded_drawings->end()) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_opposite_side",
-          static_cast<long long>(frame.frame_index),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id));
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=duplicate_opposite_side",
+                 static_cast<long long>(frame.frame_index),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id));
     }
     return false;
   }
 
   drawings->push_back(drawing_id);
   if (onion_skin_project_debug_enabled()) {
-    ENGINE_LOG(
-        "[onion.debug] candidate accept frame=%lld drawing=%llu current=%llu side_count=%llu",
-        static_cast<long long>(frame.frame_index),
-        static_cast<unsigned long long>(drawing_id),
-        static_cast<unsigned long long>(current_drawing_id),
-        static_cast<unsigned long long>(drawings->size()));
+    ENGINE_LOG("[onion.debug] candidate accept frame=%lld drawing=%llu "
+               "current=%llu side_count=%llu",
+               static_cast<long long>(frame.frame_index),
+               static_cast<unsigned long long>(drawing_id),
+               static_cast<unsigned long long>(current_drawing_id),
+               static_cast<unsigned long long>(drawings->size()));
   }
   return true;
 }
 
 bool push_onion_drawing_id_if_useful(
-    FrameIndex sample_frame,
-    DrawingId drawing_id,
-    DrawingId current_drawing_id,
-    const std::vector<DrawingId>* excluded_drawings,
-    std::vector<DrawingId>* drawings) {
+    FrameIndex sample_frame, DrawingId drawing_id, DrawingId current_drawing_id,
+    const std::vector<DrawingId> *excluded_drawings,
+    std::vector<DrawingId> *drawings) {
   if (!drawings) {
     return false;
   }
 
   if (drawing_id == kInvalidDrawingId || drawing_id == current_drawing_id) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=%s",
-          static_cast<long long>(sample_frame),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id),
-          drawing_id == kInvalidDrawingId ? "invalid_or_unresolved" : "current_drawing");
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=%s",
+                 static_cast<long long>(sample_frame),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id),
+                 drawing_id == kInvalidDrawingId ? "invalid_or_unresolved"
+                                                 : "current_drawing");
     }
     return false;
   }
   if (std::find(drawings->begin(), drawings->end(), drawing_id) !=
       drawings->end()) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_same_side",
-          static_cast<long long>(sample_frame),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id));
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=duplicate_same_side",
+                 static_cast<long long>(sample_frame),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id));
     }
     return false;
   }
   if (excluded_drawings &&
-      std::find(
-          excluded_drawings->begin(),
-          excluded_drawings->end(),
-          drawing_id) != excluded_drawings->end()) {
+      std::find(excluded_drawings->begin(), excluded_drawings->end(),
+                drawing_id) != excluded_drawings->end()) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG(
-          "[onion.debug] candidate reject frame=%lld drawing=%llu current=%llu reason=duplicate_opposite_side",
-          static_cast<long long>(sample_frame),
-          static_cast<unsigned long long>(drawing_id),
-          static_cast<unsigned long long>(current_drawing_id));
+      ENGINE_LOG("[onion.debug] candidate reject frame=%lld drawing=%llu "
+                 "current=%llu reason=duplicate_opposite_side",
+                 static_cast<long long>(sample_frame),
+                 static_cast<unsigned long long>(drawing_id),
+                 static_cast<unsigned long long>(current_drawing_id));
     }
     return false;
   }
 
   drawings->push_back(drawing_id);
   if (onion_skin_project_debug_enabled()) {
-    ENGINE_LOG(
-        "[onion.debug] candidate accept frame=%lld drawing=%llu current=%llu side_count=%llu",
-        static_cast<long long>(sample_frame),
-        static_cast<unsigned long long>(drawing_id),
-        static_cast<unsigned long long>(current_drawing_id),
-        static_cast<unsigned long long>(drawings->size()));
+    ENGINE_LOG("[onion.debug] candidate accept frame=%lld drawing=%llu "
+               "current=%llu side_count=%llu",
+               static_cast<long long>(sample_frame),
+               static_cast<unsigned long long>(drawing_id),
+               static_cast<unsigned long long>(current_drawing_id),
+               static_cast<unsigned long long>(drawings->size()));
   }
   return true;
 }
 
 void collect_timeline_frame_onion_drawings(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    std::int64_t duration_frames,
-    const OnionSkinSettings& settings,
-    DrawingId current_drawing_id,
-    std::vector<DrawingId>* out_previous_drawings,
-    std::vector<DrawingId>* out_next_drawings) {
+    const RasterLayer &raster_layer, FrameTime frame,
+    std::int64_t duration_frames, const OnionSkinSettings &settings,
+    DrawingId current_drawing_id, std::vector<DrawingId> *out_previous_drawings,
+    std::vector<DrawingId> *out_next_drawings) {
   for (std::uint32_t offset = 1u; offset <= settings.previous_count; ++offset) {
     const std::int64_t frame_index =
         frame.frame_index - static_cast<std::int64_t>(offset);
     if (frame_index < 0) {
       continue;
     }
-    push_onion_drawing_if_useful(
-        raster_layer,
-        FrameTime{frame_index},
-        current_drawing_id,
-        nullptr,
-        out_previous_drawings);
+    push_onion_drawing_if_useful(raster_layer, FrameTime{frame_index},
+                                 current_drawing_id, nullptr,
+                                 out_previous_drawings);
   }
 
   for (std::uint32_t offset = 1u; offset <= settings.next_count; ++offset) {
@@ -2680,23 +2405,17 @@ void collect_timeline_frame_onion_drawings(
     if (frame_index >= duration_frames) {
       continue;
     }
-    push_onion_drawing_if_useful(
-        raster_layer,
-        FrameTime{frame_index},
-        current_drawing_id,
-        out_previous_drawings,
-        out_next_drawings);
+    push_onion_drawing_if_useful(raster_layer, FrameTime{frame_index},
+                                 current_drawing_id, out_previous_drawings,
+                                 out_next_drawings);
   }
 }
 
 void collect_distinct_drawing_onion_drawings(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    std::int64_t duration_frames,
-    const OnionSkinSettings& settings,
-    DrawingId current_drawing_id,
-    std::vector<DrawingId>* out_previous_drawings,
-    std::vector<DrawingId>* out_next_drawings) {
+    const RasterLayer &raster_layer, FrameTime frame,
+    std::int64_t duration_frames, const OnionSkinSettings &settings,
+    DrawingId current_drawing_id, std::vector<DrawingId> *out_previous_drawings,
+    std::vector<DrawingId> *out_next_drawings) {
   if (!out_previous_drawings || !out_next_drawings) {
     return;
   }
@@ -2710,15 +2429,12 @@ void collect_distinct_drawing_onion_drawings(
     }
     const FrameIndex sample_frame =
         std::max<FrameIndex>(it->start, frame.frame_index - 1);
-    push_onion_drawing_id_if_useful(
-        sample_frame,
-        it->drawing_id,
-        current_drawing_id,
-        nullptr,
-        out_previous_drawings);
+    push_onion_drawing_id_if_useful(sample_frame, it->drawing_id,
+                                    current_drawing_id, nullptr,
+                                    out_previous_drawings);
   }
 
-  for (const ExposureSpan& exposure : raster_layer.exposures) {
+  for (const ExposureSpan &exposure : raster_layer.exposures) {
     if (out_next_drawings->size() >= settings.next_count) {
       break;
     }
@@ -2731,24 +2447,19 @@ void collect_distinct_drawing_onion_drawings(
     if (sample_frame >= duration_frames) {
       continue;
     }
-    push_onion_drawing_id_if_useful(
-        sample_frame,
-        exposure.drawing_id,
-        current_drawing_id,
-        out_previous_drawings,
-        out_next_drawings);
+    push_onion_drawing_id_if_useful(sample_frame, exposure.drawing_id,
+                                    current_drawing_id, out_previous_drawings,
+                                    out_next_drawings);
   }
 }
 
 } // namespace
 
 bool collect_raster_drawings_for_onion_skin(
-    const RasterLayer& raster_layer,
-    FrameTime frame,
-    std::int64_t duration_frames,
-    const OnionSkinSettings& settings,
-    std::vector<DrawingId>* out_previous_drawings,
-    std::vector<DrawingId>* out_next_drawings) {
+    const RasterLayer &raster_layer, FrameTime frame,
+    std::int64_t duration_frames, const OnionSkinSettings &settings,
+    std::vector<DrawingId> *out_previous_drawings,
+    std::vector<DrawingId> *out_next_drawings) {
   if (!out_previous_drawings || !out_next_drawings) {
     return false;
   }
@@ -2757,32 +2468,32 @@ bool collect_raster_drawings_for_onion_skin(
 
   if (onion_skin_project_debug_enabled()) {
     ENGINE_LOG(
-        "[onion.debug] collect start frame=%lld duration=%lld enabled=%d sampling=%u prev_count=%u next_count=%u exposures=%llu",
+        "[onion.debug] collect start frame=%lld duration=%lld enabled=%d "
+        "sampling=%u prev_count=%u next_count=%u exposures=%llu",
         static_cast<long long>(frame.frame_index),
-        static_cast<long long>(duration_frames),
-        settings.enabled ? 1 : 0,
-        static_cast<unsigned>(settings.sampling),
-        settings.previous_count,
+        static_cast<long long>(duration_frames), settings.enabled ? 1 : 0,
+        static_cast<unsigned>(settings.sampling), settings.previous_count,
         settings.next_count,
         static_cast<unsigned long long>(raster_layer.exposures.size()));
-    for (std::size_t index = 0u; index < raster_layer.exposures.size(); ++index) {
-      const ExposureSpan& exposure = raster_layer.exposures[index];
-      ENGINE_LOG(
-          "[onion.debug] exposure index=%llu start=%lld length=%lld drawing=%llu",
-          static_cast<unsigned long long>(index),
-          static_cast<long long>(exposure.start),
-          static_cast<long long>(exposure.length),
-          static_cast<unsigned long long>(exposure.drawing_id));
+    for (std::size_t index = 0u; index < raster_layer.exposures.size();
+         ++index) {
+      const ExposureSpan &exposure = raster_layer.exposures[index];
+      ENGINE_LOG("[onion.debug] exposure index=%llu start=%lld length=%lld "
+                 "drawing=%llu",
+                 static_cast<unsigned long long>(index),
+                 static_cast<long long>(exposure.start),
+                 static_cast<long long>(exposure.length),
+                 static_cast<unsigned long long>(exposure.drawing_id));
     }
   }
 
-  if (!settings.enabled || duration_frames <= 0 ||
-      frame.to_frame_units() < 0 ||
+  if (!settings.enabled || duration_frames <= 0 || frame.to_frame_units() < 0 ||
       frame.to_frame_units() >=
           duration_frames *
               static_cast<std::int64_t>(FrameTime::kSubframeResolution)) {
     if (onion_skin_project_debug_enabled()) {
-      ENGINE_LOG("[onion.debug] collect early_exit frame=%lld", static_cast<long long>(frame.frame_index));
+      ENGINE_LOG("[onion.debug] collect early_exit frame=%lld",
+                 static_cast<long long>(frame.frame_index));
     }
     return true;
   }
@@ -2793,24 +2504,19 @@ bool collect_raster_drawings_for_onion_skin(
     current_drawing_id = current.drawing_id;
   }
   if (onion_skin_project_debug_enabled()) {
-    ENGINE_LOG(
-        "[onion.debug] current frame=%lld resolved=%d drawing=%llu span=%llu state=%s",
-        static_cast<long long>(frame.frame_index),
-        current_drawing_id == kInvalidDrawingId ? 0 : 1,
-        static_cast<unsigned long long>(current_drawing_id),
-        static_cast<unsigned long long>(current.span_index),
-        exposure_resolve_state_name(current.state));
+    ENGINE_LOG("[onion.debug] current frame=%lld resolved=%d drawing=%llu "
+               "span=%llu state=%s",
+               static_cast<long long>(frame.frame_index),
+               current_drawing_id == kInvalidDrawingId ? 0 : 1,
+               static_cast<unsigned long long>(current_drawing_id),
+               static_cast<unsigned long long>(current.span_index),
+               exposure_resolve_state_name(current.state));
   }
 
   if (settings.sampling == OnionSkinSampling::ByTimelineFrame) {
     collect_timeline_frame_onion_drawings(
-        raster_layer,
-        frame,
-        duration_frames,
-        settings,
-        current_drawing_id,
-        out_previous_drawings,
-        out_next_drawings);
+        raster_layer, frame, duration_frames, settings, current_drawing_id,
+        out_previous_drawings, out_next_drawings);
     if (onion_skin_project_debug_enabled()) {
       ENGINE_LOG(
           "[onion.debug] collect result sampling=timeline previous=%s next=%s",
@@ -2821,13 +2527,8 @@ bool collect_raster_drawings_for_onion_skin(
   }
 
   collect_distinct_drawing_onion_drawings(
-      raster_layer,
-      frame,
-      duration_frames,
-      settings,
-      current_drawing_id,
-      out_previous_drawings,
-      out_next_drawings);
+      raster_layer, frame, duration_frames, settings, current_drawing_id,
+      out_previous_drawings, out_next_drawings);
   if (onion_skin_project_debug_enabled()) {
     ENGINE_LOG(
         "[onion.debug] collect result sampling=distinct previous=%s next=%s",
@@ -2837,28 +2538,20 @@ bool collect_raster_drawings_for_onion_skin(
   return true;
 }
 
-bool ensure_raster_drawing_for_edit(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    DrawingId* out_drawing_id) {
+bool ensure_raster_drawing_for_edit(ProjectDocument &document,
+                                    std::uint32_t composition_id,
+                                    std::uint32_t layer_id, FrameTime frame,
+                                    DrawingId *out_drawing_id) {
   if (!out_drawing_id) {
     return false;
   }
   *out_drawing_id = kInvalidDrawingId;
 
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster) ||
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster) ||
       !layer->visible) {
     return false;
   }
@@ -2872,18 +2565,13 @@ bool ensure_raster_drawing_for_edit(
 
   const DrawingId new_drawing_id =
       next_raster_drawing_id(document, composition_id, layer_id);
-  if (!apply_creation_mode_exposure(
-          *raster,
-          frame.frame_index,
-          raster_layer_edit_end(*composition, *layer),
-          new_drawing_id)) {
+  if (!apply_creation_mode_exposure(*raster, frame.frame_index,
+                                    raster_layer_edit_end(*composition, *layer),
+                                    new_drawing_id)) {
     return false;
   }
-  if (!register_raster_payload(
-          document,
-          new_drawing_id,
-          raster->width,
-          raster->height)) {
+  if (!register_raster_payload(document, new_drawing_id, raster->width,
+                               raster->height)) {
     return false;
   }
 
@@ -2895,45 +2583,31 @@ bool ensure_raster_drawing_for_edit(
   return true;
 }
 
-bool create_blank_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    DrawingId* out_drawing_id) {
+bool create_blank_frame(ProjectDocument &document, std::uint32_t composition_id,
+                        std::uint32_t layer_id, FrameTime frame,
+                        DrawingId *out_drawing_id) {
   if (!out_drawing_id) {
     return false;
   }
   *out_drawing_id = kInvalidDrawingId;
 
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster)) {
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster)) {
     return false;
   }
 
   const DrawingId drawing_id =
       next_raster_drawing_id(document, composition_id, layer_id);
-  if (!apply_creation_mode_exposure(
-          *raster,
-          frame.frame_index,
-          raster_layer_edit_end(*composition, *layer),
-          drawing_id)) {
+  if (!apply_creation_mode_exposure(*raster, frame.frame_index,
+                                    raster_layer_edit_end(*composition, *layer),
+                                    drawing_id)) {
     return false;
   }
-  if (!register_raster_payload(
-          document,
-          drawing_id,
-          raster->width,
-          raster->height)) {
+  if (!register_raster_payload(document, drawing_id, raster->width,
+                               raster->height)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
@@ -2941,30 +2615,22 @@ bool create_blank_frame(
   return true;
 }
 
-bool duplicate_drawing_at_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    DrawingId* out_source_drawing_id,
-    DrawingId* out_new_drawing_id) {
+bool duplicate_drawing_at_frame(ProjectDocument &document,
+                                std::uint32_t composition_id,
+                                std::uint32_t layer_id, FrameTime frame,
+                                DrawingId *out_source_drawing_id,
+                                DrawingId *out_new_drawing_id) {
   if (!out_source_drawing_id || !out_new_drawing_id) {
     return false;
   }
   *out_source_drawing_id = kInvalidDrawingId;
   *out_new_drawing_id = kInvalidDrawingId;
 
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster)) {
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster)) {
     return false;
   }
   RasterDrawingResolveResult resolved;
@@ -2975,23 +2641,19 @@ bool duplicate_drawing_at_frame(
 
   const DrawingId drawing_id =
       next_raster_drawing_id(document, composition_id, layer_id);
-  if (!apply_creation_mode_exposure(
-          *raster,
-          frame.frame_index,
-          raster_layer_edit_end(*composition, *layer),
-          drawing_id)) {
+  if (!apply_creation_mode_exposure(*raster, frame.frame_index,
+                                    raster_layer_edit_end(*composition, *layer),
+                                    drawing_id)) {
     return false;
   }
-  if (!register_raster_payload(
-          document,
-          drawing_id,
-          raster->width,
-          raster->height)) {
+  if (!register_raster_payload(document, drawing_id, raster->width,
+                               raster->height)) {
     return false;
   }
-  if (const LayerTransform* source_transform_override =
+  if (const LayerTransform *source_transform_override =
           find_layer_source_instance_transform(*layer, resolved.drawing_id)) {
-    layer->source_instance_transforms.emplace(drawing_id, *source_transform_override);
+    layer->source_instance_transforms.emplace(drawing_id,
+                                              *source_transform_override);
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
   *out_source_drawing_id = resolved.drawing_id;
@@ -2999,39 +2661,29 @@ bool duplicate_drawing_at_frame(
   return true;
 }
 
-bool create_frame_reference_at_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame,
-    DrawingId drawing_id) {
+bool create_frame_reference_at_frame(ProjectDocument &document,
+                                     std::uint32_t composition_id,
+                                     std::uint32_t layer_id, FrameTime frame,
+                                     DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId ||
       !drawing_id_exists(document, composition_id, layer_id, drawing_id)) {
     return false;
   }
 
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster)) {
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster)) {
     return false;
   }
   if (!target_accepts_payload(document, *raster, drawing_id)) {
     return false;
   }
 
-  if (!apply_creation_mode_exposure(
-          *raster,
-          frame.frame_index,
-          raster_layer_edit_end(*composition, *layer),
-          drawing_id)) {
+  if (!apply_creation_mode_exposure(*raster, frame.frame_index,
+                                    raster_layer_edit_end(*composition, *layer),
+                                    drawing_id)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
@@ -3039,19 +2691,18 @@ bool create_frame_reference_at_frame(
 }
 
 bool delete_raster_payload_references(
-    ProjectDocument& document,
-    DrawingId drawing_id,
-    std::vector<std::uint32_t>* out_changed_composition_ids) {
+    ProjectDocument &document, DrawingId drawing_id,
+    std::vector<std::uint32_t> *out_changed_composition_ids) {
   if (drawing_id == kInvalidDrawingId || !out_changed_composition_ids) {
     return false;
   }
 
   ProjectDocument next_document = document;
   std::vector<std::uint32_t> changed_composition_ids;
-  for (Composition& composition : next_document.compositions) {
+  for (Composition &composition : next_document.compositions) {
     bool composition_changed = false;
-    for (Layer& layer : composition.layers) {
-      RasterLayer* raster = raster_content(layer);
+    for (Layer &layer : composition.layers) {
+      RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
@@ -3063,14 +2714,12 @@ bool delete_raster_payload_references(
       updated_exposures.reserve(raster->exposures.size());
 
       std::vector<ExposureSpan> sorted_exposures = raster->exposures;
-      std::sort(
-          sorted_exposures.begin(),
-          sorted_exposures.end(),
-          [](const ExposureSpan& left, const ExposureSpan& right) {
-            return left.start < right.start;
-          });
+      std::sort(sorted_exposures.begin(), sorted_exposures.end(),
+                [](const ExposureSpan &left, const ExposureSpan &right) {
+                  return left.start < right.start;
+                });
 
-      for (const ExposureSpan& exposure : sorted_exposures) {
+      for (const ExposureSpan &exposure : sorted_exposures) {
         FrameIndex adjusted_start = exposure.start - cumulative_shift;
         if (exposure.drawing_id == drawing_id) {
           if (!has_pending_gap) {
@@ -3110,12 +2759,11 @@ bool delete_raster_payload_references(
     return false;
   }
   next_document.raster_payloads.erase(
-      std::remove_if(
-          next_document.raster_payloads.begin(),
-          next_document.raster_payloads.end(),
-          [drawing_id](const RasterPayloadDescriptor& payload) {
-            return payload.drawing_id == drawing_id;
-          }),
+      std::remove_if(next_document.raster_payloads.begin(),
+                     next_document.raster_payloads.end(),
+                     [drawing_id](const RasterPayloadDescriptor &payload) {
+                       return payload.drawing_id == drawing_id;
+                     }),
       next_document.raster_payloads.end());
   document = std::move(next_document);
   *out_changed_composition_ids = std::move(changed_composition_ids);
@@ -3123,17 +2771,15 @@ bool delete_raster_payload_references(
 }
 
 bool delete_unused_raster_payloads(
-    ProjectDocument& document,
-    std::vector<DrawingId>* out_deleted_payloads) {
+    ProjectDocument &document, std::vector<DrawingId> *out_deleted_payloads) {
   if (!out_deleted_payloads) {
     return false;
   }
   out_deleted_payloads->clear();
   std::vector<RasterPayloadDescriptor> kept;
   kept.reserve(document.raster_payloads.size());
-  for (const RasterPayloadDescriptor& payload : document.raster_payloads) {
-    if (payload.drawing_id == kInvalidDrawingId ||
-        payload.width == 0u ||
+  for (const RasterPayloadDescriptor &payload : document.raster_payloads) {
+    if (payload.drawing_id == kInvalidDrawingId || payload.width == 0u ||
         payload.height == 0u) {
       return false;
     }
@@ -3147,22 +2793,13 @@ bool delete_unused_raster_payloads(
   return true;
 }
 
-bool insert_hold_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame) {
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster)) {
+bool insert_hold_frame(ProjectDocument &document, std::uint32_t composition_id,
+                       std::uint32_t layer_id, FrameTime frame) {
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster)) {
     return false;
   }
 
@@ -3173,7 +2810,7 @@ bool insert_hold_frame(
   }
 
   for (std::size_t index = 0u; index < raster->exposures.size(); ++index) {
-    ExposureSpan& exposure = raster->exposures[index];
+    ExposureSpan &exposure = raster->exposures[index];
     if (index == resolved.span_index) {
       ++exposure.length;
     } else if (exposure.start > raster->exposures[resolved.span_index].start) {
@@ -3182,73 +2819,57 @@ bool insert_hold_frame(
   }
   const FrameIndex duration =
       static_cast<FrameIndex>(composition->duration_frames);
-  for (ExposureSpan& exposure : raster->exposures) {
+  for (ExposureSpan &exposure : raster->exposures) {
     if (exposure.start < duration && span_end_exclusive(exposure) > duration) {
       exposure.length = duration - exposure.start;
     }
   }
   raster->exposures.erase(
-      std::remove_if(
-          raster->exposures.begin(),
-          raster->exposures.end(),
-          [duration](const ExposureSpan& exposure) {
-            return exposure.start >= duration || exposure.length <= 0;
-          }),
+      std::remove_if(raster->exposures.begin(), raster->exposures.end(),
+                     [duration](const ExposureSpan &exposure) {
+                       return exposure.start >= duration ||
+                              exposure.length <= 0;
+                     }),
       raster->exposures.end());
   coalesce_exposure_spans(*raster);
   mark_raster_exposure_changed(*composition, *layer, *raster);
   return true;
 }
 
-bool clear_exposure_at_frame(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameTime frame) {
-  Composition* composition = nullptr;
-  Layer* layer = nullptr;
-  RasterLayer* raster = nullptr;
-  if (!find_raster_frame_target(
-          document,
-          composition_id,
-          layer_id,
-          frame,
-          &composition,
-          &layer,
-          &raster)) {
+bool clear_exposure_at_frame(ProjectDocument &document,
+                             std::uint32_t composition_id,
+                             std::uint32_t layer_id, FrameTime frame) {
+  Composition *composition = nullptr;
+  Layer *layer = nullptr;
+  RasterLayer *raster = nullptr;
+  if (!find_raster_frame_target(document, composition_id, layer_id, frame,
+                                &composition, &layer, &raster)) {
     return false;
   }
-  if (!replace_exposure_range(
-          *raster,
-          frame.frame_index,
-          1,
-          kInvalidDrawingId)) {
+  if (!replace_exposure_range(*raster, frame.frame_index, 1,
+                              kInvalidDrawingId)) {
     return false;
   }
   mark_raster_exposure_changed(*composition, *layer, *raster);
   return true;
 }
 
-bool set_raster_exposure_frame_range(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    FrameIndex original_start,
-    FrameRange frame_range) {
-  if (original_start < 0 ||
-      frame_range.start_frame < 0 ||
+bool set_raster_exposure_frame_range(ProjectDocument &document,
+                                     std::uint32_t composition_id,
+                                     std::uint32_t layer_id,
+                                     FrameIndex original_start,
+                                     FrameRange frame_range) {
+  if (original_start < 0 || frame_range.start_frame < 0 ||
       frame_range.end_frame_exclusive <= frame_range.start_frame) {
     return false;
   }
 
-  Composition* composition = find_composition_by_id(document, composition_id);
-  Layer* layer = composition ? find_layer_by_id(*composition, layer_id) : nullptr;
-  RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-  if (!composition ||
-      composition->duration_frames == 0u ||
-      !layer ||
-      layer->locked ||
-      !raster) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  Layer *layer =
+      composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  RasterLayer *raster = layer ? raster_content(*layer) : nullptr;
+  if (!composition || composition->duration_frames == 0u || !layer ||
+      layer->locked || !raster) {
     return false;
   }
 
@@ -3256,20 +2877,17 @@ bool set_raster_exposure_frame_range(
       static_cast<FrameIndex>(composition->duration_frames);
   const FrameIndex layer_start =
       std::max<FrameIndex>(0, layer->frame_range.start_frame);
-  const FrameIndex layer_end =
-      std::min<FrameIndex>(composition_duration, layer->frame_range.end_frame_exclusive);
-  if (layer_end <= layer_start ||
-      frame_range.start_frame < layer_start ||
+  const FrameIndex layer_end = std::min<FrameIndex>(
+      composition_duration, layer->frame_range.end_frame_exclusive);
+  if (layer_end <= layer_start || frame_range.start_frame < layer_start ||
       frame_range.end_frame_exclusive > layer_end) {
     return false;
   }
 
-  auto it = std::find_if(
-      raster->exposures.begin(),
-      raster->exposures.end(),
-      [original_start](const ExposureSpan& exposure) {
-        return exposure.start == original_start;
-      });
+  auto it = std::find_if(raster->exposures.begin(), raster->exposures.end(),
+                         [original_start](const ExposureSpan &exposure) {
+                           return exposure.start == original_start;
+                         });
   if (it == raster->exposures.end()) {
     return false;
   }
@@ -3277,7 +2895,7 @@ bool set_raster_exposure_frame_range(
   const FrameIndex original_end = span_end_exclusive(*it);
   FrameIndex min_start = layer_start;
   FrameIndex max_end = layer_end;
-  for (const ExposureSpan& exposure : raster->exposures) {
+  for (const ExposureSpan &exposure : raster->exposures) {
     if (&exposure == &(*it)) {
       continue;
     }
@@ -3297,8 +2915,7 @@ bool set_raster_exposure_frame_range(
       max_end = std::min(max_end, exposure.start);
     }
   }
-  if (max_end <= min_start ||
-      frame_range.start_frame < min_start ||
+  if (max_end <= min_start || frame_range.start_frame < min_start ||
       frame_range.end_frame_exclusive > max_end) {
     return false;
   }
@@ -3310,23 +2927,19 @@ bool set_raster_exposure_frame_range(
   return true;
 }
 
-bool find_exact_exposure_span(
-    RasterLayer& raster,
-    FrameIndex start,
-    FrameIndex length,
-    DrawingId drawing_id,
-    std::vector<ExposureSpan>::iterator* out_it) {
+bool find_exact_exposure_span(RasterLayer &raster, FrameIndex start,
+                              FrameIndex length, DrawingId drawing_id,
+                              std::vector<ExposureSpan>::iterator *out_it) {
   if (!out_it || length <= 0) {
     return false;
   }
-  auto it = std::find_if(
-      raster.exposures.begin(),
-      raster.exposures.end(),
-      [start, length, drawing_id](const ExposureSpan& exposure) {
-        return exposure.start == start &&
-               exposure.length == length &&
-               exposure.drawing_id == drawing_id;
-      });
+  auto it =
+      std::find_if(raster.exposures.begin(), raster.exposures.end(),
+                   [start, length, drawing_id](const ExposureSpan &exposure) {
+                     return exposure.start == start &&
+                            exposure.length == length &&
+                            exposure.drawing_id == drawing_id;
+                   });
   if (it == raster.exposures.end()) {
     return false;
   }
@@ -3334,11 +2947,8 @@ bool find_exact_exposure_span(
   return true;
 }
 
-bool raster_layer_bounds(
-    const Composition& composition,
-    const Layer& layer,
-    FrameIndex* out_start,
-    FrameIndex* out_end) {
+bool raster_layer_bounds(const Composition &composition, const Layer &layer,
+                         FrameIndex *out_start, FrameIndex *out_end) {
   if (!out_start || !out_end || composition.duration_frames == 0u) {
     return false;
   }
@@ -3356,15 +2966,13 @@ bool raster_layer_bounds(
   return true;
 }
 
-bool raster_payload_dimensions(
-    const ProjectDocument& document,
-    DrawingId drawing_id,
-    std::uint32_t* out_width,
-    std::uint32_t* out_height) {
+bool raster_payload_dimensions(const ProjectDocument &document,
+                               DrawingId drawing_id, std::uint32_t *out_width,
+                               std::uint32_t *out_height) {
   if (!out_width || !out_height || drawing_id == kInvalidDrawingId) {
     return false;
   }
-  if (const RasterPayloadDescriptor* payload =
+  if (const RasterPayloadDescriptor *payload =
           find_raster_payload_descriptor(document, drawing_id)) {
     *out_width = payload->width;
     *out_height = payload->height;
@@ -3373,13 +2981,13 @@ bool raster_payload_dimensions(
   bool found = false;
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
-      for (const ExposureSpan& exposure : raster->exposures) {
+      for (const ExposureSpan &exposure : raster->exposures) {
         if (exposure.drawing_id != drawing_id) {
           continue;
         }
@@ -3403,29 +3011,26 @@ bool raster_payload_dimensions(
   return true;
 }
 
-bool target_accepts_payload(
-    const ProjectDocument& document,
-    const RasterLayer& target_raster,
-    DrawingId drawing_id) {
+bool target_accepts_payload(const ProjectDocument &document,
+                            const RasterLayer &target_raster,
+                            DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
     return true;
   }
   std::uint32_t width = 0u;
   std::uint32_t height = 0u;
   return raster_payload_dimensions(document, drawing_id, &width, &height) &&
-         target_raster.width == width &&
-         target_raster.height == height;
+         target_raster.width == width && target_raster.height == height;
 }
 
 namespace {
 
-bool raster_layer_contains_drawing_id(
-    const RasterLayer& raster_layer,
-    DrawingId drawing_id) {
+bool raster_layer_contains_drawing_id(const RasterLayer &raster_layer,
+                                      DrawingId drawing_id) {
   if (drawing_id == kInvalidDrawingId) {
     return false;
   }
-  for (const ExposureSpan& exposure : raster_layer.exposures) {
+  for (const ExposureSpan &exposure : raster_layer.exposures) {
     if (exposure.drawing_id == drawing_id) {
       return true;
     }
@@ -3433,14 +3038,13 @@ bool raster_layer_contains_drawing_id(
   return false;
 }
 
-}  // namespace
+} // namespace
 
-bool batch_edit_raster_exposures(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    RasterCelEditOperation operation,
-    const RasterCelEditSpan* spans,
-    std::size_t span_count) {
+bool batch_edit_raster_exposures(ProjectDocument &document,
+                                 std::uint32_t composition_id,
+                                 RasterCelEditOperation operation,
+                                 const RasterCelEditSpan *spans,
+                                 std::size_t span_count) {
   if (!spans || span_count == 0u) {
     return false;
   }
@@ -3451,15 +3055,16 @@ bool batch_edit_raster_exposures(
   }
 
   ProjectDocument next_document = document;
-  Composition* composition = find_composition_by_id(next_document, composition_id);
+  Composition *composition =
+      find_composition_by_id(next_document, composition_id);
   if (!composition || composition->duration_frames == 0u) {
     return false;
   }
 
   std::vector<std::uint32_t> changed_layer_ids;
   auto remember_changed_layer = [&changed_layer_ids](std::uint32_t layer_id) {
-    if (std::find(changed_layer_ids.begin(), changed_layer_ids.end(), layer_id) ==
-        changed_layer_ids.end()) {
+    if (std::find(changed_layer_ids.begin(), changed_layer_ids.end(),
+                  layer_id) == changed_layer_ids.end()) {
       changed_layer_ids.push_back(layer_id);
     }
   };
@@ -3467,24 +3072,20 @@ bool batch_edit_raster_exposures(
   if (operation == RasterCelEditOperation::Move ||
       operation == RasterCelEditOperation::Delete) {
     for (std::size_t index = 0u; index < span_count; ++index) {
-      const RasterCelEditSpan& span = spans[index];
-      Layer* source_layer = find_layer_by_id(*composition, span.source_layer_id);
-      RasterLayer* source_raster = source_layer
-          ? find_raster_layer_by_layer_id(*composition, source_layer->id)
-          : nullptr;
-      if (!source_layer ||
-          source_layer->kind != LayerKind::Raster ||
-          !source_raster ||
-          span.source_length <= 0) {
+      const RasterCelEditSpan &span = spans[index];
+      Layer *source_layer =
+          find_layer_by_id(*composition, span.source_layer_id);
+      RasterLayer *source_raster =
+          source_layer
+              ? find_raster_layer_by_layer_id(*composition, source_layer->id)
+              : nullptr;
+      if (!source_layer || source_layer->kind != LayerKind::Raster ||
+          !source_raster || span.source_length <= 0) {
         return false;
       }
       std::vector<ExposureSpan>::iterator it;
-      if (!find_exact_exposure_span(
-              *source_raster,
-              span.source_start,
-              span.source_length,
-              span.drawing_id,
-              &it)) {
+      if (!find_exact_exposure_span(*source_raster, span.source_start,
+                                    span.source_length, span.drawing_id, &it)) {
         return false;
       }
       source_raster->exposures.erase(it);
@@ -3495,28 +3096,29 @@ bool batch_edit_raster_exposures(
   if (operation == RasterCelEditOperation::Move ||
       operation == RasterCelEditOperation::PasteReference) {
     for (std::size_t index = 0u; index < span_count; ++index) {
-      const RasterCelEditSpan& span = spans[index];
-      Layer* target_layer = find_layer_by_id(*composition, span.target_layer_id);
-      RasterLayer* target_raster = target_layer
-          ? find_raster_layer_by_layer_id(*composition, target_layer->id)
-          : nullptr;
+      const RasterCelEditSpan &span = spans[index];
+      Layer *target_layer =
+          find_layer_by_id(*composition, span.target_layer_id);
+      RasterLayer *target_raster =
+          target_layer
+              ? find_raster_layer_by_layer_id(*composition, target_layer->id)
+              : nullptr;
       FrameIndex layer_start = 0;
       FrameIndex layer_end = 0;
       const FrameIndex target_length =
           span.target_length > 0 ? span.target_length : span.source_length;
-      if (!target_layer ||
-          target_layer->kind != LayerKind::Raster ||
-          !target_raster ||
-          target_length <= 0 ||
-          !raster_layer_bounds(*composition, *target_layer, &layer_start, &layer_end) ||
+      if (!target_layer || target_layer->kind != LayerKind::Raster ||
+          !target_raster || target_length <= 0 ||
+          !raster_layer_bounds(*composition, *target_layer, &layer_start,
+                               &layer_end) ||
           span.target_start < layer_start ||
           span.target_start + target_length > layer_end ||
           !target_accepts_payload(document, *target_raster, span.drawing_id)) {
         return false;
       }
-      if (!insert_exposure_span(
-              *target_raster,
-              ExposureSpan{span.target_start, target_length, span.drawing_id})) {
+      if (!insert_exposure_span(*target_raster,
+                                ExposureSpan{span.target_start, target_length,
+                                             span.drawing_id})) {
         return false;
       }
       remember_changed_layer(target_layer->id);
@@ -3524,8 +3126,8 @@ bool batch_edit_raster_exposures(
   }
 
   for (const std::uint32_t layer_id : changed_layer_ids) {
-    Layer* layer = find_layer_by_id(*composition, layer_id);
-    RasterLayer* raster =
+    Layer *layer = find_layer_by_id(*composition, layer_id);
+    RasterLayer *raster =
         layer ? find_raster_layer_by_layer_id(*composition, layer_id) : nullptr;
     if (layer && raster) {
       mark_raster_exposure_changed(*composition, *layer, *raster);
@@ -3536,40 +3138,40 @@ bool batch_edit_raster_exposures(
   return true;
 }
 
-bool validate_raster_layer_schema(const ProjectDocument& document) {
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      const RasterLayer* raster = raster_content(layer);
+bool validate_raster_layer_schema(const ProjectDocument &document) {
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
       }
       if (raster->width == 0u || raster->height == 0u) {
         return false;
       }
-      for (const auto& entry : layer.source_instance_transforms) {
-        if (entry.first == 0u ||
-            !layer_transform_is_finite(entry.second)) {
+      for (const auto &entry : layer.source_instance_transforms) {
+        if (entry.first == 0u || !layer_transform_is_finite(entry.second)) {
           return false;
         }
       }
       for (std::size_t exposure_index = 0u;
-           exposure_index < raster->exposures.size();
-           ++exposure_index) {
-        const ExposureSpan& exposure = raster->exposures[exposure_index];
+           exposure_index < raster->exposures.size(); ++exposure_index) {
+        const ExposureSpan &exposure = raster->exposures[exposure_index];
         if (exposure.length <= 0) {
           return false;
         }
         if (exposure.start < 0 ||
-            exposure.start >= static_cast<FrameIndex>(composition.duration_frames)) {
+            exposure.start >=
+                static_cast<FrameIndex>(composition.duration_frames)) {
           return false;
         }
         const FrameIndex exposure_end = span_end_exclusive(exposure);
         if (exposure_end <= exposure.start ||
-            exposure_end > static_cast<FrameIndex>(composition.duration_frames)) {
+            exposure_end >
+                static_cast<FrameIndex>(composition.duration_frames)) {
           return false;
         }
         if (exposure_index > 0u) {
-          const ExposureSpan& previous = raster->exposures[exposure_index - 1u];
+          const ExposureSpan &previous = raster->exposures[exposure_index - 1u];
           if (exposure.start < span_end_exclusive(previous)) {
             return false;
           }
@@ -3585,8 +3187,8 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
     // slot must be schema-valid, carry a stable non-zero id, reference a
     // raster source in the same composition, avoid self-reference, and a
     // source layer may appear in at most one slot across the composition.
-    for (const Layer& layer : composition.layers) {
-      for (const LayerMaskSlot& slot : layer.masks) {
+    for (const Layer &layer : composition.layers) {
+      for (const LayerMaskSlot &slot : layer.masks) {
         if (!is_supported_layer_mask_slot(slot)) {
           return false;
         }
@@ -3599,7 +3201,8 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
         if (!mask_source_ids.insert(slot.source_layer_id).second) {
           return false;
         }
-        const Layer* source = find_layer_by_id(composition, slot.source_layer_id);
+        const Layer *source =
+            find_layer_by_id(composition, slot.source_layer_id);
         if (!source || source->kind != LayerKind::Raster) {
           return false;
         }
@@ -3611,11 +3214,11 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
 
 namespace {
 
-std::uint64_t next_layer_mask_slot_id(const ProjectDocument& document) {
+std::uint64_t next_layer_mask_slot_id(const ProjectDocument &document) {
   std::uint64_t max_slot_id = 0u;
-  for (const Composition& composition : document.compositions) {
-    for (const Layer& layer : composition.layers) {
-      for (const LayerMaskSlot& slot : layer.masks) {
+  for (const Composition &composition : document.compositions) {
+    for (const Layer &layer : composition.layers) {
+      for (const LayerMaskSlot &slot : layer.masks) {
         max_slot_id = std::max(max_slot_id, slot.slot_id);
       }
     }
@@ -3625,14 +3228,13 @@ std::uint64_t next_layer_mask_slot_id(const ProjectDocument& document) {
 
 // Returns the target layer in `composition` whose mask references
 // `source_layer_id`, or nullptr if no such target exists.
-Layer* find_target_of_mask_source(
-    Composition& composition,
-    std::uint32_t source_layer_id) {
+Layer *find_target_of_mask_source(Composition &composition,
+                                  std::uint32_t source_layer_id) {
   if (source_layer_id == 0u) {
     return nullptr;
   }
-  for (Layer& layer : composition.layers) {
-    for (const LayerMaskSlot& slot : layer.masks) {
+  for (Layer &layer : composition.layers) {
+    for (const LayerMaskSlot &slot : layer.masks) {
       if (slot.source_layer_id == source_layer_id) {
         return &layer;
       }
@@ -3641,14 +3243,13 @@ Layer* find_target_of_mask_source(
   return nullptr;
 }
 
-const Layer* find_target_of_mask_source(
-    const Composition& composition,
-    std::uint32_t source_layer_id) {
+const Layer *find_target_of_mask_source(const Composition &composition,
+                                        std::uint32_t source_layer_id) {
   if (source_layer_id == 0u) {
     return nullptr;
   }
-  for (const Layer& layer : composition.layers) {
-    for (const LayerMaskSlot& slot : layer.masks) {
+  for (const Layer &layer : composition.layers) {
+    for (const LayerMaskSlot &slot : layer.masks) {
       if (slot.source_layer_id == source_layer_id) {
         return &layer;
       }
@@ -3660,21 +3261,18 @@ const Layer* find_target_of_mask_source(
 // Clear every mask slot in this composition that points at
 // `source_layer_id`. Used by delete_layer cascade so removing a source
 // does not leave a dangling reference on its target.
-void remove_masks_referencing_source(
-    Composition& composition,
-    std::uint32_t source_layer_id) {
+void remove_masks_referencing_source(Composition &composition,
+                                     std::uint32_t source_layer_id) {
   if (source_layer_id == 0u) {
     return;
   }
-  for (Layer& layer : composition.layers) {
+  for (Layer &layer : composition.layers) {
     const auto old_size = layer.masks.size();
     layer.masks.erase(
-        std::remove_if(
-            layer.masks.begin(),
-            layer.masks.end(),
-            [source_layer_id](const LayerMaskSlot& slot) {
-              return slot.source_layer_id == source_layer_id;
-            }),
+        std::remove_if(layer.masks.begin(), layer.masks.end(),
+                       [source_layer_id](const LayerMaskSlot &slot) {
+                         return slot.source_layer_id == source_layer_id;
+                       }),
         layer.masks.end());
     if (layer.masks.size() != old_size) {
       ++layer.render_revision;
@@ -3685,14 +3283,13 @@ void remove_masks_referencing_source(
   }
 }
 
-bool layer_mask_source_already_owned(
-    const Composition& composition,
-    std::uint32_t source_layer_id) {
+bool layer_mask_source_already_owned(const Composition &composition,
+                                     std::uint32_t source_layer_id) {
   if (source_layer_id == 0u) {
     return false;
   }
-  for (const Layer& layer : composition.layers) {
-    for (const LayerMaskSlot& slot : layer.masks) {
+  for (const Layer &layer : composition.layers) {
+    for (const LayerMaskSlot &slot : layer.masks) {
       if (slot.source_layer_id == source_layer_id) {
         return true;
       }
@@ -3701,15 +3298,12 @@ bool layer_mask_source_already_owned(
   return false;
 }
 
-}  // namespace
+} // namespace
 
-bool add_layer_mask(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint32_t source_layer_id,
-    std::uint64_t preferred_slot_id,
-    LayerMaskSlot* out_slot) {
+bool add_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
+                    std::uint32_t target_layer_id,
+                    std::uint32_t source_layer_id,
+                    std::uint64_t preferred_slot_id, LayerMaskSlot *out_slot) {
   if (out_slot) {
     *out_slot = LayerMaskSlot{};
   }
@@ -3719,15 +3313,15 @@ bool add_layer_mask(
   if (target_layer_id == source_layer_id) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return false;
   }
-  const Layer* source = find_layer_by_id(*composition, source_layer_id);
+  const Layer *source = find_layer_by_id(*composition, source_layer_id);
   if (!source) {
     return false;
   }
@@ -3742,9 +3336,8 @@ bool add_layer_mask(
   }
 
   LayerMaskSlot slot;
-  slot.slot_id = preferred_slot_id != 0u
-      ? preferred_slot_id
-      : next_layer_mask_slot_id(document);
+  slot.slot_id = preferred_slot_id != 0u ? preferred_slot_id
+                                         : next_layer_mask_slot_id(document);
   slot.source_layer_id = source_layer_id;
   slot.enabled = true;
   slot.inverted = false;
@@ -3753,7 +3346,7 @@ bool add_layer_mask(
   if (!is_supported_layer_mask_slot(slot)) {
     return false;
   }
-  for (const Layer& layer : composition->layers) {
+  for (const Layer &layer : composition->layers) {
     if (find_layer_mask_slot(layer, slot.slot_id) != nullptr) {
       return false;
     }
@@ -3769,29 +3362,25 @@ bool add_layer_mask(
   return true;
 }
 
-bool remove_layer_mask(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id) {
+bool remove_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
+                       std::uint32_t target_layer_id, std::uint64_t slot_id) {
   if (target_layer_id == 0u || slot_id == 0u) {
     return false;
   }
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return false;
   }
   const auto old_size = target->masks.size();
-  target->masks.erase(
-      std::remove_if(
-          target->masks.begin(),
-          target->masks.end(),
-          [slot_id](const LayerMaskSlot& slot) { return slot.slot_id == slot_id; }),
-      target->masks.end());
+  target->masks.erase(std::remove_if(target->masks.begin(), target->masks.end(),
+                                     [slot_id](const LayerMaskSlot &slot) {
+                                       return slot.slot_id == slot_id;
+                                     }),
+                      target->masks.end());
   if (target->masks.size() == old_size) {
     return false;
   }
@@ -3802,21 +3391,19 @@ bool remove_layer_mask(
   return true;
 }
 
-bool set_layer_mask_enabled(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id,
-    bool enabled) {
-  Composition* composition = find_composition_by_id(document, composition_id);
+bool set_layer_mask_enabled(ProjectDocument &document,
+                            std::uint32_t composition_id,
+                            std::uint32_t target_layer_id,
+                            std::uint64_t slot_id, bool enabled) {
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return false;
   }
-  LayerMaskSlot* slot = find_layer_mask_slot(*target, slot_id);
+  LayerMaskSlot *slot = find_layer_mask_slot(*target, slot_id);
   if (!slot) {
     return false;
   }
@@ -3830,21 +3417,19 @@ bool set_layer_mask_enabled(
   return true;
 }
 
-bool set_layer_mask_inverted(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id,
-    bool inverted) {
-  Composition* composition = find_composition_by_id(document, composition_id);
+bool set_layer_mask_inverted(ProjectDocument &document,
+                             std::uint32_t composition_id,
+                             std::uint32_t target_layer_id,
+                             std::uint64_t slot_id, bool inverted) {
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return false;
   }
-  LayerMaskSlot* slot = find_layer_mask_slot(*target, slot_id);
+  LayerMaskSlot *slot = find_layer_mask_slot(*target, slot_id);
   if (!slot) {
     return false;
   }
@@ -3858,25 +3443,23 @@ bool set_layer_mask_inverted(
   return true;
 }
 
-bool set_layer_mask_opacity(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id,
-    float opacity) {
+bool set_layer_mask_opacity(ProjectDocument &document,
+                            std::uint32_t composition_id,
+                            std::uint32_t target_layer_id,
+                            std::uint64_t slot_id, float opacity) {
   if (!std::isfinite(opacity)) {
     return false;
   }
   const float clamped = std::clamp(opacity, 0.0f, 1.0f);
-  Composition* composition = find_composition_by_id(document, composition_id);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return false;
   }
-  LayerMaskSlot* slot = find_layer_mask_slot(*target, slot_id);
+  LayerMaskSlot *slot = find_layer_mask_slot(*target, slot_id);
   if (!slot) {
     return false;
   }
@@ -3890,24 +3473,50 @@ bool set_layer_mask_opacity(
   return true;
 }
 
-bool reorder_layer_mask(
-    ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id,
-    std::uint64_t before_slot_id) {
-  Composition* composition = find_composition_by_id(document, composition_id);
+bool set_layer_mask_feather(ProjectDocument &document,
+                            std::uint32_t composition_id,
+                            std::uint32_t target_layer_id,
+                            std::uint64_t slot_id, float feather_radius) {
+  if (!std::isfinite(feather_radius)) {
+    return false;
+  }
+  const float clamped = std::max(feather_radius, 0.0f);
+  Composition *composition = find_composition_by_id(document, composition_id);
   if (!composition) {
     return false;
   }
-  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
+  if (!target) {
+    return false;
+  }
+  LayerMaskSlot *slot = find_layer_mask_slot(*target, slot_id);
+  if (!slot) {
+    return false;
+  }
+  if (slot->feather_radius == clamped) {
+    return true;
+  }
+  slot->feather_radius = clamped;
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool reorder_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
+                        std::uint32_t target_layer_id, std::uint64_t slot_id,
+                        std::uint64_t before_slot_id) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target || slot_id == 0u) {
     return false;
   }
   auto slot_it = std::find_if(
-      target->masks.begin(),
-      target->masks.end(),
-      [slot_id](const LayerMaskSlot& slot) { return slot.slot_id == slot_id; });
+      target->masks.begin(), target->masks.end(),
+      [slot_id](const LayerMaskSlot &slot) { return slot.slot_id == slot_id; });
   if (slot_it == target->masks.end()) {
     return false;
   }
@@ -3916,29 +3525,25 @@ bool reorder_layer_mask(
   }
   auto before_it = target->masks.end();
   if (before_slot_id != 0u) {
-    before_it = std::find_if(
-        target->masks.begin(),
-        target->masks.end(),
-        [before_slot_id](const LayerMaskSlot& slot) {
-          return slot.slot_id == before_slot_id;
-        });
+    before_it = std::find_if(target->masks.begin(), target->masks.end(),
+                             [before_slot_id](const LayerMaskSlot &slot) {
+                               return slot.slot_id == before_slot_id;
+                             });
     if (before_it == target->masks.end()) {
       return false;
     }
   }
 
   LayerMaskSlot moved = *slot_it;
-  auto old_index = static_cast<std::size_t>(
-      std::distance(target->masks.begin(), slot_it));
+  auto old_index =
+      static_cast<std::size_t>(std::distance(target->masks.begin(), slot_it));
   target->masks.erase(slot_it);
   std::size_t new_index = target->masks.size();
   if (before_slot_id != 0u) {
-    before_it = std::find_if(
-        target->masks.begin(),
-        target->masks.end(),
-        [before_slot_id](const LayerMaskSlot& slot) {
-          return slot.slot_id == before_slot_id;
-        });
+    before_it = std::find_if(target->masks.begin(), target->masks.end(),
+                             [before_slot_id](const LayerMaskSlot &slot) {
+                               return slot.slot_id == before_slot_id;
+                             });
     new_index = static_cast<std::size_t>(
         std::distance(target->masks.begin(), before_it));
   }
@@ -3954,20 +3559,20 @@ bool reorder_layer_mask(
   return true;
 }
 
-const LayerMaskSlot* get_layer_mask_slot(
-    const ProjectDocument& document,
-    std::uint32_t composition_id,
-    std::uint32_t target_layer_id,
-    std::uint64_t slot_id) {
-  const Composition* composition = find_composition_by_id(document, composition_id);
+const LayerMaskSlot *get_layer_mask_slot(const ProjectDocument &document,
+                                         std::uint32_t composition_id,
+                                         std::uint32_t target_layer_id,
+                                         std::uint64_t slot_id) {
+  const Composition *composition =
+      find_composition_by_id(document, composition_id);
   if (!composition) {
     return nullptr;
   }
-  const Layer* target = find_layer_by_id(*composition, target_layer_id);
+  const Layer *target = find_layer_by_id(*composition, target_layer_id);
   if (!target) {
     return nullptr;
   }
   return find_layer_mask_slot(*target, slot_id);
 }
 
-}  // namespace AnimationAPP
+} // namespace AnimationAPP

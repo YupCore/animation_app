@@ -14,11 +14,13 @@ uniform vec2 uMaskLayerSize;
 uniform vec2 uMaskSourceOrigin;
 uniform vec2 uMaskTextureSize;
 uniform float uMaskOpacity;
+uniform float uMaskFeatherRadius;
 uniform bool uMaskInverted;
 
-float maskCoverageAt(vec2 composition_pixel) {
+bool resolveMaskSourcePixel(vec2 composition_pixel, out vec2 source_pixel) {
+    source_pixel = vec2(0.0);
     if (!uHasMaskTexture) {
-        return 0.0;
+        return false;
     }
 
     vec3 mask_local_h = uMaskCompositionToLocal * vec3(composition_pixel, 1.0);
@@ -27,11 +29,22 @@ float maskCoverageAt(vec2 composition_pixel) {
         mask_local.y < 0.0 ||
         mask_local.x >= uMaskLayerSize.x ||
         mask_local.y >= uMaskLayerSize.y) {
-        return 0.0;
+        return false;
     }
 
-    vec2 source_pixel = mask_local - uMaskSourceOrigin;
+    source_pixel = mask_local - uMaskSourceOrigin;
     if (source_pixel.x < 0.0 ||
+        source_pixel.y < 0.0 ||
+        source_pixel.x >= uMaskTextureSize.x ||
+        source_pixel.y >= uMaskTextureSize.y) {
+        return false;
+    }
+    return true;
+}
+
+float sampleMaskCoverageAtSourcePixel(vec2 source_pixel) {
+    if (!uHasMaskTexture ||
+        source_pixel.x < 0.0 ||
         source_pixel.y < 0.0 ||
         source_pixel.x >= uMaskTextureSize.x ||
         source_pixel.y >= uMaskTextureSize.y) {
@@ -44,6 +57,53 @@ float maskCoverageAt(vec2 composition_pixel) {
     vec4 mask_sample = texture(uMaskTexture, uv);
     float luminance = dot(mask_sample.rgb, vec3(0.2126, 0.7152, 0.0722));
     return clamp(luminance * mask_sample.a, 0.0, 1.0);
+}
+
+float featherMaskCoverage(vec2 source_pixel, float feather_radius) {
+    if (feather_radius <= 0.001) {
+        return sampleMaskCoverageAtSourcePixel(source_pixel);
+    }
+
+    float clamped_radius = clamp(feather_radius, 0.0, 16.0);
+    float half_radius = max(clamped_radius * 0.5, 0.5);
+    vec2 half_x = vec2(half_radius, 0.0);
+    vec2 half_y = vec2(0.0, half_radius);
+    vec2 full_x = vec2(clamped_radius, 0.0);
+    vec2 full_y = vec2(0.0, clamped_radius);
+    vec2 full_diag = vec2(clamped_radius * 0.70710678);
+
+    float accum = sampleMaskCoverageAtSourcePixel(source_pixel) * 4.0;
+    float total = 4.0;
+
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel + half_x) * 2.0;
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel - half_x) * 2.0;
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel + half_y) * 2.0;
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel - half_y) * 2.0;
+    total += 8.0;
+
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel + full_x);
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel - full_x);
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel + full_y);
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel - full_y);
+    total += 4.0;
+
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel + full_diag);
+    accum += sampleMaskCoverageAtSourcePixel(source_pixel - full_diag);
+    accum += sampleMaskCoverageAtSourcePixel(
+        source_pixel + vec2(full_diag.x, -full_diag.y));
+    accum += sampleMaskCoverageAtSourcePixel(
+        source_pixel + vec2(-full_diag.x, full_diag.y));
+    total += 4.0;
+
+    return clamp(accum / total, 0.0, 1.0);
+}
+
+float maskCoverageAt(vec2 composition_pixel) {
+    vec2 source_pixel;
+    if (!resolveMaskSourcePixel(composition_pixel, source_pixel)) {
+        return 0.0;
+    }
+    return featherMaskCoverage(source_pixel, uMaskFeatherRadius);
 }
 
 void main() {

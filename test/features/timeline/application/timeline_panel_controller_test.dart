@@ -3195,7 +3195,7 @@ void main() {
     expect(refreshedSource.maskTargetLayerId, 12);
   });
 
-  test('mask toggles and opacity participate in undo redo', () async {
+  test('mask toggles opacity and feather participate in undo redo', () async {
     final targetLayer = _layer(id: 12, maskCount: 1);
     final sourceLayer = _layer(
       id: 14,
@@ -3242,16 +3242,23 @@ void main() {
       targetLayer: targetLayer,
       opacity: 0.2,
     );
+    await controller.setLayerMaskFeather(
+      targetLayer: targetLayer,
+      featherRadius: 4.0,
+    );
 
     var stack = await fakeEngine.getLayerMaskStack(1, 12);
     var slot = stack.slots.single;
     expect(fakeEngine.maskEnabledCalls, [const (1, 12, 1, false)]);
     expect(fakeEngine.maskInvertedCalls, [const (1, 12, 1, true)]);
     expect(fakeEngine.maskOpacityCalls, [const (1, 12, 1, 0.2)]);
+    expect(fakeEngine.maskFeatherCalls, [const (1, 12, 1, 4.0)]);
     expect(slot.enabled, isFalse);
     expect(slot.inverted, isTrue);
     expect(slot.opacity, closeTo(0.2, 0.0001));
+    expect(slot.featherRadius, closeTo(4.0, 0.0001));
 
+    await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
@@ -3261,7 +3268,9 @@ void main() {
     expect(slot.enabled, isTrue);
     expect(slot.inverted, isFalse);
     expect(slot.opacity, closeTo(0.5, 0.0001));
+    expect(slot.featherRadius, closeTo(0.0, 0.0001));
 
+    await container.read(editorHistoryControllerProvider.notifier).redo();
     await container.read(editorHistoryControllerProvider.notifier).redo();
     await container.read(editorHistoryControllerProvider.notifier).redo();
     await container.read(editorHistoryControllerProvider.notifier).redo();
@@ -3271,6 +3280,7 @@ void main() {
     expect(slot.enabled, isFalse);
     expect(slot.inverted, isTrue);
     expect(slot.opacity, closeTo(0.2, 0.0001));
+    expect(slot.featherRadius, closeTo(4.0, 0.0001));
   });
 
   test('multi-mask reorder and remove participate in undo redo', () async {
@@ -4410,6 +4420,10 @@ class _TimelineEngineService extends EngineService {
   final List<(int compositionId, int targetLayerId, int slotId, double opacity)>
   maskOpacityCalls = [];
   final List<
+    (int compositionId, int targetLayerId, int slotId, double featherRadius)
+  >
+  maskFeatherCalls = [];
+  final List<
     (int compositionId, int targetLayerId, int slotId, int beforeSlotId)
   >
   maskReorderCalls = [];
@@ -5010,6 +5024,42 @@ class _TimelineEngineService extends EngineService {
               inverted: slot.inverted,
               opacity: opacity,
               featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskFeather({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required double featherRadius,
+  }) async {
+    maskFeatherCalls.add((compositionId, targetLayerId, slotId, featherRadius));
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: slot.enabled,
+              inverted: slot.inverted,
+              opacity: slot.opacity,
+              featherRadius: featherRadius < 0 ? 0 : featherRadius,
             )
           else
             slot,

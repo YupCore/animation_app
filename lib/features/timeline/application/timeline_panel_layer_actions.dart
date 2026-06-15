@@ -1040,6 +1040,43 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
+  Future<void> setLayerMaskFeather({
+    required EngineLayerSnapshot targetLayer,
+    int? slotId,
+    required double featherRadius,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(targetLayer);
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer) ||
+        !featherRadius.isFinite) {
+      return;
+    }
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+    );
+    if (before == null) {
+      return;
+    }
+    final slot = _maskSlotById(before, slotId) ?? _firstMaskSlot(before);
+    if (slot == null) {
+      return;
+    }
+    await _commitLayerMaskMutation(
+      label: 'Layer Mask Feather',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+      before: before,
+      mutate: (engine) => engine.setLayerMaskFeather(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slot.slotId,
+        featherRadius: featherRadius < 0 ? 0 : featherRadius,
+      ),
+    );
+  }
+
   // Called by track names panel via toggleLayerVisibility history apply. Keep provider facade stable.
   Future<void> applyLayerVisibility({
     required int compositionId,
@@ -1227,6 +1264,14 @@ extension TimelinePanelLayerActions on TimelinePanelController {
             opacity: desiredSlot.opacity,
           );
         }
+        if (currentSlot.featherRadius != desiredSlot.featherRadius) {
+          await engine.setLayerMaskFeather(
+            compositionId: compositionId,
+            targetLayerId: layerId,
+            slotId: desiredSlot.slotId,
+            featherRadius: desiredSlot.featherRadius,
+          );
+        }
       }
     } catch (error) {
       state = state.copyWith(
@@ -1319,7 +1364,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     }
   }
 
-  EngineLayerMaskSlotSnapshot? _firstMaskSlot(EngineLayerMaskStackSnapshot stack) {
+  EngineLayerMaskSlotSnapshot? _firstMaskSlot(
+    EngineLayerMaskStackSnapshot stack,
+  ) {
     if (stack.slots.isEmpty) {
       return null;
     }
@@ -1381,7 +1428,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     if (resolvedBefore == after) {
       return;
     }
-    ref.read(editorHistoryControllerProvider.notifier).recordApplied(
+    ref
+        .read(editorHistoryControllerProvider.notifier)
+        .recordApplied(
           CallbackHistoryCommand(
             label: label,
             undo: (ref) => ref

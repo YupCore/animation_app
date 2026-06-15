@@ -66,6 +66,13 @@ const List<double> _timelineMaskOpacityPresets = <double>[
   0.25,
   0.0,
 ];
+const List<double> _timelineMaskFeatherPresets = <double>[
+  0.0,
+  1.0,
+  2.0,
+  4.0,
+  8.0,
+];
 
 EngineLayerSnapshot? _timelineLayerById(
   Iterable<EngineLayerSnapshot> layers,
@@ -2842,11 +2849,11 @@ class _TimelineMaskSlotCard extends ConsumerWidget {
             runSpacing: 6,
             children: [
               for (final opacity in _timelineMaskOpacityPresets)
-                _TimelineMaskOpacityPresetButton(
+                _TimelineMaskPresetButton(
                   key: ValueKey(
                     'timeline-layer-mask-opacity-${targetLayer.id}-${slot.slotId}-${(opacity * 100).round()}',
                   ),
-                  value: opacity,
+                  label: '${(opacity * 100).round()}%',
                   selected: (slot.opacity - opacity).abs() < 0.0001,
                   enabled: canMutate,
                   onPressed: () {
@@ -2857,6 +2864,35 @@ class _TimelineMaskSlotCard extends ConsumerWidget {
                             targetLayer: targetLayer,
                             slotId: slot.slotId,
                             opacity: opacity,
+                          ),
+                    );
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('Feather').xSmall.foreground,
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final featherRadius in _timelineMaskFeatherPresets)
+                _TimelineMaskPresetButton(
+                  key: ValueKey(
+                    'timeline-layer-mask-feather-${targetLayer.id}-${slot.slotId}-${featherRadius.round()}',
+                  ),
+                  label: '${featherRadius.round()} px',
+                  selected: (slot.featherRadius - featherRadius).abs() < 0.0001,
+                  enabled: canMutate,
+                  onPressed: () {
+                    unawaited(
+                      ref
+                          .read(timelinePanelControllerProvider.notifier)
+                          .setLayerMaskFeather(
+                            targetLayer: targetLayer,
+                            slotId: slot.slotId,
+                            featherRadius: featherRadius,
                           ),
                     );
                   },
@@ -2947,16 +2983,16 @@ class _TimelineMaskSwitchRow extends StatelessWidget {
   }
 }
 
-class _TimelineMaskOpacityPresetButton extends StatelessWidget {
-  const _TimelineMaskOpacityPresetButton({
-    required this.value,
+class _TimelineMaskPresetButton extends StatelessWidget {
+  const _TimelineMaskPresetButton({
+    required this.label,
     required this.selected,
     required this.enabled,
     required this.onPressed,
     super.key,
   });
 
-  final double value;
+  final String label;
   final bool selected;
   final bool enabled;
   final VoidCallback onPressed;
@@ -2988,7 +3024,7 @@ class _TimelineMaskOpacityPresetButton extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
           ),
         ),
-        child: Text('${(value * 100).round()}%').xSmall.singleLine.ellipsis,
+        child: Text(label).xSmall.singleLine.ellipsis,
       ),
     );
   }
