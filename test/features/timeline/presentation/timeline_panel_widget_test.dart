@@ -210,7 +210,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-        matching: find.text('Masked'),
+        matching: find.text('Mask 1'),
       ),
       findsOneWidget,
     );
@@ -244,7 +244,9 @@ void main() {
     await tester.pump();
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-mask-button-21')));
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+    );
     await tester.pump(const Duration(milliseconds: 180));
     await tester.tap(
       find.byKey(const ValueKey('timeline-layer-mask-assign-21')).last,
@@ -261,7 +263,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-        matching: find.text('Masked'),
+        matching: find.text('Mask 1'),
       ),
       findsOneWidget,
     );
@@ -311,24 +313,28 @@ void main() {
       setLayerMaskOpacityCalls: opacityCalls,
     );
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-mask-button-21')));
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+    );
     await tester.pump(const Duration(milliseconds: 180));
     await tester.tap(
       find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-enabled-row-21')),
+        of: find.byKey(
+          const ValueKey('timeline-layer-mask-enabled-row-21-301'),
+        ),
         matching: find.byType(EditorSwitch),
       ),
     );
     await tester.pump();
     await tester.tap(
       find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-invert-row-21')),
+        of: find.byKey(const ValueKey('timeline-layer-mask-invert-row-21-301')),
         matching: find.byType(EditorSwitch),
       ),
     );
     await tester.pump();
     await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-opacity-21-25')).last,
+      find.byKey(const ValueKey('timeline-layer-mask-opacity-21-301-25')).last,
     );
     await tester.pump();
 
@@ -356,6 +362,93 @@ void main() {
         opacity: 0.25,
       ),
     ]);
+  });
+
+  testWidgets('mask popover reorders and removes stack slots', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Fill'),
+        _layer(id: 22, name: 'Matte A', order: 1),
+        _layer(id: 23, name: 'Matte B', order: 2),
+      ],
+      maskStacksByTargetLayerId: const {
+        21: EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 21,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 301,
+              order: 0,
+              sourceLayerId: 22,
+              enabled: true,
+              inverted: false,
+              opacity: 1,
+              featherRadius: 0,
+            ),
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 302,
+              order: 1,
+              sourceLayerId: 23,
+              enabled: true,
+              inverted: false,
+              opacity: 1,
+              featherRadius: 0,
+            ),
+          ],
+        ),
+      },
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+    );
+    await tester.pump(const Duration(milliseconds: 180));
+
+    final firstBefore = tester.getTopLeft(
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-301')),
+    );
+    final secondBefore = tester.getTopLeft(
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-302')),
+    );
+    expect(firstBefore.dy, lessThan(secondBefore.dy));
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-move-up-21-302')).last,
+    );
+    await tester.pump();
+
+    final firstAfterReorder = tester.getTopLeft(
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-301')),
+    );
+    final secondAfterReorder = tester.getTopLeft(
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-302')),
+    );
+    expect(secondAfterReorder.dy, lessThan(firstAfterReorder.dy));
+
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-remove-21-302')).last,
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-302')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+        matching: find.text('Mask 1'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('layer row expands transform properties tree', (

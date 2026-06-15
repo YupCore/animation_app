@@ -3117,7 +3117,9 @@ void main() {
   test('assign remove mask undo redo refresh layer summaries', () async {
     final targetLayer = _layer(id: 12);
     final sourceLayer = _layer(id: 14, order: 1);
-    final fakeEngine = _TimelineEngineService(layers: [targetLayer, sourceLayer]);
+    final fakeEngine = _TimelineEngineService(
+      layers: [targetLayer, sourceLayer],
+    );
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
     );
@@ -3201,24 +3203,27 @@ void main() {
       isMaskSource: true,
       maskTargetLayerId: 12,
     );
-    final fakeEngine = _TimelineEngineService(layers: [targetLayer, sourceLayer]);
-    fakeEngine.maskStacksByTargetLayerId[12] = const EngineLayerMaskStackSnapshot(
-      compositionId: 1,
-      targetLayerId: 12,
-      slots: [
-        EngineLayerMaskSlotSnapshot(
+    final fakeEngine = _TimelineEngineService(
+      layers: [targetLayer, sourceLayer],
+    );
+    fakeEngine.maskStacksByTargetLayerId[12] =
+        const EngineLayerMaskStackSnapshot(
           compositionId: 1,
           targetLayerId: 12,
-          slotId: 1,
-          order: 0,
-          sourceLayerId: 14,
-          enabled: true,
-          inverted: false,
-          opacity: 0.5,
-          featherRadius: 0.0,
-        ),
-      ],
-    );
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 12,
+              slotId: 1,
+              order: 0,
+              sourceLayerId: 14,
+              enabled: true,
+              inverted: false,
+              opacity: 0.5,
+              featherRadius: 0.0,
+            ),
+          ],
+        );
     final container = ProviderContainer.test(
       overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
     );
@@ -3233,7 +3238,10 @@ void main() {
 
     await controller.toggleLayerMaskEnabled(targetLayer);
     await controller.toggleLayerMaskInverted(targetLayer);
-    await controller.setLayerMaskOpacity(targetLayer: targetLayer, opacity: 0.2);
+    await controller.setLayerMaskOpacity(
+      targetLayer: targetLayer,
+      opacity: 0.2,
+    );
 
     var stack = await fakeEngine.getLayerMaskStack(1, 12);
     var slot = stack.slots.single;
@@ -3263,6 +3271,96 @@ void main() {
     expect(slot.enabled, isFalse);
     expect(slot.inverted, isTrue);
     expect(slot.opacity, closeTo(0.2, 0.0001));
+  });
+
+  test('multi-mask reorder and remove participate in undo redo', () async {
+    final targetLayer = _layer(id: 12, maskCount: 2);
+    final sourceA = _layer(
+      id: 14,
+      order: 1,
+      isMaskSource: true,
+      maskTargetLayerId: 12,
+    );
+    final sourceB = _layer(
+      id: 15,
+      order: 2,
+      isMaskSource: true,
+      maskTargetLayerId: 12,
+    );
+    final fakeEngine = _TimelineEngineService(
+      layers: [targetLayer, sourceA, sourceB],
+    );
+    fakeEngine.maskStacksByTargetLayerId[12] =
+        const EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 12,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 12,
+              slotId: 1,
+              order: 0,
+              sourceLayerId: 14,
+              enabled: true,
+              inverted: false,
+              opacity: 1.0,
+              featherRadius: 0.0,
+            ),
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 12,
+              slotId: 2,
+              order: 1,
+              sourceLayerId: 15,
+              enabled: true,
+              inverted: false,
+              opacity: 1.0,
+              featherRadius: 0.0,
+            ),
+          ],
+        );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [targetLayer, sourceA, sourceB],
+      ),
+    );
+
+    await controller.reorderLayerMask(
+      targetLayer: targetLayer,
+      slotId: 2,
+      beforeSlotId: 1,
+    );
+
+    var stack = await fakeEngine.getLayerMaskStack(1, 12);
+    expect(fakeEngine.maskReorderCalls, [const (1, 12, 2, 1)]);
+    expect(stack.slots.map((slot) => slot.slotId).toList(), [2, 1]);
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    stack = await fakeEngine.getLayerMaskStack(1, 12);
+    expect(stack.slots.map((slot) => slot.slotId).toList(), [1, 2]);
+
+    await container.read(editorHistoryControllerProvider.notifier).redo();
+
+    stack = await fakeEngine.getLayerMaskStack(1, 12);
+    expect(stack.slots.map((slot) => slot.slotId).toList(), [2, 1]);
+
+    await controller.removeLayerMask(targetLayer, slotId: 2);
+
+    stack = await fakeEngine.getLayerMaskStack(1, 12);
+    expect(fakeEngine.removeMaskCalls, [const (1, 12, 2)]);
+    expect(stack.slots.map((slot) => slot.slotId).toList(), [1]);
+
+    await container.read(editorHistoryControllerProvider.notifier).undo();
+
+    stack = await fakeEngine.getLayerMaskStack(1, 12);
+    expect(stack.slots.map((slot) => slot.slotId).toList(), [2, 1]);
   });
 
   test(
@@ -4299,15 +4397,22 @@ class _TimelineEngineService extends EngineService {
   audioEnabledCalls = [];
   final List<(int compositionId, int layerId, EngineLayerBlendMode blendMode)>
   blendModeCalls = [];
-  final List<(int compositionId, int targetLayerId, int sourceLayerId, int? slotId)>
+  final List<
+    (int compositionId, int targetLayerId, int sourceLayerId, int? slotId)
+  >
   assignMaskCalls = [];
-  final List<(int compositionId, int targetLayerId, int slotId)> removeMaskCalls = [];
+  final List<(int compositionId, int targetLayerId, int slotId)>
+  removeMaskCalls = [];
   final List<(int compositionId, int targetLayerId, int slotId, bool enabled)>
   maskEnabledCalls = [];
   final List<(int compositionId, int targetLayerId, int slotId, bool inverted)>
   maskInvertedCalls = [];
   final List<(int compositionId, int targetLayerId, int slotId, double opacity)>
   maskOpacityCalls = [];
+  final List<
+    (int compositionId, int targetLayerId, int slotId, int beforeSlotId)
+  >
+  maskReorderCalls = [];
   final List<
     (
       int compositionId,
@@ -4920,6 +5025,7 @@ class _TimelineEngineService extends EngineService {
     required int slotId,
     required int beforeSlotId,
   }) async {
+    maskReorderCalls.add((compositionId, targetLayerId, slotId, beforeSlotId));
     final current = maskStacksByTargetLayerId[targetLayerId];
     if (current == null) {
       return;
