@@ -2438,6 +2438,72 @@ class EngineService extends _$EngineService {
     return EngineLayerMaskSlotSnapshot.readFromLifecycleResult(result);
   }
 
+  Future<void> assignLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int sourceLayerId,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('assignLayerMask', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'sourceLayerId': sourceLayerId,
+    });
+  }
+
+  Future<void> removeLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('removeLayerMask', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+    });
+  }
+
+  Future<void> setLayerMaskEnabled({
+    required int compositionId,
+    required int targetLayerId,
+    required bool enabled,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerMaskEnabled', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'enabled': enabled,
+    });
+  }
+
+  Future<void> setLayerMaskInverted({
+    required int compositionId,
+    required int targetLayerId,
+    required bool inverted,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerMaskInverted', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'inverted': inverted,
+    });
+  }
+
+  Future<void> setLayerMaskOpacity({
+    required int compositionId,
+    required int targetLayerId,
+    required double opacity,
+  }) async {
+    _requireProjectReady();
+    if (!opacity.isFinite) {
+      throw ArgumentError.value(opacity, 'opacity', 'must be finite');
+    }
+    await _invokeLifecycleStatus('setLayerMaskOpacity', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'opacity': opacity,
+    });
+  }
+
   Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
     int compositionId,
   ) async {

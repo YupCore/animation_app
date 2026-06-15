@@ -2690,6 +2690,163 @@ EngineStatus engine_get_layer_mask_slot(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_assign_layer_mask(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t source_layer_id) {
+    if (!handle) {
+        SetLastError("engine_assign_layer_mask: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u || source_layer_id == 0u) {
+        SetLastError("engine_assign_layer_mask: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_assign_layer_mask");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->assignLayerMask(
+            composition_id,
+            target_layer_id,
+            source_layer_id)) {
+        SetLastError("engine_assign_layer_mask: renderer failed to assign mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_remove_layer_mask(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id) {
+    if (!handle) {
+        SetLastError("engine_remove_layer_mask: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u) {
+        SetLastError("engine_remove_layer_mask: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_remove_layer_mask");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->removeLayerMask(composition_id, target_layer_id)) {
+        SetLastError("engine_remove_layer_mask: renderer failed to remove mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_mask_enabled(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t enabled) {
+    if (!handle) {
+        SetLastError("engine_set_layer_mask_enabled: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u || enabled > 1u) {
+        SetLastError("engine_set_layer_mask_enabled: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_layer_mask_enabled");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setLayerMaskEnabled(
+            composition_id,
+            target_layer_id,
+            enabled != 0u)) {
+        SetLastError("engine_set_layer_mask_enabled: renderer failed to update mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_mask_inverted(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t inverted) {
+    if (!handle) {
+        SetLastError("engine_set_layer_mask_inverted: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u || inverted > 1u) {
+        SetLastError("engine_set_layer_mask_inverted: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_layer_mask_inverted");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setLayerMaskInverted(
+            composition_id,
+            target_layer_id,
+            inverted != 0u)) {
+        SetLastError("engine_set_layer_mask_inverted: renderer failed to update mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_mask_opacity(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    float opacity) {
+    if (!handle) {
+        SetLastError("engine_set_layer_mask_opacity: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u ||
+        !std::isfinite(opacity)) {
+        SetLastError("engine_set_layer_mask_opacity: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_set_layer_mask_opacity");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->setLayerMaskOpacity(
+            composition_id,
+            target_layer_id,
+            opacity)) {
+        SetLastError("engine_set_layer_mask_opacity: renderer failed to update mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_layer_effect_stack(
     void* handle,
     uint32_t composition_id,

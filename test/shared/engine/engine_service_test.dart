@@ -3223,6 +3223,126 @@ void main() {
     },
   );
 
+  test('mask mutation methods use typed lifecycle calls and refresh path', () async {
+    final lifecycleCalls = <String>[];
+    var hasSlot = false;
+    var sourceLayerId = 0;
+    var enabled = true;
+    var inverted = false;
+    var opacity = 1.0;
+
+    setLifecycleHandler((call) async {
+      lifecycleCalls.add(call.method);
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'assignLayerMask':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          expect(args['compositionId'], 1);
+          expect(args['targetLayerId'], 21);
+          expect(args['sourceLayerId'], 10);
+          hasSlot = true;
+          sourceLayerId = 10;
+          enabled = true;
+          inverted = false;
+          opacity = 1.0;
+          return 0;
+        case 'setLayerMaskEnabled':
+          enabled = (call.arguments as Map)['enabled'] as bool;
+          return 0;
+        case 'setLayerMaskInverted':
+          inverted = (call.arguments as Map)['inverted'] as bool;
+          return 0;
+        case 'setLayerMaskOpacity':
+          opacity = ((call.arguments as Map)['opacity'] as num).toDouble();
+          return 0;
+        case 'removeLayerMask':
+          hasSlot = false;
+          sourceLayerId = 0;
+          return 0;
+        case 'getLayerMaskSlot':
+          return <String, Object>{
+            'statusCode': 0,
+            'layerMaskSlot': <String, Object>{
+              'compositionId': 1,
+              'targetLayerId': 21,
+              'hasSlot': hasSlot,
+              'sourceLayerId': sourceLayerId,
+              'enabled': enabled,
+              'inverted': inverted,
+              'opacity': opacity,
+              'featherRadius': 0.0,
+            },
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+
+    await service.assignLayerMask(
+      compositionId: 1,
+      targetLayerId: 21,
+      sourceLayerId: 10,
+    );
+    var slot = await service.getLayerMaskSlot(1, 21);
+    expect(slot.hasSlot, isTrue);
+    expect(slot.sourceLayerId, 10);
+    expect(slot.enabled, isTrue);
+    expect(slot.inverted, isFalse);
+    expect(slot.opacity, closeTo(1.0, 0.0001));
+
+    await service.setLayerMaskEnabled(
+      compositionId: 1,
+      targetLayerId: 21,
+      enabled: false,
+    );
+    await service.setLayerMaskInverted(
+      compositionId: 1,
+      targetLayerId: 21,
+      inverted: true,
+    );
+    await service.setLayerMaskOpacity(
+      compositionId: 1,
+      targetLayerId: 21,
+      opacity: 0.35,
+    );
+    slot = await service.getLayerMaskSlot(1, 21);
+    expect(slot.enabled, isFalse);
+    expect(slot.inverted, isTrue);
+    expect(slot.opacity, closeTo(0.35, 0.0001));
+
+    await service.removeLayerMask(compositionId: 1, targetLayerId: 21);
+    slot = await service.getLayerMaskSlot(1, 21);
+    expect(slot.hasSlot, isFalse);
+    expect(slot.sourceLayerId, 0);
+
+    expect(
+      lifecycleCalls,
+      containsAllInOrder([
+        'assignLayerMask',
+        'getLayerMaskSlot',
+        'setLayerMaskEnabled',
+        'setLayerMaskInverted',
+        'setLayerMaskOpacity',
+        'getLayerMaskSlot',
+        'removeLayerMask',
+        'getLayerMaskSlot',
+      ]),
+    );
+  });
+
   test(
     'getLayerEffectStack parses valid stacks and rejects malformed responses',
     () async {

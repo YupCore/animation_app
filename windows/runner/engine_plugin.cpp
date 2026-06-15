@@ -6993,6 +6993,205 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(MaskSlotSummaryMap(slot))},
     }));
 
+  } else if (name == "assignLayerMask") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "assignLayerMask expects a map"); return; }
+    if (!engine_) { result->Error("ASSIGN_LAYER_MASK_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    uint32_t source_layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "assignLayerMask", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "assignLayerMask", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "sourceLayerId", "assignLayerMask", &source_layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, source_layer_id, &status]() {
+        status = engine_
+            ? engine_assign_layer_mask(
+                engine_, composition_id, target_layer_id, source_layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("ASSIGN_LAYER_MASK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "ASSIGN_LAYER_MASK_FAILED",
+          "engine_assign_layer_mask",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "removeLayerMask") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "removeLayerMask expects a map"); return; }
+    if (!engine_) { result->Error("REMOVE_LAYER_MASK_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "removeLayerMask", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "removeLayerMask", &target_layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, &status]() {
+        status = engine_
+            ? engine_remove_layer_mask(
+                engine_, composition_id, target_layer_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("REMOVE_LAYER_MASK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "REMOVE_LAYER_MASK_FAILED",
+          "engine_remove_layer_mask",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerMaskEnabled") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerMaskEnabled expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_MASK_ENABLED_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    bool enabled = false;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskEnabled", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskEnabled", &target_layer_id, &parse_error) ||
+        !ReadRequiredBool(*args, "enabled", "setLayerMaskEnabled", &enabled, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, enabled, &status]() {
+        status = engine_
+            ? engine_set_layer_mask_enabled(
+                engine_, composition_id, target_layer_id, enabled ? 1u : 0u)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_MASK_ENABLED_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_MASK_ENABLED_FAILED",
+          "engine_set_layer_mask_enabled",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerMaskInverted") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerMaskInverted expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_MASK_INVERTED_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    bool inverted = false;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskInverted", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskInverted", &target_layer_id, &parse_error) ||
+        !ReadRequiredBool(*args, "inverted", "setLayerMaskInverted", &inverted, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, inverted, &status]() {
+        status = engine_
+            ? engine_set_layer_mask_inverted(
+                engine_, composition_id, target_layer_id, inverted ? 1u : 0u)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_MASK_INVERTED_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_MASK_INVERTED_FAILED",
+          "engine_set_layer_mask_inverted",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerMaskOpacity") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "setLayerMaskOpacity expects a map"); return; }
+    if (!engine_) { result->Error("SET_LAYER_MASK_OPACITY_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskOpacity", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskOpacity", &target_layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const auto opacity_it = args->find(flutter::EncodableValue("opacity"));
+    double opacity = 0.0;
+    if (opacity_it == args->end() ||
+        !ReadNumber(opacity_it->second, &opacity) ||
+        !std::isfinite(opacity)) {
+      result->Error(
+          "BAD_ARGS",
+          "setLayerMaskOpacity opacity must be finite number");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, opacity, &status]() {
+        status = engine_
+            ? engine_set_layer_mask_opacity(
+                engine_,
+                composition_id,
+                target_layer_id,
+                static_cast<float>(opacity))
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("SET_LAYER_MASK_OPACITY_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "SET_LAYER_MASK_OPACITY_FAILED",
+          "engine_set_layer_mask_opacity",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "getLayerEffectStack") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) { result->Error("BAD_ARGS", "getLayerEffectStack expects a map"); return; }

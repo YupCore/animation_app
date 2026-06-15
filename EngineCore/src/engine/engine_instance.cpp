@@ -1110,6 +1110,64 @@ bool EngineInstance::getLayerMaskSlot(
         out_slot);
 }
 
+bool EngineInstance::assignLayerMask(
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    std::uint32_t source_layer_id)
+{
+    return m_projectSession.assignLayerMask(
+        *m_renderer,
+        composition_id,
+        target_layer_id,
+        source_layer_id);
+}
+
+bool EngineInstance::removeLayerMask(
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id)
+{
+    return m_projectSession.removeLayerMask(
+        *m_renderer,
+        composition_id,
+        target_layer_id);
+}
+
+bool EngineInstance::setLayerMaskEnabled(
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool enabled)
+{
+    return m_projectSession.setLayerMaskEnabled(
+        *m_renderer,
+        composition_id,
+        target_layer_id,
+        enabled);
+}
+
+bool EngineInstance::setLayerMaskInverted(
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool inverted)
+{
+    return m_projectSession.setLayerMaskInverted(
+        *m_renderer,
+        composition_id,
+        target_layer_id,
+        inverted);
+}
+
+bool EngineInstance::setLayerMaskOpacity(
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    float opacity)
+{
+    return m_projectSession.setLayerMaskOpacity(
+        *m_renderer,
+        composition_id,
+        target_layer_id,
+        opacity);
+}
+
 bool EngineInstance::getCompositionTimeline(
     std::uint32_t composition_id,
     EngineCompositionTimeline* out_timeline,

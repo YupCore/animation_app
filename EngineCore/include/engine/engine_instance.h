@@ -233,13 +233,32 @@ public:
     // Phase 3 detailed single-slot read. Writes the current mask slot
     // for the given target layer into out_slot. When the layer owns no
     // slot, out_slot->has_slot is 0 and the other fields are zero.
-    bool getLayerMaskSlot(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        EngineLayerMaskSlotSummary* out_slot) const;
-    bool getCompositionTimeline(
-        std::uint32_t composition_id,
-        EngineCompositionTimeline* out_timeline,
+            bool getLayerMaskSlot(
+                std::uint32_t composition_id,
+                std::uint32_t layer_id,
+                EngineLayerMaskSlotSummary* out_slot) const;
+            bool assignLayerMask(
+                std::uint32_t composition_id,
+                std::uint32_t target_layer_id,
+                std::uint32_t source_layer_id);
+            bool removeLayerMask(
+                std::uint32_t composition_id,
+                std::uint32_t target_layer_id);
+            bool setLayerMaskEnabled(
+                std::uint32_t composition_id,
+                std::uint32_t target_layer_id,
+                bool enabled);
+            bool setLayerMaskInverted(
+                std::uint32_t composition_id,
+                std::uint32_t target_layer_id,
+                bool inverted);
+            bool setLayerMaskOpacity(
+                std::uint32_t composition_id,
+                std::uint32_t target_layer_id,
+                float opacity);
+            bool getCompositionTimeline(
+                std::uint32_t composition_id,
+                EngineCompositionTimeline* out_timeline,
         EngineRasterLayerTimeline* out_layers,
         std::uint32_t layer_capacity,
         EngineExposureSpanSummary* out_exposures,

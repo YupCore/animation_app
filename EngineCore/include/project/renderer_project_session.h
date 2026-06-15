@@ -129,6 +129,30 @@ private:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         EngineLayerMaskSlotSummary* out_slot) const;
+    bool assignLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        std::uint32_t source_layer_id);
+    bool removeLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id);
+    bool setLayerMaskEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        bool enabled);
+    bool setLayerMaskInverted(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        bool inverted);
+    bool setLayerMaskOpacity(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        float opacity);
     bool getCompositionTimeline(
         std::uint32_t composition_id,
         EngineCompositionTimeline* out_timeline,

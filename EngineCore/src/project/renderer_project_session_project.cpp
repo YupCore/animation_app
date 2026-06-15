@@ -2427,6 +2427,130 @@ namespace AnimationAPP
         return true;
     }
 
+    bool RendererProjectSession::assignLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        std::uint32_t source_layer_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::add_layer_mask(
+                m_projectDocument,
+                composition_id,
+                target_layer_id,
+                source_layer_id,
+                nullptr)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::removeLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::remove_layer_mask(
+                m_projectDocument,
+                composition_id,
+                target_layer_id)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::setLayerMaskEnabled(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        bool enabled)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::set_layer_mask_enabled(
+                m_projectDocument,
+                composition_id,
+                target_layer_id,
+                enabled)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::setLayerMaskInverted(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        bool inverted)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::set_layer_mask_inverted(
+                m_projectDocument,
+                composition_id,
+                target_layer_id,
+                inverted)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::setLayerMaskOpacity(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        float opacity)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::set_layer_mask_opacity(
+                m_projectDocument,
+                composition_id,
+                target_layer_id,
+                opacity)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
     bool RendererProjectSession::setLayerProperties(Renderer& renderer, 
         std::uint32_t composition_id,
         std::uint32_t layer_id,

@@ -2142,6 +2142,30 @@ EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id
 // where has_slot=0). Returns ENGINE_STATUS_INVALID_ARGUMENT for
 // struct_size/version mismatch.
 EngineStatus engine_get_layer_mask_slot(void* handle, uint32_t composition_id, uint32_t layer_id, EngineLayerMaskSlotSummary* out_slot);
+EngineStatus engine_assign_layer_mask(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t source_layer_id);
+EngineStatus engine_remove_layer_mask(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id);
+EngineStatus engine_set_layer_mask_enabled(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t enabled);
+EngineStatus engine_set_layer_mask_inverted(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint32_t inverted);
+EngineStatus engine_set_layer_mask_opacity(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    float opacity);
 EngineStatus engine_get_layer_effect_stack(void* handle, uint32_t composition_id, uint32_t layer_id, EngineLayerEffectList* out_list, EngineLayerEffectSummary* out_effects, uint32_t effect_capacity);
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity, EngineAnimatedPropertyGroup* out_property_groups, uint32_t property_group_capacity, EngineAnimatedPropertyChannel* out_property_channels, uint32_t property_channel_capacity, EngineAnimationKeyframeSummary* out_keyframes, uint32_t keyframe_capacity);
 
