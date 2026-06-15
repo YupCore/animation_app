@@ -45,6 +45,7 @@ Override readyEngineServiceOverride({
   List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
   List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
   List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
+  List<EngineSetLayerMaskModeCall>? setLayerMaskModeCalls,
   List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls,
   List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls,
@@ -110,6 +111,7 @@ Override readyEngineServiceOverride({
       removeLayerMaskCalls: removeLayerMaskCalls,
       setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
       setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
+      setLayerMaskModeCalls: setLayerMaskModeCalls,
       setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
       setLayerMaskFeatherCalls: setLayerMaskFeatherCalls,
       togglePropertyAnimationCalls: togglePropertyAnimationCalls,
@@ -355,6 +357,32 @@ class EngineSetLayerMaskInvertedCall {
   @override
   int get hashCode =>
       Object.hash(compositionId, targetLayerId, slotId, inverted);
+}
+
+class EngineSetLayerMaskModeCall {
+  const EngineSetLayerMaskModeCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+    required this.mode,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+  final EngineLayerMaskMode mode;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineSetLayerMaskModeCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.slotId == slotId &&
+        other.mode == mode;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, targetLayerId, slotId, mode);
 }
 
 class EngineSetLayerMaskOpacityCall {
@@ -848,6 +876,7 @@ Future<void> pumpAnimationApp(
   List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
   List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
   List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
+  List<EngineSetLayerMaskModeCall>? setLayerMaskModeCalls,
   List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls,
   List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls,
@@ -899,6 +928,7 @@ Future<void> pumpAnimationApp(
               removeLayerMaskCalls: removeLayerMaskCalls,
               setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
               setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
+              setLayerMaskModeCalls: setLayerMaskModeCalls,
               setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
               setLayerMaskFeatherCalls: setLayerMaskFeatherCalls,
               togglePropertyAnimationCalls: togglePropertyAnimationCalls,
@@ -965,6 +995,7 @@ class _HarnessEngineService extends EngineService {
     required this.removeLayerMaskCalls,
     required this.setLayerMaskEnabledCalls,
     required this.setLayerMaskInvertedCalls,
+    required this.setLayerMaskModeCalls,
     required this.setLayerMaskOpacityCalls,
     required this.setLayerMaskFeatherCalls,
     required this.togglePropertyAnimationCalls,
@@ -1055,6 +1086,7 @@ class _HarnessEngineService extends EngineService {
   final List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls;
   final List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls;
   final List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls;
+  final List<EngineSetLayerMaskModeCall>? setLayerMaskModeCalls;
   final List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls;
   final List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls;
   final List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls;
@@ -2497,6 +2529,7 @@ class _HarnessEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: slot.opacity,
               featherRadius: slot.featherRadius,
             )
@@ -2539,6 +2572,50 @@ class _HarnessEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: inverted,
+              mode: slot.mode,
+              opacity: slot.opacity,
+              featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+  }
+
+  @override
+  Future<void> setLayerMaskMode({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required EngineLayerMaskMode mode,
+  }) async {
+    setLayerMaskModeCalls?.add(
+      EngineSetLayerMaskModeCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: slotId,
+        mode: mode,
+      ),
+    );
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: mode != EngineLayerMaskMode.none,
+              inverted: slot.inverted,
+              mode: mode,
               opacity: slot.opacity,
               featherRadius: slot.featherRadius,
             )
@@ -2581,6 +2658,7 @@ class _HarnessEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: opacity.clamp(0.0, 1.0).toDouble(),
               featherRadius: slot.featherRadius,
             )
@@ -2623,6 +2701,7 @@ class _HarnessEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: slot.opacity,
               featherRadius: featherRadius < 0 ? 0 : featherRadius,
             )
@@ -3641,6 +3720,7 @@ class _HarnessEngineService extends EngineService {
             sourceLayerId: slots[index].sourceLayerId,
             enabled: slots[index].enabled,
             inverted: slots[index].inverted,
+            mode: slots[index].mode,
             opacity: slots[index].opacity,
             featherRadius: slots[index].featherRadius,
           ),

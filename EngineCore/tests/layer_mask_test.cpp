@@ -250,6 +250,16 @@ TEST(LayerMaskTest, AddMaskRejectsSourceAlreadyOwnedByOtherTarget) {
                                             nullptr));
 }
 
+TEST(LayerMaskTest, AddMaskRejectsMutualSourceTargetCycle) {
+  MaskHarness h;
+
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(
+      h.document, h.composition_id, h.target_id, h.source_a_id, 0u, nullptr));
+  EXPECT_FALSE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                            h.source_a_id, h.target_id, 0u,
+                                            nullptr));
+}
+
 TEST(LayerMaskTest, AddMaskRejectsDuplicatePreferredSlotId) {
   MaskHarness h;
   ASSERT_TRUE(AnimationAPP::add_layer_mask(
@@ -437,6 +447,7 @@ TEST(LayerMaskTest, SerializationRoundTripPreservesStackOrderIdsAndValues) {
   EXPECT_EQ(restored_target->masks[0].source_layer_id, h.source_b_id);
   EXPECT_TRUE(restored_target->masks[0].enabled);
   EXPECT_TRUE(restored_target->masks[0].inverted);
+  EXPECT_EQ(restored_target->masks[0].mode, AnimationAPP::LayerMaskMode::Add);
   EXPECT_FLOAT_EQ(restored_target->masks[0].opacity, 0.25f);
 
   EXPECT_EQ(restored_target->masks[1].slot_id, first_slot.slot_id);
@@ -453,6 +464,7 @@ TEST(LayerMaskTest, IsSupportedLayerMaskSlotValidatesSlotIdsAndFiniteValues) {
   valid.source_layer_id = 8u;
   valid.opacity = 0.5f;
   valid.feather_radius = 1.0f;
+  valid.mode = AnimationAPP::LayerMaskMode::Difference;
   EXPECT_TRUE(AnimationAPP::is_supported_layer_mask_slot(valid));
 
   AnimationAPP::LayerMaskSlot bad_slot_id;
@@ -498,8 +510,34 @@ TEST(LayerMaskTest,
       h.document, h.composition_id,
       AnimationAPP::ExposureCreationMode::HoldUntilNext, 0u);
   ASSERT_NE(other_target, nullptr);
-  other_target->masks.push_back(
-      AnimationAPP::LayerMaskSlot{h.target()->masks[1].slot_id + 1u,
-                                  h.source_a_id, true, false, 1.0f, 0.0f});
+  AnimationAPP::LayerMaskSlot duplicate_source_slot;
+  duplicate_source_slot.slot_id = h.target()->masks[1].slot_id + 1u;
+  duplicate_source_slot.source_layer_id = h.source_a_id;
+  other_target->masks.push_back(duplicate_source_slot);
   EXPECT_FALSE(AnimationAPP::validate_raster_layer_schema(h.document));
+}
+
+TEST(LayerMaskTest, SetLayerMaskModeUpdatesEnabledStateAndRenderRevision) {
+  MaskHarness h;
+  AnimationAPP::LayerMaskSlot slot;
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &slot));
+  const std::uint64_t before_revision =
+      h.composition()->render_revision;
+
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_mode(
+      h.document, h.composition_id, h.target_id, slot.slot_id,
+      AnimationAPP::LayerMaskMode::Subtract));
+  ASSERT_NE(h.target(), nullptr);
+  ASSERT_EQ(h.target()->masks.front().mode,
+            AnimationAPP::LayerMaskMode::Subtract);
+  EXPECT_TRUE(h.target()->masks.front().enabled);
+  EXPECT_GT(h.composition()->render_revision, before_revision);
+
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_mode(
+      h.document, h.composition_id, h.target_id, slot.slot_id,
+      AnimationAPP::LayerMaskMode::None));
+  EXPECT_EQ(h.target()->masks.front().mode, AnimationAPP::LayerMaskMode::None);
+  EXPECT_FALSE(h.target()->masks.front().enabled);
 }

@@ -24,6 +24,7 @@ std::uint64_t hash_layer_mask_slots(
         hash = hash_combine(hash, slot.source_layer_id);
         hash = hash_combine(hash, slot.enabled ? 1u : 0u);
         hash = hash_combine(hash, slot.inverted ? 1u : 0u);
+        hash = hash_combine(hash, static_cast<std::uint64_t>(slot.mode));
         hash = hash_combine(hash, float_bits(slot.opacity));
         hash = hash_combine(hash, float_bits(slot.feather_radius));
         const Layer* source = find_layer_by_id(composition, slot.source_layer_id);

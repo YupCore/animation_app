@@ -322,6 +322,10 @@ bool set_layer_mask_inverted(ProjectDocument &document,
                              std::uint32_t composition_id,
                              std::uint32_t target_layer_id,
                              std::uint64_t slot_id, bool inverted);
+bool set_layer_mask_mode(ProjectDocument &document,
+                         std::uint32_t composition_id,
+                         std::uint32_t target_layer_id,
+                         std::uint64_t slot_id, LayerMaskMode mode);
 bool set_layer_mask_opacity(ProjectDocument &document,
                             std::uint32_t composition_id,
                             std::uint32_t target_layer_id,

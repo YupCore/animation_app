@@ -885,6 +885,14 @@ bool EngineInstance::setLayerMaskInverted(std::uint32_t composition_id,
       *m_renderer, composition_id, target_layer_id, slot_id, inverted);
 }
 
+bool EngineInstance::setLayerMaskMode(std::uint32_t composition_id,
+                                      std::uint32_t target_layer_id,
+                                      std::uint64_t slot_id,
+                                      LayerMaskMode mode) {
+  return m_projectSession.setLayerMaskMode(
+      *m_renderer, composition_id, target_layer_id, slot_id, mode);
+}
+
 bool EngineInstance::setLayerMaskOpacity(std::uint32_t composition_id,
                                          std::uint32_t target_layer_id,
                                          std::uint64_t slot_id, float opacity) {

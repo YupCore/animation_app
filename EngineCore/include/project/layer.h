@@ -489,6 +489,30 @@ struct LayerContent {
 // One target layer owns an ordered mask stack. Source layer id == 0 means
 // the slot is empty. Phase 2 started with size <= 1 on the owning vector;
 // Phase 8 lifts the size limit and adds stable slot identity.
+enum class LayerMaskMode : std::uint8_t {
+  None = 0u,
+  Add = 1u,
+  Subtract = 2u,
+  Intersect = 3u,
+  Lighten = 4u,
+  Darken = 5u,
+  Difference = 6u
+};
+
+inline bool is_supported_layer_mask_mode(LayerMaskMode mode) {
+  switch (mode) {
+    case LayerMaskMode::None:
+    case LayerMaskMode::Add:
+    case LayerMaskMode::Subtract:
+    case LayerMaskMode::Intersect:
+    case LayerMaskMode::Lighten:
+    case LayerMaskMode::Darken:
+    case LayerMaskMode::Difference:
+      return true;
+  }
+  return false;
+}
+
 struct LayerMaskSlot {
   friend zpp::serializer::access;
 
@@ -496,6 +520,7 @@ struct LayerMaskSlot {
   std::uint32_t source_layer_id = 0u;
   bool enabled = true;
   bool inverted = false;
+  LayerMaskMode mode = LayerMaskMode::Add;
   float opacity = 1.0f;
   float feather_radius = 0.0f;
 
@@ -503,15 +528,21 @@ struct LayerMaskSlot {
   static void serialize(Archive& archive, Self& self) {
     std::uint8_t enabled = self.enabled ? 1u : 0u;
     std::uint8_t inverted = self.inverted ? 1u : 0u;
+    std::uint8_t mode = static_cast<std::uint8_t>(self.mode);
     archive(self.slot_id,
             self.source_layer_id,
             enabled,
             inverted,
+            mode,
             self.opacity,
             self.feather_radius);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.enabled = enabled != 0u;
       self.inverted = inverted != 0u;
+      self.mode = static_cast<LayerMaskMode>(mode);
+      if (!is_supported_layer_mask_mode(self.mode)) {
+        self.mode = LayerMaskMode::Add;
+      }
     }
   }
 };
@@ -526,6 +557,7 @@ inline bool is_supported_layer_mask_slot(const LayerMaskSlot& slot) {
            std::isfinite(slot.feather_radius);
   }
   return slot.slot_id != 0u &&
+         is_supported_layer_mask_mode(slot.mode) &&
          std::isfinite(slot.opacity) &&
          std::isfinite(slot.feather_radius) &&
          slot.opacity >= 0.0f &&

@@ -1,5 +1,6 @@
 #include "rendering/composition/layer_post_processor.h"
 
+#include "gpu/gl_helpers.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -38,7 +39,8 @@ bool has_mask_stage(const LayerPostProcessRequest& request) {
     }
     for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
         if (mask_source.slot.source_layer_id != 0u &&
-            mask_source.slot.enabled) {
+            mask_source.slot.enabled &&
+            mask_source.slot.mode != LayerMaskMode::None) {
             return true;
         }
     }
@@ -304,17 +306,44 @@ bool LayerPostProcessor::executeMaskStage(
 
     out_stage->kind = LayerStepKind::ApplyMask;
     out_stage->input_framebuffer = input_framebuffer;
-    const Framebuffer* current_source = input_framebuffer;
-    Framebuffer* current_output = &m_mask_output;
+    const LayerMaskSourceInput* first_active_mask = nullptr;
+    for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
+        if (mask_source.slot.source_layer_id != 0u &&
+            mask_source.slot.enabled &&
+            mask_source.slot.mode != LayerMaskMode::None) {
+            first_active_mask = &mask_source;
+            break;
+        }
+    }
+    if (!first_active_mask) {
+        return true;
+    }
+
+    const float initial_coverage =
+        first_active_mask->slot.mode == LayerMaskMode::Subtract ||
+                first_active_mask->slot.mode == LayerMaskMode::Intersect ||
+                first_active_mask->slot.mode == LayerMaskMode::Darken
+            ? 1.0f
+            : 0.0f;
+    GlHelpers::clearFramebuffer(
+        m_mask_output,
+        initial_coverage,
+        initial_coverage,
+        initial_coverage,
+        initial_coverage);
+
+    const Framebuffer* current_coverage = &m_mask_output;
+    Framebuffer* current_output = &m_mask_scratch;
     bool applied_any = false;
     for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
         if (mask_source.slot.source_layer_id == 0u ||
-            !mask_source.slot.enabled) {
+            !mask_source.slot.enabled ||
+            mask_source.slot.mode == LayerMaskMode::None) {
             continue;
         }
-        if (!m_mask_pass.apply(LayerMaskPassRequest{
+        if (!m_mask_pass.combineCoverage(LayerMaskPassRequest{
                 &request.raster_source->render_transform,
-                current_source,
+                current_coverage,
                 &mask_source.slot,
                 mask_source.source_framebuffer
                     ? &mask_source.render_transform
@@ -325,12 +354,23 @@ bool LayerPostProcessor::executeMaskStage(
             return false;
         }
         applied_any = true;
-        current_source = current_output;
+        current_coverage = current_output;
         current_output =
             current_output == &m_mask_output ? &m_mask_scratch : &m_mask_output;
     }
     out_stage->executed = applied_any;
-    out_stage->output_framebuffer = current_source;
+    if (!applied_any) {
+        out_stage->output_framebuffer = input_framebuffer;
+        return true;
+    }
+    if (!m_mask_pass.applyCoverage(LayerMaskCoverageApplyRequest{
+            input_framebuffer,
+            current_coverage,
+            current_output,
+        })) {
+        return false;
+    }
+    out_stage->output_framebuffer = current_output;
     return true;
 }
 

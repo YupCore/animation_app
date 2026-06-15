@@ -5403,6 +5403,40 @@ TEST_F(WglOpenGLFixture,
   expectFramebufferPixelNear(*output, kSize / 2, kSize / 2, 255u, 0u, 0u);
 }
 
+TEST_F(WglOpenGLFixture, CompositionRendererAppliesRasterMaskOpacity) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 8;
+  SingleMaskScene scene(kSize, kSize, kSize, kSize,
+                        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+                        makeSolidCanvas(kSize, kSize, 255u, 255u, 255u));
+  ASSERT_NE(scene.target(), nullptr);
+  ASSERT_NE(scene.source(), nullptr);
+  scene.target()->masks.front().opacity = 0.25f;
+  scene.source()->visible = false;
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+  ASSERT_TRUE(composition_renderer.initialize());
+
+  ASSERT_TRUE(composition_renderer.renderComposition(
+      scene.document, scene.composition_id, AnimationAPP::FrameTime{0},
+      scene.lookup));
+  const AnimationAPP::Framebuffer *output =
+      composition_renderer.currentOutput();
+  ASSERT_NE(output, nullptr);
+  const std::vector<unsigned char> pixel =
+      readTexturePixel(output->getColorTexture()->getID(), kSize / 2, kSize / 2);
+  ASSERT_EQ(pixel.size(), 4u);
+  EXPECT_GT(pixel[0], 48u);
+  EXPECT_LT(pixel[0], 96u);
+  EXPECT_LT(pixel[1], 16u);
+  EXPECT_LT(pixel[2], 16u);
+}
+
 TEST_F(WglOpenGLFixture,
        CompositionRendererTransparentRasterMaskClearsTargetOutput) {
   if (!supportsShaders() || !supportsFramebuffers()) {
@@ -5615,6 +5649,10 @@ TEST_F(WglOpenGLFixture,
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
   ASSERT_NE(scene.sourceA(), nullptr);
   ASSERT_NE(scene.sourceB(), nullptr);
+  ASSERT_NE(scene.target(), nullptr);
+  ASSERT_EQ(scene.target()->masks.size(), 2u);
+  scene.target()->masks[0].mode = AnimationAPP::LayerMaskMode::Intersect;
+  scene.target()->masks[1].mode = AnimationAPP::LayerMaskMode::Intersect;
   scene.sourceA()->visible = false;
   scene.sourceB()->visible = false;
 
@@ -5646,6 +5684,52 @@ TEST_F(WglOpenGLFixture,
 }
 
 TEST_F(WglOpenGLFixture,
+       CompositionRendererCombinesRasterMaskAddAndSubtractModes) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 8;
+  MultiMaskScene scene(
+      kSize, kSize, kSize, kSize, makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+      makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
+  ASSERT_NE(scene.target(), nullptr);
+  ASSERT_EQ(scene.target()->masks.size(), 2u);
+  ASSERT_NE(scene.sourceA(), nullptr);
+  ASSERT_NE(scene.sourceB(), nullptr);
+  scene.target()->masks[0].mode = AnimationAPP::LayerMaskMode::Add;
+  scene.target()->masks[1].mode = AnimationAPP::LayerMaskMode::Subtract;
+  scene.sourceA()->visible = false;
+  scene.sourceB()->visible = false;
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+  ASSERT_TRUE(composition_renderer.initialize());
+
+  ASSERT_TRUE(composition_renderer.renderComposition(
+      scene.document, scene.composition_id, AnimationAPP::FrameTime{0},
+      scene.lookup));
+  const AnimationAPP::Framebuffer *output =
+      composition_renderer.currentOutput();
+  ASSERT_NE(output, nullptr);
+  expectFramebufferPixelNear(*output, 1, 1, 255u, 0u, 0u);
+
+  for (const auto [x, y] : {
+           std::pair<int, int>{1, 6},
+           std::pair<int, int>{6, 1},
+           std::pair<int, int>{6, 6},
+       }) {
+    const std::vector<unsigned char> pixel =
+        readTexturePixel(output->getColorTexture()->getID(), x, y);
+    ASSERT_EQ(pixel.size(), 4u);
+    EXPECT_LT(pixel[0], 16u);
+    EXPECT_LT(pixel[1], 16u);
+    EXPECT_LT(pixel[2], 16u);
+  }
+}
+
+TEST_F(WglOpenGLFixture,
        CompositionRendererCacheInvalidatesWhenMaskSourceContentChangesInStack) {
   if (!supportsShaders() || !supportsFramebuffers()) {
     GTEST_SKIP() << "Required GL APIs unavailable";
@@ -5657,6 +5741,10 @@ TEST_F(WglOpenGLFixture,
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
   ASSERT_NE(scene.sourceA(), nullptr);
   ASSERT_NE(scene.sourceB(), nullptr);
+  ASSERT_NE(scene.target(), nullptr);
+  ASSERT_EQ(scene.target()->masks.size(), 2u);
+  scene.target()->masks[0].mode = AnimationAPP::LayerMaskMode::Intersect;
+  scene.target()->masks[1].mode = AnimationAPP::LayerMaskMode::Intersect;
   scene.sourceA()->visible = false;
   scene.sourceB()->visible = false;
 
@@ -5714,6 +5802,10 @@ TEST_F(WglOpenGLFixture,
       makeHalfMaskCanvas(kSize, kSize), makeTopHalfMaskCanvas(kSize, kSize));
   ASSERT_NE(scene.sourceA(), nullptr);
   ASSERT_NE(scene.sourceB(), nullptr);
+  ASSERT_NE(scene.target(), nullptr);
+  ASSERT_EQ(scene.target()->masks.size(), 2u);
+  scene.target()->masks[0].mode = AnimationAPP::LayerMaskMode::Intersect;
+  scene.target()->masks[1].mode = AnimationAPP::LayerMaskMode::Intersect;
   scene.sourceA()->visible = false;
   scene.sourceB()->visible = false;
 

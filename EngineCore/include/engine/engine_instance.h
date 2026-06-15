@@ -208,6 +208,9 @@ public:
   bool setLayerMaskInverted(std::uint32_t composition_id,
                             std::uint32_t target_layer_id,
                             std::uint64_t slot_id, bool inverted);
+  bool setLayerMaskMode(std::uint32_t composition_id,
+                        std::uint32_t target_layer_id, std::uint64_t slot_id,
+                        LayerMaskMode mode);
   bool setLayerMaskOpacity(std::uint32_t composition_id,
                            std::uint32_t target_layer_id, std::uint64_t slot_id,
                            float opacity);

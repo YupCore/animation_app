@@ -501,6 +501,16 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
 #define ENGINE_LAYER_MASK_LIST_VERSION_1 1u
 #define ENGINE_LAYER_MASK_SLOT_VERSION_2 2u
 
+typedef enum {
+  ENGINE_LAYER_MASK_MODE_NONE = 0u,
+  ENGINE_LAYER_MASK_MODE_ADD = 1u,
+  ENGINE_LAYER_MASK_MODE_SUBTRACT = 2u,
+  ENGINE_LAYER_MASK_MODE_INTERSECT = 3u,
+  ENGINE_LAYER_MASK_MODE_LIGHTEN = 4u,
+  ENGINE_LAYER_MASK_MODE_DARKEN = 5u,
+  ENGINE_LAYER_MASK_MODE_DIFFERENCE = 6u
+} EngineLayerMaskMode;
+
 typedef struct {
   uint32_t struct_size;
   uint32_t version;
@@ -537,7 +547,8 @@ typedef struct {
   uint64_t slot_id;
   float opacity;
   float feather_radius;
-  uint64_t reserved1;
+  uint32_t mode;
+  uint32_t reserved1;
   uint64_t reserved2;
 } EngineLayerMaskSlotSummary;
 
@@ -555,6 +566,7 @@ engine_layer_mask_slot_defaults_v1(void) {
   summary.slot_id = 0u;
   summary.opacity = 1.0f;
   summary.feather_radius = 0.0f;
+  summary.mode = (uint32_t)ENGINE_LAYER_MASK_MODE_ADD;
   summary.reserved1 = 0u;
   summary.reserved2 = 0u;
   return summary;
@@ -2270,6 +2282,9 @@ EngineStatus engine_set_layer_mask_inverted(void *handle,
                                             uint32_t target_layer_id,
                                             uint64_t slot_id,
                                             uint32_t inverted);
+EngineStatus engine_set_layer_mask_mode(void *handle, uint32_t composition_id,
+                                        uint32_t target_layer_id,
+                                        uint64_t slot_id, uint32_t mode);
 EngineStatus engine_set_layer_mask_opacity(void *handle,
                                            uint32_t composition_id,
                                            uint32_t target_layer_id,

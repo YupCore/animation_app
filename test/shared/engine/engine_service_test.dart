@@ -3255,6 +3255,7 @@ void main() {
                     'sourceLayerId': 10,
                     'enabled': true,
                     'inverted': false,
+                    'mode': 3,
                     'opacity': 0.65,
                     'featherRadius': 12.0,
                   },
@@ -3283,6 +3284,7 @@ void main() {
       expect(slot.sourceLayerId, 10);
       expect(slot.enabled, isTrue);
       expect(slot.inverted, isFalse);
+      expect(slot.mode, EngineLayerMaskMode.intersect);
       expect(slot.opacity, closeTo(0.65, 0.0001));
       expect(slot.featherRadius, closeTo(12.0, 0.0001));
 
@@ -3302,6 +3304,7 @@ void main() {
       var sourceLayerId = 0;
       var enabled = true;
       var inverted = false;
+      var mode = EngineLayerMaskMode.add;
       var opacity = 1.0;
       var featherRadius = 0.0;
 
@@ -3325,6 +3328,7 @@ void main() {
             sourceLayerId = 10;
             enabled = true;
             inverted = false;
+            mode = EngineLayerMaskMode.add;
             opacity = 1.0;
             featherRadius = 0.0;
             return 0;
@@ -3335,6 +3339,13 @@ void main() {
           case 'setLayerMaskInverted':
             expect((call.arguments as Map)['slotId'], 41);
             inverted = (call.arguments as Map)['inverted'] as bool;
+            return 0;
+          case 'setLayerMaskMode':
+            expect((call.arguments as Map)['slotId'], 41);
+            mode = EngineLayerMaskMode.fromValue(
+              (call.arguments as Map)['mode'] as int,
+            );
+            enabled = mode != EngineLayerMaskMode.none;
             return 0;
           case 'setLayerMaskOpacity':
             expect((call.arguments as Map)['slotId'], 41);
@@ -3373,6 +3384,7 @@ void main() {
                           'sourceLayerId': sourceLayerId,
                           'enabled': enabled,
                           'inverted': inverted,
+                          'mode': mode.value,
                           'opacity': opacity,
                           'featherRadius': featherRadius,
                         },
@@ -3404,6 +3416,7 @@ void main() {
       expect(slot.sourceLayerId, 10);
       expect(slot.enabled, isTrue);
       expect(slot.inverted, isFalse);
+      expect(slot.mode, EngineLayerMaskMode.add);
       expect(slot.opacity, closeTo(1.0, 0.0001));
 
       await service.setLayerMaskEnabled(
@@ -3417,6 +3430,12 @@ void main() {
         targetLayerId: 21,
         slotId: 41,
         inverted: true,
+      );
+      await service.setLayerMaskMode(
+        compositionId: 1,
+        targetLayerId: 21,
+        slotId: 41,
+        mode: EngineLayerMaskMode.subtract,
       );
       await service.setLayerMaskOpacity(
         compositionId: 1,
@@ -3438,8 +3457,9 @@ void main() {
       );
       stack = await service.getLayerMaskStack(1, 21);
       slot = stack.slots.single;
-      expect(slot.enabled, isFalse);
+      expect(slot.enabled, isTrue);
       expect(slot.inverted, isTrue);
+      expect(slot.mode, EngineLayerMaskMode.subtract);
       expect(slot.opacity, closeTo(0.35, 0.0001));
       expect(slot.featherRadius, closeTo(4.0, 0.0001));
 
@@ -3458,6 +3478,7 @@ void main() {
           'getLayerMaskStack',
           'setLayerMaskEnabled',
           'setLayerMaskInverted',
+          'setLayerMaskMode',
           'setLayerMaskOpacity',
           'setLayerMaskFeather',
           'reorderLayerMask',

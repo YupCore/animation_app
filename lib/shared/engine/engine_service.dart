@@ -2496,6 +2496,21 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> setLayerMaskMode({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required EngineLayerMaskMode mode,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerMaskMode', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'slotId': slotId,
+      'mode': mode.value,
+    });
+  }
+
   Future<void> setLayerMaskOpacity({
     required int compositionId,
     required int targetLayerId,

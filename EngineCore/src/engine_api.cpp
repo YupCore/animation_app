@@ -42,6 +42,38 @@ EngineStatus RejectIfMediaExportActive(AnimationAPP::EngineInstance *engine,
   return ENGINE_STATUS_ENGINE_FAILURE;
 }
 
+bool DecodeLayerMaskMode(std::uint32_t raw,
+                         AnimationAPP::LayerMaskMode *out_mode) {
+  if (!out_mode) {
+    return false;
+  }
+  switch (raw) {
+  case ENGINE_LAYER_MASK_MODE_NONE:
+    *out_mode = AnimationAPP::LayerMaskMode::None;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_ADD:
+    *out_mode = AnimationAPP::LayerMaskMode::Add;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_SUBTRACT:
+    *out_mode = AnimationAPP::LayerMaskMode::Subtract;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_INTERSECT:
+    *out_mode = AnimationAPP::LayerMaskMode::Intersect;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_LIGHTEN:
+    *out_mode = AnimationAPP::LayerMaskMode::Lighten;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_DARKEN:
+    *out_mode = AnimationAPP::LayerMaskMode::Darken;
+    return true;
+  case ENGINE_LAYER_MASK_MODE_DIFFERENCE:
+    *out_mode = AnimationAPP::LayerMaskMode::Difference;
+    return true;
+  default:
+    return false;
+  }
+}
+
 void SetLastError(const std::string &message) {
   std::lock_guard<std::mutex> lock(g_last_error_mutex);
   g_last_error = message;
@@ -2678,6 +2710,36 @@ EngineStatus engine_set_layer_mask_inverted(void *handle,
                                     inverted != 0u)) {
     SetLastError(
         "engine_set_layer_mask_inverted: renderer failed to update mask");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_mask_mode(void *handle, uint32_t composition_id,
+                                        uint32_t target_layer_id,
+                                        uint64_t slot_id, uint32_t mode) {
+  if (!handle) {
+    SetLastError("engine_set_layer_mask_mode: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  AnimationAPP::LayerMaskMode decoded_mode = AnimationAPP::LayerMaskMode::Add;
+  if (composition_id == 0u || target_layer_id == 0u || slot_id == 0u ||
+      !DecodeLayerMaskMode(mode, &decoded_mode)) {
+    SetLastError("engine_set_layer_mask_mode: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_set_layer_mask_mode");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  if (!engine->setLayerMaskMode(composition_id, target_layer_id, slot_id,
+                                decoded_mode)) {
+    SetLastError("engine_set_layer_mask_mode: renderer failed to update mask");
     return ENGINE_STATUS_ENGINE_FAILURE;
   }
   ClearLastError();

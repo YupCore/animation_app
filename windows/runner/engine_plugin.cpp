@@ -1653,6 +1653,8 @@ MaskSlotSummaryMap(const EngineLayerMaskSlotSummary &summary) {
        flutter::EncodableValue(summary.enabled != 0u)},
       {flutter::EncodableValue("inverted"),
        flutter::EncodableValue(summary.inverted != 0u)},
+      {flutter::EncodableValue("mode"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.mode))},
       {flutter::EncodableValue("opacity"),
        flutter::EncodableValue(static_cast<double>(summary.opacity))},
       {flutter::EncodableValue("featherRadius"),
@@ -6884,6 +6886,55 @@ void EnginePlugin::HandleLifecycleCall(
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(result.get(), "SET_LAYER_MASK_INVERTED_FAILED",
                               "engine_set_layer_mask_inverted", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerMaskMode") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setLayerMaskMode expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SET_LAYER_MASK_MODE_FAILED", "missing engine instance");
+      return;
+    }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
+    uint32_t mode = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskMode",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskMode",
+                            &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "setLayerMaskMode",
+                                     &slot_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "mode", "setLayerMaskMode", &mode,
+                            &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync(
+          [this, composition_id, target_layer_id, slot_id, mode, &status]() {
+            status = engine_
+                         ? engine_set_layer_mask_mode(
+                               engine_, composition_id, target_layer_id,
+                               slot_id, mode)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+          });
+    } catch (const std::exception &e) {
+      result->Error("SET_LAYER_MASK_MODE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "SET_LAYER_MASK_MODE_FAILED",
+                              "engine_set_layer_mask_mode", status);
       return;
     }
     result->Success(StatusOkValue());

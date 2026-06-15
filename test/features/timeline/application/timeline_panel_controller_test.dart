@@ -3238,6 +3238,10 @@ void main() {
 
     await controller.toggleLayerMaskEnabled(targetLayer);
     await controller.toggleLayerMaskInverted(targetLayer);
+    await controller.setLayerMaskMode(
+      targetLayer: targetLayer,
+      mode: EngineLayerMaskMode.subtract,
+    );
     await controller.setLayerMaskOpacity(
       targetLayer: targetLayer,
       opacity: 0.2,
@@ -3251,13 +3255,18 @@ void main() {
     var slot = stack.slots.single;
     expect(fakeEngine.maskEnabledCalls, [const (1, 12, 1, false)]);
     expect(fakeEngine.maskInvertedCalls, [const (1, 12, 1, true)]);
+    expect(fakeEngine.maskModeCalls, [
+      const (1, 12, 1, EngineLayerMaskMode.subtract),
+    ]);
     expect(fakeEngine.maskOpacityCalls, [const (1, 12, 1, 0.2)]);
     expect(fakeEngine.maskFeatherCalls, [const (1, 12, 1, 4.0)]);
-    expect(slot.enabled, isFalse);
+    expect(slot.enabled, isTrue);
     expect(slot.inverted, isTrue);
+    expect(slot.mode, EngineLayerMaskMode.subtract);
     expect(slot.opacity, closeTo(0.2, 0.0001));
     expect(slot.featherRadius, closeTo(4.0, 0.0001));
 
+    await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
     await container.read(editorHistoryControllerProvider.notifier).undo();
@@ -3267,6 +3276,7 @@ void main() {
     slot = stack.slots.single;
     expect(slot.enabled, isTrue);
     expect(slot.inverted, isFalse);
+    expect(slot.mode, EngineLayerMaskMode.add);
     expect(slot.opacity, closeTo(0.5, 0.0001));
     expect(slot.featherRadius, closeTo(0.0, 0.0001));
 
@@ -3274,11 +3284,13 @@ void main() {
     await container.read(editorHistoryControllerProvider.notifier).redo();
     await container.read(editorHistoryControllerProvider.notifier).redo();
     await container.read(editorHistoryControllerProvider.notifier).redo();
+    await container.read(editorHistoryControllerProvider.notifier).redo();
 
     stack = await fakeEngine.getLayerMaskStack(1, 12);
     slot = stack.slots.single;
-    expect(slot.enabled, isFalse);
+    expect(slot.enabled, isTrue);
     expect(slot.inverted, isTrue);
+    expect(slot.mode, EngineLayerMaskMode.subtract);
     expect(slot.opacity, closeTo(0.2, 0.0001));
     expect(slot.featherRadius, closeTo(4.0, 0.0001));
   });
@@ -4417,6 +4429,10 @@ class _TimelineEngineService extends EngineService {
   maskEnabledCalls = [];
   final List<(int compositionId, int targetLayerId, int slotId, bool inverted)>
   maskInvertedCalls = [];
+  final List<
+    (int compositionId, int targetLayerId, int slotId, EngineLayerMaskMode mode)
+  >
+  maskModeCalls = [];
   final List<(int compositionId, int targetLayerId, int slotId, double opacity)>
   maskOpacityCalls = [];
   final List<
@@ -4950,6 +4966,7 @@ class _TimelineEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: slot.opacity,
               featherRadius: slot.featherRadius,
             )
@@ -4986,6 +5003,44 @@ class _TimelineEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: inverted,
+              mode: slot.mode,
+              opacity: slot.opacity,
+              featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskMode({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required EngineLayerMaskMode mode,
+  }) async {
+    maskModeCalls.add((compositionId, targetLayerId, slotId, mode));
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: mode != EngineLayerMaskMode.none,
+              inverted: slot.inverted,
+              mode: mode,
               opacity: slot.opacity,
               featherRadius: slot.featherRadius,
             )
@@ -5022,6 +5077,7 @@ class _TimelineEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: opacity,
               featherRadius: slot.featherRadius,
             )
@@ -5058,6 +5114,7 @@ class _TimelineEngineService extends EngineService {
               sourceLayerId: slot.sourceLayerId,
               enabled: slot.enabled,
               inverted: slot.inverted,
+              mode: slot.mode,
               opacity: slot.opacity,
               featherRadius: featherRadius < 0 ? 0 : featherRadius,
             )
@@ -5938,6 +5995,7 @@ class _TimelineEngineService extends EngineService {
             sourceLayerId: slots[index].sourceLayerId,
             enabled: slots[index].enabled,
             inverted: slots[index].inverted,
+            mode: slots[index].mode,
             opacity: slots[index].opacity,
             featherRadius: slots[index].featherRadius,
           ),

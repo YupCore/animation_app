@@ -299,6 +299,7 @@ namespace AnimationAPP
             summary.slot_id = slot.slot_id;
             summary.opacity = slot.opacity;
             summary.feather_radius = slot.feather_radius;
+            summary.mode = static_cast<std::uint32_t>(slot.mode);
             out_slots[index] = summary;
         }
         return true;

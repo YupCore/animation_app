@@ -17,6 +17,12 @@ struct LayerMaskPassRequest {
   Framebuffer *output_framebuffer = nullptr;
 };
 
+struct LayerMaskCoverageApplyRequest {
+  const Framebuffer *target_framebuffer = nullptr;
+  const Framebuffer *coverage_framebuffer = nullptr;
+  Framebuffer *output_framebuffer = nullptr;
+};
+
 class LayerMaskPass {
 public:
   bool initialize();
@@ -27,15 +33,21 @@ public:
   }
 
   bool apply(const LayerMaskPassRequest &request);
+  bool combineCoverage(const LayerMaskPassRequest &request);
+  bool applyCoverage(const LayerMaskCoverageApplyRequest &request);
 
 private:
   bool loadShader();
   bool refreshUniformLocations(const char *context);
+  bool executeMaskCoverageRequest(const LayerMaskPassRequest &request,
+                                  int pass_kind, const char *context);
 
   Shader m_shader;
   FullscreenTriangle m_triangle;
+  GLint m_uPassKind = -1;
   GLint m_uTargetTexture = -1;
   GLint m_uMaskTexture = -1;
+  GLint m_uMaskMode = -1;
   GLint m_uHasMaskTexture = -1;
   GLint m_uTargetTextureSize = -1;
   GLint m_uTargetSourceOrigin = -1;

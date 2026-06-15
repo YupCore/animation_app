@@ -1003,6 +1003,42 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
+  Future<void> setLayerMaskMode({
+    required EngineLayerSnapshot targetLayer,
+    int? slotId,
+    required EngineLayerMaskMode mode,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(targetLayer);
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer)) {
+      return;
+    }
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+    );
+    if (before == null) {
+      return;
+    }
+    final slot = _maskSlotById(before, slotId) ?? _firstMaskSlot(before);
+    if (slot == null || slot.effectiveMode == mode) {
+      return;
+    }
+    await _commitLayerMaskMutation(
+      label: 'Layer Mask Mode',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+      before: before,
+      mutate: (engine) => engine.setLayerMaskMode(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slot.slotId,
+        mode: mode,
+      ),
+    );
+  }
+
   Future<void> setLayerMaskOpacity({
     required EngineLayerSnapshot targetLayer,
     int? slotId,
@@ -1240,6 +1276,14 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         final currentSlot = current.slots.firstWhere(
           (slot) => slot.slotId == desiredSlot.slotId,
         );
+        if (currentSlot.mode != desiredSlot.mode) {
+          await engine.setLayerMaskMode(
+            compositionId: compositionId,
+            targetLayerId: layerId,
+            slotId: desiredSlot.slotId,
+            mode: desiredSlot.mode,
+          );
+        }
         if (currentSlot.enabled != desiredSlot.enabled) {
           await engine.setLayerMaskEnabled(
             compositionId: compositionId,

@@ -22,7 +22,6 @@ import 'package:animation_app/shared/ui/animated_property_editor.dart';
 import 'package:animation_app/shared/ui/audio_layer_editor.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
-import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -127,6 +126,17 @@ _TimelineMaskAssignCandidate _resolveTimelineMaskAssignCandidate({
       message: '${sourceLayer.name} is not a raster layer.',
     );
   }
+  if (_timelineMaskSourceWouldCycle(
+    targetLayer: targetLayer,
+    sourceLayer: sourceLayer,
+    maskStacksByTargetLayerId: state.maskStacksByTargetLayerId,
+  )) {
+    return _TimelineMaskAssignCandidate(
+      sourceLayer: sourceLayer,
+      canAssign: false,
+      message: '${sourceLayer.name} would create a cyclic mask reference.',
+    );
+  }
   if (sourceLayer.isMaskSource &&
       sourceLayer.maskTargetLayerId != targetLayer.id) {
     final currentTarget = _timelineLayerById(
@@ -153,6 +163,32 @@ _TimelineMaskAssignCandidate _resolveTimelineMaskAssignCandidate({
     canAssign: true,
     message: 'Use ${sourceLayer.name} as the source layer.',
   );
+}
+
+bool _timelineMaskSourceWouldCycle({
+  required EngineLayerSnapshot targetLayer,
+  required EngineLayerSnapshot sourceLayer,
+  required Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId,
+}) {
+  final pending = <int>[sourceLayer.id];
+  final visited = <int>{};
+  while (pending.isNotEmpty) {
+    final layerId = pending.removeLast();
+    if (layerId == targetLayer.id) {
+      return true;
+    }
+    if (!visited.add(layerId)) {
+      continue;
+    }
+    final stack = maskStacksByTargetLayerId[layerId];
+    if (stack == null) {
+      continue;
+    }
+    for (final slot in stack.slots) {
+      pending.add(slot.sourceLayerId);
+    }
+  }
+  return false;
 }
 
 bool _timelinePropertySelectedInPanel({
@@ -2111,7 +2147,7 @@ class _TimelineLayerTableRowState
         leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
         label: 'Mask ${slotIndex + 1}',
         sourceName: sourceLayer?.name ?? 'Layer ${slot.sourceLayerId}',
-        enabled: slot.enabled,
+        mode: slot.effectiveMode,
         inverted: slot.inverted,
         canMutate: !editLocked,
         canMoveUp: slotIndex > 0,
@@ -2131,11 +2167,15 @@ class _TimelineLayerTableRowState
         removeKey: ValueKey(
           'timeline-layer-mask-remove-${widget.layer.id}-${slot.slotId}',
         ),
-        onToggleEnabled: () {
+        onModeChanged: (mode) {
           unawaited(
             ref
                 .read(timelinePanelControllerProvider.notifier)
-                .toggleLayerMaskEnabled(widget.layer, slotId: slot.slotId),
+                .setLayerMaskMode(
+                  targetLayer: widget.layer,
+                  slotId: slot.slotId,
+                  mode: mode,
+                ),
           );
         },
         onToggleInverted: () {
@@ -2905,7 +2945,7 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
     required this.leadingWidth,
     required this.label,
     required this.sourceName,
-    required this.enabled,
+    required this.mode,
     required this.inverted,
     required this.canMutate,
     required this.canMoveUp,
@@ -2915,7 +2955,7 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
     required this.moveUpKey,
     required this.moveDownKey,
     required this.removeKey,
-    required this.onToggleEnabled,
+    required this.onModeChanged,
     required this.onToggleInverted,
     required this.onMoveUp,
     required this.onMoveDown,
@@ -2926,7 +2966,7 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
   final double leadingWidth;
   final String label;
   final String sourceName;
-  final bool enabled;
+  final EngineLayerMaskMode mode;
   final bool inverted;
   final bool canMutate;
   final bool canMoveUp;
@@ -2936,7 +2976,7 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
   final Key moveUpKey;
   final Key moveDownKey;
   final Key removeKey;
-  final VoidCallback onToggleEnabled;
+  final ValueChanged<EngineLayerMaskMode> onModeChanged;
   final VoidCallback onToggleInverted;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
@@ -2950,48 +2990,48 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
         children: [
           SizedBox(width: leadingWidth + 32),
           SizedBox(
-            width: 76,
+            width: 60,
             child: Text(label).xSmall.singleLine.ellipsis.foreground,
           ),
           SizedBox(
-            width: 96,
+            width: 58,
             child: Text(sourceName).xSmall.singleLine.ellipsis.muted,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           AppTooltip(
-            message: 'Mask enabled',
-            child: EditorSwitch(
+            message: 'Mask mode: ${_layerMaskModeLabel(mode)}',
+            child: _TimelineMaskModeSelect(
               key: enabledKey,
-              value: enabled,
-              enabled: canMutate,
-              onChanged: (_) => onToggleEnabled(),
+              mode: mode,
+              canMutate: canMutate,
+              onChanged: onModeChanged,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           AppTooltip(
-            message: 'Invert mask',
-            child: EditorSwitch(
+            message: inverted ? 'Disable inverted mask' : 'Invert mask',
+            child: _TimelineMaskInvertedCheckbox(
               key: invertedKey,
               value: inverted,
               enabled: canMutate,
               onChanged: (_) => onToggleInverted(),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           _TimelineMaskMiniButton(
             key: moveUpKey,
             icon: LucideIcons.chevronUp,
             enabled: canMutate && canMoveUp,
             onPressed: onMoveUp,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           _TimelineMaskMiniButton(
             key: moveDownKey,
             icon: LucideIcons.chevronDown,
             enabled: canMutate && canMoveDown,
             onPressed: onMoveDown,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           _TimelineMaskMiniButton(
             key: removeKey,
             icon: LucideIcons.x,
@@ -2999,6 +3039,124 @@ class _TimelineMaskSlotHeaderRow extends StatelessWidget {
             onPressed: onRemove,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimelineMaskModeSelect extends StatelessWidget {
+  const _TimelineMaskModeSelect({
+    required this.mode,
+    required this.canMutate,
+    required this.onChanged,
+    super.key,
+  });
+
+  final EngineLayerMaskMode mode;
+  final bool canMutate;
+  final ValueChanged<EngineLayerMaskMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !canMutate,
+      child: Opacity(
+        opacity: canMutate ? 1.0 : 0.62,
+        child: ComponentTheme<SelectTheme>(
+          data: SelectTheme(
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+          ),
+          child: Select<EngineLayerMaskMode>(
+            filled: true,
+            value: mode,
+            itemBuilder: (context, item) =>
+                Text(_layerMaskModeLabel(item)).xSmall.singleLine.ellipsis,
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+            constraints: const BoxConstraints(
+              minWidth: 74,
+              minHeight: 18,
+              maxHeight: 18,
+            ),
+            popupWidthConstraint: PopoverConstraint.intrinsic,
+            popupConstraints: const BoxConstraints(
+              minWidth: 126,
+              maxWidth: 126,
+              maxHeight: 172,
+            ),
+            onChanged: (next) {
+              if (next != null) {
+                onChanged(next);
+              }
+            },
+            popup: SelectPopup(
+              shrinkWrap: true,
+              items: SelectItemList(
+                children: [
+                  for (final item in EngineLayerMaskMode.values)
+                    SelectItemButton(
+                      value: item,
+                      child: Text(
+                        _layerMaskModeLabel(item),
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ).call,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineMaskInvertedCheckbox extends StatelessWidget {
+  const _TimelineMaskInvertedCheckbox({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+    super.key,
+  });
+
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return GestureDetector(
+      onTap: enabled ? () => onChanged(!value) : null,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: value
+                    ? colors.editorCheckboxActive
+                    : colors.editorCheckboxBackground,
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: colors.editorCheckboxBorder),
+              ),
+              child: SizedBox(
+                width: 14,
+                height: 14,
+                child: value
+                    ? const Icon(LucideIcons.check, size: 10)
+                    : const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(width: 4),
+            SizedBox(
+              width: 42,
+              child: Text('Inverted').xSmall.singleLine.ellipsis.muted,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3020,8 +3178,8 @@ class _TimelineMaskMiniButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     return SizedBox(
-      width: 20,
-      height: 20,
+      width: 18,
+      height: 18,
       child: Button(
         onPressed: enabled ? onPressed : null,
         style: ButtonStyle(
@@ -3036,7 +3194,7 @@ class _TimelineMaskMiniButton extends StatelessWidget {
             padding: (context, states, padding) => EdgeInsets.zero,
           ),
         ),
-        child: Icon(icon, size: 12, color: colors.foreground),
+        child: Icon(icon, size: 11, color: colors.foreground),
       ),
     );
   }
@@ -3695,6 +3853,18 @@ bool _canDropLayerAtIndex(
 
 Color _colorFromArgb(int argb) {
   return Color(argb);
+}
+
+String _layerMaskModeLabel(EngineLayerMaskMode mode) {
+  return switch (mode) {
+    EngineLayerMaskMode.none => 'None',
+    EngineLayerMaskMode.add => 'Add',
+    EngineLayerMaskMode.subtract => 'Subtract',
+    EngineLayerMaskMode.intersect => 'Intersect',
+    EngineLayerMaskMode.lighten => 'Lighten',
+    EngineLayerMaskMode.darken => 'Darken',
+    EngineLayerMaskMode.difference => 'Difference',
+  };
 }
 
 String _layerBlendModeLabel(EngineLayerBlendMode mode) {

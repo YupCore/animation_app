@@ -179,6 +179,7 @@ void main() {
           'sourceLayerId': 10,
           'enabled': true,
           'inverted': false,
+          'mode': 6,
           'opacity': 0.65,
           'featherRadius': 12.0,
         });
@@ -190,6 +191,8 @@ void main() {
     expect(slot.sourceLayerId, 10);
     expect(slot.enabled, isTrue);
     expect(slot.inverted, isFalse);
+    expect(slot.mode, EngineLayerMaskMode.difference);
+    expect(slot.effectiveMode, EngineLayerMaskMode.difference);
     expect(slot.opacity, closeTo(0.65, 0.0001));
     expect(slot.featherRadius, closeTo(12.0, 0.0001));
   });
@@ -204,6 +207,7 @@ void main() {
         'sourceLayerId': 0,
         'enabled': true,
         'inverted': false,
+        'mode': 99,
         'opacity': 0.65,
         'featherRadius': 12.0,
       }),

@@ -80,6 +80,28 @@ enum EngineLayerBlendMode {
   }
 }
 
+enum EngineLayerMaskMode {
+  none(0),
+  add(1),
+  subtract(2),
+  intersect(3),
+  lighten(4),
+  darken(5),
+  difference(6);
+
+  const EngineLayerMaskMode(this.value);
+  final int value;
+
+  static EngineLayerMaskMode fromValue(int value) {
+    for (final mode in EngineLayerMaskMode.values) {
+      if (mode.value == value) {
+        return mode;
+      }
+    }
+    throw const FormatException('unsupported layer mask mode');
+  }
+}
+
 class EngineLayerSnapshot {
   const EngineLayerSnapshot({
     required this.compositionId,
@@ -671,6 +693,7 @@ class EngineLayerMaskSlotSnapshot {
     required this.sourceLayerId,
     required this.enabled,
     required this.inverted,
+    this.mode = EngineLayerMaskMode.add,
     required this.opacity,
     required this.featherRadius,
   });
@@ -682,8 +705,11 @@ class EngineLayerMaskSlotSnapshot {
   final int sourceLayerId;
   final bool enabled;
   final bool inverted;
+  final EngineLayerMaskMode mode;
   final double opacity;
   final double featherRadius;
+  EngineLayerMaskMode get effectiveMode =>
+      enabled ? mode : EngineLayerMaskMode.none;
 
   factory EngineLayerMaskSlotSnapshot.fromMethodChannelMap(
     Map<dynamic, dynamic> map,
@@ -695,6 +721,7 @@ class EngineLayerMaskSlotSnapshot {
     final sourceLayerId = map['sourceLayerId'] ?? 0;
     final enabled = map['enabled'];
     final inverted = map['inverted'];
+    final mode = map['mode'] ?? EngineLayerMaskMode.add.value;
     final opacity = map['opacity'];
     final featherRadius = map['featherRadius'];
     if (compositionId is! int || compositionId <= 0) {
@@ -718,6 +745,9 @@ class EngineLayerMaskSlotSnapshot {
     if (inverted is! bool) {
       throw const FormatException('mask slot inverted must be bool');
     }
+    if (mode is! int) {
+      throw const FormatException('mask slot mode must be int');
+    }
     if (opacity is! num || !opacity.isFinite) {
       throw const FormatException('mask slot opacity must be finite number');
     }
@@ -735,6 +765,7 @@ class EngineLayerMaskSlotSnapshot {
       sourceLayerId: sourceLayerId,
       enabled: enabled,
       inverted: inverted,
+      mode: EngineLayerMaskMode.fromValue(mode),
       opacity: opacity.toDouble(),
       featherRadius: featherRadius.toDouble(),
     );
@@ -750,6 +781,7 @@ class EngineLayerMaskSlotSnapshot {
         other.sourceLayerId == sourceLayerId &&
         other.enabled == enabled &&
         other.inverted == inverted &&
+        other.mode == mode &&
         other.opacity == opacity &&
         other.featherRadius == featherRadius;
   }
@@ -763,6 +795,7 @@ class EngineLayerMaskSlotSnapshot {
     sourceLayerId,
     enabled,
     inverted,
+    mode,
     opacity,
     featherRadius,
   );

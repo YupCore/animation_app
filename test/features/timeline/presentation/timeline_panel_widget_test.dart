@@ -286,11 +286,11 @@ void main() {
   );
 
   testWidgets(
-    'mask property rows toggle enabled invert opacity and feather values',
+    'mask property rows edit mode invert opacity and feather values',
     (WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final enabledCalls = <EngineSetLayerMaskEnabledCall>[];
+      final modeCalls = <EngineSetLayerMaskModeCall>[];
       final invertedCalls = <EngineSetLayerMaskInvertedCall>[];
       final opacityCalls = <EngineSetLayerMaskOpacityCall>[];
       final featherCalls = <EngineSetLayerMaskFeatherCall>[];
@@ -320,17 +320,13 @@ void main() {
             ],
           ),
         },
-        setLayerMaskEnabledCalls: enabledCalls,
+        setLayerMaskModeCalls: modeCalls,
         setLayerMaskInvertedCalls: invertedCalls,
         setLayerMaskOpacityCalls: opacityCalls,
         setLayerMaskFeatherCalls: featherCalls,
       );
 
       await _expandTimelineMasks(tester, 21);
-      await tester.tap(
-        find.byKey(const ValueKey('timeline-layer-mask-enabled-21-301')),
-      );
-      await tester.pump();
       await tester.tap(
         find.byKey(const ValueKey('timeline-layer-mask-inverted-21-301')),
       );
@@ -358,12 +354,19 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
 
-      expect(enabledCalls, [
-        const EngineSetLayerMaskEnabledCall(
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-enabled-21-301')),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(find.text('Subtract').last);
+      await tester.pump(const Duration(milliseconds: 450));
+
+      expect(modeCalls, [
+        const EngineSetLayerMaskModeCall(
           compositionId: 1,
           targetLayerId: 21,
           slotId: 301,
-          enabled: false,
+          mode: EngineLayerMaskMode.subtract,
         ),
       ]);
       expect(invertedCalls, [

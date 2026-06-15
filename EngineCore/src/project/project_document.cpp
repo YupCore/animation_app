@@ -3318,6 +3318,37 @@ bool layer_mask_source_already_owned(const Composition &composition,
   return false;
 }
 
+bool layer_mask_source_would_cycle(const Composition &composition,
+                                   std::uint32_t target_layer_id,
+                                   std::uint32_t source_layer_id) {
+  if (target_layer_id == 0u || source_layer_id == 0u) {
+    return true;
+  }
+  std::vector<std::uint32_t> pending{source_layer_id};
+  std::vector<std::uint32_t> visited;
+  while (!pending.empty()) {
+    const std::uint32_t layer_id = pending.back();
+    pending.pop_back();
+    if (layer_id == target_layer_id) {
+      return true;
+    }
+    if (std::find(visited.begin(), visited.end(), layer_id) != visited.end()) {
+      continue;
+    }
+    visited.push_back(layer_id);
+    const Layer *layer = find_layer_by_id(composition, layer_id);
+    if (!layer) {
+      continue;
+    }
+    for (const LayerMaskSlot &slot : layer->masks) {
+      if (slot.source_layer_id != 0u) {
+        pending.push_back(slot.source_layer_id);
+      }
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 bool add_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
@@ -3354,6 +3385,10 @@ bool add_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
   if (layer_mask_source_already_owned(*composition, source_layer_id)) {
     return false;
   }
+  if (layer_mask_source_would_cycle(
+          *composition, target_layer_id, source_layer_id)) {
+    return false;
+  }
 
   LayerMaskSlot slot;
   slot.slot_id = preferred_slot_id != 0u ? preferred_slot_id
@@ -3361,6 +3396,7 @@ bool add_layer_mask(ProjectDocument &document, std::uint32_t composition_id,
   slot.source_layer_id = source_layer_id;
   slot.enabled = true;
   slot.inverted = false;
+  slot.mode = LayerMaskMode::Add;
   slot.opacity = 1.0f;
   slot.feather_radius = 0.0f;
   if (!is_supported_layer_mask_slot(slot)) {
@@ -3457,6 +3493,36 @@ bool set_layer_mask_inverted(ProjectDocument &document,
     return true;
   }
   slot->inverted = inverted;
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool set_layer_mask_mode(ProjectDocument &document,
+                         std::uint32_t composition_id,
+                         std::uint32_t target_layer_id,
+                         std::uint64_t slot_id, LayerMaskMode mode) {
+  if (!is_supported_layer_mask_mode(mode)) {
+    return false;
+  }
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer *target = find_layer_by_id(*composition, target_layer_id);
+  if (!target) {
+    return false;
+  }
+  LayerMaskSlot *slot = find_layer_mask_slot(*target, slot_id);
+  if (!slot) {
+    return false;
+  }
+  if (slot->mode == mode) {
+    return true;
+  }
+  slot->mode = mode;
+  slot->enabled = mode != LayerMaskMode::None;
   ++target->render_revision;
   ++target->content_revision;
   ++composition->render_revision;

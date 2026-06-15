@@ -5,6 +5,8 @@ out vec4 FragColor;
 
 uniform sampler2D uTargetTexture;
 uniform sampler2D uMaskTexture;
+uniform int uPassKind;
+uniform int uMaskMode;
 uniform bool uHasMaskTexture;
 uniform vec2 uTargetTextureSize;
 uniform vec2 uTargetSourceOrigin;
@@ -16,6 +18,18 @@ uniform vec2 uMaskTextureSize;
 uniform float uMaskOpacity;
 uniform float uMaskFeatherRadius;
 uniform bool uMaskInverted;
+
+const int PASS_APPLY_SINGLE_MASK = 0;
+const int PASS_COMBINE_COVERAGE = 1;
+const int PASS_APPLY_COVERAGE = 2;
+
+const int MASK_MODE_NONE = 0;
+const int MASK_MODE_ADD = 1;
+const int MASK_MODE_SUBTRACT = 2;
+const int MASK_MODE_INTERSECT = 3;
+const int MASK_MODE_LIGHTEN = 4;
+const int MASK_MODE_DARKEN = 5;
+const int MASK_MODE_DIFFERENCE = 6;
 
 bool resolveMaskSourcePixel(vec2 composition_pixel, out vec2 source_pixel) {
     source_pixel = vec2(0.0);
@@ -106,18 +120,53 @@ float maskCoverageAt(vec2 composition_pixel) {
     return featherMaskCoverage(source_pixel, uMaskFeatherRadius);
 }
 
+float maskSourceCoverageAt(vec2 composition_pixel) {
+    float coverage = maskCoverageAt(composition_pixel);
+    if (uMaskInverted) {
+        coverage = 1.0 - coverage;
+    }
+    return clamp(coverage * clamp(uMaskOpacity, 0.0, 1.0), 0.0, 1.0);
+}
+
+float combineMaskCoverage(int mode, float dst, float src) {
+    if (mode == MASK_MODE_NONE) {
+        return dst;
+    }
+    if (mode == MASK_MODE_SUBTRACT) {
+        return max(dst - src, 0.0);
+    }
+    if (mode == MASK_MODE_INTERSECT || mode == MASK_MODE_DARKEN) {
+        return min(dst, src);
+    }
+    if (mode == MASK_MODE_DIFFERENCE) {
+        return abs(dst - src);
+    }
+    return max(dst, src);
+}
+
 void main() {
     vec4 target = texture(uTargetTexture, fragmentUv);
+    if (uPassKind == PASS_APPLY_COVERAGE) {
+        float coverage = clamp(texture(uMaskTexture, fragmentUv).a, 0.0, 1.0);
+        float out_alpha = target.a * coverage;
+        vec3 out_rgb = out_alpha <= 1e-6 ? vec3(0.0) : target.rgb;
+        FragColor = vec4(out_rgb, out_alpha);
+        return;
+    }
+
     vec2 target_local = vec2(
         gl_FragCoord.x - 0.5,
         uTargetTextureSize.y - gl_FragCoord.y - 0.5) + uTargetSourceOrigin;
     vec3 composition_pixel_h =
         uTargetLocalToComposition * vec3(target_local, 1.0);
-    float coverage = maskCoverageAt(composition_pixel_h.xy);
-    if (uMaskInverted) {
-        coverage = 1.0 - coverage;
+    float coverage = maskSourceCoverageAt(composition_pixel_h.xy);
+
+    if (uPassKind == PASS_COMBINE_COVERAGE) {
+        float existing = clamp(target.a, 0.0, 1.0);
+        float combined = combineMaskCoverage(uMaskMode, existing, coverage);
+        FragColor = vec4(vec3(combined), combined);
+        return;
     }
-    coverage = mix(1.0, coverage, clamp(uMaskOpacity, 0.0, 1.0));
 
     float out_alpha = target.a * coverage;
     vec3 out_rgb = out_alpha <= 1e-6 ? vec3(0.0) : target.rgb;
