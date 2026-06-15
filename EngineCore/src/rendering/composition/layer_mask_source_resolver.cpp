@@ -43,6 +43,22 @@ LayerCacheKeySource make_raster_key_source(
 
 } // namespace
 
+bool layer_is_assigned_mask_source(
+    const Composition& composition,
+    std::uint32_t source_layer_id) {
+    if (source_layer_id == 0u) {
+        return false;
+    }
+    for (const Layer& layer : composition.layers) {
+        for (const LayerMaskSlot& slot : layer.masks) {
+            if (slot.source_layer_id == source_layer_id) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool resolve_layer_mask_source_inputs(
     const Composition& composition,
     const Layer& target_layer,
@@ -66,9 +82,15 @@ bool resolve_layer_mask_source_inputs(
         if (slot.source_layer_id == 0u) {
             continue;
         }
+        if (composition.active_layer_id != 0u &&
+            slot.source_layer_id == composition.active_layer_id) {
+            continue;
+        }
         const Layer* source_layer =
             find_layer_by_id(composition, slot.source_layer_id);
-        if (!source_layer || !raster_content(*source_layer)) {
+        if (!source_layer ||
+            !source_layer->visible ||
+            !raster_content(*source_layer)) {
             continue;
         }
 

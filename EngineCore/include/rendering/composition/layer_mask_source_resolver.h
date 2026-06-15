@@ -16,6 +16,10 @@ class FrameCache;
 class LayerPostProcessor;
 class RasterLayerSourceResolver;
 
+bool layer_is_assigned_mask_source(
+    const Composition& composition,
+    std::uint32_t source_layer_id);
+
 bool resolve_layer_mask_source_inputs(
     const Composition& composition,
     const Layer& target_layer,

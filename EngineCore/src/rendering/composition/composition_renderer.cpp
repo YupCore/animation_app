@@ -4,6 +4,7 @@
 #include "project/layer.h"
 #include "rendering/color_space.h"
 #include "rendering/composition/frame_cache_key_builders.h"
+#include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_utils.h"
@@ -18,6 +19,13 @@
 namespace AnimationAPP {
 
 namespace {
+
+bool should_render_layer_as_mask_source_edit_overlay(
+    const Composition& composition,
+    const Layer& layer) {
+    return composition.active_layer_id == layer.id &&
+           layer_is_assigned_mask_source(composition, layer.id);
+}
 
 class RecursionStackScope {
 public:
@@ -534,6 +542,10 @@ bool CompositionRenderer::renderCompositionToTarget(
     for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
         const Layer& layer = composition.layers[layer_index];
         if (!is_renderable_layer(layer, frame)) {
+            continue;
+        }
+        if (!should_render_layer_as_mask_source_edit_overlay(composition, layer) &&
+            layer_is_assigned_mask_source(composition, layer.id)) {
             continue;
         }
 

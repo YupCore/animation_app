@@ -521,7 +521,7 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerCompositesThroughComposition
     fs::remove_all(folder, ec);
 }
 
-TEST_F(MediaLayerRendererGlFixture, StaticImageLayerUsesHiddenRasterMaskSource) {
+TEST_F(MediaLayerRendererGlFixture, StaticImageLayerMaskSourceFollowsSelectionAndVisibilityContract) {
     const fs::path folder = unique_folder("media_layer_renderer_mask");
     fs::remove_all(folder);
     fs::create_directories(folder);
@@ -540,7 +540,7 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerUsesHiddenRasterMaskSource) 
         6u);
     media_layer.id = 11u;
     composition.layers.push_back(media_layer);
-    composition.layers.push_back(make_raster_mask_layer(12u, 8u, 6u, false));
+    composition.layers.push_back(make_raster_mask_layer(12u, 8u, 6u, true));
     document.compositions.push_back(composition);
     ASSERT_TRUE(AnimationAPP::add_layer_mask(
         document,
@@ -566,6 +566,8 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerUsesHiddenRasterMaskSource) 
         render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
     EXPECT_GT(add_left[0], 140u);
     EXPECT_GT(add_left[3], 240u);
+    EXPECT_LT(add_left[1], 16u);
+    EXPECT_LT(add_left[2], 8u);
     EXPECT_LT(add_right[3], 16u);
 
     ASSERT_FALSE(document.compositions.empty());
@@ -590,6 +592,31 @@ TEST_F(MediaLayerRendererGlFixture, StaticImageLayerUsesHiddenRasterMaskSource) 
     EXPECT_LT(subtract_left[3], 16u);
     EXPECT_GT(subtract_right[0], 140u);
     EXPECT_GT(subtract_right[3], 240u);
+
+    document.compositions[0].active_layer_id = 12u;
+    document.compositions[0].layers[0].masks[0].mode =
+        AnimationAPP::LayerMaskMode::Add;
+    const auto selected_source_left =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 1, 2, &lookup);
+    const auto selected_source_right =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
+    EXPECT_LT(selected_source_left[0], 16u);
+    EXPECT_LT(selected_source_left[1], 16u);
+    EXPECT_LT(selected_source_left[2], 16u);
+    EXPECT_GT(selected_source_left[3], 240u);
+    EXPECT_GT(selected_source_right[0], 140u);
+    EXPECT_GT(selected_source_right[3], 240u);
+
+    document.compositions[0].active_layer_id = 0u;
+    document.compositions[0].layers[1].visible = false;
+    const auto hidden_source_left =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 1, 2, &lookup);
+    const auto hidden_source_right =
+        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 6, 2, &lookup);
+    EXPECT_GT(hidden_source_left[0], 140u);
+    EXPECT_GT(hidden_source_left[3], 240u);
+    EXPECT_GT(hidden_source_right[0], 140u);
+    EXPECT_GT(hidden_source_right[3], 240u);
 
     std::error_code ec;
     fs::remove_all(folder, ec);

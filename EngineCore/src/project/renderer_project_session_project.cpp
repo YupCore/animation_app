@@ -8,6 +8,7 @@
 #include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
 #include "project/composition_time_mapping.h"
+#include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/media/rgba_to_linear_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
@@ -37,6 +38,18 @@ std::uint64_t composition_render_revision(const ProjectDocument &document,
   const Composition *composition =
       find_composition_by_id(document, composition_id);
   return composition ? composition->render_revision : 0u;
+}
+
+bool active_mask_source_selection_changes_composition(
+    const Composition& composition,
+    const Layer* previous_layer,
+    const Layer* next_layer) {
+  return ((previous_layer && previous_layer->visible) ||
+          (next_layer && next_layer->visible)) &&
+         ((previous_layer &&
+           layer_is_assigned_mask_source(composition, previous_layer->id)) ||
+          (next_layer &&
+           layer_is_assigned_mask_source(composition, next_layer->id)));
 }
 
 bool composition_render_changed(const ProjectDocument &document,
@@ -1876,6 +1889,9 @@ bool RendererProjectSession::setActiveLayer(Renderer &renderer,
   const std::uint32_t previous_composition_id =
       m_projectDocument.active_composition_id;
   const std::uint32_t previous_layer_id = composition->active_layer_id;
+  Layer *previous_layer =
+      previous_layer_id != 0u ? find_layer_by_id(*composition, previous_layer_id)
+                              : nullptr;
   m_projectDocument.active_composition_id = composition_id;
   composition->active_layer_id = layer_id;
   const bool selection_changed = previous_composition_id != composition_id ||
@@ -1890,7 +1906,9 @@ bool RendererProjectSession::setActiveLayer(Renderer &renderer,
 
   if (selection_changed) {
     renderer.resetEditPreviewState();
-    if (previous_composition_id != composition_id) {
+    if (previous_composition_id != composition_id ||
+        active_mask_source_selection_changes_composition(
+            *composition, previous_layer, layer)) {
       renderer.requestCompositionRender();
     } else {
       renderer.requestOverlayRender();

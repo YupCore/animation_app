@@ -3059,6 +3059,45 @@ void main() {
   );
 
   test(
+    'toggleLayerVisibility on mask source preserves assignment summary',
+    () async {
+      final targetLayer = _layer(id: 12);
+      final sourceLayer = _layer(
+        id: 14,
+        order: 1,
+        isMaskSource: true,
+        maskTargetLayerId: 12,
+        visible: true,
+      );
+      final fakeEngine = _TimelineEngineService(
+        layers: [targetLayer, sourceLayer],
+      );
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 14,
+          layers: [targetLayer, sourceLayer],
+        ),
+      );
+
+      await controller.toggleLayerVisibility(sourceLayer);
+
+      final state = container.read(timelinePanelControllerProvider);
+      final refreshedSource = state.layers.firstWhere((layer) => layer.id == 14);
+      expect(fakeEngine.visibilityCalls, [const (1, 14, false)]);
+      expect(refreshedSource.visible, isFalse);
+      expect(refreshedSource.isMaskSource, isTrue);
+      expect(refreshedSource.maskTargetLayerId, 12);
+    },
+  );
+
+  test(
     'toggleLayerAudioEnabled commits native command then refreshes row',
     () async {
       final layer = _layer(id: 12, audioEnabled: true);
