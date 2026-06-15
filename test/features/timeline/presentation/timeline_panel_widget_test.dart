@@ -3795,6 +3795,64 @@ void main() {
     );
   });
 
+  testWidgets(
+    'expanded audio layer shows audio properties instead of transform',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Voice Over', kind: EngineLayerKind.audio),
+        ],
+      );
+
+      await _expandTimelineLayer(tester, 21);
+      await _expandTimelineTransform(tester, 21);
+
+      final audioPanel = find.byKey(
+        const ValueKey('timeline-layer-audio-panel-21'),
+      );
+      expect(audioPanel, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('timeline-layer-transform-panel-21')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: audioPanel, matching: find.text('Audio')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: audioPanel, matching: find.text('Gain')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: audioPanel, matching: find.text('Pan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: audioPanel, matching: find.text('Muted')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: audioPanel, matching: find.text('Solo')),
+        findsOneWidget,
+      );
+      expect(find.text('Anchor Point'), findsNothing);
+      expect(
+        find.byKey(
+          const ValueKey('timeline-property-track-row-21-layerAudio_0'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('timeline-property-track-row-21-layerAudio_2'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('renderable rows show blend mode select in mode cell', (
     WidgetTester tester,
   ) async {

@@ -708,6 +708,7 @@ namespace AnimationAPP
             (effective_start_sample - unclipped_start_sample);
         mix_item.gain = audio->gain;
         mix_item.pan = audio->pan;
+        mix_item.muted = !layer.audio_enabled;
         mix_item.solo = audio->solo;
         if (const AnimationChannel* gain_channel = find_animation_channel(
                 layer.animation,
@@ -722,6 +723,20 @@ namespace AnimationAPP
                 1u,
                 0u)) {
             mix_item.pan_channel = *pan_channel;
+        }
+        if (const AnimationChannel* muted_channel = find_animation_channel(
+                layer.animation,
+                PropertyDomain::LayerAudio,
+                2u,
+                0u)) {
+            mix_item.muted_channel = *muted_channel;
+        }
+        if (const AnimationChannel* solo_channel = find_animation_channel(
+                layer.animation,
+                PropertyDomain::LayerAudio,
+                3u,
+                0u)) {
+            mix_item.solo_channel = *solo_channel;
         }
         out_items->push_back(mix_item);
         return true;

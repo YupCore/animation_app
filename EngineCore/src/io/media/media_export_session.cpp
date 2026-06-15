@@ -1069,17 +1069,10 @@ std::int64_t composition_frame_to_audio_sample(
 bool mix_items_have_audible_audio(
     const std::vector<AudioLayerMixItem>& layers)
 {
-    const bool any_solo = std::any_of(
-        layers.begin(),
-        layers.end(),
-        [](const AudioLayerMixItem& layer) { return layer.solo; });
     return std::any_of(
         layers.begin(),
         layers.end(),
-        [any_solo](const AudioLayerMixItem& layer) {
-            if (layer.muted || (any_solo && !layer.solo)) {
-                return false;
-            }
+        [](const AudioLayerMixItem& layer) {
             return layer.source_id != 0u &&
                 layer.timeline_end_sample > layer.timeline_start_sample;
         });

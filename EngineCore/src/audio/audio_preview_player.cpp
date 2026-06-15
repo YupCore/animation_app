@@ -119,17 +119,10 @@ struct AudioPreviewPlayer::Impl {
         if (!published_layers || published_layers->empty()) {
             return false;
         }
-        const bool any_solo = std::any_of(
-            published_layers->begin(),
-            published_layers->end(),
-            [](const AudioLayerMixItem& layer) { return layer.solo; });
         return std::any_of(
             published_layers->begin(),
             published_layers->end(),
-            [any_solo](const AudioLayerMixItem& layer) {
-                if (layer.muted || (any_solo && !layer.solo)) {
-                    return false;
-                }
+            [](const AudioLayerMixItem& layer) {
                 return layer.source_id != 0u &&
                     layer.timeline_end_sample > layer.timeline_start_sample;
             });

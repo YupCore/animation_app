@@ -401,6 +401,24 @@ TEST(EngineProjectDocumentTest, LayerAnimationChannelAddressMappingStaysStable) 
   EXPECT_EQ(audio_pan.domain, AnimationAPP::PropertyDomain::LayerAudio);
   EXPECT_EQ(audio_pan.slot_index, 1u);
   EXPECT_EQ(audio_pan.component_index, 0u);
+
+  const AnimationAPP::PropertyAddress audio_muted =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::AudioMuted);
+  EXPECT_EQ(audio_muted.domain, AnimationAPP::PropertyDomain::LayerAudio);
+  EXPECT_EQ(audio_muted.slot_index, 2u);
+  EXPECT_EQ(audio_muted.component_index, 0u);
+
+  const AnimationAPP::PropertyAddress audio_solo =
+      AnimationAPP::make_layer_animation_property_address(
+          7u,
+          11u,
+          AnimationAPP::LayerAnimationChannelId::AudioSolo);
+  EXPECT_EQ(audio_solo.domain, AnimationAPP::PropertyDomain::LayerAudio);
+  EXPECT_EQ(audio_solo.slot_index, 3u);
+  EXPECT_EQ(audio_solo.component_index, 0u);
 }
 
 TEST(EngineProjectDocumentTest, EvaluateLayerPropertiesUsesAnimatedChannelValues) {
@@ -508,7 +526,7 @@ TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels
   layer.audio_enabled = true;
   layer.content.audio.gain = 1.0f;
   layer.content.audio.pan = 0.0f;
-  layer.content.audio.solo = true;
+  layer.content.audio.solo = false;
 
   AnimationAPP::AnimationChannel gain;
   gain.domain = AnimationAPP::PropertyDomain::LayerAudio;
@@ -536,8 +554,36 @@ TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels
        1.0f,
        AnimationAPP::AnimationInterpolationMode::Linear});
 
+  AnimationAPP::AnimationChannel muted;
+  muted.domain = AnimationAPP::PropertyDomain::LayerAudio;
+  muted.slot_index = 2u;
+  muted.component_index = 0u;
+  muted.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+  muted.keyframes.push_back(
+      {AnimationAPP::FrameTime{5},
+       0.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+
+  AnimationAPP::AnimationChannel solo;
+  solo.domain = AnimationAPP::PropertyDomain::LayerAudio;
+  solo.slot_index = 3u;
+  solo.component_index = 0u;
+  solo.keyframes.push_back(
+      {AnimationAPP::FrameTime{0},
+       0.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+  solo.keyframes.push_back(
+      {AnimationAPP::FrameTime{5},
+       1.0f,
+       AnimationAPP::AnimationInterpolationMode::Hold});
+
   layer.animation.channels.push_back(gain);
   layer.animation.channels.push_back(pan);
+  layer.animation.channels.push_back(muted);
+  layer.animation.channels.push_back(solo);
 
   const AnimationAPP::EvaluatedAudioLayerProperties evaluated =
       AnimationAPP::evaluate_audio_layer_properties(
@@ -552,7 +598,7 @@ TEST(EngineProjectDocumentTest, EvaluateAudioLayerPropertiesUsesAnimatedChannels
   EXPECT_TRUE(
       AnimationAPP::evaluate_audio_layer_properties(
           layer,
-          AnimationAPP::FrameTime{5})
+          AnimationAPP::FrameTime{0})
           .muted);
 }
 

@@ -129,6 +129,46 @@ void main() {
     expect(mouseRegion().cursor, SystemMouseCursors.basic);
   });
 
+  testWidgets('transform tool stays inactive for active audio layers', (
+    WidgetTester tester,
+  ) async {
+    final pointerEvents = <EnginePointerEvent>[];
+    final layer = _layer(id: 10, kind: EngineLayerKind.audio);
+    final container = ProviderContainer.test(
+      overrides: [
+        readyEngineServiceOverride(
+          initialized: true,
+          pointerEvents: pointerEvents,
+          timelineLayers: [layer],
+          projectSnapshot: _twoCompositionSnapshot(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(toolbarControllerProvider.notifier)
+        .selectTool(ToolId.transform);
+    container
+        .read(viewportPanelControllerProvider.notifier)
+        .applyProjectSnapshot(_twoCompositionSnapshot());
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 10,
+            layers: [layer],
+          ),
+        );
+
+    await _pumpViewportOnlyBounded(tester, container);
+
+    final mouseRegion = tester.widget<MouseRegion>(
+      find.byKey(const ValueKey('viewport-mouse-region')),
+    );
+    expect(mouseRegion.cursor, SystemMouseCursors.basic);
+  });
+
   testWidgets('viewport control bar changes sampling mode', (
     WidgetTester tester,
   ) async {

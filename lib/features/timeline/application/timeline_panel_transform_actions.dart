@@ -16,7 +16,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (isLayerEditLocked(layer)) {
+    if (isLayerEditLocked(layer) || !timelineLayerSupportsTransform(layer)) {
       return;
     }
     final before = timelineLayerPropertiesFromLayer(layer);
@@ -53,6 +53,13 @@ extension TimelinePanelTransformActions on TimelinePanelController {
 
   // Called by tool coordinator and editor hotkeys. Keep provider facade stable.
   Future<void> syncTransformToolTargetForActiveLayer() {
+    final activeLayer = timelineActiveLayerForComposition(
+      state,
+      state.activeCompositionId ?? 0,
+    );
+    if (activeLayer != null && !timelineLayerSupportsTransform(activeLayer)) {
+      return Future.value();
+    }
     final preferredTarget =
         timelineActiveArtworkTransformAvailable(
           state,
@@ -140,6 +147,9 @@ extension TimelinePanelTransformActions on TimelinePanelController {
       return;
     }
     final layer = matching.first;
+    if (!timelineLayerSupportsTransform(layer)) {
+      return;
+    }
     await _recordLayerPropertiesChange(
       layer,
       before: normalizeTimelineLayerProperties(beforeProperties),
@@ -255,7 +265,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     if (compositionId == null || compositionId <= 0 || layer.id <= 0) {
       return;
     }
-    if (isLayerEditLocked(layer)) {
+    if (isLayerEditLocked(layer) || !timelineLayerSupportsTransform(layer)) {
       return;
     }
     final normalized = normalizeTimelineLayerProperties(properties);
@@ -317,6 +327,9 @@ extension TimelinePanelTransformActions on TimelinePanelController {
     EngineLayerSnapshot layer, {
     TimelineLayerProperties? beforeProperties,
   }) async {
+    if (!timelineLayerSupportsTransform(layer)) {
+      return;
+    }
     final defaults = TimelineLayerProperties.identityForLayer(
       layer,
       projectSnapshot: ref.read(engineServiceProvider).projectSnapshot,

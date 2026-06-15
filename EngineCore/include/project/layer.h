@@ -252,6 +252,8 @@ enum class LayerAnimationChannelId : std::uint8_t {
   Opacity = 7u,
   AudioGain = 8u,
   AudioPan = 9u,
+  AudioMuted = 10u,
+  AudioSolo = 11u,
 };
 
 struct ExposureSpan {
@@ -564,6 +566,8 @@ inline PropertyDomain layer_animation_channel_domain(
       return PropertyDomain::LayerOpacity;
     case LayerAnimationChannelId::AudioGain:
     case LayerAnimationChannelId::AudioPan:
+    case LayerAnimationChannelId::AudioMuted:
+    case LayerAnimationChannelId::AudioSolo:
       return PropertyDomain::LayerAudio;
     default:
       return PropertyDomain::LayerTransform;
@@ -589,6 +593,10 @@ inline std::uint32_t layer_animation_channel_slot_index(
       return 0u;
     case LayerAnimationChannelId::AudioPan:
       return 1u;
+    case LayerAnimationChannelId::AudioMuted:
+      return 2u;
+    case LayerAnimationChannelId::AudioSolo:
+      return 3u;
   }
   return 0u;
 }
@@ -608,6 +616,8 @@ inline std::uint32_t layer_animation_channel_component_index(
     case LayerAnimationChannelId::Opacity:
     case LayerAnimationChannelId::AudioGain:
     case LayerAnimationChannelId::AudioPan:
+    case LayerAnimationChannelId::AudioMuted:
+    case LayerAnimationChannelId::AudioSolo:
       return 0u;
   }
   return 0u;
@@ -634,6 +644,14 @@ inline bool try_get_layer_animation_channel_id(
     }
     if (slot_index == 1u) {
       *out_channel_id = LayerAnimationChannelId::AudioPan;
+      return true;
+    }
+    if (slot_index == 2u) {
+      *out_channel_id = LayerAnimationChannelId::AudioMuted;
+      return true;
+    }
+    if (slot_index == 3u) {
+      *out_channel_id = LayerAnimationChannelId::AudioSolo;
       return true;
     }
     return false;
@@ -1064,6 +1082,12 @@ inline EvaluatedAudioLayerProperties evaluate_audio_layer_properties(
   properties.pan = evaluate_channel(
       LayerAnimationChannelId::AudioPan,
       properties.pan);
+  properties.muted = evaluate_channel(
+      LayerAnimationChannelId::AudioMuted,
+      properties.muted ? 1.0f : 0.0f) >= 0.5f;
+  properties.solo = evaluate_channel(
+      LayerAnimationChannelId::AudioSolo,
+      properties.solo ? 1.0f : 0.0f) >= 0.5f;
   return properties;
 }
 

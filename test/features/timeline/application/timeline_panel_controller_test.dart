@@ -215,6 +215,69 @@ void main() {
   );
 
   test(
+    'audio properties can enable animation and add a current-frame key',
+    () async {
+      final layer = _layer(
+        id: 12,
+        kind: EngineLayerKind.audio,
+        audioMuted: true,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 7;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 7,
+        ),
+      );
+
+      await controller.togglePropertyKeyAtCurrentFrame(
+        layer: layer,
+        propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
+      );
+
+      final groups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      expect(
+        timelinePropertyIsAnimated(
+          groups: groups,
+          propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
+        ),
+        isTrue,
+      );
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
+          frameIndex: 7,
+        ),
+        isTrue,
+      );
+      expect(
+        timelineSelectionState(container).primaryProperty,
+        TimelineAnimatedPropertySelection(
+          layerId: 12,
+          propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
+        ),
+      );
+    },
+  );
+
+  test(
     'shift-range key selection spans the property from anchor to target',
     () async {
       final layer = _layer(id: 12);
@@ -3739,6 +3802,7 @@ void main() {
 EngineLayerSnapshot _layer({
   int compositionId = 1,
   required int id,
+  EngineLayerKind kind = EngineLayerKind.raster,
   bool locked = false,
   bool visible = true,
   bool audioEnabled = true,
@@ -3753,13 +3817,17 @@ EngineLayerSnapshot _layer({
   double scaleY = 1,
   double rotationDegrees = 0,
   double opacity = 1,
+  double audioGain = 1,
+  double audioPan = 0,
+  bool audioMuted = false,
+  bool audioSolo = false,
   EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
     id: id,
     order: order,
-    kind: EngineLayerKind.raster,
+    kind: kind,
     name: 'Paint $id',
     visible: visible,
     audioEnabled: audioEnabled,
@@ -3777,6 +3845,10 @@ EngineLayerSnapshot _layer({
     scaleY: scaleY,
     rotationDegrees: rotationDegrees,
     opacity: opacity,
+    audioGain: audioGain,
+    audioPan: audioPan,
+    audioMuted: audioMuted,
+    audioSolo: audioSolo,
   );
 }
 
@@ -5253,6 +5325,12 @@ class _TimelineEngineService extends EngineService {
       (EngineAnimatedPropertyDomain.layerTransform, 3, _) =>
         layer.rotationDegrees,
       (EngineAnimatedPropertyDomain.layerOpacity, 0, _) => layer.opacity,
+      (EngineAnimatedPropertyDomain.layerAudio, 0, _) => layer.audioGain,
+      (EngineAnimatedPropertyDomain.layerAudio, 1, _) => layer.audioPan,
+      (EngineAnimatedPropertyDomain.layerAudio, 2, _) =>
+        layer.audioMuted ? 1 : 0,
+      (EngineAnimatedPropertyDomain.layerAudio, 3, _) =>
+        layer.audioSolo ? 1 : 0,
       _ => 0,
     };
   }

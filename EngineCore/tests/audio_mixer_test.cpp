@@ -134,6 +134,28 @@ bool mix_with_local_source(
         output->data());
 }
 
+bool mix_with_local_sources(
+    std::vector<AnimationAPP::ImportedMediaSource> imported,
+    std::vector<AnimationAPP::AudioLayerMixItem> layers,
+    std::int64_t timeline_start_sample,
+    std::uint32_t frame_count,
+    std::vector<float>* output)
+{
+    AnimationAPP::AudioSourceCache cache;
+    cache.syncImportedSources(imported);
+    EXPECT_TRUE(cache.primeForLayers(layers));
+    output->assign(
+        static_cast<std::size_t>(frame_count) *
+            AnimationAPP::kAudioPreviewChannelCount,
+        0.0f);
+    return AnimationAPP::mix_timeline_audio(
+        cache,
+        layers,
+        timeline_start_sample,
+        frame_count,
+        output->data());
+}
+
 TEST(AudioMixerTest, MixesAlignedLayersWithPanIntoStereoOutput)
 {
     const std::filesystem::path wav_path = unique_audio_file_path("pan");
@@ -281,6 +303,89 @@ TEST(AudioMixerTest, EvaluatesAnimatedAudioGainAcrossPlaybackTime)
 
     std::error_code ec;
     std::filesystem::remove(wav_path, ec);
+}
+
+TEST(AudioMixerTest, EvaluatesAnimatedMutedAndSoloAcrossPlaybackTime)
+{
+    constexpr float kLayerAAmplitude = 8000.0f / 32768.0f;
+    constexpr float kLayerBAmplitude = 4000.0f / 32768.0f;
+    const std::filesystem::path wav_path_a = unique_audio_file_path("mute-a");
+    const std::filesystem::path wav_path_b = unique_audio_file_path("mute-b");
+    ASSERT_TRUE(write_test_wav_file(
+        wav_path_a,
+        AnimationAPP::kAudioPreviewSampleRate,
+        [](std::uint32_t) { return std::pair<float, float>{1.0f, 1.0f}; }));
+    ASSERT_TRUE(write_test_wav_file(
+        wav_path_b,
+        AnimationAPP::kAudioPreviewSampleRate,
+        [](std::uint32_t) { return std::pair<float, float>{1.0f, 1.0f}; }));
+    const auto imported_a = make_imported_audio_source(
+        11u,
+        wav_path_a,
+        AnimationAPP::kAudioPreviewSampleRate);
+    const auto imported_b = make_imported_audio_source(
+        12u,
+        wav_path_b,
+        AnimationAPP::kAudioPreviewSampleRate);
+
+    AnimationAPP::AudioLayerMixItem layer_a;
+    layer_a.layer_id = 1u;
+    layer_a.source_id = imported_a.source_id;
+    layer_a.composition_fps_num = 1u;
+    layer_a.composition_fps_den = 1u;
+    layer_a.timeline_start_sample = 0;
+    layer_a.timeline_end_sample = AnimationAPP::kAudioPreviewSampleRate;
+    layer_a.gain = kLayerAAmplitude / (12000.0f / 32768.0f);
+    layer_a.muted_channel.domain = AnimationAPP::PropertyDomain::LayerAudio;
+    layer_a.muted_channel.slot_index = 2u;
+    layer_a.muted_channel.component_index = 0u;
+    layer_a.muted_channel.keyframes.push_back(
+        {AnimationAPP::FrameTime{0},
+         1.0f,
+         AnimationAPP::AnimationInterpolationMode::Hold});
+    layer_a.muted_channel.keyframes.push_back(
+        {AnimationAPP::FrameTime{1},
+         0.0f,
+         AnimationAPP::AnimationInterpolationMode::Hold});
+
+    AnimationAPP::AudioLayerMixItem layer_b;
+    layer_b.layer_id = 2u;
+    layer_b.source_id = imported_b.source_id;
+    layer_b.composition_fps_num = 1u;
+    layer_b.composition_fps_den = 1u;
+    layer_b.timeline_start_sample = 0;
+    layer_b.timeline_end_sample = AnimationAPP::kAudioPreviewSampleRate;
+    layer_b.gain = kLayerBAmplitude / (12000.0f / 32768.0f);
+    layer_b.solo_channel.domain = AnimationAPP::PropertyDomain::LayerAudio;
+    layer_b.solo_channel.slot_index = 3u;
+    layer_b.solo_channel.component_index = 0u;
+    layer_b.solo_channel.keyframes.push_back(
+        {AnimationAPP::FrameTime{0},
+         0.0f,
+         AnimationAPP::AnimationInterpolationMode::Hold});
+    layer_b.solo_channel.keyframes.push_back(
+        {AnimationAPP::FrameTime{1},
+         1.0f,
+         AnimationAPP::AnimationInterpolationMode::Hold});
+
+    std::vector<float> output;
+    const bool result = mix_with_local_sources(
+        {imported_a, imported_b},
+        {layer_a, layer_b},
+        0,
+        AnimationAPP::kAudioPreviewSampleRate,
+        &output);
+
+    EXPECT_TRUE(result);
+    EXPECT_NEAR(output[0], kLayerBAmplitude, 0.01f);
+    EXPECT_NEAR(
+        output[(static_cast<std::size_t>(AnimationAPP::kAudioPreviewSampleRate) - 1u) * 2u],
+        kLayerBAmplitude,
+        0.01f);
+
+    std::error_code ec;
+    std::filesystem::remove(wav_path_a, ec);
+    std::filesystem::remove(wav_path_b, ec);
 }
 
 } // namespace

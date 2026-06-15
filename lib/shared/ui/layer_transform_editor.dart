@@ -277,7 +277,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
               children: [
                 Text('Layer Transform').small.foreground,
                 const Spacer(),
-                _TransformTextAction(
+                AnimatedPropertyTextAction(
                   label: 'Reset',
                   enabled: !widget.readOnly,
                   onPressed: _handleReset,
@@ -594,7 +594,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
           ),
           Text('Transform').xSmall.foreground,
           const SizedBox(width: 8),
-          _TransformTextAction(
+          AnimatedPropertyTextAction(
             label: 'Reset',
             enabled: !widget.readOnly,
             onPressed: _handleReset,
@@ -604,7 +604,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
     );
   }
 
-  _FieldModel _field({
+  AnimatedPropertyNumericFieldModel _field({
     required String id,
     required double value,
     required int decimals,
@@ -614,7 +614,7 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
     double? minValue,
     double? maxValue,
   }) {
-    return _FieldModel(
+    return AnimatedPropertyNumericFieldModel(
       id: id,
       value: value,
       readOnly: widget.readOnly,
@@ -696,14 +696,14 @@ class _LayerTransformEditorState extends State<LayerTransformEditor> {
   }
 }
 
-class _FieldModel {
-  const _FieldModel({
+class AnimatedPropertyNumericFieldModel {
+  const AnimatedPropertyNumericFieldModel({
     required this.id,
     required this.value,
     required this.readOnly,
     required this.decimals,
-    required this.onPreview,
     required this.onCommit,
+    this.onPreview,
     this.percentMode = false,
     this.minValue,
     this.maxValue,
@@ -749,8 +749,8 @@ class _PairRow extends StatelessWidget {
   final bool showStopwatch;
   final double fieldWidth;
   final LayerTransformEditorPropertyState propertyState;
-  final _FieldModel left;
-  final _FieldModel right;
+  final AnimatedPropertyNumericFieldModel left;
+  final AnimatedPropertyNumericFieldModel right;
   final VoidCallback? onPropertyTap;
   final VoidCallback? onToggleAnimation;
   final VoidCallback? onToggleKeyframe;
@@ -761,7 +761,7 @@ class _PairRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PropertyRow(
+    return AnimatedPropertyEditorRow(
       rowKey: rowKey,
       layout: layout,
       timelineLeadingWidth: timelineLeadingWidth,
@@ -780,12 +780,12 @@ class _PairRow extends StatelessWidget {
         children: [
           SizedBox(
             width: fieldWidth,
-            child: _NumericField(model: left),
+            child: AnimatedPropertyNumericField(model: left),
           ),
           const _LayerTransformComma(),
           SizedBox(
             width: fieldWidth,
-            child: _NumericField(model: right),
+            child: AnimatedPropertyNumericField(model: right),
           ),
           if (unit != null) _LayerTransformUnit(unit!),
         ],
@@ -821,7 +821,7 @@ class _SingleRow extends StatelessWidget {
   final bool showStopwatch;
   final double fieldWidth;
   final LayerTransformEditorPropertyState propertyState;
-  final _FieldModel field;
+  final AnimatedPropertyNumericFieldModel field;
   final VoidCallback? onPropertyTap;
   final VoidCallback? onToggleAnimation;
   final VoidCallback? onToggleKeyframe;
@@ -831,7 +831,7 @@ class _SingleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PropertyRow(
+    return AnimatedPropertyEditorRow(
       rowKey: rowKey,
       layout: layout,
       timelineLeadingWidth: timelineLeadingWidth,
@@ -849,7 +849,7 @@ class _SingleRow extends StatelessWidget {
         children: [
           SizedBox(
             width: fieldWidth,
-            child: _NumericField(model: field),
+            child: AnimatedPropertyNumericField(model: field),
           ),
           if (unit != null) _LayerTransformUnit(unit!),
         ],
@@ -858,8 +858,8 @@ class _SingleRow extends StatelessWidget {
   }
 }
 
-class _PropertyRow extends StatelessWidget {
-  const _PropertyRow({
+class AnimatedPropertyEditorRow extends StatelessWidget {
+  const AnimatedPropertyEditorRow({super.key, 
     this.rowKey,
     required this.layout,
     required this.timelineLeadingWidth,
@@ -870,7 +870,10 @@ class _PropertyRow extends StatelessWidget {
     this.onPropertyTap,
     this.onToggleAnimation,
     this.onToggleKeyframe,
+    this.animationButtonKey,
     this.keyframeButtonKey,
+    this.previousButtonKey,
+    this.nextButtonKey,
     this.onPreviousKey,
     this.onNextKey,
     this.leadingControl,
@@ -886,7 +889,10 @@ class _PropertyRow extends StatelessWidget {
   final VoidCallback? onPropertyTap;
   final VoidCallback? onToggleAnimation;
   final VoidCallback? onToggleKeyframe;
+  final Key? animationButtonKey;
   final Key? keyframeButtonKey;
+  final Key? previousButtonKey;
+  final Key? nextButtonKey;
   final VoidCallback? onPreviousKey;
   final VoidCallback? onNextKey;
   final Widget? leadingControl;
@@ -916,6 +922,7 @@ class _PropertyRow extends StatelessWidget {
                 children: [
                   if (showStopwatch)
                     _PropertyIconAction(
+                      key: animationButtonKey,
                       tooltip: propertyState.animated
                           ? 'Disable animation'
                           : 'Enable animation',
@@ -942,6 +949,7 @@ class _PropertyRow extends StatelessWidget {
                   ),
                   if (onPreviousKey != null)
                     _PropertyIconAction(
+                      key: previousButtonKey,
                       tooltip: 'Previous key',
                       enabled:
                           propertyState.canJumpToPreviousKey &&
@@ -951,6 +959,7 @@ class _PropertyRow extends StatelessWidget {
                     ),
                   if (onNextKey != null)
                     _PropertyIconAction(
+                      key: nextButtonKey,
                       tooltip: 'Next key',
                       enabled:
                           propertyState.canJumpToNextKey && onNextKey != null,
@@ -1020,8 +1029,8 @@ class _ScaleLinkButton extends StatelessWidget {
   }
 }
 
-class _TransformTextAction extends StatefulWidget {
-  const _TransformTextAction({
+class AnimatedPropertyTextAction extends StatefulWidget {
+  const AnimatedPropertyTextAction({super.key, 
     required this.label,
     required this.enabled,
     required this.onPressed,
@@ -1032,10 +1041,12 @@ class _TransformTextAction extends StatefulWidget {
   final VoidCallback onPressed;
 
   @override
-  State<_TransformTextAction> createState() => _TransformTextActionState();
+  State<AnimatedPropertyTextAction> createState() =>
+      _AnimatedPropertyTextActionState();
 }
 
-class _TransformTextActionState extends State<_TransformTextAction> {
+class _AnimatedPropertyTextActionState
+    extends State<AnimatedPropertyTextAction> {
   bool _hovered = false;
 
   @override
@@ -1088,6 +1099,7 @@ class _PropertyIconAction extends StatefulWidget {
     this.tooltip,
     this.selected = false,
     this.width = 14,
+    super.key,
   });
 
   final bool enabled;
@@ -1227,16 +1239,18 @@ class _LayerTransformUnit extends StatelessWidget {
   }
 }
 
-class _NumericField extends StatefulWidget {
-  const _NumericField({required this.model});
+class AnimatedPropertyNumericField extends StatefulWidget {
+  const AnimatedPropertyNumericField({super.key, required this.model});
 
-  final _FieldModel model;
+  final AnimatedPropertyNumericFieldModel model;
 
   @override
-  State<_NumericField> createState() => _NumericFieldState();
+  State<AnimatedPropertyNumericField> createState() =>
+      _AnimatedPropertyNumericFieldState();
 }
 
-class _NumericFieldState extends State<_NumericField> {
+class _AnimatedPropertyNumericFieldState
+    extends State<AnimatedPropertyNumericField> {
   late final TextEditingController _controller;
 
   @override
@@ -1246,7 +1260,7 @@ class _NumericFieldState extends State<_NumericField> {
   }
 
   @override
-  void didUpdateWidget(covariant _NumericField oldWidget) {
+  void didUpdateWidget(covariant AnimatedPropertyNumericField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.model.value != widget.model.value &&
         !_controllerTextMatchesModel()) {

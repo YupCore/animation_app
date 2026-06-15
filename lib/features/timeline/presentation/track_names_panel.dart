@@ -18,9 +18,10 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/audio_layer_editor.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
-import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
+import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' as widgets;
@@ -1477,11 +1478,18 @@ class _TimelineLayerTableRowState
               ),
             ),
             if (expanded) ...[
-              _buildEffectsPanel(colors),
-              _buildTransformPanel(
-                colors,
-                transformExpanded: widget.transformExpanded,
-              ),
+              if (widget.layer.kind == EngineLayerKind.audio)
+                _buildAudioPanel(
+                  colors,
+                  audioExpanded: widget.transformExpanded,
+                )
+              else ...[
+                _buildEffectsPanel(colors),
+                _buildTransformPanel(
+                  colors,
+                  transformExpanded: widget.transformExpanded,
+                ),
+              ],
             ],
           ],
         ),
@@ -1975,6 +1983,150 @@ class _TimelineLayerTableRowState
     );
   }
 
+  Widget _buildAudioPanel(ColorScheme colors, {required bool audioExpanded}) {
+    final editLocked = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => timelineLayerIsEditLocked(state, widget.layer),
+      ),
+    );
+    final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
+    final propertyUiState = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        return {
+          for (final property in AudioLayerEditorPropertyId.values)
+            property: _layerTransformPropertyStateFromDerived(
+              timelineDerivedPropertyState(
+                groups: groups,
+                propertyId: _timelineAudioPropertyId(property),
+                activeFrame: state.activeFrame,
+                selected: _timelinePropertySelectedInPanel(
+                  viewMode: viewMode,
+                  selectionState: selectionState,
+                  layerId: widget.layer.id,
+                  propertyId: _timelineAudioPropertyId(property),
+                ),
+              ),
+            ),
+        };
+      }),
+    );
+    final audioValue = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        return _audioEditorValueFromTimeline(
+          timelineSampleAudioLayerProperties(
+            layer: widget.layer,
+            groups: groups,
+            frameIndex: state.activeFrame,
+          ),
+        );
+      }),
+    );
+    return SizedBox(
+      width: widget.tableWidth,
+      child: ColoredBox(
+        key: ValueKey('timeline-layer-audio-panel-${widget.layer.id}'),
+        color: colors.trackItem.withValues(alpha: 0.94),
+        child: AudioLayerEditor(
+          layout: AudioLayerEditorLayout.timelineTree,
+          expanded: audioExpanded,
+          headerToggleKey: ValueKey(
+            'timeline-layer-transform-expand-${widget.layer.id}',
+          ),
+          keyPrefix: 'timeline-layer-${widget.layer.id}-audio',
+          timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
+            widget.widths,
+          ),
+          readOnly: editLocked,
+          showStopwatch: true,
+          showReset: true,
+          propertyStates: propertyUiState,
+          value: audioValue,
+          onToggleExpanded: () {
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerTransformExpanded(widget.layer.id);
+          },
+          onSelectProperty: (property) => ref
+              .read(timelineSelectionControllerProvider.notifier)
+              .selectProperty(
+                layerId: widget.layer.id,
+                propertyId: _timelineAudioPropertyId(property),
+                toggle: _timelinePropertyMultiSelectModifierPressed(viewMode),
+              ),
+          onTogglePropertyAnimation: (property) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .toggleAnimatedPropertyForLayer(
+                    layer: widget.layer,
+                    propertyId: _timelineAudioPropertyId(property),
+                  ),
+            );
+          },
+          onTogglePropertyKeyframe: (property) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .togglePropertyKeyAtCurrentFrame(
+                    layer: widget.layer,
+                    propertyId: _timelineAudioPropertyId(property),
+                  ),
+            );
+          },
+          onPreviousPropertyKeyframe: (property) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: widget.layer.id,
+                    propertyId: _timelineAudioPropertyId(property),
+                    direction: -1,
+                  ),
+            );
+          },
+          onNextPropertyKeyframe: (property) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .jumpToPropertyKeyframe(
+                    layerId: widget.layer.id,
+                    propertyId: _timelineAudioPropertyId(property),
+                    direction: 1,
+                  ),
+            );
+          },
+          onResetValue: (_) {
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .setAudioLayerProperties(
+                    widget.layer,
+                    properties: _timelineAudioPropertiesFromEditor(
+                      AudioLayerEditorValue.defaults,
+                    ),
+                  ),
+            );
+          },
+          onCommit: (value) {
+            return ref
+                .read(timelinePanelControllerProvider.notifier)
+                .setAudioLayerProperties(
+                  widget.layer,
+                  properties: _timelineAudioPropertiesFromEditor(value),
+                );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildDragFeedback(ColorScheme colors) {
     return Opacity(
       opacity: 0.92,
@@ -2248,6 +2400,41 @@ class _TimelineLayerBlendModeCell extends ConsumerWidget {
 
 double _timelineTransformTreeLeadingWidth(_TimelineLayerColumnWidths widths) =>
     widths.visibility + widths.sound + widths.lock + 4;
+
+TimelineAnimatedPropertyId _timelineAudioPropertyId(
+  AudioLayerEditorPropertyId property,
+) {
+  return TimelineAnimatedPropertyId.fromAudio(
+    slotIndex: switch (property) {
+      AudioLayerEditorPropertyId.gain => 0,
+      AudioLayerEditorPropertyId.pan => 1,
+      AudioLayerEditorPropertyId.muted => 2,
+      AudioLayerEditorPropertyId.solo => 3,
+    },
+  );
+}
+
+AudioLayerEditorValue _audioEditorValueFromTimeline(
+  TimelineAudioLayerProperties properties,
+) {
+  return AudioLayerEditorValue(
+    gain: properties.gain,
+    pan: properties.pan,
+    muted: properties.muted,
+    solo: properties.solo,
+  );
+}
+
+TimelineAudioLayerProperties _timelineAudioPropertiesFromEditor(
+  AudioLayerEditorValue value,
+) {
+  return TimelineAudioLayerProperties(
+    gain: value.gain,
+    pan: value.pan,
+    muted: value.muted,
+    solo: value.solo,
+  );
+}
 
 LayerTransformEditorPropertyState _layerTransformPropertyStateFromDerived(
   TimelineDerivedPropertyState value,

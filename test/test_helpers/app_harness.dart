@@ -2394,7 +2394,12 @@ class _HarnessEngineService extends EngineService {
           layer,
     ];
     final activeFrameTimeUnits = activeFrame * engineAnimationTimeUnitsPerFrame;
-    for (final property in [(0, gain), (1, pan)]) {
+    for (final property in [
+      (0, gain),
+      (1, pan),
+      (2, muted ? 1.0 : 0.0),
+      (3, solo ? 1.0 : 0.0),
+    ]) {
       final slotIndex = property.$1;
       final value = property.$2;
       final channels = _channelsFor(
@@ -3023,6 +3028,10 @@ class _HarnessEngineService extends EngineService {
       (EngineAnimatedPropertyDomain.layerOpacity, 0, _) => layer.opacity,
       (EngineAnimatedPropertyDomain.layerAudio, 0, _) => layer.audioGain,
       (EngineAnimatedPropertyDomain.layerAudio, 1, _) => layer.audioPan,
+      (EngineAnimatedPropertyDomain.layerAudio, 2, _) =>
+        layer.audioMuted ? 1 : 0,
+      (EngineAnimatedPropertyDomain.layerAudio, 3, _) =>
+        layer.audioSolo ? 1 : 0,
       _ => 0,
     };
   }

@@ -32,6 +32,17 @@ float evaluate_animated_audio_property(
     return evaluate_animation_channel(channel, frame, fallback_value);
 }
 
+bool evaluate_animated_audio_toggle(
+    const AnimationChannel& channel,
+    FrameTime frame,
+    bool fallback_value)
+{
+    return evaluate_animated_audio_property(
+               channel,
+               frame,
+               fallback_value ? 1.0f : 0.0f) >= 0.5f;
+}
+
 } // namespace
 
 bool mix_timeline_audio(
@@ -52,18 +63,31 @@ bool mix_timeline_audio(
 
     const std::int64_t request_end_sample =
         timeline_start_sample + static_cast<std::int64_t>(frame_count);
-    const bool any_solo = std::any_of(
-        layers.begin(),
-        layers.end(),
-        [](const AudioLayerMixItem& layer) { return layer.solo; });
+    std::vector<FrameTime> frame_times(frame_count);
+    std::vector<bool> any_solo_by_frame(frame_count, false);
+    for (std::uint32_t frame_index = 0u; frame_index < frame_count; ++frame_index) {
+        const std::int64_t timeline_sample_index =
+            timeline_start_sample + static_cast<std::int64_t>(frame_index);
+        const FrameTime timeline_frame = timeline_sample_to_frame_time(
+            layers.empty() ? AudioLayerMixItem{} : layers.front(),
+            timeline_sample_index);
+        frame_times[frame_index] = timeline_frame;
+        for (const AudioLayerMixItem& layer : layers) {
+            if (timeline_sample_index < layer.timeline_start_sample ||
+                timeline_sample_index >= layer.timeline_end_sample) {
+                continue;
+            }
+            if (evaluate_animated_audio_toggle(
+                    layer.solo_channel,
+                    timeline_frame,
+                    layer.solo)) {
+                any_solo_by_frame[frame_index] = true;
+                break;
+            }
+        }
+    }
 
     for (const AudioLayerMixItem& layer : layers) {
-        if (layer.muted) {
-            continue;
-        }
-        if (any_solo && !layer.solo) {
-            continue;
-        }
         if (layer.timeline_end_sample <= layer.timeline_start_sample) {
             continue;
         }
@@ -88,12 +112,24 @@ bool mix_timeline_audio(
         for (std::uint32_t frame_index = 0u;
              frame_index < overlap_frame_count;
              ++frame_index) {
+            const std::uint32_t output_frame_index =
+                first_output_frame + frame_index;
             const std::int64_t timeline_sample_index =
                 overlap_start + static_cast<std::int64_t>(frame_index);
             const std::int64_t source_sample_index =
                 source_start_sample + static_cast<std::int64_t>(frame_index);
-            const FrameTime timeline_frame =
-                timeline_sample_to_frame_time(layer, timeline_sample_index);
+            const FrameTime timeline_frame = frame_times[output_frame_index];
+            const bool muted = evaluate_animated_audio_toggle(
+                layer.muted_channel,
+                timeline_frame,
+                layer.muted);
+            const bool solo = evaluate_animated_audio_toggle(
+                layer.solo_channel,
+                timeline_frame,
+                layer.solo);
+            if (muted || (any_solo_by_frame[output_frame_index] && !solo)) {
+                continue;
+            }
             const float gain = evaluate_animated_audio_property(
                 layer.gain_channel,
                 timeline_frame,
@@ -118,7 +154,7 @@ bool mix_timeline_audio(
                 continue;
             }
             const std::size_t output_index =
-                static_cast<std::size_t>(first_output_frame + frame_index) * 2u;
+                static_cast<std::size_t>(output_frame_index) * 2u;
             out_interleaved_stereo[output_index + 0u] +=
                 source_frame.left * left_gain * gain;
             out_interleaved_stereo[output_index + 1u] +=

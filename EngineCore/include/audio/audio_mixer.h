@@ -33,6 +33,8 @@ struct AudioLayerMixItem {
     AnimationChannel pan_channel;
     bool muted = false;
     bool solo = false;
+    AnimationChannel muted_channel;
+    AnimationChannel solo_channel;
 };
 
 constexpr std::uint32_t kAudioPreviewSampleRate = 48000u;

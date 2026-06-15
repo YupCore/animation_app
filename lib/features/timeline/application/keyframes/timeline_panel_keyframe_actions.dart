@@ -87,7 +87,11 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
     );
     final transformProperty = propertyId.transformProperty;
-    if (before.isEmpty && transformProperty == null) {
+    final autoCreateAudioChannels =
+        propertyId.domain == EngineAnimatedPropertyDomain.layerAudio;
+    if (before.isEmpty &&
+        transformProperty == null &&
+        !autoCreateAudioChannels) {
       state = state.copyWith(
         errorMessage: () =>
             'Effect animation needs an existing animated channel.',
@@ -98,10 +102,12 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       await selectLayer(layer);
     }
     try {
-      if (before.isEmpty && transformProperty != null) {
+      if (before.isEmpty &&
+          (transformProperty != null || autoCreateAudioChannels)) {
+        final componentCount = transformProperty?.componentCount ?? 1;
         for (
           var componentIndex = 0;
-          componentIndex < transformProperty.componentCount;
+          componentIndex < componentCount;
           componentIndex += 1
         ) {
           await ref
@@ -262,17 +268,25 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     );
     if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
       final transformProperty = propertyId.transformProperty;
-      if (transformProperty == null) {
+      if (transformProperty == null &&
+          propertyId.domain != EngineAnimatedPropertyDomain.layerAudio) {
         state = state.copyWith(
           errorMessage: () =>
               'Effect keyframe creation needs an existing animated channel.',
         );
         return;
       }
-      await togglePropertyAnimationForLayer(
-        layer: layer,
-        propertyId: transformProperty,
-      );
+      if (transformProperty != null) {
+        await togglePropertyAnimationForLayer(
+          layer: layer,
+          propertyId: transformProperty,
+        );
+      } else {
+        await toggleAnimatedPropertyForLayer(
+          layer: layer,
+          propertyId: propertyId,
+        );
+      }
       return;
     }
     final before = captureTimelinePropertyChannelSnapshots(

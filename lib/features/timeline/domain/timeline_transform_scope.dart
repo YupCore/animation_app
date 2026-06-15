@@ -41,7 +41,12 @@ bool timelineActiveLayerAcceptsTransform(
   }
   return layer.visible &&
       !timelineLayerIsEditLocked(state, layer) &&
+      timelineLayerSupportsTransform(layer) &&
       layer.containsFrame(state.activeFrame);
+}
+
+bool timelineLayerSupportsTransform(EngineLayerSnapshot layer) {
+  return layer.kind != EngineLayerKind.audio;
 }
 
 int timelineActiveDrawingId(TimelinePanelState state) {

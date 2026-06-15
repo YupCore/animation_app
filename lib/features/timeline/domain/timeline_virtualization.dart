@@ -67,6 +67,8 @@ class TimelineAnimatedPropertyId {
       label: switch (slotIndex) {
         0 => 'Gain',
         1 => 'Pan',
+        2 => 'Muted',
+        3 => 'Solo',
         _ => 'Audio ${slotIndex + 1}',
       },
       domain: EngineAnimatedPropertyDomain.layerAudio,
@@ -895,6 +897,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
         }
       }
     }
+    final audioLayer = layer.kind == EngineLayerKind.audio;
     rows.add(
       TimelineVisibleRow(
         kind: TimelineVisibleRowKind.group,
@@ -904,25 +907,45 @@ List<TimelineVisibleRow> timelineVisibleRows({
         targetIndexBefore: 0,
         targetIndexAfter: 0,
         height: AppDims.timelineTransformTreeRowHeight,
-        groupKey: 'transform',
+        groupKey: audioLayer ? 'audio' : 'transform',
         expanded: transformExpanded,
       ),
     );
     if (transformExpanded) {
-      for (final propertyId in TimelineTransformPropertyId.values) {
-        rows.add(
-          TimelineVisibleRow(
-            kind: TimelineVisibleRowKind.property,
-            layer: layer,
-            visualIndex: visualIndex,
-            displayOrder: displayOrder,
-            expanded: true,
-            targetIndexBefore: 0,
-            targetIndexAfter: 0,
-            height: AppDims.timelineTransformTreeRowHeight,
-            propertyId: propertyId.animatedProperty,
-          ),
-        );
+      if (audioLayer) {
+        for (final slotIndex in const [0, 1, 2, 3]) {
+          rows.add(
+            TimelineVisibleRow(
+              kind: TimelineVisibleRowKind.property,
+              layer: layer,
+              visualIndex: visualIndex,
+              displayOrder: displayOrder,
+              expanded: true,
+              targetIndexBefore: 0,
+              targetIndexAfter: 0,
+              height: AppDims.timelineTransformTreeRowHeight,
+              propertyId: TimelineAnimatedPropertyId.fromAudio(
+                slotIndex: slotIndex,
+              ),
+            ),
+          );
+        }
+      } else {
+        for (final propertyId in TimelineTransformPropertyId.values) {
+          rows.add(
+            TimelineVisibleRow(
+              kind: TimelineVisibleRowKind.property,
+              layer: layer,
+              visualIndex: visualIndex,
+              displayOrder: displayOrder,
+              expanded: true,
+              targetIndexBefore: 0,
+              targetIndexAfter: 0,
+              height: AppDims.timelineTransformTreeRowHeight,
+              propertyId: propertyId.animatedProperty,
+            ),
+          );
+        }
       }
     }
   }
@@ -1205,6 +1228,8 @@ double timelineSamplePropertyComponentValue({
     return switch (propertyId.slotIndex) {
       0 => layer.audioGain,
       1 => layer.audioPan,
+      2 => layer.audioMuted ? 1 : 0,
+      3 => layer.audioSolo ? 1 : 0,
       _ => 0,
     };
   }
@@ -1296,8 +1321,24 @@ TimelineAudioLayerProperties timelineSampleAudioLayerProperties({
       componentIndex: 0,
       frameIndex: frameIndex,
     ),
-    muted: layer.audioMuted,
-    solo: layer.audioSolo,
+    muted:
+        timelineSamplePropertyComponentValue(
+          layer: layer,
+          groups: groups,
+          propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
+          componentIndex: 0,
+          frameIndex: frameIndex,
+        ) >=
+        0.5,
+    solo:
+        timelineSamplePropertyComponentValue(
+          layer: layer,
+          groups: groups,
+          propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 3),
+          componentIndex: 0,
+          frameIndex: frameIndex,
+        ) >=
+        0.5,
   );
 }
 
@@ -1323,7 +1364,7 @@ Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
       }
     }
   }
-  for (final slotIndex in const [0, 1]) {
+  for (final slotIndex in const [0, 1, 2, 3]) {
     final propertyId = TimelineAnimatedPropertyId.fromAudio(
       slotIndex: slotIndex,
     );

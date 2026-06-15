@@ -273,9 +273,9 @@ void main() {
 
     expect(find.byKey(const Key('audio-layer-summary-card')), findsOneWidget);
     expect(find.text('voice.wav'), findsOneWidget);
-    expect(find.byKey(const Key('audio-layer-gain-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('audio-layer-gain')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('audio-layer-gain-field')));
+    await tester.tap(find.byKey(const ValueKey('audio-layer-gain')));
     await tester.pump();
     await tester.enterText(find.byType(EditableText).last, '1.5');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -285,10 +285,23 @@ void main() {
     expect(audioCalls.single.gain, 1.5);
     expect(audioCalls.single.pan, -0.25);
 
-    await tester.tap(find.byKey(const Key('Gain-toggle-animation')));
+    await tester.tap(
+      find.byKey(const ValueKey('audio-layer-gain-toggle-animation')),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('Gain-toggle-keyframe')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('audio-layer-gain-toggle-keyframe')),
+      findsOneWidget,
+    );
+
+    await container
+        .read(editorToolCoordinatorProvider)
+        .selectTool(ToolId.transform);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('audio-layer-summary-card')), findsOneWidget);
+    expect(find.byKey(const Key('transform-tool-section-frame')), findsNothing);
   });
 }
 
