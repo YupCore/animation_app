@@ -109,7 +109,7 @@ V1 does not need a separate `appliesTo` schema field. The renderer should define
 All shader-visible color image data must use:
 
 ```text
-linear RGBA, premultiplied alpha
+linear RGBA, straight alpha
 ```
 
 This affects:
@@ -121,7 +121,7 @@ This affects:
 * scratch buffers
 * package textures declared as `colorSpace: "linear"`
 
-Shader helpers should assume premultiplied alpha unless explicitly documented otherwise.
+Shader helpers should assume straight alpha unless explicitly documented otherwise.
 
 If an asset is declared as `colorSpace: "srgb"`, the asset loader should convert/sample it so shader-visible values obey the linear color contract.
 
@@ -1354,7 +1354,7 @@ Recommended:
 <app/blend_modes.glsl>
 <app/noise.glsl>
 <app/sampling.glsl>
-<app/premultiplied_alpha.glsl>
+<app/alpha.glsl>
 <app/masks.glsl>
 <app/geometry.glsl>
 ```
@@ -1730,13 +1730,13 @@ Example fragment shader:
 
 void app_main() {
     vec4 src = texture(u_source, app_uv);
-    vec3 inverted = src.a > 0.0 ? src.a - src.rgb : src.rgb;
+    vec3 inverted = vec3(1.0) - src.rgb;
     vec3 mixedRgb = mix(src.rgb, inverted, u_amount);
     app_outColor = vec4(mixedRgb, src.a);
 }
 ```
 
-Because the color contract is premultiplied alpha, full invert should invert relative to alpha, not relative to `1.0`, otherwise transparent/semi-transparent pixels behave incorrectly.
+Because the color contract is straight alpha, full invert should invert relative to `1.0` and preserve `src.a`. Effects should still avoid depending on hidden RGB in fully transparent pixels.
 
 ## 32. Example Multi-Operation Effect
 

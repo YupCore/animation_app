@@ -9,7 +9,7 @@ The plan is deliberately sequenced so each phase lands a self-contained slice, r
 All phase deliverables are contract-bound to specific sections of `docs/effect_spec.md`. The reference shorthand used below:
 
 - **S4** Discovery / shadowing
-- **S6** Color contract (linear, premultiplied straight)
+- **S6** Color contract (linear, straight alpha)
 - **S7–8** Top-level manifest fields
 - **S9–12** Parameter model + `enabledWhen`
 - **S13** Assets
@@ -26,9 +26,9 @@ All phase deliverables are contract-bound to specific sections of `docs/effect_s
 - **S29** Diagnostics
 - **S30** Runtime data structures
 
-## Spec Deviations Decided Up Front
+## Up-Front Decisions
 
-Two points where the spec wording conflicts with existing project conventions. Resolve before Phase 1:
+Two contract decisions to keep explicit before Phase 1:
 
 ### 1. User shadow root path
 
@@ -36,18 +36,17 @@ As per spec, user effects should live under `EngineCore/assets/effects/user/<pac
 Built-in effects similar: bundled root stays `EngineCore/assets/effects/<package>/`.
 Both already covered by `windows/runner/CMakeLists.txt:57-62` `copy_directory` rule.
 
-### 2. Color contract alignment (cheap middle path shipped)
+### 2. Color contract alignment with current engine
 
-Spec S6 says "linear RGBA, premultiplied alpha". The cheap middle path migration landed before Phase 1:
+Current engine behavior is straight alpha. Plan against that, not against the reverted premul migration:
 
-- **Layer compositing path = premul** (matches spec, matches effect chain). `layer_composite.frag` and downstream composite passes write/read premul RGBA. Compositor accumulator (`composite_session.current_target`) is premul.
-- **Brush outputs = straight** (unchanged from before). Brush shaders still write straight RGBA into layer paint targets. Brush math stays in its existing shape.
-- **Single conversion at the layer-writeback boundary.** Where brush pixels are committed to a layer's canonical texture (the post-stroke writeback into `PaintLayerRuntime`'s storage FBO), one `straight -> premul` pass converts once. The layer's storage FBO is premul from this point on, so the layer composite path sees premul all the way through.
-- **Effect chain = premul**, aligned with layer composite. Effect inputs (`input`, `output`, `backdrop`, `mask`, `previous`) and scratch buffers are all premul. No boundary conversion inside the effect chain itself — it sees what layer composite sees.
-- **`blend_modes.glsl` math stays straight-core** for the 27 modes (legacy behavior preserved at the brush-writeback boundary only). The layer composite pass already wraps sRGB-core blends in `premulToStraight` / `straightToPremul` internally to keep blend math correct against premul storage; that internal conversion is the one and only place brush-style straight math runs in the new pipeline.
-- **New helpers in `<app/premultiplied_alpha.glsl>`** (`premulToStraight`, `straightToPremul`, `unpremulOr`) live in the engine-include namespace for both effect authors and engine composite passes to share. No duplicated conversion code.
+- **Paint-layer and composition storage = straight linear RGBA.** `layer_composite.frag` and downstream composition passes read/write straight RGBA. Compositor accumulators stay straight too.
+- **Brush outputs = straight.** Brush shaders and paint writeback stay in the engine's existing straight-alpha shape. No plan step should assume a mandatory straight->premul conversion boundary.
+- **Effect chain = straight**, aligned with layer compositing. `input`, `output`, `backdrop`, `mask`, `previous`, and effect scratch buffers should all obey the same straight-alpha contract unless a local intermediate explicitly documents otherwise.
+- **Blend math stays straight-core.** Existing layer composite behavior and `blend_modes.glsl` assumptions already match the current storage contract; effect work should reuse that instead of introducing a parallel premul path.
+- **Shared alpha helpers should be neutral, not premul-branded.** If the effect system gets a shared alpha include, it should expose straight-alpha helpers under a generic file such as `<app/alpha.glsl>`, not a helper file named around a reverted premul pipeline.
 
-Net result: the engine composes layers premul, brushes still write straight with one writeback conversion, effects land into a premul pipeline that matches the spec without per-effect boundary juggling.
+Net result: the effect system should target the engine as it exists now: straight-alpha storage and straight-alpha composition, with any temporary premultiplied math kept local to the specific shader/pass that needs it.
 
 ## Phasing
 
@@ -209,7 +208,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
     - `assets/shaders/app/blend_modes.glsl` — moves existing `blend_modes.glsl` verbatim
     - `assets/shaders/app/noise.glsl` — moves existing `brush_noise.glsl` verbatim
     - `assets/shaders/app/sampling.glsl` — moves existing `brush_sampling.glsl` verbatim
-    - `assets/shaders/app/premultiplied_alpha.glsl` (new) — straight/premul helpers per spec deviation #2
+    - `assets/shaders/app/alpha.glsl` (new) — shared straight-alpha helpers and any explicitly local conversion helpers
     - `assets/shaders/app/masks.glsl` (new, may be empty stub for V1)
     - `assets/shaders/app/geometry.glsl` (new, may be empty stub for V1)
   - **DELETE** the now-redundant top-level `color_space.glsl` / `blend_modes.glsl` / `alpha_common.glsl` / `brush_noise.glsl` / `brush_sampling.glsl` files. The new `app/...` files own the symbols. No re-export indirection — files are physically moved.
@@ -528,7 +527,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 - **NEW** `EngineCore/assets/effects/app.effects.invert/`:
   - `effect.json` matching S31 example
-  - `shaders/main.frag` (premul-aware per S31 hint about `src.a`)
+  - `shaders/main.frag` (straight-alpha aware per S31 hint about preserving `src.a`)
   - `assets/thumb.webp` (small 64×64)
 - **NEW** `EngineCore/assets/effects/app.effects.softGlow/`:
   - `effect.json` matching S32 example
