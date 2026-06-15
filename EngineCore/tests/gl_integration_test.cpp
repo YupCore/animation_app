@@ -4247,8 +4247,8 @@ TEST_F(WglOpenGLFixture, OnionSkinCompositeModesUseExpectedSourceAndTintRgb) {
   pixel = target.getColorTexture()->read(2, 2, 1, 1);
   ASSERT_EQ(pixel.size(), 4u);
   EXPECT_NEAR(static_cast<int>(pixel[0]), static_cast<int>(pixel[1]), 2);
-  EXPECT_LT(pixel[0], 24u);
-  EXPECT_LT(pixel[1], 24u);
+  EXPECT_NEAR(static_cast<int>(pixel[0]), 51, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[1]), 51, 8);
   EXPECT_GT(pixel[2], 247u);
   EXPECT_GT(pixel[3], 247u);
 }
@@ -6408,11 +6408,9 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
       output->getColorTexture()->getID(), kSize / 2, kSize / 2);
   ASSERT_EQ(pixel.size(), 4u);
 
-  EXPECT_GT(pixel[0], 45u);
-  EXPECT_LT(pixel[0], 65u);
-  EXPECT_LT(pixel[1], 25u);
-  EXPECT_GT(pixel[2], 120u);
-  EXPECT_LT(pixel[2], 145u);
+  EXPECT_NEAR(static_cast<int>(pixel[0]), 128, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[1]), 64, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[2]), 191, 8);
 }
 
 TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {

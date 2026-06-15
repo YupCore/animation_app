@@ -82,14 +82,16 @@ bool resolve_layer_mask_source_inputs(
         if (slot.source_layer_id == 0u) {
             continue;
         }
-        if (composition.active_layer_id != 0u &&
+        const bool target_is_raster = raster_content(target_layer);
+        if (!target_is_raster &&
+            composition.active_layer_id != 0u &&
             slot.source_layer_id == composition.active_layer_id) {
             continue;
         }
         const Layer* source_layer =
             find_layer_by_id(composition, slot.source_layer_id);
         if (!source_layer ||
-            !source_layer->visible ||
+            (!target_is_raster && !source_layer->visible) ||
             !raster_content(*source_layer)) {
             continue;
         }

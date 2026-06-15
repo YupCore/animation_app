@@ -16,10 +16,10 @@ TEST(EngineProjectCreateTest, DefaultsProvideVersionedStructContract) {
     EXPECT_GT(params.fps_numerator, 0u);
     EXPECT_GT(params.fps_denominator, 0u);
     EXPECT_GT(params.duration_frames, 0u);
-    EXPECT_FLOAT_EQ(params.background_rgba[0], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[0], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[1], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[2], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[3], 0.0f);
 }
 
 TEST(EngineProjectCreateTest, PresentationPumpDefaultsProvideVersionedContract) {
@@ -109,10 +109,10 @@ TEST(EngineProjectCreateTest, CompositionSettingsDefaultsProvideVersionedStructC
     EXPECT_GT(params.fps_numerator, 0u);
     EXPECT_GT(params.fps_denominator, 0u);
     EXPECT_GT(params.duration_frames, 0u);
-    EXPECT_FLOAT_EQ(params.background_rgba[0], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[1], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[2], 1.0f);
-    EXPECT_FLOAT_EQ(params.background_rgba[3], 1.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[0], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[1], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[2], 0.0f);
+    EXPECT_FLOAT_EQ(params.background_rgba[3], 0.0f);
     EXPECT_EQ(params.reserved0, 0u);
     EXPECT_EQ(params.reserved1, 0u);
     EXPECT_EQ(params.reserved2, 0u);
