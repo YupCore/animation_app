@@ -9,11 +9,11 @@ import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/animated_property_editor.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
-import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -381,7 +381,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   }
 
   Future<void> _addFastBlur(_ActiveFxLayerContext layer) async {
-    try {
+    await _runFxMutation('Add effect failed', () async {
       await ref
           .read(engineServiceProvider.notifier)
           .addLayerEffect(
@@ -394,18 +394,14 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
             param3: _kFastBlurDefaults.blendOpacity,
           );
       await _refreshTimelineAndEffects(layer);
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Add effect failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _removeEffect(
     _ActiveFxLayerContext layer,
     EngineLayerEffectSnapshot effect,
   ) async {
-    try {
+    await _runFxMutation('Remove effect failed', () async {
       await ref
           .read(engineServiceProvider.notifier)
           .removeLayerEffect(
@@ -414,11 +410,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
             effectIndex: effect.effectIndex,
           );
       await _refreshTimelineAndEffects(layer);
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Remove effect failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _setEffectEnabled(
@@ -426,7 +418,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     EngineLayerEffectSnapshot effect,
     bool enabled,
   ) async {
-    try {
+    await _runFxMutation('Toggle effect failed', () async {
       await ref
           .read(engineServiceProvider.notifier)
           .setLayerEffectEnabled(
@@ -436,18 +428,14 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
             enabled: enabled,
           );
       await _refreshTimelineAndEffects(layer);
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Toggle effect failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _resetEffect(
     _ActiveFxLayerContext layer,
     EngineLayerEffectSnapshot effect,
   ) async {
-    try {
+    await _runFxMutation('Reset effect failed', () async {
       if (!effect.enabled) {
         await ref
             .read(engineServiceProvider.notifier)
@@ -468,11 +456,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         );
       }
       await _refreshTimelineAndEffects(layer);
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Reset effect failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _resetParameter(
@@ -510,59 +494,19 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     double storedValue, {
     required bool reloadAfter,
   }) async {
-    final propertyId = TimelineAnimatedPropertyId.fromEffectParameter(
-      slotIndex: effect.effectIndex,
-      componentIndex: definition.parameterIndex,
-    );
-    final groups =
-        ref
-            .read(timelinePanelControllerProvider)
-            .animatedPropertyGroupsByLayerId[layer.layerId] ??
-        const [];
     final clampedValue = definition.clampStored(storedValue);
-    try {
-      if (timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
-        final activeFrame = ref
-            .read(timelinePanelControllerProvider)
-            .activeFrame;
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setLayerEffectKeyframe(
-              compositionId: layer.compositionId,
-              layerId: layer.layerId,
-              effectIndex: effect.effectIndex,
-              parameterIndex: definition.parameterIndex,
-              frameIndex: activeFrame,
-              value: clampedValue,
-            );
-      } else {
-        final nextParams = _effectParamsForUpdate(
-          effect,
-          definition.parameterIndex,
-          clampedValue,
-        );
-        await ref
-            .read(engineServiceProvider.notifier)
-            .updateLayerEffect(
-              compositionId: layer.compositionId,
-              layerId: layer.layerId,
-              effectIndex: effect.effectIndex,
-              effectType: _effectTypeForSnapshot(effect),
-              enabled: effect.enabled,
-              param0: nextParams.$1,
-              param1: nextParams.$2,
-              param2: nextParams.$3,
-              param3: nextParams.$4,
-            );
-      }
+    await _runFxMutation('Update effect parameter failed', () async {
+      await _writeParameterValue(
+        layer,
+        effect,
+        definition,
+        clampedValue,
+        groups: _animatedGroupsForLayer(layer.layerId),
+      );
       if (reloadAfter) {
         await _refreshTimelineAndEffects(layer);
       }
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Update effect parameter failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _toggleParameterAnimation(
@@ -571,48 +515,33 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     _FxParameterDefinition definition,
     double currentValue,
   ) async {
-    final propertyId = TimelineAnimatedPropertyId.fromEffectParameter(
-      slotIndex: effect.effectIndex,
-      componentIndex: definition.parameterIndex,
-    );
-    final groups =
-        ref
-            .read(timelinePanelControllerProvider)
-            .animatedPropertyGroupsByLayerId[layer.layerId] ??
-        const [];
+    final propertyId = _effectParameterPropertyId(effect, definition);
+    final groups = _animatedGroupsForLayer(layer.layerId);
     final controller = ref.read(timelinePanelControllerProvider.notifier);
     final activeLayer = _activeLayerSnapshot();
     if (activeLayer == null) {
       return;
     }
-    try {
+    await _runFxMutation('Toggle animation failed', () async {
       if (timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
         await controller.toggleAnimatedPropertyForLayer(
           layer: activeLayer,
           propertyId: propertyId,
         );
       } else {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setLayerEffectKeyframe(
-              compositionId: layer.compositionId,
-              layerId: layer.layerId,
-              effectIndex: effect.effectIndex,
-              parameterIndex: definition.parameterIndex,
-              frameIndex: ref.read(timelinePanelControllerProvider).activeFrame,
-              value: definition.clampStored(currentValue),
-            );
+        await _writeParameterKeyframe(
+          layer,
+          effect,
+          definition,
+          definition.clampStored(currentValue),
+        );
         await controller.refreshActiveCompositionLayers();
         ref
             .read(timelineSelectionControllerProvider.notifier)
             .selectProperty(layerId: layer.layerId, propertyId: propertyId);
       }
       await _reloadEffectStack(layer, preserveExpanded: true);
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Toggle animation failed: $error';
-      });
-    }
+    });
   }
 
   Future<void> _toggleParameterKeyframe(
@@ -621,46 +550,118 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     _FxParameterDefinition definition,
     double currentValue,
   ) async {
-    final propertyId = TimelineAnimatedPropertyId.fromEffectParameter(
-      slotIndex: effect.effectIndex,
-      componentIndex: definition.parameterIndex,
-    );
-    final groups =
-        ref
-            .read(timelinePanelControllerProvider)
-            .animatedPropertyGroupsByLayerId[layer.layerId] ??
-        const [];
+    final propertyId = _effectParameterPropertyId(effect, definition);
+    final groups = _animatedGroupsForLayer(layer.layerId);
     final controller = ref.read(timelinePanelControllerProvider.notifier);
     final activeLayer = _activeLayerSnapshot();
     if (activeLayer == null) {
       return;
     }
-    try {
+    await _runFxMutation('Toggle keyframe failed', () async {
       if (timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
         await controller.togglePropertyKeyAtCurrentFrame(
           layer: activeLayer,
           propertyId: propertyId,
         );
       } else {
-        await ref
-            .read(engineServiceProvider.notifier)
-            .setLayerEffectKeyframe(
-              compositionId: layer.compositionId,
-              layerId: layer.layerId,
-              effectIndex: effect.effectIndex,
-              parameterIndex: definition.parameterIndex,
-              frameIndex: ref.read(timelinePanelControllerProvider).activeFrame,
-              value: definition.clampStored(currentValue),
-            );
+        await _writeParameterKeyframe(
+          layer,
+          effect,
+          definition,
+          definition.clampStored(currentValue),
+        );
         await controller.refreshActiveCompositionLayers();
         ref
             .read(timelineSelectionControllerProvider.notifier)
             .selectProperty(layerId: layer.layerId, propertyId: propertyId);
       }
       await _reloadEffectStack(layer, preserveExpanded: true);
+    });
+  }
+
+  List<EngineAnimatedPropertyGroupSnapshot> _animatedGroupsForLayer(
+    int layerId,
+  ) {
+    return ref
+            .read(timelinePanelControllerProvider)
+            .animatedPropertyGroupsByLayerId[layerId] ??
+        const [];
+  }
+
+  TimelineAnimatedPropertyId _effectParameterPropertyId(
+    EngineLayerEffectSnapshot effect,
+    _FxParameterDefinition definition,
+  ) {
+    return TimelineAnimatedPropertyId.fromEffectParameter(
+      slotIndex: effect.effectIndex,
+      componentIndex: definition.parameterIndex,
+    );
+  }
+
+  int _activeFrame() => ref.read(timelinePanelControllerProvider).activeFrame;
+
+  Future<void> _writeParameterValue(
+    _ActiveFxLayerContext layer,
+    EngineLayerEffectSnapshot effect,
+    _FxParameterDefinition definition,
+    double clampedValue, {
+    required List<EngineAnimatedPropertyGroupSnapshot> groups,
+  }) async {
+    final propertyId = _effectParameterPropertyId(effect, definition);
+    if (timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
+      await _writeParameterKeyframe(layer, effect, definition, clampedValue);
+      return;
+    }
+    final nextParams = _effectParamsForUpdate(
+      effect,
+      definition.parameterIndex,
+      clampedValue,
+    );
+    await ref
+        .read(engineServiceProvider.notifier)
+        .updateLayerEffect(
+          compositionId: layer.compositionId,
+          layerId: layer.layerId,
+          effectIndex: effect.effectIndex,
+          effectType: _effectTypeForSnapshot(effect),
+          enabled: effect.enabled,
+          param0: nextParams.$1,
+          param1: nextParams.$2,
+          param2: nextParams.$3,
+          param3: nextParams.$4,
+        );
+  }
+
+  Future<void> _writeParameterKeyframe(
+    _ActiveFxLayerContext layer,
+    EngineLayerEffectSnapshot effect,
+    _FxParameterDefinition definition,
+    double clampedValue,
+  ) {
+    return ref
+        .read(engineServiceProvider.notifier)
+        .setLayerEffectKeyframe(
+          compositionId: layer.compositionId,
+          layerId: layer.layerId,
+          effectIndex: effect.effectIndex,
+          parameterIndex: definition.parameterIndex,
+          frameIndex: _activeFrame(),
+          value: clampedValue,
+        );
+  }
+
+  Future<void> _runFxMutation(
+    String failurePrefix,
+    Future<void> Function() mutation,
+  ) async {
+    try {
+      await mutation();
     } catch (error) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
-        _errorMessage = 'Toggle keyframe failed: $error';
+        _errorMessage = '$failurePrefix: $error';
       });
     }
   }
@@ -919,24 +920,15 @@ class _FxToggleParameterRow extends ConsumerWidget {
       ),
     );
     final colors = ColorScheme.of(context);
-    return AnimatedPropertyEditorRow(
+    return _FxParameterRow(
       rowKey: key,
-      layout: AnimatedPropertyGroupLayout.inspector,
-      timelineLeadingWidth: 0,
       label: definition.label,
-      showStopwatch: true,
       propertyState: uiState.propertyState,
-      onToggleAnimation: () => onToggleAnimation(uiState.currentStoredValue),
-      onToggleKeyframe: () => onToggleKeyframe(uiState.currentStoredValue),
-      animationActionEnabled: !readOnly,
-      keyframeActionEnabled: !readOnly,
-      keyframeIcon: const Icon(LucideIcons.diamond, size: 11),
-      labelWidth: 132,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDims.panelPad,
-        vertical: 4,
-      ),
-      values: Expanded(
+      readOnly: readOnly,
+      currentStoredValue: uiState.currentStoredValue,
+      onToggleAnimation: onToggleAnimation,
+      onToggleKeyframe: onToggleKeyframe,
+      child: Expanded(
         child: Align(
           alignment: Alignment.centerRight,
           child: DecoratedBox(
@@ -1029,26 +1021,15 @@ class _FxNumericParameterRowState
     final displayValue = _draftDisplayValue ?? externalDisplayValue;
     _syncControllerText(displayValue);
 
-    return AnimatedPropertyEditorRow(
+    return _FxParameterRow(
       rowKey: widget.key,
-      layout: AnimatedPropertyGroupLayout.inspector,
-      timelineLeadingWidth: 0,
       label: widget.definition.label,
-      showStopwatch: true,
       propertyState: uiState.propertyState,
-      onToggleAnimation: () =>
-          widget.onToggleAnimation(uiState.currentStoredValue),
-      onToggleKeyframe: () =>
-          widget.onToggleKeyframe(uiState.currentStoredValue),
-      animationActionEnabled: !widget.readOnly,
-      keyframeActionEnabled: !widget.readOnly,
-      keyframeIcon: const Icon(LucideIcons.diamond, size: 11),
-      labelWidth: 132,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDims.panelPad,
-        vertical: 4,
-      ),
-      values: Expanded(
+      readOnly: widget.readOnly,
+      currentStoredValue: uiState.currentStoredValue,
+      onToggleAnimation: widget.onToggleAnimation,
+      onToggleKeyframe: widget.onToggleKeyframe,
+      child: Expanded(
         child: Row(
           children: [
             Expanded(
@@ -1183,6 +1164,51 @@ class _FxNumericParameterRowState
     if (_controller.text != nextText) {
       _controller.text = nextText;
     }
+  }
+}
+
+class _FxParameterRow extends StatelessWidget {
+  const _FxParameterRow({
+    required this.rowKey,
+    required this.label,
+    required this.propertyState,
+    required this.readOnly,
+    required this.currentStoredValue,
+    required this.onToggleAnimation,
+    required this.onToggleKeyframe,
+    required this.child,
+  });
+
+  final Key? rowKey;
+  final String label;
+  final AnimatedPropertyState propertyState;
+  final bool readOnly;
+  final double currentStoredValue;
+  final Future<void> Function(double currentValue) onToggleAnimation;
+  final Future<void> Function(double currentValue) onToggleKeyframe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedPropertyEditorRow(
+      rowKey: rowKey,
+      layout: AnimatedPropertyGroupLayout.inspector,
+      timelineLeadingWidth: 0,
+      label: label,
+      showStopwatch: true,
+      propertyState: propertyState,
+      onToggleAnimation: () => onToggleAnimation(currentStoredValue),
+      onToggleKeyframe: () => onToggleKeyframe(currentStoredValue),
+      animationActionEnabled: !readOnly,
+      keyframeActionEnabled: !readOnly,
+      keyframeIcon: const Icon(LucideIcons.diamond, size: 11),
+      labelWidth: 132,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDims.panelPad,
+        vertical: 4,
+      ),
+      values: child,
+    );
   }
 }
 

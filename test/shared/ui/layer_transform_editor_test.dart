@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/shared/ui/animated_property_editor.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter_test/flutter_test.dart';

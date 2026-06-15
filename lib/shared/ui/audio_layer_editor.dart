@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/ui/animated_property_editor.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
-import 'package:animation_app/shared/ui/layer_transform_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
 
