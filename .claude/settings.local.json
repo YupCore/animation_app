@@ -119,7 +119,10 @@
       "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::EngineProjectDocumentTest --output-on-failure 2>&1' | Select-Object -Last 10)",
       "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::BridgeSerializationTest --output-on-failure 2>&1' | Select-Object -Last 5)",
       "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 20)",
-      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 12)"
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 12)",
+      "Bash(Get-ChildItem -Path D:\\\\source\\\\animation_app\\\\EngineCore -Recurse -Filter \"render_target*.h\" -ErrorAction SilentlyContinue)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(Get-ChildItem -Path D:\\\\source\\\\animation_app\\\\EngineCore -Recurse -Filter \"color_space*\" -ErrorAction SilentlyContinue)"
     ]
   },
   "enableAllProjectMcpServers": true,
