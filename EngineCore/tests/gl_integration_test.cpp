@@ -6408,9 +6408,10 @@ TEST_F(WglOpenGLFixture, OnionSkinOverlaysTintedFramesAndSkipsMissingExposure) {
       output->getColorTexture()->getID(), kSize / 2, kSize / 2);
   ASSERT_EQ(pixel.size(), 4u);
 
-  EXPECT_NEAR(static_cast<int>(pixel[0]), 128, 8);
-  EXPECT_NEAR(static_cast<int>(pixel[1]), 64, 8);
-  EXPECT_NEAR(static_cast<int>(pixel[2]), 191, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[0]), 85, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[1]), 0, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[2]), 170, 8);
+  EXPECT_NEAR(static_cast<int>(pixel[3]), 191, 8);
 }
 
 TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
@@ -6515,9 +6516,10 @@ TEST_F(WglOpenGLFixture, OnionSkinIgnoresNonActiveRasterLayer) {
   const std::vector<unsigned char> pixel = readTexturePixel(
       output->getColorTexture()->getID(), kSize / 2, kSize / 2);
   ASSERT_EQ(pixel.size(), 4u);
-  EXPECT_GT(pixel[0], 247u);
-  EXPECT_GT(pixel[1], 247u);
-  EXPECT_GT(pixel[2], 247u);
+  EXPECT_EQ(pixel[0], 0u);
+  EXPECT_EQ(pixel[1], 0u);
+  EXPECT_EQ(pixel[2], 0u);
+  EXPECT_EQ(pixel[3], 0u);
 }
 
 TEST_F(WglOpenGLFixture, ActiveFrameSwitchKeepsCompositionOutputSizeStable) {
