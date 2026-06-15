@@ -6718,7 +6718,7 @@ void EnginePlugin::HandleLifecycleCall(
       result->Error("BAD_ARGS", parse_error);
       return;
     }
-    if (args->contains(flutter::EncodableValue("slotId")) &&
+    if (args->find(flutter::EncodableValue("slotId")) != args->end() &&
         !ReadRequiredUint64AllowZero(*args, "slotId", "assignLayerMask",
                                      &preferred_slot_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
