@@ -46,7 +46,7 @@ const double _timelineIconColumnMinWidth = 24;
 const double _timelineLabelColumnMinWidth = 44;
 const double _timelineLabelCellGap = 4;
 const double _timelineOrderColumnMinWidth = 24;
-const double _timelineNameColumnMinWidth = 72;
+const double _timelineNameColumnMinWidth = 124;
 const double _timelineFxColumnMinWidth = 28;
 const double _timelineModeColumnMinWidth = AppDims.timelineBlendModeWidth;
 const double _timelineParentColumnMinWidth = 72;
@@ -518,7 +518,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
   final double _lockWidth = 24;
   double _labelWidth = 44;
   double _orderWidth = 28;
-  double _nameWidth = 92;
+  double _nameWidth = 176;
   double _fxWidth = 28;
   double _modeWidth = AppDims.timelineBlendModeWidth;
   double _parentWidth = 92;
@@ -2788,6 +2788,18 @@ class _TimelineLayerTableRowState
 
   Widget _buildNameCell(bool expanded) {
     if (!_editingName) {
+      final maskTargetName = ref.watch(
+        timelinePanelControllerProvider.select((state) {
+          if (!widget.layer.isMaskSource ||
+              widget.layer.maskTargetLayerId <= 0) {
+            return null;
+          }
+          return _timelineLayerById(
+            state.layers,
+            widget.layer.maskTargetLayerId,
+          )?.name;
+        }),
+      );
       return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (_) {
@@ -2802,10 +2814,35 @@ class _TimelineLayerTableRowState
         },
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(
-            widget.layer.name,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall.singleLine.ellipsis.foreground,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.layer.name,
+                  overflow: TextOverflow.ellipsis,
+                ).xSmall.singleLine.ellipsis.foreground,
+              ),
+              if (widget.layer.isMaskSource) ...[
+                const SizedBox(width: 4),
+                _TimelineLayerMaskSourceMarker(
+                  key: ValueKey(
+                    'timeline-layer-mask-source-marker-${widget.layer.id}',
+                  ),
+                  targetName: maskTargetName,
+                  targetLayerId: widget.layer.maskTargetLayerId,
+                ),
+              ],
+              if (widget.layer.maskCount > 0) ...[
+                const SizedBox(width: 4),
+                _TimelineLayerMaskTargetMarker(
+                  key: ValueKey(
+                    'timeline-layer-mask-target-marker-${widget.layer.id}',
+                  ),
+                  maskCount: widget.layer.maskCount,
+                ),
+              ],
+            ],
+          ),
         ),
       );
     }
@@ -2907,6 +2944,82 @@ class _TimelineLayerTableRowState
     _nameController.text = widget.layer.name;
     _nameFocusNode.unfocus();
     setState(() => _editingName = false);
+  }
+}
+
+class _TimelineLayerMaskSourceMarker extends StatelessWidget {
+  const _TimelineLayerMaskSourceMarker({
+    required this.targetName,
+    required this.targetLayerId,
+    super.key,
+  });
+
+  final String? targetName;
+  final int targetLayerId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final destination = targetName != null && targetName!.isNotEmpty
+        ? targetName!
+        : targetLayerId > 0
+        ? 'Layer $targetLayerId'
+        : null;
+    final message = destination == null
+        ? 'Used as a mask source'
+        : 'Mask source for $destination';
+    return AppTooltip(
+      message: message,
+      child: Container(
+        width: 16,
+        height: 16,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.44)),
+        ),
+        child: Icon(LucideIcons.venetianMask, size: 11, color: colors.primary),
+      ),
+    );
+  }
+}
+
+class _TimelineLayerMaskTargetMarker extends StatelessWidget {
+  const _TimelineLayerMaskTargetMarker({required this.maskCount, super.key});
+
+  final int maskCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final label = maskCount == 1
+        ? 'Uses 1 mask source'
+        : 'Uses $maskCount mask sources';
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: AppTooltip(
+        message: label,
+        child: Container(
+          height: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: colors.muted.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+            border: Border.all(
+              color: colors.mutedForeground.withValues(alpha: 0.22),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.layers, size: 10, color: colors.mutedForeground),
+              const SizedBox(width: 2),
+              Text(label).xSmall.medium.muted,
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

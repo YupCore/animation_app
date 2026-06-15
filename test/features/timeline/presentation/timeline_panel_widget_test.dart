@@ -74,6 +74,54 @@ void main() {
     expect(find.byKey(const ValueKey('timeline-layer-row-21')), findsOneWidget);
   });
 
+  testWidgets('mask source and target rows show compact markers', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Media'),
+        _layer(id: 22, name: 'Matte Paint', order: 1),
+      ],
+      maskStacksByTargetLayerId: const {
+        21: EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 21,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 301,
+              order: 0,
+              sourceLayerId: 22,
+              enabled: true,
+              inverted: false,
+              opacity: 1,
+              featherRadius: 0,
+            ),
+          ],
+        ),
+      },
+    );
+
+    expect(
+      find.byKey(const ValueKey('timeline-layer-mask-source-marker-22')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('timeline-layer-mask-target-marker-21')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-cell-name-21')),
+        matching: find.text('Uses 1 mask source'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('layer lock glyph is hidden until hover or locked', (
     WidgetTester tester,
   ) async {
