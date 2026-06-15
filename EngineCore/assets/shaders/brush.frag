@@ -90,10 +90,10 @@ uniform float uRealtimePreviewFast;
 #define BRUSH_SOFT_SEGMENT 0
 #endif
 
-#include "alpha_common.glsl"
-#include "brush_noise.glsl"
-#include "brush_sampling.glsl"
-#include "color_space.glsl"
+#include "app/alpha.glsl"
+#include "app/noise.glsl"
+#include "app/sampling.glsl"
+#include "app/color.glsl"
 
 float activeHardness() {
 #if BRUSH_SOFT_SEGMENT

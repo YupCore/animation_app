@@ -18,9 +18,9 @@ uniform int uBlendMode;
 uniform int uTintMode;
 uniform vec4 uTint;
 
-#include "color_space.glsl"
-#include "alpha_common.glsl"
-#include "blend_modes.glsl"
+#include "app/color.glsl"
+#include "app/alpha.glsl"
+#include "app/blend_modes.glsl"
 
 const int TINT_MODE_LINEAR_COLOR = -1;
 const int TINT_MODE_PRESERVE_SOURCE_COLOR = 0;

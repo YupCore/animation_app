@@ -1,3 +1,6 @@
+#ifndef APP_COLOR_GLSL
+#define APP_COLOR_GLSL
+
 vec3 srgbToLinear(vec3 c) {
     c = clamp(c, 0.0, 1.0);
     vec3 lo = c / 12.92;
@@ -22,3 +25,5 @@ vec3 bt709ToLinear(vec3 c) {
     vec3 hi = pow((c + 0.099) / 1.099, vec3(1.0 / 0.45));
     return mix(lo, hi, step(vec3(0.081), c));
 }
+
+#endif

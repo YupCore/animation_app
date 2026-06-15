@@ -16,7 +16,7 @@ uniform int uSamplingMode;
 uniform int uTransparencyBackgroundMode;
 uniform vec3 uTransparencyBackgroundColor;
 
-#include "color_space.glsl"
+#include "app/color.glsl"
 
 void main() {
     vec2 destOrigin = uDestRect.xy;

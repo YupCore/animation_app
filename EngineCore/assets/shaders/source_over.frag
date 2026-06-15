@@ -13,7 +13,7 @@ uniform int uUseSourceRectMapping;
 uniform int uHasDestination;
 uniform int uOutputPremul;
 
-#include "alpha_common.glsl"
+#include "app/alpha.glsl"
 
 void main() {
     vec4 source = texture(uSource, fragmentUv);

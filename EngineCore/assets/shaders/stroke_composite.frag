@@ -21,9 +21,9 @@ uniform bool uScratchStoresColor;
 
 out vec4 FragColor;
 
-#include "color_space.glsl"
-#include "alpha_common.glsl"
-#include "blend_modes.glsl"
+#include "app/color.glsl"
+#include "app/alpha.glsl"
+#include "app/blend_modes.glsl"
 
 vec2 rotate(vec2 p, float a) {
     float s = sin(a);

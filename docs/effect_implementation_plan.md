@@ -2,7 +2,7 @@
 
 Phased migration from the current 2-builtin int pipeline (`EffectType::kColorMultiply`, `kFastBlur`, `param0..param3`) to the JSON-package system in [`docs/effect_spec.md`](effect_spec.md).
 
-The plan is deliberately sequenced so each phase lands a self-contained slice, runs existing tests, and leaves the rest of the system untouched. Legacy shapes are deleted in the same phase that supersedes them, per `AGENTS.md` cleanup bias.
+The plan is deliberately sequenced so each phase lands a self-contained slice, runs existing tests, and leaves the rest of the system untouched. Legacy shapes are deleted in the same phase that their live replacement actually lands, per `AGENTS.md` cleanup bias.
 
 ## Contract Reference
 
@@ -61,7 +61,19 @@ Net result: the effect system should target the engine as it exists now: straigh
 | 7 | Bridge ABI v2 + Dart service + Right FX panel rewrite | bridge + Flutter | S9–S12, S25, S26 |
 | 8 | First bundled packages + E2E tests | native + Flutter | end-to-end |
 
-After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLayerEffectSummary`/`Params` (4-float) ABI, `addLayerEffect(int)` method, and the two `effect_*.frag` shader files are **deleted** (no compat shim — `AGENTS.md`).
+## Legacy Deletion Gates
+
+Legacy pieces do **not** get deleted merely because an adjacent subsystem exists. They get deleted only when the new runtime path that replaces them is present and wired.
+
+- `color_space.glsl` / `blend_modes.glsl` / `alpha_common.glsl` / `brush_noise.glsl` / `brush_sampling.glsl`
+  - Delete in **Phase 3** when the `assets/shaders/app/*` tree is in place and every in-tree shader has moved to it.
+- `EffectPass`
+  - Delete in **Phase 4** when `EffectExecutor` owns live effect execution.
+- `EngineCore/assets/shaders/effect_color_multiply.frag`
+- `EngineCore/assets/shaders/effect_fast_blur.frag`
+  - Keep through **Phase 7**. Delete in **Phase 8** only after bundled package replacements land and the app/browser can add those replacements through the new package path.
+- `EffectType`, `param0..param3`, old layer-effect bridge structs/methods, and Flutter `EngineEffectType.*`
+  - Delete in **Phase 7** when the bridge/UI/runtime all speak package IDs + parameter maps end-to-end.
 
 ---
 
@@ -203,7 +215,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 - **MODIFY** `EngineCore/assets/shaders/`:
   - Move (rename) existing libs into a new sub-tree. The `<app/...>` includes are a new sub-directory of `assets/shaders/`:
-    - `assets/shaders/app/common.glsl` — declares `app_uv`, `app_outColor`, `app_texelSize`, `app_resolution`, helper macros
+    - `assets/shaders/app/common.glsl` — canonical owner of `app_uv`, `app_outColor`, `app_texelSize`, `app_resolution`, helper macros. No parallel injected fallback copy of those symbols.
     - `assets/shaders/app/color.glsl` — moves existing `color_space.glsl` srgb/linear helpers verbatim
     - `assets/shaders/app/blend_modes.glsl` — moves existing `blend_modes.glsl` verbatim
     - `assets/shaders/app/noise.glsl` — moves existing `brush_noise.glsl` verbatim
@@ -219,7 +231,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
     1. Resolve `#include <app/...>` from `assets/shaders/app/` (engine root)
     2. Resolve `#include "include/..."` from package root with path-safety (S22) and cycle detection (DFS include-graph)
     3. Strip `#version` from package sources (S15)
-    4. Inject engine prelude: `app_uv`, `app_outColor`, time uniform block (gated on `timeDependent`), and per-sampler `u_<key>` declarations
+    4. Inject engine prelude: time uniform block (gated on `timeDependent`), parameter uniforms, sampler `u_<key>` declarations, and the `app_main()` wrapper. **Do not silently inject `app/common.glsl` symbols in parallel**; package shaders that use `app_uv` / `app_outColor` / `app_texelSize` / `app_resolution` must include `<app/common.glsl>`.
     5. Wrap `app_main()` in a real `main()` that writes `gl_FragColor = app_outColor` (or `app_outColor` → location 0 for GL 330)
   - Preserves `#line` directives through includes for diagnostics (S29)
   - Returns shader source + line-offset map for error reporting
@@ -234,7 +246,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - `RejectsPathEscape` (S22)
   - `RejectsVersionDirective` (S15)
   - `PreservesLineNumbers` (S29)
-- **DELETE** at end of phase: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag`. Their replacements ship as `app.effects.invert` and `app.effects.fastBlur` packages in Phase 8.
+- **DO NOT DELETE YET**: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag` stay live until Phase 8 ships real package replacements. Phase 3 is shader ABI/compiler work only; it does not cut over the old built-in effect runtime.
 
 ### Out of scope
 
@@ -244,7 +256,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 ### Success criteria
 
-- A package fragment with `void app_main() { app_outColor = texture(u_source, app_uv); }` compiles and runs.
+- A package fragment with `#include <app/common.glsl>` and `void app_main() { app_outColor = texture(u_source, app_uv); }` compiles and runs.
 - Time-uniform absence is enforced (S23).
 - A package with `#version 330` in source is rejected.
 - A package with `#include "../../../etc/passwd"` is rejected.
@@ -308,7 +320,6 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - Constructor signature change: takes `EffectExecutor*` instead of `EffectPass*`.
 - **DELETE** at end of phase:
   - `EngineCore/include/rendering/passes/effect_pass.h` and its `.cpp`
-  - The two `effect_*.frag` files (replaced by packages in Phase 8, but if a package for them is not yet in place, the existing `Layer::effect_stack` cannot host them. Acceptable — we are migrating the contract.)
 - **REPLACE** at end of phase: `EngineCore/include/project/effect.h` and its `.cpp`. The `Effect` struct becomes a thin alias-free zone — it now stores `std::string effect_id, version, package_hash, std::map<parameter_id, EffectParameterValue>`. The old `EffectType` enum and 4-float `param0..param3` are gone. `EffectStack` keeps the `revision` counter and `add/remove/set_enabled/set_params/has_enabled_effects` API but `set_params` now takes a `(param_id, value)` map.
 - **MODIFY** `EngineCore/src/project/renderer_project_session_project.cpp`:
   - `addLayerEffect/updateLayerEffect/removeLayerEffect/setLayerEffectEnabled` get new payload shapes. The legacy 4-float `set_params` is removed in this same phase — the only `set_params` left takes a `(param_id, value)` map; it still calls `mark_layer_effect_stack_changed` to bump `composition.render_revision`.
@@ -525,6 +536,17 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 ### Touches
 
+- **NEW** `EngineCore/assets/effects/app.effects.colorMultiply/`:
+  - package replacement for the legacy color-multiply built-in
+  - `effect.json`
+  - `shaders/main.frag`
+  - `assets/thumb.webp`
+- **NEW** `EngineCore/assets/effects/app.effects.fastBlur/`:
+  - package replacement for the legacy fast-blur built-in
+  - `effect.json`
+  - `shaders/blur.frag`
+  - `shaders/composite.frag`
+  - `assets/thumb.webp`
 - **NEW** `EngineCore/assets/effects/app.effects.invert/`:
   - `effect.json` matching S31 example
   - `shaders/main.frag` (straight-alpha aware per S31 hint about preserving `src.a`)
@@ -534,6 +556,9 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - `shaders/blur.frag` (single program with a `uTexelStep` direction uniform — the `builtin.gaussianBlur` op applies it twice, once horizontal once vertical, by setting `uTexelStep = (texel.w, 0)` then `(0, texel.h)`)
   - `shaders/composite.frag`
   - `assets/thumb.webp`
+- **DELETE** now that replacements are live:
+  - `EngineCore/assets/shaders/effect_color_multiply.frag`
+  - `EngineCore/assets/shaders/effect_fast_blur.frag`
 - **NEW** `test/features/effect_packages/e2e_test.dart`:
   - Boots a real engine harness (existing test harness), loads a project with `app.effects.invert` on one layer, asserts rendered pixels differ from raw input in the expected way.
 - **NEW** `EngineCore/tests/effect_packages_e2e_test.cpp` (joins `engine_render_contract_tests`):
@@ -548,7 +573,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 ### Success criteria
 
-- `app.effects.invert` and `app.effects.softGlow` show up in the Effects Browser at app launch.
+- `app.effects.colorMultiply`, `app.effects.fastBlur`, `app.effects.invert`, and `app.effects.softGlow` show up in the Effects Browser at app launch.
 - Adding `app.effects.invert` to a layer with `amount=1.0` produces visible inversion in the viewport within one frame.
 - The existing `engine_render_contract_tests` and Flutter `test/features/right_panel/` tests still pass.
 - `flutter build windows --debug` builds clean.

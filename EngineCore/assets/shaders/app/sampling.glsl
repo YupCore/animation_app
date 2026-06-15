@@ -1,3 +1,6 @@
+#ifndef APP_SAMPLING_GLSL
+#define APP_SAMPLING_GLSL
+
 // Canvas-state sampling and target/top-left coordinate conversion helpers
 // shared by brush.frag (and any future canvas-sampling brush shader).
 // The brush stamps live in target/top-left pixel space, while the canvas
@@ -63,3 +66,5 @@ float localBlurDelta(vec2 texelSize, vec3 canvasColor, float canvasAlpha) {
     vec4 localSpan = max(abs(center - localMin), abs(localMax - center));
     return max(max(localSpan.r, localSpan.g), max(localSpan.b, localSpan.a));
 }
+
+#endif

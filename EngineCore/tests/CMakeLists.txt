@@ -52,7 +52,7 @@ set(COMMON_TEST_HELPER_SOURCES
 set(RENDER_CONTRACT_TEST_REGEX
     "(composition_layer_source_resolver_test|composition_renderer_gl_test|disk_frame_cache_test|effect_pass_test|engine_audio_api_test|engine_command_test|engine_export_api_test|frame_cache_test|gl_integration_test|media_export_integration_test|media_export_session_test|media_layer_renderer_gl_test|media_source_resolver_gl_test|media_source_resolver_test|media_source_sampling_gl_test|project_io_test|raster_layer_source_resolver_test|tiled_layer_assembler_test)\\.cpp$")
 set(LOW_LEVEL_GL_TEST_REGEX
-    "(gl_resource_lifecycle_test|gl_state_test|media_frame_upload_contract_test|pass_state_contract_test|raster_layer_runtime_gl_test|raster_layer_runtime_test|readback_pbo_ring_test)\\.cpp$")
+    "(effect_shader_compiler_test|gl_resource_lifecycle_test|gl_state_test|media_frame_upload_contract_test|pass_state_contract_test|raster_layer_runtime_gl_test|raster_layer_runtime_test|readback_pbo_ring_test)\\.cpp$")
 
 set(CORE_TEST_SOURCES ${ALL_TEST_SOURCES})
 list(FILTER CORE_TEST_SOURCES EXCLUDE REGEX "${RENDER_CONTRACT_TEST_REGEX}")

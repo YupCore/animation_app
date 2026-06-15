@@ -7,7 +7,7 @@ uniform sampler2D uRgbaTexture;
 uniform int uColorTransfer; // 0 = Unknown (sRGB fallback), 1 = Linear, 2 = sRGB, 3 = BT.709
 uniform int uFlipY;
 
-#include "color_space.glsl"
+#include "app/color.glsl"
 
 void main() {
     vec2 uv = uFlipY != 0

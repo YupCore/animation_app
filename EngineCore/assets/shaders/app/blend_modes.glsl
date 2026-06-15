@@ -1,3 +1,6 @@
+#ifndef APP_BLEND_MODES_GLSL
+#define APP_BLEND_MODES_GLSL
+
 const int BLEND_NORMAL = 0;
 const int BLEND_DISSOLVE = 1;
 const int BLEND_DARKEN = 2;
@@ -199,3 +202,5 @@ vec4 blendCompositeStraightLinear(
         blendedSrgb);
     return vec4(srgbToLinear(resultSrgb.rgb), resultSrgb.a);
 }
+
+#endif

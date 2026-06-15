@@ -8,7 +8,7 @@ uniform vec2 uCropMin;
 uniform vec2 uCropMax;
 uniform vec2 uSourceSize;
 
-#include "color_space.glsl"
+#include "app/color.glsl"
 
 void main() {
     vec2 displayUv = vec2(fragmentUv.x, 1.0 - fragmentUv.y);

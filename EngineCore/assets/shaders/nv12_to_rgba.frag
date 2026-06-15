@@ -13,7 +13,7 @@ uniform int uUvSwapped; // 0 = UV/NV12, 1 = VU/NV21
 uniform int uBitsPerSample; // 8 for NV12/YUV420P, 10 for P010
 uniform int uColorTransfer; // 0 = Unknown (sRGB fallback), 1 = Linear, 2 = sRGB, 3 = BT.709
 
-#include "color_space.glsl"
+#include "app/color.glsl"
 
 // NV12 (8-bit YUV 4:2:0 semi-planar) -> RGBA conversion done in the fragment
 // shader. The caller is responsible for uploading the Y plane and the

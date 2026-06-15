@@ -1,3 +1,6 @@
+#ifndef APP_ALPHA_GLSL
+#define APP_ALPHA_GLSL
+
 vec4 alphaOverStraight(vec3 srcRgb, float srcAlpha, vec4 dst) {
     float outAlpha = srcAlpha + dst.a * (1.0 - srcAlpha);
     if (outAlpha <= 1e-6) {
@@ -22,8 +25,10 @@ vec4 straightToPremul(vec4 c) {
 }
 
 vec3 unpremulOr(vec4 c, vec3 fallback) {
-    if (c.a <= 1e-5) {
+    if (c.a <= 1.0e-5) {
         return fallback;
     }
     return c.rgb / c.a;
 }
+
+#endif
