@@ -38,6 +38,38 @@ void main() {
     expect(layer.blendMode, EngineLayerBlendMode.multiply);
   });
 
+  test('EngineLayerSnapshot parses mask summary fields', () {
+    final layer = EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
+      'compositionId': 1,
+      'id': 10,
+      'order': 0,
+      'kind': EngineLayerKind.raster.value,
+      'name': 'Layer 10',
+      'labelSlot': 0,
+      'visible': true,
+      'locked': false,
+      'fxCount': 0,
+      'sourceCompositionId': 0,
+      'maskCount': 2,
+      'isMaskSource': true,
+      'maskTargetLayerId': 21,
+      'startFrame': 0,
+      'endFrameExclusive': 120,
+      'anchorX': 640.0,
+      'anchorY': 360.0,
+      'positionX': 12.5,
+      'positionY': -6.0,
+      'scaleX': 1.2,
+      'scaleY': 0.8,
+      'rotationDegrees': 15.0,
+      'opacity': 0.5,
+    });
+
+    expect(layer.maskCount, 2);
+    expect(layer.isMaskSource, isTrue);
+    expect(layer.maskTargetLayerId, 21);
+  });
+
   test('EngineLayerSnapshot rejects non-finite transform values', () {
     expect(
       () => EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
@@ -132,6 +164,45 @@ void main() {
         'scaleY': 1.0,
         'rotationDegrees': 0.0,
         'opacity': 1.0,
+      }),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('EngineLayerMaskSlotSnapshot parses slot payloads', () {
+    final slot =
+        EngineLayerMaskSlotSnapshot.fromMethodChannelMap(<String, Object>{
+          'compositionId': 1,
+          'targetLayerId': 21,
+          'hasSlot': true,
+          'sourceLayerId': 10,
+          'enabled': true,
+          'inverted': false,
+          'opacity': 0.65,
+          'featherRadius': 12.0,
+        });
+
+    expect(slot.compositionId, 1);
+    expect(slot.targetLayerId, 21);
+    expect(slot.hasSlot, isTrue);
+    expect(slot.sourceLayerId, 10);
+    expect(slot.enabled, isTrue);
+    expect(slot.inverted, isFalse);
+    expect(slot.opacity, closeTo(0.65, 0.0001));
+    expect(slot.featherRadius, closeTo(12.0, 0.0001));
+  });
+
+  test('EngineLayerMaskSlotSnapshot rejects malformed payloads', () {
+    expect(
+      () => EngineLayerMaskSlotSnapshot.fromMethodChannelMap(<String, Object>{
+        'compositionId': 1,
+        'targetLayerId': 21,
+        'hasSlot': true,
+        'sourceLayerId': 0,
+        'enabled': true,
+        'inverted': false,
+        'opacity': 0.65,
+        'featherRadius': 12.0,
       }),
       throwsA(isA<FormatException>()),
     );

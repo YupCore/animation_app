@@ -2652,6 +2652,44 @@ EngineStatus engine_get_composition_layers(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_get_layer_mask_slot(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t layer_id,
+    EngineLayerMaskSlotSummary* out_slot) {
+    if (!handle) {
+        SetLastError("engine_get_layer_mask_slot: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || layer_id == 0u) {
+        SetLastError("engine_get_layer_mask_slot: invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!out_slot) {
+        SetLastError("engine_get_layer_mask_slot: null output slot");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_slot->struct_size < sizeof(EngineLayerMaskSlotSummary)) {
+        SetLastError("engine_get_layer_mask_slot: unsupported struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_slot->version != ENGINE_LAYER_MASK_SLOT_VERSION_1) {
+        SetLastError("engine_get_layer_mask_slot: unsupported version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+
+    auto* engine = EngineFromHandle(handle);
+    if (!engine->getLayerMaskSlot(
+            composition_id,
+            layer_id,
+            out_slot)) {
+        SetLastError("engine_get_layer_mask_slot: renderer failed to read slot");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_get_layer_effect_stack(
     void* handle,
     uint32_t composition_id,

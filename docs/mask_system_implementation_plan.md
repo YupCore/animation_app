@@ -436,30 +436,6 @@ Agents must satisfy all of these:
 - Widget tests cover visible mask-source state and invalid-assignment guards.
 - Native GL tests cover feathered edge behavior and export parity cases.
 
-## Phase 12 — Vector Mask Plug-In
-
-### Objective
-
-Add vector layers as another mask source producer without changing target-layer contract.
-
-### Scope
-
-- Keep `LayerMaskSlot`.
-- Widen source validation from `Raster` to `Raster | Vector`.
-- Do not add second target-layer mask schema.
-- Add vector-mask coverage producer that emits same mask coverage contract earlier phases use.
-- Plug it into same mask-apply stage.
-- Extend picker and validation to allow vector layers.
-
-### Exit Criteria
-
-Agents must satisfy all of these:
-
-- Vector masks use same target-layer mask stack model.
-- No duplicate mask path exists in save/load, bridge, or Flutter state.
-- Raster and vector masks can coexist in one ordered stack.
-- Native tests cover raster-only, vector-only, and mixed-stack cases.
-
 ## File Map For Agents
 
 Most likely owners for the work:

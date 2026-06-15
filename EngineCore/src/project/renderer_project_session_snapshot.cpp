@@ -159,6 +159,10 @@ namespace AnimationAPP
             return true;
         }
 
+        // Pre-scan the composition for mask-source targets so the per-
+        // layer summary can report is_mask_source / mask_target_layer_id
+        // in a single pass. Phase 2 allows at most one target per
+        // source, so the first match wins.
         for (std::size_t index = 0u; index < composition->layers.size(); ++index) {
             const Layer& layer = composition->layers[index];
             const EvaluatedLayerProperties evaluated =
@@ -207,6 +211,23 @@ namespace AnimationAPP
             summary.anchor_x = evaluated.transform.anchor[0];
             summary.anchor_y = evaluated.transform.anchor[1];
             summary.opacity = evaluated.opacity;
+            // Phase 3: surface mask ownership on every layer summary so
+            // Flutter can render target/source state from a single
+            // snapshot read. Detailed single-slot fields live in the
+            // dedicated getLayerMaskSlot query.
+            summary.mask_count =
+                static_cast<std::uint32_t>(layer.masks.size());
+            summary.is_mask_source = 0u;
+            summary.mask_target_layer_id = 0u;
+            for (const Layer& other : composition->layers) {
+                const LayerMaskSlot* other_slot =
+                    find_active_layer_mask_slot(other);
+                if (other_slot && other_slot->source_layer_id == layer.id) {
+                    summary.is_mask_source = 1u;
+                    summary.mask_target_layer_id = other.id;
+                    break;
+                }
+            }
             const std::size_t copy_size = std::min(
                 layer.name.size(),
                 static_cast<std::size_t>(
@@ -218,6 +239,50 @@ namespace AnimationAPP
             summary.label_slot = layer.label_slot;
             out_layers[index] = summary;
         }
+        return true;
+    }
+
+    bool RendererProjectSession::getLayerMaskSlot(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        EngineLayerMaskSlotSummary* out_slot) const
+    {
+        if (!m_hasActiveProject || !out_slot) {
+            return false;
+        }
+        if (out_slot->struct_size < sizeof(EngineLayerMaskSlotSummary)) {
+            return false;
+        }
+        if (out_slot->version != ENGINE_LAYER_MASK_SLOT_VERSION_1) {
+            return false;
+        }
+        const Composition* composition = find_composition_by_id(
+            m_projectDocument,
+            composition_id);
+        if (!composition) {
+            return false;
+        }
+        const Layer* target = find_layer_by_id(*composition, layer_id);
+        if (!target) {
+            return false;
+        }
+        const LayerMaskSlot* slot = find_active_layer_mask_slot(*target);
+        if (!slot) {
+            *out_slot = engine_layer_mask_slot_defaults_v1();
+            out_slot->composition_id = composition_id;
+            out_slot->target_layer_id = layer_id;
+            out_slot->has_slot = 0u;
+            return true;
+        }
+        *out_slot = engine_layer_mask_slot_defaults_v1();
+        out_slot->composition_id = composition_id;
+        out_slot->target_layer_id = layer_id;
+        out_slot->has_slot = 1u;
+        out_slot->source_layer_id = slot->source_layer_id;
+        out_slot->enabled = slot->enabled ? 1u : 0u;
+        out_slot->inverted = slot->inverted ? 1u : 0u;
+        out_slot->opacity = slot->opacity;
+        out_slot->feather_radius = slot->feather_radius;
         return true;
     }
 

@@ -2426,6 +2426,18 @@ class EngineService extends _$EngineService {
     return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
   }
 
+  Future<EngineLayerMaskSlotSnapshot> getLayerMaskSlot(
+    int compositionId,
+    int layerId,
+  ) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getLayerMaskSlot', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+    });
+    return EngineLayerMaskSlotSnapshot.readFromLifecycleResult(result);
+  }
+
   Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
     int compositionId,
   ) async {

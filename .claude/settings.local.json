@@ -109,7 +109,17 @@
       "Bash(Select-Object -First 1)",
       "PowerShell(Get-Command *)",
       "PowerShell(flutter analyze *)",
-      "PowerShell(flutter test *)"
+      "PowerShell(flutter test *)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 15)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 8)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 6)",
+      "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::LayerMaskTest --output-on-failure 2>&1' | Select-Object -Last 50)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 5)",
+      "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::LayerMaskTest --output-on-failure 2>&1' | Select-Object -Last 12)",
+      "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::EngineProjectDocumentTest --output-on-failure 2>&1' | Select-Object -Last 10)",
+      "PowerShell(cmd /c 'cd /d D:\\\\source\\\\animation_app\\\\EngineCore && call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && ctest --preset x64-debug-tests -R ^core::BridgeSerializationTest --output-on-failure 2>&1' | Select-Object -Last 5)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 20)",
+      "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 12)"
     ]
   },
   "enableAllProjectMcpServers": true,

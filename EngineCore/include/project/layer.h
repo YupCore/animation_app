@@ -484,6 +484,46 @@ struct LayerContent {
 // Phase 2 adds a single `LayerMaskSlot` here. Phase 8 lifts it to an
 // ordered stack. No separate mask document. See
 // docs/mask_system_phase1_seams.md and docs/mask_system_implementation_plan.md.
+
+// One target layer → one ordered mask slot. Source layer id == 0 means
+// the slot is empty. Phase 2 enforces size <= 1 on the owning vector;
+// Phase 8 lifts the size limit and adds stable slot identity.
+struct LayerMaskSlot {
+  friend zpp::serializer::access;
+
+  std::uint32_t source_layer_id = 0u;
+  bool enabled = true;
+  bool inverted = false;
+  float opacity = 1.0f;
+  float feather_radius = 0.0f;
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    std::uint8_t enabled = self.enabled ? 1u : 0u;
+    std::uint8_t inverted = self.inverted ? 1u : 0u;
+    archive(self.source_layer_id, enabled, inverted, self.opacity,
+            self.feather_radius);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.enabled = enabled != 0u;
+      self.inverted = inverted != 0u;
+    }
+  }
+};
+
+inline bool is_supported_layer_mask_slot(const LayerMaskSlot& slot) {
+  if (slot.source_layer_id == 0u) {
+    // Empty slot is allowed (it just means "no mask"). All other fields
+    // are ignored when the slot is empty, but still must be finite so
+    // a corrupted payload cannot smuggle NaN into a shader.
+    return std::isfinite(slot.opacity) && std::isfinite(slot.feather_radius);
+  }
+  return std::isfinite(slot.opacity) &&
+         std::isfinite(slot.feather_radius) &&
+         slot.opacity >= 0.0f &&
+         slot.opacity <= 1.0f &&
+         slot.feather_radius >= 0.0f;
+}
+
 struct Layer {
   friend zpp::serializer::access;
 
@@ -501,6 +541,7 @@ struct Layer {
   LayerAnimation animation;
   FrameRange frame_range;
   LayerContent content;
+  std::vector<LayerMaskSlot> masks;
   std::uint64_t render_revision = 0u;
   std::uint64_t transform_revision = 0u;
   std::uint64_t content_revision = 0u;
@@ -529,6 +570,7 @@ struct Layer {
         self.animation,
         self.frame_range,
         self.content,
+        self.masks,
         self.render_revision,
         self.transform_revision,
         self.content_revision,
@@ -546,8 +588,23 @@ struct Layer {
     if (!is_supported_blend_mode(self.blend_mode)) {
       throw std::runtime_error("unsupported blend mode");
     }
+    for (const LayerMaskSlot& slot : self.masks) {
+      if (!is_supported_layer_mask_slot(slot)) {
+        throw std::runtime_error("unsupported layer mask slot");
+      }
+    }
   }
 };
+
+// Phase 2 reads the single mask slot. Phase 8 replaces this with an
+// ordered lookup by stable slot id. Returns nullptr when the layer has
+// no mask.
+inline const LayerMaskSlot* find_active_layer_mask_slot(const Layer& layer) {
+  if (layer.masks.empty()) {
+    return nullptr;
+  }
+  return &layer.masks.front();
+}
 
 struct EvaluatedLayerProperties {
   LayerTransform transform;

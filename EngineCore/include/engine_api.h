@@ -440,6 +440,16 @@ typedef struct {
     float anchor_x;
     float anchor_y;
     float opacity;
+    // Phase 3 mask summary. `mask_count` is the number of mask slots
+    // owned by the layer (Phase 2 caps this at 1). `is_mask_source` is
+    // non-zero when this layer is referenced as the source by some
+    // other layer's mask slot in the same composition. When
+    // `is_mask_source` is non-zero, `mask_target_layer_id` is the id
+    // of the target layer. Detailed single-slot fields live in
+    // EngineLayerMaskSlotSummary via engine_get_layer_mask_slot.
+    uint32_t mask_count;
+    uint32_t is_mask_source;
+    uint32_t mask_target_layer_id;
 } EngineLayerSummary;
 
 static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
@@ -476,6 +486,48 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
     summary.anchor_x = 0.0f;
     summary.anchor_y = 0.0f;
     summary.opacity = 1.0f;
+    summary.mask_count = 0u;
+    summary.is_mask_source = 0u;
+    summary.mask_target_layer_id = 0u;
+    return summary;
+}
+
+// Phase 3 detailed single-slot payload. `has_slot` is non-zero when the
+// target layer owns exactly one mask slot. When `has_slot` is zero the
+// other fields are zero. Phase 8 replaces this with a typed list API.
+#define ENGINE_LAYER_MASK_SLOT_VERSION_1 1u
+
+typedef struct {
+    uint32_t struct_size;
+    uint32_t version;
+    uint32_t composition_id;
+    uint32_t target_layer_id;
+    uint32_t has_slot;
+    uint32_t source_layer_id;
+    uint32_t enabled;
+    uint32_t inverted;
+    uint32_t reserved0;
+    float opacity;
+    float feather_radius;
+    uint64_t reserved1;
+    uint64_t reserved2;
+} EngineLayerMaskSlotSummary;
+
+static inline EngineLayerMaskSlotSummary engine_layer_mask_slot_defaults_v1(void) {
+    EngineLayerMaskSlotSummary summary = {0};
+    summary.struct_size = (uint32_t)sizeof(EngineLayerMaskSlotSummary);
+    summary.version = ENGINE_LAYER_MASK_SLOT_VERSION_1;
+    summary.composition_id = 0u;
+    summary.target_layer_id = 0u;
+    summary.has_slot = 0u;
+    summary.source_layer_id = 0u;
+    summary.enabled = 1u;
+    summary.inverted = 0u;
+    summary.reserved0 = 0u;
+    summary.opacity = 1.0f;
+    summary.feather_radius = 0.0f;
+    summary.reserved1 = 0u;
+    summary.reserved2 = 0u;
     return summary;
 }
 
@@ -2084,6 +2136,12 @@ EngineStatus engine_set_active_composition(void* handle, uint32_t composition_id
 EngineStatus engine_set_active_layer(void* handle, uint32_t composition_id, uint32_t layer_id);
 EngineStatus engine_set_active_frame(void* handle, uint32_t composition_id, int64_t frame_index);
 EngineStatus engine_get_composition_layers(void* handle, uint32_t composition_id, EngineCompositionLayerList* out_list, EngineLayerSummary* out_layers, uint32_t layer_capacity);
+// Phase 3 detailed single-slot read. `out_slot` must point to a struct
+// initialized via engine_layer_mask_slot_defaults_v1(). Returns
+// ENGINE_STATUS_OK on success (including the "no slot owned" case,
+// where has_slot=0). Returns ENGINE_STATUS_INVALID_ARGUMENT for
+// struct_size/version mismatch.
+EngineStatus engine_get_layer_mask_slot(void* handle, uint32_t composition_id, uint32_t layer_id, EngineLayerMaskSlotSummary* out_slot);
 EngineStatus engine_get_layer_effect_stack(void* handle, uint32_t composition_id, uint32_t layer_id, EngineLayerEffectList* out_list, EngineLayerEffectSummary* out_effects, uint32_t effect_capacity);
 EngineStatus engine_get_composition_timeline(void* handle, uint32_t composition_id, EngineCompositionTimeline* out_timeline, EngineRasterLayerTimeline* out_layers, uint32_t layer_capacity, EngineExposureSpanSummary* out_exposures, uint32_t exposure_capacity, EngineAnimatedPropertyGroup* out_property_groups, uint32_t property_group_capacity, EngineAnimatedPropertyChannel* out_property_channels, uint32_t property_channel_capacity, EngineAnimationKeyframeSummary* out_keyframes, uint32_t keyframe_capacity);
 

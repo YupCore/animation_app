@@ -1702,6 +1702,33 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<EngineLayerMaskSlotSnapshot> getLayerMaskSlot(
+    int compositionId,
+    int layerId,
+  ) async {
+    final error = layerQueryError;
+    if (error != null) {
+      throw error;
+    }
+    final sourceLayer = timelineLayers.cast<EngineLayerSnapshot?>().firstWhere(
+      (layer) =>
+          layer?.compositionId == compositionId &&
+          layer?.maskTargetLayerId == layerId,
+      orElse: () => null,
+    );
+    return EngineLayerMaskSlotSnapshot(
+      compositionId: compositionId,
+      targetLayerId: layerId,
+      hasSlot: sourceLayer != null,
+      sourceLayerId: sourceLayer?.id ?? 0,
+      enabled: sourceLayer?.visible ?? false,
+      inverted: false,
+      opacity: sourceLayer?.opacity ?? 1.0,
+      featherRadius: 0.0,
+    );
+  }
+
+  @override
   Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(
     int compositionId,
   ) async {
@@ -3076,6 +3103,9 @@ EngineLayerSnapshot _copyLayer(
     fxCount: layer.fxCount,
     blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
+    maskCount: layer.maskCount,
+    isMaskSource: layer.isMaskSource,
+    maskTargetLayerId: layer.maskTargetLayerId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
     anchorX: anchorX ?? layer.anchorX,

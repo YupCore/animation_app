@@ -795,6 +795,12 @@ void mark_layer_animation_changed(
   ++composition.render_revision;
 }
 
+// Forward-declared mask helpers. Definitions live in the trailing
+// anonymous namespace block at the end of the file.
+void remove_masks_referencing_source(
+    Composition& composition,
+    std::uint32_t source_layer_id);
+
 }  // namespace
 
 const ExposureSpan* find_exposure_span(
@@ -1980,6 +1986,11 @@ bool delete_layer(
   if (composition->active_layer_id == layer_id) {
     composition->active_layer_id = 0u;
   }
+  // Phase 2: if the deleted layer was a mask source for some other layer
+  // in this composition, clear the now-dangling reference. Phase 8 will
+  // also need to scan cross-composition if masks ever leave the source
+  // composition (they don't yet, by rule).
+  remove_masks_referencing_source(*composition, layer_id);
   ++composition->render_revision;
   ++composition->structure_revision;
   return true;
@@ -3567,8 +3578,291 @@ bool validate_raster_layer_schema(const ProjectDocument& document) {
         }
       }
     }
+    // Phase 2 mask invariants on every layer (not just raster): at most
+    // one slot, source must exist in the same composition, source must be
+    // raster, no self-reference, source used by at most one target, every
+    // slot must be schema-valid.
+    for (const Layer& layer : composition.layers) {
+      if (layer.masks.size() > 1u) {
+        return false;
+      }
+      const LayerMaskSlot* slot = find_active_layer_mask_slot(layer);
+      if (!slot) {
+        continue;
+      }
+      if (!is_supported_layer_mask_slot(*slot)) {
+        return false;
+      }
+      if (slot->source_layer_id == layer.id) {
+        return false;
+      }
+      const Layer* source = find_layer_by_id(composition, slot->source_layer_id);
+      if (!source || source->kind != LayerKind::Raster) {
+        return false;
+      }
+      // Source cannot be the mask of any other target in this composition.
+      for (const Layer& other : composition.layers) {
+        if (&other == &layer) {
+          continue;
+        }
+        const LayerMaskSlot* other_slot = find_active_layer_mask_slot(other);
+        if (other_slot &&
+            other_slot->source_layer_id == slot->source_layer_id) {
+          return false;
+        }
+      }
+    }
   }
   return true;
+}
+
+namespace {
+
+// Returns the target layer in `composition` whose mask references
+// `source_layer_id`, or nullptr if no such target exists. Phase 2 only
+// checks slot 0 because slot count is bounded to 1; Phase 8 will scan
+// the full ordered vector.
+Layer* find_target_of_mask_source(
+    Composition& composition,
+    std::uint32_t source_layer_id) {
+  if (source_layer_id == 0u) {
+    return nullptr;
+  }
+  for (Layer& layer : composition.layers) {
+    const LayerMaskSlot* slot = find_active_layer_mask_slot(layer);
+    if (slot && slot->source_layer_id == source_layer_id) {
+      return &layer;
+    }
+  }
+  return nullptr;
+}
+
+const Layer* find_target_of_mask_source(
+    const Composition& composition,
+    std::uint32_t source_layer_id) {
+  if (source_layer_id == 0u) {
+    return nullptr;
+  }
+  for (const Layer& layer : composition.layers) {
+    const LayerMaskSlot* slot = find_active_layer_mask_slot(layer);
+    if (slot && slot->source_layer_id == source_layer_id) {
+      return &layer;
+    }
+  }
+  return nullptr;
+}
+
+// Clear every mask slot in this composition that points at
+// `source_layer_id`. Used by delete_layer cascade so removing a source
+// does not leave a dangling reference on its target.
+void remove_masks_referencing_source(
+    Composition& composition,
+    std::uint32_t source_layer_id) {
+  if (source_layer_id == 0u) {
+    return;
+  }
+  for (Layer& layer : composition.layers) {
+    if (find_active_layer_mask_slot(layer) &&
+        layer.masks.front().source_layer_id == source_layer_id) {
+      layer.masks.clear();
+      ++layer.render_revision;
+      ++composition.render_revision;
+      ++composition.structure_revision;
+    }
+  }
+}
+
+// Phase 2: a target layer is allowed exactly one mask slot, and a source
+// layer is allowed to mask at most one target. Phase 8 drops both rules.
+bool layer_mask_source_already_owned(
+    const Composition& composition,
+    std::uint32_t source_layer_id) {
+  if (source_layer_id == 0u) {
+    return false;
+  }
+  for (const Layer& layer : composition.layers) {
+    const LayerMaskSlot* slot = find_active_layer_mask_slot(layer);
+    if (slot && slot->source_layer_id == source_layer_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+bool add_layer_mask(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    std::uint32_t source_layer_id,
+    LayerMaskSlot* out_slot) {
+  if (out_slot) {
+    *out_slot = LayerMaskSlot{};
+  }
+  if (target_layer_id == 0u || source_layer_id == 0u) {
+    return false;
+  }
+  if (target_layer_id == source_layer_id) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target) {
+    return false;
+  }
+  // Phase 2 single-slot rule.
+  if (!target->masks.empty()) {
+    return false;
+  }
+  const Layer* source = find_layer_by_id(*composition, source_layer_id);
+  if (!source) {
+    return false;
+  }
+  // Source must live in the same composition.
+  // Source must be a raster layer in Phase 2. Phase 12 lifts to
+  // Raster | Vector.
+  if (source->kind != LayerKind::Raster) {
+    return false;
+  }
+  // Phase 2 one-to-one ownership rule: a source layer can mask at most
+  // one target in the composition. Phase 8 drops this.
+  if (layer_mask_source_already_owned(*composition, source_layer_id)) {
+    return false;
+  }
+
+  LayerMaskSlot slot;
+  slot.source_layer_id = source_layer_id;
+  slot.enabled = true;
+  slot.inverted = false;
+  slot.opacity = 1.0f;
+  slot.feather_radius = 0.0f;
+  if (!is_supported_layer_mask_slot(slot)) {
+    return false;
+  }
+  target->masks.push_back(slot);
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  if (out_slot) {
+    *out_slot = target->masks.back();
+  }
+  return true;
+}
+
+bool remove_layer_mask(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id) {
+  if (target_layer_id == 0u) {
+    return false;
+  }
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target || target->masks.empty()) {
+    return false;
+  }
+  target->masks.clear();
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return true;
+}
+
+bool set_layer_mask_enabled(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool enabled) {
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target || target->masks.empty()) {
+    return false;
+  }
+  if (target->masks.front().enabled == enabled) {
+    return true;
+  }
+  target->masks.front().enabled = enabled;
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool set_layer_mask_inverted(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool inverted) {
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target || target->masks.empty()) {
+    return false;
+  }
+  if (target->masks.front().inverted == inverted) {
+    return true;
+  }
+  target->masks.front().inverted = inverted;
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+bool set_layer_mask_opacity(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    float opacity) {
+  if (!std::isfinite(opacity)) {
+    return false;
+  }
+  const float clamped = std::clamp(opacity, 0.0f, 1.0f);
+  Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target || target->masks.empty()) {
+    return false;
+  }
+  if (target->masks.front().opacity == clamped) {
+    return true;
+  }
+  target->masks.front().opacity = clamped;
+  ++target->render_revision;
+  ++target->content_revision;
+  ++composition->render_revision;
+  return true;
+}
+
+const LayerMaskSlot* get_layer_mask_slot(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id) {
+  const Composition* composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return nullptr;
+  }
+  const Layer* target = find_layer_by_id(*composition, target_layer_id);
+  if (!target) {
+    return nullptr;
+  }
+  return find_active_layer_mask_slot(*target);
 }
 
 }  // namespace AnimationAPP

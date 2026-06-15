@@ -1093,6 +1093,23 @@ bool EngineInstance::getLayerEffectStack(
         effect_capacity);
 }
 
+bool EngineInstance::getLayerMaskSlot(
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    EngineLayerMaskSlotSummary* out_slot) const
+{
+    if (!out_slot) {
+        return false;
+    }
+    *out_slot = engine_layer_mask_slot_defaults_v1();
+    out_slot->composition_id = composition_id;
+    out_slot->target_layer_id = layer_id;
+    return m_projectSession.getLayerMaskSlot(
+        composition_id,
+        layer_id,
+        out_slot);
+}
+
 bool EngineInstance::getCompositionTimeline(
     std::uint32_t composition_id,
     EngineCompositionTimeline* out_timeline,

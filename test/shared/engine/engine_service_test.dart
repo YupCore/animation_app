@@ -1391,6 +1391,9 @@ void main() {
                   'locked': false,
                   'fxCount': 0,
                   'sourceCompositionId': 0,
+                  'maskCount': 1,
+                  'isMaskSource': true,
+                  'maskTargetLayerId': 9,
                   'startFrame': 3,
                   'endFrameExclusive': 48,
                   'anchorX': 960.0,
@@ -1619,6 +1622,9 @@ void main() {
     expect(layers.compositionId, compositionId);
     expect(layers.layers.single.kind, EngineLayerKind.raster);
     expect(layers.layers.single.name, 'Ink');
+    expect(layers.layers.single.maskCount, 1);
+    expect(layers.layers.single.isMaskSource, isTrue);
+    expect(layers.layers.single.maskTargetLayerId, 9);
     expect(layers.layers.single.startFrame, 3);
     expect(layers.layers.single.endFrameExclusive, 48);
     expect(timeline.activeFrame, 12);
@@ -3155,6 +3161,63 @@ void main() {
       malformed = true;
       await expectLater(
         service.getCompositionTimeline(1),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+
+  test(
+    'getLayerMaskSlot parses valid slots and rejects malformed responses',
+    () async {
+      var malformed = false;
+      setLifecycleHandler((call) async {
+        switch (call.method) {
+          case 'init':
+            return 3;
+          case 'createProject':
+            return <String, Object>{
+              'statusCode': 0,
+              'projectSnapshot': _projectSnapshotMap(),
+            };
+          case 'getLayerMaskSlot':
+            return <String, Object>{
+              'statusCode': 0,
+              'layerMaskSlot': <String, Object>{
+                'compositionId': 1,
+                'targetLayerId': 21,
+                'hasSlot': true,
+                'sourceLayerId': malformed ? 0 : 10,
+                'enabled': true,
+                'inverted': false,
+                'opacity': 0.65,
+                'featherRadius': 12.0,
+              },
+            };
+          default:
+            return null;
+        }
+      });
+
+      final container = ProviderContainer.test();
+      addTearDown(container.dispose);
+      final service = container.read(engineServiceProvider.notifier);
+
+      await service.init(640, 480);
+      await service.createProject(const EngineCompositionSettings.defaults());
+
+      final slot = await service.getLayerMaskSlot(1, 21);
+      expect(slot.compositionId, 1);
+      expect(slot.targetLayerId, 21);
+      expect(slot.hasSlot, isTrue);
+      expect(slot.sourceLayerId, 10);
+      expect(slot.enabled, isTrue);
+      expect(slot.inverted, isFalse);
+      expect(slot.opacity, closeTo(0.65, 0.0001));
+      expect(slot.featherRadius, closeTo(12.0, 0.0001));
+
+      malformed = true;
+      await expectLater(
+        service.getLayerMaskSlot(1, 21),
         throwsA(isA<FormatException>()),
       );
     },

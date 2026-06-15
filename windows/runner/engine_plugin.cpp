@@ -1740,6 +1740,12 @@ static flutter::EncodableMap LayerSummaryMap(
        flutter::EncodableValue(static_cast<double>(summary.anchor_y))},
       {flutter::EncodableValue("opacity"),
        flutter::EncodableValue(static_cast<double>(summary.opacity))},
+      {flutter::EncodableValue("maskCount"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.mask_count))},
+      {flutter::EncodableValue("isMaskSource"),
+       flutter::EncodableValue(summary.is_mask_source != 0u)},
+      {flutter::EncodableValue("maskTargetLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.mask_target_layer_id))},
   };
   if (audio_properties) {
     map.insert_or_assign(
@@ -1770,6 +1776,28 @@ static flutter::EncodableMap LayerSummaryMap(
         flutter::EncodableValue(audio_properties->solo != 0u));
   }
   return map;
+}
+
+static flutter::EncodableMap MaskSlotSummaryMap(
+    const EngineLayerMaskSlotSummary& summary) {
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
+      {flutter::EncodableValue("targetLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.target_layer_id))},
+      {flutter::EncodableValue("hasSlot"),
+       flutter::EncodableValue(summary.has_slot != 0u)},
+      {flutter::EncodableValue("sourceLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.source_layer_id))},
+      {flutter::EncodableValue("enabled"),
+       flutter::EncodableValue(summary.enabled != 0u)},
+      {flutter::EncodableValue("inverted"),
+       flutter::EncodableValue(summary.inverted != 0u)},
+      {flutter::EncodableValue("opacity"),
+       flutter::EncodableValue(static_cast<double>(summary.opacity))},
+      {flutter::EncodableValue("featherRadius"),
+       flutter::EncodableValue(static_cast<double>(summary.feather_radius))},
+  };
 }
 
 static flutter::EncodableMap LayerEffectSummaryMap(
@@ -6922,6 +6950,47 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
         {flutter::EncodableValue("compositionLayerList"),
          flutter::EncodableValue(CompositionLayerListMap(engine_, list, layers))},
+    }));
+
+  } else if (name == "getLayerMaskSlot") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "getLayerMaskSlot expects a map"); return; }
+    if (!engine_) { result->Error("LAYER_MASK_SLOT_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getLayerMaskSlot", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getLayerMaskSlot", &layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineLayerMaskSlotSummary slot =
+        engine_layer_mask_slot_defaults_v1();
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, layer_id, &status, &slot]() {
+        status = engine_get_layer_mask_slot(
+            engine_, composition_id, layer_id, &slot);
+      });
+    } catch (const std::exception& e) {
+      result->Error("LAYER_MASK_SLOT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "LAYER_MASK_SLOT_FAILED",
+          "engine_get_layer_mask_slot",
+          status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerMaskSlot"),
+         flutter::EncodableValue(MaskSlotSummaryMap(slot))},
     }));
 
   } else if (name == "getLayerEffectStack") {

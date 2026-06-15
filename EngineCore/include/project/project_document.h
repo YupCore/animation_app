@@ -409,4 +409,38 @@ bool batch_edit_raster_exposures(
     std::size_t span_count);
 bool validate_raster_layer_schema(const ProjectDocument& document);
 
+// Mask ownership helpers. Phase 2 enforces single-slot semantics and a
+// one-to-one source/target ownership rule. Phase 8 lifts the size cap to
+// an ordered stack with stable slot identity. See
+// docs/mask_system_phase1_seams.md and docs/mask_system_implementation_plan.md.
+bool add_layer_mask(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    std::uint32_t source_layer_id,
+    LayerMaskSlot* out_slot = nullptr);
+bool remove_layer_mask(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id);
+bool set_layer_mask_enabled(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool enabled);
+bool set_layer_mask_inverted(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    bool inverted);
+bool set_layer_mask_opacity(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    float opacity);
+const LayerMaskSlot* get_layer_mask_slot(
+    const ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id);
+
 }  // namespace AnimationAPP

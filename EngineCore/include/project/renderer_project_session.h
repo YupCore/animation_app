@@ -122,6 +122,13 @@ private:
         EngineLayerEffectList* out_list,
         EngineLayerEffectSummary* out_effects,
         std::uint32_t effect_capacity) const;
+    // Phase 3 detailed single-slot read. Writes the current mask slot
+    // for the given target layer into out_slot. When the layer owns no
+    // slot, out_slot->has_slot is 0 and the other fields are zero.
+    bool getLayerMaskSlot(
+        std::uint32_t composition_id,
+        std::uint32_t layer_id,
+        EngineLayerMaskSlotSummary* out_slot) const;
     bool getCompositionTimeline(
         std::uint32_t composition_id,
         EngineCompositionTimeline* out_timeline,
