@@ -202,38 +202,3 @@ AnimationAPP has no production userbase yet. Do not spend time building large le
 Treat project formats, generated code, and bridge payloads as actively evolving development contracts. Prefer regenerating data, deleting obsolete formats, and moving schemas toward the intended architecture over preserving old shapes for their own sake.
 
 When changing formats, keep them versionable and expandable, but do not duplicate structures or copy data between nearly identical models just because names differ. Add separation only where it protects a real boundary such as Flutter UI state, native engine runtime state, disk persistence, platform glue, or hot-path performance.
-
-## Architecture Change Policy
-
-Before large architectural changes, identify:
-
-- Which layer owns the responsibility.
-- Which existing files/patterns already solve part of the problem.
-- Whether the change affects Flutter, native engine, Windows host glue, or the bridge.
-- How the change can be tested.
-- What migration path avoids rewriting unrelated systems.
-
-Prefer incremental migration. Keep current working integration intact while improving boundaries.
-
-After each implementation phase, run a simplification check:
-
-- Did total code get smaller or more local? If not, justify why.
-- Did any new layer only pass data through? If yes, inline it.
-- Did any widget/controller/service gain unrelated responsibilities? If yes, split before moving on.
-- Did error handling become more honest, or did it just add silent fallbacks?
-- Did tests cover the behavior that changed, not just that a widget still renders?
-- Did the change preserve Flutter/native ownership boundaries?
-
-## Product Direction
-
-Prioritize:
-
-- Fast viewport feedback.
-- Dense but readable editor UI.
-- Strong drawing workflow.
-- Timeline/layer/keyframe fundamentals.
-- Clean selection and transform workflows.
-- GPU-first effects.
-- Reliable preview/export pipeline.
-- Cross-platform behavior, while recognizing Windows is the currently wired host path.
-- Code that future agents can extend without inventing a second architecture.
