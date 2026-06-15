@@ -47,6 +47,8 @@ Override readyEngineServiceOverride({
   List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
   List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls,
+  List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls,
+  List<EngineSetPropertyKeyframeCall>? setPropertyKeyframeCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -110,6 +112,8 @@ Override readyEngineServiceOverride({
       setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
       setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
       setLayerMaskFeatherCalls: setLayerMaskFeatherCalls,
+      togglePropertyAnimationCalls: togglePropertyAnimationCalls,
+      setPropertyKeyframeCalls: setPropertyKeyframeCalls,
       createRasterLayerCalls: createRasterLayerCalls,
       createCompositionLayerCalls: createCompositionLayerCalls,
       precomposeLayerCalls: precomposeLayerCalls,
@@ -419,6 +423,83 @@ class EngineReorderLayerMaskCall {
   final int targetLayerId;
   final int slotId;
   final int beforeSlotId;
+}
+
+class EngineTogglePropertyAnimationCall {
+  const EngineTogglePropertyAnimationCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentIndex,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentIndex;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineTogglePropertyAnimationCall &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex &&
+        other.componentIndex == componentIndex;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, layerId, domain, slotIndex, componentIndex);
+}
+
+class EngineSetPropertyKeyframeCall {
+  const EngineSetPropertyKeyframeCall({
+    required this.compositionId,
+    required this.layerId,
+    required this.domain,
+    required this.slotIndex,
+    required this.componentIndex,
+    this.frameIndex,
+    this.timeUnits,
+    required this.value,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final EngineAnimatedPropertyDomain domain;
+  final int slotIndex;
+  final int componentIndex;
+  final int? frameIndex;
+  final int? timeUnits;
+  final double value;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineSetPropertyKeyframeCall &&
+        other.compositionId == compositionId &&
+        other.layerId == layerId &&
+        other.domain == domain &&
+        other.slotIndex == slotIndex &&
+        other.componentIndex == componentIndex &&
+        other.frameIndex == frameIndex &&
+        other.timeUnits == timeUnits &&
+        other.value == value;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    compositionId,
+    layerId,
+    domain,
+    slotIndex,
+    componentIndex,
+    frameIndex,
+    timeUnits,
+    value,
+  );
 }
 
 class EngineCreateRasterLayerCall {
@@ -769,6 +850,8 @@ Future<void> pumpAnimationApp(
   List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
   List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls,
+  List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls,
+  List<EngineSetPropertyKeyframeCall>? setPropertyKeyframeCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -818,6 +901,8 @@ Future<void> pumpAnimationApp(
               setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
               setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
               setLayerMaskFeatherCalls: setLayerMaskFeatherCalls,
+              togglePropertyAnimationCalls: togglePropertyAnimationCalls,
+              setPropertyKeyframeCalls: setPropertyKeyframeCalls,
               createRasterLayerCalls: createRasterLayerCalls,
               createCompositionLayerCalls: createCompositionLayerCalls,
               precomposeLayerCalls: precomposeLayerCalls,
@@ -882,6 +967,8 @@ class _HarnessEngineService extends EngineService {
     required this.setLayerMaskInvertedCalls,
     required this.setLayerMaskOpacityCalls,
     required this.setLayerMaskFeatherCalls,
+    required this.togglePropertyAnimationCalls,
+    required this.setPropertyKeyframeCalls,
     required this.createRasterLayerCalls,
     required this.createCompositionLayerCalls,
     required this.precomposeLayerCalls,
@@ -970,6 +1057,8 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls;
   final List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls;
   final List<EngineSetLayerMaskFeatherCall>? setLayerMaskFeatherCalls;
+  final List<EngineTogglePropertyAnimationCall>? togglePropertyAnimationCalls;
+  final List<EngineSetPropertyKeyframeCall>? setPropertyKeyframeCalls;
   final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
   final List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls;
   final List<EnginePrecomposeLayersCall>? precomposeLayerCalls;
@@ -2991,6 +3080,15 @@ class _HarnessEngineService extends EngineService {
     required int slotIndex,
     required int componentIndex,
   }) async {
+    togglePropertyAnimationCalls?.add(
+      EngineTogglePropertyAnimationCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+      ),
+    );
     final groups = List<EngineAnimatedPropertyGroupSnapshot>.from(
       animatedPropertyGroupOverrides[layerId] ?? const [],
     );
@@ -3063,6 +3161,18 @@ class _HarnessEngineService extends EngineService {
     int? timeUnits,
     required double value,
   }) async {
+    setPropertyKeyframeCalls?.add(
+      EngineSetPropertyKeyframeCall(
+        compositionId: compositionId,
+        layerId: layerId,
+        domain: domain,
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+        frameIndex: frameIndex,
+        timeUnits: timeUnits,
+        value: value,
+      ),
+    );
     final resolvedTimeUnits = _resolveTimeUnits(
       frames: frameIndex == null ? null : [frameIndex],
       timeUnits: timeUnits == null ? null : [timeUnits],
@@ -3617,8 +3727,31 @@ class _HarnessEngineService extends EngineService {
         layer.audioMuted ? 1 : 0,
       (EngineAnimatedPropertyDomain.layerAudio, 3, _) =>
         layer.audioSolo ? 1 : 0,
+      (EngineAnimatedPropertyDomain.layerMask, _, 0) => _maskSlotValue(
+        layer.id,
+        slotIndex,
+        opacity: true,
+      ),
+      (EngineAnimatedPropertyDomain.layerMask, _, 1) => _maskSlotValue(
+        layer.id,
+        slotIndex,
+        opacity: false,
+      ),
       _ => 0,
     };
+  }
+
+  double _maskSlotValue(
+    int targetLayerId,
+    int slotIndex, {
+    required bool opacity,
+  }) {
+    final slots = maskStacksByTargetLayerId[targetLayerId]?.slots;
+    if (slots == null || slotIndex < 0 || slotIndex >= slots.length) {
+      return 0;
+    }
+    final slot = slots[slotIndex];
+    return opacity ? slot.opacity : slot.featherRadius;
   }
 }
 

@@ -600,6 +600,9 @@ bool layer_supports_property_channel(const Layer &layer, PropertyDomain domain,
     return slot_index < layer.effect_stack.effects.size() &&
            component_index < 4u;
   }
+  if (domain == PropertyDomain::LayerMask) {
+    return slot_index < layer.masks.size() && component_index < 2u;
+  }
   return is_supported_layer_animation_property_address(domain, slot_index,
                                                        component_index);
 }
@@ -676,6 +679,21 @@ float evaluated_layer_channel_value(const Layer &layer, FrameTime frame,
       return 0.0f;
     }
   }
+  if (domain == PropertyDomain::LayerMask) {
+    const std::vector<LayerMaskSlot> slots =
+        evaluate_layer_mask_slots(layer, frame);
+    if (slot_index >= slots.size()) {
+      return 0.0f;
+    }
+    switch (component_index) {
+    case 0u:
+      return slots[slot_index].opacity;
+    case 1u:
+      return slots[slot_index].feather_radius;
+    default:
+      return 0.0f;
+    }
+  }
   LayerAnimationChannelId channel_id;
   if (!resolve_supported_layer_animation_channel(
           domain, slot_index, component_index, &channel_id)) {
@@ -708,6 +726,8 @@ void mark_layer_animation_changed(Composition &composition, Layer &layer,
                                   PropertyDomain domain) {
   if (domain == PropertyDomain::LayerEffectParameter) {
     ++layer.effect_stack.revision;
+  } else if (domain == PropertyDomain::LayerMask) {
+    ++layer.content_revision;
   } else {
     ++layer.transform_revision;
   }

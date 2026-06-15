@@ -56,6 +56,7 @@ class TimelinePanelState {
   final Set<TimelineLayerLockKey> softLockedLayerIds;
   final Set<int> expandedLayerIds;
   final Set<int> expandedTransformLayerIds;
+  final Set<int> expandedMaskLayerIds;
   final Set<TimelineCelSelection> selectedCels;
   final List<TimelineCelSelection> celClipboard;
   final int celClipboardAnchorLayerId;
@@ -102,6 +103,7 @@ class TimelinePanelState {
     required this.softLockedLayerIds,
     required this.expandedLayerIds,
     required this.expandedTransformLayerIds,
+    required this.expandedMaskLayerIds,
     required this.selectedCels,
     required this.celClipboard,
     required this.celClipboardAnchorLayerId,
@@ -144,6 +146,7 @@ class TimelinePanelState {
     softLockedLayerIds: <TimelineLayerLockKey>{},
     expandedLayerIds: {},
     expandedTransformLayerIds: {},
+    expandedMaskLayerIds: {},
     selectedCels: {},
     celClipboard: [],
     celClipboardAnchorLayerId: 0,
@@ -186,6 +189,7 @@ class TimelinePanelState {
     Set<TimelineLayerLockKey>? softLockedLayerIds,
     Set<int>? expandedLayerIds,
     Set<int>? expandedTransformLayerIds,
+    Set<int>? expandedMaskLayerIds,
     Set<TimelineCelSelection>? selectedCels,
     List<TimelineCelSelection>? celClipboard,
     int? celClipboardAnchorLayerId,
@@ -231,6 +235,7 @@ class TimelinePanelState {
       expandedLayerIds: expandedLayerIds ?? this.expandedLayerIds,
       expandedTransformLayerIds:
           expandedTransformLayerIds ?? this.expandedTransformLayerIds,
+      expandedMaskLayerIds: expandedMaskLayerIds ?? this.expandedMaskLayerIds,
       selectedCels: selectedCels ?? this.selectedCels,
       celClipboard: celClipboard ?? this.celClipboard,
       celClipboardAnchorLayerId:

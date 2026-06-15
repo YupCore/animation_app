@@ -78,6 +78,24 @@ class TimelineAnimatedPropertyId {
     );
   }
 
+  factory TimelineAnimatedPropertyId.fromLayerMask({
+    required int slotIndex,
+    required int componentIndex,
+  }) {
+    return TimelineAnimatedPropertyId(
+      label: switch (componentIndex) {
+        0 => 'Opacity',
+        1 => 'Feather',
+        _ => 'Mask ${componentIndex + 1}',
+      },
+      domain: EngineAnimatedPropertyDomain.layerMask,
+      slotIndex: slotIndex,
+      componentCount: 1,
+      componentLabels: const ['Value'],
+      componentIndexFilter: componentIndex,
+    );
+  }
+
   factory TimelineAnimatedPropertyId.fromKeyframe(
     EngineAnimationKeyframeSnapshot keyframe,
   ) {
@@ -95,6 +113,11 @@ class TimelineAnimatedPropertyId {
         ),
       EngineAnimatedPropertyDomain.layerAudio =>
         TimelineAnimatedPropertyId.fromAudio(slotIndex: keyframe.slotIndex),
+      EngineAnimatedPropertyDomain.layerMask =>
+        TimelineAnimatedPropertyId.fromLayerMask(
+          slotIndex: keyframe.slotIndex,
+          componentIndex: keyframe.componentIndex,
+        ),
       EngineAnimatedPropertyDomain.layerTransform => TimelineAnimatedPropertyId(
         label: 'Property ${keyframe.slotIndex + 1}',
         domain: keyframe.domain,
@@ -137,6 +160,9 @@ class TimelineAnimatedPropertyId {
     if (domain == EngineAnimatedPropertyDomain.layerEffectParameter &&
         component != null) {
       return 'effect_${slotIndex}_$component';
+    }
+    if (domain == EngineAnimatedPropertyDomain.layerMask && component != null) {
+      return 'mask_${slotIndex}_$component';
     }
     return '${domain.name}_$slotIndex';
   }
@@ -809,9 +835,11 @@ List<TimelineVisibleRow> timelineVisibleRows({
   required List<EngineLayerSnapshot> layers,
   required Set<int> expandedLayerIds,
   required Set<int> expandedTransformLayerIds,
+  required Set<int> expandedMaskLayerIds,
   required String searchQuery,
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
       const {},
+  Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
 }) {
   final normalizedQuery = searchQuery.trim().toLowerCase();
   final visualLayers = layers.reversed.toList(growable: false);
@@ -827,6 +855,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
     }
     final expanded = expandedLayerIds.contains(layer.id);
     final transformExpanded = expandedTransformLayerIds.contains(layer.id);
+    final masksExpanded = expandedMaskLayerIds.contains(layer.id);
     rows.add(
       TimelineVisibleRow(
         kind: TimelineVisibleRowKind.layer,
@@ -894,6 +923,59 @@ List<TimelineVisibleRow> timelineVisibleRows({
               propertyId: propertyId,
             ),
           );
+        }
+      }
+    }
+    if (layer.kind != EngineLayerKind.audio) {
+      rows.add(
+        TimelineVisibleRow(
+          kind: TimelineVisibleRowKind.group,
+          layer: layer,
+          visualIndex: visualIndex,
+          displayOrder: displayOrder,
+          expanded: masksExpanded,
+          targetIndexBefore: 0,
+          targetIndexAfter: 0,
+          height: AppDims.timelineTransformTreeRowHeight,
+          groupKey: 'masks',
+        ),
+      );
+      if (masksExpanded) {
+        final slots =
+            maskStacksByTargetLayerId[layer.id]?.slots ??
+            const <EngineLayerMaskSlotSnapshot>[];
+        for (var slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
+          rows.add(
+            TimelineVisibleRow(
+              kind: TimelineVisibleRowKind.group,
+              layer: layer,
+              visualIndex: visualIndex,
+              displayOrder: displayOrder,
+              expanded: true,
+              targetIndexBefore: 0,
+              targetIndexAfter: 0,
+              height: AppDims.timelineTransformTreeRowHeight,
+              groupKey: 'mask_$slotIndex',
+            ),
+          );
+          for (final componentIndex in const [0, 1]) {
+            rows.add(
+              TimelineVisibleRow(
+                kind: TimelineVisibleRowKind.property,
+                layer: layer,
+                visualIndex: visualIndex,
+                displayOrder: displayOrder,
+                expanded: true,
+                targetIndexBefore: 0,
+                targetIndexAfter: 0,
+                height: AppDims.timelineTransformTreeRowHeight,
+                propertyId: TimelineAnimatedPropertyId.fromLayerMask(
+                  slotIndex: slotIndex,
+                  componentIndex: componentIndex,
+                ),
+              ),
+            );
+          }
         }
       }
     }
@@ -1373,6 +1455,31 @@ Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
     }
     if (seen.add(propertyId)) {
       yield propertyId;
+    }
+  }
+  final maskGroups = <int, List<int>>{};
+  for (final group in groups) {
+    if (group.domain != EngineAnimatedPropertyDomain.layerMask) {
+      continue;
+    }
+    final components = maskGroups.putIfAbsent(group.slotIndex, () => <int>[]);
+    for (final channel in group.channels) {
+      if (!components.contains(channel.componentIndex)) {
+        components.add(channel.componentIndex);
+      }
+    }
+  }
+  final orderedMaskSlots = maskGroups.keys.toList()..sort();
+  for (final slotIndex in orderedMaskSlots) {
+    final components = maskGroups[slotIndex]!..sort();
+    for (final componentIndex in components) {
+      final propertyId = TimelineAnimatedPropertyId.fromLayerMask(
+        slotIndex: slotIndex,
+        componentIndex: componentIndex,
+      );
+      if (seen.add(propertyId)) {
+        yield propertyId;
+      }
     }
   }
 }

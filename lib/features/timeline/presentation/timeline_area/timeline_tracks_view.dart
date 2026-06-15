@@ -61,6 +61,16 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         (state) => state.expandedTransformLayerIds,
       ),
     );
+    final expandedMaskLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedMaskLayerIds,
+      ),
+    );
+    final maskStacksByTargetLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.maskStacksByTargetLayerId,
+      ),
+    );
     final animatedPropertyGroupsByLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.animatedPropertyGroupsByLayerId,
@@ -70,8 +80,10 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       expandedTransformLayerIds: expandedTransformLayerIds,
+      expandedMaskLayerIds: expandedMaskLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
+      maskStacksByTargetLayerId: maskStacksByTargetLayerId,
     );
     return widgets.RawScrollbar(
       controller: widget.controller,
@@ -211,8 +223,10 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
       layers: state.layers,
       expandedLayerIds: state.expandedLayerIds,
       expandedTransformLayerIds: state.expandedTransformLayerIds,
+      expandedMaskLayerIds: state.expandedMaskLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: state.animatedPropertyGroupsByLayerId,
+      maskStacksByTargetLayerId: state.maskStacksByTargetLayerId,
     );
   }
 

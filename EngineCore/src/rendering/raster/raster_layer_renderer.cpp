@@ -57,9 +57,11 @@ bool resolve_layer_mask_source_input(
         return false;
     }
     out_mask_inputs->clear();
-    out_mask_inputs->reserve(target_layer.masks.size());
+    const std::vector<LayerMaskSlot> evaluated_slots =
+        evaluate_layer_mask_slots(target_layer, request.frame);
+    out_mask_inputs->reserve(evaluated_slots.size());
 
-    for (const LayerMaskSlot& slot : target_layer.masks) {
+    for (const LayerMaskSlot& slot : evaluated_slots) {
         if (slot.source_layer_id == 0u) {
             continue;
         }
@@ -112,7 +114,7 @@ bool resolve_layer_mask_source_input(
         }
 
         out_mask_inputs->push_back(LayerMaskSourceInput{
-            &slot,
+            slot,
             processed_mask_framebuffer,
             mask_source.render_transform,
         });

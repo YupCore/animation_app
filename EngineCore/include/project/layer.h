@@ -122,7 +122,8 @@ enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
   LayerEffectParameter = 2u,
-  LayerAudio = 3u
+  LayerAudio = 3u,
+  LayerMask = 4u
 };
 
 struct PropertyAddress {
@@ -822,8 +823,10 @@ inline bool is_supported_layer_animation_property_address(
           &channel_id)) {
     return true;
   }
-  return domain == PropertyDomain::LayerEffectParameter &&
-         component_index < 4u;
+  return (domain == PropertyDomain::LayerEffectParameter &&
+          component_index < 4u) ||
+         (domain == PropertyDomain::LayerMask &&
+          component_index < 2u);
 }
 
 inline const AnimationChannel* find_animation_channel(
@@ -1240,6 +1243,50 @@ inline std::vector<Effect> evaluate_layer_effects(
     *out_has_animated_value = has_animated_value;
   }
   return effects;
+}
+
+inline std::vector<LayerMaskSlot> evaluate_layer_mask_slots(
+    const Layer& layer,
+    FrameTime frame,
+    bool* out_has_animated_value = nullptr) {
+  bool has_animated_value = false;
+  std::vector<LayerMaskSlot> slots = layer.masks;
+  for (std::uint32_t slot_index = 0u;
+       slot_index < slots.size();
+       ++slot_index) {
+    LayerMaskSlot& slot = slots[slot_index];
+    const AnimationChannel* opacity_channel = find_animation_channel(
+        layer.animation,
+        PropertyDomain::LayerMask,
+        slot_index,
+        0u);
+    if (opacity_channel && !opacity_channel->keyframes.empty()) {
+      has_animated_value = true;
+      slot.opacity = std::clamp(
+          evaluate_animation_channel(*opacity_channel, frame, slot.opacity),
+          0.0f,
+          1.0f);
+    }
+
+    const AnimationChannel* feather_channel = find_animation_channel(
+        layer.animation,
+        PropertyDomain::LayerMask,
+        slot_index,
+        1u);
+    if (feather_channel && !feather_channel->keyframes.empty()) {
+      has_animated_value = true;
+      slot.feather_radius = std::max(
+          0.0f,
+          evaluate_animation_channel(
+              *feather_channel,
+              frame,
+              slot.feather_radius));
+    }
+  }
+  if (out_has_animated_value) {
+    *out_has_animated_value = has_animated_value;
+  }
+  return slots;
 }
 
 // Cache key for the per-layer evaluated-effects cache. Auto-invalidates on

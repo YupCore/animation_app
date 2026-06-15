@@ -1058,6 +1058,12 @@ bool DecodePropertyDomain(
         case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffectParameter):
             *out_domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
             return true;
+        case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerAudio):
+            *out_domain = AnimationAPP::PropertyDomain::LayerAudio;
+            return true;
+        case static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerMask):
+            *out_domain = AnimationAPP::PropertyDomain::LayerMask;
+            return true;
         default:
             return false;
     }

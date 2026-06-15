@@ -1321,6 +1321,17 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     state = state.copyWith(expandedTransformLayerIds: next);
   }
 
+  void toggleLayerMaskExpanded(int layerId) {
+    if (layerId <= 0) {
+      return;
+    }
+    final next = Set<int>.from(state.expandedMaskLayerIds);
+    if (!next.remove(layerId)) {
+      next.add(layerId);
+    }
+    state = state.copyWith(expandedMaskLayerIds: next);
+  }
+
   // Called by timeline panel chrome and track names panel. Keep provider facade stable.
   void setViewMode(TimelineViewMode viewMode) {
     if (state.viewMode == viewMode) {

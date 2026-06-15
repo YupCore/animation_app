@@ -17,7 +17,6 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
-import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -38,6 +37,12 @@ Future<void> _expandTimelineTransform(WidgetTester tester, int layerId) async {
   await tester.tap(
     find.byKey(ValueKey('timeline-layer-transform-expand-$layerId')),
   );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _expandTimelineMasks(WidgetTester tester, int layerId) async {
+  await _expandTimelineLayer(tester, layerId);
+  await tester.tap(find.byKey(ValueKey('timeline-layer-mask-expand-$layerId')));
   await tester.pumpAndSettle();
 }
 
@@ -176,109 +181,115 @@ void main() {
     expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 0.45);
   });
 
-  testWidgets('mask cell shows target and source state in timeline rows', (
-    WidgetTester tester,
-  ) async {
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [
-        _layer(id: 21, name: 'Fill'),
-        _layer(id: 22, name: 'Matte', order: 1),
-      ],
-      maskStacksByTargetLayerId: const {
-        21: EngineLayerMaskStackSnapshot(
-          compositionId: 1,
-          targetLayerId: 21,
-          slots: [
-            EngineLayerMaskSlotSnapshot(
-              compositionId: 1,
-              targetLayerId: 21,
-              slotId: 301,
-              order: 0,
-              sourceLayerId: 22,
-              enabled: true,
-              inverted: false,
-              opacity: 1,
-              featherRadius: 0,
-            ),
-          ],
-        ),
-      },
-    );
+  testWidgets(
+    'masks render as layer property rows, not parent column controls',
+    (WidgetTester tester) async {
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Fill'),
+          _layer(id: 22, name: 'Matte', order: 1),
+        ],
+        maskStacksByTargetLayerId: const {
+          21: EngineLayerMaskStackSnapshot(
+            compositionId: 1,
+            targetLayerId: 21,
+            slots: [
+              EngineLayerMaskSlotSnapshot(
+                compositionId: 1,
+                targetLayerId: 21,
+                slotId: 301,
+                order: 0,
+                sourceLayerId: 22,
+                enabled: true,
+                inverted: false,
+                opacity: 1,
+                featherRadius: 0,
+              ),
+            ],
+          ),
+        },
+      );
 
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-        matching: find.text('Mask 1'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-button-22')),
-        matching: find.text('Source'),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-button-22')),
+        findsNothing,
+      );
 
-  testWidgets('mask popover assigns selected raster layer to target layer', (
-    WidgetTester tester,
-  ) async {
-    final assignCalls = <EngineAssignLayerMaskCall>[];
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [
-        _layer(id: 21, name: 'Fill'),
-        _layer(id: 22, name: 'Matte', order: 1),
-      ],
-      assignLayerMaskCalls: assignCalls,
-    );
+      await _expandTimelineMasks(tester, 21);
 
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
-    await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
-    await tester.pump();
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-    );
-    await tester.pump(const Duration(milliseconds: 180));
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-assign-21')).last,
-    );
-    await tester.pump();
-
-    expect(assignCalls, [
-      const EngineAssignLayerMaskCall(
-        compositionId: 1,
-        targetLayerId: 21,
-        sourceLayerId: 22,
-      ),
-    ]);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-        matching: find.text('Mask 1'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-button-22')),
-        matching: find.text('Source'),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-panel-21')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-slot-21-301')),
+        findsOneWidget,
+      );
+      expect(find.text('Mask Opacity'), findsWidgets);
+      expect(find.text('Mask Feather'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('timeline-property-track-row-21-mask_0_0')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
-    'mask popover toggles enabled invert opacity and feather presets',
+    'mask property row assigns selected raster layer to target layer',
     (WidgetTester tester) async {
+      final assignCalls = <EngineAssignLayerMaskCall>[];
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Fill'),
+          _layer(id: 22, name: 'Matte', order: 1),
+        ],
+        assignLayerMaskCalls: assignCalls,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+      await _expandTimelineMasks(tester, 21);
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-assign-button-21')),
+      );
+      await tester.pump();
+
+      expect(assignCalls, [
+        const EngineAssignLayerMaskCall(
+          compositionId: 1,
+          targetLayerId: 21,
+          sourceLayerId: 22,
+        ),
+      ]);
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-slot-21-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'mask property rows toggle enabled invert opacity and feather values',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final enabledCalls = <EngineSetLayerMaskEnabledCall>[];
       final invertedCalls = <EngineSetLayerMaskInvertedCall>[];
       final opacityCalls = <EngineSetLayerMaskOpacityCall>[];
@@ -315,37 +326,36 @@ void main() {
         setLayerMaskFeatherCalls: featherCalls,
       );
 
+      await _expandTimelineMasks(tester, 21);
       await tester.tap(
-        find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-      );
-      await tester.pump(const Duration(milliseconds: 180));
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(
-            const ValueKey('timeline-layer-mask-enabled-row-21-301'),
-          ),
-          matching: find.byType(EditorSwitch),
-        ),
+        find.byKey(const ValueKey('timeline-layer-mask-enabled-21-301')),
       );
       await tester.pump();
       await tester.tap(
-        find.descendant(
-          of: find.byKey(
-            const ValueKey('timeline-layer-mask-invert-row-21-301'),
-          ),
-          matching: find.byType(EditorSwitch),
-        ),
+        find.byKey(const ValueKey('timeline-layer-mask-inverted-21-301')),
       );
       await tester.pump();
+
       await tester.tap(
-        find
-            .byKey(const ValueKey('timeline-layer-mask-opacity-21-301-25'))
-            .last,
+        find.byKey(const ValueKey('timeline-layer-mask-field-21-301-mask_0_0')),
       );
       await tester.pump();
-      await tester.tap(
-        find.byKey(const ValueKey('timeline-layer-mask-feather-21-301-4')).last,
+      await tester.enterText(
+        find.byKey(const ValueKey('timeline-layer-mask-field-21-301-mask_0_0')),
+        '25',
       );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      final featherField = find.byKey(
+        const ValueKey('timeline-layer-mask-field-21-301-mask_0_1'),
+      );
+      await tester.ensureVisible(featherField);
+      await tester.pump();
+      await tester.tap(featherField);
+      await tester.pump();
+      await tester.enterText(featherField, '4');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
 
       expect(enabledCalls, [
@@ -383,51 +393,51 @@ void main() {
     },
   );
 
-  testWidgets('mask popover blocks invalid multi-selection before assign', (
+  testWidgets(
+    'mask property row blocks invalid multi-selection before assign',
+    (WidgetTester tester) async {
+      final assignCalls = <EngineAssignLayerMaskCall>[];
+      await pumpAnimationApp(
+        tester,
+        initialized: true,
+        timelineLayers: [
+          _layer(id: 21, name: 'Fill'),
+          _layer(id: 22, name: 'Matte A', order: 1),
+          _layer(id: 23, name: 'Matte B', order: 2),
+        ],
+        assignLayerMaskCalls: assignCalls,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-row-23')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+      await _expandTimelineMasks(tester, 21);
+
+      expect(
+        find.text('Select exactly one source layer besides the target layer.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('timeline-layer-mask-assign-button-21')),
+      );
+      await tester.pump();
+
+      expect(assignCalls, isEmpty);
+    },
+  );
+
+  testWidgets('mask property rows reorder and remove stack slots', (
     WidgetTester tester,
   ) async {
-    final assignCalls = <EngineAssignLayerMaskCall>[];
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [
-        _layer(id: 21, name: 'Fill'),
-        _layer(id: 22, name: 'Matte A', order: 1),
-        _layer(id: 23, name: 'Matte B', order: 2),
-      ],
-      assignLayerMaskCalls: assignCalls,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
-    await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-23')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
-    await tester.pump();
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-    );
-    await tester.pump(const Duration(milliseconds: 180));
-
-    expect(
-      find.text('Select exactly one source layer besides the target layer.'),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-assign-21')).last,
-    );
-    await tester.pump();
-
-    expect(assignCalls, isEmpty);
-  });
-
-  testWidgets('mask popover reorders and removes stack slots', (
-    WidgetTester tester,
-  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpAnimationApp(
       tester,
       initialized: true,
@@ -468,10 +478,7 @@ void main() {
       },
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-    );
-    await tester.pump(const Duration(milliseconds: 180));
+    await _expandTimelineMasks(tester, 21);
 
     final firstBefore = tester.getTopLeft(
       find.byKey(const ValueKey('timeline-layer-mask-slot-21-301')),
@@ -481,9 +488,12 @@ void main() {
     );
     expect(firstBefore.dy, lessThan(secondBefore.dy));
 
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-move-up-21-302')).last,
+    final moveUpButton = find.byKey(
+      const ValueKey('timeline-layer-mask-move-up-21-302'),
     );
+    await tester.ensureVisible(moveUpButton);
+    await tester.pump();
+    await tester.tap(moveUpButton);
     await tester.pump();
 
     final firstAfterReorder = tester.getTopLeft(
@@ -494,9 +504,12 @@ void main() {
     );
     expect(secondAfterReorder.dy, lessThan(firstAfterReorder.dy));
 
-    await tester.tap(
-      find.byKey(const ValueKey('timeline-layer-mask-remove-21-302')).last,
+    final removeButton = find.byKey(
+      const ValueKey('timeline-layer-mask-remove-21-302'),
     );
+    await tester.ensureVisible(removeButton);
+    await tester.pump();
+    await tester.tap(removeButton);
     await tester.pump();
 
     expect(
@@ -504,12 +517,134 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
-        matching: find.text('Mask 1'),
+      find.byKey(const ValueKey('timeline-layer-mask-slot-21-301')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mask rows expose shared animated property controls', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final toggleCalls = <EngineTogglePropertyAnimationCall>[];
+    final keyframeCalls = <EngineSetPropertyKeyframeCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Fill'),
+        _layer(id: 22, name: 'Matte', order: 1),
+      ],
+      maskStacksByTargetLayerId: const {
+        21: EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 21,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 301,
+              order: 0,
+              sourceLayerId: 22,
+              enabled: true,
+              inverted: false,
+              opacity: 0.75,
+              featherRadius: 3,
+            ),
+          ],
+        ),
+      },
+      animatedPropertyGroups: {
+        21: [
+          _animatedGroup(
+            layerId: 21,
+            domain: EngineAnimatedPropertyDomain.layerMask,
+            slotIndex: 0,
+            channels: [
+              _animatedChannel(
+                layerId: 21,
+                domain: EngineAnimatedPropertyDomain.layerMask,
+                slotIndex: 0,
+                componentIndex: 1,
+                keyframes: [
+                  _animatedKeyframe(
+                    layerId: 21,
+                    domain: EngineAnimatedPropertyDomain.layerMask,
+                    slotIndex: 0,
+                    componentIndex: 1,
+                    frameIndex: 12,
+                    value: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      },
+      togglePropertyAnimationCalls: toggleCalls,
+      setPropertyKeyframeCalls: keyframeCalls,
+    );
+
+    await _expandTimelineMasks(tester, 21);
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-mask-animation-21-301-mask_0_0'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(toggleCalls, [
+      const EngineTogglePropertyAnimationCall(
+        compositionId: 1,
+        layerId: 21,
+        domain: EngineAnimatedPropertyDomain.layerMask,
+        slotIndex: 0,
+        componentIndex: 0,
+      ),
+    ]);
+
+    expect(
+      find.byKey(const ValueKey('timeline-property-track-row-21-mask_0_0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        ValueKey(
+          'timeline-keyframe-21-mask_0_0-${0 * engineAnimationTimeUnitsPerFrame}',
+        ),
       ),
       findsOneWidget,
     );
+
+    final featherField = find.byKey(
+      const ValueKey('timeline-layer-mask-field-21-301-mask_0_1'),
+    );
+    await tester.ensureVisible(featherField);
+    await tester.pump();
+    await tester.tap(featherField);
+    await tester.pump();
+    await tester.enterText(featherField, '8');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-mask-keyframe-21-301-mask_0_1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(keyframeCalls, [
+      const EngineSetPropertyKeyframeCall(
+        compositionId: 1,
+        layerId: 21,
+        domain: EngineAnimatedPropertyDomain.layerMask,
+        slotIndex: 0,
+        componentIndex: 1,
+        frameIndex: 0,
+        value: 8,
+      ),
+    ]);
   });
 
   testWidgets('layer row expands transform properties tree', (
@@ -4091,7 +4226,7 @@ void main() {
         of: find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
         matching: find.text('Mask'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
   });
 

@@ -46,6 +46,12 @@ Good native workflow:
 4. Prefer clangd navigation over manual file scanning once you are inside a C++ change.
 5. Before adding a new helper, utility, pass helper, or test helper, search for an existing implementation elsewhere in `EngineCore` and reuse or extend the canonical owner instead of cloning logic into the current file.
 
+### Native formatting warning
+
+Do not run broad/default `clang-format` over native files unless the user explicitly asks for formatting cleanup. This repo does not currently have a root `.clang-format` for `EngineCore`, so tool defaults can rewrite large C++ files and create noisy churn unrelated to the actual implementation.
+
+If broad formatting has already been applied in the current worktree, do not revert it just to make the diff look cleaner, and do not spend another edit cycle reapplying the same logic by hand. Treat the formatted files as the current state, verify behavior, and move on unless the user specifically asks to undo formatting. Reverting formatting-only changes after implementation wastes time and token budget and can reintroduce mistakes while replaying already-completed edits.
+
 ### Refreshing the clangd index after edits
 
 The clangd MCP server re-reads file content and sends `textDocument/didChange` to clangd when `ensureFileOpen` is called on an already-tracked file, so a normal save-build cycle is usually enough to refresh the index. If clangd `find_references` returns stale results after edits:

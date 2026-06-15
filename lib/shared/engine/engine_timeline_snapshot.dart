@@ -70,7 +70,8 @@ enum EngineAnimatedPropertyDomain {
   layerTransform(0),
   layerOpacity(1),
   layerEffectParameter(2),
-  layerAudio(3);
+  layerAudio(3),
+  layerMask(4);
 
   const EngineAnimatedPropertyDomain(this.value);
   final int value;

@@ -2092,6 +2092,66 @@ void main() {
     },
   );
 
+  test('mask animation commands target layer mask domain', () async {
+    final commandPayloads = <EngineCommandType, List<Uint8List>>{};
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          final type = _engineCommandTypeFromValue(args['type'] as int);
+          commandPayloads
+              .putIfAbsent(type, () => <Uint8List>[])
+              .add(args['payload'] as Uint8List);
+          return <String, Object>{'statusCode': 0};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.togglePropertyAnimation(
+      compositionId: 1,
+      layerId: 21,
+      domain: EngineAnimatedPropertyDomain.layerMask,
+      slotIndex: 2,
+      componentIndex: 1,
+    );
+    await service.setPropertyKeyframe(
+      compositionId: 1,
+      layerId: 21,
+      domain: EngineAnimatedPropertyDomain.layerMask,
+      slotIndex: 2,
+      componentIndex: 0,
+      frameIndex: 6,
+      value: 0.5,
+    );
+
+    expect(
+      _readTogglePropertyAnimationCommand(
+        commandPayloads[EngineCommandType.togglePropertyAnimation]!.single,
+      ),
+      (1, 21, EngineAnimatedPropertyDomain.layerMask.value, 2, 1),
+    );
+    expect(
+      _readSetPropertyKeyframeCommand(
+        commandPayloads[EngineCommandType.setPropertyKeyframe]!.single,
+      ),
+      (1, 21, EngineAnimatedPropertyDomain.layerMask.value, 2, 0, 6000000, 0.5),
+    );
+  });
+
   test(
     'createAudioLayer uses imported audio stream index for dual-capability media',
     () async {
@@ -3889,6 +3949,21 @@ _readSetPropertyKeyframeCommand(Uint8List payload) {
     reader.readU32(),
     reader.readI64(),
     reader.readF32(),
+  );
+  expect(reader.isAtEnd, isTrue);
+  return result;
+}
+
+(int compositionId, int layerId, int domain, int slotIndex, int componentIndex)
+_readTogglePropertyAnimationCommand(Uint8List payload) {
+  final reader = BinaryReader(payload);
+  _expectPayloadVersion(reader);
+  final result = (
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
+    reader.readU32(),
   );
   expect(reader.isAtEnd, isTrue);
   return result;

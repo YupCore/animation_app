@@ -30,7 +30,6 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_command_popovers.dart';
 
 // MASK SYSTEM SEAM — Flutter timeline row owner.
 // Phase 7 surfaces single-mask state under each target layer row and any
@@ -59,21 +58,6 @@ const double _timelineLayerHeaderSeparatorInset = 3;
 const double _timelineColumnResizeHandleWidth = 10;
 const double _timelineLayerSearchHeight = 20;
 const Color _timelineReorderAccent = Color(0xFF2F8CFF);
-const List<double> _timelineMaskOpacityPresets = <double>[
-  1.0,
-  0.75,
-  0.5,
-  0.25,
-  0.0,
-];
-const List<double> _timelineMaskFeatherPresets = <double>[
-  0.0,
-  1.0,
-  2.0,
-  4.0,
-  8.0,
-];
-
 EngineLayerSnapshot? _timelineLayerById(
   Iterable<EngineLayerSnapshot> layers,
   int layerId,
@@ -532,6 +516,16 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
         (state) => state.expandedTransformLayerIds,
       ),
     );
+    final expandedMaskLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedMaskLayerIds,
+      ),
+    );
+    final maskStacksByTargetLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.maskStacksByTargetLayerId,
+      ),
+    );
     final animatedPropertyGroupsByLayerId = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.animatedPropertyGroupsByLayerId,
@@ -541,8 +535,10 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       expandedTransformLayerIds: expandedTransformLayerIds,
+      expandedMaskLayerIds: expandedMaskLayerIds,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
+      maskStacksByTargetLayerId: maskStacksByTargetLayerId,
     );
     final layerRows = [
       for (final row in visibleRows)
@@ -634,6 +630,9 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                 tableWidth: tableWidth,
                                 transformExpanded: expandedTransformLayerIds
                                     .contains(row.layer.id),
+                                masksExpanded: expandedMaskLayerIds.contains(
+                                  row.layer.id,
+                                ),
                               );
                               return Column(
                                 key: ValueKey<int>(row.layer.id),
@@ -1411,6 +1410,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
     required this.widths,
     required this.tableWidth,
     required this.transformExpanded,
+    required this.masksExpanded,
     super.key,
   });
 
@@ -1419,6 +1419,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
   final _TimelineLayerColumnWidths widths;
   final double tableWidth;
   final bool transformExpanded;
+  final bool masksExpanded;
 
   @override
   ConsumerState<_TimelineLayerTableRow> createState() =>
@@ -1608,6 +1609,7 @@ class _TimelineLayerTableRowState
                 )
               else ...[
                 _buildEffectsPanel(colors),
+                _buildMasksPanel(colors, masksExpanded: widget.masksExpanded),
                 _buildTransformPanel(
                   colors,
                   transformExpanded: widget.transformExpanded,
@@ -1780,9 +1782,7 @@ class _TimelineLayerTableRowState
                     'timeline-layer-cell-parent-${widget.layer.id}',
                   ),
                   width: widths.parent,
-                  child: widget.layer.kind == EngineLayerKind.audio
-                      ? const SizedBox.shrink()
-                      : _TimelineLayerMaskCell(layer: widget.layer),
+                  child: const SizedBox.shrink(),
                 ),
                 if (widths.trailingFill > 0)
                   SizedBox(
@@ -1947,6 +1947,403 @@ class _TimelineLayerTableRowState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMasksPanel(ColorScheme colors, {required bool masksExpanded}) {
+    final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
+    final maskUi = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final stack = _timelineMaskStackOrNull(
+          widget.layer,
+          state.maskStacksByTargetLayerId,
+        );
+        final slots = stack?.slots ?? const <EngineLayerMaskSlotSnapshot>[];
+        final propertyStates =
+            <TimelineAnimatedPropertyId, TimelineDerivedPropertyState>{};
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        for (var slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
+          for (final componentIndex in const [0, 1]) {
+            final propertyId = TimelineAnimatedPropertyId.fromLayerMask(
+              slotIndex: slotIndex,
+              componentIndex: componentIndex,
+            );
+            propertyStates[propertyId] = timelineDerivedPropertyState(
+              groups: groups,
+              propertyId: propertyId,
+              activeFrame: state.activeFrame,
+              selected: _timelinePropertySelectedInPanel(
+                viewMode: viewMode,
+                selectionState: selectionState,
+                layerId: widget.layer.id,
+                propertyId: propertyId,
+              ),
+            );
+          }
+        }
+        return (
+          slots,
+          {
+            for (final slot in slots)
+              slot.sourceLayerId: _timelineLayerById(
+                state.layers,
+                slot.sourceLayerId,
+              ),
+          },
+          _resolveTimelineMaskAssignCandidate(
+            targetLayer: widget.layer,
+            state: state,
+          ),
+          timelineLayerIsEditLocked(state, widget.layer),
+          propertyStates,
+        );
+      }),
+    );
+    final slots = maskUi.$1;
+    final sourceLayersById = maskUi.$2;
+    final assignCandidate = maskUi.$3;
+    final editLocked = maskUi.$4;
+    final propertyStates = maskUi.$5;
+    return SizedBox(
+      width: widget.tableWidth,
+      child: ColoredBox(
+        key: ValueKey('timeline-layer-mask-panel-${widget.layer.id}'),
+        color: colors.trackItem.withValues(alpha: 0.94),
+        child: AnimatedPropertyGroupSection(
+          layout: AnimatedPropertyGroupLayout.timelineTree,
+          title: slots.isEmpty ? 'Masks' : 'Masks (${slots.length})',
+          expanded: masksExpanded,
+          headerToggleKey: ValueKey(
+            'timeline-layer-mask-expand-${widget.layer.id}',
+          ),
+          timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
+            widget.widths,
+          ),
+          onToggleExpanded: () {
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerMaskExpanded(widget.layer.id);
+          },
+          children: [
+            _TimelineMaskAssignTreeRow(
+              key: ValueKey('timeline-layer-mask-assign-${widget.layer.id}'),
+              buttonKey: ValueKey(
+                'timeline-layer-mask-assign-button-${widget.layer.id}',
+              ),
+              leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+              label: slots.isEmpty
+                  ? 'Add Selected Raster'
+                  : 'Add Another Selected Raster',
+              helperText:
+                  assignCandidate.sourceLayer != null &&
+                      slots.any(
+                        (slot) =>
+                            slot.sourceLayerId ==
+                            assignCandidate.sourceLayer!.id,
+                      )
+                  ? 'Already in stack'
+                  : assignCandidate.message,
+              enabled:
+                  !editLocked &&
+                  assignCandidate.canAssign &&
+                  (assignCandidate.sourceLayer == null ||
+                      !slots.any(
+                        (slot) =>
+                            slot.sourceLayerId ==
+                            assignCandidate.sourceLayer!.id,
+                      )),
+              onPressed: assignCandidate.sourceLayer == null
+                  ? null
+                  : () {
+                      unawaited(
+                        ref
+                            .read(timelinePanelControllerProvider.notifier)
+                            .assignLayerMask(
+                              targetLayer: widget.layer,
+                              sourceLayer: assignCandidate.sourceLayer!,
+                            ),
+                      );
+                    },
+            ),
+            for (var slotIndex = 0; slotIndex < slots.length; slotIndex += 1)
+              ..._buildMaskSlotRows(
+                slot: slots[slotIndex],
+                slotIndex: slotIndex,
+                slots: slots,
+                sourceLayer: sourceLayersById[slots[slotIndex].sourceLayerId],
+                editLocked: editLocked,
+                viewMode: viewMode,
+                propertyStates: propertyStates,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildMaskSlotRows({
+    required EngineLayerMaskSlotSnapshot slot,
+    required int slotIndex,
+    required List<EngineLayerMaskSlotSnapshot> slots,
+    required EngineLayerSnapshot? sourceLayer,
+    required bool editLocked,
+    required TimelineViewMode viewMode,
+    required Map<TimelineAnimatedPropertyId, TimelineDerivedPropertyState>
+    propertyStates,
+  }) {
+    final opacityProperty = TimelineAnimatedPropertyId.fromLayerMask(
+      slotIndex: slotIndex,
+      componentIndex: 0,
+    );
+    final featherProperty = TimelineAnimatedPropertyId.fromLayerMask(
+      slotIndex: slotIndex,
+      componentIndex: 1,
+    );
+    return [
+      _TimelineMaskSlotHeaderRow(
+        key: ValueKey(
+          'timeline-layer-mask-slot-${widget.layer.id}-${slot.slotId}',
+        ),
+        leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+        label: 'Mask ${slotIndex + 1}',
+        sourceName: sourceLayer?.name ?? 'Layer ${slot.sourceLayerId}',
+        enabled: slot.enabled,
+        inverted: slot.inverted,
+        canMutate: !editLocked,
+        canMoveUp: slotIndex > 0,
+        canMoveDown: slotIndex + 1 < slots.length,
+        enabledKey: ValueKey(
+          'timeline-layer-mask-enabled-${widget.layer.id}-${slot.slotId}',
+        ),
+        invertedKey: ValueKey(
+          'timeline-layer-mask-inverted-${widget.layer.id}-${slot.slotId}',
+        ),
+        moveUpKey: ValueKey(
+          'timeline-layer-mask-move-up-${widget.layer.id}-${slot.slotId}',
+        ),
+        moveDownKey: ValueKey(
+          'timeline-layer-mask-move-down-${widget.layer.id}-${slot.slotId}',
+        ),
+        removeKey: ValueKey(
+          'timeline-layer-mask-remove-${widget.layer.id}-${slot.slotId}',
+        ),
+        onToggleEnabled: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerMaskEnabled(widget.layer, slotId: slot.slotId),
+          );
+        },
+        onToggleInverted: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerMaskInverted(widget.layer, slotId: slot.slotId),
+          );
+        },
+        onMoveUp: slotIndex > 0
+            ? () {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .reorderLayerMask(
+                        targetLayer: widget.layer,
+                        slotId: slot.slotId,
+                        beforeSlotId: slots[slotIndex - 1].slotId,
+                      ),
+                );
+              }
+            : null,
+        onMoveDown: slotIndex + 1 < slots.length
+            ? () {
+                final beforeSlotId = slotIndex + 2 < slots.length
+                    ? slots[slotIndex + 2].slotId
+                    : 0;
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .reorderLayerMask(
+                        targetLayer: widget.layer,
+                        slotId: slot.slotId,
+                        beforeSlotId: beforeSlotId,
+                      ),
+                );
+              }
+            : null,
+        onRemove: () {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .removeLayerMask(widget.layer, slotId: slot.slotId),
+          );
+        },
+      ),
+      _buildMaskPropertyRow(
+        propertyId: opacityProperty,
+        slot: slot,
+        label: 'Mask Opacity',
+        value: slot.opacity,
+        decimals: 0,
+        percentMode: true,
+        minValue: 0,
+        maxValue: 1,
+        editLocked: editLocked,
+        viewMode: viewMode,
+        propertyState:
+            propertyStates[opacityProperty] ??
+            TimelineDerivedPropertyState.empty,
+        onCommit: (value) {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .setLayerMaskOpacity(
+                  targetLayer: widget.layer,
+                  slotId: slot.slotId,
+                  opacity: value,
+                ),
+          );
+        },
+      ),
+      _buildMaskPropertyRow(
+        propertyId: featherProperty,
+        slot: slot,
+        label: 'Mask Feather',
+        value: slot.featherRadius,
+        decimals: 1,
+        percentMode: false,
+        minValue: 0,
+        maxValue: null,
+        editLocked: editLocked,
+        viewMode: viewMode,
+        propertyState:
+            propertyStates[featherProperty] ??
+            TimelineDerivedPropertyState.empty,
+        onCommit: (value) {
+          unawaited(
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .setLayerMaskFeather(
+                  targetLayer: widget.layer,
+                  slotId: slot.slotId,
+                  featherRadius: value,
+                ),
+          );
+        },
+      ),
+    ];
+  }
+
+  Widget _buildMaskPropertyRow({
+    required TimelineAnimatedPropertyId propertyId,
+    required EngineLayerMaskSlotSnapshot slot,
+    required String label,
+    required double value,
+    required int decimals,
+    required bool percentMode,
+    required double? minValue,
+    required double? maxValue,
+    required bool editLocked,
+    required TimelineViewMode viewMode,
+    required TimelineDerivedPropertyState propertyState,
+    required ValueChanged<double> onCommit,
+  }) {
+    return AnimatedPropertyEditorRow(
+      rowKey: ValueKey(
+        'timeline-layer-mask-property-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+      ),
+      layout: AnimatedPropertyGroupLayout.timelineTree,
+      timelineLeadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+      label: label,
+      showStopwatch: true,
+      propertyState: _animatedPropertyStateFromDerived(propertyState),
+      animationActionEnabled: !editLocked,
+      keyframeActionEnabled: !editLocked,
+      animationButtonKey: ValueKey(
+        'timeline-layer-mask-animation-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+      ),
+      keyframeButtonKey: ValueKey(
+        'timeline-layer-mask-keyframe-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+      ),
+      previousButtonKey: ValueKey(
+        'timeline-layer-mask-previous-key-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+      ),
+      nextButtonKey: ValueKey(
+        'timeline-layer-mask-next-key-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+      ),
+      showKeyframeButton: true,
+      onPropertyTap: () => ref
+          .read(timelineSelectionControllerProvider.notifier)
+          .selectProperty(
+            layerId: widget.layer.id,
+            propertyId: propertyId,
+            toggle: _timelinePropertyMultiSelectModifierPressed(viewMode),
+          ),
+      onToggleAnimation: editLocked
+          ? null
+          : () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .toggleAnimatedPropertyForLayer(
+                      layer: widget.layer,
+                      propertyId: propertyId,
+                    ),
+              );
+            },
+      onToggleKeyframe: editLocked
+          ? null
+          : () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .togglePropertyKeyAtCurrentFrame(
+                      layer: widget.layer,
+                      propertyId: propertyId,
+                    ),
+              );
+            },
+      onPreviousKey: () {
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToPropertyKeyframe(
+                layerId: widget.layer.id,
+                propertyId: propertyId,
+                direction: -1,
+              ),
+        );
+      },
+      onNextKey: () {
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToPropertyKeyframe(
+                layerId: widget.layer.id,
+                propertyId: propertyId,
+                direction: 1,
+              ),
+        );
+      },
+      values: SizedBox(
+        width: 58,
+        child: AnimatedPropertyNumericField(
+          model: AnimatedPropertyNumericFieldModel(
+            id: 'timeline-layer-mask-field-${widget.layer.id}-${slot.slotId}-${propertyId.keyName}',
+            value: value,
+            readOnly: editLocked,
+            decimals: decimals,
+            percentMode: percentMode,
+            minValue: minValue,
+            maxValue: maxValue,
+            onCommit: onCommit,
+          ),
+        ),
+      ),
+      leadingControlWidth: 0,
     );
   }
 
@@ -2446,585 +2843,162 @@ class _TimelineLayerTableRowState
   }
 }
 
-class _TimelineLayerMaskCell extends ConsumerWidget {
-  const _TimelineLayerMaskCell({required this.layer});
-
-  final EngineLayerSnapshot layer;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final maskUi = ref.watch(
-      timelinePanelControllerProvider.select((state) {
-        final stack = _timelineMaskStackOrNull(
-          layer,
-          state.maskStacksByTargetLayerId,
-        );
-        final sourceLayersById = {
-          for (final slot
-              in stack?.slots ?? const <EngineLayerMaskSlotSnapshot>[])
-            slot.sourceLayerId: _timelineLayerById(
-              state.layers,
-              slot.sourceLayerId,
-            ),
-        };
-        final targetLayer = layer.isMaskSource
-            ? _timelineLayerById(state.layers, layer.maskTargetLayerId)
-            : null;
-        final assignCandidate = _resolveTimelineMaskAssignCandidate(
-          targetLayer: layer,
-          state: state,
-        );
-        return (
-          stack,
-          sourceLayersById,
-          targetLayer,
-          assignCandidate,
-          timelineLayerIsEditLocked(state, layer),
-        );
-      }),
-    );
-    final stack = maskUi.$1;
-    final sourceLayersById = maskUi.$2;
-    final targetLayer = maskUi.$3;
-    final assignCandidate = maskUi.$4;
-    final targetLocked = maskUi.$5;
-    final label = layer.isMaskSource
-        ? 'Source'
-        : stack != null && stack.slots.isNotEmpty
-        ? 'Mask ${stack.slots.length}'
-        : 'Mask';
-    final tooltip = layer.isMaskSource
-        ? 'Mask source for ${targetLayer?.name ?? 'layer ${layer.maskTargetLayerId}'}'
-        : stack != null && stack.slots.isNotEmpty
-        ? 'Mask stack: ${stack.slots.map((slot) => sourceLayersById[slot.sourceLayerId]?.name ?? 'layer ${slot.sourceLayerId}').join(', ')}'
-        : 'No mask assigned';
-    return Padding(
-      padding: const EdgeInsets.only(left: 6, right: 6),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Builder(
-          builder: (buttonContext) {
-            return AppTooltip(
-              message: tooltip,
-              child: SizedBox(
-                height: 18,
-                child: Button(
-                  key: ValueKey('timeline-layer-mask-button-${layer.id}'),
-                  onPressed: layer.isMaskSource
-                      ? null
-                      : () {
-                          showPopover<void>(
-                            context: buttonContext,
-                            alignment: Alignment.bottomLeft,
-                            builder: (_) => _TimelineLayerMaskPopover(
-                              layer: layer,
-                              targetLocked: targetLocked,
-                              assignCandidate: assignCandidate,
-                            ),
-                            widthConstraint: PopoverConstraint.intrinsic,
-                            heightConstraint: PopoverConstraint.flexible,
-                          );
-                        },
-                  style: ButtonStyle(
-                    variance: ButtonVariance.ghost.copyWith(
-                      decoration: (context, states, decoration) =>
-                          BoxDecoration(
-                            color: layer.isMaskSource
-                                ? ColorScheme.of(
-                                    context,
-                                  ).muted.withValues(alpha: 0.55)
-                                : stack != null && stack.slots.isNotEmpty
-                                ? ColorScheme.of(context).primary.withValues(
-                                    alpha: states.hovered ? 0.24 : 0.16,
-                                  )
-                                : states.hovered
-                                ? ColorScheme.of(
-                                    context,
-                                  ).muted.withValues(alpha: 0.72)
-                                : ColorScheme.of(
-                                    context,
-                                  ).muted.withValues(alpha: 0.48),
-                            borderRadius: BorderRadius.circular(
-                              AppDims.radiusSm,
-                            ),
-                            border: Border.all(
-                              color: layer.isMaskSource
-                                  ? ColorScheme.of(
-                                      context,
-                                    ).mutedForeground.withValues(alpha: 0.4)
-                                  : stack != null && stack.slots.isNotEmpty
-                                  ? ColorScheme.of(
-                                      context,
-                                    ).primary.withValues(alpha: 0.5)
-                                  : ColorScheme.of(context).editorControlBorder,
-                            ),
-                          ),
-                      padding: (context, states, padding) =>
-                          const EdgeInsets.symmetric(horizontal: 7),
-                    ),
-                  ),
-                  child: Text(label).xSmall.singleLine.ellipsis,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _TimelineLayerMaskPopover extends ConsumerWidget {
-  const _TimelineLayerMaskPopover({
-    required this.layer,
-    required this.targetLocked,
-    required this.assignCandidate,
-  });
-
-  final EngineLayerSnapshot layer;
-  final bool targetLocked;
-  final _TimelineMaskAssignCandidate assignCandidate;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(timelinePanelControllerProvider);
-    final stack = _timelineMaskStackOrNull(
-      layer,
-      state.maskStacksByTargetLayerId,
-    );
-    final slots = stack?.slots ?? const <EngineLayerMaskSlotSnapshot>[];
-    final canMutate = !targetLocked;
-    final assignIsSameSource =
-        assignCandidate.sourceLayer != null &&
-        slots.any(
-          (slot) => slot.sourceLayerId == assignCandidate.sourceLayer!.id,
-        );
-    final sourceLine = slots.isEmpty
-        ? 'No source assigned'
-        : '${slots.length} slot${slots.length == 1 ? '' : 's'} in render order';
-    return TimelinePopoverPanel(
-      title: 'Mask Stack',
-      child: SizedBox(
-        width: 284,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(layer.name).xSmall.foreground,
-            const SizedBox(height: 2),
-            Text(sourceLine).xSmall.muted,
-            const SizedBox(height: 8),
-            _TimelineMaskActionButton(
-              key: ValueKey('timeline-layer-mask-assign-${layer.id}'),
-              label: slots.isEmpty
-                  ? 'Add Selected Raster'
-                  : 'Add Another Selected Raster',
-              helperText: assignIsSameSource
-                  ? 'The selected raster is already in this stack.'
-                  : assignCandidate.message,
-              enabled:
-                  canMutate && assignCandidate.canAssign && !assignIsSameSource,
-              onPressed: assignCandidate.sourceLayer == null
-                  ? null
-                  : () {
-                      unawaited(
-                        ref
-                            .read(timelinePanelControllerProvider.notifier)
-                            .assignLayerMask(
-                              targetLayer: layer,
-                              sourceLayer: assignCandidate.sourceLayer!,
-                            ),
-                      );
-                    },
-            ),
-            const SizedBox(height: 8),
-            if (slots.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: ColorScheme.of(context).muted.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                  border: Border.all(
-                    color: ColorScheme.of(context).editorControlBorder,
-                  ),
-                ),
-                child: const Text(
-                  'No masks yet. Select one raster layer and add it to start the stack.',
-                ).xSmall.muted,
-              )
-            else
-              Column(
-                children: [
-                  for (var index = 0; index < slots.length; index += 1) ...[
-                    _TimelineMaskSlotCard(
-                      key: ValueKey(
-                        'timeline-layer-mask-slot-${layer.id}-${slots[index].slotId}',
-                      ),
-                      targetLayer: layer,
-                      slot: slots[index],
-                      sourceLayer: _timelineLayerById(
-                        state.layers,
-                        slots[index].sourceLayerId,
-                      ),
-                      canMutate: canMutate,
-                      canMoveUp: index > 0,
-                      canMoveDown: index + 1 < slots.length,
-                      onMoveUp: index > 0
-                          ? () {
-                              unawaited(
-                                ref
-                                    .read(
-                                      timelinePanelControllerProvider.notifier,
-                                    )
-                                    .reorderLayerMask(
-                                      targetLayer: layer,
-                                      slotId: slots[index].slotId,
-                                      beforeSlotId: slots[index - 1].slotId,
-                                    ),
-                              );
-                            }
-                          : null,
-                      onMoveDown: index + 1 < slots.length
-                          ? () {
-                              final beforeSlotId = index + 2 < slots.length
-                                  ? slots[index + 2].slotId
-                                  : 0;
-                              unawaited(
-                                ref
-                                    .read(
-                                      timelinePanelControllerProvider.notifier,
-                                    )
-                                    .reorderLayerMask(
-                                      targetLayer: layer,
-                                      slotId: slots[index].slotId,
-                                      beforeSlotId: beforeSlotId,
-                                    ),
-                              );
-                            }
-                          : null,
-                    ),
-                    if (index + 1 < slots.length) const SizedBox(height: 8),
-                  ],
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TimelineMaskSlotCard extends ConsumerWidget {
-  const _TimelineMaskSlotCard({
-    required this.targetLayer,
-    required this.slot,
-    required this.sourceLayer,
-    required this.canMutate,
-    required this.canMoveUp,
-    required this.canMoveDown,
-    required this.onMoveUp,
-    required this.onMoveDown,
-    super.key,
-  });
-
-  final EngineLayerSnapshot targetLayer;
-  final EngineLayerMaskSlotSnapshot slot;
-  final EngineLayerSnapshot? sourceLayer;
-  final bool canMutate;
-  final bool canMoveUp;
-  final bool canMoveDown;
-  final VoidCallback? onMoveUp;
-  final VoidCallback? onMoveDown;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ColorScheme.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: colors.muted.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(AppDims.radiusSm),
-        border: Border.all(color: colors.editorControlBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                ),
-                child: Text('#${slot.order + 1}').xSmall.foreground,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  sourceLayer?.name ?? 'Layer ${slot.sourceLayerId}',
-                  key: ValueKey(
-                    'timeline-layer-mask-source-name-${targetLayer.id}-${slot.slotId}',
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall.foreground,
-              ),
-              _TimelineMaskMiniButton(
-                key: ValueKey(
-                  'timeline-layer-mask-move-up-${targetLayer.id}-${slot.slotId}',
-                ),
-                icon: LucideIcons.chevronUp,
-                enabled: canMutate && canMoveUp,
-                onPressed: onMoveUp,
-              ),
-              const SizedBox(width: 4),
-              _TimelineMaskMiniButton(
-                key: ValueKey(
-                  'timeline-layer-mask-move-down-${targetLayer.id}-${slot.slotId}',
-                ),
-                icon: LucideIcons.chevronDown,
-                enabled: canMutate && canMoveDown,
-                onPressed: onMoveDown,
-              ),
-              const SizedBox(width: 4),
-              _TimelineMaskMiniButton(
-                key: ValueKey(
-                  'timeline-layer-mask-remove-${targetLayer.id}-${slot.slotId}',
-                ),
-                icon: LucideIcons.x,
-                enabled: canMutate,
-                onPressed: () {
-                  unawaited(
-                    ref
-                        .read(timelinePanelControllerProvider.notifier)
-                        .removeLayerMask(targetLayer, slotId: slot.slotId),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _TimelineMaskSwitchRow(
-            key: ValueKey(
-              'timeline-layer-mask-enabled-row-${targetLayer.id}-${slot.slotId}',
-            ),
-            label: 'Enabled',
-            value: slot.enabled,
-            enabled: canMutate,
-            onChanged: (_) {
-              unawaited(
-                ref
-                    .read(timelinePanelControllerProvider.notifier)
-                    .toggleLayerMaskEnabled(targetLayer, slotId: slot.slotId),
-              );
-            },
-          ),
-          const SizedBox(height: 6),
-          _TimelineMaskSwitchRow(
-            key: ValueKey(
-              'timeline-layer-mask-invert-row-${targetLayer.id}-${slot.slotId}',
-            ),
-            label: 'Invert',
-            value: slot.inverted,
-            enabled: canMutate,
-            onChanged: (_) {
-              unawaited(
-                ref
-                    .read(timelinePanelControllerProvider.notifier)
-                    .toggleLayerMaskInverted(targetLayer, slotId: slot.slotId),
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          Text('Opacity').xSmall.foreground,
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final opacity in _timelineMaskOpacityPresets)
-                _TimelineMaskPresetButton(
-                  key: ValueKey(
-                    'timeline-layer-mask-opacity-${targetLayer.id}-${slot.slotId}-${(opacity * 100).round()}',
-                  ),
-                  label: '${(opacity * 100).round()}%',
-                  selected: (slot.opacity - opacity).abs() < 0.0001,
-                  enabled: canMutate,
-                  onPressed: () {
-                    unawaited(
-                      ref
-                          .read(timelinePanelControllerProvider.notifier)
-                          .setLayerMaskOpacity(
-                            targetLayer: targetLayer,
-                            slotId: slot.slotId,
-                            opacity: opacity,
-                          ),
-                    );
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('Feather').xSmall.foreground,
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final featherRadius in _timelineMaskFeatherPresets)
-                _TimelineMaskPresetButton(
-                  key: ValueKey(
-                    'timeline-layer-mask-feather-${targetLayer.id}-${slot.slotId}-${featherRadius.round()}',
-                  ),
-                  label: '${featherRadius.round()} px',
-                  selected: (slot.featherRadius - featherRadius).abs() < 0.0001,
-                  enabled: canMutate,
-                  onPressed: () {
-                    unawaited(
-                      ref
-                          .read(timelinePanelControllerProvider.notifier)
-                          .setLayerMaskFeather(
-                            targetLayer: targetLayer,
-                            slotId: slot.slotId,
-                            featherRadius: featherRadius,
-                          ),
-                    );
-                  },
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TimelineMaskActionButton extends StatelessWidget {
-  const _TimelineMaskActionButton({
+class _TimelineMaskAssignTreeRow extends StatelessWidget {
+  const _TimelineMaskAssignTreeRow({
+    required this.buttonKey,
+    required this.leadingWidth,
     required this.label,
+    required this.helperText,
     required this.enabled,
     required this.onPressed,
     super.key,
-    this.helperText,
   });
 
+  final Key buttonKey;
+  final double leadingWidth;
   final String label;
-  final String? helperText;
+  final String helperText;
   final bool enabled;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: Button(
-            key: key,
-            onPressed: enabled ? onPressed : null,
-            style: ButtonStyle(
-              variance: ButtonVariance.ghost.copyWith(
-                decoration: (context, states, decoration) => BoxDecoration(
-                  color: states.hovered
-                      ? colors.muted.withValues(alpha: 0.72)
-                      : colors.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(AppDims.radiusSm),
-                  border: Border.all(color: colors.editorControlBorder),
+    return SizedBox(
+      height: AppDims.timelineTransformTreeRowHeight,
+      child: Row(
+        children: [
+          SizedBox(width: leadingWidth + 32),
+          SizedBox(
+            width: 126,
+            child: Text(helperText).xSmall.singleLine.ellipsis.muted,
+          ),
+          SizedBox(
+            height: 18,
+            child: Button(
+              key: buttonKey,
+              onPressed: enabled ? onPressed : null,
+              style: ButtonStyle(
+                variance: ButtonVariance.ghost.copyWith(
+                  decoration: (context, states, decoration) => BoxDecoration(
+                    color: states.hovered
+                        ? colors.muted.withValues(alpha: 0.72)
+                        : colors.muted.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(AppDims.radiusSm),
+                    border: Border.all(color: colors.editorControlBorder),
+                  ),
+                  padding: (context, states, padding) =>
+                      const EdgeInsets.symmetric(horizontal: 7),
                 ),
-                padding: (context, states, padding) =>
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               ),
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
               child: Text(label).xSmall.singleLine.ellipsis,
             ),
           ),
-        ),
-        if (helperText != null) ...[
-          const SizedBox(height: 4),
-          Text(helperText!).xSmall.muted,
         ],
-      ],
+      ),
     );
   }
 }
 
-class _TimelineMaskSwitchRow extends StatelessWidget {
-  const _TimelineMaskSwitchRow({
+class _TimelineMaskSlotHeaderRow extends StatelessWidget {
+  const _TimelineMaskSlotHeaderRow({
+    required this.leadingWidth,
     required this.label,
-    required this.value,
+    required this.sourceName,
     required this.enabled,
-    required this.onChanged,
+    required this.inverted,
+    required this.canMutate,
+    required this.canMoveUp,
+    required this.canMoveDown,
+    required this.enabledKey,
+    required this.invertedKey,
+    required this.moveUpKey,
+    required this.moveDownKey,
+    required this.removeKey,
+    required this.onToggleEnabled,
+    required this.onToggleInverted,
+    required this.onMoveUp,
+    required this.onMoveDown,
+    required this.onRemove,
     super.key,
   });
 
+  final double leadingWidth;
   final String label;
-  final bool value;
+  final String sourceName;
   final bool enabled;
-  final ValueChanged<bool> onChanged;
+  final bool inverted;
+  final bool canMutate;
+  final bool canMoveUp;
+  final bool canMoveDown;
+  final Key enabledKey;
+  final Key invertedKey;
+  final Key moveUpKey;
+  final Key moveDownKey;
+  final Key removeKey;
+  final VoidCallback onToggleEnabled;
+  final VoidCallback onToggleInverted;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(label).xSmall.foreground),
-        EditorSwitch(value: value, enabled: enabled, onChanged: onChanged),
-      ],
-    );
-  }
-}
-
-class _TimelineMaskPresetButton extends StatelessWidget {
-  const _TimelineMaskPresetButton({
-    required this.label,
-    required this.selected,
-    required this.enabled,
-    required this.onPressed,
-    super.key,
-  });
-
-  final String label;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
     return SizedBox(
-      width: 44,
-      child: Button(
-        key: key,
-        onPressed: enabled ? onPressed : null,
-        style: ButtonStyle(
-          variance: ButtonVariance.ghost.copyWith(
-            decoration: (context, states, decoration) => BoxDecoration(
-              color: selected
-                  ? colors.primary.withValues(alpha: 0.2)
-                  : states.hovered
-                  ? colors.muted.withValues(alpha: 0.72)
-                  : colors.muted.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(AppDims.radiusSm),
-              border: Border.all(
-                color: selected
-                    ? colors.primary.withValues(alpha: 0.5)
-                    : colors.editorControlBorder,
-              ),
-            ),
-            padding: (context, states, padding) =>
-                const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
+      height: AppDims.timelineTransformTreeRowHeight,
+      child: Row(
+        children: [
+          SizedBox(width: leadingWidth + 32),
+          SizedBox(
+            width: 76,
+            child: Text(label).xSmall.singleLine.ellipsis.foreground,
           ),
-        ),
-        child: Text(label).xSmall.singleLine.ellipsis,
+          SizedBox(
+            width: 96,
+            child: Text(sourceName).xSmall.singleLine.ellipsis.muted,
+          ),
+          const SizedBox(width: 6),
+          AppTooltip(
+            message: 'Mask enabled',
+            child: EditorSwitch(
+              key: enabledKey,
+              value: enabled,
+              enabled: canMutate,
+              onChanged: (_) => onToggleEnabled(),
+            ),
+          ),
+          const SizedBox(width: 6),
+          AppTooltip(
+            message: 'Invert mask',
+            child: EditorSwitch(
+              key: invertedKey,
+              value: inverted,
+              enabled: canMutate,
+              onChanged: (_) => onToggleInverted(),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _TimelineMaskMiniButton(
+            key: moveUpKey,
+            icon: LucideIcons.chevronUp,
+            enabled: canMutate && canMoveUp,
+            onPressed: onMoveUp,
+          ),
+          const SizedBox(width: 4),
+          _TimelineMaskMiniButton(
+            key: moveDownKey,
+            icon: LucideIcons.chevronDown,
+            enabled: canMutate && canMoveDown,
+            onPressed: onMoveDown,
+          ),
+          const SizedBox(width: 4),
+          _TimelineMaskMiniButton(
+            key: removeKey,
+            icon: LucideIcons.x,
+            enabled: canMutate,
+            onPressed: onRemove,
+          ),
+        ],
       ),
     );
   }
@@ -3049,7 +3023,6 @@ class _TimelineMaskMiniButton extends StatelessWidget {
       width: 20,
       height: 20,
       child: Button(
-        key: key,
         onPressed: enabled ? onPressed : null,
         style: ButtonStyle(
           variance: ButtonVariance.ghost.copyWith(

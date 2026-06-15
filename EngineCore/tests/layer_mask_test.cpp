@@ -305,6 +305,63 @@ TEST(LayerMaskTest, SettersTargetSpecificSlotAndClampOpacity) {
       std::numeric_limits<float>::infinity()));
 }
 
+TEST(LayerMaskTest, MaskOpacityAndFeatherUseSharedAnimationChannels) {
+  MaskHarness h;
+  AnimationAPP::LayerMaskSlot first_slot;
+  AnimationAPP::LayerMaskSlot second_slot;
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_a_id, 0u,
+                                           &first_slot));
+  ASSERT_TRUE(AnimationAPP::add_layer_mask(h.document, h.composition_id,
+                                           h.target_id, h.source_b_id, 0u,
+                                           &second_slot));
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_opacity(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id, 0.25f));
+  ASSERT_TRUE(AnimationAPP::set_layer_mask_feather(
+      h.document, h.composition_id, h.target_id, second_slot.slot_id, 2.0f));
+
+  EXPECT_TRUE(AnimationAPP::toggle_layer_property_animation(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 0u, 0u));
+  EXPECT_FALSE(AnimationAPP::toggle_layer_property_animation(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 2u, 0u));
+  EXPECT_FALSE(AnimationAPP::set_layer_property_keyframe(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 1u, 2u,
+      AnimationAPP::FrameTime{0}, 1.0f));
+
+  ASSERT_TRUE(AnimationAPP::set_layer_property_keyframe(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 1u, 0u,
+      AnimationAPP::FrameTime{0}, 0.2f));
+  ASSERT_TRUE(AnimationAPP::set_layer_property_keyframe(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 1u, 0u,
+      AnimationAPP::FrameTime{10}, 0.8f));
+  ASSERT_TRUE(AnimationAPP::set_layer_property_keyframe(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 1u, 1u,
+      AnimationAPP::FrameTime{0}, 2.0f));
+  ASSERT_TRUE(AnimationAPP::set_layer_property_keyframe(
+      h.document, h.composition_id, h.target_id,
+      AnimationAPP::PropertyDomain::LayerMask, 1u, 1u,
+      AnimationAPP::FrameTime{10}, 8.0f));
+
+  bool has_animated_value = false;
+  const std::vector<AnimationAPP::LayerMaskSlot> slots =
+      AnimationAPP::evaluate_layer_mask_slots(
+          *h.target(), AnimationAPP::FrameTime{5}, &has_animated_value);
+
+  ASSERT_TRUE(has_animated_value);
+  ASSERT_EQ(slots.size(), 2u);
+  EXPECT_EQ(slots[1].slot_id, second_slot.slot_id);
+  EXPECT_FLOAT_EQ(slots[1].opacity, 0.5f);
+  EXPECT_FLOAT_EQ(slots[1].feather_radius, 5.0f);
+  EXPECT_FLOAT_EQ(h.target()->masks[1].opacity, 0.25f);
+  EXPECT_FLOAT_EQ(h.target()->masks[1].feather_radius, 2.0f);
+}
+
 TEST(LayerMaskTest, DeleteSourceLayerCascadesMatchingSlotsOnly) {
   MaskHarness h;
   AnimationAPP::LayerMaskSlot first_slot;

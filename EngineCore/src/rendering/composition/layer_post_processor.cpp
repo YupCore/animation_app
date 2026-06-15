@@ -37,9 +37,8 @@ bool has_mask_stage(const LayerPostProcessRequest& request) {
         return false;
     }
     for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
-        if (mask_source.slot &&
-            mask_source.slot->source_layer_id != 0u &&
-            mask_source.slot->enabled) {
+        if (mask_source.slot.source_layer_id != 0u &&
+            mask_source.slot.enabled) {
             return true;
         }
     }
@@ -309,15 +308,14 @@ bool LayerPostProcessor::executeMaskStage(
     Framebuffer* current_output = &m_mask_output;
     bool applied_any = false;
     for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
-        if (!mask_source.slot ||
-            mask_source.slot->source_layer_id == 0u ||
-            !mask_source.slot->enabled) {
+        if (mask_source.slot.source_layer_id == 0u ||
+            !mask_source.slot.enabled) {
             continue;
         }
         if (!m_mask_pass.apply(LayerMaskPassRequest{
                 &request.raster_source->render_transform,
                 current_source,
-                mask_source.slot,
+                &mask_source.slot,
                 mask_source.source_framebuffer
                     ? &mask_source.render_transform
                     : nullptr,

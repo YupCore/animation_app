@@ -89,9 +89,12 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     final transformProperty = propertyId.transformProperty;
     final autoCreateAudioChannels =
         propertyId.domain == EngineAnimatedPropertyDomain.layerAudio;
+    final autoCreateMaskChannels =
+        propertyId.domain == EngineAnimatedPropertyDomain.layerMask;
     if (before.isEmpty &&
         transformProperty == null &&
-        !autoCreateAudioChannels) {
+        !autoCreateAudioChannels &&
+        !autoCreateMaskChannels) {
       state = state.copyWith(
         errorMessage: () =>
             'Effect animation needs an existing animated channel.',
@@ -103,13 +106,20 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     }
     try {
       if (before.isEmpty &&
-          (transformProperty != null || autoCreateAudioChannels)) {
-        final componentCount = transformProperty?.componentCount ?? 1;
-        for (
-          var componentIndex = 0;
-          componentIndex < componentCount;
-          componentIndex += 1
-        ) {
+          (transformProperty != null ||
+              autoCreateAudioChannels ||
+              autoCreateMaskChannels)) {
+        final componentIndexes = propertyId.componentIndexFilter != null
+            ? [propertyId.componentIndexFilter!]
+            : [
+                for (
+                  var componentIndex = 0;
+                  componentIndex < (transformProperty?.componentCount ?? 1);
+                  componentIndex += 1
+                )
+                  componentIndex,
+              ];
+        for (final componentIndex in componentIndexes) {
           await ref
               .read(engineServiceProvider.notifier)
               .togglePropertyAnimation(
@@ -605,6 +615,23 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     TimelineAnimatedPropertyId propertyId,
     int componentIndex,
   ) {
+    if (propertyId.domain == EngineAnimatedPropertyDomain.layerMask) {
+      final slots = state.maskStacksByTargetLayerId[layer.id]?.slots;
+      final slot =
+          slots != null &&
+              propertyId.slotIndex >= 0 &&
+              propertyId.slotIndex < slots.length
+          ? slots[propertyId.slotIndex]
+          : null;
+      if (slot == null) {
+        return 0;
+      }
+      return switch (componentIndex) {
+        0 => slot.opacity,
+        1 => slot.featherRadius,
+        _ => 0,
+      };
+    }
     final groups = state.animatedPropertyGroupsByLayerId[layer.id] ?? const [];
     return timelineSamplePropertyComponentValue(
       layer: layer,

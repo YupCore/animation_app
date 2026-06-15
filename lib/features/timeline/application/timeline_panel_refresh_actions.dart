@@ -41,6 +41,9 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       expandedTransformLayerIds: keepCurrentRows
           ? state.expandedTransformLayerIds
           : const {},
+      expandedMaskLayerIds: keepCurrentRows
+          ? state.expandedMaskLayerIds
+          : const {},
       selectedCels: keepCurrentRows ? state.selectedCels : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
       maskStacksByTargetLayerId: keepCurrentRows
@@ -135,6 +138,12 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       expandedTransformLayerIds: sameComposition
           ? {
               for (final layerId in state.expandedTransformLayerIds)
+                if (availableLayerIds.contains(layerId)) layerId,
+            }
+          : <int>{},
+      expandedMaskLayerIds: sameComposition
+          ? {
+              for (final layerId in state.expandedMaskLayerIds)
                 if (availableLayerIds.contains(layerId)) layerId,
             }
           : <int>{},
@@ -248,6 +257,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         state.selectedLayerIds.isEmpty &&
         state.expandedLayerIds.isEmpty &&
         state.expandedTransformLayerIds.isEmpty &&
+        state.expandedMaskLayerIds.isEmpty &&
         _selectionState.primaryProperty == null &&
         _selectionState.selectedKeyframes.isEmpty &&
         _selectionState.keyframeAnchor == null &&

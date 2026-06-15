@@ -14,7 +14,7 @@
 namespace AnimationAPP {
 
 struct LayerMaskSourceInput {
-    const LayerMaskSlot* slot = nullptr;
+    LayerMaskSlot slot;
     const Framebuffer* source_framebuffer = nullptr;
     LayerRenderTransform render_transform;
 };

@@ -156,6 +156,8 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
             2u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerAudio),
             3u);
+  EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerMask),
+            4u);
 
   AnimationAPP::PropertyAddress address;
   address.composition_id = 7u;
