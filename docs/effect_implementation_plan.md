@@ -75,22 +75,30 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 ### Touches
 
 - **NEW** `EngineCore/include/project/effect_package.h` — pure data types per S30:
-  - `EffectPackage`, `EffectManifest` (top-level fields)
+  - `EffectPackage` — top-level fields. Single canonical type (no separate "manifest" type). Owns ADL `to_json` / `from_json` declared in the same header, same namespace. Single source of truth for both the in-memory form and the wire JSON shape.
   - `EffectParameterGroup`, `EffectParameter` (S9–S12), `EffectEnumChoice`
-  - `EffectParameterValue` (variant: `bool`, `int`, `float`, `string`, `vec2`, `vec4`, `enum-int`, `percent-float`) — the runtime value twin of an `EffectParameter` definition
+  - `EffectParameterValue` (variant: `bool`, `int`, `float`, `string`, `vec2`, `vec4`, `enum-int`, `percent-float`) — canonical runtime form of a parameter value. JSON is wire format per S11; GLSL uniform type is per `type` field. `angle` encodes degrees on the wire, radians in the variant — conversion happens at the JSON↔variant boundary. `color` is `[r,g,b,a]` linear on the wire, stored as `vec4` in the variant. Single source of truth: the C++ variant.
   - `EffectAsset` (S13), `EffectScratchBuffer` (S14) — `format` field is `EffectScratchFormat` enum, not a string
   - `enum class EffectScratchFormat { Rgba8, Rgba16f, R8, R16f }` with `from_string` / `to_string` (S14)
   - `EffectProgram` (S15), `EffectOperation` (S16)
   - `EffectDiagnostic` (S29)
-  - All POD/strings/enums. No GL. No JSON. No `nlohmann/json` include.
+  - All POD/strings/enums/variants. No GL. Includes `nlohmann/json.hpp` only for the ADL `to_json` / `from_json` declarations (the dependency is already linked). Includes `<filesystem>` for path-bearing fields; all effect-system path manipulation uses `std::filesystem::path` (C++17) end-to-end, no raw `std::string` paths, no platform separators.
+  - `EffectPackage::from_json(const nlohmann::json&)` parses with `std::string_view` over JSON object keys (lifetime scoped to the parse, never stored).
+  - `[[nodiscard]]` on all public loaders and parsers — silent-discard is a bug.
 - **NEW** `EngineCore/src/project/effect_package.cpp` — defaults, type predicates, validation helpers (pure functions over the data types).
 - **NEW** `EngineCore/include/project/effect_package_loader.h` + **NEW** `EngineCore/src/project/effect_package_loader.cpp`:
-  - `load_package_from_directory(fs::path package_root) -> LoadResult<EffectPackage>`
+  - `[[nodiscard]] std::variant<EffectPackage, std::vector<EffectDiagnostic>> load_package_from_directory(const std::filesystem::path& package_root);`
   - JSON parsing via `nlohmann::json` (already linked, see `EngineCore/CMakeLists.txt:21,222,233`)
   - Path-safety checks (S28): reject absolute paths, reject `..`, require paths under package root
   - Field validation per S28: required fields, type enums, default-value type checks, enum choice uniqueness
   - Include cycle detection (S22) via DFS on package files
-  - Returns a `LoadResult` carrying either a fully validated `EffectPackage` or a `vector<EffectDiagnostic>` (S29)
+  - Returns `std::variant<EffectPackage, std::vector<EffectDiagnostic>>` (C++17) — either a fully validated `EffectPackage` or the diagnostics that prevented validation per S29. Callers handle both via `std::visit` / `std::get`; no silent "got something back" path. Constructed with `std::in_place_type<T>`:
+    ```cpp
+    if (validation_ok) {
+        return {std::in_place_type<EffectPackage>, std::move(pkg)};
+    }
+    return {std::in_place_type<std::vector<EffectDiagnostic>>, std::move(diagnostics)};
+    ```
 - **NEW** `EngineCore/tests/effect_package_test.cpp` (non-GL, joins `engine_core_tests`):
   - `LoadValidGrungeSucceeds` — feed a fixture directory under `EngineCore/tests/test_assets/`
   - `LoadMissingManifestFails`
@@ -136,7 +144,9 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - Non-cryptographic is fine here: package hash is a content fingerprint for cache invalidation, not a security token. Collision risk is negligible for the small N of files per package.
 - **NEW** `EngineCore/src/project/effect_package_index.{h,cpp}`:
   - Owns `std::vector<EffectPackage> m_packages` + `std::vector<EffectDiagnostic> m_diagnostics`
-  - `void rebuild(fs::path bundled_root, fs::path user_root)` — S4 order
+  - `void rebuild(const std::filesystem::path& bundled_root, const std::filesystem::path& user_root)` — S4 order
+  - `[[nodiscard]] const EffectPackage* find_by_id(std::string_view id) const` — returns `nullptr` if not present. `std::string_view` lookup key, no allocation.
+  - C++ wrapper for `engine_get_effect_package_list` returns `std::optional<std::string>` — `std::nullopt` = "engine not initialized or no index built", non-empty = JSON payload (possibly `[]`). The C ABI writes to caller-supplied buffer; `std::optional` distinguishes "no JSON" from "empty JSON list" at the C++ layer.
   - Computes per-package `lastKnownPackageHash` (S25) from sorted-concat of `effect.json` + every `shaders/*` + every `include/*` (relative-path length-prefixed via `hash_combine_string` + file-content via `hash_bytes`). **`assets/*` (thumbnails, textures) are NOT hashed** — they don't affect shader cache and hashing them would force unnecessary cache invalidation on thumbnail edits.
   - Skip invalid user packages, keep bundled one (S4 step 4)
   - Thread-affine: rebuilt only on engine init, then read-only
@@ -250,28 +260,39 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 - **NEW** `EngineCore/include/effects/effect_package_runtime.h` + `src/effects/effect_package_runtime.cpp`:
   - Owns one `CompiledEffectProgram` per program-id in the package (Phase 3 output, cached by package id + source hash)
-  - `ensure_assets_loaded(fs::path package_root, EffectPackage&)` — loads `assets[].file` into GL textures, applies `colorSpace` decode (S6), `wrap`/`filter`/`mipmaps` (S13)
-  - `ensure_scratch_allocated(width, height, const std::vector<EffectScratchBuffer>&, std::unordered_map<scratch_id, Framebuffer>&)` (S14)
+  - `CompiledProgram* program_handle(std::string_view program_id)` — `std::string_view` lookup key, no allocation. Returns `nullptr` if program id not declared.
+  - `ensure_assets_loaded(const std::filesystem::path& package_root, const EffectPackage&)` — loads `assets[].file` into GL textures, applies `colorSpace` decode (S6), `wrap`/`filter`/`mipmaps` (S13)
+  - `ensure_scratch_allocated(int width, int height, const std::vector<EffectScratchBuffer>&, std::unordered_map<scratch_id, Framebuffer>&)` (S14)
   - `release()` and `recreate()` follow existing GL context-loss pattern (see `Shader::recreate`)
 - **NEW** `EngineCore/include/effects/effect_instance_state.h` + `src/effects/effect_instance_state.cpp`:
   - Per-`LoadedEffectInstance` CPU state:
-    - `std::string effect_id, version, package_hash` (S25)
+    - `std::string effect_id, version`
+    - `std::optional<std::string> package_hash` (S25) — `std::nullopt` = effect missing from index (S26 pass-through path); `has_value()` answers "did the loaded effect have a known package at last render?"
     - `std::unordered_map<parameter_id, EffectParameterValue>` (S9–S12)
     - `std::unordered_map<scratch_id, Framebuffer>` (S14)
-    - `Framebuffer previous_frame_texture` (S24)
+    - `std::optional<Framebuffer> previous_frame_texture` (S24) — `std::nullopt` = first frame / seek / cache miss; executor substitutes transparent black fallback
     - `bool first_frame = true`
   - Bind/unbind helpers that produce a `FrameBinding` table for the executor (sample-key → texture-id + transform)
   - `fallback_image_for(reference)` per S18 fallbacks (mask→white, backdrop/previous→transparent black)
 - **NEW** `EngineCore/include/effects/effect_executor.h` + `src/effects/effect_executor.cpp`:
   - `execute(const EffectPackage&, EffectInstanceState&, const EffectOperation&, const FrameBindingTable&, ...)` — runs one operation
-  - Two operations in V1 (the `op` discriminator on `EffectOperation`):
-    - `EffectOperation::op == "shader"` (S18) — binds program, binds samplers, sets per-sample-key `u_<key>` uniforms + per-sampler transforms, sets parameter uniforms (S11 type mapping), draws `FullscreenTriangle` to target FBO
-    - `EffectOperation::op == "builtin.gaussianBlur"` (S19) — uses the existing 2-pass separable approach but driven by the package's own scratch buffer and the `radius` setting (which can be a literal or `$paramId`, resolved by `EffectOperation::resolve_settings(const EffectInstanceState&)` before dispatch)
+  - Two operations in V1 (the `op` discriminator on `EffectOperation`, single source of truth in a `constexpr` set):
+    - `EffectOperation::op == kEffectOpShader` (S18) — binds program, binds samplers, sets per-sample-key `u_<key>` uniforms + per-sampler transforms, sets parameter uniforms (S11 type mapping), draws `FullscreenTriangle` to target FBO
+    - `EffectOperation::op == kEffectOpBuiltinGaussianBlur` (S19) — uses the existing 2-pass separable approach but driven by the package's own scratch buffer and the `radius` setting (which can be a literal or `$paramId`, resolved by `EffectOperation::resolve_settings(const EffectInstanceState&)` before dispatch)
+  - Op names live in `EngineCore/include/effects/effect_ops.h` as `inline constexpr std::string_view kEffectOpShader = "shader";` and `kEffectOpBuiltinGaussianBlur = "builtin.gaussianBlur";` plus an `inline constexpr std::array kValidEffectOps = {kEffectOpShader, kEffectOpBuiltinGaussianBlur};`. The loader validates `op` against `kValidEffectOps`; the executor's switch keys off the same constants; tests iterate `kValidEffectOps` to assert coverage (no op dispatched, no op in the manifest, no orphan in the switch).
   - Time uniform injection per S23 happens at the executor when constructing the per-frame `FrameBindingTable`
 - **MODIFY** `EngineCore/include/rendering/passes/effect_pass.h` + `src/rendering/passes/effect_pass.cpp`:
   - **DELETE** the file. The two methods (`applyColorMultiply`, `applyFastBlur`), the two shader fields, and the entire `EffectPass` class go away.
 - **MODIFY** `EngineCore/include/rendering/composition/layer_post_processor.h` + `src/rendering/composition/layer_post_processor.cpp`:
-  - Replace `m_effect_pass` member with `m_effect_executor` + `m_runtimes` (an `unordered_map<effect_id, std::unique_ptr<EffectPackageRuntime>>`, lazy-allocate on first use)
+  - Replace `m_effect_pass` member with `m_effect_executor` + `m_runtimes` (an `unordered_map<std::string, std::unique_ptr<EffectPackageRuntime>>`, lazy-allocate on first use). Hot-path lookup uses `if (init; cond)`:
+    ```cpp
+    if (auto it = m_runtimes.find(effect_id); it != m_runtimes.end()) {
+        return it->second.get();
+    }
+    return m_runtimes
+        .emplace(effect_id, std::make_unique<EffectPackageRuntime>(...))
+        .first->second.get();
+    ```
   - Replace `m_effect_output` / `m_effect_scratch` with a per-instance scratch FBO table
   - `executeEffectChain` (lines 402–484 of current cpp) is rewritten:
     - Resolve `Layer::effect_stack` instances to `EffectInstanceState` lookups (kept in a side table on the post-processor, keyed by `(layer_id, effect_index)`, rebuilt when `mark_layer_effect_stack_changed` fires)
@@ -345,6 +366,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - `is_supported_layer_kind` and `is_renderable_layer` extended
 - **MODIFY** `EngineCore/src/rendering/composition/layer_post_processor.cpp`:
   - `process()` (lines 119–154): for adjustment layers, the order is `executeBackdropCaptureStage` (new) → `executeMaskStage` (existing, runs **before** effects) → `executeEffectStage` (existing). For non-adjustment layers, mask stays after effects (existing behavior).
+  - `std::optional<Framebuffer> executeBackdropCaptureStage()` — returns `std::nullopt` for non-adjustment layers (no capture); returns the snapshot FBO for adjustment layers. `std::optional` makes the absent state explicit and avoids a sentinel `Framebuffer{}`.
   - `executeBackdropCaptureStage` snapshots the current compositor accumulator into a temporary FBO and threads it into the effect executor's `FrameBindingTable` as `backdrop`.
   - The mask stage's coverage FBO is exposed to the effect executor as `mask` in the same `FrameBindingTable`.
 - **MODIFY** `EngineCore/src/rendering/composition/composition_renderer.cpp`:
@@ -433,7 +455,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 - **MODIFY** `EngineCore/include/engine_api.h`:
   - New struct `EngineAddLayerEffectParams` carrying `composition_id, layer_id, package_id, version, parameters_map` (JSON-encoded parameter map)
   - New struct `EngineUpdateLayerEffectParams` carrying `composition_id, layer_id, effect_index, parameters_map`
-  - New struct `EngineEffectPackageSummary` (id, version, name, category, thumbnail_ref, bounds_expansion, time_dependent) — used only by the engine-internal "scan result" path; the public ABI is JSON-out
+  - No `EngineEffectPackageSummary` struct in the C ABI — the public surface for package lists is JSON-only via `engine_get_effect_package_list`. If an internal typed summary is ever needed, it belongs in a non-ABI header (e.g. `EngineCore/include/effects/effect_package_summary.h`), not the C ABI.
   - New functions (no `_v2` suffix — old int shape is deleted in this phase, so the canonical name carries the new shape):
     - `engine_add_layer_effect` (replaces int+4-float variant)
     - `engine_update_layer_effect` (replaces int+4-float variant)
