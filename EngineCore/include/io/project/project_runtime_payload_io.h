@@ -14,7 +14,7 @@ struct LoadedPaintPayload {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     DrawingId drawing_id = kInvalidDrawingId;
-    LinearRgba16Image image;
+    LinearRgba16Image stored_image;
 };
 
 bool save_project_runtime_payloads(

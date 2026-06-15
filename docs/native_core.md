@@ -234,17 +234,19 @@ Debug env vars:
 
 ## 10. Color, Alpha, And Source Sampling
 
-Paint-layer textures and composition targets store straight linear RGBA unless explicitly stated otherwise. Scratch targets may store coverage or premultiplied intermediate color, but only locally; convert before writing to paint-layer/composition storage.
+Brush scratch/filter outputs stay straight linear RGBA, but paint-layer storage, canonical raster tiles, tiled-layer assembly targets, and composition targets now store premultiplied linear RGBA. Convert once at the layer writeback boundary before the data re-enters stored layer/composition ownership.
 
 UI, bridge, and serialized colors are display sRGB unless explicitly named linear. Decode once at the render boundary before writing linear targets. Encode once when exporting or presenting to RGBA8 display/readback buffers. CPU code should use `rendering/color_space.h`; GLSL should include `color_space.glsl`.
 
+Project raster payload chunks now serialize stored premultiplied linear RGBA16F words directly. Do not add straight-alpha save/load conversions or old-version file readers.
+
 Rules:
 
-- Stored paint-layer pixels are straight RGBA: `rgb` color, `a` coverage.
+- Stored paint-layer/composition pixels are premultiplied RGBA: `rgb = color * a`, `a = coverage`.
 - Composition background and brush setting colors are UI/API sRGB values; decode before rendering.
-- Layer composition samples straight RGBA and uses alpha-over.
+- Layer composition samples premultiplied RGBA and uses premultiplied alpha-over.
 - Brush/smudge/blur shaders may premultiply locally for kernels/filtering/accumulation.
-- Composite/writeback shaders must output straight RGBA.
+- Brush/filter outputs may stay straight, but composite/writeback into stored layer/composition targets must output premultiplied RGBA.
 - Composition/paint intermediates should use float linear formats such as `GL_RGBA16F`.
 - Final viewport/readback/raster-thumbnail targets may use `GL_RGBA8` after explicit linear-to-sRGB encoding.
 - Manual straight alpha-over must divide by resulting alpha. `mix(dst.rgb, src.rgb, srcAlpha)` is only valid when `dst.a == 1`.

@@ -124,6 +124,23 @@ vec4 blendCompositeStraight(
     return vec4(clamp(outPremul / outAlpha, 0.0, 1.0), outAlpha);
 }
 
+vec4 blendCompositePremul(
+    vec3 sourceRgb,
+    float sourceAlpha,
+    vec4 destinationPremul,
+    vec3 blendedRgb) {
+    float srcAlpha = clamp(sourceAlpha, 0.0, 1.0);
+    float dstAlpha = clamp(destinationPremul.a, 0.0, 1.0);
+    return vec4(
+        clamp(
+            sourceRgb * srcAlpha * (1.0 - dstAlpha) +
+            destinationPremul.rgb * (1.0 - srcAlpha) +
+            blendedRgb * srcAlpha * dstAlpha,
+            0.0,
+            1.0),
+        srcAlpha + dstAlpha * (1.0 - srcAlpha));
+}
+
 vec3 applyBlendModeSrgbCore(int mode, vec3 source, vec3 destination) {
     switch (mode) {
         case BLEND_DARKEN: return min(destination, source);
@@ -180,22 +197,26 @@ vec3 applyBlendModeSrgbCore(int mode, vec3 source, vec3 destination) {
     }
 }
 
-vec4 blendCompositeStraightLinear(
+vec4 blendCompositePremulLinear(
     int mode,
     vec3 sourceLinearRgb,
     float sourceAlpha,
-    vec4 destinationLinear) {
+    vec4 destinationPremulLinear) {
     if (!blendModeUsesSrgbCore(mode)) {
-        return alphaOverStraight(sourceLinearRgb, sourceAlpha, destinationLinear);
+        return alphaOverPremul(
+            vec4(sourceLinearRgb * sourceAlpha, sourceAlpha),
+            destinationPremulLinear);
     }
 
+    vec4 destinationStraightLinear = premulToStraight(destinationPremulLinear);
     vec3 sourceSrgb = linearToSrgb(sourceLinearRgb);
-    vec3 destinationSrgb = linearToSrgb(destinationLinear.rgb);
+    vec3 destinationSrgb = linearToSrgb(destinationStraightLinear.rgb);
     vec3 blendedSrgb = applyBlendModeSrgbCore(mode, sourceSrgb, destinationSrgb);
     vec4 resultSrgb = blendCompositeStraight(
         sourceSrgb,
         sourceAlpha,
-        vec4(destinationSrgb, destinationLinear.a),
+        vec4(destinationSrgb, destinationStraightLinear.a),
         blendedSrgb);
-    return vec4(srgbToLinear(resultSrgb.rgb), resultSrgb.a);
+    vec3 resultLinear = srgbToLinear(resultSrgb.rgb);
+    return vec4(resultLinear * resultSrgb.a, resultSrgb.a);
 }

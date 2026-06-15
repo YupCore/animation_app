@@ -3376,7 +3376,7 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_raster_layer;
+    source.read_layer_stored_rgba16f = read_unexpected_raster_layer;
 
     const std::filesystem::path save_path =
         std::filesystem::path(m_docs_path) / "media_summary_roundtrip.aapp";

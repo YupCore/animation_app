@@ -20,7 +20,7 @@ Framebuffer* ensure_composite_scratch(
     Framebuffer& scratch = scratch_by_depth[render_depth];
     if (!ensure_framebuffer_target(
             scratch,
-            "CompositionStraightScratch",
+            "CompositionPremulScratch",
             make_linear_canvas_desc(width, height))) {
         return nullptr;
     }

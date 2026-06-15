@@ -6,7 +6,6 @@
 
 uniform sampler2D uCanvasState;
 uniform vec2 uCanvasTexelSize;
-uniform int uCanvasStatePremulLinear;
 
 vec2 targetUvFromTopLeftPoint(vec2 point) {
     return vec2(point.x * uCanvasTexelSize.x, 1.0 - point.y * uCanvasTexelSize.y);
@@ -24,27 +23,11 @@ vec2 targetUvVectorFromTopLeftVector(vec2 vector) {
 vec4 fetchCanvasPremul(ivec2 pixel) {
     ivec2 canvasSize = textureSize(uCanvasState, 0);
     ivec2 p = clamp(pixel, ivec2(0), canvasSize - ivec2(1));
-    vec4 c = texelFetch(uCanvasState, p, 0);
-    if (uCanvasStatePremulLinear != 0) {
-        return c;
-    }
-    if (c.a <= 1e-6) {
-        return vec4(0.0);
-    }
-    return vec4(c.rgb * c.a, c.a);
+    return texelFetch(uCanvasState, p, 0);
 }
 
 vec4 sampleCanvasPremul(vec2 uv) {
-    if (uCanvasStatePremulLinear != 0) {
-        return texture(uCanvasState, uv);
-    }
-    ivec2 canvasSize = textureSize(uCanvasState, 0);
-    vec2 pixel = uv * vec2(canvasSize) - vec2(0.5);
-    ivec2 base = ivec2(floor(pixel));
-    vec2 t = fract(pixel);
-    vec4 row0 = mix(fetchCanvasPremul(base), fetchCanvasPremul(base + ivec2(1, 0)), t.x);
-    vec4 row1 = mix(fetchCanvasPremul(base + ivec2(0, 1)), fetchCanvasPremul(base + ivec2(1, 1)), t.x);
-    return mix(row0, row1, t.y);
+    return texture(uCanvasState, uv);
 }
 
 vec4 sampleCanvasAtLayerPointPremul(vec2 point) {

@@ -3872,7 +3872,7 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
   state.opacity = 1.0f;
   ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
       state, source_red.getColorTexture()->getID(), glm::vec4(0.0f), target));
-  ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+  ASSERT_TRUE(composite_pass.compositeRasterLayer(
       state, source_blue.getColorTexture()->getID(), target, scratch));
   std::vector<unsigned char> pixel =
       scratch.getColorTexture()->read(2, 2, 1, 1);
@@ -3885,7 +3885,7 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
   composite_pass.beginCompositionTarget(target, glm::vec4(0.0f));
   ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
       state, source_blue.getColorTexture()->getID(), glm::vec4(0.0f), target));
-  ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+  ASSERT_TRUE(composite_pass.compositeRasterLayer(
       state, source_red.getColorTexture()->getID(), target, scratch));
   pixel = scratch.getColorTexture()->read(2, 2, 1, 1);
   ASSERT_EQ(pixel.size(), 4u);
@@ -3898,7 +3898,7 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
   ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
       state, source_red.getColorTexture()->getID(), glm::vec4(0.0f), target));
   state.opacity = 0.5f;
-  ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
+  ASSERT_TRUE(composite_pass.compositeRasterLayer(
       state, source_blue.getColorTexture()->getID(), target, scratch));
   pixel = scratch.getColorTexture()->read(2, 2, 1, 1);
   ASSERT_EQ(pixel.size(), 4u);
@@ -3909,20 +3909,13 @@ TEST_F(WglOpenGLFixture, LayerCompositePassRespectsLayerOrderAndOpacity) {
 }
 
 TEST_F(WglOpenGLFixture,
-       LayerCompositeStraightKeepsTransparentBackgroundRgbOutOfResult) {
+       LayerCompositePremulKeepsTransparentBackgroundRgbBoundToAlpha) {
   if (!supportsShaders() || !supportsFramebuffers()) {
     GTEST_SKIP() << "Required GL APIs unavailable";
   }
 
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-
-  AnimationAPP::Framebuffer destination;
-  ASSERT_TRUE(destination.create("layer_straight_destination", 4, 4, false,
-                                 GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST,
-                                 GL_CLAMP_TO_EDGE));
-  AnimationAPP::GlHelpers::clearFramebuffer(destination, 1.0f, 1.0f, 1.0f,
-                                            0.0f);
 
   AnimationAPP::Framebuffer output;
   ASSERT_TRUE(output.create("layer_straight_output", 4, 4, false, GL_RGBA16F,
@@ -3946,16 +3939,81 @@ TEST_F(WglOpenGLFixture,
   state.opacity = 1.0f;
   state.composition_to_local = glm::mat3(1.0f);
 
-  ASSERT_TRUE(composite_pass.compositeRasterLayerStraight(
-      state, source.getColorTexture()->getID(), destination, output));
+  ASSERT_TRUE(composite_pass.compositeRasterLayerOverColor(
+      state,
+      source.getColorTexture()->getID(),
+      glm::vec4(1.0f, 1.0f, 1.0f, 0.0f),
+      output));
 
   const std::vector<unsigned char> pixel =
       output.getColorTexture()->read(2, 2, 1, 1);
   ASSERT_EQ(pixel.size(), 4u);
-  EXPECT_GT(pixel[0], 240u);
+  EXPECT_NEAR(static_cast<int>(pixel[0]), 128, 8);
   EXPECT_LT(pixel[1], 16u);
   EXPECT_LT(pixel[2], 16u);
   EXPECT_NEAR(static_cast<int>(pixel[3]), 128, 8);
+}
+
+TEST_F(WglOpenGLFixture,
+       PaintLayerRuntimeAndTiledRuntimeKeepPublicIoStraightWhileStorageIsPremul) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 2;
+  std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSize * kSize * 4), 0u);
+  for (std::size_t index = 0; index < pixels.size(); index += 4u) {
+    pixels[index + 0u] = 255u;
+    pixels[index + 3u] = 128u;
+  }
+
+  AnimationAPP::PaintLayerRuntime canvas;
+  ASSERT_TRUE(canvas.initialize(kSize, kSize));
+  ASSERT_TRUE(AnimationAPP::import_paint_layer_rgba8_for_test(
+      canvas, pixels.data(), kSize, kSize, /*pixels_top_to_bottom=*/true));
+  const std::array<unsigned char, 4u> stored_canvas_pixel =
+      animationapp_test::readTexturePixelTopLeft(
+          canvas.cleanSourceFramebuffer()->getColorTexture()->getID(),
+          kSize,
+          0,
+          0);
+  EXPECT_NEAR(static_cast<int>(stored_canvas_pixel[0]), 128, 8);
+  EXPECT_LT(stored_canvas_pixel[1], 16u);
+  EXPECT_LT(stored_canvas_pixel[2], 16u);
+  EXPECT_NEAR(static_cast<int>(stored_canvas_pixel[3]), 128, 8);
+
+  std::vector<std::uint8_t> exported_canvas;
+  ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(canvas, &exported_canvas));
+  EXPECT_EQ(exported_canvas[0], 255u);
+  EXPECT_EQ(exported_canvas[1], 0u);
+  EXPECT_EQ(exported_canvas[2], 0u);
+  EXPECT_NEAR(static_cast<int>(exported_canvas[3]), 128, 1);
+
+  AnimationAPP::TiledRasterRuntime runtime;
+  ASSERT_TRUE(runtime.initialize(kSize, kSize));
+  ASSERT_TRUE(AnimationAPP::import_tiled_raster_runtime_rgba8_for_test(
+      runtime, pixels.data(), kSize, kSize, /*pixels_top_to_bottom=*/true));
+  const AnimationAPP::RasterTileRuntime* tile = runtime.findTile({0, 0});
+  ASSERT_NE(tile, nullptr);
+  ASSERT_TRUE(tile->framebuffer.isValid());
+  const std::array<unsigned char, 4u> stored_tile_pixel =
+      animationapp_test::readTexturePixelTopLeft(
+          tile->framebuffer.getColorTexture()->getID(),
+          tile->framebuffer.getHeight(),
+          0,
+          0);
+  EXPECT_NEAR(static_cast<int>(stored_tile_pixel[0]), 128, 8);
+  EXPECT_LT(stored_tile_pixel[1], 16u);
+  EXPECT_LT(stored_tile_pixel[2], 16u);
+  EXPECT_NEAR(static_cast<int>(stored_tile_pixel[3]), 128, 8);
+
+  std::vector<std::uint8_t> exported_runtime;
+  ASSERT_TRUE(AnimationAPP::export_tiled_raster_runtime_rgba8_for_test(
+      runtime, &exported_runtime));
+  EXPECT_EQ(exported_runtime[0], 255u);
+  EXPECT_EQ(exported_runtime[1], 0u);
+  EXPECT_EQ(exported_runtime[2], 0u);
+  EXPECT_NEAR(static_cast<int>(exported_runtime[3]), 128, 1);
 }
 
 TEST_F(WglOpenGLFixture, LayerCompositeBlendModesUseSrgbCoreMath) {
@@ -4035,15 +4093,16 @@ TEST_F(WglOpenGLFixture, LayerCompositeBlendModesRespectTransparentBackdrop) {
   ASSERT_TRUE(destination.create("layer_blend_transparent_destination", kSize,
                                  kSize, false, GL_RGBA16F, GL_RGBA, GL_FLOAT,
                                  GL_NEAREST, GL_CLAMP_TO_EDGE));
-  AnimationAPP::GlHelpers::clearFramebuffer(destination, 0.0f, 1.0f, 0.0f,
+  AnimationAPP::GlHelpers::clearFramebuffer(destination, 0.0f, 0.0f, 0.0f,
                                             0.0f);
 
   AnimationAPP::Framebuffer source;
   ASSERT_TRUE(source.create("layer_blend_transparent_source", kSize, kSize,
                             false, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_NEAREST,
                             GL_CLAMP_TO_EDGE));
-  AnimationAPP::GlHelpers::clearFramebuffer(source, source_r, source_g,
-                                            source_b, 0.5f);
+  AnimationAPP::GlHelpers::clearFramebuffer(source, source_r * 0.5f,
+                                            source_g * 0.5f,
+                                            source_b * 0.5f, 0.5f);
 
   AnimationAPP::Framebuffer output;
   ASSERT_TRUE(output.create("layer_blend_transparent_output", kSize, kSize,
@@ -4070,9 +4129,9 @@ TEST_F(WglOpenGLFixture, LayerCompositeBlendModesRespectTransparentBackdrop) {
   std::array<float, 4> pixel{};
   ASSERT_TRUE(AnimationAPP::GlHelpers::readFramebufferFloatRgbaPixel(
       output, 2, 2, pixel.data()));
-  EXPECT_NEAR(pixel[0], source_r, 0.01f);
-  EXPECT_NEAR(pixel[1], source_g, 0.01f);
-  EXPECT_NEAR(pixel[2], source_b, 0.01f);
+  EXPECT_NEAR(pixel[0], source_r * 0.5f, 0.01f);
+  EXPECT_NEAR(pixel[1], source_g * 0.5f, 0.01f);
+  EXPECT_NEAR(pixel[2], source_b * 0.5f, 0.01f);
   EXPECT_NEAR(pixel[3], 0.5f, 0.01f);
 }
 
@@ -8118,7 +8177,7 @@ TEST_F(WglOpenGLFixture,
           (*context->runtime_states)[binding.runtime_index];
       out_image->width = static_cast<int>(runtime.width);
       out_image->height = static_cast<int>(runtime.height);
-      return AnimationAPP::export_raster_runtime_linear_rgba16f(
+      return AnimationAPP::export_raster_runtime_stored_rgba16f(
           runtime, &out_image->pixels);
     }
     return false;
@@ -8126,7 +8185,7 @@ TEST_F(WglOpenGLFixture,
 
   AnimationAPP::ProjectRuntimeRasterSource source_io;
   source_io.user_context = &source_io_context;
-  source_io.read_layer_linear_rgba16f = read_layer;
+  source_io.read_layer_stored_rgba16f = read_layer;
 
   const std::filesystem::path project_path =
       std::filesystem::temp_directory_path() /
@@ -8138,7 +8197,7 @@ TEST_F(WglOpenGLFixture,
 
   AnimationAPP::ProjectDocument loaded_document;
   std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId,
-                         AnimationAPP::ImageRgba8>>
+                         AnimationAPP::LinearRgba16Image>>
       loaded_payloads;
 
   const auto write_layer =
@@ -8148,21 +8207,17 @@ TEST_F(WglOpenGLFixture,
     if (!user_context) {
       return false;
     }
-    AnimationAPP::ImageRgba8 decoded;
-    if (!AnimationAPP::linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
-      return false;
-    }
     auto *payloads = static_cast<std::vector<
         std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId,
-                   AnimationAPP::ImageRgba8>> *>(user_context);
+                   AnimationAPP::LinearRgba16Image>> *>(user_context);
     payloads->push_back(
-        {composition_id, layer_id, payload_id, std::move(decoded)});
+        {composition_id, layer_id, payload_id, image});
     return true;
   };
 
   AnimationAPP::ProjectRuntimeRasterSink sink_io;
   sink_io.user_context = &loaded_payloads;
-  sink_io.write_layer_linear_rgba16f = write_layer;
+  sink_io.write_layer_stored_rgba16f = write_layer;
   ASSERT_TRUE(AnimationAPP::load_project(&loaded_document, sink_io,
                                          project_path.string().c_str()));
 
@@ -8175,12 +8230,11 @@ TEST_F(WglOpenGLFixture,
   EXPECT_EQ(loaded_composition->height, static_cast<std::uint32_t>(kHeight));
 
   auto restored_canvas = std::make_unique<AnimationAPP::PaintLayerRuntime>();
-  const AnimationAPP::ImageRgba8 &restored_image =
+  const AnimationAPP::LinearRgba16Image &restored_image =
       std::get<3>(loaded_payloads[0]);
-  ASSERT_TRUE(AnimationAPP::import_paint_layer_rgba8_for_test(
-      *restored_canvas, restored_image.pixels.data(), restored_image.width,
-      restored_image.height,
-      /*pixels_top_to_bottom=*/true));
+  ASSERT_TRUE(restored_canvas->importStoredLinearRgba16(
+      restored_image.pixels.data(), restored_image.width, restored_image.height,
+      /*pixels_top_to_bottom=*/false));
 
   std::vector<AnimationAPP::RasterLayerRuntimeState> loaded_runtime_states;
   loaded_runtime_states.emplace_back();

@@ -2,6 +2,7 @@
 
 #include "common/log.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/color_space.h"
 #include "rendering/render_debug.h"
 #include "common/utilities.h"
 
@@ -268,15 +269,17 @@ void LayerCompositePass::beginCompositionTarget(
             background_rgba.a);
     }
     const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
+    const glm::vec4 premul_background =
+        color_space::straight_to_premul_rgba(background_rgba);
     GlHelpers::clearColorBuffer(
-        background_rgba.r,
-        background_rgba.g,
-        background_rgba.b,
-        background_rgba.a);
+        premul_background.r,
+        premul_background.g,
+        premul_background.b,
+        premul_background.a);
     render_debug_log_gl_errors("LayerCompositePass::beginCompositionTarget");
 }
 
-bool LayerCompositePass::compositeRasterLayerStraight(
+bool LayerCompositePass::compositeRasterLayer(
     const LayerRenderTransform& state,
     GLuint source_texture_id,
     const Framebuffer& destination,
@@ -302,7 +305,7 @@ bool LayerCompositePass::compositeRasterLayerOverColor(
         target));
 }
 
-bool LayerCompositePass::compositeTintedRasterLayerStraight(
+bool LayerCompositePass::compositeTintedRasterLayer(
     const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,
@@ -334,7 +337,7 @@ bool LayerCompositePass::compositeTintedRasterLayerOverColor(
         LayerCompositeTintMode::Monochrome));
 }
 
-bool LayerCompositePass::compositeOnionRasterLayerStraight(
+bool LayerCompositePass::compositeOnionRasterLayer(
     const LayerRenderTransform& state,
     GLuint source_texture_id,
     const glm::vec4& tint,

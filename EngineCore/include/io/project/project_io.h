@@ -9,7 +9,7 @@ namespace AnimationAPP {
 
 struct ProjectRuntimeRasterSource {
     void* user_context = nullptr;
-    bool (*read_layer_linear_rgba16f)(
+    bool (*read_layer_stored_rgba16f)(
         void* user_context,
         std::uint32_t composition_id,
         std::uint32_t layer_id,
@@ -19,7 +19,7 @@ struct ProjectRuntimeRasterSource {
 
 struct ProjectRuntimeRasterSink {
     void* user_context = nullptr;
-    bool (*write_layer_linear_rgba16f)(
+    bool (*write_layer_stored_rgba16f)(
         void* user_context,
         std::uint32_t composition_id,
         std::uint32_t layer_id,

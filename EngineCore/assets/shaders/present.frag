@@ -60,20 +60,22 @@ void main() {
                 float wx = max(0.0, min(srcX1, float(x + 1)) - max(srcX0, float(x)));
                 float weight = wx * wy;
                 vec4 sampleColor = texelFetch(uCanvas, ivec2(x, y), 0);
-                float sampleAlpha = clamp(sampleColor.a, 0.0, 1.0);
-                premul += sampleColor.rgb * sampleAlpha * weight;
-                alpha += sampleAlpha * weight;
+                premul += sampleColor.rgb * weight;
+                alpha += clamp(sampleColor.a, 0.0, 1.0) * weight;
                 weightSum += weight;
             }
         }
 
-        if (weightSum > 1e-6 && alpha > 1e-6) {
-            canvas = vec4(premul / alpha, alpha / weightSum);
+        if (weightSum > 1e-6) {
+            canvas = vec4(premul / weightSum, alpha / weightSum);
         } else {
             canvas = vec4(0.0);
         }
     }
     float alpha = clamp(canvas.a, 0.0, 1.0);
+    vec3 canvasStraight = alpha <= 1e-6
+        ? vec3(0.0)
+        : clamp(canvas.rgb / alpha, 0.0, 1.0);
     float checkerCell = 16.0;
     float checker = mod(
         floor(local.x / checkerCell) +
@@ -86,5 +88,5 @@ void main() {
     vec3 backgroundColor = uTransparencyBackgroundMode == 1
         ? uTransparencyBackgroundColor
         : checkerColor;
-    FragColor = vec4(mix(backgroundColor, linearToSrgb(canvas.rgb), alpha), 1.0);
+    FragColor = vec4(mix(backgroundColor, linearToSrgb(canvasStraight), alpha), 1.0);
 }

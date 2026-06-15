@@ -162,7 +162,7 @@ namespace AnimationAPP
             }
             NativeUndoPayloadPixels payload;
             payload.descriptor = descriptor;
-            if (!export_raster_runtime_linear_rgba16f(*runtime, &payload.pixels)) {
+            if (!export_raster_runtime_stored_rgba16f(*runtime, &payload.pixels)) {
                 return false;
             }
             metrics.exported_payload_count += 1u;
@@ -319,7 +319,7 @@ namespace AnimationAPP
                 RasterLayerRuntimeState* runtime =
                     m_rasterLayerRuntimes.findByDrawingId(payload.descriptor.drawing_id);
                 if (!runtime ||
-                    !import_raster_runtime_linear_rgba16f(
+                    !import_raster_runtime_stored_rgba16f(
                         *runtime,
                         payload.pixels.data(),
                         static_cast<int>(payload.descriptor.width),

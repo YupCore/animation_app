@@ -121,13 +121,13 @@ bool save_project_runtime_payloads(
 
         out_image->width = static_cast<int>(runtime->width);
         out_image->height = static_cast<int>(runtime->height);
-        return export_raster_runtime_linear_rgba16f(*runtime, &out_image->pixels);
+        return export_raster_runtime_stored_rgba16f(*runtime, &out_image->pixels);
     };
 
     std::pair<ProjectDocument*, RasterLayerRuntimeTable*> context{&document, &runtimes};
     ProjectRuntimeRasterSource source;
     source.user_context = &context;
-    source.read_layer_linear_rgba16f = read_layer;
+    source.read_layer_stored_rgba16f = read_layer;
     return save_project(document, source, path.c_str());
 }
 
@@ -153,14 +153,14 @@ bool load_project_runtime_payloads(
         payload.composition_id = composition_id;
         payload.layer_id = layer_id;
         payload.drawing_id = drawing_id;
-        payload.image = image;
+        payload.stored_image = image;
         payloads->push_back(std::move(payload));
         return true;
     };
 
     ProjectRuntimeRasterSink sink;
     sink.user_context = out_payloads;
-    sink.write_layer_linear_rgba16f = write_layer;
+    sink.write_layer_stored_rgba16f = write_layer;
     return load_project(out_document, sink, path.c_str());
 }
 
@@ -222,11 +222,11 @@ bool import_project_runtime_payloads(
             }
         }
 
-        if (!import_raster_runtime_linear_rgba16f(
+        if (!import_raster_runtime_stored_rgba16f(
                 *runtime,
-                payload.image.pixels.data(),
-                payload.image.width,
-                payload.image.height,
+                payload.stored_image.pixels.data(),
+                payload.stored_image.width,
+                payload.stored_image.height,
                 /*pixels_top_to_bottom=*/false)) {
             return false;
         }
