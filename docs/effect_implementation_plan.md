@@ -32,24 +32,29 @@ Two points where the spec wording conflicts with existing project conventions. R
 
 ### 1. User shadow root path
 
-As per spec, user effects should live under `EngineCore/assets/user_effects/<package>/`. Should be created at startup if doesn't exist.
+As per spec, user effects should live under `EngineCore/assets/effects/user/<package>/`. Should be created at startup if doesn't exist.
 Built-in effects similar: bundled root stays `EngineCore/assets/effects/<package>/`.
-Already covered by `windows/runner/CMakeLists.txt:57-62` `copy_directory` rule.
+Both already covered by `windows/runner/CMakeLists.txt:57-62` `copy_directory` rule.
 
-### 2. Color contract alignment
+### 2. Color contract alignment (cheap middle path shipped)
 
-Spec S6 says "linear RGBA, premultiplied alpha". Current engine shader contract (`assets/shaders/alpha_common.glsl` + `layer_composite.frag` + native `color_space.h`) is **straight alpha, linear RGB, sRGB-core blend**. Phase 4 reconciles by:
+Spec S6 says "linear RGBA, premultiplied alpha". The cheap middle path migration landed before Phase 1:
 
-- Effect inputs (`input`, `output`, `backdrop`, `mask`, `previous`) exposed to shaders as **premultiplied linear** (spec).
-- Engine composes layers straight (existing path, no change).
-- New conversion helpers in `app/premultiplied_alpha.glsl` (`premulToStraight`, `straightToPremul`, `unpremulOr`) consumed by the engine-generated shader prelude.
+- **Layer compositing path = premul** (matches spec, matches effect chain). `layer_composite.frag` and downstream composite passes write/read premul RGBA. Compositor accumulator (`composite_session.current_target`) is premul.
+- **Brush outputs = straight** (unchanged from before). Brush shaders still write straight RGBA into layer paint targets. Brush math stays in its existing shape.
+- **Single conversion at the layer-writeback boundary.** Where brush pixels are committed to a layer's canonical texture (the post-stroke writeback into `PaintLayerRuntime`'s storage FBO), one `straight -> premul` pass converts once. The layer's storage FBO is premul from this point on, so the layer composite path sees premul all the way through.
+- **Effect chain = premul**, aligned with layer composite. Effect inputs (`input`, `output`, `backdrop`, `mask`, `previous`) and scratch buffers are all premul. No boundary conversion inside the effect chain itself — it sees what layer composite sees.
+- **`blend_modes.glsl` math stays straight-core** for the 27 modes (legacy behavior preserved at the brush-writeback boundary only). The layer composite pass already wraps sRGB-core blends in `premulToStraight` / `straightToPremul` internally to keep blend math correct against premul storage; that internal conversion is the one and only place brush-style straight math runs in the new pipeline.
+- **New helpers in `<app/premultiplied_alpha.glsl>`** (`premulToStraight`, `straightToPremul`, `unpremulOr`) live in the engine-include namespace for both effect authors and engine composite passes to share. No duplicated conversion code.
+
+Net result: the engine composes layers premul, brushes still write straight with one writeback conversion, effects land into a premul pipeline that matches the spec without per-effect boundary juggling.
 
 ## Phasing
 
 | Phase | Title | Touches | Spec |
 |---|---|---|---|
 | 1 | Data model + manifest parser | native only | S7–S12, S28, S30 |
-| 2 | Discovery, IO roots, diagnostics, SHA-256 | native + Dart init | S4, S13, S28, S29 |
+| 2 | Discovery, IO roots, diagnostics, package hash | native + Dart init | S4, S13, S28, S29 |
 | 3 | Shader ABI v1 + include compiler | native only | S21–S23 |
 | 4 | Effect runtime + ops (replaces EffectPass) | native only | S14, S16–S20, S24, S27 |
 | 5 | Adjustment layer + mask reordering + backdrop | native only | S5.2, S24 |
@@ -115,21 +120,22 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 ---
 
-## Phase 2 — Discovery, IO Roots, Diagnostics, SHA-256
+## Phase 2 — Discovery, IO Roots, Diagnostics, Package Hash
 
 **Goal**: bundled + user shadow index, diagnostics surface, `lastKnownPackageHash` (S25).
 
 ### Touches
 
-- **NEW** `EngineCore/include/common/sha256.h` + `EngineCore/src/common/sha256.cpp`:
-  - Public-domain SHA-256, ~150 LOC, no external deps
-  - `std::array<uint8_t,32> sha256(const uint8_t* data, size_t len)`
-  - `std::array<uint8_t,32> sha256_file(fs::path)`
-  - `std::array<uint8_t,32> sha256_concat(const std::vector<std::array<uint8_t,32>>&)` (for package hash = sorted-file-hash concat per S25 / S27)
+- **NO new hashing file.** Reuse `EngineCore/include/common/numeric_utils.h` FNV-1a 64-bit helpers:
+  - `hash_bytes(data, size, seed)` for raw file content
+  - `hash_string(string_view, seed)` for relative paths
+  - `hash_combine` / `hash_combine_string` to fold per-file hashes into one package digest
+  - Result encoded as a 16-char lowercase hex string for `lastKnownPackageHash`
+  - Non-cryptographic is fine here: package hash is a content fingerprint for cache invalidation, not a security token. Collision risk is negligible for the small N of files per package.
 - **NEW** `EngineCore/src/project/effect_package_index.{h,cpp}`:
   - Owns `std::vector<EffectPackage> m_packages` + `std::vector<EffectDiagnostic> m_diagnostics`
   - `void rebuild(fs::path bundled_root, fs::path user_root)` — S4 order
-  - Computes per-package `lastKnownPackageHash` (S25) from sorted-concat of `effect.json` + every `shaders/*` + every `include/*` SHA-256
+  - Computes per-package `lastKnownPackageHash` (S25) from sorted-concat of `effect.json` + every `shaders/*` + every `include/*` (relative-path length-prefixed via `hash_combine_string` + file-content via `hash_bytes`)
   - Skip invalid user packages, keep bundled one (S4 step 4)
   - Thread-affine: rebuilt only on engine init, then read-only
 - **MODIFY** `EngineCore/include/engine_api.h`:
@@ -146,7 +152,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 - **MODIFY** `EngineCore/src/common/utilities.{h,cpp}`:
   - `static fs::path s_effects_user_root` + `static void setEffectsUserRoot(fs::path)` + `static fs::path getEffectsUserRoot()`
   - Same pattern as existing `setBasePaths` / `getAssetsBasePath` / `getDocsBasePath`.
-- **MODIFY** `EngineCore/CMakeLists.txt`: add the new `sha256.cpp` and `effect_package_index.cpp` to `target_sources`. No link change.
+- **MODIFY** `EngineCore/CMakeLists.txt`: add the new `effect_package_index.cpp` to `target_sources`. No link change (numeric_utils.h is header-only, already on the include path).
 - **MODIFY** `windows/runner/engine_plugin.cpp`:
   - `Init(...)` reads optional `effectsUserPath` from method args, passes to `engine_create`.
 - **MODIFY** `lib/shared/engine/engine_service.dart`:
@@ -220,7 +226,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
   - `RejectsPathEscape` (S22)
   - `RejectsVersionDirective` (S15)
   - `PreservesLineNumbers` (S29)
-- **DELETE** at end of phase: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag`. Their replacements ship as `app.invert` and `app.fastBlur` packages in Phase 8. (If a release needs them sooner, they can be temporarily repackaged, but cleaner to delete here and re-add as packages.)
+- **DELETE** at end of phase: `EngineCore/assets/shaders/effect_color_multiply.frag` and `effect_fast_blur.frag`. Their replacements ship as `app.invert` and `app.fastBlur` packages in Phase 8.
 
 ### Out of scope
 
@@ -333,7 +339,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 ### Touches
 
 - **MODIFY** `EngineCore/include/project/layer.h`:
-  - `LayerKind` enum: add `Adjustment = 4` (between `Composition=2` and `Audio=3`)
+  - `LayerKind` enum: add `Adjustment = 4`
   - `Layer` struct: add `bool is_adjustment = false` (or derive from `kind == Adjustment` — pick one)
   - `is_supported_layer_kind` and `is_renderable_layer` extended
 - **MODIFY** `EngineCore/src/rendering/composition/layer_post_processor.cpp`:
@@ -385,7 +391,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
         {
           "effectId": "app.effects.invert",
           "effectVersion": "1.0.0",
-          "lastKnownPackageHash": "sha256:...",
+          "lastKnownPackageHash": "<16-char hex FNV-1a-64>",
           "enabled": true,
           "parameters": { "amount": 0.5 }
         }
@@ -532,7 +538,7 @@ After Phase 7, the legacy `EffectType` enum, `param0..param3` fields, `EngineLay
 
 - **JSON ABI for parameter map**: passes through the C ABI as a JSON string. Larger parameter sets mean more copies. Acceptable for V1; revisit if profiling shows hot path.
 - **Per-effect scratch FBO lifetime**: scratch buffers live for the duration of the layer render. For temporal effects that read their own previous scratch across frames, this is wrong — but S24 says `previous` is the only cross-frame input, not scratch. Phase 4 honors that.
-- **Hash function choice**: SHA-256 is cryptographic overkill but cheap, well-known, and avoids collisions. No perf concern; a hash runs once per engine init.
+- **Hash function choice**: FNV-1a-64 from `numeric_utils.h`. Non-cryptographic, ~no cost, runs once per engine init. Adequate for content-fingerprint cache invalidation; not a security boundary.
 - **Engine vs Flutter thumbnail path**: spec doesn't mandate which side renders the effect-browser thumbnails. Plan renders them in Flutter (existing `EngineRasterPayloadThumbnailHandle` pattern is the precedent). No new engine ABI for effect thumbnails.
 - **Multi-pass blur as two ops vs one op with two passes**: spec S20 keeps the operation list as the unit of execution, so `app.softGlow` is two ops (`builtin.gaussianBlur` + `shader`). The builtin encapsulates the two-pass separable blur internally.
 - **Migration of any in-flight projects**: there are no in-flight user projects (early-stage). No migration tooling required.

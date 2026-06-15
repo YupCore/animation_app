@@ -57,7 +57,7 @@ Recommended roots:
 
 ```text
 assets/effects/       bundled read-only effects shipped with the app
-assets/user_effects/    user-added or user-overridden effects
+assets/effects/user    user-added or user-overridden effects
 ```
 
 Discovery order:
