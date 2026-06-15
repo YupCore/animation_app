@@ -522,12 +522,12 @@ bool CompositionRenderer::renderCompositionToTarget(
     std::vector<std::uint32_t> mask_source_layer_ids;
     mask_source_layer_ids.reserve(layer_count);
     for (std::size_t layer_index = 0u; layer_index < layer_count; ++layer_index) {
-        const LayerMaskSlot* slot =
-            find_active_layer_mask_slot(composition.layers[layer_index]);
-        if (!slot || slot->source_layer_id == 0u) {
-            continue;
+        for (const LayerMaskSlot& slot : composition.layers[layer_index].masks) {
+            if (slot.source_layer_id == 0u) {
+                continue;
+            }
+            mask_source_layer_ids.push_back(slot.source_layer_id);
         }
-        mask_source_layer_ids.push_back(slot->source_layer_id);
     }
     std::sort(mask_source_layer_ids.begin(), mask_source_layer_ids.end());
     mask_source_layer_ids.erase(

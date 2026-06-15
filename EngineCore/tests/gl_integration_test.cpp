@@ -547,6 +547,26 @@ std::unique_ptr<AnimationAPP::PaintLayerRuntime> makeHalfMaskCanvas(
     return makeCanvasFromPixels(width, height, pixels);
 }
 
+std::unique_ptr<AnimationAPP::PaintLayerRuntime> makeTopHalfMaskCanvas(
+    int width,
+    int height) {
+    std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(width * height * 4),
+        0u);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                static_cast<std::size_t>((y * width + x) * 4);
+            const bool white = y < (height / 2);
+            pixels[index + 0] = white ? 255u : 0u;
+            pixels[index + 1] = white ? 255u : 0u;
+            pixels[index + 2] = white ? 255u : 0u;
+            pixels[index + 3] = white ? 255u : 0u;
+        }
+    }
+    return makeCanvasFromPixels(width, height, pixels);
+}
+
 struct SingleMaskScene {
     AnimationAPP::ProjectDocument document =
         AnimationAPP::make_default_project_document();
@@ -636,6 +656,7 @@ struct SingleMaskScene {
             composition_id,
             target_layer_id,
             source_layer_id,
+            0u,
             nullptr));
     }
 
@@ -651,6 +672,139 @@ struct SingleMaskScene {
     AnimationAPP::Layer* source() {
         AnimationAPP::Composition* comp = composition();
         return comp ? AnimationAPP::find_layer_by_id(*comp, source_layer_id) : nullptr;
+    }
+};
+
+struct MultiMaskScene {
+    AnimationAPP::ProjectDocument document =
+        AnimationAPP::make_default_project_document();
+    std::uint32_t composition_id = 0u;
+    std::uint32_t target_layer_id = 0u;
+    std::uint32_t source_a_layer_id = 0u;
+    std::uint32_t source_b_layer_id = 0u;
+    std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+    std::vector<AnimationAPP::RasterLayerBinding> bindings;
+    AnimationAPP::RasterLayerRuntimeLookup lookup;
+
+    MultiMaskScene(
+        int composition_width,
+        int composition_height,
+        int layer_width,
+        int layer_height,
+        std::unique_ptr<AnimationAPP::PaintLayerRuntime> target_canvas,
+        std::unique_ptr<AnimationAPP::PaintLayerRuntime> source_a_canvas,
+        std::unique_ptr<AnimationAPP::PaintLayerRuntime> source_b_canvas)
+        : runtime_states(3) {
+        AnimationAPP::Composition* composition =
+            AnimationAPP::find_default_composition(document);
+        EXPECT_NE(composition, nullptr);
+        if (!composition) {
+            return;
+        }
+
+        composition_id = composition->id;
+        composition->width = composition_width;
+        composition->height = composition_height;
+        composition->duration_frames = 1u;
+        composition->onion_skin.enabled = false;
+        composition->bg_rgba = {0.0f, 0.0f, 0.0f, 1.0f};
+
+        AnimationAPP::Layer* target = AnimationAPP::create_raster_layer(
+            document,
+            composition_id,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext);
+        const std::uint32_t created_target_id = target ? target->id : 0u;
+        AnimationAPP::Layer* source_a = AnimationAPP::create_raster_layer(
+            document,
+            composition_id,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext);
+        const std::uint32_t created_source_a_id = source_a ? source_a->id : 0u;
+        AnimationAPP::Layer* source_b = AnimationAPP::create_raster_layer(
+            document,
+            composition_id,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext);
+        const std::uint32_t created_source_b_id = source_b ? source_b->id : 0u;
+        EXPECT_NE(target, nullptr);
+        EXPECT_NE(source_a, nullptr);
+        EXPECT_NE(source_b, nullptr);
+        if (!target || !source_a || !source_b) {
+            return;
+        }
+
+        target_layer_id = created_target_id;
+        source_a_layer_id = created_source_a_id;
+        source_b_layer_id = created_source_b_id;
+        composition = AnimationAPP::find_composition_by_id(document, composition_id);
+        EXPECT_NE(composition, nullptr);
+        if (!composition) {
+            return;
+        }
+        target = AnimationAPP::find_layer_by_id(*composition, target_layer_id);
+        source_a = AnimationAPP::find_layer_by_id(*composition, source_a_layer_id);
+        source_b = AnimationAPP::find_layer_by_id(*composition, source_b_layer_id);
+        EXPECT_NE(target, nullptr);
+        EXPECT_NE(source_a, nullptr);
+        EXPECT_NE(source_b, nullptr);
+        if (!target || !source_a || !source_b) {
+            return;
+        }
+
+        for (AnimationAPP::Layer* layer : {target, source_a, source_b}) {
+            layer->content.raster.width = layer_width;
+            layer->content.raster.height = layer_height;
+            layer->content.raster.exposures.clear();
+            layer->content.raster.exposures.push_back({0, 1, 0u});
+        }
+
+        runtime_states[0].width = layer_width;
+        runtime_states[0].height = layer_height;
+        runtime_states[0].paint_workspace = std::move(target_canvas);
+        runtime_states[1].width = layer_width;
+        runtime_states[1].height = layer_height;
+        runtime_states[1].paint_workspace = std::move(source_a_canvas);
+        runtime_states[2].width = layer_width;
+        runtime_states[2].height = layer_height;
+        runtime_states[2].paint_workspace = std::move(source_b_canvas);
+
+        bindings.push_back({composition_id, target_layer_id, 0u, 0u});
+        bindings.push_back({composition_id, source_a_layer_id, 0u, 1u});
+        bindings.push_back({composition_id, source_b_layer_id, 0u, 2u});
+        lookup.bindings = &bindings;
+        lookup.runtime_states = &runtime_states;
+
+        EXPECT_TRUE(AnimationAPP::add_layer_mask(
+            document,
+            composition_id,
+            target_layer_id,
+            source_a_layer_id,
+            0u,
+            nullptr));
+        EXPECT_TRUE(AnimationAPP::add_layer_mask(
+            document,
+            composition_id,
+            target_layer_id,
+            source_b_layer_id,
+            0u,
+            nullptr));
+    }
+
+    AnimationAPP::Composition* composition() {
+        return AnimationAPP::find_composition_by_id(document, composition_id);
+    }
+
+    AnimationAPP::Layer* target() {
+        AnimationAPP::Composition* comp = composition();
+        return comp ? AnimationAPP::find_layer_by_id(*comp, target_layer_id) : nullptr;
+    }
+
+    AnimationAPP::Layer* sourceA() {
+        AnimationAPP::Composition* comp = composition();
+        return comp ? AnimationAPP::find_layer_by_id(*comp, source_a_layer_id) : nullptr;
+    }
+
+    AnimationAPP::Layer* sourceB() {
+        AnimationAPP::Composition* comp = composition();
+        return comp ? AnimationAPP::find_layer_by_id(*comp, source_b_layer_id) : nullptr;
     }
 };
 
@@ -5676,6 +5830,155 @@ TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidatesWhenMaskSettingsChan
     ASSERT_EQ(second_hidden.size(), 4u);
     EXPECT_LT(second_hidden[0], 16u);
     expectFramebufferPixelNear(*second_output, 6, 4, 255u, 0u, 0u);
+    const AnimationAPP::FrameCacheStats second_stats = cache.stats();
+    EXPECT_GT(second_stats.stores, first_stats.stores);
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererAppliesTwoRasterMasksAsIntersection) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+    MultiMaskScene scene(
+        kSize,
+        kSize,
+        kSize,
+        kSize,
+        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+        makeHalfMaskCanvas(kSize, kSize),
+        makeTopHalfMaskCanvas(kSize, kSize));
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    ASSERT_TRUE(composition_renderer.renderComposition(
+        scene.document,
+        scene.composition_id,
+        AnimationAPP::FrameTime{0},
+        scene.lookup));
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    expectFramebufferPixelNear(*output, 1, 6, 255u, 0u, 0u);
+
+    for (const auto [x, y] : {
+             std::pair<int, int>{1, 1},
+             std::pair<int, int>{6, 1},
+             std::pair<int, int>{6, 6},
+         }) {
+        const std::vector<unsigned char> pixel =
+            readTexturePixel(output->getColorTexture()->getID(), x, y);
+        ASSERT_EQ(pixel.size(), 4u);
+        EXPECT_LT(pixel[0], 16u);
+        EXPECT_LT(pixel[1], 16u);
+        EXPECT_LT(pixel[2], 16u);
+    }
+}
+
+TEST_F(
+    WglOpenGLFixture,
+    CompositionRendererCacheInvalidatesWhenMaskSourceContentChangesInStack) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+    MultiMaskScene scene(
+        kSize,
+        kSize,
+        kSize,
+        kSize,
+        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+        makeHalfMaskCanvas(kSize, kSize),
+        makeTopHalfMaskCanvas(kSize, kSize));
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u)));
+
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &scene.document;
+    request.composition_id = scene.composition_id;
+    request.runtime_lookup = &scene.lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    expectFramebufferPixelNear(*first_output, 1, 6, 255u, 0u, 0u);
+    const std::vector<unsigned char> first_bottom_left =
+        readTexturePixel(first_output->getColorTexture()->getID(), 1, 1);
+    ASSERT_EQ(first_bottom_left.size(), 4u);
+    EXPECT_LT(first_bottom_left[0], 16u);
+    const AnimationAPP::FrameCacheStats first_stats = cache.stats();
+
+    scene.runtime_states[2].paint_workspace = makeSolidCanvas(kSize, kSize, 255u, 255u, 255u);
+    ASSERT_NE(scene.sourceB(), nullptr);
+    scene.sourceB()->content_revision += 1u;
+    scene.sourceB()->render_revision += 1u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    expectFramebufferPixelNear(*second_output, 1, 1, 255u, 0u, 0u);
+    expectFramebufferPixelNear(*second_output, 1, 6, 255u, 0u, 0u);
+    const AnimationAPP::FrameCacheStats second_stats = cache.stats();
+    EXPECT_GT(second_stats.stores, first_stats.stores);
+}
+
+TEST_F(WglOpenGLFixture, CompositionRendererCacheInvalidatesWhenMaskOrderChanges) {
+    if (!supportsShaders() || !supportsFramebuffers()) {
+        GTEST_SKIP() << "Required GL APIs unavailable";
+    }
+
+    constexpr int kSize = 8;
+    MultiMaskScene scene(
+        kSize,
+        kSize,
+        kSize,
+        kSize,
+        makeSolidCanvas(kSize, kSize, 255u, 0u, 0u),
+        makeHalfMaskCanvas(kSize, kSize),
+        makeTopHalfMaskCanvas(kSize, kSize));
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u)));
+
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &scene.document;
+    request.composition_id = scene.composition_id;
+    request.runtime_lookup = &scene.lookup;
+    request.quality_tier = 0u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* first_output = composition_renderer.currentOutput();
+    ASSERT_NE(first_output, nullptr);
+    expectFramebufferPixelNear(*first_output, 1, 6, 255u, 0u, 0u);
+    const AnimationAPP::FrameCacheStats first_stats = cache.stats();
+
+    ASSERT_NE(scene.target(), nullptr);
+    ASSERT_EQ(scene.target()->masks.size(), 2u);
+    std::swap(scene.target()->masks[0], scene.target()->masks[1]);
+    scene.target()->render_revision += 1u;
+    scene.target()->content_revision += 1u;
+
+    cache.beginFrameTick();
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* second_output = composition_renderer.currentOutput();
+    ASSERT_NE(second_output, nullptr);
+    expectFramebufferPixelNear(*second_output, 1, 6, 255u, 0u, 0u);
     const AnimationAPP::FrameCacheStats second_stats = cache.stats();
     EXPECT_GT(second_stats.stores, first_stats.stores);
 }

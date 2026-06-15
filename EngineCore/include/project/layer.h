@@ -485,8 +485,8 @@ struct LayerContent {
 // ordered stack. No separate mask document. See
 // docs/mask_system_phase1_seams.md and docs/mask_system_implementation_plan.md.
 
-// One target layer → one ordered mask slot. Source layer id == 0 means
-// the slot is empty. Phase 2 enforces size <= 1 on the owning vector;
+// One target layer owns an ordered mask stack. Source layer id == 0 means
+// the slot is empty. Phase 2 started with size <= 1 on the owning vector;
 // Phase 8 lifts the size limit and adds stable slot identity.
 struct LayerMaskSlot {
   friend zpp::serializer::access;

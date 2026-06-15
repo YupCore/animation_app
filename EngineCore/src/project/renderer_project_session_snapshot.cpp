@@ -161,8 +161,8 @@ namespace AnimationAPP
 
         // Pre-scan the composition for mask-source targets so the per-
         // layer summary can report is_mask_source / mask_target_layer_id
-        // in a single pass. Phase 2 allows at most one target per
-        // source, so the first match wins.
+        // in a single pass. A source layer can still belong to at most
+        // one target stack, but it may appear in any ordered slot.
         for (std::size_t index = 0u; index < composition->layers.size(); ++index) {
             const Layer& layer = composition->layers[index];
             const EvaluatedLayerProperties evaluated =
@@ -213,18 +213,21 @@ namespace AnimationAPP
             summary.opacity = evaluated.opacity;
             // Phase 3: surface mask ownership on every layer summary so
             // Flutter can render target/source state from a single
-            // snapshot read. Detailed single-slot fields live in the
-            // dedicated getLayerMaskSlot query.
+            // snapshot read. Detailed ordered-slot fields live in the
+            // dedicated getLayerMaskSlots query.
             summary.mask_count =
                 static_cast<std::uint32_t>(layer.masks.size());
             summary.is_mask_source = 0u;
             summary.mask_target_layer_id = 0u;
             for (const Layer& other : composition->layers) {
-                const LayerMaskSlot* other_slot =
-                    find_active_layer_mask_slot(other);
-                if (other_slot && other_slot->source_layer_id == layer.id) {
-                    summary.is_mask_source = 1u;
-                    summary.mask_target_layer_id = other.id;
+                for (const LayerMaskSlot& other_slot : other.masks) {
+                    if (other_slot.source_layer_id == layer.id) {
+                        summary.is_mask_source = 1u;
+                        summary.mask_target_layer_id = other.id;
+                        break;
+                    }
+                }
+                if (summary.is_mask_source != 0u) {
                     break;
                 }
             }

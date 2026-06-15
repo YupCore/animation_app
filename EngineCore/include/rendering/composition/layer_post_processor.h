@@ -26,7 +26,7 @@ struct LayerPostProcessRequest {
     const Framebuffer* source_framebuffer = nullptr;
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
-    const LayerMaskSourceInput* mask_source = nullptr;
+    const std::vector<LayerMaskSourceInput>* mask_sources = nullptr;
 };
 
 struct LayerPostProcessStageResult {
@@ -95,6 +95,7 @@ private:
     Framebuffer m_effect_scratch;
     LayerMaskPass m_mask_pass;
     Framebuffer m_mask_output;
+    Framebuffer m_mask_scratch;
     // Non-owning. When set, evaluate_layer_effects() lookups inside
     // executeEffectChain() are routed through this cache instead of
     // allocating a fresh vector per layer per frame.

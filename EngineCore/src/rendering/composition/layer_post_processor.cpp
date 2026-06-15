@@ -33,10 +33,17 @@ bool has_effect_stage(const LayerPostProcessRequest& request) {
 }
 
 bool has_mask_stage(const LayerPostProcessRequest& request) {
-    return request.mask_source &&
-           request.mask_source->slot &&
-           request.mask_source->slot->source_layer_id != 0u &&
-           request.mask_source->slot->enabled;
+    if (!request.mask_sources) {
+        return false;
+    }
+    for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
+        if (mask_source.slot &&
+            mask_source.slot->source_layer_id != 0u &&
+            mask_source.slot->enabled) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Returns true when the raster source's paint workspace is currently
@@ -148,6 +155,7 @@ void LayerPostProcessor::shutdown() {
     m_effect_output.destroy();
     m_effect_scratch.destroy();
     m_mask_output.destroy();
+    m_mask_scratch.destroy();
     m_mask_pass.shutdown();
 }
 
@@ -288,6 +296,7 @@ bool LayerPostProcessor::executeMaskStage(
         return true;
     }
     if (!request.raster_source ||
+        !request.mask_sources ||
         !ensureMaskTarget(
             input_framebuffer->getWidth(),
             input_framebuffer->getHeight())) {
@@ -296,22 +305,34 @@ bool LayerPostProcessor::executeMaskStage(
 
     out_stage->kind = LayerStepKind::ApplyMask;
     out_stage->input_framebuffer = input_framebuffer;
-    out_stage->executed = true;
-
-    if (!m_mask_pass.apply(LayerMaskPassRequest{
-            &request.raster_source->render_transform,
-            input_framebuffer,
-            request.mask_source->slot,
-            request.mask_source->source_framebuffer
-                ? &request.mask_source->render_transform
-                : nullptr,
-            request.mask_source->source_framebuffer,
-            &m_mask_output,
-        })) {
-        return false;
+    const Framebuffer* current_source = input_framebuffer;
+    Framebuffer* current_output = &m_mask_output;
+    bool applied_any = false;
+    for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
+        if (!mask_source.slot ||
+            mask_source.slot->source_layer_id == 0u ||
+            !mask_source.slot->enabled) {
+            continue;
+        }
+        if (!m_mask_pass.apply(LayerMaskPassRequest{
+                &request.raster_source->render_transform,
+                current_source,
+                mask_source.slot,
+                mask_source.source_framebuffer
+                    ? &mask_source.render_transform
+                    : nullptr,
+                mask_source.source_framebuffer,
+                current_output,
+            })) {
+            return false;
+        }
+        applied_any = true;
+        current_source = current_output;
+        current_output =
+            current_output == &m_mask_output ? &m_mask_scratch : &m_mask_output;
     }
-
-    out_stage->output_framebuffer = &m_mask_output;
+    out_stage->executed = applied_any;
+    out_stage->output_framebuffer = current_source;
     return true;
 }
 
@@ -334,7 +355,8 @@ bool LayerPostProcessor::ensureMaskTarget(int width, int height) {
     }
 
     const FramebufferDesc desc = make_composition_output_desc(width, height);
-    return ensure_framebuffer_target(m_mask_output, "LayerMaskOutput", desc);
+    return ensure_framebuffer_target(m_mask_output, "LayerMaskOutput", desc) &&
+           ensure_framebuffer_target(m_mask_scratch, "LayerMaskScratch", desc);
 }
 
 bool LayerPostProcessor::executeEffectChain(
