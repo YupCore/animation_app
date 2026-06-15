@@ -380,6 +380,30 @@ static bool ReadRequiredUint32AllowZero(const flutter::EncodableMap& map,
   return true;
 }
 
+static bool ReadRequiredUint64AllowZero(const flutter::EncodableMap& map,
+                                        const char* key,
+                                        const char* context,
+                                        uint64_t* out,
+                                        std::string* error) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    *error = std::string(context) + " missing field: " + key;
+    return false;
+  }
+
+  double number = 0.0;
+  if (!ReadNumber(it->second, &number) ||
+      number < 0.0 ||
+      number > static_cast<double>((std::numeric_limits<uint64_t>::max)()) ||
+      number != static_cast<double>(static_cast<uint64_t>(number))) {
+    *error = std::string(context) + " field must be unsigned integer: " + key;
+    return false;
+  }
+
+  *out = static_cast<uint64_t>(number);
+  return true;
+}
+
 static bool ReadRequiredUint32List(const flutter::EncodableMap& map,
                                    const char* key,
                                    const char* context,
@@ -1785,8 +1809,10 @@ static flutter::EncodableMap MaskSlotSummaryMap(
        flutter::EncodableValue(static_cast<int64_t>(summary.composition_id))},
       {flutter::EncodableValue("targetLayerId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.target_layer_id))},
-      {flutter::EncodableValue("hasSlot"),
-       flutter::EncodableValue(summary.has_slot != 0u)},
+      {flutter::EncodableValue("slotId"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.slot_id))},
+      {flutter::EncodableValue("order"),
+       flutter::EncodableValue(static_cast<int64_t>(summary.order))},
       {flutter::EncodableValue("sourceLayerId"),
        flutter::EncodableValue(static_cast<int64_t>(summary.source_layer_id))},
       {flutter::EncodableValue("enabled"),
@@ -1797,6 +1823,25 @@ static flutter::EncodableMap MaskSlotSummaryMap(
        flutter::EncodableValue(static_cast<double>(summary.opacity))},
       {flutter::EncodableValue("featherRadius"),
        flutter::EncodableValue(static_cast<double>(summary.feather_radius))},
+  };
+}
+
+static flutter::EncodableMap MaskSlotListMap(
+    const EngineLayerMaskList& list,
+    const std::vector<EngineLayerMaskSlotSummary>& slots) {
+  flutter::EncodableList slot_list;
+  slot_list.reserve(slots.size());
+  for (const EngineLayerMaskSlotSummary& slot : slots) {
+    slot_list.emplace_back(MaskSlotSummaryMap(slot));
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("compositionId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.composition_id))},
+      {flutter::EncodableValue("targetLayerId"),
+       flutter::EncodableValue(static_cast<int64_t>(list.target_layer_id))},
+      {flutter::EncodableValue("slotCount"),
+       flutter::EncodableValue(static_cast<int64_t>(list.slot_count))},
+      {flutter::EncodableValue("slots"), flutter::EncodableValue(slot_list)},
   };
 }
 
@@ -6952,45 +6997,56 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(CompositionLayerListMap(engine_, list, layers))},
     }));
 
-  } else if (name == "getLayerMaskSlot") {
+  } else if (name == "getLayerMaskStack") {
     const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-    if (!args) { result->Error("BAD_ARGS", "getLayerMaskSlot expects a map"); return; }
-    if (!engine_) { result->Error("LAYER_MASK_SLOT_FAILED", "missing engine instance"); return; }
+    if (!args) { result->Error("BAD_ARGS", "getLayerMaskStack expects a map"); return; }
+    if (!engine_) { result->Error("LAYER_MASK_STACK_FAILED", "missing engine instance"); return; }
 
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
     std::string parse_error;
-    if (!ReadRequiredUint32(*args, "compositionId", "getLayerMaskSlot", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "layerId", "getLayerMaskSlot", &layer_id, &parse_error)) {
+    if (!ReadRequiredUint32(*args, "compositionId", "getLayerMaskStack", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getLayerMaskStack", &layer_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
-    EngineLayerMaskSlotSummary slot =
-        engine_layer_mask_slot_defaults_v1();
+    EngineLayerMaskList list = engine_layer_mask_list_defaults_v1();
+    std::vector<EngineLayerMaskSlotSummary> slots;
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, layer_id, &status, &slot]() {
-        status = engine_get_layer_mask_slot(
-            engine_, composition_id, layer_id, &slot);
+      RunEngineTaskSync([this, composition_id, layer_id, &status, &list, &slots]() {
+        status = engine_get_layer_mask_slots(
+            engine_, composition_id, layer_id, &list, nullptr, 0u);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        slots.assign(list.slot_count, engine_layer_mask_slot_defaults_v1());
+        status = engine_get_layer_mask_slots(
+            engine_,
+            composition_id,
+            layer_id,
+            &list,
+            slots.empty() ? nullptr : slots.data(),
+            static_cast<uint32_t>(slots.size()));
       });
     } catch (const std::exception& e) {
-      result->Error("LAYER_MASK_SLOT_FAILED", e.what());
+      result->Error("LAYER_MASK_STACK_FAILED", e.what());
       return;
     }
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(
           result.get(),
-          "LAYER_MASK_SLOT_FAILED",
-          "engine_get_layer_mask_slot",
+          "LAYER_MASK_STACK_FAILED",
+          "engine_get_layer_mask_slots",
           status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-        {flutter::EncodableValue("layerMaskSlot"),
-         flutter::EncodableValue(MaskSlotSummaryMap(slot))},
+        {flutter::EncodableValue("layerMaskStack"),
+         flutter::EncodableValue(MaskSlotListMap(list, slots))},
     }));
 
   } else if (name == "assignLayerMask") {
@@ -7001,6 +7057,7 @@ void EnginePlugin::HandleLifecycleCall(
     uint32_t composition_id = 0u;
     uint32_t target_layer_id = 0u;
     uint32_t source_layer_id = 0u;
+    uint64_t preferred_slot_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "assignLayerMask", &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "targetLayerId", "assignLayerMask", &target_layer_id, &parse_error) ||
@@ -7008,13 +7065,22 @@ void EnginePlugin::HandleLifecycleCall(
       result->Error("BAD_ARGS", parse_error);
       return;
     }
+    if (args->contains(flutter::EncodableValue("slotId")) &&
+        !ReadRequiredUint64AllowZero(*args, "slotId", "assignLayerMask", &preferred_slot_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, target_layer_id, source_layer_id, &status]() {
+      RunEngineTaskSync([this, composition_id, target_layer_id, source_layer_id, preferred_slot_id, &status]() {
         status = engine_
             ? engine_assign_layer_mask(
-                engine_, composition_id, target_layer_id, source_layer_id)
+                engine_,
+                composition_id,
+                target_layer_id,
+                source_layer_id,
+                preferred_slot_id)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
@@ -7038,19 +7104,21 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "removeLayerMask", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "targetLayerId", "removeLayerMask", &target_layer_id, &parse_error)) {
+        !ReadRequiredUint32(*args, "targetLayerId", "removeLayerMask", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "removeLayerMask", &slot_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, target_layer_id, &status]() {
+      RunEngineTaskSync([this, composition_id, target_layer_id, slot_id, &status]() {
         status = engine_
             ? engine_remove_layer_mask(
-                engine_, composition_id, target_layer_id)
+                engine_, composition_id, target_layer_id, slot_id)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
@@ -7074,10 +7142,12 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
     bool enabled = false;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskEnabled", &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskEnabled", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "setLayerMaskEnabled", &slot_id, &parse_error) ||
         !ReadRequiredBool(*args, "enabled", "setLayerMaskEnabled", &enabled, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
@@ -7085,10 +7155,14 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, target_layer_id, enabled, &status]() {
+      RunEngineTaskSync([this, composition_id, target_layer_id, slot_id, enabled, &status]() {
         status = engine_
             ? engine_set_layer_mask_enabled(
-                engine_, composition_id, target_layer_id, enabled ? 1u : 0u)
+                engine_,
+                composition_id,
+                target_layer_id,
+                slot_id,
+                enabled ? 1u : 0u)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
@@ -7112,10 +7186,12 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
     bool inverted = false;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskInverted", &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskInverted", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "setLayerMaskInverted", &slot_id, &parse_error) ||
         !ReadRequiredBool(*args, "inverted", "setLayerMaskInverted", &inverted, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
@@ -7123,10 +7199,14 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, target_layer_id, inverted, &status]() {
+      RunEngineTaskSync([this, composition_id, target_layer_id, slot_id, inverted, &status]() {
         status = engine_
             ? engine_set_layer_mask_inverted(
-                engine_, composition_id, target_layer_id, inverted ? 1u : 0u)
+                engine_,
+                composition_id,
+                target_layer_id,
+                slot_id,
+                inverted ? 1u : 0u)
             : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception& e) {
@@ -7150,9 +7230,11 @@ void EnginePlugin::HandleLifecycleCall(
 
     uint32_t composition_id = 0u;
     uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "setLayerMaskOpacity", &composition_id, &parse_error) ||
-        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskOpacity", &target_layer_id, &parse_error)) {
+        !ReadRequiredUint32(*args, "targetLayerId", "setLayerMaskOpacity", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "setLayerMaskOpacity", &slot_id, &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
     }
@@ -7169,12 +7251,13 @@ void EnginePlugin::HandleLifecycleCall(
 
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, composition_id, target_layer_id, opacity, &status]() {
+      RunEngineTaskSync([this, composition_id, target_layer_id, slot_id, opacity, &status]() {
         status = engine_
             ? engine_set_layer_mask_opacity(
                 engine_,
                 composition_id,
                 target_layer_id,
+                slot_id,
                 static_cast<float>(opacity))
             : ENGINE_STATUS_INVALID_HANDLE;
       });
@@ -7187,6 +7270,50 @@ void EnginePlugin::HandleLifecycleCall(
           result.get(),
           "SET_LAYER_MASK_OPACITY_FAILED",
           "engine_set_layer_mask_opacity",
+          status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "reorderLayerMask") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) { result->Error("BAD_ARGS", "reorderLayerMask expects a map"); return; }
+    if (!engine_) { result->Error("REORDER_LAYER_MASK_FAILED", "missing engine instance"); return; }
+
+    uint32_t composition_id = 0u;
+    uint32_t target_layer_id = 0u;
+    uint64_t slot_id = 0u;
+    uint64_t before_slot_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "reorderLayerMask", &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "targetLayerId", "reorderLayerMask", &target_layer_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "slotId", "reorderLayerMask", &slot_id, &parse_error) ||
+        !ReadRequiredUint64AllowZero(*args, "beforeSlotId", "reorderLayerMask", &before_slot_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, composition_id, target_layer_id, slot_id, before_slot_id, &status]() {
+        status = engine_
+            ? engine_reorder_layer_mask(
+                engine_,
+                composition_id,
+                target_layer_id,
+                slot_id,
+                before_slot_id)
+            : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception& e) {
+      result->Error("REORDER_LAYER_MASK_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(
+          result.get(),
+          "REORDER_LAYER_MASK_FAILED",
+          "engine_reorder_layer_mask",
           status);
       return;
     }

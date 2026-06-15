@@ -2652,38 +2652,56 @@ EngineStatus engine_get_composition_layers(
     return ENGINE_STATUS_OK;
 }
 
-EngineStatus engine_get_layer_mask_slot(
+EngineStatus engine_get_layer_mask_slots(
     void* handle,
     uint32_t composition_id,
     uint32_t layer_id,
-    EngineLayerMaskSlotSummary* out_slot) {
+    EngineLayerMaskList* out_list,
+    EngineLayerMaskSlotSummary* out_slots,
+    uint32_t slot_capacity) {
     if (!handle) {
-        SetLastError("engine_get_layer_mask_slot: null engine handle");
+        SetLastError("engine_get_layer_mask_slots: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (composition_id == 0u || layer_id == 0u) {
-        SetLastError("engine_get_layer_mask_slot: invalid composition or layer id");
+        SetLastError("engine_get_layer_mask_slots: invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (!out_slot) {
-        SetLastError("engine_get_layer_mask_slot: null output slot");
+    if (!out_list) {
+        SetLastError("engine_get_layer_mask_slots: null output list");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (out_slot->struct_size < sizeof(EngineLayerMaskSlotSummary)) {
-        SetLastError("engine_get_layer_mask_slot: unsupported struct_size");
+    if (out_list->struct_size < sizeof(EngineLayerMaskList)) {
+        SetLastError("engine_get_layer_mask_slots: unsupported list struct_size");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (out_slot->version != ENGINE_LAYER_MASK_SLOT_VERSION_1) {
-        SetLastError("engine_get_layer_mask_slot: unsupported version");
+    if (out_list->version != ENGINE_LAYER_MASK_LIST_VERSION_1) {
+        SetLastError("engine_get_layer_mask_slots: unsupported list version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (!out_slots && slot_capacity != 0u) {
+        SetLastError("engine_get_layer_mask_slots: null output slots");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_slots &&
+        out_slots->struct_size < sizeof(EngineLayerMaskSlotSummary)) {
+        SetLastError("engine_get_layer_mask_slots: unsupported slot struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (out_slots &&
+        out_slots->version != ENGINE_LAYER_MASK_SLOT_VERSION_2) {
+        SetLastError("engine_get_layer_mask_slots: unsupported slot version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
 
     auto* engine = EngineFromHandle(handle);
-    if (!engine->getLayerMaskSlot(
+    if (!engine->getLayerMaskSlots(
             composition_id,
             layer_id,
-            out_slot)) {
-        SetLastError("engine_get_layer_mask_slot: renderer failed to read slot");
+            out_list,
+            out_slots,
+            slot_capacity)) {
+        SetLastError("engine_get_layer_mask_slots: renderer failed to read slots");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();
@@ -2694,7 +2712,8 @@ EngineStatus engine_assign_layer_mask(
     void* handle,
     uint32_t composition_id,
     uint32_t target_layer_id,
-    uint32_t source_layer_id) {
+    uint32_t source_layer_id,
+    uint64_t preferred_slot_id) {
     if (!handle) {
         SetLastError("engine_assign_layer_mask: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
@@ -2714,7 +2733,8 @@ EngineStatus engine_assign_layer_mask(
     if (!engine->assignLayerMask(
             composition_id,
             target_layer_id,
-            source_layer_id)) {
+            source_layer_id,
+            preferred_slot_id)) {
         SetLastError("engine_assign_layer_mask: renderer failed to assign mask");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -2725,12 +2745,13 @@ EngineStatus engine_assign_layer_mask(
 EngineStatus engine_remove_layer_mask(
     void* handle,
     uint32_t composition_id,
-    uint32_t target_layer_id) {
+    uint32_t target_layer_id,
+    uint64_t slot_id) {
     if (!handle) {
         SetLastError("engine_remove_layer_mask: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (composition_id == 0u || target_layer_id == 0u) {
+    if (composition_id == 0u || target_layer_id == 0u || slot_id == 0u) {
         SetLastError("engine_remove_layer_mask: invalid composition or layer id");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2742,7 +2763,7 @@ EngineStatus engine_remove_layer_mask(
             return export_status;
         }
     }
-    if (!engine->removeLayerMask(composition_id, target_layer_id)) {
+    if (!engine->removeLayerMask(composition_id, target_layer_id, slot_id)) {
         SetLastError("engine_remove_layer_mask: renderer failed to remove mask");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -2754,12 +2775,14 @@ EngineStatus engine_set_layer_mask_enabled(
     void* handle,
     uint32_t composition_id,
     uint32_t target_layer_id,
+    uint64_t slot_id,
     uint32_t enabled) {
     if (!handle) {
         SetLastError("engine_set_layer_mask_enabled: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (composition_id == 0u || target_layer_id == 0u || enabled > 1u) {
+    if (composition_id == 0u || target_layer_id == 0u ||
+        slot_id == 0u || enabled > 1u) {
         SetLastError("engine_set_layer_mask_enabled: invalid arguments");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2774,6 +2797,7 @@ EngineStatus engine_set_layer_mask_enabled(
     if (!engine->setLayerMaskEnabled(
             composition_id,
             target_layer_id,
+            slot_id,
             enabled != 0u)) {
         SetLastError("engine_set_layer_mask_enabled: renderer failed to update mask");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -2786,12 +2810,14 @@ EngineStatus engine_set_layer_mask_inverted(
     void* handle,
     uint32_t composition_id,
     uint32_t target_layer_id,
+    uint64_t slot_id,
     uint32_t inverted) {
     if (!handle) {
         SetLastError("engine_set_layer_mask_inverted: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
-    if (composition_id == 0u || target_layer_id == 0u || inverted > 1u) {
+    if (composition_id == 0u || target_layer_id == 0u ||
+        slot_id == 0u || inverted > 1u) {
         SetLastError("engine_set_layer_mask_inverted: invalid arguments");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
@@ -2806,6 +2832,7 @@ EngineStatus engine_set_layer_mask_inverted(
     if (!engine->setLayerMaskInverted(
             composition_id,
             target_layer_id,
+            slot_id,
             inverted != 0u)) {
         SetLastError("engine_set_layer_mask_inverted: renderer failed to update mask");
         return ENGINE_STATUS_ENGINE_FAILURE;
@@ -2818,12 +2845,14 @@ EngineStatus engine_set_layer_mask_opacity(
     void* handle,
     uint32_t composition_id,
     uint32_t target_layer_id,
+    uint64_t slot_id,
     float opacity) {
     if (!handle) {
         SetLastError("engine_set_layer_mask_opacity: null engine handle");
         return ENGINE_STATUS_INVALID_HANDLE;
     }
     if (composition_id == 0u || target_layer_id == 0u ||
+        slot_id == 0u ||
         !std::isfinite(opacity)) {
         SetLastError("engine_set_layer_mask_opacity: invalid arguments");
         return ENGINE_STATUS_INVALID_ARGUMENT;
@@ -2839,8 +2868,43 @@ EngineStatus engine_set_layer_mask_opacity(
     if (!engine->setLayerMaskOpacity(
             composition_id,
             target_layer_id,
+            slot_id,
             opacity)) {
         SetLastError("engine_set_layer_mask_opacity: renderer failed to update mask");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    ClearLastError();
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_reorder_layer_mask(
+    void* handle,
+    uint32_t composition_id,
+    uint32_t target_layer_id,
+    uint64_t slot_id,
+    uint64_t before_slot_id) {
+    if (!handle) {
+        SetLastError("engine_reorder_layer_mask: null engine handle");
+        return ENGINE_STATUS_INVALID_HANDLE;
+    }
+    if (composition_id == 0u || target_layer_id == 0u || slot_id == 0u) {
+        SetLastError("engine_reorder_layer_mask: invalid arguments");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    auto* engine = EngineFromHandle(handle);
+    {
+        const EngineStatus export_status =
+            RejectIfMediaExportActive(engine, "engine_reorder_layer_mask");
+        if (export_status != ENGINE_STATUS_OK) {
+            return export_status;
+        }
+    }
+    if (!engine->reorderLayerMask(
+            composition_id,
+            target_layer_id,
+            slot_id,
+            before_slot_id)) {
+        SetLastError("engine_reorder_layer_mask: renderer failed to reorder mask");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     ClearLastError();

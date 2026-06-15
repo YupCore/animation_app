@@ -491,6 +491,7 @@ struct LayerContent {
 struct LayerMaskSlot {
   friend zpp::serializer::access;
 
+  std::uint64_t slot_id = 0u;
   std::uint32_t source_layer_id = 0u;
   bool enabled = true;
   bool inverted = false;
@@ -501,7 +502,11 @@ struct LayerMaskSlot {
   static void serialize(Archive& archive, Self& self) {
     std::uint8_t enabled = self.enabled ? 1u : 0u;
     std::uint8_t inverted = self.inverted ? 1u : 0u;
-    archive(self.source_layer_id, enabled, inverted, self.opacity,
+    archive(self.slot_id,
+            self.source_layer_id,
+            enabled,
+            inverted,
+            self.opacity,
             self.feather_radius);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.enabled = enabled != 0u;
@@ -515,9 +520,12 @@ inline bool is_supported_layer_mask_slot(const LayerMaskSlot& slot) {
     // Empty slot is allowed (it just means "no mask"). All other fields
     // are ignored when the slot is empty, but still must be finite so
     // a corrupted payload cannot smuggle NaN into a shader.
-    return std::isfinite(slot.opacity) && std::isfinite(slot.feather_radius);
+    return slot.slot_id == 0u &&
+           std::isfinite(slot.opacity) &&
+           std::isfinite(slot.feather_radius);
   }
-  return std::isfinite(slot.opacity) &&
+  return slot.slot_id != 0u &&
+         std::isfinite(slot.opacity) &&
          std::isfinite(slot.feather_radius) &&
          slot.opacity >= 0.0f &&
          slot.opacity <= 1.0f &&
@@ -596,14 +604,41 @@ struct Layer {
   }
 };
 
-// Phase 2 reads the single mask slot. Phase 8 replaces this with an
-// ordered lookup by stable slot id. Returns nullptr when the layer has
-// no mask.
+// Phase 6 renderer still samples the first ordered slot until Phase 9
+// teaches the renderer to compose the full stack.
 inline const LayerMaskSlot* find_active_layer_mask_slot(const Layer& layer) {
   if (layer.masks.empty()) {
     return nullptr;
   }
   return &layer.masks.front();
+}
+
+inline const LayerMaskSlot* find_layer_mask_slot(
+    const Layer& layer,
+    std::uint64_t slot_id) {
+  if (slot_id == 0u) {
+    return nullptr;
+  }
+  for (const LayerMaskSlot& slot : layer.masks) {
+    if (slot.slot_id == slot_id) {
+      return &slot;
+    }
+  }
+  return nullptr;
+}
+
+inline LayerMaskSlot* find_layer_mask_slot(
+    Layer& layer,
+    std::uint64_t slot_id) {
+  if (slot_id == 0u) {
+    return nullptr;
+  }
+  for (LayerMaskSlot& slot : layer.masks) {
+    if (slot.slot_id == slot_id) {
+      return &slot;
+    }
+  }
+  return nullptr;
 }
 
 struct EvaluatedLayerProperties {

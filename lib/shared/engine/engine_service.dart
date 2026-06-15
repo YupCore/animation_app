@@ -2426,51 +2426,57 @@ class EngineService extends _$EngineService {
     return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
   }
 
-  Future<EngineLayerMaskSlotSnapshot> getLayerMaskSlot(
+  Future<EngineLayerMaskStackSnapshot> getLayerMaskStack(
     int compositionId,
     int layerId,
   ) async {
     _requireProjectReady();
-    final result = await _invokeLifecycleResult('getLayerMaskSlot', {
+    final result = await _invokeLifecycleResult('getLayerMaskStack', {
       'compositionId': compositionId,
       'layerId': layerId,
     });
-    return EngineLayerMaskSlotSnapshot.readFromLifecycleResult(result);
+    return EngineLayerMaskStackSnapshot.readFromLifecycleResult(result);
   }
 
   Future<void> assignLayerMask({
     required int compositionId,
     required int targetLayerId,
     required int sourceLayerId,
+    int? slotId,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('assignLayerMask', {
       'compositionId': compositionId,
       'targetLayerId': targetLayerId,
       'sourceLayerId': sourceLayerId,
+      ...?slotId == null ? null : {'slotId': slotId},
     });
   }
 
   Future<void> removeLayerMask({
     required int compositionId,
     required int targetLayerId,
+    required int slotId,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('removeLayerMask', {
       'compositionId': compositionId,
       'targetLayerId': targetLayerId,
+      'slotId': slotId,
     });
   }
 
   Future<void> setLayerMaskEnabled({
     required int compositionId,
     required int targetLayerId,
+    required int slotId,
     required bool enabled,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('setLayerMaskEnabled', {
       'compositionId': compositionId,
       'targetLayerId': targetLayerId,
+      'slotId': slotId,
       'enabled': enabled,
     });
   }
@@ -2478,12 +2484,14 @@ class EngineService extends _$EngineService {
   Future<void> setLayerMaskInverted({
     required int compositionId,
     required int targetLayerId,
+    required int slotId,
     required bool inverted,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('setLayerMaskInverted', {
       'compositionId': compositionId,
       'targetLayerId': targetLayerId,
+      'slotId': slotId,
       'inverted': inverted,
     });
   }
@@ -2491,6 +2499,7 @@ class EngineService extends _$EngineService {
   Future<void> setLayerMaskOpacity({
     required int compositionId,
     required int targetLayerId,
+    required int slotId,
     required double opacity,
   }) async {
     _requireProjectReady();
@@ -2500,7 +2509,23 @@ class EngineService extends _$EngineService {
     await _invokeLifecycleStatus('setLayerMaskOpacity', {
       'compositionId': compositionId,
       'targetLayerId': targetLayerId,
+      'slotId': slotId,
       'opacity': opacity,
+    });
+  }
+
+  Future<void> reorderLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required int beforeSlotId,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('reorderLayerMask', {
+      'compositionId': compositionId,
+      'targetLayerId': targetLayerId,
+      'slotId': slotId,
+      'beforeSlotId': beforeSlotId,
     });
   }
 

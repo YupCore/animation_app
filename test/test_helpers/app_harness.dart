@@ -40,6 +40,12 @@ Override readyEngineServiceOverride({
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
+  Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
+  List<EngineAssignLayerMaskCall>? assignLayerMaskCalls,
+  List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
+  List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
+  List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
+  List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -96,6 +102,12 @@ Override readyEngineServiceOverride({
       activeLayerCalls: activeLayerCalls,
       visibilityCalls: visibilityCalls,
       labelCalls: labelCalls,
+      maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+      assignLayerMaskCalls: assignLayerMaskCalls,
+      removeLayerMaskCalls: removeLayerMaskCalls,
+      setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
+      setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
+      setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
       createRasterLayerCalls: createRasterLayerCalls,
       createCompositionLayerCalls: createCompositionLayerCalls,
       precomposeLayerCalls: precomposeLayerCalls,
@@ -233,6 +245,148 @@ class EngineSetLayerLabelSlotCall {
   final int compositionId;
   final int layerId;
   final int labelSlot;
+}
+
+class EngineAssignLayerMaskCall {
+  const EngineAssignLayerMaskCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.sourceLayerId,
+    this.slotId,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int sourceLayerId;
+  final int? slotId;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineAssignLayerMaskCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.sourceLayerId == sourceLayerId &&
+        other.slotId == slotId;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, targetLayerId, sourceLayerId, slotId);
+}
+
+class EngineRemoveLayerMaskCall {
+  const EngineRemoveLayerMaskCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineRemoveLayerMaskCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.slotId == slotId;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, targetLayerId, slotId);
+}
+
+class EngineSetLayerMaskEnabledCall {
+  const EngineSetLayerMaskEnabledCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+    required this.enabled,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+  final bool enabled;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineSetLayerMaskEnabledCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.slotId == slotId &&
+        other.enabled == enabled;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, targetLayerId, slotId, enabled);
+}
+
+class EngineSetLayerMaskInvertedCall {
+  const EngineSetLayerMaskInvertedCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+    required this.inverted,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+  final bool inverted;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineSetLayerMaskInvertedCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.slotId == slotId &&
+        other.inverted == inverted;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, targetLayerId, slotId, inverted);
+}
+
+class EngineSetLayerMaskOpacityCall {
+  const EngineSetLayerMaskOpacityCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+    required this.opacity,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+  final double opacity;
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineSetLayerMaskOpacityCall &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        other.slotId == slotId &&
+        other.opacity == opacity;
+  }
+
+  @override
+  int get hashCode => Object.hash(compositionId, targetLayerId, slotId, opacity);
+}
+
+class EngineReorderLayerMaskCall {
+  const EngineReorderLayerMaskCall({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slotId,
+    required this.beforeSlotId,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final int slotId;
+  final int beforeSlotId;
 }
 
 class EngineCreateRasterLayerCall {
@@ -576,6 +730,12 @@ Future<void> pumpAnimationApp(
   List<EngineSetActiveLayerCall>? activeLayerCalls,
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
+  Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
+  List<EngineAssignLayerMaskCall>? assignLayerMaskCalls,
+  List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
+  List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
+  List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls,
+  List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls,
   List<EngineCreateRasterLayerCall>? createRasterLayerCalls,
   List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls,
   List<EnginePrecomposeLayersCall>? precomposeLayerCalls,
@@ -618,6 +778,12 @@ Future<void> pumpAnimationApp(
               activeLayerCalls: activeLayerCalls,
               visibilityCalls: visibilityCalls,
               labelCalls: labelCalls,
+              maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+              assignLayerMaskCalls: assignLayerMaskCalls,
+              removeLayerMaskCalls: removeLayerMaskCalls,
+              setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
+              setLayerMaskInvertedCalls: setLayerMaskInvertedCalls,
+              setLayerMaskOpacityCalls: setLayerMaskOpacityCalls,
               createRasterLayerCalls: createRasterLayerCalls,
               createCompositionLayerCalls: createCompositionLayerCalls,
               precomposeLayerCalls: precomposeLayerCalls,
@@ -675,6 +841,12 @@ class _HarnessEngineService extends EngineService {
     required this.activeLayerCalls,
     required this.visibilityCalls,
     required this.labelCalls,
+    required Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId,
+    required this.assignLayerMaskCalls,
+    required this.removeLayerMaskCalls,
+    required this.setLayerMaskEnabledCalls,
+    required this.setLayerMaskInvertedCalls,
+    required this.setLayerMaskOpacityCalls,
     required this.createRasterLayerCalls,
     required this.createCompositionLayerCalls,
     required this.precomposeLayerCalls,
@@ -727,7 +899,10 @@ class _HarnessEngineService extends EngineService {
            : timelineLayers
                      .map((layer) => layer.id)
                      .reduce((left, right) => left > right ? left : right) +
-                 1 {
+                 1,
+       maskStacksByTargetLayerId =
+           Map<int, EngineLayerMaskStackSnapshot>.of(maskStacksByTargetLayerId) {
+    _syncMaskSummaryFlags();
     for (final layer in this.timelineLayers) {
       final key = _TransformOverrideKey(
         compositionId: layer.compositionId,
@@ -753,6 +928,11 @@ class _HarnessEngineService extends EngineService {
   final List<EngineSetActiveLayerCall>? activeLayerCalls;
   final List<EngineSetLayerVisibleCall>? visibilityCalls;
   final List<EngineSetLayerLabelSlotCall>? labelCalls;
+  final List<EngineAssignLayerMaskCall>? assignLayerMaskCalls;
+  final List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls;
+  final List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls;
+  final List<EngineSetLayerMaskInvertedCall>? setLayerMaskInvertedCalls;
+  final List<EngineSetLayerMaskOpacityCall>? setLayerMaskOpacityCalls;
   final List<EngineCreateRasterLayerCall>? createRasterLayerCalls;
   final List<EngineCreateCompositionLayerCall>? createCompositionLayerCalls;
   final List<EnginePrecomposeLayersCall>? precomposeLayerCalls;
@@ -791,6 +971,7 @@ class _HarnessEngineService extends EngineService {
   final Future<void> Function()? onResizeOutput;
   final EngineMediaExportCapabilities mediaExportCapabilities;
   List<EngineLayerSnapshot> timelineLayers;
+  final Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
   animatedPropertyGroupOverrides;
@@ -1702,7 +1883,7 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
-  Future<EngineLayerMaskSlotSnapshot> getLayerMaskSlot(
+  Future<EngineLayerMaskStackSnapshot> getLayerMaskStack(
     int compositionId,
     int layerId,
   ) async {
@@ -1710,22 +1891,12 @@ class _HarnessEngineService extends EngineService {
     if (error != null) {
       throw error;
     }
-    final sourceLayer = timelineLayers.cast<EngineLayerSnapshot?>().firstWhere(
-      (layer) =>
-          layer?.compositionId == compositionId &&
-          layer?.maskTargetLayerId == layerId,
-      orElse: () => null,
-    );
-    return EngineLayerMaskSlotSnapshot(
-      compositionId: compositionId,
-      targetLayerId: layerId,
-      hasSlot: sourceLayer != null,
-      sourceLayerId: sourceLayer?.id ?? 0,
-      enabled: sourceLayer?.visible ?? false,
-      inverted: false,
-      opacity: sourceLayer?.opacity ?? 1.0,
-      featherRadius: 0.0,
-    );
+    return maskStacksByTargetLayerId[layerId] ??
+        EngineLayerMaskStackSnapshot(
+          compositionId: compositionId,
+          targetLayerId: layerId,
+          slots: const [],
+        );
   }
 
   @override
@@ -2090,6 +2261,240 @@ class _HarnessEngineService extends EngineService {
   }
 
   @override
+  Future<void> assignLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int sourceLayerId,
+    int? slotId,
+  }) async {
+    assignLayerMaskCalls?.add(
+      EngineAssignLayerMaskCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        sourceLayerId: sourceLayerId,
+        slotId: slotId,
+      ),
+    );
+    final current =
+        maskStacksByTargetLayerId[targetLayerId] ??
+        EngineLayerMaskStackSnapshot(
+          compositionId: compositionId,
+          targetLayerId: targetLayerId,
+          slots: const [],
+        );
+    final nextSlotId =
+        slotId ?? _nextMaskSlotId();
+    final nextSlots = [
+      ...current.slots,
+      EngineLayerMaskSlotSnapshot(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: nextSlotId,
+        order: current.slots.length,
+        sourceLayerId: sourceLayerId,
+        enabled: true,
+        inverted: false,
+        opacity: 1.0,
+        featherRadius: 0.0,
+      ),
+    ];
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: compositionId,
+      targetLayerId: targetLayerId,
+      slots: nextSlots,
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> removeLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+  }) async {
+    removeLayerMaskCalls?.add(
+      EngineRemoveLayerMaskCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: slotId,
+      ),
+    );
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    final nextSlots = [
+      for (final slot in current.slots)
+        if (slot.slotId != slotId) slot,
+    ];
+    if (nextSlots.isEmpty) {
+      maskStacksByTargetLayerId.remove(targetLayerId);
+    } else {
+      maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slots: nextSlots,
+      );
+    }
+    _syncMaskSummaryFlags();
+  }
+
+  @override
+  Future<void> setLayerMaskEnabled({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required bool enabled,
+  }) async {
+    setLayerMaskEnabledCalls?.add(
+      EngineSetLayerMaskEnabledCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: slotId,
+        enabled: enabled,
+      ),
+    );
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: enabled,
+              inverted: slot.inverted,
+              opacity: slot.opacity,
+              featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+  }
+
+  @override
+  Future<void> setLayerMaskInverted({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required bool inverted,
+  }) async {
+    setLayerMaskInvertedCalls?.add(
+      EngineSetLayerMaskInvertedCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: slotId,
+        inverted: inverted,
+      ),
+    );
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: slot.enabled,
+              inverted: inverted,
+              opacity: slot.opacity,
+              featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+  }
+
+  @override
+  Future<void> setLayerMaskOpacity({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required double opacity,
+  }) async {
+    setLayerMaskOpacityCalls?.add(
+      EngineSetLayerMaskOpacityCall(
+        compositionId: compositionId,
+        targetLayerId: targetLayerId,
+        slotId: slotId,
+        opacity: opacity,
+      ),
+    );
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: current.compositionId,
+      targetLayerId: current.targetLayerId,
+      slots: [
+        for (final slot in current.slots)
+          if (slot.slotId == slotId)
+            EngineLayerMaskSlotSnapshot(
+              compositionId: slot.compositionId,
+              targetLayerId: slot.targetLayerId,
+              slotId: slot.slotId,
+              order: slot.order,
+              sourceLayerId: slot.sourceLayerId,
+              enabled: slot.enabled,
+              inverted: slot.inverted,
+              opacity: opacity.clamp(0.0, 1.0).toDouble(),
+              featherRadius: slot.featherRadius,
+            )
+          else
+            slot,
+      ],
+    );
+  }
+
+  @override
+  Future<void> reorderLayerMask({
+    required int compositionId,
+    required int targetLayerId,
+    required int slotId,
+    required int beforeSlotId,
+  }) async {
+    final current = maskStacksByTargetLayerId[targetLayerId];
+    if (current == null) {
+      return;
+    }
+    final slots = [...current.slots];
+    final fromIndex = slots.indexWhere((slot) => slot.slotId == slotId);
+    if (fromIndex < 0) {
+      return;
+    }
+    final moved = slots.removeAt(fromIndex);
+    final insertIndex = beforeSlotId == 0
+        ? slots.length
+        : slots.indexWhere((slot) => slot.slotId == beforeSlotId);
+    slots.insert(insertIndex < 0 ? slots.length : insertIndex, moved);
+    maskStacksByTargetLayerId[targetLayerId] = _maskStack(
+      compositionId: compositionId,
+      targetLayerId: targetLayerId,
+      slots: slots,
+    );
+    _syncMaskSummaryFlags();
+  }
+
+  @override
   Future<int> createRasterLayer({
     required int compositionId,
     EngineExposureCreationMode creationMode =
@@ -2245,10 +2650,30 @@ class _HarnessEngineService extends EngineService {
     deleteLayerCalls?.add(
       EngineDeleteLayerCall(compositionId: compositionId, layerId: layerId),
     );
+    maskStacksByTargetLayerId.remove(layerId);
+    for (final entry in [...maskStacksByTargetLayerId.entries]) {
+      final remaining = [
+        for (final slot in entry.value.slots)
+          if (slot.sourceLayerId != layerId) slot,
+      ];
+      if (remaining.length == entry.value.slots.length) {
+        continue;
+      }
+      if (remaining.isEmpty) {
+        maskStacksByTargetLayerId.remove(entry.key);
+      } else {
+        maskStacksByTargetLayerId[entry.key] = _maskStack(
+          compositionId: entry.value.compositionId,
+          targetLayerId: entry.value.targetLayerId,
+          slots: remaining,
+        );
+      }
+    }
     timelineLayers = _normalizeLayerOrders([
       for (final layer in timelineLayers)
         if (layer.id != layerId) layer,
     ]);
+    _syncMaskSummaryFlags();
     if (activeLayerId == layerId) {
       activeLayerId = timelineLayers.isEmpty ? 0 : timelineLayers.first.id;
     }
@@ -2980,6 +3405,61 @@ class _HarnessEngineService extends EngineService {
         .durationFrames;
   }
 
+  void _syncMaskSummaryFlags() {
+    final targetBySource = <int, int>{};
+    for (final entry in maskStacksByTargetLayerId.entries) {
+      for (final slot in entry.value.slots) {
+        targetBySource[slot.sourceLayerId] = entry.key;
+      }
+    }
+    timelineLayers = [
+      for (final layer in timelineLayers)
+        _copyLayer(
+          layer,
+          maskCount: maskStacksByTargetLayerId[layer.id]?.slots.length ?? 0,
+          isMaskSource: targetBySource.containsKey(layer.id),
+          maskTargetLayerId: targetBySource[layer.id] ?? 0,
+        ),
+    ];
+  }
+
+  int _nextMaskSlotId() {
+    var maxSlotId = 0;
+    for (final stack in maskStacksByTargetLayerId.values) {
+      for (final slot in stack.slots) {
+        if (slot.slotId > maxSlotId) {
+          maxSlotId = slot.slotId;
+        }
+      }
+    }
+    return maxSlotId + 1;
+  }
+
+  EngineLayerMaskStackSnapshot _maskStack({
+    required int compositionId,
+    required int targetLayerId,
+    required List<EngineLayerMaskSlotSnapshot> slots,
+  }) {
+    return EngineLayerMaskStackSnapshot(
+      compositionId: compositionId,
+      targetLayerId: targetLayerId,
+      slots: [
+        for (var index = 0; index < slots.length; index += 1)
+          EngineLayerMaskSlotSnapshot(
+            compositionId: compositionId,
+            targetLayerId: targetLayerId,
+            slotId: slots[index].slotId,
+            order: index,
+            sourceLayerId: slots[index].sourceLayerId,
+            enabled: slots[index].enabled,
+            inverted: slots[index].inverted,
+            opacity: slots[index].opacity,
+            featherRadius: slots[index].featherRadius,
+          ),
+      ],
+    );
+  }
+
   List<EngineAnimatedPropertyChannelSnapshot> _channelsFor({
     required int layerId,
     required EngineAnimatedPropertyDomain domain,
@@ -3068,10 +3548,14 @@ EngineLayerSnapshot _copyLayer(
   EngineLayerSnapshot layer, {
   int? compositionId,
   bool? visible,
+  bool? audioEnabled,
   EngineLayerBlendMode? blendMode,
   String? name,
   int? labelSlot,
   int? order,
+  int? maskCount,
+  bool? isMaskSource,
+  int? maskTargetLayerId,
   int? startFrame,
   int? endFrameExclusive,
   double? anchorX,
@@ -3099,13 +3583,14 @@ EngineLayerSnapshot _copyLayer(
     name: name ?? layer.name,
     labelSlot: labelSlot ?? layer.labelSlot,
     visible: visible ?? layer.visible,
+    audioEnabled: audioEnabled ?? layer.audioEnabled,
     locked: layer.locked,
     fxCount: layer.fxCount,
     blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
-    maskCount: layer.maskCount,
-    isMaskSource: layer.isMaskSource,
-    maskTargetLayerId: layer.maskTargetLayerId,
+    maskCount: maskCount ?? layer.maskCount,
+    isMaskSource: isMaskSource ?? layer.isMaskSource,
+    maskTargetLayerId: maskTargetLayerId ?? layer.maskTargetLayerId,
     startFrame: startFrame ?? layer.startFrame,
     endFrameExclusive: endFrameExclusive ?? layer.endFrameExclusive,
     anchorX: anchorX ?? layer.anchorX,

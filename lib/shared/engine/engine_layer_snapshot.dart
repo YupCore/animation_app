@@ -579,11 +579,95 @@ class EngineCompositionLayerList {
       Object.hash(compositionId, activeLayerId, Object.hashAll(layers));
 }
 
+class EngineLayerMaskStackSnapshot {
+  const EngineLayerMaskStackSnapshot({
+    required this.compositionId,
+    required this.targetLayerId,
+    required this.slots,
+  });
+
+  final int compositionId;
+  final int targetLayerId;
+  final List<EngineLayerMaskSlotSnapshot> slots;
+
+  factory EngineLayerMaskStackSnapshot.fromMethodChannelMap(
+    Map<dynamic, dynamic> map,
+  ) {
+    final compositionId = map['compositionId'];
+    final targetLayerId = map['targetLayerId'];
+    final slotCount = map['slotCount'];
+    final rawSlots = map['slots'];
+    if (compositionId is! int || compositionId <= 0) {
+      throw const FormatException('mask stack compositionId must be > 0');
+    }
+    if (targetLayerId is! int || targetLayerId <= 0) {
+      throw const FormatException('mask stack targetLayerId must be > 0');
+    }
+    if (slotCount is! int || slotCount < 0) {
+      throw const FormatException('mask stack slotCount must be >= 0');
+    }
+    if (rawSlots is! List || rawSlots.length != slotCount) {
+      throw const FormatException('mask stack slots mismatch');
+    }
+    final slots = <EngineLayerMaskSlotSnapshot>[];
+    for (var index = 0; index < rawSlots.length; index += 1) {
+      final rawSlot = rawSlots[index];
+      if (rawSlot is! Map<dynamic, dynamic>) {
+        throw const FormatException('mask stack slot entry must be map');
+      }
+      final slot = EngineLayerMaskSlotSnapshot.fromMethodChannelMap(rawSlot);
+      if (slot.compositionId != compositionId ||
+          slot.targetLayerId != targetLayerId ||
+          slot.order != index) {
+        throw const FormatException('mask stack slot order mismatch');
+      }
+      slots.add(slot);
+    }
+    return EngineLayerMaskStackSnapshot(
+      compositionId: compositionId,
+      targetLayerId: targetLayerId,
+      slots: List.unmodifiable(slots),
+    );
+  }
+
+  static EngineLayerMaskStackSnapshot readFromLifecycleResult(Object? result) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: 'Mask stack response has unexpected shape.',
+        details: result,
+      );
+    }
+    final stack = result['layerMaskStack'];
+    if (stack is! Map) {
+      throw PlatformException(
+        code: 'BAD_ENGINE_RESPONSE',
+        message: 'Mask stack response missing layerMaskStack.',
+        details: result,
+      );
+    }
+    return EngineLayerMaskStackSnapshot.fromMethodChannelMap(stack);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EngineLayerMaskStackSnapshot &&
+        other.compositionId == compositionId &&
+        other.targetLayerId == targetLayerId &&
+        _listEquals(other.slots, slots);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(compositionId, targetLayerId, Object.hashAll(slots));
+}
+
 class EngineLayerMaskSlotSnapshot {
   const EngineLayerMaskSlotSnapshot({
     required this.compositionId,
     required this.targetLayerId,
-    required this.hasSlot,
+    required this.slotId,
+    required this.order,
     required this.sourceLayerId,
     required this.enabled,
     required this.inverted,
@@ -593,7 +677,8 @@ class EngineLayerMaskSlotSnapshot {
 
   final int compositionId;
   final int targetLayerId;
-  final bool hasSlot;
+  final int slotId;
+  final int order;
   final int sourceLayerId;
   final bool enabled;
   final bool inverted;
@@ -605,7 +690,8 @@ class EngineLayerMaskSlotSnapshot {
   ) {
     final compositionId = map['compositionId'];
     final targetLayerId = map['targetLayerId'];
-    final hasSlot = map['hasSlot'];
+    final slotId = map['slotId'];
+    final order = map['order'];
     final sourceLayerId = map['sourceLayerId'] ?? 0;
     final enabled = map['enabled'];
     final inverted = map['inverted'];
@@ -617,11 +703,14 @@ class EngineLayerMaskSlotSnapshot {
     if (targetLayerId is! int || targetLayerId <= 0) {
       throw const FormatException('mask slot targetLayerId must be > 0');
     }
-    if (hasSlot is! bool) {
-      throw const FormatException('mask slot hasSlot must be bool');
+    if (slotId is! int || slotId <= 0) {
+      throw const FormatException('mask slot slotId must be > 0');
     }
-    if (sourceLayerId is! int || sourceLayerId < 0) {
-      throw const FormatException('mask slot sourceLayerId must be >= 0');
+    if (order is! int || order < 0) {
+      throw const FormatException('mask slot order must be >= 0');
+    }
+    if (sourceLayerId is! int || sourceLayerId <= 0) {
+      throw const FormatException('mask slot sourceLayerId must be > 0');
     }
     if (enabled is! bool) {
       throw const FormatException('mask slot enabled must be bool');
@@ -637,19 +726,12 @@ class EngineLayerMaskSlotSnapshot {
         'mask slot featherRadius must be finite number >= 0',
       );
     }
-    if (hasSlot && sourceLayerId == 0) {
-      throw const FormatException('mask slot sourceLayerId missing');
-    }
-    if (!hasSlot && sourceLayerId != 0) {
-      throw const FormatException(
-        'mask slot sourceLayerId must be 0 when absent',
-      );
-    }
 
     return EngineLayerMaskSlotSnapshot(
       compositionId: compositionId,
       targetLayerId: targetLayerId,
-      hasSlot: hasSlot,
+      slotId: slotId,
+      order: order,
       sourceLayerId: sourceLayerId,
       enabled: enabled,
       inverted: inverted,
@@ -658,31 +740,13 @@ class EngineLayerMaskSlotSnapshot {
     );
   }
 
-  static EngineLayerMaskSlotSnapshot readFromLifecycleResult(Object? result) {
-    if (result is! Map) {
-      throw PlatformException(
-        code: 'BAD_ENGINE_RESPONSE',
-        message: 'Mask slot response has unexpected shape.',
-        details: result,
-      );
-    }
-    final slot = result['layerMaskSlot'];
-    if (slot is! Map) {
-      throw PlatformException(
-        code: 'BAD_ENGINE_RESPONSE',
-        message: 'Mask slot response missing layerMaskSlot.',
-        details: result,
-      );
-    }
-    return EngineLayerMaskSlotSnapshot.fromMethodChannelMap(slot);
-  }
-
   @override
   bool operator ==(Object other) {
     return other is EngineLayerMaskSlotSnapshot &&
         other.compositionId == compositionId &&
         other.targetLayerId == targetLayerId &&
-        other.hasSlot == hasSlot &&
+        other.slotId == slotId &&
+        other.order == order &&
         other.sourceLayerId == sourceLayerId &&
         other.enabled == enabled &&
         other.inverted == inverted &&
@@ -694,7 +758,8 @@ class EngineLayerMaskSlotSnapshot {
   int get hashCode => Object.hash(
     compositionId,
     targetLayerId,
-    hasSlot,
+    slotId,
+    order,
     sourceLayerId,
     enabled,
     inverted,

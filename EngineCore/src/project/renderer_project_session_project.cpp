@@ -2431,7 +2431,8 @@ namespace AnimationAPP
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
-        std::uint32_t source_layer_id)
+        std::uint32_t source_layer_id,
+        std::uint64_t preferred_slot_id)
     {
         if (!m_hasActiveProject) {
             return false;
@@ -2443,6 +2444,7 @@ namespace AnimationAPP
                 composition_id,
                 target_layer_id,
                 source_layer_id,
+                preferred_slot_id,
                 nullptr)) {
             return false;
         }
@@ -2456,7 +2458,8 @@ namespace AnimationAPP
     bool RendererProjectSession::removeLayerMask(
         Renderer& renderer,
         std::uint32_t composition_id,
-        std::uint32_t target_layer_id)
+        std::uint32_t target_layer_id,
+        std::uint64_t slot_id)
     {
         if (!m_hasActiveProject) {
             return false;
@@ -2466,7 +2469,8 @@ namespace AnimationAPP
         if (!AnimationAPP::remove_layer_mask(
                 m_projectDocument,
                 composition_id,
-                target_layer_id)) {
+                target_layer_id,
+                slot_id)) {
             return false;
         }
         if (composition_render_changed(
@@ -2480,6 +2484,7 @@ namespace AnimationAPP
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         bool enabled)
     {
         if (!m_hasActiveProject) {
@@ -2491,6 +2496,7 @@ namespace AnimationAPP
                 m_projectDocument,
                 composition_id,
                 target_layer_id,
+                slot_id,
                 enabled)) {
             return false;
         }
@@ -2505,6 +2511,7 @@ namespace AnimationAPP
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         bool inverted)
     {
         if (!m_hasActiveProject) {
@@ -2516,6 +2523,7 @@ namespace AnimationAPP
                 m_projectDocument,
                 composition_id,
                 target_layer_id,
+                slot_id,
                 inverted)) {
             return false;
         }
@@ -2530,6 +2538,7 @@ namespace AnimationAPP
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         float opacity)
     {
         if (!m_hasActiveProject) {
@@ -2541,7 +2550,35 @@ namespace AnimationAPP
                 m_projectDocument,
                 composition_id,
                 target_layer_id,
+                slot_id,
                 opacity)) {
+            return false;
+        }
+        if (composition_render_changed(
+                m_projectDocument, composition_id, before_revision)) {
+            renderer.requestCompositionRender();
+        }
+        return true;
+    }
+
+    bool RendererProjectSession::reorderLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
+        std::uint64_t before_slot_id)
+    {
+        if (!m_hasActiveProject) {
+            return false;
+        }
+        const std::uint64_t before_revision =
+            composition_render_revision(m_projectDocument, composition_id);
+        if (!AnimationAPP::reorder_layer_mask(
+                m_projectDocument,
+                composition_id,
+                target_layer_id,
+                slot_id,
+                before_slot_id)) {
             return false;
         }
         if (composition_render_changed(

@@ -3167,7 +3167,7 @@ void main() {
   );
 
   test(
-    'getLayerMaskSlot parses valid slots and rejects malformed responses',
+    'getLayerMaskStack parses valid stacks and rejects malformed responses',
     () async {
       var malformed = false;
       setLifecycleHandler((call) async {
@@ -3179,18 +3179,26 @@ void main() {
               'statusCode': 0,
               'projectSnapshot': _projectSnapshotMap(),
             };
-          case 'getLayerMaskSlot':
+          case 'getLayerMaskStack':
             return <String, Object>{
               'statusCode': 0,
-              'layerMaskSlot': <String, Object>{
+              'layerMaskStack': <String, Object>{
                 'compositionId': 1,
                 'targetLayerId': 21,
-                'hasSlot': true,
-                'sourceLayerId': malformed ? 0 : 10,
-                'enabled': true,
-                'inverted': false,
-                'opacity': 0.65,
-                'featherRadius': 12.0,
+                'slotCount': malformed ? 2 : 1,
+                'slots': <Object>[
+                  <String, Object>{
+                    'compositionId': 1,
+                    'targetLayerId': 21,
+                    'slotId': malformed ? 0 : 41,
+                    'order': 0,
+                    'sourceLayerId': 10,
+                    'enabled': true,
+                    'inverted': false,
+                    'opacity': 0.65,
+                    'featherRadius': 12.0,
+                  },
+                ],
               },
             };
           default:
@@ -3205,10 +3213,13 @@ void main() {
       await service.init(640, 480);
       await service.createProject(const EngineCompositionSettings.defaults());
 
-      final slot = await service.getLayerMaskSlot(1, 21);
-      expect(slot.compositionId, 1);
-      expect(slot.targetLayerId, 21);
-      expect(slot.hasSlot, isTrue);
+      final stack = await service.getLayerMaskStack(1, 21);
+      expect(stack.compositionId, 1);
+      expect(stack.targetLayerId, 21);
+      expect(stack.slots, hasLength(1));
+      final slot = stack.slots.single;
+      expect(slot.slotId, 41);
+      expect(slot.order, 0);
       expect(slot.sourceLayerId, 10);
       expect(slot.enabled, isTrue);
       expect(slot.inverted, isFalse);
@@ -3217,7 +3228,7 @@ void main() {
 
       malformed = true;
       await expectLater(
-        service.getLayerMaskSlot(1, 21),
+        service.getLayerMaskStack(1, 21),
         throwsA(isA<FormatException>()),
       );
     },
@@ -3225,7 +3236,7 @@ void main() {
 
   test('mask mutation methods use typed lifecycle calls and refresh path', () async {
     final lifecycleCalls = <String>[];
-    var hasSlot = false;
+    var slotId = 0;
     var sourceLayerId = 0;
     var enabled = true;
     var inverted = false;
@@ -3246,37 +3257,57 @@ void main() {
           expect(args['compositionId'], 1);
           expect(args['targetLayerId'], 21);
           expect(args['sourceLayerId'], 10);
-          hasSlot = true;
+          expect(args['slotId'], 41);
+          slotId = 41;
           sourceLayerId = 10;
           enabled = true;
           inverted = false;
           opacity = 1.0;
           return 0;
         case 'setLayerMaskEnabled':
+          expect((call.arguments as Map)['slotId'], 41);
           enabled = (call.arguments as Map)['enabled'] as bool;
           return 0;
         case 'setLayerMaskInverted':
+          expect((call.arguments as Map)['slotId'], 41);
           inverted = (call.arguments as Map)['inverted'] as bool;
           return 0;
         case 'setLayerMaskOpacity':
+          expect((call.arguments as Map)['slotId'], 41);
           opacity = ((call.arguments as Map)['opacity'] as num).toDouble();
           return 0;
+        case 'reorderLayerMask':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          expect(args['slotId'], 41);
+          expect(args['beforeSlotId'], 0);
+          return 0;
         case 'removeLayerMask':
-          hasSlot = false;
+          expect((call.arguments as Map)['slotId'], 41);
+          slotId = 0;
           sourceLayerId = 0;
           return 0;
-        case 'getLayerMaskSlot':
+        case 'getLayerMaskStack':
           return <String, Object>{
             'statusCode': 0,
-            'layerMaskSlot': <String, Object>{
+            'layerMaskStack': <String, Object>{
               'compositionId': 1,
               'targetLayerId': 21,
-              'hasSlot': hasSlot,
-              'sourceLayerId': sourceLayerId,
-              'enabled': enabled,
-              'inverted': inverted,
-              'opacity': opacity,
-              'featherRadius': 0.0,
+              'slotCount': slotId == 0 ? 0 : 1,
+              'slots': slotId == 0
+                  ? <Object>[]
+                  : <Object>[
+                      <String, Object>{
+                        'compositionId': 1,
+                        'targetLayerId': 21,
+                        'slotId': slotId,
+                        'order': 0,
+                        'sourceLayerId': sourceLayerId,
+                        'enabled': enabled,
+                        'inverted': inverted,
+                        'opacity': opacity,
+                        'featherRadius': 0.0,
+                      },
+                    ],
             },
           };
         default:
@@ -3295,9 +3326,12 @@ void main() {
       compositionId: 1,
       targetLayerId: 21,
       sourceLayerId: 10,
+      slotId: 41,
     );
-    var slot = await service.getLayerMaskSlot(1, 21);
-    expect(slot.hasSlot, isTrue);
+    var stack = await service.getLayerMaskStack(1, 21);
+    expect(stack.slots, hasLength(1));
+    var slot = stack.slots.single;
+    expect(slot.slotId, 41);
     expect(slot.sourceLayerId, 10);
     expect(slot.enabled, isTrue);
     expect(slot.inverted, isFalse);
@@ -3306,39 +3340,53 @@ void main() {
     await service.setLayerMaskEnabled(
       compositionId: 1,
       targetLayerId: 21,
+      slotId: 41,
       enabled: false,
     );
     await service.setLayerMaskInverted(
       compositionId: 1,
       targetLayerId: 21,
+      slotId: 41,
       inverted: true,
     );
     await service.setLayerMaskOpacity(
       compositionId: 1,
       targetLayerId: 21,
+      slotId: 41,
       opacity: 0.35,
     );
-    slot = await service.getLayerMaskSlot(1, 21);
+    await service.reorderLayerMask(
+      compositionId: 1,
+      targetLayerId: 21,
+      slotId: 41,
+      beforeSlotId: 0,
+    );
+    stack = await service.getLayerMaskStack(1, 21);
+    slot = stack.slots.single;
     expect(slot.enabled, isFalse);
     expect(slot.inverted, isTrue);
     expect(slot.opacity, closeTo(0.35, 0.0001));
 
-    await service.removeLayerMask(compositionId: 1, targetLayerId: 21);
-    slot = await service.getLayerMaskSlot(1, 21);
-    expect(slot.hasSlot, isFalse);
-    expect(slot.sourceLayerId, 0);
+    await service.removeLayerMask(
+      compositionId: 1,
+      targetLayerId: 21,
+      slotId: 41,
+    );
+    stack = await service.getLayerMaskStack(1, 21);
+    expect(stack.slots, isEmpty);
 
     expect(
       lifecycleCalls,
       containsAllInOrder([
         'assignLayerMask',
-        'getLayerMaskSlot',
+        'getLayerMaskStack',
         'setLayerMaskEnabled',
         'setLayerMaskInverted',
         'setLayerMaskOpacity',
-        'getLayerMaskSlot',
+        'reorderLayerMask',
+        'getLayerMaskStack',
         'removeLayerMask',
-        'getLayerMaskSlot',
+        'getLayerMaskStack',
       ]),
     );
   });

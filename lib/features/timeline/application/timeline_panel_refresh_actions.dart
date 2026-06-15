@@ -43,6 +43,9 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
           : const {},
       selectedCels: keepCurrentRows ? state.selectedCels : const {},
       layers: keepCurrentRows ? state.layers : const <EngineLayerSnapshot>[],
+      maskStacksByTargetLayerId: keepCurrentRows
+          ? state.maskStacksByTargetLayerId
+          : const <int, EngineLayerMaskStackSnapshot>{},
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
           : const <int, EngineRasterLayerTimelineSnapshot>{},
@@ -75,6 +78,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
   void applyActiveCompositionLayers(
     EngineCompositionLayerList layerList, {
     EngineCompositionTimelineSnapshot? timeline,
+    Map<int, EngineLayerMaskStackSnapshot>? maskStacksByTargetLayerId,
     bool scheduleActiveCelSync = true,
   }) {
     final sameComposition =
@@ -145,6 +149,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       fpsDenominator: timeline?.fpsDenominator ?? state.fpsDenominator,
       onionSkin: timeline?.onionSkin ?? state.onionSkin,
       layers: layerList.layers,
+      maskStacksByTargetLayerId: maskStacksByTargetLayerId ?? const {},
       rasterLayerTimelinesByLayerId:
           timeline?.rasterLayersByLayerId ??
           state.rasterLayerTimelinesByLayerId,
@@ -248,6 +253,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         _selectionState.keyframeAnchor == null &&
         _selectionState.keyframeClipboard.isEmpty &&
         state.layers.isEmpty &&
+        state.maskStacksByTargetLayerId.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
         !state.precomposeDialogOpen &&
@@ -290,6 +296,10 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       fpsNumerator: timeline.fpsNumerator,
       fpsDenominator: timeline.fpsDenominator,
       onionSkin: timeline.onionSkin,
+      maskStacksByTargetLayerId: await _readMaskStacksForLayers(
+        state.layers,
+        compositionId,
+      ),
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       animatedPropertyGroupsByLayerId: _animatedGroupsByLayerId(
         timeline.animatedPropertyGroups,
@@ -310,6 +320,10 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     final timeline = await ref
         .read(engineServiceProvider.notifier)
         .getCompositionTimeline(compositionId);
+    final maskStacksByTargetLayerId = await _readMaskStacksForLayers(
+      layerList.layers,
+      compositionId,
+    );
     if (staleCompositionGuard &&
         ref.read(viewportPanelControllerProvider).activeCompositionId !=
             layerList.compositionId) {
@@ -322,9 +336,30 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     applyActiveCompositionLayers(
       layerList,
       timeline: timeline,
+      maskStacksByTargetLayerId: maskStacksByTargetLayerId,
       scheduleActiveCelSync: false,
     );
     await _syncActiveSourceInstanceTransform();
+  }
+
+  Future<Map<int, EngineLayerMaskStackSnapshot>> _readMaskStacksForLayers(
+    List<EngineLayerSnapshot> layers,
+    int compositionId,
+  ) async {
+    final targetLayerIds = [
+      for (final layer in layers)
+        if (layer.compositionId == compositionId && layer.maskCount > 0)
+          layer.id,
+    ];
+    if (targetLayerIds.isEmpty) {
+      return const <int, EngineLayerMaskStackSnapshot>{};
+    }
+    final engine = ref.read(engineServiceProvider.notifier);
+    final entries = <int, EngineLayerMaskStackSnapshot>{};
+    for (final layerId in targetLayerIds) {
+      entries[layerId] = await engine.getLayerMaskStack(compositionId, layerId);
+    }
+    return entries;
   }
 
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> _animatedGroupsByLayerId(

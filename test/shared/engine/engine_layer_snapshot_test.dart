@@ -174,7 +174,8 @@ void main() {
         EngineLayerMaskSlotSnapshot.fromMethodChannelMap(<String, Object>{
           'compositionId': 1,
           'targetLayerId': 21,
-          'hasSlot': true,
+          'slotId': 41,
+          'order': 0,
           'sourceLayerId': 10,
           'enabled': true,
           'inverted': false,
@@ -184,7 +185,8 @@ void main() {
 
     expect(slot.compositionId, 1);
     expect(slot.targetLayerId, 21);
-    expect(slot.hasSlot, isTrue);
+    expect(slot.slotId, 41);
+    expect(slot.order, 0);
     expect(slot.sourceLayerId, 10);
     expect(slot.enabled, isTrue);
     expect(slot.inverted, isFalse);
@@ -197,7 +199,8 @@ void main() {
       () => EngineLayerMaskSlotSnapshot.fromMethodChannelMap(<String, Object>{
         'compositionId': 1,
         'targetLayerId': 21,
-        'hasSlot': true,
+        'slotId': 0,
+        'order': 0,
         'sourceLayerId': 0,
         'enabled': true,
         'inverted': false,

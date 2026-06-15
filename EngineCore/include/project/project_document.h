@@ -418,29 +418,41 @@ bool add_layer_mask(
     std::uint32_t composition_id,
     std::uint32_t target_layer_id,
     std::uint32_t source_layer_id,
+    std::uint64_t preferred_slot_id = 0u,
     LayerMaskSlot* out_slot = nullptr);
 bool remove_layer_mask(
     ProjectDocument& document,
     std::uint32_t composition_id,
-    std::uint32_t target_layer_id);
+    std::uint32_t target_layer_id,
+    std::uint64_t slot_id);
 bool set_layer_mask_enabled(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t target_layer_id,
+    std::uint64_t slot_id,
     bool enabled);
 bool set_layer_mask_inverted(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t target_layer_id,
+    std::uint64_t slot_id,
     bool inverted);
 bool set_layer_mask_opacity(
     ProjectDocument& document,
     std::uint32_t composition_id,
     std::uint32_t target_layer_id,
+    std::uint64_t slot_id,
     float opacity);
+bool reorder_layer_mask(
+    ProjectDocument& document,
+    std::uint32_t composition_id,
+    std::uint32_t target_layer_id,
+    std::uint64_t slot_id,
+    std::uint64_t before_slot_id);
 const LayerMaskSlot* get_layer_mask_slot(
     const ProjectDocument& document,
     std::uint32_t composition_id,
-    std::uint32_t target_layer_id);
+    std::uint32_t target_layer_id,
+    std::uint64_t slot_id);
 
 }  // namespace AnimationAPP

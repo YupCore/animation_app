@@ -242,18 +242,23 @@ namespace AnimationAPP
         return true;
     }
 
-    bool RendererProjectSession::getLayerMaskSlot(
+    bool RendererProjectSession::getLayerMaskSlots(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        EngineLayerMaskSlotSummary* out_slot) const
+        EngineLayerMaskList* out_list,
+        EngineLayerMaskSlotSummary* out_slots,
+        std::uint32_t slot_capacity) const
     {
-        if (!m_hasActiveProject || !out_slot) {
+        if (!m_hasActiveProject || !out_list) {
             return false;
         }
-        if (out_slot->struct_size < sizeof(EngineLayerMaskSlotSummary)) {
+        if (out_list->struct_size < sizeof(EngineLayerMaskList)) {
             return false;
         }
-        if (out_slot->version != ENGINE_LAYER_MASK_SLOT_VERSION_1) {
+        if (out_list->version != ENGINE_LAYER_MASK_LIST_VERSION_1) {
+            return false;
+        }
+        if (!out_slots && slot_capacity != 0u) {
             return false;
         }
         const Composition* composition = find_composition_by_id(
@@ -266,23 +271,31 @@ namespace AnimationAPP
         if (!target) {
             return false;
         }
-        const LayerMaskSlot* slot = find_active_layer_mask_slot(*target);
-        if (!slot) {
-            *out_slot = engine_layer_mask_slot_defaults_v1();
-            out_slot->composition_id = composition_id;
-            out_slot->target_layer_id = layer_id;
-            out_slot->has_slot = 0u;
+        if (slot_capacity < target->masks.size()) {
+            return false;
+        }
+        *out_list = engine_layer_mask_list_defaults_v1();
+        out_list->composition_id = composition_id;
+        out_list->target_layer_id = layer_id;
+        out_list->slot_count = static_cast<std::uint32_t>(target->masks.size());
+        if (!out_slots) {
             return true;
         }
-        *out_slot = engine_layer_mask_slot_defaults_v1();
-        out_slot->composition_id = composition_id;
-        out_slot->target_layer_id = layer_id;
-        out_slot->has_slot = 1u;
-        out_slot->source_layer_id = slot->source_layer_id;
-        out_slot->enabled = slot->enabled ? 1u : 0u;
-        out_slot->inverted = slot->inverted ? 1u : 0u;
-        out_slot->opacity = slot->opacity;
-        out_slot->feather_radius = slot->feather_radius;
+        for (std::size_t index = 0u; index < target->masks.size(); ++index) {
+            const LayerMaskSlot& slot = target->masks[index];
+            EngineLayerMaskSlotSummary summary =
+                engine_layer_mask_slot_defaults_v1();
+            summary.composition_id = composition_id;
+            summary.target_layer_id = layer_id;
+            summary.order = static_cast<std::uint32_t>(index);
+            summary.source_layer_id = slot.source_layer_id;
+            summary.enabled = slot.enabled ? 1u : 0u;
+            summary.inverted = slot.inverted ? 1u : 0u;
+            summary.slot_id = slot.slot_id;
+            summary.opacity = slot.opacity;
+            summary.feather_radius = slot.feather_radius;
+            out_slots[index] = summary;
+        }
         return true;
     }
 

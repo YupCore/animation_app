@@ -122,37 +122,47 @@ private:
         EngineLayerEffectList* out_list,
         EngineLayerEffectSummary* out_effects,
         std::uint32_t effect_capacity) const;
-    // Phase 3 detailed single-slot read. Writes the current mask slot
-    // for the given target layer into out_slot. When the layer owns no
-    // slot, out_slot->has_slot is 0 and the other fields are zero.
-    bool getLayerMaskSlot(
+    bool getLayerMaskSlots(
         std::uint32_t composition_id,
         std::uint32_t layer_id,
-        EngineLayerMaskSlotSummary* out_slot) const;
+        EngineLayerMaskList* out_list,
+        EngineLayerMaskSlotSummary* out_slots,
+        std::uint32_t slot_capacity) const;
     bool assignLayerMask(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
-        std::uint32_t source_layer_id);
+        std::uint32_t source_layer_id,
+        std::uint64_t preferred_slot_id);
     bool removeLayerMask(
         Renderer& renderer,
         std::uint32_t composition_id,
-        std::uint32_t target_layer_id);
+        std::uint32_t target_layer_id,
+        std::uint64_t slot_id);
     bool setLayerMaskEnabled(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         bool enabled);
     bool setLayerMaskInverted(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         bool inverted);
     bool setLayerMaskOpacity(
         Renderer& renderer,
         std::uint32_t composition_id,
         std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
         float opacity);
+    bool reorderLayerMask(
+        Renderer& renderer,
+        std::uint32_t composition_id,
+        std::uint32_t target_layer_id,
+        std::uint64_t slot_id,
+        std::uint64_t before_slot_id);
     bool getCompositionTimeline(
         std::uint32_t composition_id,
         EngineCompositionTimeline* out_timeline,

@@ -17,6 +17,7 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/editor_component_themes.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
+import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -173,6 +174,188 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<Opacity>(soundGlyphOpacity).opacity, 0.45);
+  });
+
+  testWidgets('mask cell shows target and source state in timeline rows', (
+    WidgetTester tester,
+  ) async {
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Fill'),
+        _layer(id: 22, name: 'Matte', order: 1),
+      ],
+      maskStacksByTargetLayerId: const {
+        21: EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 21,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 301,
+              order: 0,
+              sourceLayerId: 22,
+              enabled: true,
+              inverted: false,
+              opacity: 1,
+              featherRadius: 0,
+            ),
+          ],
+        ),
+      },
+    );
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+        matching: find.text('Masked'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-button-22')),
+        matching: find.text('Source'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mask popover assigns selected raster layer to target layer', (
+    WidgetTester tester,
+  ) async {
+    final assignCalls = <EngineAssignLayerMaskCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Fill'),
+        _layer(id: 22, name: 'Matte', order: 1),
+      ],
+      assignLayerMaskCalls: assignCalls,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-22')));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-row-21')));
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-mask-button-21')));
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-assign-21')).last,
+    );
+    await tester.pump();
+
+    expect(assignCalls, [
+      const EngineAssignLayerMaskCall(
+        compositionId: 1,
+        targetLayerId: 21,
+        sourceLayerId: 22,
+      ),
+    ]);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-button-21')),
+        matching: find.text('Masked'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-button-22')),
+        matching: find.text('Source'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mask popover toggles enabled invert and opacity presets', (
+    WidgetTester tester,
+  ) async {
+    final enabledCalls = <EngineSetLayerMaskEnabledCall>[];
+    final invertedCalls = <EngineSetLayerMaskInvertedCall>[];
+    final opacityCalls = <EngineSetLayerMaskOpacityCall>[];
+    await pumpAnimationApp(
+      tester,
+      initialized: true,
+      timelineLayers: [
+        _layer(id: 21, name: 'Fill'),
+        _layer(id: 22, name: 'Matte', order: 1),
+      ],
+      maskStacksByTargetLayerId: const {
+        21: EngineLayerMaskStackSnapshot(
+          compositionId: 1,
+          targetLayerId: 21,
+          slots: [
+            EngineLayerMaskSlotSnapshot(
+              compositionId: 1,
+              targetLayerId: 21,
+              slotId: 301,
+              order: 0,
+              sourceLayerId: 22,
+              enabled: true,
+              inverted: false,
+              opacity: 1,
+              featherRadius: 0,
+            ),
+          ],
+        ),
+      },
+      setLayerMaskEnabledCalls: enabledCalls,
+      setLayerMaskInvertedCalls: invertedCalls,
+      setLayerMaskOpacityCalls: opacityCalls,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('timeline-layer-mask-button-21')));
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-enabled-row-21')),
+        matching: find.byType(EditorSwitch),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('timeline-layer-mask-invert-row-21')),
+        matching: find.byType(EditorSwitch),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('timeline-layer-mask-opacity-21-25')).last,
+    );
+    await tester.pump();
+
+    expect(enabledCalls, [
+      const EngineSetLayerMaskEnabledCall(
+        compositionId: 1,
+        targetLayerId: 21,
+        slotId: 301,
+        enabled: false,
+      ),
+    ]);
+    expect(invertedCalls, [
+      const EngineSetLayerMaskInvertedCall(
+        compositionId: 1,
+        targetLayerId: 21,
+        slotId: 301,
+        inverted: true,
+      ),
+    ]);
+    expect(opacityCalls, [
+      const EngineSetLayerMaskOpacityCall(
+        compositionId: 1,
+        targetLayerId: 21,
+        slotId: 301,
+        opacity: 0.25,
+      ),
+    ]);
   });
 
   testWidgets('layer row expands transform properties tree', (
@@ -3752,7 +3935,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('timeline-layer-cell-parent-21')),
-        matching: find.text('None'),
+        matching: find.text('Mask'),
       ),
       findsOneWidget,
     );

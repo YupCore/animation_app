@@ -75,6 +75,7 @@ class TimelinePanelState {
   final bool activeFrameCommitInFlightForPlayback;
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
+  final Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId;
   final Map<int, EngineRasterLayerTimelineSnapshot>
   rasterLayerTimelinesByLayerId;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
@@ -117,6 +118,7 @@ class TimelinePanelState {
     required this.activeFrameCommitInFlightForPlayback,
     required this.pixelsPerFrame,
     required this.layers,
+    required this.maskStacksByTargetLayerId,
     required this.rasterLayerTimelinesByLayerId,
     required this.animatedPropertyGroupsByLayerId,
     required this.inlineRenameLayerId,
@@ -158,6 +160,7 @@ class TimelinePanelState {
     activeFrameCommitInFlightForPlayback: false,
     pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
+    maskStacksByTargetLayerId: {},
     rasterLayerTimelinesByLayerId: {},
     animatedPropertyGroupsByLayerId: {},
     inlineRenameLayerId: 0,
@@ -199,6 +202,7 @@ class TimelinePanelState {
     bool? activeFrameCommitInFlightForPlayback,
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
+    Map<int, EngineLayerMaskStackSnapshot>? maskStacksByTargetLayerId,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
     Map<int, List<EngineAnimatedPropertyGroupSnapshot>>?
     animatedPropertyGroupsByLayerId,
@@ -249,6 +253,8 @@ class TimelinePanelState {
           this.activeFrameCommitInFlightForPlayback,
       pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
       layers: layers ?? this.layers,
+      maskStacksByTargetLayerId:
+          maskStacksByTargetLayerId ?? this.maskStacksByTargetLayerId,
       rasterLayerTimelinesByLayerId:
           rasterLayerTimelinesByLayerId ?? this.rasterLayerTimelinesByLayerId,
       animatedPropertyGroupsByLayerId:

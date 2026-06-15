@@ -887,145 +887,125 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         isLayerEditLocked(sourceLayer)) {
       return;
     }
-    late final EngineLayerMaskSlotSnapshot before;
-    try {
-      before = await ref
-          .read(engineServiceProvider.notifier)
-          .getLayerMaskSlot(compositionId, targetLayer.id);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Read layer mask failed: $error',
-      );
-      return;
-    }
-    final after = EngineLayerMaskSlotSnapshot(
-      compositionId: compositionId,
-      targetLayerId: targetLayer.id,
-      hasSlot: true,
-      sourceLayerId: sourceLayer.id,
-      enabled: true,
-      inverted: false,
-      opacity: 1.0,
-      featherRadius: 0.0,
-    );
-    await _recordLayerMaskHistory(
+    await _commitLayerMaskMutation(
       label: 'Assign Layer Mask',
-      before: before,
-      after: after,
-    );
-  }
-
-  Future<void> removeLayerMask(EngineLayerSnapshot targetLayer) async {
-    final compositionId = _activeCompositionIdForLayer(targetLayer);
-    if (compositionId == null || targetLayer.id <= 0 || isLayerEditLocked(targetLayer)) {
-      return;
-    }
-    late final EngineLayerMaskSlotSnapshot before;
-    try {
-      before = await ref
-          .read(engineServiceProvider.notifier)
-          .getLayerMaskSlot(compositionId, targetLayer.id);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Read layer mask failed: $error',
-      );
-      return;
-    }
-    final after = EngineLayerMaskSlotSnapshot(
       compositionId: compositionId,
-      targetLayerId: targetLayer.id,
-      hasSlot: false,
-      sourceLayerId: 0,
-      enabled: false,
-      inverted: false,
-      opacity: 1.0,
-      featherRadius: 0.0,
+      layerId: targetLayer.id,
+      mutate: (engine) => engine.assignLayerMask(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        sourceLayerId: sourceLayer.id,
+      ),
     );
-    await _recordLayerMaskHistory(
+  }
+
+  Future<void> removeLayerMask(
+    EngineLayerSnapshot targetLayer, {
+    int? slotId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(targetLayer);
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer)) {
+      return;
+    }
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+    );
+    if (before == null) {
+      return;
+    }
+    final resolvedSlotId = slotId ?? _firstMaskSlotId(before);
+    if (resolvedSlotId == null) {
+      return;
+    }
+    await _commitLayerMaskMutation(
       label: 'Remove Layer Mask',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
       before: before,
-      after: after,
+      mutate: (engine) => engine.removeLayerMask(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: resolvedSlotId,
+      ),
     );
   }
 
-  Future<void> toggleLayerMaskEnabled(EngineLayerSnapshot targetLayer) async {
+  Future<void> toggleLayerMaskEnabled(
+    EngineLayerSnapshot targetLayer, {
+    int? slotId,
+  }) async {
     final compositionId = _activeCompositionIdForLayer(targetLayer);
-    if (compositionId == null || targetLayer.id <= 0 || isLayerEditLocked(targetLayer)) {
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer)) {
       return;
     }
-    late final EngineLayerMaskSlotSnapshot before;
-    try {
-      before = await ref
-          .read(engineServiceProvider.notifier)
-          .getLayerMaskSlot(compositionId, targetLayer.id);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Read layer mask failed: $error',
-      );
-      return;
-    }
-    if (!before.hasSlot) {
-      return;
-    }
-    final after = EngineLayerMaskSlotSnapshot(
-      compositionId: before.compositionId,
-      targetLayerId: before.targetLayerId,
-      hasSlot: true,
-      sourceLayerId: before.sourceLayerId,
-      enabled: !before.enabled,
-      inverted: before.inverted,
-      opacity: before.opacity,
-      featherRadius: before.featherRadius,
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
     );
-    await _recordLayerMaskHistory(
+    if (before == null) {
+      return;
+    }
+    final slot = _maskSlotById(before, slotId) ?? _firstMaskSlot(before);
+    if (slot == null) {
+      return;
+    }
+    await _commitLayerMaskMutation(
       label: 'Layer Mask Enabled',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
       before: before,
-      after: after,
+      mutate: (engine) => engine.setLayerMaskEnabled(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slot.slotId,
+        enabled: !slot.enabled,
+      ),
     );
   }
 
-  Future<void> toggleLayerMaskInverted(EngineLayerSnapshot targetLayer) async {
+  Future<void> toggleLayerMaskInverted(
+    EngineLayerSnapshot targetLayer, {
+    int? slotId,
+  }) async {
     final compositionId = _activeCompositionIdForLayer(targetLayer);
-    if (compositionId == null || targetLayer.id <= 0 || isLayerEditLocked(targetLayer)) {
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer)) {
       return;
     }
-    late final EngineLayerMaskSlotSnapshot before;
-    try {
-      before = await ref
-          .read(engineServiceProvider.notifier)
-          .getLayerMaskSlot(compositionId, targetLayer.id);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Read layer mask failed: $error',
-      );
-      return;
-    }
-    if (!before.hasSlot) {
-      return;
-    }
-    final after = EngineLayerMaskSlotSnapshot(
-      compositionId: before.compositionId,
-      targetLayerId: before.targetLayerId,
-      hasSlot: true,
-      sourceLayerId: before.sourceLayerId,
-      enabled: before.enabled,
-      inverted: !before.inverted,
-      opacity: before.opacity,
-      featherRadius: before.featherRadius,
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
     );
-    await _recordLayerMaskHistory(
+    if (before == null) {
+      return;
+    }
+    final slot = _maskSlotById(before, slotId) ?? _firstMaskSlot(before);
+    if (slot == null) {
+      return;
+    }
+    await _commitLayerMaskMutation(
       label: 'Layer Mask Inverted',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
       before: before,
-      after: after,
+      mutate: (engine) => engine.setLayerMaskInverted(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slot.slotId,
+        inverted: !slot.inverted,
+      ),
     );
   }
 
   Future<void> setLayerMaskOpacity({
     required EngineLayerSnapshot targetLayer,
+    int? slotId,
     required double opacity,
   }) async {
     final compositionId = _activeCompositionIdForLayer(targetLayer);
@@ -1035,35 +1015,28 @@ extension TimelinePanelLayerActions on TimelinePanelController {
         !opacity.isFinite) {
       return;
     }
-    late final EngineLayerMaskSlotSnapshot before;
-    try {
-      before = await ref
-          .read(engineServiceProvider.notifier)
-          .getLayerMaskSlot(compositionId, targetLayer.id);
-    } catch (error) {
-      state = state.copyWith(
-        loading: false,
-        errorMessage: () => 'Read layer mask failed: $error',
-      );
-      return;
-    }
-    if (!before.hasSlot) {
-      return;
-    }
-    final after = EngineLayerMaskSlotSnapshot(
-      compositionId: before.compositionId,
-      targetLayerId: before.targetLayerId,
-      hasSlot: true,
-      sourceLayerId: before.sourceLayerId,
-      enabled: before.enabled,
-      inverted: before.inverted,
-      opacity: opacity.clamp(0.0, 1.0).toDouble(),
-      featherRadius: before.featherRadius,
+    final before = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: targetLayer.id,
     );
-    await _recordLayerMaskHistory(
+    if (before == null) {
+      return;
+    }
+    final slot = _maskSlotById(before, slotId) ?? _firstMaskSlot(before);
+    if (slot == null) {
+      return;
+    }
+    await _commitLayerMaskMutation(
       label: 'Layer Mask Opacity',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
       before: before,
-      after: after,
+      mutate: (engine) => engine.setLayerMaskOpacity(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slot.slotId,
+        opacity: opacity.clamp(0.0, 1.0).toDouble(),
+      ),
     );
   }
 
@@ -1148,52 +1121,110 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
-  Future<void> applyLayerMaskSlot(EngineLayerMaskSlotSnapshot slot) async {
-    final compositionId = slot.compositionId;
-    final layerId = slot.targetLayerId;
+  Future<void> reorderLayerMask({
+    required EngineLayerSnapshot targetLayer,
+    required int slotId,
+    required int beforeSlotId,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(targetLayer);
+    if (compositionId == null ||
+        targetLayer.id <= 0 ||
+        isLayerEditLocked(targetLayer)) {
+      return;
+    }
+    await _commitLayerMaskMutation(
+      label: 'Reorder Layer Mask',
+      compositionId: compositionId,
+      layerId: targetLayer.id,
+      mutate: (engine) => engine.reorderLayerMask(
+        compositionId: compositionId,
+        targetLayerId: targetLayer.id,
+        slotId: slotId,
+        beforeSlotId: beforeSlotId,
+      ),
+    );
+  }
+
+  Future<void> applyLayerMaskStack(EngineLayerMaskStackSnapshot stack) async {
+    final compositionId = stack.compositionId;
+    final layerId = stack.targetLayerId;
     try {
       final engine = ref.read(engineServiceProvider.notifier);
-      final current = await engine.getLayerMaskSlot(compositionId, layerId);
-      if (!slot.hasSlot) {
-        if (current.hasSlot) {
+      var current = await engine.getLayerMaskStack(compositionId, layerId);
+      for (final currentSlot in current.slots) {
+        final stillWanted = stack.slots.any(
+          (slot) => slot.slotId == currentSlot.slotId,
+        );
+        if (!stillWanted) {
           await engine.removeLayerMask(
             compositionId: compositionId,
             targetLayerId: layerId,
+            slotId: currentSlot.slotId,
           );
         }
-      } else {
-        if (!current.hasSlot || current.sourceLayerId != slot.sourceLayerId) {
-          if (current.hasSlot) {
-            await engine.removeLayerMask(
-              compositionId: compositionId,
-              targetLayerId: layerId,
-            );
-          }
+      }
+
+      current = await engine.getLayerMaskStack(compositionId, layerId);
+      for (final desiredSlot in stack.slots) {
+        final alreadyPresent = current.slots.any(
+          (slot) => slot.slotId == desiredSlot.slotId,
+        );
+        if (!alreadyPresent) {
           await engine.assignLayerMask(
             compositionId: compositionId,
             targetLayerId: layerId,
-            sourceLayerId: slot.sourceLayerId,
+            sourceLayerId: desiredSlot.sourceLayerId,
+            slotId: desiredSlot.slotId,
           );
         }
-        if (current.enabled != slot.enabled) {
+      }
+
+      for (var index = 0; index < stack.slots.length; index += 1) {
+        current = await engine.getLayerMaskStack(compositionId, layerId);
+        final desiredSlot = stack.slots[index];
+        final currentIndex = current.slots.indexWhere(
+          (slot) => slot.slotId == desiredSlot.slotId,
+        );
+        if (currentIndex >= 0 && currentIndex != index) {
+          final beforeSlotId = index + 1 < stack.slots.length
+              ? stack.slots[index + 1].slotId
+              : 0;
+          await engine.reorderLayerMask(
+            compositionId: compositionId,
+            targetLayerId: layerId,
+            slotId: desiredSlot.slotId,
+            beforeSlotId: beforeSlotId,
+          );
+        }
+      }
+
+      current = await engine.getLayerMaskStack(compositionId, layerId);
+      for (final desiredSlot in stack.slots) {
+        final currentSlot = current.slots.firstWhere(
+          (slot) => slot.slotId == desiredSlot.slotId,
+        );
+        if (currentSlot.enabled != desiredSlot.enabled) {
           await engine.setLayerMaskEnabled(
             compositionId: compositionId,
             targetLayerId: layerId,
-            enabled: slot.enabled,
+            slotId: desiredSlot.slotId,
+            enabled: desiredSlot.enabled,
           );
         }
-        if (current.inverted != slot.inverted) {
+        if (currentSlot.inverted != desiredSlot.inverted) {
           await engine.setLayerMaskInverted(
             compositionId: compositionId,
             targetLayerId: layerId,
-            inverted: slot.inverted,
+            slotId: desiredSlot.slotId,
+            inverted: desiredSlot.inverted,
           );
         }
-        if (current.opacity != slot.opacity) {
+        if (currentSlot.opacity != desiredSlot.opacity) {
           await engine.setLayerMaskOpacity(
             compositionId: compositionId,
             targetLayerId: layerId,
-            opacity: slot.opacity,
+            slotId: desiredSlot.slotId,
+            opacity: desiredSlot.opacity,
           );
         }
       }
@@ -1271,21 +1302,94 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     return null;
   }
 
-  Future<void> _recordLayerMaskHistory({
-    required String label,
-    required EngineLayerMaskSlotSnapshot before,
-    required EngineLayerMaskSlotSnapshot after,
+  Future<EngineLayerMaskStackSnapshot?> _readLayerMaskStack({
+    required int compositionId,
+    required int layerId,
   }) async {
-    await ref
-        .read(editorHistoryControllerProvider.notifier)
-        .perform(
-          ValueChangeHistoryCommand<EngineLayerMaskSlotSnapshot>(
+    try {
+      return await ref
+          .read(engineServiceProvider.notifier)
+          .getLayerMaskStack(compositionId, layerId);
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Read layer mask failed: $error',
+      );
+      return null;
+    }
+  }
+
+  EngineLayerMaskSlotSnapshot? _firstMaskSlot(EngineLayerMaskStackSnapshot stack) {
+    if (stack.slots.isEmpty) {
+      return null;
+    }
+    return stack.slots.first;
+  }
+
+  int? _firstMaskSlotId(EngineLayerMaskStackSnapshot stack) {
+    return _firstMaskSlot(stack)?.slotId;
+  }
+
+  EngineLayerMaskSlotSnapshot? _maskSlotById(
+    EngineLayerMaskStackSnapshot stack,
+    int? slotId,
+  ) {
+    if (slotId == null) {
+      return null;
+    }
+    for (final slot in stack.slots) {
+      if (slot.slotId == slotId) {
+        return slot;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _commitLayerMaskMutation({
+    required String label,
+    required int compositionId,
+    required int layerId,
+    required Future<void> Function(EngineService engine) mutate,
+    EngineLayerMaskStackSnapshot? before,
+  }) async {
+    final resolvedBefore =
+        before ??
+        await _readLayerMaskStack(
+          compositionId: compositionId,
+          layerId: layerId,
+        );
+    if (resolvedBefore == null) {
+      return;
+    }
+    try {
+      await mutate(ref.read(engineServiceProvider.notifier));
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Layer mask command failed: $error',
+      );
+      return;
+    }
+    final after = await _readLayerMaskStack(
+      compositionId: compositionId,
+      layerId: layerId,
+    );
+    if (after == null) {
+      return;
+    }
+    await _refreshLayersAndTimelineAfter('layer mask command', compositionId);
+    if (resolvedBefore == after) {
+      return;
+    }
+    ref.read(editorHistoryControllerProvider.notifier).recordApplied(
+          CallbackHistoryCommand(
             label: label,
-            before: before,
-            after: after,
-            apply: (ref, value) => ref
+            undo: (ref) => ref
                 .read(timelinePanelControllerProvider.notifier)
-                .applyLayerMaskSlot(value),
+                .applyLayerMaskStack(resolvedBefore),
+            redo: (ref) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applyLayerMaskStack(after),
           ),
         );
   }
