@@ -1,5 +1,12 @@
 part of 'timeline_panel_controller.dart';
 
+// MASK SYSTEM SEAM — Flutter timeline refresh path.
+// Phase 3 consumes mask summary fields on `EngineLayerSnapshot` here.
+// Phase 5 integrates mask mutations into existing controller action
+// patterns. Mask UI lives in timeline actions and `track_names_panel.dart`,
+// not in right-panel tool properties. No ad hoc widget-to-channel calls.
+// See docs/mask_system_phase1_seams.md.
+
 // Extension methods on a Riverpod Notifier subclass are semantically the same
 // as instance methods, but the analyzer still treats them as external and
 // reports the protected/visibleForTesting members. The warnings are noise

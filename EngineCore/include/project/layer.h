@@ -480,6 +480,10 @@ struct LayerContent {
   }
 };
 
+// MASK SYSTEM SEAM — native model owner for layer-owned mask slots.
+// Phase 2 adds a single `LayerMaskSlot` here. Phase 8 lifts it to an
+// ordered stack. No separate mask document. See
+// docs/mask_system_phase1_seams.md and docs/mask_system_implementation_plan.md.
 struct Layer {
   friend zpp::serializer::access;
 

@@ -30,6 +30,15 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+// MASK SYSTEM SEAM — Flutter timeline row owner.
+// Phase 7 surfaces single-mask state under each target layer row and any
+// "acting as mask source" indicator on the source layer. Phase 10 lifts
+// the row UI to a real ordered mask-stack editor. Read state comes from
+// `EngineLayerSnapshot` summary fields populated at the snapshot seam in
+// `EngineCore/src/project/renderer_project_session_snapshot.cpp` — do not
+// add ad hoc platform-channel calls from this file.
+// See docs/mask_system_phase1_seams.md.
+
 const double _timelineLayerNameInputMinWidth = 72;
 const double _timelineLayerNameInputHeight = AppDims.timelineTrackRowHeight - 2;
 const double _timelineColumnMaxWidth = 220;

@@ -10,13 +10,13 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (597): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (192): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (620): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (200): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `test/` (71): Flutter widget and controller tests
-- `docs/` (52): repo guidance and generated project index
+- `test/` (73): Flutter widget and controller tests
+- `docs/` (50): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
-- `windows/` (24): current wired host path and Flutter/native plugin glue
+- `windows/` (26): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
 - `tools/` (4)
 - `.codex/` (2)
@@ -28,14 +28,14 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `.metadata` (1)
 - `AGENTS.md` (1)
 - `analysis_options.yaml` (1)
-- `appendix_a_listings.txt` (1)
 - `clangd-workspaces.json` (1)
-- `...` (+5 root entries)
+- `CLAUDE.md` (1)
+- `...` (+4 root entries)
 
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (597)
+- `EngineCore/` (620)
   - `vendor/` (253)
     - `ffmpeg-win64-lgpl/` (243)
       - `include/` (144)
@@ -86,8 +86,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `imguizmo`
     - `json`
     - `miniaudio`
-  - `include/` (114)
-    - `rendering/` (57)
+  - `include/` (119)
+    - `rendering/` (54)
       - `raster/` (15)
         - `brush_program_set.h`
         - `brush_tool_state.h`
@@ -102,7 +102,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `raster_paint_targets.h`
         - `raster_tile.h`
         - `...` (+0 dirs, +3 files)
-      - `composition/` (11)
+      - `composition/` (9)
         - `composition_compositor.h`
         - `composition_layer_renderer.h`
         - `composition_layer_source_resolver.h`
@@ -112,8 +112,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `frame_cache_key_builders.h`
         - `layer_composite_pass.h`
         - `layer_post_processor.h`
-        - `render_node_kind.h`
-        - `render_plan.h`
       - `media/` (6)
         - `media_decode_worker.h`
         - `media_frame_upload_cache.h`
@@ -140,7 +138,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `frame_node_metadata.h`
       - `layer_composite_types.h`
       - `layer_render_output.h`
-      - `plan_list.h`
       - `render_debug.h`
       - `render_target_desc.h`
       - `render_target_utils.h`
@@ -148,8 +145,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `renderer_brush_input.h`
       - `viewport_camera_controller.h`
       - `viewport_camera_math.h`
-      - `...` (+0 dirs, +1 files)
-    - `gpu/` (13)
+      - `visual_transform.h`
+    - `gpu/` (15)
       - `dxgi_factory.h`
       - `framebuffer.h`
       - `framebuffer_desc.h`
@@ -159,11 +156,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `mesh.h`
       - `readback_pbo_ring.h`
       - `resource_restore_policy.h`
+      - `scratch_fbo.h`
       - `shader.h`
       - `texture.h`
-      - `texture_desc.h`
-      - `...` (+0 dirs, +1 files)
-    - `common/` (11)
+      - `...` (+0 dirs, +3 files)
+    - `common/` (12)
+      - `blend_mode.h`
       - `brush_settings_utils.h`
       - `byte_io.h`
       - `constants.h`
@@ -175,12 +173,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `time.h`
       - `undo_transport.h`
       - `utilities.h`
-    - `io/` (11)
-      - `media/` (9)
+    - `io/` (12)
+      - `media/` (10)
         - `animated_brush_tip_loader.h`
         - `codec_capability_probe.h`
         - `ffmpeg_memory_format.h`
         - `ffmpeg_utils.h`
+        - `hardware_capability_cache.h`
         - `image_sequence_source.h`
         - `media_decode_session.h`
         - `media_export_session.h`
@@ -198,8 +197,9 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `stamp_extents.h`
       - `stamp_packing.h`
       - `stroke_pipeline.h`
-    - `project/` (7)
+    - `project/` (8)
       - `composition.h`
+      - `composition_time_mapping.h`
       - `effect.h`
       - `frame_range.h`
       - `frame_time.h`
@@ -211,12 +211,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_command_handler.h`
       - `engine_instance.h`
       - `media_batch_abi.h`
+    - `audio/` (3)
+      - `audio_mixer.h`
+      - `audio_preview_player.h`
+      - `audio_source_cache.h`
     - `assets/` (2)
       - `asset_resolver.h`
       - `asset_uri.h`
     - `engine_api.h`
-  - `src/` (89)
-    - `rendering/` (50)
+  - `src/` (96)
+    - `rendering/` (49)
       - `raster/` (14)
         - `brush_program_set.cpp`
         - `brush_tool_state.cpp`
@@ -231,7 +235,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `raster_paint_targets.cpp`
         - `stroke_tile_history.cpp`
         - `...` (+0 dirs, +2 files)
-      - `composition/` (10)
+      - `composition/` (9)
         - `composition_compositor.cpp`
         - `composition_layer_renderer.cpp`
         - `composition_layer_source_resolver.cpp`
@@ -241,7 +245,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `frame_cache_key_builders.cpp`
         - `layer_composite_pass.cpp`
         - `layer_post_processor.cpp`
-        - `render_plan.cpp`
       - `media/` (6)
         - `media_decode_worker.cpp`
         - `media_frame_upload_cache.cpp`
@@ -272,11 +275,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `viewport_camera_controller.cpp`
       - `viewport_camera_math.cpp`
       - `visual_transform.cpp`
-    - `io/` (10)
-      - `media/` (8)
+    - `io/` (11)
+      - `media/` (9)
         - `animated_brush_tip_loader.cpp`
         - `codec_capability_probe.cpp`
         - `ffmpeg_memory_format.cpp`
+        - `hardware_capability_cache.cpp`
         - `image_sequence_source.cpp`
         - `media_decode_session.cpp`
         - `media_export_session.cpp`
@@ -285,15 +289,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `project/` (2)
         - `project_io.cpp`
         - `project_runtime_payload_io.cpp`
-    - `gpu/` (8)
+    - `gpu/` (10)
       - `dxgi_factory.cpp`
       - `framebuffer.cpp`
       - `fullscreen_triangle.cpp`
       - `gl_helpers.cpp`
       - `mesh.cpp`
       - `readback_pbo_ring.cpp`
+      - `scratch_fbo.cpp`
       - `shader.cpp`
       - `texture.cpp`
+      - `wgl_context.cpp`
     - `project/` (8)
       - `project_document.cpp`
       - `renderer_project_session.cpp`
@@ -310,20 +316,43 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `stamp_extents.cpp`
       - `stamp_packing.cpp`
       - `stroke_pipeline.cpp`
+    - `audio/` (4)
+      - `audio_mixer.cpp`
+      - `audio_preview_player.cpp`
+      - `audio_source_cache.cpp`
+      - `miniaudio_impl.cpp`
     - `engine/` (4)
       - `engine_api_validation.cpp`
       - `engine_command_handler.cpp`
       - `engine_instance.cpp`
       - `media_batch_abi.cpp`
+    - `common/` (2)
+      - `icon_lib.cpp`
+      - `utilities.cpp`
     - `assets/` (1)
       - `asset_resolver.cpp`
-    - `common/` (1)
-      - `icon_lib.cpp`
     - `engine_api.cpp`
-  - `assets/` (66)
+  - `tests/` (69)
+    - `test_assets/` (1)
+      - `out.mp4`
+    - `CMakeLists.txt`
+    - `animated_brush_tip_loader_test.cpp`
+    - `asset_resolver_test.cpp`
+    - `asset_uri_test.cpp`
+    - `audio_mixer_test.cpp`
+    - `audio_preview_player_test.cpp`
+    - `blend_mode_reference_test.cpp`
+    - `bridge_serialization_test.cpp`
+    - `brush_preset_store_test.cpp`
+    - `brush_stamp_packing_test.cpp`
+    - `brush_stroke_sampler_test.cpp`
+    - `codec_capability_fingerprint_test.cpp`
+    - `...` (+0 dirs, +56 files)
+  - `assets/` (67)
     - `brush_resources/` (37)
-    - `shaders/` (20)
+    - `shaders/` (21)
       - `alpha_common.glsl`
+      - `blend_modes.glsl`
       - `brush.frag`
       - `brush.vert`
       - `brush_noise.glsl`
@@ -334,8 +363,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `effect_color_multiply.frag`
       - `effect_fast_blur.frag`
       - `filter_apply.frag`
-      - `layer_composite.frag`
-      - `...` (+0 dirs, +8 files)
+      - `...` (+0 dirs, +9 files)
     - `test_media/` (8)
       - `probe_av1_main10_10bit_420.mkv`
       - `probe_av1_main_8bit_420.mkv`
@@ -347,22 +375,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `probe_vp9_profile2_10bit_420.webm`
     - `textures/` (1)
       - `noise.png`
-  - `tests/` (61)
-    - `test_assets/` (1)
-      - `out.mp4`
-    - `CMakeLists.txt`
-    - `animated_brush_tip_loader_test.cpp`
-    - `asset_resolver_test.cpp`
-    - `asset_uri_test.cpp`
-    - `bridge_serialization_test.cpp`
-    - `brush_preset_store_test.cpp`
-    - `brush_stamp_packing_test.cpp`
-    - `brush_stroke_sampler_test.cpp`
-    - `color_space_test.cpp`
-    - `composition_layer_source_resolver_test.cpp`
-    - `composition_renderer_gl_test.cpp`
-    - `composition_renderer_test.cpp`
-    - `...` (+0 dirs, +48 files)
   - `scripts/` (11)
     - `base64-convert.py`
     - `check_brush_resources.py`
@@ -375,11 +387,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `preset_extractor.py`
     - `view_hose.py`
     - `web_qr.png`
+  - `benchmarks/` (2)
+    - `CMakeLists.txt`
+    - `animation_app_test_bench.cpp`
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (192)
-  - `features/` (137)
+- `lib/` (200)
+  - `features/` (141)
     - `timeline/` (49)
       - `presentation/` (23)
         - `timeline_area/` (16)
@@ -421,8 +436,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_refresh_actions.dart`
         - `timeline_panel_transform_actions.dart`
         - `timeline_selection_controller.dart`
-    - `right_panel/` (37)
-      - `presentation/` (32)
+    - `right_panel/` (38)
+      - `presentation/` (33)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (10)
@@ -430,6 +445,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
         - `liquify_tool_properties_panel.dart`
+        - `media_import_dialogs.dart`
         - `right_fx_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
@@ -443,8 +459,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `domain/` (2)
         - `right_panel_brush_state.dart`
         - `tool_properties_kind.dart`
-    - `editor_shell/` (31)
-      - `application/` (15)
+    - `editor_shell/` (34)
+      - `application/` (16)
         - `active_editor_window_controller.dart`
         - `editor_color_coordinator.dart`
         - `editor_dock_controller.dart`
@@ -455,23 +471,25 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `editor_project_session_controller.dart`
         - `editor_tool_coordinator.dart`
         - `global_color_picker_client.dart`
+        - `hardware_capability_controller.dart`
         - `hotkey_preferences_store.dart`
-        - `project_file_dialog_client.dart`
-        - `...` (+0 dirs, +3 files)
-      - `presentation/` (9)
+        - `...` (+0 dirs, +4 files)
+      - `presentation/` (10)
         - `active_editor_window_frame.dart`
         - `composition_settings_form.dart`
         - `docked_editor_layout.dart`
         - `docked_editor_shell.dart`
         - `docked_editor_theme.dart`
         - `editor_preferences_window.dart`
+        - `hardware_capability_window.dart`
         - `main_window.dart`
         - `project_window.dart`
         - `top_panel.dart`
-      - `domain/` (7)
+      - `domain/` (8)
         - `editor_dock_models.dart`
         - `editor_history_models.dart`
         - `editor_preferences_models.dart`
+        - `hardware_capability_state.dart`
         - `hotkey_models.dart`
         - `project_session_state.dart`
         - `project_startup_state.dart`
@@ -508,8 +526,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `composition_export_state.dart`
       - `presentation/` (1)
         - `composition_export_window.dart`
-  - `shared/` (53)
-    - `engine/` (31)
+  - `shared/` (57)
+    - `engine/` (32)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -527,6 +545,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `brush_preset_names.dart`
       - `brush_settings.dart`
       - `brush_settings_service.dart`
+      - `engine_audio_models.dart`
       - `engine_composition_settings.dart`
       - `engine_defaults.dart`
       - `engine_export_models.dart`
@@ -534,15 +553,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_frame_library_provider.dart`
       - `engine_input.dart`
       - `engine_layer_effect_snapshot.dart`
-      - `engine_layer_snapshot.dart`
-      - `...` (+0 dirs, +8 files)
-    - `ui/` (13)
+      - `...` (+0 dirs, +9 files)
+    - `ui/` (15)
       - `color_picker/` (3)
         - `color_picker_panel.dart`
         - `color_text_inputs.dart`
         - `eye_dropper_button.dart`
+      - `animated_property_editor.dart`
       - `app_icon_button.dart`
       - `app_tooltip.dart`
+      - `audio_layer_editor.dart`
       - `curve_field.dart`
       - `drag_input_field.dart`
       - `editor_icon_slot.dart`
@@ -558,7 +578,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `editor_component_themes.dart`
       - `editor_scale.dart`
       - `icons.dart`
-    - `platform/` (2)
+    - `platform/` (3)
+      - `file_drop_events.dart`
       - `native_file_dialogs.dart`
       - `platform.dart`
     - `env/` (1)
@@ -628,16 +649,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `test/` (71)
-  - `features/` (51)
-    - `editor_shell/` (17)
-      - `application/` (11)
+- `test/` (73)
+  - `features/` (52)
+    - `editor_shell/` (18)
+      - `application/` (12)
         - `editor_color_coordinator_test.dart`
         - `editor_history_controller_test.dart`
         - `editor_hotkey_controller_test.dart`
         - `editor_preferences_store_test.dart`
         - `editor_tool_coordinator_test.dart`
         - `global_color_picker_client_test.dart`
+        - `hardware_capability_controller_test.dart`
         - `hotkey_preferences_store_test.dart`
         - `project_file_dialog_client_test.dart`
         - `project_session_store_test.dart`
@@ -703,12 +725,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `toolbar_widget_test.dart`
       - `application/` (1)
         - `toolbar_controller_test.dart`
-  - `shared/` (13)
-    - `engine/` (9)
+  - `shared/` (14)
+    - `engine/` (10)
       - `binary_codec_test.dart`
       - `brush_settings_service_test.dart`
       - `brush_settings_test.dart`
       - `engine_export_models_test.dart`
+      - `engine_frame_library_test.dart`
       - `engine_input_test.dart`
       - `engine_layer_snapshot_test.dart`
       - `engine_presentation_status_test.dart`
@@ -730,7 +753,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (52)
+- `docs/` (50)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -766,19 +789,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `flutter_docking.md`
   - `shadcdn_flutter/` (1)
     - `llms-full.txt`
+  - `audio_implementation_plan.md`
   - `cpp_flutter_bridge.md`
   - `feature_checklist.md`
-  - `ffmpeg_prober_guidance.md`
   - `flutter_guidance.md`
-  - `hardware_caps_prober_plan.md`
   - `index.md`
+  - `mask_system_implementation_plan.md`
   - `native_core.md`
-  - `timeline_graph_controller_refactor_plan.md`
-  - `timeline_panel_controller_refactor_plan.md`
 - `assets/` (28)
   - `icons/` (28)
-- `windows/` (24)
-  - `runner/` (21)
+- `windows/` (26)
+  - `runner/` (23)
     - `resources/` (1)
       - `app_icon.ico`
     - `CMakeLists.txt`
@@ -788,12 +809,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `engine_plugin.h`
     - `file_dialog_plugin.cpp`
     - `file_dialog_plugin.h`
+    - `file_drop_plugin.cpp`
+    - `file_drop_plugin.h`
     - `flutter_window.cpp`
     - `flutter_window.h`
     - `global_color_picker_plugin.cpp`
-    - `global_color_picker_plugin.h`
-    - `main.cpp`
-    - `...` (+0 dirs, +8 files)
+    - `...` (+0 dirs, +10 files)
   - `flutter/` (1)
     - `CMakeLists.txt`
   - `CMakeLists.txt`
@@ -816,10 +837,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
 - `README.md`
 - `.mcp.json`
 - `analysis_options.yaml`
-- `appendix_a_listings.txt`
 - `clangd-workspaces.json`
 - `.gitattributes`
 - `.gitignore`
 - `.gitmodules`
 - `.metadata`
-- `...` (+0 dirs, +2 files)
+- `opencode.jsonc`
+- `...` (+0 dirs, +1 files)

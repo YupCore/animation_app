@@ -29,6 +29,14 @@ struct LayerPostProcessStageResult {
     bool executed = false;
 };
 
+// MASK SYSTEM SEAM — render owner for the mask-apply stage.
+// Phase 6 adds a focused mask-apply pass adjacent to this class (or as a
+// private helper) that consumes the post-process output framebuffer and the
+// resolved raster mask source coverage, then yields the masked layer
+// framebuffer for `m_compositor.compositeTexture`. Phase 9 lifts to an
+// ordered raster mask stack. The mask apply happens at the layer boundary
+// before the parent composition composite — it must NOT be encoded as a
+// parent-composite blend mode. See docs/mask_system_phase1_seams.md.
 class LayerPostProcessor {
 public:
     LayerPostProcessor(

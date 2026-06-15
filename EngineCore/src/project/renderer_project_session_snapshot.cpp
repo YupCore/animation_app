@@ -163,6 +163,10 @@ namespace AnimationAPP
             const Layer& layer = composition->layers[index];
             const EvaluatedLayerProperties evaluated =
                 evaluate_layer_properties(layer, composition->active_frame);
+            // MASK SYSTEM SEAM — snapshot read-path owner.
+            // Phase 3 populates `mask_count` / `is_mask_source` / `mask_target_layer_id`
+            // on `EngineLayerSummary` here. Phase 8 lifts to ordered slots. No
+            // widget-to-channel calls; UI reads from this snapshot only.
             EngineLayerSummary summary = engine_layer_summary_defaults_v1();
             summary.composition_id = composition->id;
             summary.layer_id = layer.id;
