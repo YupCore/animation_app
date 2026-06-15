@@ -1,0 +1,631 @@
+#include "project/effect_package_loader.h"
+
+#include <fstream>
+#include <set>
+
+namespace AnimationAPP {
+
+namespace {
+
+struct ValidationContext {
+  std::filesystem::path package_root;
+  std::string effect_id;
+  std::vector<EffectDiagnostic> diagnostics;
+};
+
+void add_diagnostic(
+    ValidationContext& context,
+    std::string category,
+    std::string field_path,
+    std::string message) {
+  context.diagnostics.push_back(EffectDiagnostic{
+      context.package_root,
+      context.effect_id,
+      std::move(category),
+      std::move(field_path),
+      std::move(message),
+  });
+}
+
+std::pair<std::string, std::string> split_field_error_message(
+    std::string message) {
+  const std::size_t separator = message.find('|');
+  if (separator == std::string::npos) {
+    return {std::string("effect.json"), std::move(message)};
+  }
+  return {
+      message.substr(0u, separator),
+      message.substr(separator + 1u),
+  };
+}
+
+bool path_has_parent_escape(const std::filesystem::path& path) {
+  for (const auto& part : path) {
+    if (part == "..") {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool validate_relative_path(
+    ValidationContext& context,
+    const std::filesystem::path& path,
+    std::string_view field_path,
+    bool require_exists) {
+  if (path.empty()) {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_path),
+        "path must not be empty");
+    return false;
+  }
+  if (path.is_absolute() || path.has_root_name() || path.has_root_directory() ||
+      path_has_parent_escape(path)) {
+    add_diagnostic(
+        context,
+        "path",
+        std::string(field_path),
+        "path escapes the package root");
+    return false;
+  }
+  if (require_exists && !std::filesystem::is_regular_file(context.package_root / path)) {
+    add_diagnostic(
+        context,
+        "path",
+        std::string(field_path),
+        "file does not exist");
+    return false;
+  }
+  return true;
+}
+
+bool is_same_condition_value_type(
+    const EffectConditionValue& value,
+    const EffectParameterType type,
+    const EffectParameter& parameter) {
+  switch (type) {
+    case EffectParameterType::Bool:
+      return std::holds_alternative<bool>(value);
+    case EffectParameterType::Enum:
+      if (!std::holds_alternative<std::string>(value)) {
+        return false;
+      }
+      return std::any_of(
+          parameter.choices.begin(),
+          parameter.choices.end(),
+          [&](const EffectEnumChoice& choice) {
+            return choice.value == std::get<std::string>(value);
+          });
+    case EffectParameterType::Int:
+      return std::holds_alternative<std::int32_t>(value);
+    case EffectParameterType::Float:
+    case EffectParameterType::Angle:
+    case EffectParameterType::Percent:
+      return std::holds_alternative<std::int32_t>(value) ||
+             std::holds_alternative<float>(value);
+    case EffectParameterType::Color:
+    case EffectParameterType::Vec2:
+      return false;
+  }
+  return false;
+}
+
+const EffectParameter* find_parameter(
+    const std::map<std::string, const EffectParameter*, std::less<>>& parameters,
+    std::string_view id) {
+  const auto it = parameters.find(std::string(id));
+  if (it == parameters.end()) {
+    return nullptr;
+  }
+  return it->second;
+}
+
+void validate_condition(
+    ValidationContext& context,
+    const EffectCondition& condition,
+    const std::map<std::string, const EffectParameter*, std::less<>>& parameters,
+    std::string_view field_path) {
+  if (condition.kind == EffectConditionKind::All ||
+      condition.kind == EffectConditionKind::Any) {
+    if (condition.children.empty()) {
+      add_diagnostic(
+          context,
+          "validation",
+          std::string(field_path),
+          "compound condition must not be empty");
+      return;
+    }
+    for (std::size_t index = 0; index < condition.children.size(); ++index) {
+      validate_condition(
+          context,
+          condition.children[index],
+          parameters,
+          std::string(field_path) + "[" + std::to_string(index) + "]");
+    }
+    return;
+  }
+
+  const EffectParameter* parameter = find_parameter(parameters, condition.param_id);
+  if (parameter == nullptr) {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_path),
+        "condition references unknown parameter '" + condition.param_id + "'");
+    return;
+  }
+  if (condition.values.empty()) {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_path),
+        "condition must include a comparison value");
+    return;
+  }
+  if (is_numeric_condition_kind(condition.kind) &&
+      !is_numeric_effect_parameter_type(parameter->type)) {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_path),
+        "numeric operator is not compatible with parameter type");
+  }
+  for (const auto& value : condition.values) {
+    if (!is_same_condition_value_type(value, parameter->type, *parameter)) {
+      add_diagnostic(
+          context,
+          "validation",
+          std::string(field_path),
+          "condition value type is incompatible with parameter type");
+      break;
+    }
+  }
+}
+
+bool is_known_sample_reference(
+    const EffectPackage& package,
+    std::string_view ref) {
+  if (ref == "input" || ref == "backdrop" || ref == "mask" || ref == "previous") {
+    return true;
+  }
+  if (ref.size() > 6u && ref.substr(0u, 6u) == "asset.") {
+    const std::string asset_id(ref.substr(6u));
+    return std::any_of(
+        package.assets.begin(),
+        package.assets.end(),
+        [&](const EffectAsset& asset) { return asset.id == asset_id; });
+  }
+  if (ref.size() > 8u && ref.substr(0u, 8u) == "scratch.") {
+    const std::string scratch_id(ref.substr(8u));
+    return std::any_of(
+        package.scratch_buffers.begin(),
+        package.scratch_buffers.end(),
+        [&](const EffectScratchBuffer& scratch) { return scratch.id == scratch_id; });
+  }
+  return false;
+}
+
+bool is_known_output_reference(
+    const EffectPackage& package,
+    std::string_view ref) {
+  if (ref == "output") {
+    return true;
+  }
+  return is_known_sample_reference(package, ref) &&
+         ref.size() > 8u && ref.substr(0u, 8u) == "scratch.";
+}
+
+void validate_operations(
+    ValidationContext& context,
+    const EffectPackage& package,
+    const std::map<std::string, const EffectParameter*, std::less<>>& parameters) {
+  std::set<std::string, std::less<>> operation_ids;
+  for (std::size_t index = 0; index < package.implementation.operations.size(); ++index) {
+    const EffectOperation& operation = package.implementation.operations[index];
+    const std::string op_field =
+        "implementation.operations[" + std::to_string(index) + "]";
+    if (!operation_ids.insert(operation.id).second) {
+      add_diagnostic(
+          context,
+          "validation",
+          op_field + ".id",
+          "duplicate operation id '" + operation.id + "'");
+    }
+
+    const bool is_shader = operation.op == "shader";
+    const bool is_blur = operation.op == "builtin.gaussianBlur";
+    if (!is_shader && !is_blur) {
+      add_diagnostic(
+          context,
+          "validation",
+          op_field + ".op",
+          "unsupported operation '" + operation.op + "'");
+    }
+    if (is_shader) {
+      if (!operation.program.has_value()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".program",
+            "shader operation requires a program");
+      } else if (package.programs.find(*operation.program) == package.programs.end()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".program",
+            "references unknown program '" + *operation.program + "'");
+      }
+    }
+    for (const auto& sample_entry : operation.samples) {
+      const std::string sample_field =
+          op_field + ".samples." + sample_entry.first;
+      if (!is_known_sample_reference(package, sample_entry.second)) {
+        add_diagnostic(
+            context,
+            "validation",
+            sample_field,
+            "references unknown image '" + sample_entry.second + "'");
+      }
+      const std::string uniform_name =
+          make_effect_uniform_name(sample_entry.first);
+      if (!is_valid_glsl_identifier(uniform_name)) {
+        add_diagnostic(
+            context,
+            "validation",
+            sample_field,
+            "sample key does not produce a valid sampler uniform");
+      }
+    }
+    for (const auto& setting_entry : operation.settings) {
+      if (const auto* ref =
+              std::get_if<EffectParameterReference>(&setting_entry.second);
+          ref != nullptr && find_parameter(parameters, ref->parameter_id) == nullptr) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".settings." + setting_entry.first,
+            "references unknown parameter '" + ref->parameter_id + "'");
+      }
+    }
+    if (!is_known_output_reference(package, operation.output)) {
+      add_diagnostic(
+          context,
+          "validation",
+          op_field + ".output",
+          "references unknown or unwritable output '" + operation.output + "'");
+    }
+  }
+  if (!package.implementation.operations.empty() &&
+      package.implementation.operations.back().output != "output") {
+    add_diagnostic(
+        context,
+        "validation",
+        "implementation.operations",
+        "final operation must write to output");
+  }
+}
+
+void validate_parameter_defaults(
+    ValidationContext& context,
+    const EffectPackage& package,
+    std::map<std::string, const EffectParameter*, std::less<>>& parameters) {
+  std::set<std::string, std::less<>> parameter_ids;
+  std::set<std::string, std::less<>> uniform_names;
+
+  for (std::size_t group_index = 0; group_index < package.parameter_groups.size();
+       ++group_index) {
+    const EffectParameterGroup& group = package.parameter_groups[group_index];
+    for (std::size_t parameter_index = 0; parameter_index < group.parameters.size();
+         ++parameter_index) {
+      const EffectParameter& parameter = group.parameters[parameter_index];
+      const std::string field_base =
+          "parameterGroups[" + std::to_string(group_index) + "].parameters[" +
+          std::to_string(parameter_index) + "]";
+      if (!parameter_ids.insert(parameter.id).second) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_base + ".id",
+            "duplicate parameter id '" + parameter.id + "'");
+      }
+      parameters.emplace(parameter.id, &parameter);
+      if (parameter.min.has_value() && parameter.max.has_value() &&
+          *parameter.min > *parameter.max) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_base,
+            "parameter min must be <= max");
+      }
+      const std::string uniform_name =
+          parameter.uniform.empty() ? make_effect_uniform_name(parameter.id)
+                                    : parameter.uniform;
+      if (!is_valid_glsl_identifier(uniform_name)) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_base + ".uniform",
+            "uniform name is not a valid GLSL identifier");
+      } else if (!uniform_names.insert(uniform_name).second) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_base + ".uniform",
+            "uniform name collision for '" + uniform_name + "'");
+      }
+      if (parameter.type == EffectParameterType::Enum) {
+        std::set<std::string, std::less<>> choice_values;
+        for (std::size_t choice_index = 0; choice_index < parameter.choices.size();
+             ++choice_index) {
+          const EffectEnumChoice& choice = parameter.choices[choice_index];
+          if (!choice_values.insert(choice.value).second) {
+            add_diagnostic(
+                context,
+                "validation",
+                field_base + ".choices[" + std::to_string(choice_index) + "].value",
+                "duplicate enum choice value '" + choice.value + "'");
+          }
+        }
+      }
+    }
+  }
+
+  for (std::size_t group_index = 0; group_index < package.parameter_groups.size();
+       ++group_index) {
+    const EffectParameterGroup& group = package.parameter_groups[group_index];
+    for (std::size_t parameter_index = 0; parameter_index < group.parameters.size();
+         ++parameter_index) {
+      const EffectParameter& parameter = group.parameters[parameter_index];
+      if (!parameter.enabled_when.has_value()) {
+        continue;
+      }
+      validate_condition(
+          context,
+          *parameter.enabled_when,
+          parameters,
+          "parameterGroups[" + std::to_string(group_index) + "].parameters[" +
+              std::to_string(parameter_index) + "].enabledWhen");
+    }
+  }
+}
+
+void validate_assets_and_programs(
+    ValidationContext& context,
+    const EffectPackage& package) {
+  std::set<std::string, std::less<>> asset_ids;
+  for (std::size_t index = 0; index < package.assets.size(); ++index) {
+    const EffectAsset& asset = package.assets[index];
+    if (!asset_ids.insert(asset.id).second) {
+      add_diagnostic(
+          context,
+          "validation",
+          "assets[" + std::to_string(index) + "].id",
+          "duplicate asset id '" + asset.id + "'");
+    }
+    validate_relative_path(
+        context,
+        asset.file,
+        "assets[" + std::to_string(index) + "].file",
+        true);
+  }
+
+  std::set<std::string, std::less<>> scratch_ids;
+  for (std::size_t index = 0; index < package.scratch_buffers.size(); ++index) {
+    const EffectScratchBuffer& scratch = package.scratch_buffers[index];
+    if (!scratch_ids.insert(scratch.id).second) {
+      add_diagnostic(
+          context,
+          "validation",
+          "scratch[" + std::to_string(index) + "].id",
+          "duplicate scratch id '" + scratch.id + "'");
+    }
+    if (!(scratch.scale > 0.0f)) {
+      add_diagnostic(
+          context,
+          "validation",
+          "scratch[" + std::to_string(index) + "].scale",
+          "scratch scale must be > 0");
+    }
+  }
+
+  for (const auto& program_entry : package.programs) {
+    const std::string field_base = "programs." + program_entry.first;
+    const EffectProgram& program = program_entry.second;
+    if (program.vertex.has_value()) {
+      validate_relative_path(
+          context, *program.vertex, field_base + ".vertex", true);
+    }
+    validate_relative_path(context, program.fragment, field_base + ".fragment", true);
+  }
+
+  if (!package.thumbnail.empty()) {
+    validate_relative_path(context, package.thumbnail, "thumbnail", false);
+  }
+}
+
+bool parse_include_name(
+    const std::string& line,
+    std::string* out_include_path) {
+  const std::size_t include_pos = line.find("#include");
+  if (include_pos == std::string::npos) {
+    return false;
+  }
+  const std::size_t quote_begin = line.find('"', include_pos);
+  if (quote_begin == std::string::npos) {
+    return false;
+  }
+  const std::size_t quote_end = line.find('"', quote_begin + 1u);
+  if (quote_end == std::string::npos) {
+    return false;
+  }
+  *out_include_path = line.substr(quote_begin + 1u, quote_end - quote_begin - 1u);
+  return true;
+}
+
+void dfs_shader_includes(
+    ValidationContext& context,
+    const std::filesystem::path& source_path,
+    std::set<std::filesystem::path>& active_stack,
+    std::set<std::filesystem::path>& visited_paths,
+    const std::string& field_path) {
+  const std::filesystem::path normalized = source_path.lexically_normal();
+  if (active_stack.find(normalized) != active_stack.end()) {
+    add_diagnostic(
+        context,
+        "include",
+        field_path,
+        "include cycle detected at '" + normalized.generic_string() + "'");
+    return;
+  }
+  if (!visited_paths.insert(normalized).second) {
+    return;
+  }
+
+  active_stack.insert(normalized);
+  std::ifstream input(normalized);
+  std::string line;
+  while (std::getline(input, line)) {
+    std::string include_name;
+    if (!parse_include_name(line, &include_name)) {
+      continue;
+    }
+    const std::filesystem::path include_path(include_name);
+    if (!validate_relative_path(context, include_path, field_path, true)) {
+      continue;
+    }
+    dfs_shader_includes(
+        context,
+        context.package_root / include_path,
+        active_stack,
+        visited_paths,
+        field_path);
+  }
+  active_stack.erase(normalized);
+}
+
+void validate_include_graph(
+    ValidationContext& context,
+    const EffectPackage& package) {
+  std::set<std::filesystem::path> visited_paths;
+  std::set<std::filesystem::path> active_stack;
+  for (const auto& program_entry : package.programs) {
+    const std::string field_base = "programs." + program_entry.first;
+    const EffectProgram& program = program_entry.second;
+    if (program.vertex.has_value() &&
+        std::filesystem::is_regular_file(context.package_root / *program.vertex)) {
+      dfs_shader_includes(
+          context,
+          context.package_root / *program.vertex,
+          active_stack,
+          visited_paths,
+          field_base + ".vertex");
+    }
+    if (std::filesystem::is_regular_file(context.package_root / program.fragment)) {
+      dfs_shader_includes(
+          context,
+          context.package_root / program.fragment,
+          active_stack,
+          visited_paths,
+          field_base + ".fragment");
+    }
+  }
+}
+
+}  // namespace
+
+std::variant<EffectPackage, std::vector<EffectDiagnostic>>
+load_package_from_directory(const std::filesystem::path& package_root) {
+  ValidationContext context;
+  context.package_root = package_root;
+
+  const std::filesystem::path manifest_path = package_root / "effect.json";
+  if (!std::filesystem::is_regular_file(manifest_path)) {
+    add_diagnostic(
+        context,
+        "io",
+        "effect.json",
+        "manifest is missing");
+    return std::variant<EffectPackage, std::vector<EffectDiagnostic>>(
+        std::in_place_type<std::vector<EffectDiagnostic>>,
+        std::move(context.diagnostics));
+  }
+
+  nlohmann::json manifest_json;
+  try {
+    std::ifstream input(manifest_path);
+    input >> manifest_json;
+  } catch (const std::exception& ex) {
+    add_diagnostic(
+        context,
+        "io",
+        "effect.json",
+        std::string("failed to parse JSON: ") + ex.what());
+    return std::variant<EffectPackage, std::vector<EffectDiagnostic>>(
+        std::in_place_type<std::vector<EffectDiagnostic>>,
+        std::move(context.diagnostics));
+  }
+
+  EffectPackage package;
+  try {
+    package = EffectPackage::from_json(manifest_json);
+    context.effect_id = package.id;
+  } catch (const std::exception& ex) {
+    const auto [field_path, message] = split_field_error_message(ex.what());
+    add_diagnostic(
+        context, "validation", std::move(field_path), std::move(message));
+    return std::variant<EffectPackage, std::vector<EffectDiagnostic>>(
+        std::in_place_type<std::vector<EffectDiagnostic>>,
+        std::move(context.diagnostics));
+  }
+
+  if (package.schema_version != 1) {
+    add_diagnostic(
+        context,
+        "validation",
+        "schemaVersion",
+        "unsupported schemaVersion " + std::to_string(package.schema_version));
+  }
+  if (!is_valid_effect_identifier(package.id)) {
+    add_diagnostic(
+        context, "validation", "id", "effect id contains invalid characters");
+  }
+  if (package.version.empty()) {
+    add_diagnostic(context, "validation", "version", "version must not be empty");
+  }
+  if (package.name.empty()) {
+    add_diagnostic(context, "validation", "name", "name must not be empty");
+  }
+  if (package.shader_api != "glsl-effect-v1") {
+    add_diagnostic(
+        context,
+        "validation",
+        "shaderApi",
+        "unsupported shader API '" + package.shader_api + "'");
+  }
+  if (package.bounds_expansion_px < 0.0f) {
+    add_diagnostic(
+        context,
+        "validation",
+        "boundsExpansionPx",
+        "boundsExpansionPx must be non-negative");
+  }
+
+  std::map<std::string, const EffectParameter*, std::less<>> parameters;
+  validate_parameter_defaults(context, package, parameters);
+  validate_assets_and_programs(context, package);
+  validate_operations(context, package, parameters);
+  validate_include_graph(context, package);
+
+  if (!context.diagnostics.empty()) {
+    return std::variant<EffectPackage, std::vector<EffectDiagnostic>>(
+        std::in_place_type<std::vector<EffectDiagnostic>>,
+        std::move(context.diagnostics));
+  }
+
+  return std::variant<EffectPackage, std::vector<EffectDiagnostic>>(
+      std::in_place_type<EffectPackage>, std::move(package));
+}
+
+}  // namespace AnimationAPP

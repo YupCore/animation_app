@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.grunge",
+  "version": "1.0.0",
+  "name": "Grunge",
+  "description": "Procedural grunge texture overlay.",
+  "category": "procedural",
+  "tags": ["texture", "lighting", "raster"],
+  "thumbnail": "assets/thumb.webp",
+  "shaderApi": "glsl-effect-v1",
+  "boundsExpansionPx": 12,
+  "timeDependent": false,
+  "parameterGroups": [
+    {
+      "label": "Main",
+      "parameters": [
+        {
+          "id": "strength",
+          "type": "float",
+          "label": "Strength",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 2.0,
+          "step": 0.01
+        },
+        {
+          "id": "t1.active",
+          "type": "bool",
+          "label": "Enabled",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "texture1",
+      "label": "Texture 1",
+      "parameters": [
+        {
+          "id": "t1.scale",
+          "type": "float",
+          "label": "Scale",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01,
+          "enabledWhen": {
+            "param": "t1.active",
+            "eq": true
+          }
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "grungeA",
+      "type": "texture2d",
+      "file": "assets/grunge_a.webp",
+      "colorSpace": "linear",
+      "wrap": "repeat",
+      "filter": "linear",
+      "mipmaps": true
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "main",
+        "op": "shader",
+        "program": "main",
+        "samples": {
+          "source": "input",
+          "grungeA": "asset.grungeA"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

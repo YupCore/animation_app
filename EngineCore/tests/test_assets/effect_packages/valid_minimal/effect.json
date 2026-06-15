@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.invert",
+  "version": "1.0.0",
+  "name": "Invert",
+  "shaderApi": "glsl-effect-v1",
+  "parameterGroups": [
+    {
+      "label": "Main",
+      "parameters": [
+        {
+          "id": "amount",
+          "type": "percent",
+          "label": "Amount",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "main",
+        "op": "shader",
+        "program": "main",
+        "samples": {
+          "source": "input"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

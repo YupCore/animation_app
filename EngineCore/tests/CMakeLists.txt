@@ -33,6 +33,8 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/engine/engine_api_validation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/engine/media_batch_abi.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/gpu/dxgi_factory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/project/effect_package.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/project/effect_package_loader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/project/project_document.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/rendering/media/media_decode_worker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/rendering/overlays/overlay_planner.cpp
