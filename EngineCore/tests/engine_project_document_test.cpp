@@ -218,7 +218,6 @@ TEST(EngineProjectDocumentTest,
   layer.name = "Media 99";
   layer.kind = AnimationAPP::LayerKind::Media;
   layer.visible = true;
-  layer.locked = true;
   layer.opacity = 0.8f;
   layer.blend_mode = AnimationAPP::BlendMode::Screen;
   layer.frame_range.start_frame = 4;
@@ -267,7 +266,6 @@ TEST(EngineProjectDocumentTest,
       decoded_composition->layers.front();
   EXPECT_EQ(decoded_layer.kind, AnimationAPP::LayerKind::Media);
   EXPECT_TRUE(decoded_layer.visible);
-  EXPECT_TRUE(decoded_layer.locked);
   EXPECT_FLOAT_EQ(decoded_layer.opacity, 0.8f);
   EXPECT_EQ(decoded_layer.blend_mode, AnimationAPP::BlendMode::Screen);
   EXPECT_EQ(decoded_layer.frame_range.start_frame, 4);
@@ -311,7 +309,6 @@ TEST(EngineProjectDocumentTest,
   layer.kind = AnimationAPP::LayerKind::Audio;
   layer.visible = true;
   layer.audio_enabled = false;
-  layer.locked = false;
   layer.frame_range.start_frame = 12;
   layer.frame_range.end_frame_exclusive = 96;
   layer.content.audio.imported_source_id = 77u;

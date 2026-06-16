@@ -279,7 +279,6 @@ EngineLayerSnapshot _layer({
     kind: kind,
     name: 'Layer $id',
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: 0,

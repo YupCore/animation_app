@@ -3277,7 +3277,6 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
     media_layer.name = "Shot 010";
     media_layer.kind = AnimationAPP::LayerKind::Media;
     media_layer.visible = true;
-    media_layer.locked = true;
     media_layer.opacity = 0.75f;
     media_layer.frame_range.start_frame = 5;
     media_layer.frame_range.end_frame_exclusive = 85;
@@ -3340,7 +3339,6 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
     EXPECT_EQ(summary.layer_id, media_layer.id);
     EXPECT_EQ(summary.kind, static_cast<std::uint32_t>(ENGINE_LAYER_KIND_MEDIA));
     EXPECT_EQ(summary.visible, 1u);
-    EXPECT_EQ(summary.locked, 1u);
     EXPECT_EQ(summary.source_composition_id, 0u);
     EXPECT_EQ(
         summary.media_source_type,
@@ -6820,11 +6818,11 @@ TEST_F(EngineCommandFixture, ViewportTransformPickSkipsHiddenLockedAndOutOfFrame
     layer_params.composition_id = 1u;
     std::uint32_t bottom_layer_id = 0u;
     std::uint32_t out_of_frame_layer_id = 0u;
-    std::uint32_t locked_layer_id = 0u;
+    std::uint32_t skipped_layer_id = 0u;
     std::uint32_t hidden_layer_id = 0u;
     ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &bottom_layer_id), ENGINE_STATUS_OK);
     ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &out_of_frame_layer_id), ENGINE_STATUS_OK);
-    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &locked_layer_id), ENGINE_STATUS_OK);
+    ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &skipped_layer_id), ENGINE_STATUS_OK);
     ASSERT_EQ(engine_create_raster_layer(m_handle, &layer_params, &hidden_layer_id), ENGINE_STATUS_OK);
 
     auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
@@ -6834,16 +6832,17 @@ TEST_F(EngineCommandFixture, ViewportTransformPickSkipsHiddenLockedAndOutOfFrame
     ASSERT_NE(composition, nullptr);
     AnimationAPP::Layer* out_of_frame_layer =
         AnimationAPP::find_layer_by_id(*composition, out_of_frame_layer_id);
-    AnimationAPP::Layer* locked_layer =
-        AnimationAPP::find_layer_by_id(*composition, locked_layer_id);
+    AnimationAPP::Layer* skipped_layer =
+        AnimationAPP::find_layer_by_id(*composition, skipped_layer_id);
     AnimationAPP::Layer* hidden_layer =
         AnimationAPP::find_layer_by_id(*composition, hidden_layer_id);
     ASSERT_NE(out_of_frame_layer, nullptr);
-    ASSERT_NE(locked_layer, nullptr);
+    ASSERT_NE(skipped_layer, nullptr);
     ASSERT_NE(hidden_layer, nullptr);
     out_of_frame_layer->frame_range.start_frame = 10;
     out_of_frame_layer->frame_range.end_frame_exclusive = 20;
-    locked_layer->locked = true;
+    skipped_layer->frame_range.start_frame = 10;
+    skipped_layer->frame_range.end_frame_exclusive = 20;
     hidden_layer->visible = false;
 
     EngineViewportCameraContext camera =

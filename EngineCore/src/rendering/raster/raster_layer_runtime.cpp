@@ -154,7 +154,7 @@ bool resolve_active_raster_drawing_id(
     }
     const Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
     const RasterLayer* canonical = layer ? raster_content(*layer) : nullptr;
-    if (!layer || !canonical || !layer->visible || layer->locked) {
+    if (!layer || !canonical || !layer->visible) {
         return false;
     }
     if (!layer->frame_range.contains(composition->active_frame)) {
@@ -553,7 +553,6 @@ bool RasterLayerRuntimeTable::ensureActive(
     RasterLayer* active_raster = raster_content(*active_layer);
     if (!active_raster ||
         !active_layer->visible ||
-        active_layer->locked ||
         !active_layer->frame_range.contains(active_composition->active_frame)) {
         return true;
     }

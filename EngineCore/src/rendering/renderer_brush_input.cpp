@@ -637,7 +637,7 @@ bool Renderer::ensureActivePaintLayerRuntimeForEdit()
         return true;
     }
     Layer* layer = find_layer_by_id(*composition, composition->active_layer_id);
-    if (!layer || !raster_content(*layer) || !layer->visible || layer->locked) {
+    if (!layer || !raster_content(*layer) || !layer->visible) {
         return true;
     }
 

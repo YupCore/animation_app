@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
 import 'package:animation_app/features/right_panel/presentation/effects_browser.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
@@ -51,14 +52,26 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
       },
       fireImmediately: true,
     );
+    ref.listenManual(
+      editorHistoryControllerProvider.select(
+        (state) => (state.busy, state.replaying),
+      ),
+      (previous, next) {
+        if (previous?.$2 == true && !next.$1 && !next.$2) {
+          unawaited(_reload());
+        }
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final activeLayer = _activeLayer(
-      ref.watch(timelinePanelControllerProvider),
-    );
+    final timelineState = ref.watch(timelinePanelControllerProvider);
+    final activeLayer = _activeLayer(timelineState);
+    final readOnly =
+        activeLayer != null &&
+        timelineLayerIsEditLocked(timelineState, activeLayer);
     return ColoredBox(
       color: colors.panel,
       child: Column(
@@ -68,14 +81,14 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: _body(activeLayer)),
+                Positioned.fill(child: _body(activeLayer, readOnly: readOnly)),
                 if (_browserOpen && activeLayer != null)
                   Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.all(AppDims.panelPadLg),
                       child: EffectsBrowser(
                         packages: _packages,
-                        enabled: !_loading && !activeLayer.locked,
+                        enabled: !_loading && !readOnly,
                         recentPackageIds: _recentPackageIds,
                         appliedEffectCounts: _effectCounts(_stack),
                         onAdd: (package) =>
@@ -92,17 +105,20 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     );
   }
 
-  Widget _body(EngineLayerSnapshot? activeLayer) {
+  Widget _body(EngineLayerSnapshot? activeLayer, {required bool readOnly}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: _stackBody(activeLayer)),
-        _panelFooter(activeLayer),
+        Expanded(child: _stackBody(activeLayer, readOnly: readOnly)),
+        _panelFooter(activeLayer, readOnly: readOnly),
       ],
     );
   }
 
-  Widget _stackBody(EngineLayerSnapshot? activeLayer) {
+  Widget _stackBody(
+    EngineLayerSnapshot? activeLayer, {
+    required bool readOnly,
+  }) {
     if (activeLayer == null) {
       return Center(child: const Text('No layer selected').small.muted);
     }
@@ -151,17 +167,17 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                 return _EffectDropZone(
                   active: dragging && _hoverInsertIndex == insertIndex,
                   visible: dragging,
-                  onHover: activeLayer.locked
+                  onHover: readOnly
                       ? null
                       : () => setState(() => _hoverInsertIndex = insertIndex),
-                  onLeave: activeLayer.locked
+                  onLeave: readOnly
                       ? null
                       : () {
                           if (_hoverInsertIndex == insertIndex) {
                             setState(() => _hoverInsertIndex = null);
                           }
                         },
-                  onAccept: activeLayer.locked
+                  onAccept: readOnly
                       ? null
                       : (effectIndex) => unawaited(
                           _reorderEffect(
@@ -180,8 +196,8 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                 child: _EffectCard(
                   effect: effect,
                   package: package,
-                  readOnly: activeLayer.locked,
-                  reorderEnabled: !activeLayer.locked,
+                  readOnly: readOnly,
+                  reorderEnabled: !readOnly,
                   dragging: _draggedEffectIndex == effect.effectIndex,
                   onDragStarted: () {
                     setState(() {
@@ -212,9 +228,12 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     );
   }
 
-  Widget _panelFooter(EngineLayerSnapshot? activeLayer) {
+  Widget _panelFooter(
+    EngineLayerSnapshot? activeLayer, {
+    required bool readOnly,
+  }) {
     final colors = ColorScheme.of(context);
-    final enabled = activeLayer != null && !activeLayer.locked;
+    final enabled = activeLayer != null && !readOnly;
     return Container(
       padding: const EdgeInsets.all(AppDims.panelPadLg),
       decoration: BoxDecoration(

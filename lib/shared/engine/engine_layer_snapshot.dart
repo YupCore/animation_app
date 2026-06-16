@@ -113,7 +113,6 @@ class EngineLayerSnapshot {
     this.labelSlot = 0,
     required this.visible,
     this.audioEnabled = true,
-    required this.locked,
     required this.fxCount,
     this.blendMode = EngineLayerBlendMode.normal,
     required this.sourceCompositionId,
@@ -156,7 +155,6 @@ class EngineLayerSnapshot {
   final int labelSlot;
   final bool visible;
   final bool audioEnabled;
-  final bool locked;
   final int fxCount;
   final EngineLayerBlendMode blendMode;
   final int sourceCompositionId;
@@ -205,7 +203,6 @@ class EngineLayerSnapshot {
     final labelSlot = map['labelSlot'] ?? 0;
     final visible = map['visible'];
     final audioEnabled = map['audioEnabled'] ?? true;
-    final locked = map['locked'];
     final fxCount = map['fxCount'];
     final blendMode = map['blendMode'] ?? EngineLayerBlendMode.normal.value;
     final sourceCompositionId = map['sourceCompositionId'];
@@ -261,9 +258,6 @@ class EngineLayerSnapshot {
     }
     if (audioEnabled is! bool) {
       throw const FormatException('layer audioEnabled must be bool');
-    }
-    if (locked is! bool) {
-      throw const FormatException('layer locked must be bool');
     }
     if (fxCount is! int || fxCount < 0) {
       throw const FormatException('layer fxCount must be >= 0');
@@ -387,7 +381,6 @@ class EngineLayerSnapshot {
       labelSlot: labelSlot,
       visible: visible,
       audioEnabled: audioEnabled,
-      locked: locked,
       fxCount: fxCount,
       blendMode: EngineLayerBlendMode.fromValue(blendMode),
       sourceCompositionId: sourceCompositionId,
@@ -434,7 +427,6 @@ class EngineLayerSnapshot {
         other.labelSlot == labelSlot &&
         other.visible == visible &&
         other.audioEnabled == audioEnabled &&
-        other.locked == locked &&
         other.fxCount == fxCount &&
         other.blendMode == blendMode &&
         other.sourceCompositionId == sourceCompositionId &&
@@ -479,7 +471,6 @@ class EngineLayerSnapshot {
     labelSlot,
     visible,
     audioEnabled,
-    locked,
     fxCount,
     blendMode,
     sourceCompositionId,

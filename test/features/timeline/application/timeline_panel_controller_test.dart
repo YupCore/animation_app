@@ -815,7 +815,7 @@ void main() {
   test(
     'locked layers reject keyframe and transform edits without mutation',
     () async {
-      final layer = _layer(id: 12, locked: true, positionX: 14, positionY: 18);
+      final layer = _layer(id: 12, positionX: 14, positionY: 18);
       final animatedGroups = [
         _animatedGroup(
           layerId: 12,
@@ -847,6 +847,7 @@ void main() {
           animatedPropertyGroups: animatedGroups,
         ),
       );
+      controller.toggleLayerSoftLock(layer);
 
       await timelineSelectionController(container).selectKeyframe(
         layer: layer,
@@ -4020,7 +4021,6 @@ EngineLayerSnapshot _layer({
   int compositionId = 1,
   required int id,
   EngineLayerKind kind = EngineLayerKind.raster,
-  bool locked = false,
   bool visible = true,
   bool audioEnabled = true,
   int order = 0,
@@ -4051,7 +4051,6 @@ EngineLayerSnapshot _layer({
     name: 'Paint $id',
     visible: visible,
     audioEnabled: audioEnabled,
-    locked: locked,
     fxCount: 0,
     blendMode: blendMode,
     sourceCompositionId: 0,
@@ -4078,7 +4077,6 @@ EngineLayerSnapshot _layer({
 EngineLayerSnapshot _mediaLayer({
   int compositionId = 1,
   required int id,
-  bool locked = false,
   bool visible = true,
   int order = 0,
   int startFrame = 0,
@@ -4099,7 +4097,6 @@ EngineLayerSnapshot _mediaLayer({
     kind: EngineLayerKind.media,
     name: 'Media $id',
     visible: visible,
-    locked: locked,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: startFrame,
@@ -4285,7 +4282,6 @@ EngineLayerSnapshot _copyLayer(
     name: name ?? layer.name,
     visible: visible ?? layer.visible,
     audioEnabled: audioEnabled ?? layer.audioEnabled,
-    locked: layer.locked,
     fxCount: layer.fxCount,
     blendMode: blendMode ?? layer.blendMode,
     sourceCompositionId: layer.sourceCompositionId,
@@ -5655,7 +5651,6 @@ class _TimelineEngineService extends EngineService {
         kind: EngineLayerKind.raster,
         name: 'Layer $layerId',
         visible: true,
-        locked: false,
         fxCount: 0,
         sourceCompositionId: 0,
         labelSlot: labelSlot,
@@ -5690,7 +5685,6 @@ class _TimelineEngineService extends EngineService {
         kind: EngineLayerKind.composition,
         name: 'Comp Layer $layerId',
         visible: true,
-        locked: false,
         fxCount: 0,
         sourceCompositionId: sourceCompositionId,
         labelSlot: labelSlot,
@@ -5729,7 +5723,6 @@ class _TimelineEngineService extends EngineService {
         kind: EngineLayerKind.composition,
         name: name,
         visible: true,
-        locked: false,
         fxCount: 0,
         sourceCompositionId: newCompositionId,
         startFrame: 0,

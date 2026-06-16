@@ -298,8 +298,7 @@ bool timelineLayerIsEditLocked(
   TimelinePanelState state,
   EngineLayerSnapshot layer,
 ) {
-  return layer.locked ||
-      state.softLockedLayerIds.contains(timelineLayerLockKeyForLayer(layer));
+  return state.softLockedLayerIds.contains(timelineLayerLockKeyForLayer(layer));
 }
 
 class TimelineCelSelection {

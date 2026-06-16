@@ -1875,7 +1875,7 @@ bool RendererProjectSession::setActiveComposition(
       previous_composition_id != composition_id ||
       previous_layer_id != composition->active_layer_id;
   if (active_layer && raster_content(*active_layer) && active_layer->visible &&
-      !active_layer->locked && !renderer.ensureActivePaintLayerRuntime()) {
+      !renderer.ensureActivePaintLayerRuntime()) {
     m_projectDocument.active_composition_id = previous_composition_id;
     composition->active_layer_id = previous_layer_id;
     return false;
@@ -1914,7 +1914,7 @@ bool RendererProjectSession::setActiveLayer(Renderer &renderer,
   const bool selection_changed = previous_composition_id != composition_id ||
                                  previous_layer_id != layer_id;
 
-  if (layer && raster_content(*layer) && layer->visible && !layer->locked &&
+  if (layer && raster_content(*layer) && layer->visible &&
       !renderer.ensureActivePaintLayerRuntime()) {
     m_projectDocument.active_composition_id = previous_composition_id;
     composition->active_layer_id = previous_layer_id;

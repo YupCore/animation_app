@@ -6040,7 +6040,6 @@ EngineLayerSnapshot _layer({
     name: name,
     visible: true,
     audioEnabled: audioEnabled,
-    locked: false,
     fxCount: fxCount,
     blendMode: blendMode,
     sourceCompositionId: sourceCompositionId,

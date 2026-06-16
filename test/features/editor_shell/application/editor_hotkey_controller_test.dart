@@ -734,7 +734,6 @@ EngineLayerSnapshot _layer({int compositionId = 1, required int id}) {
     kind: EngineLayerKind.raster,
     name: 'Paint $id',
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: 0,

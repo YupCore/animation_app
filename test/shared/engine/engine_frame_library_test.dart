@@ -17,7 +17,6 @@ EngineLayerSnapshot _rasterLayer({
     kind: EngineLayerKind.raster,
     name: name,
     visible: true,
-    locked: false,
     labelSlot: 0,
     fxCount: 0,
     blendMode: EngineLayerBlendMode.normal,
@@ -27,22 +26,6 @@ EngineLayerSnapshot _rasterLayer({
   );
 }
 
-EngineExposureSpanSnapshot _exposure({
-  required int layerId,
-  required int start,
-  required int length,
-  required int drawingId,
-  bool isBlank = false,
-}) {
-  return EngineExposureSpanSnapshot(
-    compositionId: 1,
-    layerId: layerId,
-    start: start,
-    length: length,
-    drawingId: drawingId,
-    isBlank: isBlank,
-  );
-}
 EngineProjectSnapshot _project() {
   return EngineProjectSnapshot(
     defaultCompositionId: 1,

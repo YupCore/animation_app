@@ -28,7 +28,6 @@ EngineLayerSnapshot _layer({int id = _kLayerId, String name = 'Layer 21'}) {
     name: name,
     labelSlot: 0,
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: 0,

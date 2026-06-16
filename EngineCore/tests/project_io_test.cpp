@@ -1426,7 +1426,6 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
     media_layer.name = "Media Clip";
     media_layer.kind = AnimationAPP::LayerKind::Media;
     media_layer.visible = true;
-    media_layer.locked = false;
     media_layer.opacity = 1.0f;
     media_layer.frame_range.start_frame = 0;
     media_layer.frame_range.end_frame_exclusive = 96;

@@ -199,8 +199,7 @@ bool find_raster_frame_target(ProjectDocument &document,
   }
   Layer *layer = find_layer_by_id(*composition, layer_id);
   RasterLayer *raster = layer ? raster_content(*layer) : nullptr;
-  if (!layer || !raster || layer->locked ||
-      !layer->frame_range.contains(frame)) {
+  if (!layer || !raster || !layer->frame_range.contains(frame)) {
     return false;
   }
   if (raster->width == 0u || raster->height == 0u) {
@@ -644,7 +643,7 @@ Layer *find_editable_layer_for_animation(ProjectDocument &document,
     return nullptr;
   }
   Layer *layer = find_layer_by_id(*composition, layer_id);
-  if (!layer || layer->locked) {
+  if (!layer) {
     return nullptr;
   }
   if (out_composition) {
@@ -855,7 +854,7 @@ RasterLayer *find_editable_raster_layer(ProjectDocument &document,
     return nullptr;
   }
   RasterLayer *raster = raster_content(*layer);
-  if (!raster || !layer->visible || layer->locked) {
+  if (!raster || !layer->visible) {
     return nullptr;
   }
   if (!layer->frame_range.contains(composition->active_frame)) {
@@ -2896,8 +2895,7 @@ bool set_raster_exposure_frame_range(ProjectDocument &document,
   Layer *layer =
       composition ? find_layer_by_id(*composition, layer_id) : nullptr;
   RasterLayer *raster = layer ? raster_content(*layer) : nullptr;
-  if (!composition || composition->duration_frames == 0u || !layer ||
-      layer->locked || !raster) {
+  if (!composition || composition->duration_frames == 0u || !layer || !raster) {
     return false;
   }
 

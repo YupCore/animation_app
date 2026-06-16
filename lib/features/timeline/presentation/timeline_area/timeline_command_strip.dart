@@ -44,8 +44,7 @@ class TimelineCommandStrip extends ConsumerWidget {
     final paintLayerSelected = layer?.kind == EngineLayerKind.raster;
     final editLocked =
         layer != null &&
-        (layer.locked ||
-            timeline.$11.contains(timelineLayerLockKeyForLayer(layer)));
+        timeline.$11.contains(timelineLayerLockKeyForLayer(layer));
     final enabled = paintLayerSelected && rasterTimeline != null && !editLocked;
     final celEnabled = enabled && frameInLayer;
     final graphMode = timeline.$1 == TimelineViewMode.graphEditor;

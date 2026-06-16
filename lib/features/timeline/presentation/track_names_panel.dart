@@ -1785,7 +1785,6 @@ class _TimelineLayerTableRowState
                   child: _TimelineLayerLockButton(
                     layerId: widget.layer.id,
                     editLocked: editLocked,
-                    nativeLocked: widget.layer.locked,
                     onTap: () {
                       ref
                           .read(timelinePanelControllerProvider.notifier)
@@ -3720,13 +3719,11 @@ class _TimelineLayerLockButton extends StatefulWidget {
   const _TimelineLayerLockButton({
     required this.layerId,
     required this.editLocked,
-    required this.nativeLocked,
     required this.onTap,
   });
 
   final int layerId;
   final bool editLocked;
-  final bool nativeLocked;
   final VoidCallback onTap;
 
   @override
@@ -3753,8 +3750,8 @@ class _TimelineLayerLockButtonState extends State<_TimelineLayerLockButton> {
       },
       child: _TimelineIconButton(
         key: ValueKey('timeline-layer-lock-${widget.layerId}'),
-        enabled: !widget.nativeLocked,
-        onTap: widget.nativeLocked ? null : widget.onTap,
+        enabled: true,
+        onTap: widget.onTap,
         child: Opacity(
           key: ValueKey('timeline-layer-lock-icon-opacity-${widget.layerId}'),
           opacity: widget.editLocked

@@ -66,7 +66,6 @@ void main() {
       kind: EngineLayerKind.raster,
       name: 'Paint $id',
       visible: true,
-      locked: false,
       fxCount: 0,
       sourceCompositionId: 0,
       positionX: positionX,

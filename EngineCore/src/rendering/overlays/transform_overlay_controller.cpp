@@ -906,7 +906,6 @@ bool TransformOverlayController::pickTransformTarget(
          ++it) {
         Layer& layer = *it;
         if (!layer.visible ||
-            layer.locked ||
             !layer.frame_range.contains(composition->active_frame)) {
             continue;
         }
@@ -1111,7 +1110,7 @@ bool TransformOverlayController::updateRectTransformDrag(
         return true;
     }
     Layer* layer = find_layer_by_id(*composition, m_rectTransformDragState.layer_id);
-    if (!layer || layer->locked || !layer->visible) {
+    if (!layer || !layer->visible) {
         m_rectTransformDragState = RectTransformDragState{};
         return true;
     }
@@ -1408,7 +1407,7 @@ bool TransformOverlayController::updateGizmoTransformDrag(
         return true;
     }
     Layer* layer = find_layer_by_id(*composition, m_gizmoTransformDragState.layer_id);
-    if (!layer || layer->locked || !layer->visible) {
+    if (!layer || !layer->visible) {
         m_gizmoTransformDragState = GizmoTransformDragState{};
         return true;
     }
@@ -1810,7 +1809,6 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     }
     Layer* layer = find_layer_by_id(*composition, target_layer_id);
     if (!layer ||
-        layer->locked ||
         !layer->visible ||
         !layer->frame_range.contains(composition->active_frame)) {
         return false;

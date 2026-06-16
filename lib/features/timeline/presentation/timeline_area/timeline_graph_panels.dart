@@ -57,8 +57,7 @@ class TimelineGraphInspectorPanel extends ConsumerWidget {
     );
     final lockedLayerIds = {
       for (final layer in documentState.$1)
-        if (layer.locked ||
-            documentState.$3.contains(timelineLayerLockKeyForLayer(layer)))
+        if (documentState.$3.contains(timelineLayerLockKeyForLayer(layer)))
           layer.id,
     };
     final summary = _buildInspectorSummary(

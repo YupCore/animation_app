@@ -416,7 +416,6 @@ typedef struct {
   uint32_t order;
   uint32_t kind; // EngineLayerKind
   uint32_t visible;
-  uint32_t locked;
   uint32_t fx_count;
   uint32_t blend_mode; // EngineBlendMode
   uint32_t source_composition_id;
@@ -462,7 +461,6 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
   summary.order = 0u;
   summary.kind = 0u;
   summary.visible = 1u;
-  summary.locked = 0u;
   summary.fx_count = 0u;
   summary.blend_mode = ENGINE_BLEND_MODE_NORMAL;
   summary.source_composition_id = 0u;

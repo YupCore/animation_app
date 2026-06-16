@@ -545,7 +545,6 @@ EngineLayerSnapshot _layer({
     name: 'layer_$id',
     labelSlot: 0,
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
     startFrame: startFrame,

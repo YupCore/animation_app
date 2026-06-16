@@ -142,7 +142,7 @@ TEST(RendererRasterLayerTest, HiddenRasterLayerIsNotEditable) {
             nullptr);
 }
 
-TEST(RendererRasterLayerTest, LockedRasterLayerIsNotEditable) {
+TEST(RendererRasterLayerTest, OutOfRangeRasterLayerIsNotEditable) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();
   AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -157,7 +157,8 @@ TEST(RendererRasterLayerTest, LockedRasterLayerIsNotEditable) {
       AnimationAPP::find_layer_by_id(*composition, composition->active_layer_id);
   ASSERT_NE(active_layer, nullptr);
 
-  active_layer->locked = true;
+  active_layer->frame_range.start_frame = 24;
+  active_layer->frame_range.end_frame_exclusive = 48;
   EXPECT_EQ(AnimationAPP::find_editable_raster_layer(
                 document,
                 document.active_composition_id,

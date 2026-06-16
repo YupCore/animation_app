@@ -177,7 +177,6 @@ namespace AnimationAPP
             summary.kind = static_cast<std::uint32_t>(layer.kind);
             summary.visible = layer.visible ? 1u : 0u;
             summary.audio_enabled = layer.audio_enabled ? 1u : 0u;
-            summary.locked = layer.locked ? 1u : 0u;
             summary.fx_count =
                 static_cast<std::uint32_t>(layer.effect_stack.effects.size());
             summary.blend_mode = static_cast<std::uint32_t>(layer.blend_mode);

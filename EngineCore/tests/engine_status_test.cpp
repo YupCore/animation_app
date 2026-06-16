@@ -114,7 +114,6 @@ TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
     EXPECT_EQ(summary.struct_size, sizeof(EngineLayerSummary));
     EXPECT_EQ(summary.version, ENGINE_LAYER_SUMMARY_VERSION_1);
     EXPECT_EQ(summary.visible, 1u);
-    EXPECT_EQ(summary.locked, 0u);
     EXPECT_EQ(summary.fx_count, 0u);
     EXPECT_EQ(summary.media_source_type, ENGINE_MEDIA_SOURCE_TYPE_STATIC_IMAGE);
     EXPECT_EQ(summary.media_width, 0u);

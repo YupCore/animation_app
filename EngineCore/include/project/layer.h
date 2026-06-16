@@ -577,7 +577,6 @@ struct Layer {
   LayerKind kind = LayerKind::Raster;
   bool visible = true;
   bool audio_enabled = true;
-  bool locked = false;
   BlendMode blend_mode = BlendMode::Normal;
   float opacity = 1.0f;
   LayerTransform transform;
@@ -606,7 +605,6 @@ struct Layer {
         kind,
         visible,
         audio_enabled,
-        self.locked,
         blend_mode,
         self.opacity,
         self.transform,

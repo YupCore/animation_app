@@ -1131,7 +1131,6 @@ EngineLayerSnapshot _mediaLayer({
     kind: EngineLayerKind.raster,
     name: name,
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
   );

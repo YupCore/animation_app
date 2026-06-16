@@ -166,10 +166,9 @@ class _TimelineGraphViewportState extends ConsumerState<TimelineGraphViewport> {
         bool layerIdLocked(int layerId) {
           for (final layer in documentState.$1) {
             if (layer.id == layerId) {
-              return layer.locked ||
-                  documentState.$4.contains(
-                    timelineLayerLockKeyForLayer(layer),
-                  );
+              return documentState.$4.contains(
+                timelineLayerLockKeyForLayer(layer),
+              );
             }
           }
           return false;

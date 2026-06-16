@@ -795,7 +795,6 @@ EngineLayerSnapshot _mediaLayer({
     kind: EngineLayerKind.media,
     name: name,
     visible: true,
-    locked: false,
     fxCount: 0,
     sourceCompositionId: 0,
     mediaSourceType: EngineMediaSourceType.video,

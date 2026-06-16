@@ -112,8 +112,7 @@ class TimelineGraphToolbar extends ConsumerWidget {
     bool layerIsLocked(int layerId) {
       for (final layer in lockState.$1) {
         if (layer.id == layerId) {
-          return layer.locked ||
-              lockState.$2.contains(timelineLayerLockKeyForLayer(layer));
+          return lockState.$2.contains(timelineLayerLockKeyForLayer(layer));
         }
       }
       return false;
