@@ -3,6 +3,7 @@
 #include "project/effect.h"
 
 #include <optional>
+#include <string_view>
 
 namespace AnimationAPP {
 
@@ -16,6 +17,34 @@ namespace AnimationAPP {
     }
   }
   return false;
+}
+
+[[nodiscard]] inline const EffectParameter* find_effect_parameter(
+    const EffectPackage& package,
+    std::string_view parameter_id) {
+  for (const EffectParameterGroup& group : package.parameter_groups) {
+    for (const EffectParameter& parameter : group.parameters) {
+      if (parameter.id == parameter_id) {
+        return &parameter;
+      }
+    }
+  }
+  return nullptr;
+}
+
+[[nodiscard]] inline const EffectParameterValue* resolve_effect_parameter_value(
+    const EffectPackage& package,
+    const Effect& effect,
+    std::string_view parameter_id) {
+  const auto effect_value_it = effect.parameters.find(std::string(parameter_id));
+  if (effect_value_it != effect.parameters.end()) {
+    return &effect_value_it->second;
+  }
+  const EffectParameter* parameter = find_effect_parameter(package, parameter_id);
+  if (parameter == nullptr) {
+    return nullptr;
+  }
+  return &parameter->default_value;
 }
 
 [[nodiscard]] inline EffectParameterMap make_default_effect_parameter_map(

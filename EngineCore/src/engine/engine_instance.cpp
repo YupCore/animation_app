@@ -71,18 +71,6 @@ std::int64_t wrap_frame_units_to_duration(std::int64_t frame_units,
   return wrapped;
 }
 
-const EffectParameter *find_effect_parameter(const EffectPackage &package,
-                                             const std::string &id) {
-  for (const EffectParameterGroup &group : package.parameter_groups) {
-    for (const EffectParameter &parameter : group.parameters) {
-      if (parameter.id == id) {
-        return &parameter;
-      }
-    }
-  }
-  return nullptr;
-}
-
 bool read_float_array(const nlohmann::json &json, std::size_t count,
                       std::vector<float> *out_values) {
   if (!out_values || !json.is_array() || json.size() != count) {

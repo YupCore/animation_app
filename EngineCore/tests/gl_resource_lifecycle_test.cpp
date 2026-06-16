@@ -3,6 +3,7 @@
 #include "gl_test_fixture.h"
 #include "gl_test_scopes.h"
 
+#include "effect_test_packages.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/brush_runtime_resources.h"
 #include "engine/engine_instance.h"
@@ -1016,6 +1017,46 @@ TEST_F(GlLifecycleFixture, ScratchFboOwnerMoveStealsState) {
     EXPECT_NE(source.fboId(), 0u);
     source.unbind();
     source.destroy();
+}
+
+TEST_F(GlLifecycleFixture, EffectExecutorExecuteRejectsUnpreparedOrMismatchedRuntime) {
+    if (!supports_shaders()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    animationapp_test::ScopedSourceAssetsPath assets_scope;
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
+    const AnimationAPP::EffectPackage* color_package =
+        effect_package_index.find_by_id("app.effects.color_multiply");
+    const AnimationAPP::EffectPackage* blur_package =
+        effect_package_index.find_by_id("app.effects.fast_blur");
+    ASSERT_NE(color_package, nullptr);
+    ASSERT_NE(blur_package, nullptr);
+    ASSERT_FALSE(color_package->implementation.operations.empty());
+
+    AnimationAPP::Framebuffer output;
+    ASSERT_TRUE(output.create(
+        "effect_runtime_guard_output",
+        AnimationAPP::make_composition_output_desc(1, 1)));
+
+    AnimationAPP::EffectExecutor executor;
+    ASSERT_TRUE(executor.initialize());
+
+    AnimationAPP::Effect color_effect =
+        make_color_multiply_effect(1.0f, 1.0f, 1.0f, 1.0f);
+    AnimationAPP::EffectPackageRuntime runtime;
+    AnimationAPP::EffectExecutionRequest request;
+    request.package = color_package;
+    request.effect = &color_effect;
+    request.operation = &color_package->implementation.operations.front();
+    request.runtime = &runtime;
+    request.output = &output;
+
+    EXPECT_FALSE(executor.execute(request));
+
+    ASSERT_TRUE(executor.prepareRuntime(*blur_package, &runtime));
+    EXPECT_FALSE(executor.execute(request));
 }
 
 #endif // _WIN32

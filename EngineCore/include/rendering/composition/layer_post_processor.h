@@ -71,6 +71,7 @@ public:
 
 private:
     struct PreparedMaskCoverage;
+    struct EffectChainInstanceState;
 
     bool executeBackdropCaptureStage(
         const LayerPostProcessRequest& request,
@@ -107,6 +108,25 @@ private:
         const Framebuffer* mask_framebuffer,
         bool* out_applied_effect,
         const Framebuffer** out_effect_result);
+    [[nodiscard]] EffectPackageRuntime* findOrCreateRuntime(
+        const EffectPackage& package);
+    [[nodiscard]] EffectChainInstanceState& findOrResetEffectInstance(
+        std::uint32_t layer_id,
+        std::uint32_t effect_index,
+        const EffectPackage& package);
+    [[nodiscard]] bool ensureScratchBuffers(
+        EffectChainInstanceState& instance,
+        const EffectPackage& package,
+        const Framebuffer& source_framebuffer);
+    [[nodiscard]] Framebuffer* resolveOperationOutputTarget(
+        EffectChainInstanceState& instance,
+        const EffectOperation& operation,
+        Framebuffer** io_current_output_target);
+    [[nodiscard]] bool updatePreviousFrameHistory(
+        EffectChainInstanceState& instance,
+        const Effect& effect,
+        FrameTime frame,
+        const Framebuffer& effect_output);
     void pruneLayerEffectInstances(const Layer& layer);
 
 public:
@@ -114,8 +134,6 @@ public:
     const DiskFrameCache& diskCache() const { return m_disk_cache; }
 
 private:
-    struct EffectChainInstanceState;
-
     EffectExecutor* m_effect_executor = nullptr;
     const EffectPackageIndex* m_effect_package_index = nullptr;
     DiskFrameCache m_disk_cache;

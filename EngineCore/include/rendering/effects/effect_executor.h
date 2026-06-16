@@ -54,7 +54,6 @@ class EffectExecutor {
   [[nodiscard]] bool prepareRuntime(
       const EffectPackage& package,
       EffectPackageRuntime* runtime);
-  void invalidateRuntime(EffectPackageRuntime* runtime);
 
   [[nodiscard]] bool execute(const EffectExecutionRequest& request);
   GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }

@@ -3,19 +3,17 @@
 #include "common/log.h"
 #include "gpu/gl_helpers.h"
 #include "io/media/media_importer.h"
+#include "project/effect_instance_utils.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 
 #include <gtc/type_ptr.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -33,30 +31,6 @@ namespace {
     }
   }
   return parameters;
-}
-
-[[nodiscard]] std::optional<const EffectParameter*> find_parameter(
-    const EffectPackage& package,
-    std::string_view parameter_id) {
-  for (const EffectParameterGroup& group : package.parameter_groups) {
-    for (const EffectParameter& parameter : group.parameters) {
-      if (parameter.id == parameter_id) {
-        return &parameter;
-      }
-    }
-  }
-  return std::nullopt;
-}
-
-[[nodiscard]] bool package_uses_previous_frame(const EffectPackage& package) {
-  for (const EffectOperation& operation : package.implementation.operations) {
-    for (const auto& sample : operation.samples) {
-      if (sample.second == "previous") {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 [[nodiscard]] GLint wrap_mode_from_string(std::string_view wrap) {
@@ -196,33 +170,17 @@ namespace {
         } else if constexpr (std::is_same_v<T, glm::vec4>) {
           return EffectParameterType::Color;
         } else if constexpr (std::is_same_v<T, EffectParameterReference>) {
-          const std::optional<const EffectParameter*> parameter =
-              find_parameter(package, typed_value.parameter_id);
-          if (!parameter.has_value() || *parameter == nullptr) {
+          const EffectParameter* parameter =
+              find_effect_parameter(package, typed_value.parameter_id);
+          if (parameter == nullptr) {
             return std::nullopt;
           }
-          return canonical_uniform_type((*parameter)->type);
+          return canonical_uniform_type(parameter->type);
         } else {
           return std::nullopt;
         }
       },
       value);
-}
-
-[[nodiscard]] const EffectParameterValue* resolve_parameter_value(
-    const EffectPackage& package,
-    const Effect& effect,
-    std::string_view parameter_id) {
-  const auto effect_value_it = effect.parameters.find(std::string(parameter_id));
-  if (effect_value_it != effect.parameters.end()) {
-    return &effect_value_it->second;
-  }
-  const std::optional<const EffectParameter*> parameter =
-      find_parameter(package, parameter_id);
-  if (!parameter.has_value() || *parameter == nullptr) {
-    return nullptr;
-  }
-  return &(*parameter)->default_value;
 }
 
 void set_parameter_uniform(
@@ -261,43 +219,24 @@ void set_parameter_uniform(
       value);
 }
 
-void set_setting_uniform(
-    Shader& shader,
-    GLint location,
+[[nodiscard]] std::optional<EffectParameterValue> resolve_setting_uniform_value(
     const EffectSettingValue& value,
     const EffectPackage& package,
     const Effect& effect) {
-  if (location < 0) {
-    return;
-  }
-  std::visit(
-      [&](const auto& typed_value) {
+  return std::visit(
+      [&](const auto& typed_value) -> std::optional<EffectParameterValue> {
         using T = std::decay_t<decltype(typed_value)>;
-        if constexpr (std::is_same_v<T, bool>) {
-          shader.setInt(location, typed_value ? 1 : 0);
-        } else if constexpr (std::is_same_v<T, std::int32_t>) {
-          shader.setInt(location, typed_value);
-        } else if constexpr (std::is_same_v<T, float>) {
-          shader.setFloat(location, typed_value);
-        } else if constexpr (std::is_same_v<T, std::string>) {
-          shader.setInt(location, 0);
-        } else if constexpr (std::is_same_v<T, glm::vec2>) {
-          shader.setVec2(location, typed_value.x, typed_value.y);
-        } else if constexpr (std::is_same_v<T, glm::vec4>) {
-          shader.setVec4(
-              location,
-              typed_value.x,
-              typed_value.y,
-              typed_value.z,
-              typed_value.w);
-        } else if constexpr (std::is_same_v<T, EffectParameterReference>) {
+        if constexpr (std::is_same_v<T, EffectParameterReference>) {
           if (const EffectParameterValue* parameter_value =
-                  resolve_parameter_value(
+                  resolve_effect_parameter_value(
                       package,
                       effect,
                       typed_value.parameter_id)) {
-            set_parameter_uniform(shader, location, *parameter_value);
+            return *parameter_value;
           }
+          return std::nullopt;
+        } else {
+          return EffectParameterValue{typed_value};
         }
       },
       value);
@@ -496,18 +435,19 @@ bool EffectExecutor::prepareRuntime(
   return true;
 }
 
-void EffectExecutor::invalidateRuntime(EffectPackageRuntime* runtime) {
-  if (runtime != nullptr) {
-    runtime->shutdown();
-  }
-}
-
 bool EffectExecutor::execute(const EffectExecutionRequest& request) {
   if (!request.package || !request.effect || !request.operation ||
       !request.runtime || !request.output || !request.output->isValid()) {
     return false;
   }
-  if (!prepareRuntime(*request.package, request.runtime)) {
+  if (request.runtime->package != request.package ||
+      request.runtime->package_hash != request.package->last_known_package_hash) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::execute - runtime not prepared for %s (runtime_package=%s runtime_hash=%s expected_hash=%s)",
+        request.package->id.c_str(),
+        request.runtime->package ? request.runtime->package->id.c_str() : "<null>",
+        request.runtime->package_hash.c_str(),
+        request.package->last_known_package_hash.c_str());
     return false;
   }
 
@@ -630,12 +570,14 @@ bool EffectExecutor::executeShaderOp(const EffectExecutionRequest& request) {
             continue;
           }
 
-          const auto effect_value_it =
-              request.effect->parameters.find(parameter->id);
           const EffectParameterValue* parameter_value =
-              effect_value_it != request.effect->parameters.end()
-                  ? &effect_value_it->second
-                  : &parameter->default_value;
+              resolve_effect_parameter_value(
+                  *request.package,
+                  *request.effect,
+                  parameter->id);
+          if (parameter_value == nullptr) {
+            continue;
+          }
           set_parameter_uniform(program.shader, uniform_it->second, *parameter_value);
         }
 
@@ -648,12 +590,18 @@ bool EffectExecutor::executeShaderOp(const EffectExecutionRequest& request) {
               uniform_it->second < 0) {
             continue;
           }
-          set_setting_uniform(
+          const std::optional<EffectParameterValue> resolved_value =
+              resolve_setting_uniform_value(
+                  setting.second,
+                  *request.package,
+                  *request.effect);
+          if (!resolved_value.has_value()) {
+            continue;
+          }
+          set_parameter_uniform(
               program.shader,
               uniform_it->second,
-              setting.second,
-              *request.package,
-              *request.effect);
+              *resolved_value);
         }
 
         if (program.uniforms.time_seconds >= 0) {

@@ -1,8 +1,6 @@
 #include "rendering/composition/layer_post_processor.h"
 
-#include "common/numeric_utils.h"
 #include "gpu/gl_helpers.h"
-#include "project/effect_instance_utils.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -111,17 +109,6 @@ void clear_scratch_buffer(Framebuffer& framebuffer, std::string_view clear_mode)
   if (clear_mode == "transparent") {
     GlHelpers::clearFramebuffer(framebuffer, 0.0f, 0.0f, 0.0f, 0.0f);
   }
-}
-
-[[nodiscard]] const EffectScratchBuffer* find_scratch_buffer(
-    const EffectPackage& package,
-    std::string_view scratch_id) {
-  for (const EffectScratchBuffer& scratch : package.scratch_buffers) {
-    if (scratch.id == scratch_id) {
-      return &scratch;
-    }
-  }
-  return nullptr;
 }
 
 [[nodiscard]] bool ensure_effect_output_target(
@@ -592,6 +579,121 @@ void LayerPostProcessor::pruneLayerEffectInstances(const Layer& layer) {
   m_layer_effect_revisions[layer.id] = layer.effect_stack.revision;
 }
 
+EffectPackageRuntime* LayerPostProcessor::findOrCreateRuntime(
+    const EffectPackage& package) {
+  auto runtime_it = m_runtimes.find(package.id);
+  if (runtime_it == m_runtimes.end()) {
+    runtime_it = m_runtimes
+                     .emplace(
+                         package.id,
+                         std::make_unique<EffectPackageRuntime>())
+                     .first;
+  }
+  return runtime_it->second.get();
+}
+
+LayerPostProcessor::EffectChainInstanceState&
+LayerPostProcessor::findOrResetEffectInstance(
+    std::uint32_t layer_id,
+    std::uint32_t effect_index,
+    const EffectPackage& package) {
+  const std::uint64_t instance_key = make_instance_key(layer_id, effect_index);
+  auto instance_it = m_effect_instances.find(instance_key);
+  if (instance_it == m_effect_instances.end()) {
+    instance_it = m_effect_instances
+                      .emplace(
+                          instance_key,
+                          std::make_unique<EffectChainInstanceState>())
+                      .first;
+  }
+  EffectChainInstanceState& instance = *instance_it->second;
+  if (instance.package_hash != package.last_known_package_hash) {
+    instance = EffectChainInstanceState{};
+    instance.package_hash = package.last_known_package_hash;
+  }
+  return instance;
+}
+
+bool LayerPostProcessor::ensureScratchBuffers(
+    EffectChainInstanceState& instance,
+    const EffectPackage& package,
+    const Framebuffer& source_framebuffer) {
+  for (const EffectScratchBuffer& scratch : package.scratch_buffers) {
+    const int scratch_width = std::max(
+        1,
+        static_cast<int>(std::lround(
+            static_cast<float>(source_framebuffer.getWidth()) * scratch.scale)));
+    const int scratch_height = std::max(
+        1,
+        static_cast<int>(std::lround(
+            static_cast<float>(source_framebuffer.getHeight()) * scratch.scale)));
+    Framebuffer& scratch_target = instance.scratch_buffers[scratch.id];
+    if (!ensure_framebuffer_target(
+            scratch_target,
+            scratch.id.c_str(),
+            make_effect_scratch_desc(
+                scratch_width,
+                scratch_height,
+                scratch.format))) {
+      return false;
+    }
+    clear_scratch_buffer(scratch_target, scratch.clear);
+  }
+  return true;
+}
+
+Framebuffer* LayerPostProcessor::resolveOperationOutputTarget(
+    EffectChainInstanceState& instance,
+    const EffectOperation& operation,
+    Framebuffer** io_current_output_target) {
+  if (io_current_output_target == nullptr || *io_current_output_target == nullptr) {
+    return nullptr;
+  }
+  if (operation.output == "output") {
+    Framebuffer* output = *io_current_output_target;
+    *io_current_output_target =
+        output == &instance.output_a ? &instance.output_b : &instance.output_a;
+    return output;
+  }
+
+  constexpr std::string_view kScratchPrefix = "scratch.";
+  if (std::string_view(operation.output).rfind(kScratchPrefix, 0u) != 0u) {
+    return nullptr;
+  }
+
+  const std::string scratch_id =
+      operation.output.substr(kScratchPrefix.size());
+  const auto scratch_it = instance.scratch_buffers.find(scratch_id);
+  if (scratch_it == instance.scratch_buffers.end()) {
+    return nullptr;
+  }
+  return &scratch_it->second;
+}
+
+bool LayerPostProcessor::updatePreviousFrameHistory(
+    EffectChainInstanceState& instance,
+    const Effect& effect,
+    FrameTime frame,
+    const Framebuffer& effect_output) {
+  instance.last_frame_units = frame.to_frame_units();
+  if (!effect.samples_previous) {
+    instance.history_valid = false;
+    return true;
+  }
+  if (!ensure_effect_output_target(
+          instance.previous_output,
+          "LayerEffectPrevious",
+          effect_output.getWidth(),
+          effect_output.getHeight())) {
+    return false;
+  }
+  if (!GlHelpers::copyFramebufferColor(effect_output, instance.previous_output)) {
+    return false;
+  }
+  instance.history_valid = true;
+  return true;
+}
+
 bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
     FrameTime frame,
@@ -658,15 +760,7 @@ bool LayerPostProcessor::executeEffectChain(
       continue;
     }
 
-    auto runtime_it = m_runtimes.find(effect.effect_id);
-    if (runtime_it == m_runtimes.end()) {
-      runtime_it = m_runtimes
-                       .emplace(
-                           effect.effect_id,
-                           std::make_unique<EffectPackageRuntime>())
-                       .first;
-    }
-    EffectPackageRuntime* runtime = runtime_it->second.get();
+    EffectPackageRuntime* runtime = findOrCreateRuntime(*package);
     if (!m_effect_executor->prepareRuntime(*package, runtime)) {
       if (render_debug_enabled()) {
         ENGINE_LOG_WARN(
@@ -678,22 +772,10 @@ bool LayerPostProcessor::executeEffectChain(
       continue;
     }
 
-    const std::uint64_t instance_key = make_instance_key(
+    EffectChainInstanceState& instance = findOrResetEffectInstance(
         layer.id,
-        static_cast<std::uint32_t>(effect_index));
-    auto instance_it = m_effect_instances.find(instance_key);
-    if (instance_it == m_effect_instances.end()) {
-      instance_it = m_effect_instances
-                        .emplace(
-                            instance_key,
-                            std::make_unique<EffectChainInstanceState>())
-                        .first;
-    }
-    EffectChainInstanceState& instance = *instance_it->second;
-    if (instance.package_hash != package->last_known_package_hash) {
-      instance = EffectChainInstanceState{};
-      instance.package_hash = package->last_known_package_hash;
-    }
+        static_cast<std::uint32_t>(effect_index),
+        *package);
 
     if (!ensure_effect_output_target(
             instance.output_a,
@@ -708,26 +790,8 @@ bool LayerPostProcessor::executeEffectChain(
       return false;
     }
 
-    for (const EffectScratchBuffer& scratch : package->scratch_buffers) {
-      const int scratch_width = std::max(
-          1,
-          static_cast<int>(std::lround(
-              static_cast<float>(current_source->getWidth()) * scratch.scale)));
-      const int scratch_height = std::max(
-          1,
-          static_cast<int>(std::lround(
-              static_cast<float>(current_source->getHeight()) * scratch.scale)));
-      Framebuffer& scratch_target = instance.scratch_buffers[scratch.id];
-      if (!ensure_framebuffer_target(
-              scratch_target,
-              scratch.id.c_str(),
-              make_effect_scratch_desc(
-                  scratch_width,
-                  scratch_height,
-                  scratch.format))) {
-        return false;
-      }
-      clear_scratch_buffer(scratch_target, scratch.clear);
+    if (!ensureScratchBuffers(instance, *package, *current_source)) {
+      return false;
     }
 
     const bool has_previous =
@@ -744,22 +808,11 @@ bool LayerPostProcessor::executeEffectChain(
     Framebuffer* current_output_target = &instance.output_a;
     const Framebuffer* effect_output = nullptr;
     for (const EffectOperation& operation : package->implementation.operations) {
-      Framebuffer* operation_output = nullptr;
-      if (operation.output == "output") {
-        operation_output = current_output_target;
-        current_output_target =
-            current_output_target == &instance.output_a
-                ? &instance.output_b
-                : &instance.output_a;
-      } else if (std::string_view(operation.output).rfind("scratch.", 0u) == 0u) {
-        const std::string scratch_id =
-            operation.output.substr(std::string_view("scratch.").size());
-        auto scratch_it = instance.scratch_buffers.find(scratch_id);
-        if (scratch_it == instance.scratch_buffers.end()) {
-          return false;
-        }
-        operation_output = &scratch_it->second;
-      } else {
+      Framebuffer* operation_output = resolveOperationOutputTarget(
+          instance,
+          operation,
+          &current_output_target);
+      if (operation_output == nullptr) {
         return false;
       }
 
@@ -797,22 +850,12 @@ bool LayerPostProcessor::executeEffectChain(
       }
       continue;
     }
-    if (effect.samples_previous) {
-      if (!ensure_effect_output_target(
-              instance.previous_output,
-              "LayerEffectPrevious",
-              effect_output->getWidth(),
-              effect_output->getHeight())) {
-        return false;
-      }
-      if (!GlHelpers::copyFramebufferColor(*effect_output, instance.previous_output)) {
-        return false;
-      }
-      instance.history_valid = true;
-      instance.last_frame_units = frame.to_frame_units();
-    } else {
-      instance.history_valid = false;
-      instance.last_frame_units = frame.to_frame_units();
+    if (!updatePreviousFrameHistory(
+            instance,
+            effect,
+            frame,
+            *effect_output)) {
+      return false;
     }
 
     current_source = effect_output;
