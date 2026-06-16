@@ -237,8 +237,7 @@ void validate_operations(
     }
 
     const bool is_shader = operation.op == "shader";
-    const bool is_blur = operation.op == "builtin.gaussianBlur";
-    if (!is_shader && !is_blur) {
+    if (!is_shader) {
       add_diagnostic(
           context,
           "validation",
@@ -281,6 +280,23 @@ void validate_operations(
       }
     }
     for (const auto& setting_entry : operation.settings) {
+      if (is_shader &&
+          std::holds_alternative<std::string>(setting_entry.second)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".settings." + setting_entry.first,
+            "shader operation setting must be a uniform-compatible value");
+      }
+      const std::string setting_uniform_name =
+          make_effect_setting_uniform_name(setting_entry.first);
+      if (!is_valid_glsl_identifier(setting_uniform_name)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".settings." + setting_entry.first,
+            "setting key does not produce a valid setting uniform");
+      }
       if (const auto* ref =
               std::get_if<EffectParameterReference>(&setting_entry.second);
           ref != nullptr && find_parameter(parameters, ref->parameter_id) == nullptr) {

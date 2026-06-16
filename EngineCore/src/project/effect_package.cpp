@@ -385,6 +385,24 @@ std::string make_effect_uniform_name(std::string_view id) {
   return uniform;
 }
 
+std::string make_effect_setting_uniform_name(std::string_view id) {
+  std::string uniform("u_setting_");
+  uniform.reserve(id.size() + 10u);
+  for (char ch : id) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+        (ch >= '0' && ch <= '9') || ch == '_') {
+      uniform.push_back(ch);
+      continue;
+    }
+    if (ch == '.' || ch == '-') {
+      uniform.push_back('_');
+      continue;
+    }
+    uniform.push_back('_');
+  }
+  return uniform;
+}
+
 bool is_valid_effect_identifier(std::string_view text) {
   if (text.empty()) {
     return false;

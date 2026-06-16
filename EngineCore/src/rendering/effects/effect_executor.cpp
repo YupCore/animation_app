@@ -1,7 +1,6 @@
 #include "rendering/effects/effect_executor.h"
 
 #include "common/log.h"
-#include "common/utilities.h"
 #include "gpu/gl_helpers.h"
 #include "io/media/media_importer.h"
 #include "rendering/render_debug.h"
@@ -13,19 +12,17 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace AnimationAPP {
 namespace {
-
-constexpr char kBuiltinBlurVertexPath[] = "assets/shaders/composite.vert";
-constexpr char kBuiltinBlurFragmentPath[] =
-    "assets/shaders/effect_builtin_gaussian_blur.frag";
 
 [[nodiscard]] std::vector<const EffectParameter*> flatten_parameters(
     const EffectPackage& package) {
@@ -81,92 +78,6 @@ constexpr char kBuiltinBlurFragmentPath[] =
     return GL_SRGB8_ALPHA8;
   }
   return GL_RGBA8;
-}
-
-[[nodiscard]] std::optional<float> resolve_scalar_setting(
-    const EffectSettingValue& setting,
-    const Effect& effect) {
-  return std::visit(
-      [&effect](const auto& typed_value) -> std::optional<float> {
-        using T = std::decay_t<decltype(typed_value)>;
-        if constexpr (std::is_same_v<T, bool>) {
-          return typed_value ? 1.0f : 0.0f;
-        } else if constexpr (std::is_same_v<T, std::int32_t>) {
-          return static_cast<float>(typed_value);
-        } else if constexpr (std::is_same_v<T, float>) {
-          return typed_value;
-        } else if constexpr (std::is_same_v<T, EffectParameterReference>) {
-          const auto effect_it = effect.parameters.find(typed_value.parameter_id);
-          if (effect_it == effect.parameters.end()) {
-            return std::nullopt;
-          }
-          return effect_parameter_scalar_value(effect_it->second);
-        } else {
-          return std::nullopt;
-        }
-      },
-      setting);
-}
-
-[[nodiscard]] const EffectSettingValue* find_setting_value(
-    const EffectOperation& operation,
-    std::string_view key) {
-  const auto it = operation.settings.find(std::string(key));
-  if (it == operation.settings.end()) {
-    return nullptr;
-  }
-  return &it->second;
-}
-
-struct BuiltinGaussianBlurSettings {
-  float radius_x = 0.0f;
-  float radius_y = 0.0f;
-  bool repeat_edge_pixels = true;
-  float blend_opacity = 1.0f;
-};
-
-[[nodiscard]] BuiltinGaussianBlurSettings resolve_builtin_blur_settings(
-    const EffectExecutionRequest& request) {
-  BuiltinGaussianBlurSettings settings;
-  const EffectOperation& operation = *request.operation;
-  const Effect& effect = *request.effect;
-
-  if (const EffectSettingValue* radius = find_setting_value(operation, "radius");
-      radius != nullptr) {
-    const float resolved =
-        resolve_scalar_setting(*radius, effect).value_or(0.0f);
-    settings.radius_x = resolved;
-    settings.radius_y = resolved;
-  }
-  if (const EffectSettingValue* radius_x =
-          find_setting_value(operation, "radiusX");
-      radius_x != nullptr) {
-    settings.radius_x =
-        resolve_scalar_setting(*radius_x, effect).value_or(settings.radius_x);
-  }
-  if (const EffectSettingValue* radius_y =
-          find_setting_value(operation, "radiusY");
-      radius_y != nullptr) {
-    settings.radius_y =
-        resolve_scalar_setting(*radius_y, effect).value_or(settings.radius_y);
-  }
-  if (const EffectSettingValue* repeat =
-          find_setting_value(operation, "repeatEdgePixels");
-      repeat != nullptr) {
-    settings.repeat_edge_pixels =
-        resolve_scalar_setting(*repeat, effect).value_or(1.0f) >= 0.5f;
-  }
-  if (const EffectSettingValue* blend =
-          find_setting_value(operation, "blendOpacity");
-      blend != nullptr) {
-    settings.blend_opacity =
-        resolve_scalar_setting(*blend, effect).value_or(1.0f);
-  }
-
-  settings.radius_x = std::max(0.0f, settings.radius_x);
-  settings.radius_y = std::max(0.0f, settings.radius_y);
-  settings.blend_opacity = std::clamp(settings.blend_opacity, 0.0f, 1.0f);
-  return settings;
 }
 
 [[nodiscard]] bool resolve_sample_texture(
@@ -250,6 +161,148 @@ struct BuiltinGaussianBlurSettings {
   return binding;
 }
 
+[[nodiscard]] EffectParameterType canonical_uniform_type(
+    EffectParameterType type) {
+  switch (type) {
+    case EffectParameterType::Angle:
+    case EffectParameterType::Percent:
+      return EffectParameterType::Float;
+    case EffectParameterType::Enum:
+      return EffectParameterType::Int;
+    case EffectParameterType::Float:
+    case EffectParameterType::Int:
+    case EffectParameterType::Bool:
+    case EffectParameterType::Color:
+    case EffectParameterType::Vec2:
+      return type;
+  }
+  return EffectParameterType::Float;
+}
+
+[[nodiscard]] std::optional<EffectParameterType> setting_uniform_type(
+    const EffectSettingValue& value,
+    const EffectPackage& package) {
+  return std::visit(
+      [&package](const auto& typed_value) -> std::optional<EffectParameterType> {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+          return EffectParameterType::Bool;
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+          return EffectParameterType::Int;
+        } else if constexpr (std::is_same_v<T, float>) {
+          return EffectParameterType::Float;
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          return EffectParameterType::Vec2;
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          return EffectParameterType::Color;
+        } else if constexpr (std::is_same_v<T, EffectParameterReference>) {
+          const std::optional<const EffectParameter*> parameter =
+              find_parameter(package, typed_value.parameter_id);
+          if (!parameter.has_value() || *parameter == nullptr) {
+            return std::nullopt;
+          }
+          return canonical_uniform_type((*parameter)->type);
+        } else {
+          return std::nullopt;
+        }
+      },
+      value);
+}
+
+[[nodiscard]] const EffectParameterValue* resolve_parameter_value(
+    const EffectPackage& package,
+    const Effect& effect,
+    std::string_view parameter_id) {
+  const auto effect_value_it = effect.parameters.find(std::string(parameter_id));
+  if (effect_value_it != effect.parameters.end()) {
+    return &effect_value_it->second;
+  }
+  const std::optional<const EffectParameter*> parameter =
+      find_parameter(package, parameter_id);
+  if (!parameter.has_value() || *parameter == nullptr) {
+    return nullptr;
+  }
+  return &(*parameter)->default_value;
+}
+
+void set_parameter_uniform(
+    Shader& shader,
+    GLint location,
+    const EffectParameterValue& value) {
+  if (location < 0) {
+    return;
+  }
+  std::visit(
+      [&](const auto& typed_value) {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+          shader.setInt(location, typed_value ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+          shader.setInt(location, typed_value);
+        } else if constexpr (std::is_same_v<T, float>) {
+          shader.setFloat(location, typed_value);
+        } else if constexpr (std::is_same_v<T, std::string>) {
+          shader.setInt(location, 0);
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          shader.setVec2(location, typed_value.x, typed_value.y);
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          shader.setVec4(
+              location,
+              typed_value.x,
+              typed_value.y,
+              typed_value.z,
+              typed_value.w);
+        } else if constexpr (std::is_same_v<T, EffectEnumValue>) {
+          shader.setInt(location, typed_value.value);
+        } else if constexpr (std::is_same_v<T, EffectPercentValue>) {
+          shader.setFloat(location, typed_value.value);
+        }
+      },
+      value);
+}
+
+void set_setting_uniform(
+    Shader& shader,
+    GLint location,
+    const EffectSettingValue& value,
+    const EffectPackage& package,
+    const Effect& effect) {
+  if (location < 0) {
+    return;
+  }
+  std::visit(
+      [&](const auto& typed_value) {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+          shader.setInt(location, typed_value ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+          shader.setInt(location, typed_value);
+        } else if constexpr (std::is_same_v<T, float>) {
+          shader.setFloat(location, typed_value);
+        } else if constexpr (std::is_same_v<T, std::string>) {
+          shader.setInt(location, 0);
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          shader.setVec2(location, typed_value.x, typed_value.y);
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          shader.setVec4(
+              location,
+              typed_value.x,
+              typed_value.y,
+              typed_value.z,
+              typed_value.w);
+        } else if constexpr (std::is_same_v<T, EffectParameterReference>) {
+          if (const EffectParameterValue* parameter_value =
+                  resolve_parameter_value(
+                      package,
+                      effect,
+                      typed_value.parameter_id)) {
+            set_parameter_uniform(shader, location, *parameter_value);
+          }
+        }
+      },
+      value);
+}
+
 }  // namespace
 
 void EffectPackageRuntime::shutdown() {
@@ -263,14 +316,12 @@ void EffectPackageRuntime::shutdown() {
 }
 
 bool EffectExecutor::initialize() {
-  return ensureBuiltinResources();
+  return ensureSharedResources();
 }
 
 void EffectExecutor::shutdown() {
-  m_builtin_scratch.destroy();
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
-  m_builtin_blur.destroy();
   m_triangle.shutdown();
 }
 
@@ -278,11 +329,9 @@ bool EffectExecutor::recreate() {
   if (!m_triangle.recreate()) {
     return false;
   }
-  m_builtin_scratch.destroy();
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
-  m_builtin_blur.destroy();
-  return ensureBuiltinResources();
+  return ensureSharedResources();
 }
 
 bool EffectExecutor::prepareRuntime(
@@ -292,8 +341,7 @@ bool EffectExecutor::prepareRuntime(
     return false;
   }
   if (runtime->package == &package &&
-      runtime->package_hash == package.last_known_package_hash &&
-      !runtime->programs.empty()) {
+      runtime->package_hash == package.last_known_package_hash) {
     return true;
   }
 
@@ -301,6 +349,8 @@ bool EffectExecutor::prepareRuntime(
 
   const std::vector<const EffectParameter*> parameters = flatten_parameters(package);
   std::unordered_map<std::string, std::set<std::string, std::less<>>> samplers_by_program;
+  std::unordered_map<std::string, std::map<std::string, EffectParameterType, std::less<>>>
+      settings_by_program;
   for (const EffectOperation& operation : package.implementation.operations) {
     if (operation.op != "shader" || !operation.program.has_value()) {
       continue;
@@ -308,6 +358,27 @@ bool EffectExecutor::prepareRuntime(
     auto& sampler_keys = samplers_by_program[*operation.program];
     for (const auto& sample : operation.samples) {
       sampler_keys.insert(sample.first);
+    }
+    auto& setting_types = settings_by_program[*operation.program];
+    for (const auto& setting : operation.settings) {
+      const std::optional<EffectParameterType> type =
+          setting_uniform_type(setting.second, package);
+      if (!type.has_value()) {
+        continue;
+      }
+      const std::string uniform_name =
+          make_effect_setting_uniform_name(setting.first);
+      const auto existing = setting_types.find(uniform_name);
+      if (existing != setting_types.end() && existing->second != *type) {
+        ENGINE_LOG_ERROR(
+            "EffectExecutor::prepareRuntime - setting %s uses incompatible uniform types in %s program=%s",
+            setting.first.c_str(),
+            package.id.c_str(),
+            operation.program->c_str());
+        runtime->shutdown();
+        return false;
+      }
+      setting_types.emplace(uniform_name, *type);
     }
   }
 
@@ -327,6 +398,17 @@ bool EffectExecutor::prepareRuntime(
           sampler_it->second.begin(),
           sampler_it->second.end());
     }
+    std::vector<EffectShaderSettingBinding> setting_bindings;
+    const auto settings_it = settings_by_program.find(program_id);
+    if (settings_it != settings_by_program.end()) {
+      setting_bindings.reserve(settings_it->second.size());
+      for (const auto& setting : settings_it->second) {
+        EffectShaderSettingBinding binding;
+        binding.uniform_name = setting.first;
+        binding.type = setting.second;
+        setting_bindings.push_back(std::move(binding));
+      }
+    }
 
     EffectShaderCompileRequest compile_request;
     compile_request.package_root = package.package_root;
@@ -334,6 +416,7 @@ bool EffectExecutor::prepareRuntime(
     compile_request.fragment_path = program.fragment;
     compile_request.sampler_keys = std::move(sampler_keys);
     compile_request.parameter_bindings = parameter_bindings;
+    compile_request.setting_bindings = std::move(setting_bindings);
     compile_request.time_dependent = package.time_dependent;
     compile_request.debug_name = package.id + ":" + program_id;
 
@@ -431,9 +514,6 @@ bool EffectExecutor::execute(const EffectExecutionRequest& request) {
   if (request.operation->op == "shader") {
     return executeShaderOp(request);
   }
-  if (request.operation->op == "builtin.gaussianBlur") {
-    return executeBuiltinGaussianBlur(request);
-  }
 
   ENGINE_LOG_ERROR(
       "EffectExecutor::execute - unsupported operation %s for %s",
@@ -442,60 +522,11 @@ bool EffectExecutor::execute(const EffectExecutionRequest& request) {
   return false;
 }
 
-bool EffectExecutor::ensureBuiltinResources() {
+bool EffectExecutor::ensureSharedResources() {
   if (!m_triangle.isValid() && !m_triangle.initialize()) {
     return false;
   }
-  return loadBuiltinShaders() && ensureFallbackTextures();
-}
-
-bool EffectExecutor::loadBuiltinShaders() {
-  m_builtin_blur.destroy();
-
-  std::string vertex_source;
-  if (!Utilities::LoadString(kBuiltinBlurVertexPath, vertex_source)) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::loadBuiltinShaders - failed to load %s",
-        kBuiltinBlurVertexPath);
-    return false;
-  }
-
-  std::string fragment_source;
-  if (!Utilities::LoadString(kBuiltinBlurFragmentPath, fragment_source)) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::loadBuiltinShaders - failed to load %s",
-        kBuiltinBlurFragmentPath);
-    return false;
-  }
-
-  m_builtin_blur.shader.setName("EffectBuiltinGaussianBlur");
-  m_builtin_blur.shader.setSourceNames(
-      kBuiltinBlurVertexPath,
-      kBuiltinBlurFragmentPath);
-  if (!m_builtin_blur.shader.loadFromSource(vertex_source, fragment_source)) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::loadBuiltinShaders - failed to compile builtin blur shader");
-    m_builtin_blur.destroy();
-    return false;
-  }
-
-  m_builtin_blur.source_texture =
-      m_builtin_blur.shader.getUniformLocation("uSourceTexture");
-  m_builtin_blur.original_texture =
-      m_builtin_blur.shader.getUniformLocation("uOriginalTexture");
-  m_builtin_blur.texel_step =
-      m_builtin_blur.shader.getUniformLocation("uTexelStep");
-  m_builtin_blur.radius =
-      m_builtin_blur.shader.getUniformLocation("uRadius");
-  m_builtin_blur.repeat_edge_pixels =
-      m_builtin_blur.shader.getUniformLocation("uRepeatEdgePixels");
-  m_builtin_blur.blend_opacity =
-      m_builtin_blur.shader.getUniformLocation("uBlendOpacity");
-  m_builtin_blur.apply_blend_with_original =
-      m_builtin_blur.shader.getUniformLocation("uApplyBlendWithOriginal");
-  m_builtin_blur.uv_transform =
-      m_builtin_blur.shader.getUniformLocation("uUvTransform");
-  return true;
+  return ensureFallbackTextures();
 }
 
 bool EffectExecutor::ensureFallbackTextures() {
@@ -518,131 +549,6 @@ bool EffectExecutor::ensureFallbackTextures() {
     GlHelpers::clearFramebuffer(m_fallback_white, 1.0f, 1.0f, 1.0f, 1.0f);
   }
   return true;
-}
-
-bool EffectExecutor::ensureBuiltinScratchTarget(int width, int height) {
-  return ensure_framebuffer_target(
-      m_builtin_scratch,
-      "EffectBuiltinScratch",
-      make_effect_scratch_desc(width, height, EffectScratchFormat::Rgba16f));
-}
-
-bool EffectExecutor::executeBuiltinGaussianBlur(
-    const EffectExecutionRequest& request) {
-  if (!ensureFallbackTextures() ||
-      !m_builtin_blur.shader.isValid() ||
-      !request.output ||
-      !request.output->isValid()) {
-    return false;
-  }
-
-  const auto source_it = request.operation->samples.find("source");
-  if (source_it == request.operation->samples.end()) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::executeBuiltinGaussianBlur - missing source sample for %s",
-        request.package->id.c_str());
-    return false;
-  }
-
-  const Texture* source_texture = nullptr;
-  if (!resolve_sample_texture(request, source_it->second, &source_texture) ||
-      source_texture == nullptr ||
-      !source_texture->isValid()) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::executeBuiltinGaussianBlur - unresolved source sample %s for %s",
-        source_it->second.c_str(),
-        request.package->id.c_str());
-    return false;
-  }
-
-  const BuiltinGaussianBlurSettings settings =
-      resolve_builtin_blur_settings(request);
-  if (!ensureBuiltinScratchTarget(
-          request.output->getWidth(),
-          request.output->getHeight())) {
-    return false;
-  }
-
-  const Texture* original_texture = source_texture;
-  const float horizontal_texel =
-      source_texture->getWidth() > 0
-          ? 1.0f / static_cast<float>(source_texture->getWidth())
-          : 0.0f;
-  const float vertical_texel =
-      m_builtin_scratch.getHeight() > 0
-          ? 1.0f / static_cast<float>(m_builtin_scratch.getHeight())
-          : 0.0f;
-  constexpr float kIdentityUvTransform[16] = {
-      1.0f, 0.0f, 0.0f, 0.0f,
-      0.0f, 1.0f, 0.0f, 0.0f,
-      0.0f, 0.0f, 1.0f, 0.0f,
-      0.0f, 0.0f, 0.0f, 1.0f,
-  };
-
-  const auto run_pass =
-      [&](const Texture* pass_source,
-          Framebuffer* pass_output,
-          float texel_x,
-          float texel_y,
-          float radius,
-          bool apply_blend_with_original) {
-        const GlHelpers::FullscreenTextureBinding bindings[] = {
-            {0u, pass_source->getID()},
-            {1u, original_texture->getID()},
-        };
-        return GlHelpers::runFullscreenPass(
-            m_triangle,
-            *pass_output,
-            GlHelpers::BlendMode::Overwrite,
-            bindings,
-            2u,
-            [&]() {
-              m_builtin_blur.shader.use();
-              m_builtin_blur.shader.setInt(
-                  m_builtin_blur.source_texture,
-                  0);
-              m_builtin_blur.shader.setInt(
-                  m_builtin_blur.original_texture,
-                  1);
-              m_builtin_blur.shader.setVec2(
-                  m_builtin_blur.texel_step,
-                  texel_x,
-                  texel_y);
-              m_builtin_blur.shader.setFloat(
-                  m_builtin_blur.radius,
-                  radius);
-              m_builtin_blur.shader.setFloat(
-                  m_builtin_blur.repeat_edge_pixels,
-                  settings.repeat_edge_pixels ? 1.0f : 0.0f);
-              m_builtin_blur.shader.setFloat(
-                  m_builtin_blur.blend_opacity,
-                  settings.blend_opacity);
-              m_builtin_blur.shader.setInt(
-                  m_builtin_blur.apply_blend_with_original,
-                  apply_blend_with_original ? 1 : 0);
-              m_builtin_blur.shader.setMat4(
-                  m_builtin_blur.uv_transform,
-                  kIdentityUvTransform);
-            });
-      };
-
-  if (!run_pass(
-          source_texture,
-          &m_builtin_scratch,
-          horizontal_texel,
-          0.0f,
-          settings.radius_x,
-          false)) {
-    return false;
-  }
-
-  return run_pass(
-      m_builtin_scratch.getColorTexture(),
-      request.output,
-      0.0f,
-      vertical_texel,
-      settings.radius_y,
-      true);
 }
 
 bool EffectExecutor::executeShaderOp(const EffectExecutionRequest& request) {
@@ -730,36 +636,24 @@ bool EffectExecutor::executeShaderOp(const EffectExecutionRequest& request) {
               effect_value_it != request.effect->parameters.end()
                   ? &effect_value_it->second
                   : &parameter->default_value;
-          std::visit(
-              [&](const auto& typed_value) {
-                using T = std::decay_t<decltype(typed_value)>;
-                if constexpr (std::is_same_v<T, bool>) {
-                  program.shader.setInt(uniform_it->second, typed_value ? 1 : 0);
-                } else if constexpr (std::is_same_v<T, std::int32_t>) {
-                  program.shader.setInt(uniform_it->second, typed_value);
-                } else if constexpr (std::is_same_v<T, float>) {
-                  program.shader.setFloat(uniform_it->second, typed_value);
-                } else if constexpr (std::is_same_v<T, std::string>) {
-                  program.shader.setInt(uniform_it->second, 0);
-                } else if constexpr (std::is_same_v<T, glm::vec2>) {
-                  program.shader.setVec2(
-                      uniform_it->second,
-                      typed_value.x,
-                      typed_value.y);
-                } else if constexpr (std::is_same_v<T, glm::vec4>) {
-                  program.shader.setVec4(
-                      uniform_it->second,
-                      typed_value.x,
-                      typed_value.y,
-                      typed_value.z,
-                      typed_value.w);
-                } else if constexpr (std::is_same_v<T, EffectEnumValue>) {
-                  program.shader.setInt(uniform_it->second, typed_value.value);
-                } else if constexpr (std::is_same_v<T, EffectPercentValue>) {
-                  program.shader.setFloat(uniform_it->second, typed_value.value);
-                }
-              },
-              *parameter_value);
+          set_parameter_uniform(program.shader, uniform_it->second, *parameter_value);
+        }
+
+        for (const auto& setting : request.operation->settings) {
+          const std::string uniform_name =
+              make_effect_setting_uniform_name(setting.first);
+          const auto uniform_it =
+              program.uniforms.setting_uniforms.find(uniform_name);
+          if (uniform_it == program.uniforms.setting_uniforms.end() ||
+              uniform_it->second < 0) {
+            continue;
+          }
+          set_setting_uniform(
+              program.shader,
+              uniform_it->second,
+              setting.second,
+              *request.package,
+              *request.effect);
         }
 
         if (program.uniforms.time_seconds >= 0) {

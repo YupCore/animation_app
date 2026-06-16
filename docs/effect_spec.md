@@ -1192,21 +1192,27 @@ Validation:
 * shader operations may write to `output` or `scratch.ID`;
 * operations must not write to `input`, `backdrop`, `mask`, `previous`, or `asset.ID`.
 
-## 19. Built-In Operation
+## 19. Operation Settings
 
-Built-in operations call engine-provided image processors.
+Shader operations may declare per-operation settings. Settings are uploaded as
+uniforms for that operation's program using the `u_setting_<settingId>` naming
+rule. This namespace is intentionally separate from package parameter uniforms
+(`u_<parameterId>`) and sample uniforms (`u_<sampleKey>`).
 
 Example:
 
 ```json
 {
   "id": "blurInput",
-  "op": "builtin.gaussianBlur",
+  "op": "shader",
+  "program": "blur",
   "samples": {
     "source": "input"
   },
   "settings": {
-    "radius": "$strength"
+    "direction": [1.0, 0.0],
+    "radius": "$strength",
+    "repeatEdgePixels": true
   },
   "output": "scratch.blur"
 }
@@ -1214,27 +1220,20 @@ Example:
 
 Purpose:
 
-* avoid forcing every effect author to rewrite common expensive operations;
-* allow engine-optimized blur/color/displacement helpers;
-* keep effect JSON compact for common building blocks.
+* keep operation-local constants out of package-level parameter groups;
+* let one shader program be reused by multiple operations with different
+  constants;
+* keep the executor generic instead of adding engine-specific operation
+  branches for normal fullscreen shader work.
 
-V1 should support only a small built-in set. Recommended initial builtin:
-
-```text
-builtin.gaussianBlur
-```
-
-Do not add many built-ins before the core system is stable.
-
-### `settings`
-
-Optional object.
+`settings` is optional.
 
 Values can be literals:
 
 ```json
 "settings": {
-  "radius": 12.0
+  "radius": 12.0,
+  "direction": [0.0, 1.0]
 }
 ```
 
@@ -1255,7 +1254,9 @@ $parameterId
 Validation:
 
 * referenced parameter must exist;
-* setting value type must match builtin operation expectations.
+* shader setting values must be uniform-compatible values: bool, int, float,
+  vec2, color, or parameter reference;
+* the generated setting uniform name must be a valid GLSL identifier.
 
 ## 20. Operation Ordering
 
@@ -1268,12 +1269,15 @@ Example:
   "operations": [
     {
       "id": "blurInput",
-      "op": "builtin.gaussianBlur",
+      "op": "shader",
+      "program": "blur",
       "samples": {
         "source": "input"
       },
       "settings": {
-        "radius": "$strength"
+        "direction": [1.0, 0.0],
+        "radius": "$strength",
+        "repeatEdgePixels": true
       },
       "output": "scratch.blur"
     },
@@ -1357,6 +1361,7 @@ Recommended:
 <app/alpha.glsl>
 <app/masks.glsl>
 <app/geometry.glsl>
+<app/blur_pass.glsl>
 ```
 
 Purpose:
@@ -1364,6 +1369,10 @@ Purpose:
 * make power-user effects easier to write;
 * avoid copy-pasted blend/noise/sampling code;
 * stabilize common math/color behavior.
+
+`<app/blur_pass.glsl>` is a reusable fullscreen separable-blur pass body. A
+package still declares normal `shader` operations, samples, scratch buffers, and
+settings; the include only shares GLSL implementation code.
 
 Engine includes use angle brackets:
 
@@ -1778,6 +1787,12 @@ Because the color contract is straight alpha, full invert should invert relative
 
   "scratch": [
     {
+      "id": "blurX",
+      "format": "rgba16f",
+      "scale": 0.5,
+      "clear": "transparent"
+    },
+    {
       "id": "blur",
       "format": "rgba16f",
       "scale": 0.5,
@@ -1786,6 +1801,9 @@ Because the color contract is straight alpha, full invert should invert relative
   ],
 
   "programs": {
+    "blur": {
+      "fragment": "shaders/blur.frag.glsl"
+    },
     "composite": {
       "fragment": "shaders/composite.frag.glsl"
     }
@@ -1794,13 +1812,36 @@ Because the color contract is straight alpha, full invert should invert relative
   "implementation": {
     "operations": [
       {
-        "id": "blurInput",
-        "op": "builtin.gaussianBlur",
+        "id": "blurX",
+        "op": "shader",
+        "program": "blur",
         "samples": {
-          "source": "input"
+          "source": "input",
+          "original": "input"
         },
         "settings": {
-          "radius": "$radius"
+          "direction": [1.0, 0.0],
+          "radius": "$radius",
+          "repeatEdgePixels": true,
+          "blendOpacity": 1.0,
+          "applyBlend": false
+        },
+        "output": "scratch.blurX"
+      },
+      {
+        "id": "blurY",
+        "op": "shader",
+        "program": "blur",
+        "samples": {
+          "source": "scratch.blurX",
+          "original": "input"
+        },
+        "settings": {
+          "direction": [0.0, 1.0],
+          "radius": "$radius",
+          "repeatEdgePixels": true,
+          "blendOpacity": 1.0,
+          "applyBlend": false
         },
         "output": "scratch.blur"
       },

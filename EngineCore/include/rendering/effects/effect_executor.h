@@ -60,43 +60,13 @@ class EffectExecutor {
   GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
  private:
-  struct BuiltinBlurProgram {
-    Shader shader;
-    GLint source_texture = -1;
-    GLint original_texture = -1;
-    GLint texel_step = -1;
-    GLint radius = -1;
-    GLint repeat_edge_pixels = -1;
-    GLint blend_opacity = -1;
-    GLint apply_blend_with_original = -1;
-    GLint uv_transform = -1;
-
-    void destroy() {
-      shader.destroy();
-      source_texture = -1;
-      original_texture = -1;
-      texel_step = -1;
-      radius = -1;
-      repeat_edge_pixels = -1;
-      blend_opacity = -1;
-      apply_blend_with_original = -1;
-      uv_transform = -1;
-    }
-  };
-
-  [[nodiscard]] bool ensureBuiltinResources();
-  [[nodiscard]] bool loadBuiltinShaders();
+  [[nodiscard]] bool ensureSharedResources();
   [[nodiscard]] bool ensureFallbackTextures();
-  [[nodiscard]] bool ensureBuiltinScratchTarget(int width, int height);
-  [[nodiscard]] bool executeBuiltinGaussianBlur(
-      const EffectExecutionRequest& request);
   [[nodiscard]] bool executeShaderOp(const EffectExecutionRequest& request);
 
   FullscreenTriangle m_triangle;
   Framebuffer m_fallback_transparent_black;
   Framebuffer m_fallback_white;
-  Framebuffer m_builtin_scratch;
-  BuiltinBlurProgram m_builtin_blur;
 };
 
 }  // namespace AnimationAPP

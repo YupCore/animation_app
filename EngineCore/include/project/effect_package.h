@@ -190,6 +190,7 @@ struct EffectPackage {
     std::string_view text,
     EffectConditionKind* out_kind);
 [[nodiscard]] std::string make_effect_uniform_name(std::string_view id);
+[[nodiscard]] std::string make_effect_setting_uniform_name(std::string_view id);
 [[nodiscard]] bool is_valid_effect_identifier(std::string_view text);
 [[nodiscard]] bool is_valid_glsl_identifier(std::string_view text);
 [[nodiscard]] bool is_numeric_effect_parameter_type(EffectParameterType type);

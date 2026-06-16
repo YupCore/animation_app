@@ -415,6 +415,15 @@ preprocess_package_shader(
                << binding.uniform_name << ";\n";
     }
 
+    std::set<std::string, std::less<>> setting_uniforms;
+    for (const EffectShaderSettingBinding& binding : request.setting_bindings) {
+        if (!setting_uniforms.insert(binding.uniform_name).second) {
+            continue;
+        }
+        output << "uniform " << glsl_uniform_type(binding.type) << ' '
+               << binding.uniform_name << ";\n";
+    }
+
     if (request.time_dependent) {
         output << "uniform float " << kAppTimeSeconds << ";\n";
         output << "uniform int " << kAppFrameIndex << ";\n";
@@ -491,6 +500,16 @@ build_vertex_shader_source(
             program.shader.getUniformLocation(binding.uniform_name.c_str()));
     }
 
+    std::set<std::string, std::less<>> setting_uniforms;
+    for (const EffectShaderSettingBinding& binding : request.setting_bindings) {
+        if (!setting_uniforms.insert(binding.uniform_name).second) {
+            continue;
+        }
+        table.setting_uniforms.emplace(
+            binding.uniform_name,
+            program.shader.getUniformLocation(binding.uniform_name.c_str()));
+    }
+
     table.time_seconds = program.shader.getUniformLocation(kAppTimeSeconds);
     table.frame_index = program.shader.getUniformLocation(kAppFrameIndex);
     table.frame_rate = program.shader.getUniformLocation(kAppFrameRate);
@@ -519,6 +538,17 @@ build_vertex_shader_source(
                 *out_error = make_compile_error(
                     request.fragment_path,
                     "parameter uniform name is not a valid GLSL identifier");
+            }
+            return false;
+        }
+    }
+
+    for (const EffectShaderSettingBinding& binding : request.setting_bindings) {
+        if (!is_valid_glsl_identifier(binding.uniform_name)) {
+            if (out_error != nullptr) {
+                *out_error = make_compile_error(
+                    request.fragment_path,
+                    "setting uniform name is not a valid GLSL identifier");
             }
             return false;
         }

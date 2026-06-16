@@ -36,6 +36,12 @@
   ],
   "scratch": [
     {
+      "id": "blurX",
+      "format": "rgba16f",
+      "scale": 0.5,
+      "clear": "transparent"
+    },
+    {
       "id": "blur",
       "format": "rgba16f",
       "scale": 0.5,
@@ -43,6 +49,9 @@
     }
   ],
   "programs": {
+    "blur": {
+      "fragment": "shaders/blur.frag.glsl"
+    },
     "composite": {
       "fragment": "shaders/composite.frag.glsl"
     }
@@ -50,15 +59,36 @@
   "implementation": {
     "operations": [
       {
-        "id": "blurInput",
-        "op": "builtin.gaussianBlur",
+        "id": "blurX",
+        "op": "shader",
+        "program": "blur",
         "samples": {
-          "source": "input"
+          "source": "input",
+          "original": "input"
         },
         "settings": {
+          "direction": [1.0, 0.0],
           "radius": "$radius",
           "repeatEdgePixels": true,
-          "blendOpacity": 1.0
+          "blendOpacity": 1.0,
+          "applyBlend": false
+        },
+        "output": "scratch.blurX"
+      },
+      {
+        "id": "blurY",
+        "op": "shader",
+        "program": "blur",
+        "samples": {
+          "source": "scratch.blurX",
+          "original": "input"
+        },
+        "settings": {
+          "direction": [0.0, 1.0],
+          "radius": "$radius",
+          "repeatEdgePixels": true,
+          "blendOpacity": 1.0,
+          "applyBlend": false
         },
         "output": "scratch.blur"
       },

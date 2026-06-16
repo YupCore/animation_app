@@ -9,7 +9,19 @@
   "thumbnail": "assets/thumb.webp",
   "shaderApi": "glsl-effect-v1",
   "boundsExpansionPx": 24,
-  "programs": {},
+  "scratch": [
+    {
+      "id": "blurX",
+      "format": "rgba16f",
+      "scale": 1.0,
+      "clear": "transparent"
+    }
+  ],
+  "programs": {
+    "blur": {
+      "fragment": "shaders/blur.frag.glsl"
+    }
+  },
   "parameterGroups": [
     {
       "label": "Blur",
@@ -53,16 +65,36 @@
   "implementation": {
     "operations": [
       {
-        "id": "blur",
-        "op": "builtin.gaussianBlur",
+        "id": "blurX",
+        "op": "shader",
+        "program": "blur",
         "samples": {
-          "source": "input"
+          "source": "input",
+          "original": "input"
         },
         "settings": {
-          "radiusX": "$radiusX",
-          "radiusY": "$radiusY",
+          "direction": [1.0, 0.0],
+          "radius": "$radiusX",
           "repeatEdgePixels": "$repeatEdgePixels",
-          "blendOpacity": "$blendOpacity"
+          "blendOpacity": 1.0,
+          "applyBlend": false
+        },
+        "output": "scratch.blurX"
+      },
+      {
+        "id": "blurY",
+        "op": "shader",
+        "program": "blur",
+        "samples": {
+          "source": "scratch.blurX",
+          "original": "input"
+        },
+        "settings": {
+          "direction": [0.0, 1.0],
+          "radius": "$radiusY",
+          "repeatEdgePixels": "$repeatEdgePixels",
+          "blendOpacity": "$blendOpacity",
+          "applyBlend": true
         },
         "output": "output"
       }
