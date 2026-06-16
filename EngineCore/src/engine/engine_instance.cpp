@@ -241,7 +241,10 @@ EngineInstance::create(const EngineInitParams *params) {
 }
 
 EngineInstance::EngineInstance()
-    : m_renderer(std::make_unique<Renderer>(m_projectSession)) {}
+    : m_renderer(
+          std::make_unique<Renderer>(
+              m_projectSession,
+              &m_effectPackageIndex)) {}
 
 EngineInstance::~EngineInstance() { shutdown(); }
 

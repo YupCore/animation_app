@@ -383,6 +383,7 @@ private:
   bool syncAudioPreviewState();
 
   RendererProjectSession m_projectSession;
+  EffectPackageIndex m_effectPackageIndex;
   std::unique_ptr<Renderer> m_renderer;
   MediaExportSession m_media_export_session;
   AudioPreviewPlayer m_audio_preview_player;
@@ -392,7 +393,6 @@ private:
       engine_hardware_caps_progress_defaults_v1();
   std::string m_hardwareCapsTestMediaDir;
   std::filesystem::path m_userEffectsPath;
-  EffectPackageIndex m_effectPackageIndex;
 };
 
 } // namespace AnimationAPP

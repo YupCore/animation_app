@@ -3622,6 +3622,69 @@ TEST_F(WglOpenGLFixture, RendererBrushTipPreviewShowsPencilTextureTipOnHover) {
   EXPECT_GT(dark_pixels, 0);
 }
 
+TEST_F(WglOpenGLFixture, EngineInstanceAdjustmentEffectUsesPackageIndex) {
+  if (!supportsShaders() || !supportsFramebuffers()) {
+    GTEST_SKIP() << "Required GL APIs unavailable";
+  }
+
+  constexpr int kSize = 64;
+  AnimationAPP::EngineInstance renderer;
+  const std::string assets_base = GlTestFixture::shaderAssetsBasePath();
+  const std::string docs_base = std::filesystem::temp_directory_path().string();
+
+  EngineInitParams params{};
+  params.viewport_width = kSize;
+  params.viewport_height = kSize;
+  params.assets_path = assets_base.c_str();
+  params.docs_path = docs_base.c_str();
+  ASSERT_TRUE(renderer.initEngine(&params));
+
+  AnimationAPP::CompositionCreateParams composition{};
+  composition.width = kSize;
+  composition.height = kSize;
+  composition.fps_num = 24u;
+  composition.fps_den = 1u;
+  composition.duration_frames = 24u;
+  composition.bg_rgba = {1.0f, 1.0f, 1.0f, 1.0f};
+  ASSERT_TRUE(renderer.createProject(composition));
+
+  EngineViewportCameraContext camera =
+      engine_viewport_camera_context_defaults_v1();
+  camera.viewport_width = kSize;
+  camera.viewport_height = kSize;
+  camera.composition_width = kSize;
+  camera.composition_height = kSize;
+  camera.device_pixel_ratio = 1.0f;
+  ASSERT_TRUE(renderer.setViewportCameraContext(camera));
+
+  std::uint32_t adjustment_layer_id = 0u;
+  ASSERT_TRUE(renderer.createAdjustmentLayer(1u, 0u, &adjustment_layer_id));
+
+  std::uint32_t effect_index = 0u;
+  std::string error;
+  ASSERT_TRUE(renderer.addLayerEffect(
+      1u,
+      adjustment_layer_id,
+      "app.effects.invert",
+      "",
+      R"({"amount":1.0})",
+      true,
+      &effect_index,
+      &error)) << error;
+
+  ASSERT_EQ(renderer.renderFrame(true), AnimationAPP::RenderFrameResult::kPublished);
+  std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize * kSize * 4),
+                                    0u);
+  ASSERT_TRUE(renderer.readPixels(pixels.data(), 0));
+
+  const std::size_t center =
+      static_cast<std::size_t>(((kSize / 2) * kSize + (kSize / 2)) * 4);
+  EXPECT_LT(pixels[center + 0u], 16u);
+  EXPECT_LT(pixels[center + 1u], 16u);
+  EXPECT_LT(pixels[center + 2u], 16u);
+  EXPECT_GT(pixels[center + 3u], 240u);
+}
+
 TEST_F(WglOpenGLFixture, RendererBrushTipPreviewSurvivesDryMarkerPresetSwitch) {
   if (!supportsShaders() || !supportsFramebuffers()) {
     GTEST_SKIP() << "Required GL APIs unavailable";
