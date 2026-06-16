@@ -9,7 +9,6 @@ TEST(EffectStackTest, RevisionIncrementsOnMutations) {
   AnimationAPP::Effect effect;
   effect.effect_id = "app.effects.test";
   effect.parameters.emplace("amount", 1.0f);
-  effect.parameter_slots = {"amount"};
   const std::size_t index = stack.add(effect);
   EXPECT_EQ(index, 0u);
   EXPECT_EQ(stack.revision, 1u);

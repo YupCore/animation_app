@@ -70,7 +70,8 @@ TEST(EngineStatusTest, ProjectCreateAbiConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_IMPORTED_MEDIA_BATCH_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1, 1u);
     EXPECT_EQ(ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1, 1u);
-    EXPECT_EQ(ENGINE_LAYER_EFFECT_PARAMS_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1, 1u);
+    EXPECT_EQ(ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1, 1u);
 
     const EngineCompositionSettingsParams params =
         engine_composition_settings_params_defaults_v1();
@@ -90,8 +91,6 @@ TEST(EngineStatusTest, ExposureCreationModeConstantsStayStableForBridge) {
     EXPECT_EQ(ENGINE_MEDIA_TIMING_MODE_USE_COMPOSITION_FPS, 1);
     EXPECT_EQ(ENGINE_MEDIA_TIMING_MODE_INTERPRET_AS_FPS, 2);
     EXPECT_EQ(ENGINE_MEDIA_TIMING_MODE_STRETCH_TO_LAYER_RANGE, 3);
-    EXPECT_EQ(ENGINE_EFFECT_TYPE_COLOR_MULTIPLY, 0);
-    EXPECT_EQ(ENGINE_EFFECT_TYPE_FAST_BLUR, 1);
 }
 
 TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
@@ -102,6 +101,7 @@ TEST(EngineStatusTest, LayerSnapshotAbiConstantsStayStableForBridge) {
   EXPECT_EQ(ENGINE_LAYER_KIND_MEDIA, 1);
   EXPECT_EQ(ENGINE_LAYER_KIND_COMPOSITION, 2);
   EXPECT_EQ(ENGINE_LAYER_KIND_AUDIO, 3);
+  EXPECT_EQ(ENGINE_LAYER_KIND_ADJUSTMENT, 4);
 
     const EngineCompositionLayerList list =
         engine_composition_layer_list_defaults_v1();

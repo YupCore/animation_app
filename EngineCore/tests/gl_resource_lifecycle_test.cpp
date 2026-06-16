@@ -58,12 +58,6 @@ AnimationAPP::Effect make_color_multiply_effect(float r, float g, float b, float
         {"multiplyB", b},
         {"multiplyA", a},
     };
-    effect.parameter_slots = {
-        "multiplyR",
-        "multiplyG",
-        "multiplyB",
-        "multiplyA",
-    };
     return effect;
 }
 
@@ -527,7 +521,6 @@ TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassShutdownReleasesOwnVAO) {
     present.shutdown();
     preview.shutdown();
 
-    EXPECT_FALSE(effect.isInitialized());
     EXPECT_FALSE(layer.isInitialized());
     EXPECT_FALSE(present.isInitialized());
     EXPECT_FALSE(preview.isInitialized());

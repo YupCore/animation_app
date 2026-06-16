@@ -555,12 +555,6 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 ### Touches
 
-- **NEW** `EngineCore/assets/effects/app.effects.color_multiply/`:
-  - package replacement for the legacy color-multiply built-in
-  - `effect.json`
-  - `shaders/main.frag`
-  - `assets/thumb.webp`
-  - implementation should be informed by `docs/legacy/effect_color_multiply.frag`, but not constrained to copy its structure
 - **NEW** `EngineCore/assets/effects/app.effects.fast_blur/`:
   - package replacement for the legacy fast-blur built-in
   - `effect.json`
@@ -578,21 +572,10 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `shaders/composite.frag`
   - `assets/thumb.webp`
 - No asset deletion in this phase for those old built-in shaders; they were already removed in Phase 3.
-- **NEW** `test/features/effect_packages/e2e_test.dart`:
-  - Boots a real engine harness (existing test harness), loads a project with `app.effects.invert` on one layer, asserts rendered pixels differ from raw input in the expected way.
-- **NEW** `EngineCore/tests/effect_packages_e2e_test.cpp` (joins `engine_render_contract_tests`):
-  - Same as above for the native path: load a project, render frame N at frame index 0, render frame N+1 after a parameter change, assert output cache is invalidated.
-- **NEW** `EngineCore/tests/test_assets/effect_packages/app.effects.invert/` and `…/app.effects.soft_glow/`:
-  - Test-only copies of the bundled packages, for tests that need a deterministic fixture (no need to ship a separate dev fixture — reuse the shipped ones via `Utilities::getAssetsBasePath() + "/effects/..."` in tests).
-
-### Out of scope
-
-- Authoring tooling. V1 has no `app.effects.invert` generator or visual editor.
-- More builtin ops beyond `gaussianBlur`. S19 explicitly says do not add many.
 
 ### Success criteria
 
-- `app.effects.color_multiply`, `app.effects.fast_blur`, `app.effects.invert`, and `app.effects.soft_glow` show up in the Effects Browser at app launch.
+- `app.effects.fast_blur`, `app.effects.invert`, and `app.effects.soft_glow` show up in the Effects Browser at app launch.
 - Adding `app.effects.invert` to a layer with `amount=1.0` produces visible inversion in the viewport within one frame.
 - The existing `engine_render_contract_tests` and Flutter `test/features/right_panel/` tests still pass.
 - `flutter build windows --debug` builds clean.

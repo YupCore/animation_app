@@ -152,9 +152,6 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   EXPECT_EQ(
       static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerOpacity),
       1u);
-  EXPECT_EQ(static_cast<std::uint8_t>(
-                AnimationAPP::PropertyDomain::LayerEffectParameter),
-            2u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerAudio),
             3u);
   EXPECT_EQ(static_cast<std::uint8_t>(AnimationAPP::PropertyDomain::LayerMask),
@@ -163,13 +160,13 @@ TEST(EngineProjectDocumentTest, LayerKindAndPropertyAddressEnumsStayStable) {
   AnimationAPP::PropertyAddress address;
   address.composition_id = 7u;
   address.layer_id = 11u;
-  address.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
+  address.domain = AnimationAPP::PropertyDomain::LayerMask;
   address.slot_index = 2u;
   address.component_index = 3u;
 
   EXPECT_EQ(address.composition_id, 7u);
   EXPECT_EQ(address.layer_id, 11u);
-  EXPECT_EQ(address.domain, AnimationAPP::PropertyDomain::LayerEffectParameter);
+  EXPECT_EQ(address.domain, AnimationAPP::PropertyDomain::LayerMask);
   EXPECT_EQ(address.slot_index, 2u);
   EXPECT_EQ(address.component_index, 3u);
 }
@@ -358,7 +355,7 @@ TEST(EngineProjectDocumentTest,
 
 TEST(EngineProjectDocumentTest, InvalidLegacyLayerKindCannotBeSerialized) {
   AnimationAPP::Layer layer;
-  layer.kind = static_cast<AnimationAPP::LayerKind>(4u);
+  layer.kind = static_cast<AnimationAPP::LayerKind>(255u);
 
   std::vector<std::uint8_t> payload;
   std::string error;
@@ -452,79 +449,6 @@ TEST(EngineProjectDocumentTest,
 }
 
 TEST(EngineProjectDocumentTest,
-     EvaluateLayerEffectsUsesAnimatedParameterChannels) {
-  AnimationAPP::Layer layer;
-
-  AnimationAPP::Effect blur;
-  blur.effect_id = "app.effects.fast_blur";
-  blur.enabled = true;
-  blur.parameters = {
-      {"radiusX", 1.0f},
-      {"radiusY", 2.0f},
-      {"repeatEdgePixels", false},
-      {"blendOpacity", AnimationAPP::EffectPercentValue{1.0f}},
-  };
-  blur.parameter_slots = {
-      "radiusX",
-      "radiusY",
-      "repeatEdgePixels",
-      "blendOpacity",
-  };
-  layer.effect_stack.add(blur);
-
-  AnimationAPP::AnimationChannel blur_radius;
-  blur_radius.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
-  blur_radius.slot_index = 0u;
-  blur_radius.component_index = 0u;
-  blur_radius.keyframes.push_back(
-      {AnimationAPP::FrameTime{0}, 1.0f,
-       AnimationAPP::AnimationInterpolationMode::Linear});
-  blur_radius.keyframes.push_back(
-      {AnimationAPP::FrameTime{10}, 3.0f,
-       AnimationAPP::AnimationInterpolationMode::Linear});
-
-  AnimationAPP::AnimationChannel blur_mix;
-  blur_mix.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
-  blur_mix.slot_index = 0u;
-  blur_mix.component_index = 3u;
-  blur_mix.keyframes.push_back(
-      {AnimationAPP::FrameTime{0}, 1.0f,
-       AnimationAPP::AnimationInterpolationMode::Hold});
-  blur_mix.keyframes.push_back(
-      {AnimationAPP::FrameTime{5}, 0.25f,
-       AnimationAPP::AnimationInterpolationMode::Hold});
-
-  layer.animation.channels.push_back(blur_radius);
-  layer.animation.channels.push_back(blur_mix);
-
-  bool has_animated_value = false;
-  const std::vector<AnimationAPP::Effect> evaluated =
-      AnimationAPP::evaluate_layer_effects(layer, AnimationAPP::FrameTime{5},
-                                           &has_animated_value);
-
-  ASSERT_EQ(evaluated.size(), 1u);
-  EXPECT_TRUE(has_animated_value);
-  EXPECT_EQ(evaluated[0].effect_id, "app.effects.fast_blur");
-  EXPECT_TRUE(evaluated[0].enabled);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          evaluated[0].parameters.at("radiusX")),
-      2.0f);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          evaluated[0].parameters.at("radiusY")),
-      2.0f);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          evaluated[0].parameters.at("repeatEdgePixels")),
-      0.0f);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          evaluated[0].parameters.at("blendOpacity")),
-      0.25f);
-}
-
-TEST(EngineProjectDocumentTest,
      EvaluateAudioLayerPropertiesUsesAnimatedChannels) {
   AnimationAPP::Layer layer;
   layer.kind = AnimationAPP::LayerKind::Audio;
@@ -587,54 +511,6 @@ TEST(EngineProjectDocumentTest,
   EXPECT_TRUE(AnimationAPP::evaluate_audio_layer_properties(
                   layer, AnimationAPP::FrameTime{0})
                   .muted);
-}
-
-TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {
-  AnimationAPP::Layer layer;
-  layer.id = 7u;
-
-  AnimationAPP::Effect blur;
-  blur.effect_id = "app.effects.fast_blur";
-  blur.enabled = true;
-  blur.parameters = {
-      {"radiusX", 0.0f},
-  };
-  blur.parameter_slots = {"radiusX"};
-  layer.effect_stack.add(blur);
-
-  AnimationAPP::AnimationChannel blur_radius;
-  blur_radius.domain = AnimationAPP::PropertyDomain::LayerEffectParameter;
-  blur_radius.slot_index = 0u;
-  blur_radius.component_index = 0u;
-  blur_radius.keyframes.push_back(
-      {AnimationAPP::FrameTime{0, 0u}, 0.0f,
-       AnimationAPP::AnimationInterpolationMode::Linear});
-  blur_radius.keyframes.push_back(
-      {AnimationAPP::FrameTime{0, AnimationAPP::FrameTime::kSubframeResolution /
-                                      2u},
-       10.0f, AnimationAPP::AnimationInterpolationMode::Linear});
-  layer.animation.channels.push_back(blur_radius);
-
-  AnimationAPP::EvaluatedEffectsCache cache;
-  const std::vector<AnimationAPP::Effect> &start =
-      AnimationAPP::evaluate_layer_effects_cached(
-          cache, layer, AnimationAPP::FrameTime{0, 0u});
-  const std::vector<AnimationAPP::Effect> &half =
-      AnimationAPP::evaluate_layer_effects_cached(
-          cache, layer,
-          AnimationAPP::FrameTime{
-              0, AnimationAPP::FrameTime::kSubframeResolution / 2u});
-
-  ASSERT_EQ(start.size(), 1u);
-  ASSERT_EQ(half.size(), 1u);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          start[0].parameters.at("radiusX")),
-      0.0f);
-  EXPECT_FLOAT_EQ(
-      *AnimationAPP::effect_parameter_scalar_value(
-          half[0].parameters.at("radiusX")),
-      10.0f);
 }
 
 TEST(EngineProjectDocumentTest,

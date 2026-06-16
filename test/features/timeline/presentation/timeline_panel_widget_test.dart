@@ -830,125 +830,6 @@ void main() {
     );
   });
 
-  testWidgets('effect rows render before transform and expose blur channels', (
-    WidgetTester tester,
-  ) async {
-    await pumpAnimationApp(
-      tester,
-      initialized: true,
-      timelineLayers: [
-        _layer(
-          id: 21,
-          name: 'Clip 21',
-          kind: EngineLayerKind.media,
-          fxCount: 1,
-          mediaSourceType: EngineMediaSourceType.video,
-          mediaWidth: 1920,
-          mediaHeight: 1080,
-          mediaDurationFrames: 48,
-          mediaFpsNumerator: 24,
-          mediaFpsDenominator: 1,
-        ),
-      ],
-      animatedPropertyGroups: {
-        21: [
-          _animatedGroup(
-            layerId: 21,
-            domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-            slotIndex: 0,
-            channels: [
-              _animatedChannel(
-                layerId: 21,
-                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                slotIndex: 0,
-                componentIndex: 0,
-                keyframes: [
-                  _animatedKeyframe(
-                    layerId: 21,
-                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                    slotIndex: 0,
-                    componentIndex: 0,
-                    frameIndex: 12,
-                    value: 8,
-                  ),
-                ],
-              ),
-              _animatedChannel(
-                layerId: 21,
-                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                slotIndex: 0,
-                componentIndex: 1,
-                keyframes: [
-                  _animatedKeyframe(
-                    layerId: 21,
-                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                    slotIndex: 0,
-                    componentIndex: 1,
-                    frameIndex: 18,
-                    value: 12,
-                  ),
-                ],
-              ),
-              _animatedChannel(
-                layerId: 21,
-                domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                slotIndex: 0,
-                componentIndex: 2,
-                keyframes: [
-                  _animatedKeyframe(
-                    layerId: 21,
-                    domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-                    slotIndex: 0,
-                    componentIndex: 2,
-                    frameIndex: 24,
-                    value: 1,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      },
-    );
-
-    await _expandTimelineLayer(tester, 21);
-
-    expect(
-      find.byKey(const ValueKey('timeline-layer-effects-panel-21')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('timeline-layer-effect-row-21-0')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('timeline-layer-effect-property-row-21-effect_0_0'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('timeline-property-track-row-21-effect_0_0')),
-      findsOneWidget,
-    );
-
-    final effectsDy = tester.getTopLeft(find.text('Effects').first).dy;
-    final blurDy = tester.getTopLeft(find.text('Fast Blur').first).dy;
-    final radiusXDy = tester.getTopLeft(find.text('Radius X').first).dy;
-    final transformDy = tester
-        .getTopLeft(
-          find.descendant(
-            of: find.byKey(const ValueKey('timeline-layer-transform-panel-21')),
-            matching: find.text('Transform'),
-          ),
-        )
-        .dy;
-
-    expect(effectsDy, lessThan(blurDy));
-    expect(blurDy, lessThan(radiusXDy));
-    expect(radiusXDy, lessThan(transformDy));
-  });
-
   testWidgets('timeline switches into graph editor mode', (
     WidgetTester tester,
   ) async {
@@ -4747,7 +4628,7 @@ void main() {
             child: Align(
               alignment: Alignment.topLeft,
               child: SizedBox(
-                width: 560,
+                width: 720,
                 height: 160,
                 child: TrackNamesPanel(),
               ),
@@ -4953,9 +4834,11 @@ void main() {
       buttons: kSecondaryMouseButton,
       warnIfMissed: false,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Layer'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.tap(find.text('New Layer').last);
+    await tester.pump();
+    await tester.tap(find.text('Paint Layer').last);
+    await tester.pump();
 
     expect(createCalls, hasLength(1));
     expect(createCalls.single.compositionId, 1);
@@ -4984,9 +4867,11 @@ void main() {
       buttons: kSecondaryMouseButton,
       warnIfMissed: false,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Layer'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.tap(find.text('New Layer').last);
+    await tester.pump();
+    await tester.tap(find.text('Paint Layer').last);
+    await tester.pump();
 
     expect(createCalls, hasLength(1));
     expect(createCalls.single.compositionId, 1);
@@ -5008,9 +4893,12 @@ void main() {
       buttons: kSecondaryMouseButton,
       warnIfMissed: false,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Layer'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.tap(find.text('New Layer').last);
+    await tester.pump();
+    await tester.tap(find.text('Paint Layer').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     final input = find.byKey(const ValueKey('timeline-layer-name-input-100'));
     expect(input, findsOneWidget);
@@ -5073,15 +4961,18 @@ void main() {
       buttons: kSecondaryMouseButton,
       warnIfMissed: false,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Layer'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.tap(find.text('New Layer').last);
+    await tester.pump();
+    await tester.tap(find.text('Paint Layer').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     final input = find.byKey(const ValueKey('timeline-layer-name-input-100'));
     expect(input, findsOneWidget);
     await tester.enterText(input, 'Discard Name');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     expect(renameCalls, isEmpty);
     expect(find.text('Layer 100'), findsOneWidget);

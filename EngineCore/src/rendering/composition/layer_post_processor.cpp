@@ -286,6 +286,7 @@ void LayerPostProcessor::shutdown() {
   m_backdrop_capture.destroy();
   m_mask_output.destroy();
   m_mask_scratch.destroy();
+  m_disk_cache_readback.destroy();
   m_mask_pass.shutdown();
 }
 
@@ -427,7 +428,14 @@ bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
 
   Framebuffer* disk_target = cache_write_target;
   if (!disk_target) {
-    return false;
+    if (!ensure_effect_output_target(
+            m_disk_cache_readback,
+            "LayerEffectDiskCacheReadback",
+            input_framebuffer->getWidth(),
+            input_framebuffer->getHeight())) {
+      return false;
+    }
+    disk_target = &m_disk_cache_readback;
   }
 
   if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
@@ -478,7 +486,7 @@ bool LayerPostProcessor::executeEffectStage(
         input_framebuffer->getHeight());
   }
   if (!force_full_render &&
-      cache_write_target &&
+      request.cache_key &&
       tryLoadEffectResultFromDiskCacheOrLocal(
           request,
           input_framebuffer,

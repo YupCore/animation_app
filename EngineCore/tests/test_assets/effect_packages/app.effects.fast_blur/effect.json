@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "name": "Fast Blur",
   "shaderApi": "glsl-effect-v1",
+  "programs": {},
   "parameterGroups": [
     {
       "label": "Main",
@@ -53,7 +54,10 @@
           "source": "input"
         },
         "settings": {
-          "radius": "$radiusX"
+          "radiusX": "$radiusX",
+          "radiusY": "$radiusY",
+          "repeatEdgePixels": "$repeatEdgePixels",
+          "blendOpacity": "$blendOpacity"
         },
         "output": "output"
       }

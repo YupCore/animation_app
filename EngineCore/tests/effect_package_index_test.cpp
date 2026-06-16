@@ -1,5 +1,7 @@
 #include "project/effect_package_index.h"
 
+#include "effect_test_packages.h"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -62,6 +64,7 @@ std::string read_text(const fs::path& path) {
 }  // namespace
 
 TEST(EffectPackageIndexTest, BundledOnly) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("bundled_only");
   copy_package(fixture_root("valid_grunge"), temp.root / "bundled" / "grunge");
 
@@ -79,6 +82,7 @@ TEST(EffectPackageIndexTest, BundledOnly) {
 }
 
 TEST(EffectPackageIndexTest, UserShadowsBundled) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("user_shadows");
   const fs::path bundled_dir = temp.root / "bundled" / "invert";
   const fs::path user_dir = temp.root / "user" / "invert_override";
@@ -111,6 +115,7 @@ TEST(EffectPackageIndexTest, UserShadowsBundled) {
 }
 
 TEST(EffectPackageIndexTest, UserValidationFailureKeepsBundled) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("user_invalid");
   const fs::path bundled_dir = temp.root / "bundled" / "invert";
   const fs::path user_dir = temp.root / "user" / "invert_override";
@@ -131,6 +136,7 @@ TEST(EffectPackageIndexTest, UserValidationFailureKeepsBundled) {
 }
 
 TEST(EffectPackageIndexTest, PackageHashStable) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("hash_stable");
   copy_package(fixture_root("valid_grunge"), temp.root / "bundled" / "grunge");
 
@@ -150,6 +156,7 @@ TEST(EffectPackageIndexTest, PackageHashStable) {
 }
 
 TEST(EffectPackageIndexTest, PackageHashChangesOnEdit) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("hash_changes");
   const fs::path package_dir = temp.root / "bundled" / "grunge";
   copy_package(fixture_root("valid_grunge"), package_dir);
@@ -174,6 +181,7 @@ TEST(EffectPackageIndexTest, PackageHashChangesOnEdit) {
 }
 
 TEST(EffectPackageIndexTest, EmptyDirsIgnored) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("empty_dirs");
   fs::create_directories(temp.root / "bundled" / "empty");
   fs::create_directories(temp.root / "user" / "also_empty");

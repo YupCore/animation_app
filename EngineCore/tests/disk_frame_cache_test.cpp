@@ -84,12 +84,6 @@ AnimationAPP::Effect make_color_multiply_effect(
         {"multiplyB", b},
         {"multiplyA", a},
     };
-    effect.parameter_slots = {
-        "multiplyR",
-        "multiplyG",
-        "multiplyB",
-        "multiplyA",
-    };
     return effect;
 }
 
@@ -107,13 +101,21 @@ AnimationAPP::Effect make_fast_blur_effect(
         {"repeatEdgePixels", repeat_edge},
         {"blendOpacity", AnimationAPP::EffectPercentValue{blend_opacity}},
     };
-    effect.parameter_slots = {
-        "radiusX",
-        "radiusY",
-        "repeatEdgePixels",
-        "blendOpacity",
-    };
     return effect;
+}
+
+AnimationAPP::LayerPostProcessRequest make_post_process_request(
+    const AnimationAPP::Layer* layer,
+    const AnimationAPP::Framebuffer* source_framebuffer,
+    AnimationAPP::FrameCache* cache,
+    const AnimationAPP::FrameCacheKey* cache_key) {
+    AnimationAPP::LayerPostProcessRequest request;
+    request.layer = layer;
+    request.frame = AnimationAPP::FrameTime{0};
+    request.source_framebuffer = source_framebuffer;
+    request.cache = cache;
+    request.cache_key = cache_key;
+    return request;
 }
 
 void upload_top_to_bottom_rgba8(
@@ -322,14 +324,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     key.output_height = 5u;
     const AnimationAPP::Framebuffer* output_a = nullptr;
     ASSERT_TRUE(processor_a.process(
-        AnimationAPP::LayerPostProcessRequest{
-            &layer,
-            AnimationAPP::FrameTime{0},
-            nullptr,
-            &source,
-            &cache_a,
-            &key,
-        },
+        make_post_process_request(&layer, &source, &cache_a, &key),
         &output_a,
         nullptr));
     ASSERT_NE(output_a, nullptr);
@@ -345,14 +340,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     AnimationAPP::LayerPostProcessor processor_b;
     const AnimationAPP::Framebuffer* output_b = nullptr;
     ASSERT_TRUE(processor_b.process(
-        AnimationAPP::LayerPostProcessRequest{
-            &layer,
-            AnimationAPP::FrameTime{0},
-            nullptr,
-            &source,
-            &cache_b,
-            &key,
-        },
+        make_post_process_request(&layer, &source, &cache_b, &key),
         &output_b,
         nullptr));
     ASSERT_NE(output_b, nullptr);
@@ -391,14 +379,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
     const AnimationAPP::Framebuffer* written_output = nullptr;
     ASSERT_TRUE(writer.process(
-        AnimationAPP::LayerPostProcessRequest{
-            &layer,
-            AnimationAPP::FrameTime{0},
-            nullptr,
-            &source,
-            &cache,
-            &key,
-        },
+        make_post_process_request(&layer, &source, &cache, &key),
         &written_output,
         nullptr));
     ASSERT_NE(written_output, nullptr);
@@ -410,14 +391,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     AnimationAPP::LayerPostProcessor reader_without_cache;
     const AnimationAPP::Framebuffer* disk_output = nullptr;
     ASSERT_TRUE(reader_without_cache.process(
-        AnimationAPP::LayerPostProcessRequest{
-            &layer,
-            AnimationAPP::FrameTime{0},
-            nullptr,
-            &source,
-            nullptr,
-            &key,
-        },
+        make_post_process_request(&layer, &source, nullptr, &key),
         &disk_output,
         nullptr));
     ASSERT_NE(disk_output, nullptr);
@@ -452,14 +426,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
 
     const AnimationAPP::Framebuffer* output = nullptr;
     ASSERT_TRUE(processor.process(
-        AnimationAPP::LayerPostProcessRequest{
-            &layer,
-            AnimationAPP::FrameTime{0},
-            nullptr,
-            &source,
-            nullptr,
-            &key,
-        },
+        make_post_process_request(&layer, &source, nullptr, &key),
         &output,
         nullptr));
     ASSERT_NE(output, nullptr);

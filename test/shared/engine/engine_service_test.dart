@@ -2016,6 +2016,29 @@ void main() {
         labelSlot: 2,
         name: ' Imported Still ',
       );
+      final effectIndex = await service.addLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        packageId: 'app.effects.fast_blur',
+        parameters: <String, Object?>{'radiusX': 8.5},
+      );
+      await service.updateLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+        parameters: <String, Object?>{'radiusX': 12.0},
+      );
+      await service.setLayerEffectEnabled(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+        enabled: true,
+      );
+      await service.removeLayerEffect(
+        compositionId: 1,
+        layerId: layerId,
+        effectIndex: effectIndex,
+      );
       expect(still.sourceType, EngineMediaSourceType.staticImage);
       expect(still.width, 640);
       expect(still.defaultLayerDurationFrames, 120);
@@ -2041,90 +2064,20 @@ void main() {
       expect(payloads['createMediaLayer']?['sequenceEntries'], <String>[]);
       expect(payloads['addLayerEffect']?['compositionId'], 1);
       expect(payloads['addLayerEffect']?['layerId'], 12);
+      expect(payloads['addLayerEffect']?['packageId'], 'app.effects.fast_blur');
       expect(payloads['addLayerEffect']?['enabled'], isTrue);
-      expect(payloads['addLayerEffect']?['param0'], 8.5);
+      expect(
+        jsonDecode(payloads['addLayerEffect']?['parametersJson']! as String),
+        <String, Object?>{'radiusX': 8.5},
+      );
       expect(payloads['updateLayerEffect']?['effectIndex'], 1);
-      expect(payloads['updateLayerEffect']?['enabled'], isFalse);
-      expect(payloads['updateLayerEffect']?['param0'], 12.0);
+      expect(
+        jsonDecode(payloads['updateLayerEffect']?['parametersJson']! as String),
+        <String, Object?>{'radiusX': 12.0},
+      );
       expect(payloads['setLayerEffectEnabled']?['effectIndex'], 1);
       expect(payloads['setLayerEffectEnabled']?['enabled'], isTrue);
       expect(payloads['removeLayerEffect']?['effectIndex'], 1);
-    },
-  );
-
-  test(
-    'layer effect keyframe helpers target effect parameter domain',
-    () async {
-      final commandPayloads = <EngineCommandType, List<Uint8List>>{};
-      setLifecycleHandler((call) async {
-        switch (call.method) {
-          case 'init':
-            return 3;
-          case 'createProject':
-            return <String, Object>{
-              'statusCode': 0,
-              'projectSnapshot': _projectSnapshotMap(),
-            };
-          case 'engineCommand':
-            final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
-            final type = _engineCommandTypeFromValue(args['type'] as int);
-            commandPayloads
-                .putIfAbsent(type, () => <Uint8List>[])
-                .add(args['payload'] as Uint8List);
-            return <String, Object>{'statusCode': 0};
-          default:
-            return null;
-        }
-      });
-
-      final container = ProviderContainer.test();
-      addTearDown(container.dispose);
-      final service = container.read(engineServiceProvider.notifier);
-
-      await service.init(640, 480);
-      await service.createProject(const EngineCompositionSettings.defaults());
-      await service.setLayerEffectKeyframe(
-        compositionId: 1,
-        layerId: 9,
-        effectIndex: 2,
-        parameterIndex: 1,
-        frameIndex: 4,
-        value: 3.5,
-      );
-      await service.removeLayerEffectKeyframe(
-        compositionId: 1,
-        layerId: 9,
-        effectIndex: 2,
-        parameterIndex: 1,
-        timeUnits: const [4000000],
-      );
-
-      expect(
-        _readSetPropertyKeyframeCommand(
-          commandPayloads[EngineCommandType.setPropertyKeyframe]!.single,
-        ),
-        (
-          1,
-          9,
-          EngineAnimatedPropertyDomain.layerEffectParameter.value,
-          2,
-          1,
-          4000000,
-          3.5,
-        ),
-      );
-      final deleteCommand = _readDeletePropertyKeyframesCommand(
-        commandPayloads[EngineCommandType.deletePropertyKeyframes]!.single,
-      );
-      expect(deleteCommand.$1, 1);
-      expect(deleteCommand.$2, 9);
-      expect(
-        deleteCommand.$3,
-        EngineAnimatedPropertyDomain.layerEffectParameter.value,
-      );
-      expect(deleteCommand.$4, 2);
-      expect(deleteCommand.$5, 1);
-      expect(deleteCommand.$6, [4000000]);
     },
   );
 

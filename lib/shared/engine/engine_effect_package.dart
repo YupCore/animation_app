@@ -271,7 +271,15 @@ List<String> _stringList(Object? value) {
   if (value is! List) {
     return const [];
   }
-  return List.unmodifiable(value.map((entry) => entry as String));
+  return List.unmodifiable([
+    for (final entry in value)
+      if (entry is String)
+        entry
+      else
+        throw const FormatException(
+          'effect package list entries must be strings',
+        ),
+  ]);
 }
 
 Object? _jsonLikeValue(Object? value) {

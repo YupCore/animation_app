@@ -123,6 +123,7 @@ private:
     Framebuffer m_backdrop_capture;
     Framebuffer m_mask_output;
     Framebuffer m_mask_scratch;
+    Framebuffer m_disk_cache_readback;
     // Non-owning. When set, evaluate_layer_effects() lookups inside
     // executeEffectChain() are routed through this cache instead of
     // allocating a fresh vector per layer per frame.

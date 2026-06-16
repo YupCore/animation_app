@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.soft_glow",
+  "version": "1.0.0",
+  "name": "Soft Glow",
+  "description": "Blurred additive glow layered over the source image.",
+  "category": "glow",
+  "tags": ["glow", "blur", "light"],
+  "thumbnail": "assets/thumb.webp",
+  "shaderApi": "glsl-effect-v1",
+  "boundsExpansionPx": 64,
+  "parameterGroups": [
+    {
+      "label": "Glow",
+      "parameters": [
+        {
+          "id": "radius",
+          "type": "float",
+          "label": "Radius",
+          "default": 24.0,
+          "min": 0.0,
+          "max": 64.0,
+          "step": 0.5
+        },
+        {
+          "id": "intensity",
+          "type": "float",
+          "label": "Intensity",
+          "default": 0.75,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01
+        }
+      ]
+    }
+  ],
+  "scratch": [
+    {
+      "id": "blur",
+      "format": "rgba16f",
+      "scale": 0.5,
+      "clear": "transparent"
+    }
+  ],
+  "programs": {
+    "composite": {
+      "fragment": "shaders/composite.frag.glsl"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "blurInput",
+        "op": "builtin.gaussianBlur",
+        "samples": {
+          "source": "input"
+        },
+        "settings": {
+          "radius": "$radius",
+          "repeatEdgePixels": true,
+          "blendOpacity": 1.0
+        },
+        "output": "scratch.blur"
+      },
+      {
+        "id": "composite",
+        "op": "shader",
+        "program": "composite",
+        "samples": {
+          "source": "input",
+          "glow": "scratch.blur"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

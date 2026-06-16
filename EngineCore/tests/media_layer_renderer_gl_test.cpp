@@ -61,12 +61,6 @@ AnimationAPP::Effect make_color_multiply_effect(
         {"multiplyB", b},
         {"multiplyA", a},
     };
-    effect.parameter_slots = {
-        "multiplyR",
-        "multiplyG",
-        "multiplyB",
-        "multiplyA",
-    };
     return effect;
 }
 
@@ -83,12 +77,6 @@ AnimationAPP::Effect make_fast_blur_effect(
         {"radiusY", radius_y},
         {"repeatEdgePixels", repeat_edge},
         {"blendOpacity", AnimationAPP::EffectPercentValue{blend_opacity}},
-    };
-    effect.parameter_slots = {
-        "radiusX",
-        "radiusY",
-        "repeatEdgePixels",
-        "blendOpacity",
     };
     return effect;
 }

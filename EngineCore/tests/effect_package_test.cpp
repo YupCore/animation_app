@@ -1,5 +1,7 @@
 #include "project/effect_package_loader.h"
 
+#include "effect_test_packages.h"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -116,6 +118,7 @@ void write_minimal_shader_package(
 }  // namespace
 
 TEST(EffectPackageTest, LoadValidGrungeSucceeds) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   const auto result =
       AnimationAPP::load_package_from_directory(fixture_root("valid_grunge"));
   ASSERT_TRUE(std::holds_alternative<AnimationAPP::EffectPackage>(result));
@@ -210,6 +213,7 @@ TEST(EffectPackageTest, LoadPathEscapeFails) {
 }
 
 TEST(EffectPackageTest, LoadIncludeCycleFails) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempPackageDir package("include_cycle");
   write_minimal_shader_package(
       package.root,

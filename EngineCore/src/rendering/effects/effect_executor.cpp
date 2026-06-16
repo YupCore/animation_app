@@ -24,6 +24,8 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kBuiltinBlurVertexPath[] = "assets/shaders/composite.vert";
+constexpr char kBuiltinBlurFragmentPath[] =
+    "assets/shaders/effect_builtin_gaussian_blur.frag";
 
 [[nodiscard]] std::vector<const EffectParameter*> flatten_parameters(
     const EffectPackage& package) {
@@ -104,6 +106,67 @@ constexpr char kBuiltinBlurVertexPath[] = "assets/shaders/composite.vert";
         }
       },
       setting);
+}
+
+[[nodiscard]] const EffectSettingValue* find_setting_value(
+    const EffectOperation& operation,
+    std::string_view key) {
+  const auto it = operation.settings.find(std::string(key));
+  if (it == operation.settings.end()) {
+    return nullptr;
+  }
+  return &it->second;
+}
+
+struct BuiltinGaussianBlurSettings {
+  float radius_x = 0.0f;
+  float radius_y = 0.0f;
+  bool repeat_edge_pixels = true;
+  float blend_opacity = 1.0f;
+};
+
+[[nodiscard]] BuiltinGaussianBlurSettings resolve_builtin_blur_settings(
+    const EffectExecutionRequest& request) {
+  BuiltinGaussianBlurSettings settings;
+  const EffectOperation& operation = *request.operation;
+  const Effect& effect = *request.effect;
+
+  if (const EffectSettingValue* radius = find_setting_value(operation, "radius");
+      radius != nullptr) {
+    const float resolved =
+        resolve_scalar_setting(*radius, effect).value_or(0.0f);
+    settings.radius_x = resolved;
+    settings.radius_y = resolved;
+  }
+  if (const EffectSettingValue* radius_x =
+          find_setting_value(operation, "radiusX");
+      radius_x != nullptr) {
+    settings.radius_x =
+        resolve_scalar_setting(*radius_x, effect).value_or(settings.radius_x);
+  }
+  if (const EffectSettingValue* radius_y =
+          find_setting_value(operation, "radiusY");
+      radius_y != nullptr) {
+    settings.radius_y =
+        resolve_scalar_setting(*radius_y, effect).value_or(settings.radius_y);
+  }
+  if (const EffectSettingValue* repeat =
+          find_setting_value(operation, "repeatEdgePixels");
+      repeat != nullptr) {
+    settings.repeat_edge_pixels =
+        resolve_scalar_setting(*repeat, effect).value_or(1.0f) >= 0.5f;
+  }
+  if (const EffectSettingValue* blend =
+          find_setting_value(operation, "blendOpacity");
+      blend != nullptr) {
+    settings.blend_opacity =
+        resolve_scalar_setting(*blend, effect).value_or(1.0f);
+  }
+
+  settings.radius_x = std::max(0.0f, settings.radius_x);
+  settings.radius_y = std::max(0.0f, settings.radius_y);
+  settings.blend_opacity = std::clamp(settings.blend_opacity, 0.0f, 1.0f);
+  return settings;
 }
 
 [[nodiscard]] bool resolve_sample_texture(
@@ -207,6 +270,7 @@ void EffectExecutor::shutdown() {
   m_builtin_scratch.destroy();
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
+  m_builtin_blur.destroy();
   m_triangle.shutdown();
 }
 
@@ -217,6 +281,7 @@ bool EffectExecutor::recreate() {
   m_builtin_scratch.destroy();
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
+  m_builtin_blur.destroy();
   return ensureBuiltinResources();
 }
 
@@ -366,6 +431,9 @@ bool EffectExecutor::execute(const EffectExecutionRequest& request) {
   if (request.operation->op == "shader") {
     return executeShaderOp(request);
   }
+  if (request.operation->op == "builtin.gaussianBlur") {
+    return executeBuiltinGaussianBlur(request);
+  }
 
   ENGINE_LOG_ERROR(
       "EffectExecutor::execute - unsupported operation %s for %s",
@@ -382,13 +450,52 @@ bool EffectExecutor::ensureBuiltinResources() {
 }
 
 bool EffectExecutor::loadBuiltinShaders() {
+  m_builtin_blur.destroy();
+
   std::string vertex_source;
-  if (!Utilities::LoadString("assets/shaders/composite.vert", vertex_source)) {
+  if (!Utilities::LoadString(kBuiltinBlurVertexPath, vertex_source)) {
     ENGINE_LOG_ERROR(
         "EffectExecutor::loadBuiltinShaders - failed to load %s",
         kBuiltinBlurVertexPath);
     return false;
   }
+
+  std::string fragment_source;
+  if (!Utilities::LoadString(kBuiltinBlurFragmentPath, fragment_source)) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::loadBuiltinShaders - failed to load %s",
+        kBuiltinBlurFragmentPath);
+    return false;
+  }
+
+  m_builtin_blur.shader.setName("EffectBuiltinGaussianBlur");
+  m_builtin_blur.shader.setSourceNames(
+      kBuiltinBlurVertexPath,
+      kBuiltinBlurFragmentPath);
+  if (!m_builtin_blur.shader.loadFromSource(vertex_source, fragment_source)) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::loadBuiltinShaders - failed to compile builtin blur shader");
+    m_builtin_blur.destroy();
+    return false;
+  }
+
+  m_builtin_blur.source_texture =
+      m_builtin_blur.shader.getUniformLocation("uSourceTexture");
+  m_builtin_blur.original_texture =
+      m_builtin_blur.shader.getUniformLocation("uOriginalTexture");
+  m_builtin_blur.texel_step =
+      m_builtin_blur.shader.getUniformLocation("uTexelStep");
+  m_builtin_blur.radius =
+      m_builtin_blur.shader.getUniformLocation("uRadius");
+  m_builtin_blur.repeat_edge_pixels =
+      m_builtin_blur.shader.getUniformLocation("uRepeatEdgePixels");
+  m_builtin_blur.blend_opacity =
+      m_builtin_blur.shader.getUniformLocation("uBlendOpacity");
+  m_builtin_blur.apply_blend_with_original =
+      m_builtin_blur.shader.getUniformLocation("uApplyBlendWithOriginal");
+  m_builtin_blur.uv_transform =
+      m_builtin_blur.shader.getUniformLocation("uUvTransform");
+  return true;
 }
 
 bool EffectExecutor::ensureFallbackTextures() {
@@ -418,6 +525,124 @@ bool EffectExecutor::ensureBuiltinScratchTarget(int width, int height) {
       m_builtin_scratch,
       "EffectBuiltinScratch",
       make_effect_scratch_desc(width, height, EffectScratchFormat::Rgba16f));
+}
+
+bool EffectExecutor::executeBuiltinGaussianBlur(
+    const EffectExecutionRequest& request) {
+  if (!ensureFallbackTextures() ||
+      !m_builtin_blur.shader.isValid() ||
+      !request.output ||
+      !request.output->isValid()) {
+    return false;
+  }
+
+  const auto source_it = request.operation->samples.find("source");
+  if (source_it == request.operation->samples.end()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeBuiltinGaussianBlur - missing source sample for %s",
+        request.package->id.c_str());
+    return false;
+  }
+
+  const Texture* source_texture = nullptr;
+  if (!resolve_sample_texture(request, source_it->second, &source_texture) ||
+      source_texture == nullptr ||
+      !source_texture->isValid()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeBuiltinGaussianBlur - unresolved source sample %s for %s",
+        source_it->second.c_str(),
+        request.package->id.c_str());
+    return false;
+  }
+
+  const BuiltinGaussianBlurSettings settings =
+      resolve_builtin_blur_settings(request);
+  if (!ensureBuiltinScratchTarget(
+          request.output->getWidth(),
+          request.output->getHeight())) {
+    return false;
+  }
+
+  const Texture* original_texture = source_texture;
+  const float horizontal_texel =
+      source_texture->getWidth() > 0
+          ? 1.0f / static_cast<float>(source_texture->getWidth())
+          : 0.0f;
+  const float vertical_texel =
+      m_builtin_scratch.getHeight() > 0
+          ? 1.0f / static_cast<float>(m_builtin_scratch.getHeight())
+          : 0.0f;
+  constexpr float kIdentityUvTransform[16] = {
+      1.0f, 0.0f, 0.0f, 0.0f,
+      0.0f, 1.0f, 0.0f, 0.0f,
+      0.0f, 0.0f, 1.0f, 0.0f,
+      0.0f, 0.0f, 0.0f, 1.0f,
+  };
+
+  const auto run_pass =
+      [&](const Texture* pass_source,
+          Framebuffer* pass_output,
+          float texel_x,
+          float texel_y,
+          float radius,
+          bool apply_blend_with_original) {
+        const GlHelpers::FullscreenTextureBinding bindings[] = {
+            {0u, pass_source->getID()},
+            {1u, original_texture->getID()},
+        };
+        return GlHelpers::runFullscreenPass(
+            m_triangle,
+            *pass_output,
+            GlHelpers::BlendMode::Overwrite,
+            bindings,
+            2u,
+            [&]() {
+              m_builtin_blur.shader.use();
+              m_builtin_blur.shader.setInt(
+                  m_builtin_blur.source_texture,
+                  0);
+              m_builtin_blur.shader.setInt(
+                  m_builtin_blur.original_texture,
+                  1);
+              m_builtin_blur.shader.setVec2(
+                  m_builtin_blur.texel_step,
+                  texel_x,
+                  texel_y);
+              m_builtin_blur.shader.setFloat(
+                  m_builtin_blur.radius,
+                  radius);
+              m_builtin_blur.shader.setFloat(
+                  m_builtin_blur.repeat_edge_pixels,
+                  settings.repeat_edge_pixels ? 1.0f : 0.0f);
+              m_builtin_blur.shader.setFloat(
+                  m_builtin_blur.blend_opacity,
+                  settings.blend_opacity);
+              m_builtin_blur.shader.setInt(
+                  m_builtin_blur.apply_blend_with_original,
+                  apply_blend_with_original ? 1 : 0);
+              m_builtin_blur.shader.setMat4(
+                  m_builtin_blur.uv_transform,
+                  kIdentityUvTransform);
+            });
+      };
+
+  if (!run_pass(
+          source_texture,
+          &m_builtin_scratch,
+          horizontal_texel,
+          0.0f,
+          settings.radius_x,
+          false)) {
+    return false;
+  }
+
+  return run_pass(
+      m_builtin_scratch.getColorTexture(),
+      request.output,
+      0.0f,
+      vertical_texel,
+      settings.radius_y,
+      true);
 }
 
 bool EffectExecutor::executeShaderOp(const EffectExecutionRequest& request) {
