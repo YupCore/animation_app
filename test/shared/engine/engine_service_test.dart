@@ -347,7 +347,6 @@ void main() {
                   'packagePath': r'D:\assets\effects\user\broken',
                   'effectId': 'app.effects.broken',
                   'category': 'validation',
-                  'fieldPath': 'shaderApi',
                   'message': 'unsupported shader API',
                 },
               ]),
@@ -370,7 +369,6 @@ void main() {
       expect(packages.single.id, 'app.effects.invert');
       expect(diagnostics, hasLength(1));
       expect(diagnostics.single, isA<EngineEffectDiagnostic>());
-      expect(diagnostics.single.fieldPath, 'shaderApi');
     },
   );
 

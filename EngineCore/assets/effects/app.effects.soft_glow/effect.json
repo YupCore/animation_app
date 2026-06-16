@@ -7,7 +7,6 @@
   "category": "glow",
   "tags": ["glow", "blur", "light"],
   "thumbnail": "assets/thumb.webp",
-  "shaderApi": "glsl-effect-v1",
   "boundsExpansionPx": 64,
   "parameterGroups": [
     {

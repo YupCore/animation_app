@@ -853,7 +853,6 @@ EffectPackage EffectPackage::from_json(const nlohmann::json& json) {
   bool has_id = false;
   bool has_version = false;
   bool has_name = false;
-  bool has_shader_api = false;
   bool has_parameter_groups = false;
   bool has_programs = false;
   bool has_implementation = false;
@@ -900,11 +899,6 @@ EffectPackage EffectPackage::from_json(const nlohmann::json& json) {
     }
     if (key == "thumbnail") {
       package.thumbnail = required_string_field(json, key);
-      continue;
-    }
-    if (key == "shaderApi") {
-      package.shader_api = required_string_field(json, key);
-      has_shader_api = true;
       continue;
     }
     if (key == "boundsExpansionPx") {
@@ -976,9 +970,6 @@ EffectPackage EffectPackage::from_json(const nlohmann::json& json) {
   if (!has_name) {
     throw_field_error("name", "is required");
   }
-  if (!has_shader_api) {
-    throw_field_error("shaderApi", "is required");
-  }
   if (!has_parameter_groups) {
     throw_field_error("parameterGroups", "is required");
   }
@@ -997,7 +988,6 @@ void to_json(nlohmann::json& json, const EffectPackage& package) {
       {"id", package.id},
       {"version", package.version},
       {"name", package.name},
-      {"shaderApi", package.shader_api},
       {"boundsExpansionPx", package.bounds_expansion_px},
       {"timeDependent", package.time_dependent},
       {"parameterGroups", package.parameter_groups},

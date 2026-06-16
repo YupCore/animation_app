@@ -3,7 +3,6 @@
   "id": "app.effects.fast_blur",
   "version": "1.0.0",
   "name": "Fast Blur",
-  "shaderApi": "glsl-effect-v1",
   "scratch": [
     {
       "id": "blurX",

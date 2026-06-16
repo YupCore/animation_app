@@ -7,7 +7,6 @@
   "category": "procedural",
   "tags": ["texture", "lighting", "raster"],
   "thumbnail": "assets/thumb.webp",
-  "shaderApi": "glsl-effect-v1",
   "boundsExpansionPx": 12,
   "timeDependent": false,
   "parameterGroups": [

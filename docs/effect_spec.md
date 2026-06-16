@@ -141,8 +141,6 @@ Example:
   "tags": ["texture", "lighting", "raster"],
   "thumbnail": "assets/thumb.webp",
 
-  "shaderApi": "glsl-effect-v1",
-
   "boundsExpansionPx": 32,
   "timeDependent": false,
 
@@ -310,28 +308,6 @@ Validation:
 * must stay inside package root;
 * missing thumbnail should not reject the whole package unless strict mode is enabled;
 * diagnostics should warn.
-
-### `shaderApi`
-
-Required string.
-
-Example:
-
-```json
-"shaderApi": "glsl-effect-v1"
-```
-
-Purpose:
-
-* declares which shader ABI the effect expects;
-* lets the engine reject incompatible effects;
-* keeps future shader ABI changes possible without guessing.
-
-V1 must support:
-
-```text
-glsl-effect-v1
-```
 
 ### `boundsExpansionPx`
 
@@ -1571,7 +1547,6 @@ schemaVersion is supported
 id format is valid
 version is valid
 required fields exist
-shaderApi is supported
 package paths do not escape package root
 thumbnail path is safe
 shader files exist
@@ -1602,7 +1577,6 @@ absolute paths
 missing required fields
 missing shader files
 missing required assets
-unsupported shaderApi
 duplicate parameter IDs
 duplicate operation IDs
 duplicate asset IDs
@@ -1691,7 +1665,6 @@ The GPU executor should consume a validated/resolved representation, not raw JSO
   "id": "app.effects.invert",
   "version": "1.0.0",
   "name": "Invert",
-  "shaderApi": "glsl-effect-v1",
 
   "parameterGroups": [
     {
@@ -1755,7 +1728,6 @@ Because the color contract is straight alpha, full invert should invert relative
   "id": "app.effects.soft_glow",
   "version": "1.0.0",
   "name": "Soft Glow",
-  "shaderApi": "glsl-effect-v1",
 
   "boundsExpansionPx": 64,
 

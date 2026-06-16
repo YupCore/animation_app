@@ -661,13 +661,6 @@ load_package_from_directory(const std::filesystem::path& package_root) {
   if (package.name.empty()) {
     add_diagnostic(context, "validation", "name", "name must not be empty");
   }
-  if (package.shader_api != "glsl-effect-v1") {
-    add_diagnostic(
-        context,
-        "validation",
-        "shaderApi",
-        "unsupported shader API '" + package.shader_api + "'");
-  }
   if (package.bounds_expansion_px < 0.0f) {
     add_diagnostic(
         context,

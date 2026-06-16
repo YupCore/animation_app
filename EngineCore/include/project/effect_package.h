@@ -163,7 +163,6 @@ struct EffectPackage {
   std::optional<std::string> category;
   std::vector<std::string> tags;
   std::filesystem::path thumbnail;
-  std::string shader_api;
   float bounds_expansion_px = 0.0f;
   bool time_dependent = false;
   std::vector<EffectParameterGroup> parameter_groups;

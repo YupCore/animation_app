@@ -44,7 +44,6 @@ void main() {
                 'packagePath': r'D:\assets\effects\user\bad_effect',
                 'effectId': 'app.effects.bad',
                 'category': 'validation',
-                'fieldPath': 'shaderApi',
                 'message': 'unsupported shader API',
               }),
             )
@@ -54,7 +53,6 @@ void main() {
     expect(diagnostic.packagePath, r'D:\assets\effects\user\bad_effect');
     expect(diagnostic.effectId, 'app.effects.bad');
     expect(diagnostic.category, 'validation');
-    expect(diagnostic.fieldPath, 'shaderApi');
     expect(diagnostic.message, contains('unsupported shader API'));
   });
 
