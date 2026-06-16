@@ -25,3 +25,6 @@
 [submodule "EngineCore/vendor/googletest"]
 	path = EngineCore/vendor/googletest
 	url = https://github.com/google/googletest
+[submodule "EngineCore/vendor/lz4"]
+	path = EngineCore/vendor/lz4
+	url = https://github.com/lz4/lz4
