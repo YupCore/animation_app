@@ -1083,15 +1083,34 @@ class _TimelineNoLayerSearchResults extends StatelessWidget {
 MenuButton _newLayerMenuButton(WidgetRef ref, {required bool enabled}) {
   return MenuButton(
     enabled: enabled,
-    onPressed: enabled
-        ? (context) {
-            unawaited(
-              ref
-                  .read(timelinePanelControllerProvider.notifier)
-                  .createRasterLayerAndEditName(),
-            );
-          }
-        : null,
+    subMenu: [
+      MenuButton(
+        enabled: enabled,
+        onPressed: enabled
+            ? (context) {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .createRasterLayerAndEditName(),
+                );
+              }
+            : null,
+        child: const Text('Paint Layer'),
+      ),
+      MenuButton(
+        enabled: enabled,
+        onPressed: enabled
+            ? (context) {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .createAdjustmentLayerAndEditName(),
+                );
+              }
+            : null,
+        child: const Text('Adjustment Layer'),
+      ),
+    ],
     child: const Text('New Layer'),
   );
 }

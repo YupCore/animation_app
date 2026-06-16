@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <utility>
 
 namespace AnimationAPP {
@@ -2090,6 +2091,120 @@ bool RendererProjectSession::setLayerBlendMode(Renderer &renderer,
                                  before_revision)) {
     renderer.requestCompositionRender();
   }
+  return true;
+}
+
+bool RendererProjectSession::addLayerEffect(Renderer &renderer,
+                                            std::uint32_t composition_id,
+                                            std::uint32_t layer_id,
+                                            const Effect &effect,
+                                            std::uint32_t *out_effect_index) {
+  if (!m_hasActiveProject || !out_effect_index || effect.effect_id.empty()) {
+    return false;
+  }
+  Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
+                             : nullptr;
+  if (!composition || !layer) {
+    return false;
+  }
+  const std::size_t index = layer->effect_stack.add(effect);
+  if (index > static_cast<std::size_t>(
+                  (std::numeric_limits<std::uint32_t>::max)())) {
+    layer->effect_stack.remove(index);
+    return false;
+  }
+  mark_layer_effect_stack_changed(*composition, *layer);
+  renderer.requestCompositionRender();
+  *out_effect_index = static_cast<std::uint32_t>(index);
+  return true;
+}
+
+bool RendererProjectSession::updateLayerEffect(
+    Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
+    std::uint32_t effect_index, const EffectParameterMap &parameters) {
+  if (!m_hasActiveProject) {
+    return false;
+  }
+  Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
+                             : nullptr;
+  if (!composition || !layer ||
+      effect_index >= layer->effect_stack.effects.size()) {
+    return false;
+  }
+  const std::uint64_t before_revision = layer->effect_stack.revision;
+  if (!layer->effect_stack.set_params(effect_index, parameters)) {
+    return false;
+  }
+  if (layer->effect_stack.revision != before_revision) {
+    mark_layer_effect_stack_changed(*composition, *layer);
+    renderer.requestCompositionRender();
+  }
+  return true;
+}
+
+bool RendererProjectSession::removeLayerEffect(Renderer &renderer,
+                                               std::uint32_t composition_id,
+                                               std::uint32_t layer_id,
+                                               std::uint32_t effect_index) {
+  if (!m_hasActiveProject) {
+    return false;
+  }
+  Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
+                             : nullptr;
+  if (!composition || !layer ||
+      !layer->effect_stack.remove(effect_index)) {
+    return false;
+  }
+  mark_layer_effect_stack_changed(*composition, *layer);
+  renderer.requestCompositionRender();
+  return true;
+}
+
+bool RendererProjectSession::setLayerEffectEnabled(
+    Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
+    std::uint32_t effect_index, bool enabled) {
+  if (!m_hasActiveProject) {
+    return false;
+  }
+  Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
+                             : nullptr;
+  if (!composition || !layer ||
+      effect_index >= layer->effect_stack.effects.size()) {
+    return false;
+  }
+  const std::uint64_t before_revision = layer->effect_stack.revision;
+  if (!layer->effect_stack.set_enabled(effect_index, enabled)) {
+    return false;
+  }
+  if (layer->effect_stack.revision != before_revision) {
+    mark_layer_effect_stack_changed(*composition, *layer);
+    renderer.requestCompositionRender();
+  }
+  return true;
+}
+
+bool RendererProjectSession::getLayerEffectStack(
+    std::uint32_t composition_id, std::uint32_t layer_id,
+    std::vector<Effect> *out_effects) const {
+  if (!m_hasActiveProject || !out_effects) {
+    return false;
+  }
+  const Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  const Layer *layer =
+      composition ? find_layer_by_id(*composition, layer_id) : nullptr;
+  if (!composition || !layer) {
+    return false;
+  }
+  *out_effects = layer->effect_stack.effects;
   return true;
 }
 

@@ -217,9 +217,13 @@ std::optional<std::string> EffectPackageIndex::package_list_json() const {
         {"id", package.id},
         {"version", package.version},
         {"name", package.name},
+        {"description",
+         package.description.has_value() ? nlohmann::json(*package.description)
+                                         : nlohmann::json(nullptr)},
         {"tags", package.tags},
         {"boundsExpansionPx", package.bounds_expansion_px},
         {"timeDependent", package.time_dependent},
+        {"parameterGroups", package.parameter_groups},
         {"parameterGroupCount",
          static_cast<std::uint32_t>(package.parameter_groups.size())},
         {"programCount", static_cast<std::uint32_t>(package.programs.size())},

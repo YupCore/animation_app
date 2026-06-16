@@ -95,6 +95,20 @@ void CopyBoundedText(char *out_buffer, size_t out_buffer_size,
   out_buffer[copy_len] = '\0';
 }
 
+size_t CopyOptionalJsonResult(const std::optional<std::string> &payload,
+                              char *out_buffer, size_t out_buffer_size) {
+  if (!payload) {
+    if (out_buffer && out_buffer_size > 0u) {
+      out_buffer[0] = '\0';
+    }
+    return 0u;
+  }
+  if (out_buffer && out_buffer_size > 0u) {
+    CopyBoundedText(out_buffer, out_buffer_size, *payload);
+  }
+  return payload->size();
+}
+
 std::uint32_t
 ToEngineAudioPlaybackState(AnimationAPP::AudioPlaybackState state) {
   switch (state) {
@@ -1526,6 +1540,49 @@ engine_create_composition_layer(void *handle,
   return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_create_adjustment_layer(void *handle,
+                                            const EngineLayerCreateParams *params,
+                                            uint32_t *out_layer_id) {
+  if (!handle) {
+    SetLastError("engine_create_adjustment_layer: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (!out_layer_id) {
+    SetLastError("engine_create_adjustment_layer: null output layer id");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  *out_layer_id = 0u;
+
+  const EngineStatus validation_status =
+      AnimationAPP::validate_layer_create_params(
+          params, "engine_create_adjustment_layer", LastErrorSink());
+  if (validation_status != ENGINE_STATUS_OK) {
+    return validation_status;
+  }
+  if (params->source_composition_id != 0u) {
+    SetLastError(
+        "engine_create_adjustment_layer: source_composition_id must be zero");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_create_adjustment_layer");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  if (!engine->createAdjustmentLayer(params->composition_id,
+                                     params->label_slot, out_layer_id)) {
+    SetLastError("engine_create_adjustment_layer: renderer failed to create "
+                 "adjustment layer");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_import_media_file(void *handle,
                                       const EngineMediaImportFileParams *params,
                                       EngineImportedMediaBatch *out_batch) {
@@ -2693,6 +2750,197 @@ EngineStatus engine_reorder_layer_mask(void *handle, uint32_t composition_id,
   }
   ClearLastError();
   return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_add_layer_effect(void *handle,
+                                     const EngineAddLayerEffectParams *params,
+                                     uint32_t *out_effect_index) {
+  if (!handle) {
+    SetLastError("engine_add_layer_effect: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (!params || params->struct_size < sizeof(EngineAddLayerEffectParams) ||
+      params->version != ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1 ||
+      params->composition_id == 0u || params->layer_id == 0u ||
+      !params->package_id || params->package_id[0] == '\0' ||
+      !out_effect_index) {
+    SetLastError("engine_add_layer_effect: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  *out_effect_index = 0u;
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_add_layer_effect");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  std::string error_text;
+  if (!engine->addLayerEffect(
+          params->composition_id, params->layer_id, params->package_id,
+          params->version_override ? params->version_override : "",
+          params->parameters_json ? params->parameters_json : "",
+          params->enabled != 0u, out_effect_index, &error_text)) {
+    SetLastError(error_text.empty()
+                     ? "engine_add_layer_effect: renderer failed to add effect"
+                     : "engine_add_layer_effect: " + error_text);
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_update_layer_effect(
+    void *handle, const EngineUpdateLayerEffectParams *params) {
+  if (!handle) {
+    SetLastError("engine_update_layer_effect: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (!params ||
+      params->struct_size < sizeof(EngineUpdateLayerEffectParams) ||
+      params->version != ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1 ||
+      params->composition_id == 0u || params->layer_id == 0u) {
+    SetLastError("engine_update_layer_effect: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_update_layer_effect");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  std::string error_text;
+  if (!engine->updateLayerEffect(
+          params->composition_id, params->layer_id, params->effect_index,
+          params->parameters_json ? params->parameters_json : "",
+          &error_text)) {
+    SetLastError(
+        error_text.empty()
+            ? "engine_update_layer_effect: renderer failed to update effect"
+            : "engine_update_layer_effect: " + error_text);
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
+                                        uint32_t layer_id,
+                                        uint32_t effect_index) {
+  if (!handle) {
+    SetLastError("engine_remove_layer_effect: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (composition_id == 0u || layer_id == 0u) {
+    SetLastError("engine_remove_layer_effect: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_remove_layer_effect");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  if (!engine->removeLayerEffect(composition_id, layer_id, effect_index)) {
+    SetLastError(
+        "engine_remove_layer_effect: renderer failed to remove effect");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
+EngineStatus engine_set_layer_effect_enabled(void *handle,
+                                             uint32_t composition_id,
+                                             uint32_t layer_id,
+                                             uint32_t effect_index,
+                                             uint32_t enabled) {
+  if (!handle) {
+    SetLastError("engine_set_layer_effect_enabled: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (composition_id == 0u || layer_id == 0u) {
+    SetLastError("engine_set_layer_effect_enabled: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_set_layer_effect_enabled");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  if (!engine->setLayerEffectEnabled(composition_id, layer_id, effect_index,
+                                     enabled != 0u)) {
+    SetLastError("engine_set_layer_effect_enabled: renderer failed to set "
+                 "effect enabled state");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
+size_t engine_get_layer_effect_stack(void *handle, uint32_t composition_id,
+                                     uint32_t layer_id, char *out_json,
+                                     size_t json_capacity) {
+  if (!handle) {
+    SetLastError("engine_get_layer_effect_stack: null engine handle");
+    return 0u;
+  }
+  if (composition_id == 0u || layer_id == 0u) {
+    SetLastError("engine_get_layer_effect_stack: invalid arguments");
+    return 0u;
+  }
+  auto *engine = EngineFromHandle(handle);
+  const size_t size = CopyOptionalJsonResult(
+      engine->getLayerEffectStackJson(composition_id, layer_id), out_json,
+      json_capacity);
+  if (size == 0u) {
+    SetLastError("engine_get_layer_effect_stack: renderer failed to read stack");
+    return 0u;
+  }
+  ClearLastError();
+  return size;
+}
+
+size_t engine_get_effect_package_list(void *handle, char *out_json,
+                                      size_t json_capacity) {
+  if (!handle) {
+    SetLastError("engine_get_effect_package_list: null engine handle");
+    return 0u;
+  }
+  auto *engine = EngineFromHandle(handle);
+  const size_t size = CopyOptionalJsonResult(engine->effectPackageListJson(),
+                                            out_json, json_capacity);
+  if (size == 0u) {
+    ClearLastError();
+    return 0u;
+  }
+  ClearLastError();
+  return size;
+}
+
+size_t engine_get_effect_diagnostics(void *handle, char *out_json,
+                                     size_t json_capacity) {
+  if (!handle) {
+    SetLastError("engine_get_effect_diagnostics: null engine handle");
+    return 0u;
+  }
+  auto *engine = EngineFromHandle(handle);
+  const size_t size = CopyOptionalJsonResult(engine->effectDiagnosticsJson(),
+                                            out_json, json_capacity);
+  if (size == 0u) {
+    ClearLastError();
+    return 0u;
+  }
+  ClearLastError();
+  return size;
 }
 
 EngineStatus engine_get_composition_timeline(

@@ -11,6 +11,7 @@ enum HotkeyCommandId {
   newComposition,
   compositionSettings,
   newPaintLayer,
+  newAdjustmentLayer,
   timelineTogglePlayback,
   timelineRevealAnimatedProperties,
   timelinePreviousKeyframe,
@@ -59,6 +60,7 @@ enum HotkeyCommandId {
   toggleTimelinePanel,
   togglePropertiesPanel,
   toggleMediaPanel,
+  toggleEffectsPanel,
   resetLayout,
   reloadShaders,
 }
@@ -180,6 +182,11 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     alt: true,
   ),
   HotkeyCommandId.newPaintLayer: HotkeyBinding(key: 'P', ctrl: true, alt: true),
+  HotkeyCommandId.newAdjustmentLayer: HotkeyBinding(
+    key: 'J',
+    ctrl: true,
+    alt: true,
+  ),
   HotkeyCommandId.timelineTogglePlayback: HotkeyBinding(key: 'Space'),
   HotkeyCommandId.timelineRevealAnimatedProperties: HotkeyBinding(key: 'U'),
   HotkeyCommandId.timelinePreviousKeyframe: HotkeyBinding(key: 'J'),
@@ -261,6 +268,11 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     ctrl: true,
     alt: true,
   ),
+  HotkeyCommandId.toggleEffectsPanel: HotkeyBinding(
+    key: '6',
+    ctrl: true,
+    alt: true,
+  ),
   HotkeyCommandId.resetLayout: HotkeyBinding(key: '0', ctrl: true, alt: true),
   HotkeyCommandId.reloadShaders: HotkeyBinding(
     key: 'F5',
@@ -289,6 +301,7 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'newComposition': HotkeyCommandId.newComposition,
   'compositionSettings': HotkeyCommandId.compositionSettings,
   'newPaintLayer': HotkeyCommandId.newPaintLayer,
+  'newAdjustmentLayer': HotkeyCommandId.newAdjustmentLayer,
   'timelineTogglePlayback': HotkeyCommandId.timelineTogglePlayback,
   'timelineRevealAnimatedProperties':
       HotkeyCommandId.timelineRevealAnimatedProperties,
@@ -340,6 +353,7 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'toggleTimelinePanel': HotkeyCommandId.toggleTimelinePanel,
   'togglePropertiesPanel': HotkeyCommandId.togglePropertiesPanel,
   'toggleMediaPanel': HotkeyCommandId.toggleMediaPanel,
+  'toggleEffectsPanel': HotkeyCommandId.toggleEffectsPanel,
   'resetLayout': HotkeyCommandId.resetLayout,
   'reloadShaders': HotkeyCommandId.reloadShaders,
 };

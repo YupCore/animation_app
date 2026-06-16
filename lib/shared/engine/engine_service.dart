@@ -12,9 +12,11 @@ import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
 import 'engine_audio_models.dart';
+import 'engine_effect_package.dart';
 import 'engine_export_models.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
+import 'engine_layer_effect_snapshot.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_media_models.dart';
 import 'engine_presentation_status.dart';
@@ -27,6 +29,8 @@ import 'engine_viewport_sampling_mode.dart';
 export 'engine_media_models.dart';
 export 'engine_export_models.dart';
 export 'engine_audio_models.dart';
+export 'engine_effect_package.dart';
+export 'engine_layer_effect_snapshot.dart';
 
 part 'engine_service.g.dart';
 
@@ -704,6 +708,47 @@ class EngineService extends _$EngineService {
     return id;
   }
 
+  List<Map<dynamic, dynamic>> _readRequiredLifecycleJsonList(
+    Object? result, {
+    required String operation,
+    required String field,
+  }) {
+    if (result is! Map) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine $operation response has unexpected shape.',
+        details: result,
+      );
+    }
+    final source = result[field];
+    if (source is! String) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine $operation response missing $field.',
+        details: result,
+      );
+    }
+    final decoded = jsonDecode(source);
+    if (decoded is! List) {
+      throw PlatformException(
+        code: 'ENGINE_INVALID_RESPONSE',
+        message: 'Engine $operation $field must decode to a list.',
+        details: result,
+      );
+    }
+    return [
+      for (final entry in decoded)
+        if (entry is Map)
+          entry.cast<dynamic, dynamic>()
+        else
+          throw PlatformException(
+            code: 'ENGINE_INVALID_RESPONSE',
+            message: 'Engine $operation $field contains a non-object entry.',
+            details: result,
+          ),
+    ];
+  }
+
   Map<Object?, Object?> _readRequiredResponseMap(
     Object? result,
     String operation,
@@ -1259,6 +1304,20 @@ class EngineService extends _$EngineService {
       'labelSlot': labelSlot,
     });
     return _readRequiredResponseId(result, 'createCompositionLayer', 'layerId');
+  }
+
+  Future<int> createAdjustmentLayer({
+    required int compositionId,
+    int labelSlot = 0,
+  }) async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult('createAdjustmentLayer', {
+      'compositionId': compositionId,
+      'sourceCompositionId': 0,
+      'creationMode': EngineExposureCreationMode.holdUntilNext.value,
+      'labelSlot': labelSlot,
+    });
+    return _readRequiredResponseId(result, 'createAdjustmentLayer', 'layerId');
   }
 
   Future<List<EngineImportedMediaSource>> importMediaFile({
@@ -2492,6 +2551,113 @@ class EngineService extends _$EngineService {
                 ..writeU32(blendMode.value))
               .toBytes(),
     );
+  }
+
+  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
+      'getEffectPackageList',
+      const <String, Object?>{},
+    );
+    final payload = _readRequiredLifecycleJsonList(
+      result,
+      operation: 'getEffectPackageList',
+      field: 'packagesJson',
+    );
+    return List.unmodifiable(
+      payload.map(EngineEffectPackageInfo.fromMethodChannelMap),
+    );
+  }
+
+  Future<List<EngineEffectDiagnostic>> getEffectDiagnostics() async {
+    _requireInitialized();
+    final result = await _invokeLifecycleResult(
+      'getEffectDiagnostics',
+      const <String, Object?>{},
+    );
+    final payload = _readRequiredLifecycleJsonList(
+      result,
+      operation: 'getEffectDiagnostics',
+      field: 'diagnosticsJson',
+    );
+    return List.unmodifiable(
+      payload.map(EngineEffectDiagnostic.fromMethodChannelMap),
+    );
+  }
+
+  Future<int> addLayerEffect({
+    required int compositionId,
+    required int layerId,
+    required String packageId,
+    String? version,
+    Map<String, Object?> parameters = const <String, Object?>{},
+    bool enabled = true,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('addLayerEffect', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'packageId': packageId,
+      'version': version ?? '',
+      'parametersJson': jsonEncode(parameters),
+      'enabled': enabled,
+    });
+    return _readRequiredResponseId(result, 'addLayerEffect', 'effectIndex');
+  }
+
+  Future<void> updateLayerEffect({
+    required int compositionId,
+    required int layerId,
+    required int effectIndex,
+    required Map<String, Object?> parameters,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('updateLayerEffect', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'effectIndex': effectIndex,
+      'parametersJson': jsonEncode(parameters),
+    });
+  }
+
+  Future<void> removeLayerEffect({
+    required int compositionId,
+    required int layerId,
+    required int effectIndex,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('removeLayerEffect', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'effectIndex': effectIndex,
+    });
+  }
+
+  Future<void> setLayerEffectEnabled({
+    required int compositionId,
+    required int layerId,
+    required int effectIndex,
+    required bool enabled,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('setLayerEffectEnabled', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'effectIndex': effectIndex,
+      'enabled': enabled,
+    });
+  }
+
+  Future<EngineLayerEffectStackSnapshot> getLayerEffectStack({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    _requireProjectReady();
+    final result = await _invokeLifecycleResult('getLayerEffectStack', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+    });
+    return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
   }
 
   Future<void> setLayerLabelSlot({

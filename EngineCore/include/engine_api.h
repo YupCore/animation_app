@@ -127,13 +127,12 @@ typedef struct {
 #define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_TRANSFORM_OVERRIDE_VERSION_1 1u
-#define ENGINE_LAYER_EFFECT_PARAMS_VERSION_1 1u
+#define ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1 1u
+#define ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_PROJECT_SNAPSHOT_VERSION_1 1u
 #define ENGINE_COMPOSITION_SUMMARY_VERSION_1 1u
 #define ENGINE_COMPOSITION_LAYER_LIST_VERSION_1 1u
 #define ENGINE_LAYER_SUMMARY_VERSION_1 1u
-#define ENGINE_LAYER_EFFECT_LIST_VERSION_1 1u
-#define ENGINE_LAYER_EFFECT_SUMMARY_VERSION_1 1u
 #define ENGINE_ONION_SKIN_SETTINGS_VERSION_1 1u
 #define ENGINE_COMPOSITION_TIMELINE_VERSION_1 1u
 #define ENGINE_RASTER_LAYER_TIMELINE_VERSION_1 1u
@@ -989,6 +988,60 @@ engine_audio_layer_properties_defaults_v1(void) {
   properties.reserved0 = 0u;
   properties.reserved1 = 0u;
   return properties;
+}
+
+typedef struct {
+  uint32_t struct_size;
+  uint32_t version;
+  uint32_t composition_id;
+  uint32_t layer_id;
+  const char *package_id;
+  const char *version_override; // nullable, empty = package manifest version
+  const char *parameters_json;  // nullable, empty = manifest defaults
+  uint32_t enabled;
+  uint32_t reserved0;
+  uint64_t reserved1;
+} EngineAddLayerEffectParams;
+
+static inline EngineAddLayerEffectParams
+engine_add_layer_effect_params_defaults_v1(void) {
+  EngineAddLayerEffectParams params = {0};
+  params.struct_size = (uint32_t)sizeof(EngineAddLayerEffectParams);
+  params.version = ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1;
+  params.composition_id = 0u;
+  params.layer_id = 0u;
+  params.package_id = NULL;
+  params.version_override = NULL;
+  params.parameters_json = NULL;
+  params.enabled = 1u;
+  params.reserved0 = 0u;
+  params.reserved1 = 0u;
+  return params;
+}
+
+typedef struct {
+  uint32_t struct_size;
+  uint32_t version;
+  uint32_t composition_id;
+  uint32_t layer_id;
+  uint32_t effect_index;
+  uint32_t reserved0;
+  const char *parameters_json; // nullable, empty = no overrides
+  uint64_t reserved1;
+} EngineUpdateLayerEffectParams;
+
+static inline EngineUpdateLayerEffectParams
+engine_update_layer_effect_params_defaults_v1(void) {
+  EngineUpdateLayerEffectParams params = {0};
+  params.struct_size = (uint32_t)sizeof(EngineUpdateLayerEffectParams);
+  params.version = ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1;
+  params.composition_id = 0u;
+  params.layer_id = 0u;
+  params.effect_index = 0u;
+  params.reserved0 = 0u;
+  params.parameters_json = NULL;
+  params.reserved1 = 0u;
+  return params;
 }
 
 typedef struct {
@@ -2074,6 +2127,9 @@ EngineStatus
 engine_create_composition_layer(void *handle,
                                 const EngineLayerCreateParams *params,
                                 uint32_t *out_layer_id);
+EngineStatus engine_create_adjustment_layer(void *handle,
+                                            const EngineLayerCreateParams *params,
+                                            uint32_t *out_layer_id);
 EngineStatus engine_import_media_file(void *handle,
                                       const EngineMediaImportFileParams *params,
                                       EngineImportedMediaBatch *out_batch);
@@ -2188,6 +2244,26 @@ EngineStatus engine_reorder_layer_mask(void *handle, uint32_t composition_id,
                                        uint32_t target_layer_id,
                                        uint64_t slot_id,
                                        uint64_t before_slot_id);
+EngineStatus engine_add_layer_effect(void *handle,
+                                     const EngineAddLayerEffectParams *params,
+                                     uint32_t *out_effect_index);
+EngineStatus engine_update_layer_effect(
+    void *handle, const EngineUpdateLayerEffectParams *params);
+EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
+                                        uint32_t layer_id,
+                                        uint32_t effect_index);
+EngineStatus engine_set_layer_effect_enabled(void *handle,
+                                             uint32_t composition_id,
+                                             uint32_t layer_id,
+                                             uint32_t effect_index,
+                                             uint32_t enabled);
+size_t engine_get_layer_effect_stack(void *handle, uint32_t composition_id,
+                                     uint32_t layer_id, char *out_json,
+                                     size_t json_capacity);
+size_t engine_get_effect_package_list(void *handle, char *out_json,
+                                      size_t json_capacity);
+size_t engine_get_effect_diagnostics(void *handle, char *out_json,
+                                     size_t json_capacity);
 EngineStatus engine_get_composition_timeline(
     void *handle, uint32_t composition_id,
     EngineCompositionTimeline *out_timeline,

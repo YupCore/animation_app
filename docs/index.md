@@ -11,7 +11,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 
 ## Roots
 - `EngineCore/` (656): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (199): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `lib/` (202): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (73): Flutter widget and controller tests
 - `docs/` (55): repo guidance and generated project index
@@ -433,8 +433,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (199)
-  - `features/` (140)
+- `lib/` (202)
+  - `features/` (142)
     - `timeline/` (49)
       - `presentation/` (23)
         - `timeline_area/` (16)
@@ -476,16 +476,18 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_panel_refresh_actions.dart`
         - `timeline_panel_transform_actions.dart`
         - `timeline_selection_controller.dart`
-    - `right_panel/` (37)
-      - `presentation/` (32)
+    - `right_panel/` (39)
+      - `presentation/` (34)
         - `brush_sections/` (13)
           - `...` (0 dirs, 13 files)
         - `brush_controls/` (10)
           - `...` (0 dirs, 10 files)
         - `blur_tool_properties_panel.dart`
         - `brush_properties_panel.dart`
+        - `effects_browser.dart`
         - `liquify_tool_properties_panel.dart`
         - `media_import_dialogs.dart`
+        - `right_fx_panel.dart`
         - `right_media_panel.dart`
         - `right_sidebar.dart`
         - `smudge_tool_properties_panel.dart`
@@ -565,8 +567,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `composition_export_state.dart`
       - `presentation/` (1)
         - `composition_export_window.dart`
-  - `shared/` (57)
-    - `engine/` (32)
+  - `shared/` (58)
+    - `engine/` (33)
       - `brush_settings/` (9)
         - `brush_color.dart`
         - `brush_decode.dart`
@@ -592,7 +594,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `engine_frame_library.dart`
       - `engine_frame_library_provider.dart`
       - `engine_input.dart`
-      - `...` (+0 dirs, +9 files)
+      - `...` (+0 dirs, +10 files)
     - `ui/` (15)
       - `color_picker/` (3)
         - `color_picker_panel.dart`

@@ -4,12 +4,14 @@
 #include "common/utilities.h"
 #include "gpu/dxgi_factory.h"
 #include "io/media/hardware_capability_cache.h"
+#include "project/effect_instance_utils.h"
 #include "project/project_document.h"
 #include "rendering/renderer.h"
 
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <nlohmann/json.hpp>
 #include <utility>
 
 namespace AnimationAPP {
@@ -67,6 +69,153 @@ std::int64_t wrap_frame_units_to_duration(std::int64_t frame_units,
     wrapped += duration_units;
   }
   return wrapped;
+}
+
+const EffectParameter *find_effect_parameter(const EffectPackage &package,
+                                             const std::string &id) {
+  for (const EffectParameterGroup &group : package.parameter_groups) {
+    for (const EffectParameter &parameter : group.parameters) {
+      if (parameter.id == id) {
+        return &parameter;
+      }
+    }
+  }
+  return nullptr;
+}
+
+bool read_float_array(const nlohmann::json &json, std::size_t count,
+                      std::vector<float> *out_values) {
+  if (!out_values || !json.is_array() || json.size() != count) {
+    return false;
+  }
+  out_values->clear();
+  out_values->reserve(count);
+  for (const nlohmann::json &entry : json) {
+    if (!entry.is_number()) {
+      return false;
+    }
+    out_values->push_back(entry.get<float>());
+  }
+  return true;
+}
+
+bool parse_plain_effect_parameter_value(const nlohmann::json &json,
+                                        const EffectParameter &parameter,
+                                        EffectParameterValue *out_value) {
+  if (!out_value) {
+    return false;
+  }
+  switch (parameter.type) {
+  case EffectParameterType::Float:
+  case EffectParameterType::Angle:
+    if (!json.is_number()) {
+      return false;
+    }
+    *out_value = json.get<float>();
+    return true;
+  case EffectParameterType::Percent:
+    if (!json.is_number()) {
+      return false;
+    }
+    *out_value = EffectPercentValue{json.get<float>()};
+    return true;
+  case EffectParameterType::Int:
+    if (!json.is_number_integer()) {
+      return false;
+    }
+    *out_value = json.get<std::int32_t>();
+    return true;
+  case EffectParameterType::Bool:
+    if (!json.is_boolean()) {
+      return false;
+    }
+    *out_value = json.get<bool>();
+    return true;
+  case EffectParameterType::Enum:
+    if (json.is_number_integer()) {
+      *out_value = EffectEnumValue{json.get<std::int32_t>()};
+      return true;
+    }
+    if (json.is_string()) {
+      const std::string text = json.get<std::string>();
+      for (std::size_t index = 0; index < parameter.choices.size(); ++index) {
+        const EffectEnumChoice &choice = parameter.choices[index];
+        if (choice.value == text || choice.label == text) {
+          *out_value = EffectEnumValue{static_cast<std::int32_t>(index)};
+          return true;
+        }
+      }
+    }
+    return false;
+  case EffectParameterType::Color: {
+    std::vector<float> values;
+    if (!read_float_array(json, 4u, &values)) {
+      return false;
+    }
+    *out_value = glm::vec4(values[0], values[1], values[2], values[3]);
+    return true;
+  }
+  case EffectParameterType::Vec2: {
+    std::vector<float> values;
+    if (!read_float_array(json, 2u, &values)) {
+      return false;
+    }
+    *out_value = glm::vec2(values[0], values[1]);
+    return true;
+  }
+  }
+  return false;
+}
+
+bool parse_effect_parameter_map_json(const EffectPackage &package,
+                                     const std::string &parameters_json,
+                                     EffectParameterMap *out_parameters,
+                                     std::string *out_error) {
+  if (!out_parameters) {
+    if (out_error) {
+      *out_error = "null output parameter map";
+    }
+    return false;
+  }
+  out_parameters->clear();
+  if (parameters_json.empty()) {
+    return true;
+  }
+  const nlohmann::json root =
+      nlohmann::json::parse(parameters_json, nullptr, false);
+  if (!root.is_object()) {
+    if (out_error) {
+      *out_error = "parameters must be a JSON object";
+    }
+    return false;
+  }
+  for (auto it = root.begin(); it != root.end(); ++it) {
+    const EffectParameter *parameter = find_effect_parameter(package, it.key());
+    if (!parameter) {
+      if (out_error) {
+        *out_error = "unknown effect parameter: " + it.key();
+      }
+      return false;
+    }
+    EffectParameterValue value;
+    if (!deserialize_effect_parameter_value(it.value(), &value) &&
+        !parse_plain_effect_parameter_value(it.value(), *parameter, &value)) {
+      if (out_error) {
+        *out_error = "invalid value for effect parameter: " + it.key();
+      }
+      return false;
+    }
+    out_parameters->emplace(it.key(), std::move(value));
+  }
+  return true;
+}
+
+nlohmann::json effect_parameter_map_to_json(const EffectParameterMap &map) {
+  nlohmann::json parameters = nlohmann::json::object();
+  for (const auto &entry : map) {
+    parameters[entry.first] = serialize_effect_parameter_value(entry.second);
+  }
+  return parameters;
 }
 
 } // namespace
@@ -1019,6 +1168,120 @@ bool EngineInstance::setLayerBlendMode(std::uint32_t composition_id,
                                        BlendMode blend_mode) {
   return m_projectSession.setLayerBlendMode(*m_renderer, composition_id,
                                             layer_id, blend_mode);
+}
+
+bool EngineInstance::addLayerEffect(std::uint32_t composition_id,
+                                    std::uint32_t layer_id,
+                                    const std::string &package_id,
+                                    const std::string &version,
+                                    const std::string &parameters_json,
+                                    bool enabled,
+                                    std::uint32_t *out_effect_index,
+                                    std::string *out_error) {
+  const EffectPackage *package = m_effectPackageIndex.find_by_id(package_id);
+  if (!package) {
+    if (out_error) {
+      *out_error = "unknown effect package: " + package_id;
+    }
+    return false;
+  }
+  EffectParameterMap overrides;
+  if (!parse_effect_parameter_map_json(*package, parameters_json, &overrides,
+                                       out_error)) {
+    return false;
+  }
+  Effect effect = instantiate_effect_from_package(
+      *package, overrides, enabled,
+      version.empty() ? std::nullopt : std::optional<std::string>(version));
+  return m_projectSession.addLayerEffect(*m_renderer, composition_id, layer_id,
+                                         effect, out_effect_index);
+}
+
+bool EngineInstance::updateLayerEffect(std::uint32_t composition_id,
+                                       std::uint32_t layer_id,
+                                       std::uint32_t effect_index,
+                                       const std::string &parameters_json,
+                                       std::string *out_error) {
+  std::vector<Effect> effects;
+  if (!m_projectSession.getLayerEffectStack(composition_id, layer_id,
+                                            &effects) ||
+      effect_index >= effects.size()) {
+    if (out_error) {
+      *out_error = "unknown layer effect";
+    }
+    return false;
+  }
+  const EffectPackage *package =
+      m_effectPackageIndex.find_by_id(effects[effect_index].effect_id);
+  if (!package) {
+    if (out_error) {
+      *out_error = "unknown effect package: " + effects[effect_index].effect_id;
+    }
+    return false;
+  }
+  EffectParameterMap next_parameters;
+  if (!parse_effect_parameter_map_json(*package, parameters_json,
+                                       &next_parameters, out_error)) {
+    return false;
+  }
+  return m_projectSession.updateLayerEffect(
+      *m_renderer, composition_id, layer_id, effect_index, next_parameters);
+}
+
+bool EngineInstance::removeLayerEffect(std::uint32_t composition_id,
+                                       std::uint32_t layer_id,
+                                       std::uint32_t effect_index) {
+  return m_projectSession.removeLayerEffect(*m_renderer, composition_id,
+                                            layer_id, effect_index);
+}
+
+bool EngineInstance::setLayerEffectEnabled(std::uint32_t composition_id,
+                                           std::uint32_t layer_id,
+                                           std::uint32_t effect_index,
+                                           bool enabled) {
+  return m_projectSession.setLayerEffectEnabled(
+      *m_renderer, composition_id, layer_id, effect_index, enabled);
+}
+
+std::optional<std::string> EngineInstance::getLayerEffectStackJson(
+    std::uint32_t composition_id, std::uint32_t layer_id) const {
+  std::vector<Effect> effects;
+  if (!m_projectSession.getLayerEffectStack(composition_id, layer_id,
+                                            &effects)) {
+    return std::nullopt;
+  }
+  nlohmann::json payload = {
+      {"compositionId", composition_id},
+      {"layerId", layer_id},
+      {"effectCount", static_cast<std::uint32_t>(effects.size())},
+      {"effects", nlohmann::json::array()},
+  };
+  for (std::size_t index = 0; index < effects.size(); ++index) {
+    const Effect &effect = effects[index];
+    payload["effects"].push_back({
+        {"compositionId", composition_id},
+        {"layerId", layer_id},
+        {"effectIndex", static_cast<std::uint32_t>(index)},
+        {"effectId", effect.effect_id},
+        {"effectVersion", effect.version},
+        {"packageHash",
+         effect.package_hash.empty() ? nlohmann::json(nullptr)
+                                     : nlohmann::json(effect.package_hash)},
+        {"enabled", effect.enabled},
+        {"timeDependent", effect.time_dependent},
+        {"samplesPrevious", effect.samples_previous},
+        {"parameters", effect_parameter_map_to_json(effect.parameters)},
+    });
+  }
+  return payload.dump();
+}
+
+std::optional<std::string> EngineInstance::effectPackageListJson() const {
+  return m_effectPackageIndex.package_list_json();
+}
+
+std::optional<std::string> EngineInstance::effectDiagnosticsJson() const {
+  return m_effectPackageIndex.diagnostics_json();
 }
 
 bool EngineInstance::setLayerProperties(std::uint32_t composition_id,

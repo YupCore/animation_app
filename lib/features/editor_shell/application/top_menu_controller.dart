@@ -121,6 +121,10 @@ class TopMenuController {
         await _ref
             .read(timelinePanelControllerProvider.notifier)
             .createRasterLayerAndEditName();
+      case TopMenuActionId.newAdjustmentLayer:
+        await _ref
+            .read(timelinePanelControllerProvider.notifier)
+            .createAdjustmentLayerAndEditName();
       case TopMenuActionId.toggleToolsPanel:
         _ref
             .read(editorDockControllerProvider.notifier)
@@ -141,6 +145,10 @@ class TopMenuController {
         _ref
             .read(editorDockControllerProvider.notifier)
             .togglePanel(EditorDockPanelId.media);
+      case TopMenuActionId.toggleEffectsPanel:
+        _ref
+            .read(editorDockControllerProvider.notifier)
+            .togglePanel(EditorDockPanelId.effects);
       case TopMenuActionId.resetLayout:
         _ref.read(editorDockControllerProvider.notifier).resetLayout();
     }

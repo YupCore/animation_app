@@ -250,6 +250,21 @@ public:
                                bool audio_enabled, bool solo);
   bool setLayerBlendMode(Renderer &renderer, std::uint32_t composition_id,
                          std::uint32_t layer_id, BlendMode blend_mode);
+  bool addLayerEffect(Renderer &renderer, std::uint32_t composition_id,
+                      std::uint32_t layer_id, const Effect &effect,
+                      std::uint32_t *out_effect_index);
+  bool updateLayerEffect(Renderer &renderer, std::uint32_t composition_id,
+                         std::uint32_t layer_id, std::uint32_t effect_index,
+                         const EffectParameterMap &parameters);
+  bool removeLayerEffect(Renderer &renderer, std::uint32_t composition_id,
+                         std::uint32_t layer_id,
+                         std::uint32_t effect_index);
+  bool setLayerEffectEnabled(Renderer &renderer, std::uint32_t composition_id,
+                             std::uint32_t layer_id,
+                             std::uint32_t effect_index, bool enabled);
+  bool getLayerEffectStack(std::uint32_t composition_id,
+                           std::uint32_t layer_id,
+                           std::vector<Effect> *out_effects) const;
 
 private:
   bool setLayerProperties(Renderer &renderer, std::uint32_t composition_id,

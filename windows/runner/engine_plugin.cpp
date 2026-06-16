@@ -273,6 +273,49 @@ static std::string ReadHardwareCapsJson(void *engine) {
   return std::string(buffer.data());
 }
 
+static std::string ReadEffectPackageListJson(void *engine) {
+  if (!engine) {
+    return std::string();
+  }
+  const size_t needed = engine_get_effect_package_list(engine, nullptr, 0u);
+  if (needed == 0u) {
+    return std::string();
+  }
+  std::vector<char> buffer(needed + 1u, '\0');
+  engine_get_effect_package_list(engine, buffer.data(), buffer.size());
+  return std::string(buffer.data());
+}
+
+static std::string ReadEffectDiagnosticsJson(void *engine) {
+  if (!engine) {
+    return std::string();
+  }
+  const size_t needed = engine_get_effect_diagnostics(engine, nullptr, 0u);
+  if (needed == 0u) {
+    return std::string();
+  }
+  std::vector<char> buffer(needed + 1u, '\0');
+  engine_get_effect_diagnostics(engine, buffer.data(), buffer.size());
+  return std::string(buffer.data());
+}
+
+static std::string ReadLayerEffectStackJson(void *engine,
+                                            uint32_t composition_id,
+                                            uint32_t layer_id) {
+  if (!engine) {
+    return std::string();
+  }
+  const size_t needed = engine_get_layer_effect_stack(
+      engine, composition_id, layer_id, nullptr, 0u);
+  if (needed == 0u) {
+    return std::string();
+  }
+  std::vector<char> buffer(needed + 1u, '\0');
+  engine_get_layer_effect_stack(engine, composition_id, layer_id, buffer.data(),
+                                buffer.size());
+  return std::string(buffer.data());
+}
+
 static flutter::EncodableValue HardwareCapsProbeResultValue(
     EngineStatus status, const EngineHardwareCapsReprobeResult &probe_result,
     const std::string &capabilities_json) {
@@ -5357,6 +5400,50 @@ void EnginePlugin::HandleLifecycleCall(
          flutter::EncodableValue(static_cast<int64_t>(layer_id))},
     }));
 
+  } else if (name == "createAdjustmentLayer") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "createAdjustmentLayer expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("CREATE_ADJUSTMENT_LAYER_FAILED",
+                    "missing engine instance");
+      return;
+    }
+
+    EngineLayerCreateParams params{};
+    std::string parse_error;
+    if (!ParseLayerCreateParams(*args, "createAdjustmentLayer", &params,
+                                &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_ ? engine_create_adjustment_layer(engine_, &params,
+                                                          &layer_id)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("CREATE_ADJUSTMENT_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "CREATE_ADJUSTMENT_LAYER_FAILED",
+                              "engine_create_adjustment_layer", status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
   } else if (name == "createMediaLayer") {
     const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) {
@@ -6344,6 +6431,336 @@ void EnginePlugin::HandleLifecycleCall(
         {flutter::EncodableValue("compositionLayerList"),
          flutter::EncodableValue(
              CompositionLayerListMap(engine_, list, layers))},
+    }));
+
+  } else if (name == "getCompositionTimeline") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "getCompositionTimeline expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("COMPOSITION_TIMELINE_FAILED",
+                    "missing engine instance");
+      return;
+    }
+
+    uint32_t composition_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getCompositionTimeline",
+                            &composition_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    std::vector<EngineRasterLayerTimeline> layers;
+    std::vector<EngineExposureSpanSummary> exposures;
+    std::vector<EngineAnimatedPropertyGroup> animated_groups;
+    std::vector<EngineAnimatedPropertyChannel> animated_channels;
+    std::vector<EngineAnimationKeyframeSummary> keyframes;
+    try {
+      RunEngineTaskSync([this, composition_id, &status, &timeline, &layers,
+                         &exposures, &animated_groups, &animated_channels,
+                         &keyframes]() {
+        status = ReadCompositionTimelineFromEngine(
+            engine_, composition_id, &timeline, &layers, &exposures,
+            &animated_groups, &animated_channels, &keyframes);
+      });
+    } catch (const std::exception &e) {
+      result->Error("COMPOSITION_TIMELINE_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "COMPOSITION_TIMELINE_FAILED",
+                              "engine_get_composition_timeline", status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("compositionTimeline"),
+         flutter::EncodableValue(CompositionTimelineMap(
+             timeline, layers, exposures, animated_groups, animated_channels,
+             keyframes))},
+    }));
+
+  } else if (name == "getEffectPackageList") {
+    if (!engine_) {
+      result->Error("GET_EFFECT_PACKAGE_LIST_FAILED",
+                    "missing engine instance");
+      return;
+    }
+    std::string packages_json;
+    try {
+      RunEngineTaskSync([this, &packages_json]() {
+        packages_json = ReadEffectPackageListJson(engine_);
+      });
+    } catch (const std::exception &e) {
+      result->Error("GET_EFFECT_PACKAGE_LIST_FAILED", e.what());
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("packagesJson"),
+         flutter::EncodableValue(packages_json)},
+    }));
+
+  } else if (name == "getEffectDiagnostics") {
+    if (!engine_) {
+      result->Error("GET_EFFECT_DIAGNOSTICS_FAILED",
+                    "missing engine instance");
+      return;
+    }
+    std::string diagnostics_json;
+    try {
+      RunEngineTaskSync([this, &diagnostics_json]() {
+        diagnostics_json = ReadEffectDiagnosticsJson(engine_);
+      });
+    } catch (const std::exception &e) {
+      result->Error("GET_EFFECT_DIAGNOSTICS_FAILED", e.what());
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("diagnosticsJson"),
+         flutter::EncodableValue(diagnostics_json)},
+    }));
+
+  } else if (name == "addLayerEffect") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "addLayerEffect expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("ADD_LAYER_EFFECT_FAILED", "missing engine instance");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    bool enabled = true;
+    std::string package_id;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "addLayerEffect",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "addLayerEffect", &layer_id,
+                            &parse_error) ||
+        !ReadRequiredNonEmptyString(*args, "packageId", "addLayerEffect",
+                                    &package_id, &parse_error) ||
+        !ReadRequiredBool(*args, "enabled", "addLayerEffect", &enabled,
+                          &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const std::string version = GetArg<std::string>(*args, "version", "");
+    const std::string parameters_json =
+        GetArg<std::string>(*args, "parametersJson", "{}");
+
+    EngineAddLayerEffectParams params =
+        engine_add_layer_effect_params_defaults_v1();
+    params.composition_id = composition_id;
+    params.layer_id = layer_id;
+    params.package_id = package_id.c_str();
+    params.version_override = version.empty() ? nullptr : version.c_str();
+    params.parameters_json = parameters_json.c_str();
+    params.enabled = enabled ? 1u : 0u;
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t effect_index = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &effect_index]() {
+        status = engine_ ? engine_add_layer_effect(engine_, &params,
+                                                   &effect_index)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("ADD_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "ADD_LAYER_EFFECT_FAILED",
+                              "engine_add_layer_effect", status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("effectIndex"),
+         flutter::EncodableValue(static_cast<int32_t>(effect_index))},
+    }));
+
+  } else if (name == "updateLayerEffect") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "updateLayerEffect expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("UPDATE_LAYER_EFFECT_FAILED", "missing engine instance");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "updateLayerEffect",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "updateLayerEffect", &layer_id,
+                            &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "effectIndex",
+                                     "updateLayerEffect", &effect_index,
+                                     &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    const std::string parameters_json =
+        GetArg<std::string>(*args, "parametersJson", "{}");
+    EngineUpdateLayerEffectParams params =
+        engine_update_layer_effect_params_defaults_v1();
+    params.composition_id = composition_id;
+    params.layer_id = layer_id;
+    params.effect_index = effect_index;
+    params.parameters_json = parameters_json.c_str();
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &params, &status]() {
+        status = engine_ ? engine_update_layer_effect(engine_, &params)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("UPDATE_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "UPDATE_LAYER_EFFECT_FAILED",
+                              "engine_update_layer_effect", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "removeLayerEffect") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "removeLayerEffect expects a map");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "removeLayerEffect",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "removeLayerEffect", &layer_id,
+                            &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "effectIndex",
+                                     "removeLayerEffect", &effect_index,
+                                     &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, composition_id, layer_id,
+                         effect_index]() {
+        status = engine_ ? engine_remove_layer_effect(
+                               engine_, composition_id, layer_id, effect_index)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("REMOVE_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "REMOVE_LAYER_EFFECT_FAILED",
+                              "engine_remove_layer_effect", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "setLayerEffectEnabled") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setLayerEffectEnabled expects a map");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    bool enabled = true;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "setLayerEffectEnabled",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "setLayerEffectEnabled",
+                            &layer_id, &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "effectIndex",
+                                     "setLayerEffectEnabled", &effect_index,
+                                     &parse_error) ||
+        !ReadRequiredBool(*args, "enabled", "setLayerEffectEnabled", &enabled,
+                          &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_index,
+                         enabled]() {
+        status = engine_ ? engine_set_layer_effect_enabled(
+                               engine_, composition_id, layer_id, effect_index,
+                               enabled ? 1u : 0u)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("SET_LAYER_EFFECT_ENABLED_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "SET_LAYER_EFFECT_ENABLED_FAILED",
+                              "engine_set_layer_effect_enabled", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
+  } else if (name == "getLayerEffectStack") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "getLayerEffectStack expects a map");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "getLayerEffectStack",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "getLayerEffectStack",
+                            &layer_id, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    std::string stack_json;
+    try {
+      RunEngineTaskSync([this, &stack_json, composition_id, layer_id]() {
+        stack_json = ReadLayerEffectStackJson(engine_, composition_id, layer_id);
+      });
+    } catch (const std::exception &e) {
+      result->Error("GET_LAYER_EFFECT_STACK_FAILED", e.what());
+      return;
+    }
+    if (stack_json.empty()) {
+      const auto detail = ReadEngineLastError();
+      result->Error("GET_LAYER_EFFECT_STACK_FAILED",
+                    detail.empty() ? "failed to read layer effect stack"
+                                   : detail);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerEffectStackJson"),
+         flutter::EncodableValue(stack_json)},
     }));
 
   } else if (name == "getLayerMaskStack") {

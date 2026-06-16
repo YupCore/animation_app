@@ -523,7 +523,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `enabledWhen` support: read the S12 condition tree, evaluate against the live parameter map, disable/hide rows accordingly
   - Per-row `reset-to-default` button per S10
   - Effect thumbnail/icon: render the package's declared `thumbnail` path (resolved relative to the package root, not a hard-coded relative path) — static `Image` widget reading from the engine assets root
-  - Keyframe button on each parameter uses the new `(effect_id, parameter_id)` addressing
+  - Effect-parameter keyframe buttons are **not restored in Phase 7**. The old `(effect_index, component_index)` animation backend was deleted during legacy teardown; do not add a fake UI button or compatibility shim. When effect-parameter animation returns, it must land with a real `(effect_id, parameter_id)` contract and add the keyframe affordance in that same phase.
 - **DELETE** `lib/shared/engine/engine_layer_effect_snapshot.dart`'s `parameterValue(int parameterIndex)` helper.
 - **MODIFY** `lib/features/right_panel/application/...` (any controller that touches effects): update to the new payload.
 - **MODIFY** `test/features/right_panel/presentation/right_fx_panel_widget_test.dart`:

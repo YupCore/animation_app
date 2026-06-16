@@ -249,6 +249,28 @@ public:
                                bool audio_enabled, bool solo);
   bool setLayerBlendMode(std::uint32_t composition_id, std::uint32_t layer_id,
                          BlendMode blend_mode);
+  bool addLayerEffect(std::uint32_t composition_id, std::uint32_t layer_id,
+                      const std::string &package_id,
+                      const std::string &version,
+                      const std::string &parameters_json, bool enabled,
+                      std::uint32_t *out_effect_index,
+                      std::string *out_error = nullptr);
+  bool updateLayerEffect(std::uint32_t composition_id,
+                         std::uint32_t layer_id,
+                         std::uint32_t effect_index,
+                         const std::string &parameters_json,
+                         std::string *out_error = nullptr);
+  bool removeLayerEffect(std::uint32_t composition_id,
+                         std::uint32_t layer_id,
+                         std::uint32_t effect_index);
+  bool setLayerEffectEnabled(std::uint32_t composition_id,
+                             std::uint32_t layer_id,
+                             std::uint32_t effect_index, bool enabled);
+  std::optional<std::string>
+  getLayerEffectStackJson(std::uint32_t composition_id,
+                          std::uint32_t layer_id) const;
+  std::optional<std::string> effectPackageListJson() const;
+  std::optional<std::string> effectDiagnosticsJson() const;
   bool setLayerProperties(std::uint32_t composition_id, std::uint32_t layer_id,
                           const LayerTransform &transform, float opacity);
   bool togglePropertyAnimation(std::uint32_t composition_id,

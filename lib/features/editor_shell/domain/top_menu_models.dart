@@ -39,11 +39,13 @@ enum TopMenuActionId {
   compositionSettings,
   newComposition,
   newLayer,
+  newAdjustmentLayer,
   toggleToolsPanel,
   toggleViewportPanel,
   toggleTimelinePanel,
   togglePropertiesPanel,
   toggleMediaPanel,
+  toggleEffectsPanel,
   resetLayout,
 }
 
@@ -76,12 +78,14 @@ bool isTopMenuActionEnabled(
     case TopMenuActionId.preferences:
       return true;
     case TopMenuActionId.newLayer:
+    case TopMenuActionId.newAdjustmentLayer:
       return engineInitialized && projectReady && hasActiveComposition;
     case TopMenuActionId.toggleToolsPanel:
     case TopMenuActionId.toggleViewportPanel:
     case TopMenuActionId.toggleTimelinePanel:
     case TopMenuActionId.togglePropertiesPanel:
     case TopMenuActionId.toggleMediaPanel:
+    case TopMenuActionId.toggleEffectsPanel:
     case TopMenuActionId.resetLayout:
       return true;
   }
@@ -270,6 +274,17 @@ List<TopMenuGroup> buildTopMenuGroups({
             hasActiveComposition: hasActiveComposition,
           ),
         ),
+        TopMenuItem(
+          action: TopMenuActionId.newAdjustmentLayer,
+          label: 'New Adjustment Layer',
+          shortcut: 'Ctrl+Alt+J',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.newAdjustmentLayer,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+          ),
+        ),
       ],
     ),
     TopMenuGroup(
@@ -325,6 +340,17 @@ List<TopMenuGroup> buildTopMenuGroups({
           shortcut: 'Ctrl+Alt+5',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleMediaPanel,
+            engineInitialized: engineInitialized,
+            projectReady: projectReady,
+            hasActiveComposition: hasActiveComposition,
+          ),
+        ),
+        TopMenuItem(
+          action: TopMenuActionId.toggleEffectsPanel,
+          label: 'Effects',
+          shortcut: 'Ctrl+Alt+6',
+          enabled: isTopMenuActionEnabled(
+            TopMenuActionId.toggleEffectsPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,

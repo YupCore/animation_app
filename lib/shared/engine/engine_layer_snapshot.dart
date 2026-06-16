@@ -4,7 +4,8 @@ enum EngineLayerKind {
   raster(0),
   media(1),
   composition(2),
-  audio(3);
+  audio(3),
+  adjustment(4);
 
   const EngineLayerKind(this.value);
   final int value;

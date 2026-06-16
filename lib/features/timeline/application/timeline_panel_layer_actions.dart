@@ -35,6 +35,33 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
+  Future<void> createAdjustmentLayerAndEditName() async {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return;
+    }
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    if (compositionId <= 0) {
+      return;
+    }
+    await _createLayerWithUndo(
+      compositionId: compositionId,
+      errorPrefix: 'Create adjustment layer',
+      refreshAction: 'create adjustment layer',
+      historyLabel: 'Create Adjustment Layer',
+      requestInlineRename: true,
+      createLayer: (engine, compositionId) => engine.createAdjustmentLayer(
+        compositionId: compositionId,
+        labelSlot: defaultLabelSlotForLayerKind(
+          ref.read(editorPreferencesValueProvider),
+          'adjustment',
+        ),
+      ),
+    );
+  }
+
   // Called by media panel controller. Keep provider facade stable.
   bool canCreateCompositionLayerFromMedia(int sourceCompositionId) {
     final engineState = ref.read(engineServiceProvider);

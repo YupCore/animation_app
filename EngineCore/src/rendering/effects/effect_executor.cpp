@@ -24,49 +24,6 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kBuiltinBlurVertexPath[] = "assets/shaders/composite.vert";
-constexpr char kBuiltinBlurName[] = "EffectExecutorBuiltinGaussianBlur";
-
-constexpr char kBuiltinBlurFragmentSource[] = R"(#version 330 core
-in vec2 fragmentUv;
-layout(location = 0) out vec4 FragColor;
-
-uniform sampler2D u_source;
-uniform sampler2D u_original;
-uniform vec2 u_texelStep;
-uniform float u_radius;
-uniform int u_applyBlend;
-uniform float u_blendOpacity;
-
-vec4 blur_sample(vec2 uv) {
-    if (u_radius <= 0.0) {
-        return texture(u_source, uv);
-    }
-
-    vec4 sum = vec4(0.0);
-    float weight_sum = 0.0;
-    int radius = int(ceil(u_radius));
-    for (int i = -24; i <= 24; ++i) {
-        if (abs(i) > radius) {
-            continue;
-        }
-        float x = float(i) / max(u_radius, 1.0);
-        float weight = exp(-0.5 * x * x);
-        sum += texture(u_source, uv + u_texelStep * float(i)) * weight;
-        weight_sum += weight;
-    }
-    return weight_sum > 0.0 ? sum / weight_sum : texture(u_source, uv);
-}
-
-void main() {
-    vec4 blurred = blur_sample(fragmentUv);
-    if (u_applyBlend == 0) {
-        FragColor = blurred;
-        return;
-    }
-    vec4 original = texture(u_original, fragmentUv);
-    FragColor = mix(original, blurred, clamp(u_blendOpacity, 0.0, 1.0));
-}
-)";
 
 [[nodiscard]] std::vector<const EffectParameter*> flatten_parameters(
     const EffectPackage& package) {

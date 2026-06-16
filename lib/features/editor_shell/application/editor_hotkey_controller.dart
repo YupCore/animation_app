@@ -143,6 +143,12 @@ class EditorHotkeyDispatcher {
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.newLayer),
         );
+      case HotkeyCommandId.newAdjustmentLayer:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.newAdjustmentLayer),
+        );
       case HotkeyCommandId.timelineTogglePlayback:
         if (!_timelineActive && !_viewportActive) {
           return KeyEventResult.ignored;
@@ -424,6 +430,12 @@ class EditorHotkeyDispatcher {
           _ref
               .read(topMenuControllerProvider)
               .run(TopMenuActionId.toggleMediaPanel),
+        );
+      case HotkeyCommandId.toggleEffectsPanel:
+        unawaited(
+          _ref
+              .read(topMenuControllerProvider)
+              .run(TopMenuActionId.toggleEffectsPanel),
         );
       case HotkeyCommandId.resetLayout:
         unawaited(
