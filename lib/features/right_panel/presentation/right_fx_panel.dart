@@ -451,107 +451,113 @@ class _EffectCardState extends State<_EffectCard> {
     final package = widget.package;
     return Container(
       decoration: BoxDecoration(
-        color: colors.background,
-        border: Border.all(color: colors.border),
+        color: colors.editorControlSurface,
+        border: Border.all(color: colors.editorControlBorderStrong),
         borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            color: colors.foreground.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDims.gapLg,
-              vertical: AppDims.gapLg,
-            ),
-            decoration: BoxDecoration(
-              color: colors.editorControlSurfaceRaised,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(7),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDims.gapLg,
+                vertical: AppDims.gapLg,
               ),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  '⠿',
-                  style: TextStyle(
-                    color: colors.mutedForeground,
-                    fontSize: 11,
-                    height: 1,
+              color: colors.editorControlSurfaceRaised,
+              child: Row(
+                children: [
+                  Text(
+                    '⠿',
+                    style: TextStyle(
+                      color: colors.mutedForeground,
+                      fontSize: 11,
+                      height: 1,
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppDims.gapSm),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _expanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 12,
-                        color: colors.mutedForeground,
-                      ),
-                      const SizedBox(width: AppDims.gapSm),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: GestureDetector(
+                  const SizedBox(width: AppDims.gapSm),
+                  GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => setState(() => _expanded = !_expanded),
-                    child: Text(
-                      package?.name ?? widget.effect.effectId,
-                    ).small.semiBold(),
-                  ),
-                ),
-                if (package != null) ...[
-                  _EffectCategoryTag(label: _effectTagLabel(package)),
-                  const SizedBox(width: AppDims.gapLg),
-                ],
-                EditorSwitch(
-                  value: widget.effect.enabled,
-                  enabled: !widget.readOnly,
-                  onChanged: widget.onEnabledChanged,
-                ),
-                const SizedBox(width: AppDims.gapMd),
-                IconButton.ghost(
-                  enabled: !widget.readOnly,
-                  onPressed: widget.onRemove,
-                  icon: const Icon(m.Icons.close, size: 14),
-                ),
-              ],
-            ),
-          ),
-          if (_expanded)
-            Container(
-              padding: const EdgeInsets.all(AppDims.gapLg),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.border)),
-              ),
-              child: package == null
-                  ? const Text('Package manifest is missing.').small.muted
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Row(
                       children: [
-                        for (
-                          var index = 0;
-                          index < package.parameterGroups.length;
-                          index += 1
-                        ) ...[
-                          _EffectParameterGroup(
-                            group: package.parameterGroups[index],
-                            effectParameters: widget.effect.parameters,
-                            readOnly: widget.readOnly,
-                            onChanged: widget.onChanged,
-                          ),
-                          if (index != package.parameterGroups.length - 1)
-                            const SizedBox(height: AppDims.gapMd),
-                        ],
+                        Icon(
+                          _expanded
+                              ? LucideIcons.chevronDown
+                              : LucideIcons.chevronRight,
+                          size: 12,
+                          color: colors.mutedForeground,
+                        ),
+                        const SizedBox(width: AppDims.gapSm),
                       ],
                     ),
+                  ),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Text(
+                        package?.name ?? widget.effect.effectId,
+                      ).small.semiBold(),
+                    ),
+                  ),
+                  if (package != null) ...[
+                    _EffectCategoryTag(label: _effectTagLabel(package)),
+                    const SizedBox(width: AppDims.gapLg),
+                  ],
+                  EditorSwitch(
+                    value: widget.effect.enabled,
+                    enabled: !widget.readOnly,
+                    onChanged: widget.onEnabledChanged,
+                  ),
+                  const SizedBox(width: AppDims.gapMd),
+                  IconButton.ghost(
+                    enabled: !widget.readOnly,
+                    onPressed: widget.onRemove,
+                    icon: const Icon(m.Icons.close, size: 14),
+                  ),
+                ],
+              ),
             ),
-        ],
+            if (_expanded)
+              Container(
+                padding: const EdgeInsets.all(AppDims.gapLg),
+                decoration: BoxDecoration(
+                  color: colors.background,
+                  border: Border(top: BorderSide(color: colors.border)),
+                ),
+                child: package == null
+                    ? const Text('Package manifest is missing.').small.muted
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (
+                            var index = 0;
+                            index < package.parameterGroups.length;
+                            index += 1
+                          ) ...[
+                            _EffectParameterGroup(
+                              group: package.parameterGroups[index],
+                              effectParameters: widget.effect.parameters,
+                              readOnly: widget.readOnly,
+                              onChanged: widget.onChanged,
+                            ),
+                            if (index != package.parameterGroups.length - 1)
+                              const SizedBox(height: AppDims.gapMd),
+                          ],
+                        ],
+                      ),
+              ),
+          ],
+        ),
       ),
     );
   }
