@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:animation_app/features/right_panel/presentation/effects_browser.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
@@ -11,6 +10,7 @@ import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
+import 'package:flutter/material.dart' as m;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -26,7 +26,9 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   EngineLayerEffectStackSnapshot? _stack;
   String? _error;
   bool _loading = false;
+  bool _browserOpen = false;
   int _generation = 0;
+  final List<String> _recentPackageIds = <String>[];
 
   @override
   void initState() {
@@ -61,19 +63,44 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _FxHeader(layer: activeLayer),
-          if (activeLayer != null)
-            EffectsBrowser(
-              packages: _packages,
-              enabled: !_loading && !activeLayer.locked,
-              onAdd: (package) => unawaited(_addEffect(activeLayer, package)),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _body(activeLayer)),
+                if (_browserOpen && activeLayer != null)
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppDims.panelPadLg),
+                      child: EffectsBrowser(
+                        packages: _packages,
+                        enabled: !_loading && !activeLayer.locked,
+                        recentPackageIds: _recentPackageIds,
+                        appliedEffectCounts: _effectCounts(_stack),
+                        onAdd: (package) =>
+                            unawaited(_addEffect(activeLayer, package)),
+                        onClose: _closeBrowser,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          Expanded(child: _body(activeLayer)),
+          ),
         ],
       ),
     );
   }
 
   Widget _body(EngineLayerSnapshot? activeLayer) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _stackBody(activeLayer)),
+        _panelFooter(activeLayer),
+      ],
+    );
+  }
+
+  Widget _stackBody(EngineLayerSnapshot? activeLayer) {
     if (activeLayer == null) {
       return Center(child: const Text('No layer selected').small.muted);
     }
@@ -86,21 +113,32 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     }
     final effects = stack?.effects ?? const <EngineLayerEffectSnapshot>[];
     if (effects.isEmpty) {
-      return Center(child: const Text('No effects on this layer').small.muted);
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('No effects on ${activeLayer.name}').small,
+            const SizedBox(height: AppDims.gapSm),
+            const Text('Add Effect to start building the stack.').xSmall.muted,
+          ],
+        ),
+      );
     }
     return ListView.separated(
       key: const ValueKey('right-fx-stack-list'),
-      padding: const EdgeInsets.all(AppDims.panelPad),
+      padding: const EdgeInsets.all(AppDims.panelPadLg),
       itemCount: effects.length + (_error == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: AppDims.gapMd),
       itemBuilder: (context, index) {
         if (_error != null && index == 0) {
-          return Text(_error!).xSmall.muted;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppDims.gapSm),
+            child: Text(_error!).xSmall.muted,
+          );
         }
         final effect = effects[index - (_error == null ? 0 : 1)];
         final package = _packageFor(effect.effectId);
         return _EffectCard(
-          layer: activeLayer,
           effect: effect,
           package: package,
           readOnly: activeLayer.locked,
@@ -111,6 +149,42 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
           onRemove: () => unawaited(_removeEffect(activeLayer, effect)),
         );
       },
+    );
+  }
+
+  Widget _panelFooter(EngineLayerSnapshot? activeLayer) {
+    final colors = ColorScheme.of(context);
+    final enabled = activeLayer != null && !_loading && !activeLayer.locked;
+    return Container(
+      padding: const EdgeInsets.all(AppDims.panelPadLg),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.border)),
+      ),
+      child: Button(
+        key: const ValueKey('right-fx-add-effect-button'),
+        enabled: enabled,
+        onPressed: _openBrowser,
+        style: ButtonStyle(
+          variance: ButtonVariance.ghost.copyWith(
+            decoration: (context, states, decoration) => BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: colors.primary),
+            ),
+            padding: (context, states, padding) =>
+                const EdgeInsets.symmetric(vertical: 8),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(m.Icons.add, size: 14),
+            const SizedBox(width: AppDims.gapSm),
+            const Text('Add Effect').small,
+          ],
+        ),
+      ),
     );
   }
 
@@ -133,6 +207,15 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
       }
     }
     return null;
+  }
+
+  Map<String, int> _effectCounts(EngineLayerEffectStackSnapshot? stack) {
+    final counts = <String, int>{};
+    for (final effect
+        in stack?.effects ?? const <EngineLayerEffectSnapshot>[]) {
+      counts.update(effect.effectId, (value) => value + 1, ifAbsent: () => 1);
+    }
+    return counts;
   }
 
   Future<void> _reloadPackages() async {
@@ -159,6 +242,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         _stack = null;
         _error = null;
         _loading = false;
+        _browserOpen = false;
       });
       return;
     }
@@ -208,7 +292,11 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
       await ref
           .read(timelinePanelControllerProvider.notifier)
           .refreshActiveCompositionLayers();
+      _pushRecentPackage(package.id);
       await _reload();
+      if (mounted) {
+        setState(() => _browserOpen = false);
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Add effect failed: $error');
@@ -270,6 +358,26 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         .refreshActiveCompositionLayers();
     await _reload();
   }
+
+  void _openBrowser() {
+    if (!_browserOpen) {
+      setState(() => _browserOpen = true);
+    }
+  }
+
+  void _closeBrowser() {
+    if (_browserOpen) {
+      setState(() => _browserOpen = false);
+    }
+  }
+
+  void _pushRecentPackage(String packageId) {
+    _recentPackageIds.remove(packageId);
+    _recentPackageIds.insert(0, packageId);
+    if (_recentPackageIds.length > 8) {
+      _recentPackageIds.removeRange(8, _recentPackageIds.length);
+    }
+  }
 }
 
 class _FxHeader extends StatelessWidget {
@@ -287,15 +395,28 @@ class _FxHeader extends StatelessWidget {
         color: colors.tracksHeader,
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
-      alignment: Alignment.centerLeft,
-      child: Text(layer == null ? 'Effects' : 'Effects - ${layer!.name}').small,
+      child: Row(
+        children: [
+          Text(
+            'fx',
+            style: TextStyle(
+              color: colors.mutedForeground,
+              fontSize: 11,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: AppDims.gapMd),
+          Text(
+            layer == null ? 'Effects' : 'Effects — ${layer!.name}',
+          ).small.semiBold(),
+        ],
+      ),
     );
   }
 }
 
-class _EffectCard extends StatelessWidget {
+class _EffectCard extends StatefulWidget {
   const _EffectCard({
-    required this.layer,
     required this.effect,
     required this.package,
     required this.readOnly,
@@ -304,7 +425,6 @@ class _EffectCard extends StatelessWidget {
     required this.onRemove,
   });
 
-  final EngineLayerSnapshot layer;
   final EngineLayerEffectSnapshot effect;
   final EngineEffectPackageInfo? package;
   final bool readOnly;
@@ -313,99 +433,208 @@ class _EffectCard extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
+  State<_EffectCard> createState() => _EffectCardState();
+}
+
+class _EffectCardState extends State<_EffectCard> {
+  late bool _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final package = this.package;
-    return DecoratedBox(
+    final package = widget.package;
+    return Container(
       decoration: BoxDecoration(
-        color: colors.card,
+        color: colors.background,
         border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppDims.panelPad),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDims.gapLg,
+              vertical: AppDims.gapLg,
+            ),
+            decoration: BoxDecoration(
+              color: colors.editorControlSurfaceRaised,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(7),
+              ),
+            ),
+            child: Row(
               children: [
-                _EffectThumbnail(package: package),
-                const SizedBox(width: AppDims.gapMd),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Text(
+                  '⠿',
+                  style: TextStyle(
+                    color: colors.mutedForeground,
+                    fontSize: 11,
+                    height: 1,
+                  ),
+                ),
+                const SizedBox(width: AppDims.gapSm),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Row(
                     children: [
-                      Text(package?.name ?? effect.effectId).small,
-                      Text(effect.effectVersion).xSmall.muted,
+                      Icon(
+                        _expanded
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 12,
+                        color: colors.mutedForeground,
+                      ),
+                      const SizedBox(width: AppDims.gapSm),
                     ],
                   ),
                 ),
-                EditorSwitch(
-                  value: effect.enabled,
-                  enabled: !readOnly,
-                  onChanged: onEnabledChanged,
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: Text(
+                      package?.name ?? widget.effect.effectId,
+                    ).small.semiBold(),
+                  ),
                 ),
-                const SizedBox(width: AppDims.gapSm),
-                Button.outline(
-                  enabled: !readOnly,
-                  onPressed: onRemove,
-                  child: const Text('Remove'),
+                if (package != null) ...[
+                  _EffectCategoryTag(label: _effectTagLabel(package)),
+                  const SizedBox(width: AppDims.gapLg),
+                ],
+                EditorSwitch(
+                  value: widget.effect.enabled,
+                  enabled: !widget.readOnly,
+                  onChanged: widget.onEnabledChanged,
+                ),
+                const SizedBox(width: AppDims.gapMd),
+                IconButton.ghost(
+                  enabled: !widget.readOnly,
+                  onPressed: widget.onRemove,
+                  icon: const Icon(m.Icons.close, size: 14),
                 ),
               ],
             ),
-            const SizedBox(height: AppDims.gapMd),
-            if (package == null)
-              const Text('Package manifest is missing.').small.muted
-            else
-              for (final group in package.parameterGroups) ...[
-                if (group.label.isNotEmpty) Text(group.label).xSmall.muted,
-                for (final parameter in group.parameters)
-                  if (_isParameterVisible(parameter, effect.parameters))
-                    _ParameterRow(
-                      parameter: parameter,
-                      value: effect.parameters[parameter.id],
-                      parameters: effect.parameters,
-                      enabled:
-                          !readOnly &&
-                          _isParameterEnabled(parameter, effect.parameters),
-                      onChanged: onChanged,
+          ),
+          if (_expanded)
+            Container(
+              padding: const EdgeInsets.all(AppDims.gapLg),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: colors.border)),
+              ),
+              child: package == null
+                  ? const Text('Package manifest is missing.').small.muted
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (
+                          var index = 0;
+                          index < package.parameterGroups.length;
+                          index += 1
+                        ) ...[
+                          _EffectParameterGroup(
+                            group: package.parameterGroups[index],
+                            effectParameters: widget.effect.parameters,
+                            readOnly: widget.readOnly,
+                            onChanged: widget.onChanged,
+                          ),
+                          if (index != package.parameterGroups.length - 1)
+                            const SizedBox(height: AppDims.gapMd),
+                        ],
+                      ],
                     ),
-              ],
-          ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EffectCategoryTag extends StatelessWidget {
+  const _EffectCategoryTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.editorControlSurface,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: colors.mutedForeground,
+          fontSize: 10,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
   }
 }
 
-class _EffectThumbnail extends StatelessWidget {
-  const _EffectThumbnail({required this.package});
+class _EffectParameterGroup extends StatelessWidget {
+  const _EffectParameterGroup({
+    required this.group,
+    required this.effectParameters,
+    required this.readOnly,
+    required this.onChanged,
+  });
 
-  final EngineEffectPackageInfo? package;
+  final EngineEffectParameterGroup group;
+  final Map<String, Object?> effectParameters;
+  final bool readOnly;
+  final ValueChanged<Map<String, Object?>> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    final thumbnailRef = package?.thumbnailRef;
-    final file = thumbnailRef == null ? null : File(thumbnailRef);
-    final hasFile = file != null && file.existsSync();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.muted.withValues(alpha: 0.4),
-          border: Border.all(color: colors.border),
-        ),
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: hasFile
-              ? Image.file(file, fit: BoxFit.cover)
-              : Center(child: Text(package?.name.characters.first ?? '?')),
-        ),
-      ),
+    final visibleParameters = [
+      for (final parameter in group.parameters)
+        if (_isParameterVisible(parameter, effectParameters)) parameter,
+    ];
+    if (visibleParameters.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (group.label.isNotEmpty) ...[
+          Text(group.label).xSmall.muted,
+          const SizedBox(height: AppDims.gapSm),
+        ],
+        for (final parameter in visibleParameters)
+          _ParameterRow(
+            parameter: parameter,
+            value: effectParameters[parameter.id],
+            parameters: effectParameters,
+            enabled:
+                !readOnly && _isParameterEnabled(parameter, effectParameters),
+            onChanged: onChanged,
+          ),
+      ],
     );
   }
+}
+
+String _effectTagLabel(EngineEffectPackageInfo package) {
+  final category = package.category?.trim();
+  if (category != null && category.isNotEmpty) {
+    return category.toLowerCase();
+  }
+  if (package.tags.isNotEmpty) {
+    return package.tags.first.toLowerCase();
+  }
+  return package.id;
 }
 
 class _ParameterRow extends StatefulWidget {
@@ -547,7 +776,7 @@ class _ParameterRowState extends State<_ParameterRow> {
         type == 'angle' ||
         type == 'percent') {
       return _numericField(
-        _numberValue(widget.value),
+        _displayNumber(_numberValue(widget.value)),
         suffix: switch (type) {
           'angle' => 'deg',
           'percent' => '%',
@@ -566,13 +795,15 @@ class _ParameterRowState extends State<_ParameterRow> {
     final parameter = widget.parameter;
     final type = parameter.type;
     final isInt = type == 'int';
+    final isPercent = type == 'percent';
     void commit(double parsed) {
+      final storageValue = _storageNumber(parsed);
       if (index == null) {
-        _commit(isInt ? parsed.round() : parsed);
+        _commit(isInt ? storageValue.round() : storageValue);
         return;
       }
       final values = _doubleList(widget.value, 2);
-      values[index] = parsed;
+      values[index] = storageValue;
       _commit(List<double>.unmodifiable(values));
     }
 
@@ -583,10 +814,10 @@ class _ParameterRowState extends State<_ParameterRow> {
             value: value,
             enabled: widget.enabled,
             wholeNumbers: isInt,
-            decimalPlaces: type == 'percent' ? 3 : 2,
-            step: parameter.step ?? (isInt ? 1.0 : 0.01),
-            min: parameter.min,
-            max: parameter.max,
+            decimalPlaces: isPercent ? 1 : 2,
+            step: _displayStep(parameter.step, isInt: isInt),
+            min: _displayLimit(parameter.min),
+            max: _displayLimit(parameter.max),
             onChanged: commit,
           ),
         ),
@@ -610,9 +841,9 @@ class _ParameterRowState extends State<_ParameterRow> {
           height: 14,
           child: _EffectMiniSlider(
             value: value,
-            min: min,
-            max: max,
-            step: parameter.step,
+            min: _displayLimit(min) ?? min,
+            max: _displayLimit(max) ?? max,
+            step: _displayStep(parameter.step, isInt: isInt),
             enabled: widget.enabled,
             onChanged: commit,
           ),
@@ -626,8 +857,12 @@ class _ParameterRowState extends State<_ParameterRow> {
     if (type == 'int') {
       return int.tryParse(text) ?? widget.value;
     }
-    if (type == 'float' || type == 'angle' || type == 'percent') {
+    if (type == 'float' || type == 'angle') {
       return double.tryParse(text) ?? widget.value;
+    }
+    if (type == 'percent') {
+      final parsed = double.tryParse(text);
+      return parsed == null ? widget.value : parsed / 100.0;
     }
     return text;
   }
@@ -640,22 +875,42 @@ class _ParameterRowState extends State<_ParameterRow> {
 
   String _stringValue(Object? value) {
     if (value is double) {
-      return _formatNumber(value);
+      return _formatNumber(_displayNumber(value));
     }
     if (value is int) {
-      return value.toString();
+      return _formatNumber(_displayNumber(value.toDouble()));
     }
     return value?.toString() ?? '';
   }
 
   String _formatNumber(double value) {
     return value
-        .toStringAsFixed(widget.parameter.type == 'percent' ? 3 : 2)
+        .toStringAsFixed(widget.parameter.type == 'percent' ? 1 : 2)
         .replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   bool _valueEqualsDefault() {
     return _parameterValueEquals(widget.value, widget.parameter.defaultValue);
+  }
+
+  double _displayNumber(double value) {
+    return widget.parameter.type == 'percent' ? value * 100.0 : value;
+  }
+
+  double _storageNumber(double value) {
+    return widget.parameter.type == 'percent' ? value / 100.0 : value;
+  }
+
+  double? _displayLimit(double? value) {
+    if (value == null) {
+      return null;
+    }
+    return widget.parameter.type == 'percent' ? value * 100.0 : value;
+  }
+
+  double _displayStep(double? value, {required bool isInt}) {
+    final baseStep = value ?? (isInt ? 1.0 : 0.01);
+    return widget.parameter.type == 'percent' ? baseStep * 100.0 : baseStep;
   }
 }
 
