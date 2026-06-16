@@ -1,6 +1,7 @@
 #include "rendering/composition/layer_post_processor.h"
 
 #include "gpu/gl_helpers.h"
+#include "project/effect_instance_utils.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
@@ -23,6 +24,16 @@ struct LayerPostProcessor::EffectChainInstanceState {
   std::string package_hash;
   bool history_valid = false;
   std::int64_t last_frame_units = std::numeric_limits<std::int64_t>::min();
+};
+
+struct LayerPostProcessor::TrackedEffectRuntimeSignature {
+  std::uint64_t instance_id = 0u;
+  std::uint64_t signature = 0u;
+};
+
+struct LayerPostProcessor::LayerEffectRuntimeState {
+  std::uint64_t effect_stack_revision = 0u;
+  std::vector<TrackedEffectRuntimeSignature> ordered_effects;
 };
 
 struct LayerPostProcessor::PreparedMaskCoverage {
@@ -80,14 +91,39 @@ bool raster_source_is_being_drawn(const LayerPostProcessRequest& request) {
   return runtime->paint_workspace->isDrawing();
 }
 
-[[nodiscard]] bool effect_chain_has_temporal_dependency(const Layer& layer) {
+[[nodiscard]] bool effect_chain_has_temporal_dependency(
+    const Layer& layer,
+    const EffectPackageIndex* effect_package_index) {
+  if (effect_package_index == nullptr) {
+    return false;
+  }
   for (const Effect& effect : layer.effect_stack.effects) {
-    if (effect.enabled &&
-        (effect.time_dependent || effect.samples_previous)) {
+    if (!effect.enabled || effect.effect_id.empty()) {
+      continue;
+    }
+    const EffectPackage* package =
+        effect_package_index->find_by_id(effect.effect_id);
+    if (package != nullptr &&
+        (package->time_dependent ||
+         effect_package_uses_previous_frame(*package))) {
       return true;
     }
   }
   return false;
+}
+
+[[nodiscard]] std::uint64_t hash_effect_runtime_signature(const Effect& effect) {
+  std::uint64_t hash = kHashSeed64;
+  hash = hash_combine(hash, effect.instance_id);
+  hash = hash_combine_string(hash, effect.effect_id);
+  hash = hash_combine_string(hash, effect.version);
+  hash = hash_combine_string(hash, effect.package_hash);
+  hash = hash_combine(hash, effect.enabled ? 1u : 0u);
+  for (const auto& parameter : effect.parameters) {
+    hash = hash_combine_string(hash, parameter.first);
+    hash = hash_combine(hash, hash_effect_parameter_value(parameter.second));
+  }
+  return hash;
 }
 
 void clear_scratch_buffer(Framebuffer& framebuffer, std::string_view clear_mode) {
@@ -278,8 +314,7 @@ void LayerPostProcessor::invalidateEffectRuntimes() {
   }
   m_runtimes.clear();
   m_effect_instances.clear();
-  m_layer_effect_instance_ids.clear();
-  m_layer_effect_revisions.clear();
+  m_layer_effect_runtime_states.clear();
 }
 
 bool LayerPostProcessor::executeBackdropCaptureStage(
@@ -451,7 +486,9 @@ bool LayerPostProcessor::executeEffectStage(
 
   const bool temporal_chain =
       request.layer != nullptr &&
-      effect_chain_has_temporal_dependency(*request.layer);
+      effect_chain_has_temporal_dependency(
+          *request.layer,
+          m_effect_package_index);
   const bool force_full_render =
       disable_cache || debug_force_render_enabled() || temporal_chain;
   Framebuffer* cache_write_target = nullptr;
@@ -555,20 +592,50 @@ bool LayerPostProcessor::ensureMaskTarget(int width, int height) {
 }
 
 void LayerPostProcessor::pruneLayerEffectInstances(const Layer& layer) {
-  const auto revision_it = m_layer_effect_revisions.find(layer.id);
-  if (revision_it != m_layer_effect_revisions.end() &&
-      revision_it->second == layer.effect_stack.revision) {
+  LayerEffectRuntimeState& runtime_state =
+      m_layer_effect_runtime_states[layer.id];
+  if (runtime_state.effect_stack_revision == layer.effect_stack.revision) {
     return;
   }
 
-  const auto ids_it = m_layer_effect_instance_ids.find(layer.id);
-  if (ids_it != m_layer_effect_instance_ids.end()) {
-    for (const std::uint64_t effect_instance_id : ids_it->second) {
-      m_effect_instances.erase(effect_instance_id);
-    }
-    ids_it->second.clear();
+  std::vector<TrackedEffectRuntimeSignature> next_ordered_effects;
+  next_ordered_effects.reserve(layer.effect_stack.effects.size());
+  std::unordered_set<std::uint64_t> current_ids;
+  for (const Effect& effect : layer.effect_stack.effects) {
+    next_ordered_effects.push_back(TrackedEffectRuntimeSignature{
+        effect.instance_id,
+        hash_effect_runtime_signature(effect),
+    });
+    current_ids.insert(effect.instance_id);
   }
-  m_layer_effect_revisions[layer.id] = layer.effect_stack.revision;
+
+  std::size_t first_changed_index = 0u;
+  const std::size_t unchanged_prefix = std::min(
+      runtime_state.ordered_effects.size(),
+      next_ordered_effects.size());
+  while (first_changed_index < unchanged_prefix &&
+         runtime_state.ordered_effects[first_changed_index].instance_id ==
+             next_ordered_effects[first_changed_index].instance_id &&
+         runtime_state.ordered_effects[first_changed_index].signature ==
+             next_ordered_effects[first_changed_index].signature) {
+    ++first_changed_index;
+  }
+
+  for (const TrackedEffectRuntimeSignature& tracked :
+       runtime_state.ordered_effects) {
+    if (current_ids.find(tracked.instance_id) == current_ids.end()) {
+      m_effect_instances.erase(tracked.instance_id);
+    }
+  }
+
+  for (std::size_t index = first_changed_index;
+       index < next_ordered_effects.size();
+       ++index) {
+    m_effect_instances.erase(next_ordered_effects[index].instance_id);
+  }
+
+  runtime_state.effect_stack_revision = layer.effect_stack.revision;
+  runtime_state.ordered_effects = std::move(next_ordered_effects);
 }
 
 EffectPackageRuntime* LayerPostProcessor::findOrCreateRuntime(
@@ -597,7 +664,6 @@ LayerPostProcessor::findOrResetEffectInstance(
                           std::make_unique<EffectChainInstanceState>())
                       .first;
   }
-  m_layer_effect_instance_ids[layer_id].insert(effect_instance_id);
   EffectChainInstanceState& instance = *instance_it->second;
   if (instance.package_hash != package.last_known_package_hash) {
     instance = EffectChainInstanceState{};
@@ -664,11 +730,11 @@ Framebuffer* LayerPostProcessor::resolveOperationOutputTarget(
 
 bool LayerPostProcessor::updatePreviousFrameHistory(
     EffectChainInstanceState& instance,
-    const Effect& effect,
+    bool samples_previous,
     FrameTime frame,
     const Framebuffer& effect_output) {
   instance.last_frame_units = frame.to_frame_units();
-  if (!effect.samples_previous) {
+  if (!samples_previous) {
     instance.history_valid = false;
     return true;
   }
@@ -786,8 +852,9 @@ bool LayerPostProcessor::executeEffectChain(
       return false;
     }
 
+    const bool samples_previous = effect_package_uses_previous_frame(*package);
     const bool has_previous =
-        effect.samples_previous &&
+        samples_previous &&
         instance.history_valid &&
         instance.last_frame_units + 1 == frame.to_frame_units() &&
         ensure_effect_output_target(
@@ -844,7 +911,7 @@ bool LayerPostProcessor::executeEffectChain(
     }
     if (!updatePreviousFrameHistory(
             instance,
-            effect,
+            samples_previous,
             frame,
             *effect_output)) {
       return false;

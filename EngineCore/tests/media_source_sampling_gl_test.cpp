@@ -246,7 +246,7 @@ TEST_F(MediaSourceSamplingGlFixture, SmudgeUnderlaySamplesMediaLayerBelowActiveP
     auto pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 16.0f;
     pointer.y = 16.0f;
@@ -327,7 +327,7 @@ TEST_F(MediaSourceSamplingGlFixture, ActiveMediaLayerSilentlyRejectsPointerStrok
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
         static_cast<std::uint16_t>(
-            ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+            ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 12.0f;
     pointer.y = 12.0f;
@@ -381,7 +381,7 @@ TEST_F(MediaSourceSamplingGlFixture, ActiveMediaLayerDoesNotAllocateBrushRuntime
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
         static_cast<std::uint16_t>(
-            ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+            ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 8.0f;
     pointer.y = 8.0f;

@@ -57,7 +57,7 @@ public:
   bool
   setTransformOverlaySettings(const EngineTransformOverlaySettings &settings);
   bool
-  pickViewportTransformTarget(std::uint32_t coordinate_space, float x, float y,
+  pickViewportTransformTarget(float x, float y,
                               EngineViewportTransformPickResult *out_result);
   bool
   getViewportCameraSnapshot(EngineViewportCameraSnapshot *out_snapshot) const;

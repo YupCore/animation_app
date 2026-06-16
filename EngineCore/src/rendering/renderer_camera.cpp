@@ -94,7 +94,6 @@ bool Renderer::setTransformOverlaySettings(
 }
 
 bool Renderer::pickViewportTransformTarget(
-    std::uint32_t coordinate_space,
     float x,
     float y,
     EngineViewportTransformPickResult* out_result)
@@ -102,7 +101,6 @@ bool Renderer::pickViewportTransformTarget(
     TransformOverlayContext overlay_context = makeTransformOverlayContext();
     return m_transformOverlayController.pickTransformTarget(
         overlay_context,
-        coordinate_space,
         x,
         y,
         out_result);
@@ -135,21 +133,25 @@ PresentOutputRect Renderer::resolvePresentOutputRect() const
         presentationOutputHeight());
 }
 
-bool Renderer::mapOutputPointerToComposition(
-    const EnginePointerEvent& output_event,
+bool Renderer::mapOutputPointToComposition(
+    float output_x,
+    float output_y,
     bool require_inside,
     bool clamp_to_bounds,
-    EnginePointerEvent* out_composition_event) const
+    float* out_composition_x,
+    float* out_composition_y) const
 {
     const int output_width = presentationOutputWidth();
     const int output_height = presentationOutputHeight();
-    return m_cameraController.mapOutputPointerToComposition(
-        output_event,
+    return m_cameraController.mapOutputPointToComposition(
+        output_x,
+        output_y,
         output_width,
         output_height,
         require_inside,
         clamp_to_bounds,
-        out_composition_event);
+        out_composition_x,
+        out_composition_y);
 }
 
 } // namespace AnimationAPP

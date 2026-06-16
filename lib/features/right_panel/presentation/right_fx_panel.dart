@@ -142,7 +142,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         ),
       );
     }
-    final dragging = _draggedEffectIndex != null;
+    final dragging = _draggedEffectInstanceId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -210,7 +210,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                       return;
                     }
                     setState(() {
-                      _draggedEffectIndex = null;
+                      _draggedEffectInstanceId = null;
                       _hoverInsertIndex = null;
                     });
                   },

@@ -52,8 +52,8 @@ Keep this path working while improving it. Do not redesign the whole bridge beca
 Use these names consistently:
 
 - `flutterViewportLocal`: pointer coordinates in Flutter widget-local logical pixels.
-- `canvasDocumentPixels`: composition/document raster coordinates (legacy compatibility lane).
 - `engineOutputPixels`: native output/viewport pixel coordinates used for presentation buffers.
+- `compositionPixels`: composition/document raster coordinates used only as native intermediate math values, not as `EnginePointerEvent.coordinate_space`.
 - `layerLocalPixels`: native-only active layer coordinates after viewport camera and layer transform mapping.
 - `devicePixels`: platform window/device pixels after DPI scaling.
 
@@ -62,8 +62,7 @@ Current pointer contract:
 - Flutter maps `flutterViewportLocal` into `engineOutputPixels` before posting pointer events.
 - Flutter input mapping is limited to `logicalViewportToOutputPixel(...)` scaling using `viewportLogicalSize` and `outputPixelSize`.
 - Pointer payloads include `coordinateSpace`, pointer id, timestamp, pressure, tilt/orientation fields, buttons, modifiers, and input flags.
-- Native maps `coordinateSpace=engineOutputPixels` through viewport camera state into composition/layer space.
-- `canvasDocumentPixels` remains accepted for compatibility tests and legacy tolerance only.
+- Native maps `coordinateSpace=engineOutputPixels` through viewport camera state into composition intermediates and then layer space.
 - `layerLocalPixels` is an internal native handoff into `PaintEditSession`; Flutter should not emit it.
 
 Resize contract terms:

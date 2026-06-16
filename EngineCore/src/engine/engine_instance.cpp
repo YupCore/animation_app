@@ -404,10 +404,8 @@ bool EngineInstance::setTransformOverlaySettings(
 }
 
 bool EngineInstance::pickViewportTransformTarget(
-    std::uint32_t coordinate_space, float x, float y,
-    EngineViewportTransformPickResult *out_result) {
-  return m_renderer->pickViewportTransformTarget(coordinate_space, x, y,
-                                                 out_result);
+    float x, float y, EngineViewportTransformPickResult *out_result) {
+  return m_renderer->pickViewportTransformTarget(x, y, out_result);
 }
 
 bool EngineInstance::getViewportCameraSnapshot(
@@ -1281,12 +1279,7 @@ std::optional<std::string> EngineInstance::getLayerEffectStackJson(
         {"orderIndex", static_cast<std::uint32_t>(index)},
         {"effectId", effect.effect_id},
         {"effectVersion", effect.version},
-        {"packageHash",
-         effect.package_hash.empty() ? nlohmann::json(nullptr)
-                                     : nlohmann::json(effect.package_hash)},
         {"enabled", effect.enabled},
-        {"timeDependent", effect.time_dependent},
-        {"samplesPrevious", effect.samples_previous},
         {"parameters", effect_parameter_map_to_json(effect.parameters)},
     });
   }

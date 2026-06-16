@@ -685,48 +685,9 @@ bool TransformOverlayController::routePointerEvent(
     TransformOverlayContext& context,
     const EnginePointerEvent& event)
 {
-    float output_x = event.x;
-    float output_y = event.y;
-
-    const bool canvas_space =
-        event.coordinate_space ==
-        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
-    const bool output_space =
-        event.coordinate_space ==
-        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
-    if (!output_space && canvas_space) {
-        const Composition* composition = find_composition_by_id(
-            context.projectDocument(),
-            context.projectDocument().active_composition_id);
-        if (!composition ||
-            composition->width == 0u ||
-            composition->height == 0u) {
-            return true;
-        }
-        const int output_width = context.outputWidth();
-        const int output_height = context.outputHeight();
-        const double comp_x = std::clamp(
-            static_cast<double>(event.x),
-            0.0,
-            static_cast<double>(composition->width) - 1.0);
-        const double comp_y = std::clamp(
-            static_cast<double>(event.y),
-            0.0,
-            static_cast<double>(composition->height) - 1.0);
-        if (!context.cameraController().mapCompositionToOutput(
-                comp_x,
-                comp_y,
-                composition->width,
-                composition->height,
-                output_width,
-                output_height,
-                &output_x,
-                &output_y)) {
-            return true;
-        }
-    }
-
-    if (!std::isfinite(output_x) || !std::isfinite(output_y)) {
+    if (event.coordinate_space != ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS ||
+        !std::isfinite(event.x) ||
+        !std::isfinite(event.y)) {
         return true;
     }
 
@@ -736,7 +697,7 @@ bool TransformOverlayController::routePointerEvent(
     }
 
     const TransformOverlayRectInteraction interaction =
-        context.renderer->m_viewportOverlay.submitPointerEvent(event, output_x, output_y);
+        context.renderer->m_viewportOverlay.submitPointerEvent(event, event.x, event.y);
     if (!handleTransformOverlayInteraction(context, interaction)) {
         return false;
     }
@@ -773,7 +734,6 @@ bool TransformOverlayController::routePointerEvent(
 
 bool TransformOverlayController::pickTransformTarget(
     TransformOverlayContext& context,
-    std::uint32_t coordinate_space,
     float x,
     float y,
     EngineViewportTransformPickResult* out_result)
@@ -792,21 +752,15 @@ bool TransformOverlayController::pickTransformTarget(
         return true;
     }
 
-    float composition_x = x;
-    float composition_y = y;
-    if (coordinate_space ==
-        static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS)) {
-        if (!mapOutputPointToComposition(
-                context,
-                x,
-                y,
-                false,
-                &composition_x,
-                &composition_y)) {
-            return true;
-        }
-    } else if (coordinate_space !=
-               static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS)) {
+    float composition_x = 0.0f;
+    float composition_y = 0.0f;
+    if (!mapOutputPointToComposition(
+            context,
+            x,
+            y,
+            false,
+            &composition_x,
+            &composition_y)) {
         return true;
     }
     if (!std::isfinite(composition_x) || !std::isfinite(composition_y)) {
@@ -815,23 +769,8 @@ bool TransformOverlayController::pickTransformTarget(
 
     float output_x = x;
     float output_y = y;
-    bool output_point_available =
-        coordinate_space ==
-        static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
-    if (!output_point_available &&
-        context.outputWidth() > 0 &&
-        context.outputHeight() > 0 &&
-        context.cameraController().mapCompositionToOutput(
-            composition_x,
-            composition_y,
-            composition->width,
-            composition->height,
-            context.outputWidth(),
-            context.outputHeight(),
-            &output_x,
-            &output_y)) {
-        output_point_available = true;
-    }
+    const bool output_point_available =
+        std::isfinite(output_x) && std::isfinite(output_y);
 
     const bool overlay_rect_mode =
         m_settings.enabled != 0u &&
@@ -1525,25 +1464,17 @@ bool TransformOverlayController::mapOutputPointToComposition(
         return false;
     }
 
-    EnginePointerEvent output_event = engine_pointer_event_v2_defaults();
-    output_event.coordinate_space = static_cast<std::uint16_t>(
-        ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
-    output_event.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
-    output_event.x = output_x;
-    output_event.y = output_y;
-
-    EnginePointerEvent composition_event = output_event;
-    if (!context.cameraController().mapOutputPointerToComposition(
-            output_event,
+    if (!context.cameraController().mapOutputPointToComposition(
+            output_x,
+            output_y,
             output_width,
             output_height,
             false,
             clamp_to_bounds,
-            &composition_event)) {
+            out_composition_x,
+            out_composition_y)) {
         return false;
     }
-    *out_composition_x = composition_event.x;
-    *out_composition_y = composition_event.y;
     return std::isfinite(*out_composition_x) && std::isfinite(*out_composition_y);
 }
 

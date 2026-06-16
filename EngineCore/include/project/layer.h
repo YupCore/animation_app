@@ -1321,9 +1321,6 @@ inline const std::vector<Effect>& evaluate_layer_effects_cached(
     effect_package_signature = hash_combine_string(
         effect_package_signature == 0u ? kHashSeed64 : effect_package_signature,
         effect.package_hash);
-    effect_package_signature = hash_combine(
-        effect_package_signature,
-        effect.time_dependent ? 1u : 0u);
   }
   const EvaluatedEffectsCacheKey key{
       layer.id,

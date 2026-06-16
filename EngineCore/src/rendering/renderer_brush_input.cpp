@@ -232,6 +232,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
     }
 
     EnginePointerEvent mapped_event = event;
+    float composition_x = event.x;
+    float composition_y = event.y;
     if (event.coordinate_space == ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) {
         const bool require_inside =
             event_phase == ENGINE_POINTER_DOWN ||
@@ -239,24 +241,25 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
               event_phase == ENGINE_POINTER_HOVER) &&
              !m_paintEditSession.isDrawing());
         const bool clamp_to_bounds = event_phase != ENGINE_POINTER_DOWN;
-        if (!deps.renderer->mapOutputPointerToComposition(
-                event,
+        if (!deps.renderer->mapOutputPointToComposition(
+                event.x,
+                event.y,
                 require_inside,
                 clamp_to_bounds,
-                &mapped_event)) {
+                &composition_x,
+                &composition_y)) {
             if (event_phase == ENGINE_POINTER_UP ||
                 event_phase == ENGINE_POINTER_CANCEL) {
-                mapped_event.coordinate_space = static_cast<std::uint16_t>(
-                    ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
-                mapped_event.x = 0.0f;
-                mapped_event.y = 0.0f;
+                composition_x = 0.0f;
+                composition_y = 0.0f;
             } else {
                 return true;
             }
         }
+    } else if (event.coordinate_space != ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS) {
+        return true;
     }
-    if (mapped_event.coordinate_space ==
-        ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS) {
+    if (event.coordinate_space != ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS) {
         const Composition* composition = find_composition_by_id(
             const_cast<ProjectDocument&>(deps.renderer->m_projectSession.m_projectDocument),
             deps.renderer->m_projectSession.m_projectDocument.active_composition_id);
@@ -306,7 +309,7 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
 
         const glm::vec3 layer_point =
             render_transform.composition_to_local *
-            glm::vec3(mapped_event.x, mapped_event.y, 1.0f);
+            glm::vec3(composition_x, composition_y, 1.0f);
         if (!std::isfinite(layer_point.x) || !std::isfinite(layer_point.y)) {
             return false;
         }
@@ -327,8 +330,8 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
                 "mapped_layer=(%.2f,%.2f) inside=%d comp_to_layer=[%.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f]",
                 static_cast<unsigned>(event.phase),
                 static_cast<unsigned>(mapped_event.coordinate_space),
-                mapped_event.x,
-                mapped_event.y,
+                composition_x,
+                composition_y,
                 composition->width,
                 composition->height,
                 composition->active_layer_id,

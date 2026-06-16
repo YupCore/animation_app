@@ -133,7 +133,7 @@ Current spaces:
 
 - `flutterViewportLocal`: Flutter logical viewport pixels, top-left origin, Y down.
 - `engineOutputPixels`: native presentation FBO pixels at Flutter/native boundary, top-left origin, Y down.
-- `canvasDocumentPixels`: active composition pixels, top-left origin, Y down.
+- `compositionPixels`: active composition pixels, top-left origin, Y down. Use this only as named native math values, not as an `EnginePointerEvent` coordinate space.
 - `layerLocalPixels`: layer pixels before layer transform, top-left origin, Y down.
 - `workspaceLocalPixels`: bounded paint-workspace pixels relative to `PaintLayerRuntime::m_workspaceRect`, top-left origin, Y down.
 - `glFramebufferPixels`: OpenGL framebuffer/window pixels, bottom-left origin, Y up.
@@ -155,9 +155,9 @@ Flutter PointerEvent.localPosition
   -> flutterViewportLocal
   -> engineOutputPixels
   -> EnginePointerEvent / pointerBatch
-  -> Renderer::mapOutputPointerToComposition
-  -> ViewportCameraController::mapOutputPointerToComposition
-  -> canvasDocumentPixels
+  -> Renderer::mapOutputPointToComposition
+  -> ViewportCameraController::mapOutputPointToComposition
+  -> compositionPixels
   -> RendererBrushInput::routePointerToActiveRasterLayer
   -> LayerRenderTransform::composition_to_local
   -> layerLocalPixels

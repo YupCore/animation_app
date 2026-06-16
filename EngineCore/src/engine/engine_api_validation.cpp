@@ -21,7 +21,7 @@ static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire
 static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
 static_assert(sizeof(EngineAudioLayerCreateParams) == 96, "Audio layer create params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
-static_assert(sizeof(EngineLayerSummary) == 280, "Layer summary wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 272, "Layer summary wire size drifted");
 static_assert(sizeof(EngineLayerMaskSlotSummary) == 64, "Layer mask slot summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
@@ -149,8 +149,10 @@ EngineStatus validate_pointer_event(
         set_engine_api_error(error_sink, prefix + ": invalid pointer kind");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (event->coordinate_space >
-        static_cast<uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS)) {
+    if (event->coordinate_space !=
+            static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS) &&
+        event->coordinate_space !=
+            static_cast<uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS)) {
         set_engine_api_error(error_sink, prefix + ": invalid pointer coordinate space");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

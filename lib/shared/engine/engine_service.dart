@@ -1093,13 +1093,11 @@ class EngineService extends _$EngineService {
   }
 
   Future<EngineViewportTransformPickResult?> pickViewportTransformTarget({
-    required EnginePointerCoordinateSpace coordinateSpace,
     required double x,
     required double y,
   }) async {
     _requireProjectReady();
     final result = await _invokeLifecycleResult('pickViewportTransformTarget', {
-      'coordinateSpace': coordinateSpace.value,
       'x': x,
       'y': y,
     });

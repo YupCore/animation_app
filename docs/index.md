@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (656): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (669): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (202): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `test/` (73): Flutter widget and controller tests
-- `docs/` (55): repo guidance and generated project index
+- `test/` (74): Flutter widget and controller tests
+- `docs/` (52): repo guidance and generated project index
 - `assets/` (28): Flutter app assets
 - `windows/` (26): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,8 +35,8 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (656)
-  - `vendor/` (260)
+- `EngineCore/` (669)
+  - `vendor/` (261)
     - `ffmpeg-win64-lgpl/` (243)
       - `include/` (144)
         - `libavutil/` (101)
@@ -93,6 +93,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `imgui`
     - `imguizmo`
     - `json`
+    - `lz4`
     - `miniaudio`
   - `include/` (126)
     - `rendering/` (56)
@@ -354,17 +355,17 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `assets/` (1)
       - `asset_resolver.cpp`
     - `engine_api.cpp`
-  - `tests/` (83)
-    - `test_assets/` (11)
-      - `effect_packages/` (10)
+  - `tests/` (84)
+    - `test_assets/` (12)
+      - `effect_packages/` (11)
         - `valid_grunge/` (5)
           - `...` (3 dirs, 1 files)
         - `app.effects.color_multiply/` (2)
           - `...` (1 dirs, 1 files)
+        - `app.effects.fast_blur/` (2)
+          - `...` (1 dirs, 1 files)
         - `valid_minimal/` (2)
           - `...` (1 dirs, 1 files)
-        - `app.effects.fast_blur/` (1)
-          - `...` (0 dirs, 1 files)
       - `out.mp4`
     - `CMakeLists.txt`
     - `animated_brush_tip_loader_test.cpp`
@@ -379,12 +380,13 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `brush_stroke_sampler_test.cpp`
     - `codec_capability_fingerprint_test.cpp`
     - `...` (+0 dirs, +60 files)
-  - `assets/` (69)
+  - `assets/` (80)
     - `brush_resources/` (37)
-    - `shaders/` (23)
-      - `app/` (8)
+    - `shaders/` (24)
+      - `app/` (9)
         - `alpha.glsl`
         - `blend_modes.glsl`
+        - `blur_pass.glsl`
         - `color.glsl`
         - `common.glsl`
         - `geometry.glsl`
@@ -404,6 +406,25 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `source_over.frag`
       - `stroke_composite.frag`
       - `...` (+0 dirs, +3 files)
+    - `effects/` (10)
+      - `app.effects.soft_glow/` (4)
+        - `shaders/` (2)
+          - `...` (0 dirs, 2 files)
+        - `assets/` (1)
+          - `...` (0 dirs, 1 files)
+        - `effect.json`
+      - `app.effects.fast_blur/` (3)
+        - `assets/` (1)
+          - `...` (0 dirs, 1 files)
+        - `shaders/` (1)
+          - `...` (0 dirs, 1 files)
+        - `effect.json`
+      - `app.effects.invert/` (3)
+        - `assets/` (1)
+          - `...` (0 dirs, 1 files)
+        - `shaders/` (1)
+          - `...` (0 dirs, 1 files)
+        - `effect.json`
     - `test_media/` (8)
       - `probe_av1_main10_10bit_420.mkv`
       - `probe_av1_main_8bit_420.mkv`
@@ -690,8 +711,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `test/` (73)
-  - `features/` (51)
+- `test/` (74)
+  - `features/` (52)
     - `editor_shell/` (18)
       - `application/` (12)
         - `editor_color_coordinator_test.dart`
@@ -731,11 +752,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `presentation/` (2)
         - `timeline_graph_scroll_test.dart`
         - `timeline_panel_widget_test.dart`
-    - `right_panel/` (10)
-      - `presentation/` (7)
+    - `right_panel/` (11)
+      - `presentation/` (8)
         - `brush_controls/` (2)
           - `...` (0 dirs, 2 files)
         - `brush_properties_panel_widget_test.dart`
+        - `effects_browser_widget_test.dart`
         - `right_media_import_widget_test.dart`
         - `right_media_panel_widget_test.dart`
         - `right_sidebar_properties_widget_test.dart`
@@ -794,7 +816,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (55)
+- `docs/` (52)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -823,9 +845,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `inconsistency_fix_size_underflow.md`
     - `inconsistency_fix_zero_flex.md`
     - `...` (+0 dirs, +4 files)
-  - `legacy/` (2)
-    - `effect_color_multiply.frag`
-    - `effect_fast_blur.frag`
   - `refactor_notes/` (2)
     - `timeline_panel_controller_call_sites.md`
     - `timeline_panel_controller_public_api.md`
@@ -835,7 +854,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `llms-full.txt`
   - `audio_implementation_plan.md`
   - `cpp_flutter_bridge.md`
-  - `effect_implementation_plan.md`
   - `effect_spec.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`

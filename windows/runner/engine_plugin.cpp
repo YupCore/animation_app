@@ -5752,16 +5752,7 @@ void EnginePlugin::HandleLifecycleCall(
                     "missing engine instance");
       return;
     }
-
-    uint32_t coordinate_space =
-        static_cast<uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS);
     std::string parse_error;
-    if (!ReadRequiredUint32AllowZero(*args, "coordinateSpace",
-                                     "pickViewportTransformTarget",
-                                     &coordinate_space, &parse_error)) {
-      result->Error("BAD_ARGS", parse_error);
-      return;
-    }
     const auto read_finite_float = [&](const char *key,
                                        float *out_value) -> bool {
       const auto it = args->find(flutter::EncodableValue(key));
@@ -5794,9 +5785,12 @@ void EnginePlugin::HandleLifecycleCall(
     EngineViewportTransformPickResult pick =
         engine_viewport_transform_pick_result_defaults_v1();
     try {
-      RunEngineTaskSync([this, &status, &pick, coordinate_space, x, y]() {
+      RunEngineTaskSync([this, &status, &pick, x, y]() {
         status = engine_ ? engine_pick_viewport_transform_target(
-                               engine_, coordinate_space, x, y, &pick)
+                               engine_,
+                               x,
+                               y,
+                               &pick)
                          : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception &e) {

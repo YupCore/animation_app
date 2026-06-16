@@ -34,7 +34,6 @@ typedef enum {
 } EnginePointerKind;
 
 typedef enum {
-  ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS = 0,
   ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS = 1,
   ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS = 2,
 } EnginePointerCoordinateSpace;
@@ -78,7 +77,7 @@ static inline EnginePointerEvent engine_pointer_event_v2_defaults(void) {
   event.phase = (uint16_t)ENGINE_POINTER_MOVE;
   event.kind = (uint16_t)ENGINE_POINTER_KIND_MOUSE;
   event.coordinate_space =
-      (uint16_t)ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS;
+      (uint16_t)ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS;
   event.layout_padding0 = 0;
   event.pointer_id = 0;
   event.timestamp_seconds = 0.0;
@@ -1950,8 +1949,10 @@ engine_validate_input_batch_v2(const uint8_t *payload, size_t payload_size,
     if (event.kind > (uint16_t)ENGINE_POINTER_KIND_STYLUS) {
       return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (event.coordinate_space >
-        (uint16_t)ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS) {
+    if (event.coordinate_space !=
+            (uint16_t)ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS &&
+        event.coordinate_space !=
+            (uint16_t)ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS) {
       return ENGINE_STATUS_INVALID_ARGUMENT;
     }
   }
@@ -2178,9 +2179,9 @@ EngineStatus engine_reset_transform_override(void *handle,
                                              uint32_t layer_id,
                                              uint32_t target_kind,
                                              uint64_t source_instance_id);
-EngineStatus engine_pick_viewport_transform_target(
-    void *handle, uint32_t coordinate_space, float x, float y,
-    EngineViewportTransformPickResult *out_result);
+EngineStatus
+engine_pick_viewport_transform_target(void *handle, float x, float y,
+                                      EngineViewportTransformPickResult *out_result);
 EngineStatus engine_precompose_layers(void *handle, uint32_t composition_id,
                                       const uint32_t *layer_ids,
                                       uint32_t layer_count, const char *name,

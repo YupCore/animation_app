@@ -8858,7 +8858,7 @@ TEST_F(WglOpenGLFixture,
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.x = 18.0f;
   pointer.y = 32.0f;
@@ -9007,7 +9007,7 @@ TEST_F(WglOpenGLFixture,
       auto pointer = engine_pointer_event_v2_defaults();
       pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
       pointer.coordinate_space = static_cast<std::uint16_t>(
-          ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+          ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
       pointer.pressure = 1.0f;
       pointer.x = start_x;
       pointer.y = y;
@@ -9195,7 +9195,7 @@ TEST_F(WglOpenGLFixture, BrushColorMatchesSameOpaqueCompositionBackground) {
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.x = static_cast<float>(kSize / 2);
   pointer.y = static_cast<float>(kSize / 2);
@@ -9323,7 +9323,7 @@ TEST_F(WglOpenGLFixture, GlobalBrushSettingsPaintNewDrawingRuntime) {
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.x = static_cast<float>(kSize / 2);
   pointer.y = static_cast<float>(kSize / 2);
@@ -9497,7 +9497,7 @@ TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.x = 24.0f;
   pointer.y = 24.0f;
@@ -9928,7 +9928,7 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.y = 128.0f;
   pointer.x = 244.0f;
@@ -10039,7 +10039,7 @@ TEST_F(WglOpenGLFixture,
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.y = 64.0f;
   pointer.x = 48.0f;
@@ -10109,7 +10109,7 @@ TEST_F(WglOpenGLFixture, BoundedPaintWorkspaceDoesNotGrowAcrossWholeStroke) {
   auto pointer = engine_pointer_event_v2_defaults();
   pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
   pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
   pointer.pressure = 1.0f;
   pointer.y = 128.0f;
   pointer.x = 24.0f;

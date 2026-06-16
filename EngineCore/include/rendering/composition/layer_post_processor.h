@@ -73,6 +73,8 @@ public:
 private:
     struct PreparedMaskCoverage;
     struct EffectChainInstanceState;
+    struct TrackedEffectRuntimeSignature;
+    struct LayerEffectRuntimeState;
 
     bool executeBackdropCaptureStage(
         const LayerPostProcessRequest& request,
@@ -125,7 +127,7 @@ private:
         Framebuffer** io_current_output_target);
     [[nodiscard]] bool updatePreviousFrameHistory(
         EffectChainInstanceState& instance,
-        const Effect& effect,
+        bool samples_previous,
         FrameTime frame,
         const Framebuffer& effect_output);
     void pruneLayerEffectInstances(const Layer& layer);
@@ -151,9 +153,8 @@ private:
         m_runtimes;
     std::unordered_map<std::uint64_t, std::unique_ptr<EffectChainInstanceState>>
         m_effect_instances;
-    std::unordered_map<std::uint32_t, std::unordered_set<std::uint64_t>>
-        m_layer_effect_instance_ids;
-    std::unordered_map<std::uint32_t, std::uint64_t> m_layer_effect_revisions;
+    std::unordered_map<std::uint32_t, LayerEffectRuntimeState>
+        m_layer_effect_runtime_states;
 };
 
 } // namespace AnimationAPP

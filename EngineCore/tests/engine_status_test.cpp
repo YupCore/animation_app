@@ -44,7 +44,6 @@ TEST(EngineStatusTest, CommandAndPointerEnumsStayStableForBridge) {
     EXPECT_EQ(ENGINE_POINTER_KIND_TOUCH, 0);
     EXPECT_EQ(ENGINE_POINTER_KIND_MOUSE, 1);
     EXPECT_EQ(ENGINE_POINTER_KIND_STYLUS, 2);
-    EXPECT_EQ(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS, 0);
     EXPECT_EQ(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS, 1);
     EXPECT_EQ(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS, 2);
 }
@@ -57,7 +56,7 @@ TEST(EngineStatusTest, PointerEventAbiDefaultsMatchVersionedStruct) {
     EXPECT_EQ(event.input_flags, 0u);
     EXPECT_EQ(
         event.coordinate_space,
-        static_cast<uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS));
+        static_cast<uint16_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS));
     EXPECT_FLOAT_EQ(event.pressure, 1.0f);
 }
 

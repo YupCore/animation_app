@@ -1260,12 +1260,11 @@ class _HarnessEngineService extends EngineService {
 
   @override
   Future<EngineViewportTransformPickResult?> pickViewportTransformTarget({
-    required EnginePointerCoordinateSpace coordinateSpace,
     required double x,
     required double y,
   }) async {
     final call = EngineViewportTransformPickCall(
-      coordinateSpace: coordinateSpace,
+      coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
       x: x,
       y: y,
     );

@@ -36,13 +36,15 @@ public:
     PresentOutputRect resolvePresentOutputRect(
         int output_width,
         int output_height) const;
-    bool mapOutputPointerToComposition(
-        const EnginePointerEvent& output_event,
+    bool mapOutputPointToComposition(
+        float output_x,
+        float output_y,
         int output_width,
         int output_height,
         bool require_inside,
         bool clamp_to_bounds,
-        EnginePointerEvent* out_composition_event) const;
+        float* out_composition_x,
+        float* out_composition_y) const;
     bool mapCompositionToOutput(
         double composition_x,
         double composition_y,

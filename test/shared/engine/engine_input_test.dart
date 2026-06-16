@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('pointer coordinate space values match native ABI', () {
-    expect(EnginePointerCoordinateSpace.canvasDocumentPixels.value, 0);
     expect(EnginePointerCoordinateSpace.engineOutputPixels.value, 1);
     expect(EnginePointerCoordinateSpace.layerLocalPixels.value, 2);
   });

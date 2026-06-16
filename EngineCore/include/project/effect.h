@@ -235,8 +235,6 @@ struct Effect {
   std::string package_hash;
   bool enabled = true;
   EffectParameterMap parameters;
-  bool time_dependent = false;
-  bool samples_previous = false;
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -251,20 +249,14 @@ struct Effect {
     }
 
     std::uint8_t enabled = self.enabled ? 1u : 0u;
-    std::uint8_t time_dependent = self.time_dependent ? 1u : 0u;
-    std::uint8_t samples_previous = self.samples_previous ? 1u : 0u;
     archive(self.instance_id,
             self.effect_id,
             self.version,
             self.package_hash,
             enabled,
-            parameters_json,
-            time_dependent,
-            samples_previous);
+            parameters_json);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.enabled = enabled != 0u;
-      self.time_dependent = time_dependent != 0u;
-      self.samples_previous = samples_previous != 0u;
       self.parameters.clear();
       if (!parameters_json.empty()) {
         const nlohmann::json parameter_object =

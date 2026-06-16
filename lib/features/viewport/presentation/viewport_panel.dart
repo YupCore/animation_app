@@ -1072,7 +1072,6 @@ class _ViewportInputSurfaceState extends ConsumerState<_ViewportInputSurface>
     _pendingCursorPickPointer = event.pointer;
     try {
       final pick = await _engine.pickViewportTransformTarget(
-        coordinateSpace: EnginePointerCoordinateSpace.engineOutputPixels,
         x: outputPoint.dx,
         y: outputPoint.dy,
       );

@@ -250,8 +250,6 @@ std::uint64_t apply_layer_stack_frame_overlay(
             hash = hash_combine_string(hash, effect.version);
             hash = hash_combine_string(hash, effect.package_hash);
             hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-            hash = hash_combine(hash, effect.time_dependent ? 1u : 0u);
-            hash = hash_combine(hash, effect.samples_previous ? 1u : 0u);
             for (const auto& parameter : effect.parameters) {
                 hash = hash_combine_string(hash, parameter.first);
                 hash = hash_combine(hash, hash_effect_parameter_value(parameter.second));
@@ -274,8 +272,6 @@ std::uint64_t effect_revision_for_frame(
         hash = hash_combine_string(hash, effect.version);
         hash = hash_combine_string(hash, effect.package_hash);
         hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-        hash = hash_combine(hash, effect.time_dependent ? 1u : 0u);
-        hash = hash_combine(hash, effect.samples_previous ? 1u : 0u);
         for (const auto& parameter : effect.parameters) {
             hash = hash_combine_string(hash, parameter.first);
             hash = hash_combine(hash, hash_effect_parameter_value(parameter.second));

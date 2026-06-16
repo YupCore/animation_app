@@ -2584,7 +2584,7 @@ TEST_F(EngineCommandFixture, FirstPointerDownOnEmptyLayerDoesNotCreateDrawing) {
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 16.0f;
     pointer.y = 16.0f;
@@ -2885,7 +2885,7 @@ TEST_F(EngineCommandFixture, EmptyCompositionAcceptsPointerAndActiveSelection) {
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 8.0f;
     pointer.y = 8.0f;
@@ -2945,7 +2945,7 @@ TEST_F(EngineCommandFixture, HiddenActiveRasterLayerIgnoresPointerStroke) {
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 8.0f;
     pointer.y = 16.0f;
@@ -4939,7 +4939,7 @@ TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.pressure = 1.0f;
     pointer.x = 8.0f;
     pointer.y = 16.0f;
@@ -5011,7 +5011,7 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
     pointer.pressure = 1.0f;
     pointer.x = 16.0f;
@@ -5083,7 +5083,7 @@ TEST_F(EngineCommandFixture, BrushTipPreviewClearsWhenTransformOverlayEnabled) {
     EnginePointerEvent pointer = engine_pointer_event_v2_defaults();
     pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_MOUSE);
     pointer.coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
     pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
     pointer.pressure = 1.0f;
     pointer.x = 16.0f;
@@ -6859,7 +6859,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickSkipsHiddenLockedAndOutOfFrame
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             32.0f,
             32.0f,
             &pick),
@@ -6943,7 +6942,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersRasterArtworkBeforeFram
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             24.0f,
             24.0f,
             &artwork_pick),
@@ -6964,7 +6962,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersRasterArtworkBeforeFram
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             4.0f,
             4.0f,
             &frame_pick),
@@ -7067,7 +7064,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkReg
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             12.0f,
             12.0f,
             &pick),
@@ -7088,7 +7084,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkReg
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             24.0f,
             24.0f,
             &body_pick),
@@ -7307,7 +7302,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersArtworkRegionOverFrameR
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             24.0f,
             24.0f,
             &pick),
@@ -7373,7 +7367,6 @@ TEST_F(EngineCommandFixture, ViewportTransformPickReturnsFrameForCompositionLaye
     ASSERT_EQ(
         engine_pick_viewport_transform_target(
             m_handle,
-            static_cast<std::uint32_t>(ENGINE_POINTER_SPACE_ENGINE_OUTPUT_PIXELS),
             32.0f,
             32.0f,
             &pick),

@@ -12,10 +12,7 @@ class EngineLayerEffectSnapshot {
     required this.orderIndex,
     required this.effectId,
     required this.effectVersion,
-    required this.packageHash,
     required this.enabled,
-    required this.timeDependent,
-    required this.samplesPrevious,
     required this.parameters,
   });
 
@@ -25,10 +22,7 @@ class EngineLayerEffectSnapshot {
   final int orderIndex;
   final String effectId;
   final String effectVersion;
-  final String? packageHash;
   final bool enabled;
-  final bool timeDependent;
-  final bool samplesPrevious;
   final Map<String, Object?> parameters;
 
   factory EngineLayerEffectSnapshot.fromMethodChannelMap(
@@ -42,10 +36,7 @@ class EngineLayerEffectSnapshot {
       orderIndex: _requiredNonNegativeInt(map, 'orderIndex'),
       effectId: _requiredString(map, 'effectId'),
       effectVersion: _requiredString(map, 'effectVersion'),
-      packageHash: _optionalString(map, 'packageHash'),
       enabled: _requiredBool(map, 'enabled'),
-      timeDependent: _requiredBool(map, 'timeDependent'),
-      samplesPrevious: _requiredBool(map, 'samplesPrevious'),
       parameters: Map.unmodifiable({
         for (final entry
             in parameters is Map ? parameters.entries : const <MapEntry>[])
@@ -139,17 +130,6 @@ String _requiredString(Map<dynamic, dynamic> map, String key) {
     return value;
   }
   throw FormatException('$key must be non-empty string');
-}
-
-String? _optionalString(Map<dynamic, dynamic> map, String key) {
-  final value = map[key];
-  if (value == null) {
-    return null;
-  }
-  if (value is String) {
-    return value;
-  }
-  throw FormatException('$key must be string or null');
 }
 
 bool _requiredBool(Map<dynamic, dynamic> map, String key) {

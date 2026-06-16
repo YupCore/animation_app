@@ -68,8 +68,6 @@ namespace AnimationAPP {
   effect.version = version_override.has_value() ? *version_override : package.version;
   effect.package_hash = package.last_known_package_hash;
   effect.enabled = enabled;
-  effect.time_dependent = package.time_dependent;
-  effect.samples_previous = effect_package_uses_previous_frame(package);
   effect.parameters = make_default_effect_parameter_map(package);
   for (const auto& entry : overrides) {
     effect.parameters[entry.first] = entry.second;

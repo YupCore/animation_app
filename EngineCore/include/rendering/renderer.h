@@ -162,7 +162,6 @@ public:
     bool setTransformOverlaySettings(
         const EngineTransformOverlaySettings& settings);
     bool pickViewportTransformTarget(
-        std::uint32_t coordinate_space,
         float x,
         float y,
         EngineViewportTransformPickResult* out_result);
@@ -222,11 +221,13 @@ private:
     int presentationOutputWidth() const;
     int presentationOutputHeight() const;
     PresentOutputRect resolvePresentOutputRect() const;
-    bool mapOutputPointerToComposition(
-        const EnginePointerEvent& output_event,
+    bool mapOutputPointToComposition(
+        float output_x,
+        float output_y,
         bool require_inside,
         bool clamp_to_bounds,
-        EnginePointerEvent* out_composition_event) const;
+        float* out_composition_x,
+        float* out_composition_y) const;
     bool presentCompositionWithOverlay(const Framebuffer* composition_output);
     bool readbackOutputPixels(
         void* dst,

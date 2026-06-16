@@ -64,11 +64,7 @@ namespace AnimationAPP
         const EffectPackage* package =
             effect_package_index.find_by_id(effect->effect_id);
         if (package == nullptr) {
-            const bool changed =
-                effect->time_dependent || effect->samples_previous;
-            effect->time_dependent = false;
-            effect->samples_previous = false;
-            return changed;
+            return false;
         }
 
         const EffectParameterMap saved_parameters = effect->parameters;
@@ -100,15 +96,6 @@ namespace AnimationAPP
         }
         if (effect->package_hash != package->last_known_package_hash) {
             effect->package_hash = package->last_known_package_hash;
-            changed = true;
-        }
-        if (effect->time_dependent != package->time_dependent) {
-            effect->time_dependent = package->time_dependent;
-            changed = true;
-        }
-        const bool samples_previous = effect_package_uses_previous_frame(*package);
-        if (effect->samples_previous != samples_previous) {
-            effect->samples_previous = samples_previous;
             changed = true;
         }
         return changed;

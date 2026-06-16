@@ -336,22 +336,25 @@ PresentOutputRect ViewportCameraController::resolvePresentOutputRect(
     return rect;
 }
 
-bool ViewportCameraController::mapOutputPointerToComposition(
-    const EnginePointerEvent& output_event,
+bool ViewportCameraController::mapOutputPointToComposition(
+    float output_x,
+    float output_y,
     int output_width,
     int output_height,
     bool require_inside,
     bool clamp_to_bounds,
-    EnginePointerEvent* out_composition_event) const
+    float* out_composition_x,
+    float* out_composition_y) const
 {
-    if (!out_composition_event) {
+    if (!out_composition_x ||
+        !out_composition_y) {
         return false;
     }
     if (!m_hasState ||
         !std::isfinite(m_devicePixelRatio) ||
         m_devicePixelRatio <= 0.0 ||
-        !std::isfinite(output_event.x) ||
-        !std::isfinite(output_event.y) ||
+        !std::isfinite(output_x) ||
+        !std::isfinite(output_y) ||
         output_width <= 0 ||
         output_height <= 0) {
         return false;
@@ -360,8 +363,8 @@ bool ViewportCameraController::mapOutputPointerToComposition(
     ViewportVec2 composition_point = {};
     if (!map_output_to_composition(
             ViewportVec2{
-                static_cast<double>(output_event.x),
-                static_cast<double>(output_event.y)},
+                static_cast<double>(output_x),
+                static_cast<double>(output_y)},
             ViewportSizeD{
                 static_cast<double>(output_width),
                 static_cast<double>(output_height)},
@@ -375,12 +378,9 @@ bool ViewportCameraController::mapOutputPointerToComposition(
         return false;
     }
 
-    *out_composition_event = output_event;
-    out_composition_event->coordinate_space =
-        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_CANVAS_DOCUMENT_PIXELS);
-    out_composition_event->x = static_cast<float>(composition_point.x);
-    out_composition_event->y = static_cast<float>(composition_point.y);
-    return true;
+    *out_composition_x = static_cast<float>(composition_point.x);
+    *out_composition_y = static_cast<float>(composition_point.y);
+    return std::isfinite(*out_composition_x) && std::isfinite(*out_composition_y);
 }
 
 bool ViewportCameraController::mapCompositionToOutput(
