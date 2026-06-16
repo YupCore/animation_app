@@ -259,6 +259,10 @@ public:
   bool removeLayerEffect(Renderer &renderer, std::uint32_t composition_id,
                          std::uint32_t layer_id,
                          std::uint32_t effect_index);
+  bool reorderLayerEffect(Renderer &renderer, std::uint32_t composition_id,
+                          std::uint32_t layer_id,
+                          std::uint32_t effect_index,
+                          std::uint32_t to_effect_index);
   bool setLayerEffectEnabled(Renderer &renderer, std::uint32_t composition_id,
                              std::uint32_t layer_id,
                              std::uint32_t effect_index, bool enabled);

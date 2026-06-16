@@ -2633,6 +2633,21 @@ class EngineService extends _$EngineService {
     });
   }
 
+  Future<void> reorderLayerEffect({
+    required int compositionId,
+    required int layerId,
+    required int effectIndex,
+    required int toEffectIndex,
+  }) async {
+    _requireProjectReady();
+    await _invokeLifecycleStatus('reorderLayerEffect', {
+      'compositionId': compositionId,
+      'layerId': layerId,
+      'effectIndex': effectIndex,
+      'toEffectIndex': toEffectIndex,
+    });
+  }
+
   Future<void> setLayerEffectEnabled({
     required int compositionId,
     required int layerId,

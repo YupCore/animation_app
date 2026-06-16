@@ -2855,6 +2855,36 @@ EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
   return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
+                                         uint32_t layer_id,
+                                         uint32_t effect_index,
+                                         uint32_t to_effect_index) {
+  if (!handle) {
+    SetLastError("engine_reorder_layer_effect: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (composition_id == 0u || layer_id == 0u) {
+    SetLastError("engine_reorder_layer_effect: invalid arguments");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_reorder_layer_effect");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  if (!engine->reorderLayerEffect(composition_id, layer_id, effect_index,
+                                  to_effect_index)) {
+    SetLastError(
+        "engine_reorder_layer_effect: renderer failed to reorder effect");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_set_layer_effect_enabled(void *handle,
                                              uint32_t composition_id,
                                              uint32_t layer_id,

@@ -6681,6 +6681,50 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
+  } else if (name == "reorderLayerEffect") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "reorderLayerEffect expects a map");
+      return;
+    }
+    uint32_t composition_id = 0u;
+    uint32_t layer_id = 0u;
+    uint32_t effect_index = 0u;
+    uint32_t to_effect_index = 0u;
+    std::string parse_error;
+    if (!ReadRequiredUint32(*args, "compositionId", "reorderLayerEffect",
+                            &composition_id, &parse_error) ||
+        !ReadRequiredUint32(*args, "layerId", "reorderLayerEffect", &layer_id,
+                            &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "effectIndex",
+                                     "reorderLayerEffect", &effect_index,
+                                     &parse_error) ||
+        !ReadRequiredUint32AllowZero(*args, "toEffectIndex",
+                                     "reorderLayerEffect", &to_effect_index,
+                                     &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_index,
+                         to_effect_index]() {
+        status = engine_ ? engine_reorder_layer_effect(
+                               engine_, composition_id, layer_id, effect_index,
+                               to_effect_index)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("REORDER_LAYER_EFFECT_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "REORDER_LAYER_EFFECT_FAILED",
+                              "engine_reorder_layer_effect", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "setLayerEffectEnabled") {
     const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) {

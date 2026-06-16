@@ -2252,6 +2252,10 @@ EngineStatus engine_update_layer_effect(
 EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
                                         uint32_t layer_id,
                                         uint32_t effect_index);
+EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
+                                         uint32_t layer_id,
+                                         uint32_t effect_index,
+                                         uint32_t to_effect_index);
 EngineStatus engine_set_layer_effect_enabled(void *handle,
                                              uint32_t composition_id,
                                              uint32_t layer_id,

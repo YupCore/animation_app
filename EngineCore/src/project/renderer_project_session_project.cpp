@@ -2166,6 +2166,34 @@ bool RendererProjectSession::removeLayerEffect(Renderer &renderer,
   return true;
 }
 
+bool RendererProjectSession::reorderLayerEffect(Renderer &renderer,
+                                                std::uint32_t composition_id,
+                                                std::uint32_t layer_id,
+                                                std::uint32_t effect_index,
+                                                std::uint32_t to_effect_index) {
+  if (!m_hasActiveProject) {
+    return false;
+  }
+  Composition *composition =
+      find_composition_by_id(m_projectDocument, composition_id);
+  Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
+                             : nullptr;
+  if (!composition || !layer ||
+      effect_index >= layer->effect_stack.effects.size() ||
+      to_effect_index >= layer->effect_stack.effects.size()) {
+    return false;
+  }
+  const std::uint64_t before_revision = layer->effect_stack.revision;
+  if (!layer->effect_stack.reorder(effect_index, to_effect_index)) {
+    return false;
+  }
+  if (layer->effect_stack.revision != before_revision) {
+    mark_layer_effect_stack_changed(*composition, *layer);
+    renderer.requestCompositionRender();
+  }
+  return true;
+}
+
 bool RendererProjectSession::setLayerEffectEnabled(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     std::uint32_t effect_index, bool enabled) {

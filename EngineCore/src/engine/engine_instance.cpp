@@ -1226,6 +1226,15 @@ bool EngineInstance::removeLayerEffect(std::uint32_t composition_id,
                                             layer_id, effect_index);
 }
 
+bool EngineInstance::reorderLayerEffect(std::uint32_t composition_id,
+                                        std::uint32_t layer_id,
+                                        std::uint32_t effect_index,
+                                        std::uint32_t to_effect_index) {
+  return m_projectSession.reorderLayerEffect(*m_renderer, composition_id,
+                                             layer_id, effect_index,
+                                             to_effect_index);
+}
+
 bool EngineInstance::setLayerEffectEnabled(std::uint32_t composition_id,
                                            std::uint32_t layer_id,
                                            std::uint32_t effect_index,

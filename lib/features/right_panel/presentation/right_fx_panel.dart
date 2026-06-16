@@ -28,6 +28,8 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   bool _loading = false;
   bool _browserOpen = false;
   int _generation = 0;
+  int? _draggedEffectIndex;
+  int? _hoverInsertIndex;
   final List<String> _recentPackageIds = <String>[];
 
   @override
@@ -124,31 +126,89 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         ),
       );
     }
-    return ListView.separated(
-      key: const ValueKey('right-fx-stack-list'),
-      padding: const EdgeInsets.all(AppDims.panelPadLg),
-      itemCount: effects.length + (_error == null ? 0 : 1),
-      separatorBuilder: (_, _) => const SizedBox(height: AppDims.gapMd),
-      itemBuilder: (context, index) {
-        if (_error != null && index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppDims.gapSm),
+    final dragging = _draggedEffectIndex != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDims.panelPadLg,
+              AppDims.panelPadLg,
+              AppDims.panelPadLg,
+              0,
+            ),
             child: Text(_error!).xSmall.muted,
-          );
-        }
-        final effect = effects[index - (_error == null ? 0 : 1)];
-        final package = _packageFor(effect.effectId);
-        return _EffectCard(
-          effect: effect,
-          package: package,
-          readOnly: activeLayer.locked,
-          onChanged: (parameters) =>
-              unawaited(_updateEffect(activeLayer, effect, parameters)),
-          onEnabledChanged: (enabled) =>
-              unawaited(_setEnabled(activeLayer, effect, enabled)),
-          onRemove: () => unawaited(_removeEffect(activeLayer, effect)),
-        );
-      },
+          ),
+        Expanded(
+          child: ListView.builder(
+            key: const ValueKey('right-fx-stack-list'),
+            padding: const EdgeInsets.all(AppDims.panelPadLg),
+            itemCount: effects.length * 2 + 1,
+            itemBuilder: (context, index) {
+              if (index.isEven) {
+                final insertIndex = index ~/ 2;
+                return _EffectDropZone(
+                  active: dragging && _hoverInsertIndex == insertIndex,
+                  visible: dragging,
+                  onHover: activeLayer.locked
+                      ? null
+                      : () => setState(() => _hoverInsertIndex = insertIndex),
+                  onLeave: activeLayer.locked
+                      ? null
+                      : () {
+                          if (_hoverInsertIndex == insertIndex) {
+                            setState(() => _hoverInsertIndex = null);
+                          }
+                        },
+                  onAccept: activeLayer.locked
+                      ? null
+                      : (effectIndex) => unawaited(
+                          _reorderEffect(
+                            layer: activeLayer,
+                            effects: effects,
+                            draggedEffectIndex: effectIndex,
+                            insertIndex: insertIndex,
+                          ),
+                        ),
+                );
+              }
+              final effect = effects[index ~/ 2];
+              final package = _packageFor(effect.effectId);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppDims.gapMd),
+                child: _EffectCard(
+                  effect: effect,
+                  package: package,
+                  readOnly: activeLayer.locked,
+                  reorderEnabled: !activeLayer.locked,
+                  dragging: _draggedEffectIndex == effect.effectIndex,
+                  onDragStarted: () {
+                    setState(() {
+                      _draggedEffectIndex = effect.effectIndex;
+                      _hoverInsertIndex = effect.effectIndex;
+                    });
+                  },
+                  onDragEnded: () {
+                    if (!mounted) {
+                      return;
+                    }
+                    setState(() {
+                      _draggedEffectIndex = null;
+                      _hoverInsertIndex = null;
+                    });
+                  },
+                  onChanged: (parameters) =>
+                      unawaited(_updateEffect(activeLayer, effect, parameters)),
+                  onEnabledChanged: (enabled) =>
+                      unawaited(_setEnabled(activeLayer, effect, enabled)),
+                  onRemove: () => unawaited(_removeEffect(activeLayer, effect)),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -359,6 +419,46 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     await _reload();
   }
 
+  Future<void> _reorderEffect({
+    required EngineLayerSnapshot layer,
+    required List<EngineLayerEffectSnapshot> effects,
+    required int draggedEffectIndex,
+    required int insertIndex,
+  }) async {
+    final fromIndex = effects.indexWhere(
+      (effect) => effect.effectIndex == draggedEffectIndex,
+    );
+    setState(() {
+      _draggedEffectIndex = null;
+      _hoverInsertIndex = null;
+    });
+    if (fromIndex < 0) {
+      return;
+    }
+    final toIndex = insertIndex > fromIndex ? insertIndex - 1 : insertIndex;
+    if (toIndex < 0 || toIndex >= effects.length) {
+      return;
+    }
+    if (fromIndex == toIndex) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .reorderLayerEffect(
+            compositionId: layer.compositionId,
+            layerId: layer.id,
+            effectIndex: draggedEffectIndex,
+            toEffectIndex: toIndex,
+          );
+      await _reload();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Reorder effect failed: $error');
+      }
+    }
+  }
+
   void _openBrowser() {
     if (!_browserOpen) {
       setState(() => _browserOpen = true);
@@ -420,6 +520,10 @@ class _EffectCard extends StatefulWidget {
     required this.effect,
     required this.package,
     required this.readOnly,
+    required this.reorderEnabled,
+    required this.dragging,
+    required this.onDragStarted,
+    required this.onDragEnded,
     required this.onChanged,
     required this.onEnabledChanged,
     required this.onRemove,
@@ -428,6 +532,10 @@ class _EffectCard extends StatefulWidget {
   final EngineLayerEffectSnapshot effect;
   final EngineEffectPackageInfo? package;
   final bool readOnly;
+  final bool reorderEnabled;
+  final bool dragging;
+  final VoidCallback onDragStarted;
+  final VoidCallback onDragEnded;
   final ValueChanged<Map<String, Object?>> onChanged;
   final ValueChanged<bool> onEnabledChanged;
   final VoidCallback onRemove;
@@ -438,6 +546,7 @@ class _EffectCard extends StatefulWidget {
 
 class _EffectCardState extends State<_EffectCard> {
   late bool _expanded;
+  bool _handleHovered = false;
 
   @override
   void initState() {
@@ -451,13 +560,21 @@ class _EffectCardState extends State<_EffectCard> {
     final package = widget.package;
     return Container(
       decoration: BoxDecoration(
-        color: colors.editorControlSurface,
-        border: Border.all(color: colors.editorControlBorderStrong),
+        color: widget.dragging
+            ? colors.editorControlSurfaceRaised
+            : colors.editorControlSurface,
+        border: Border.all(
+          color: widget.dragging
+              ? colors.primary
+              : colors.editorControlBorderStrong,
+        ),
         borderRadius: BorderRadius.circular(8),
         boxShadow: [
           BoxShadow(
-            color: colors.foreground.withValues(alpha: 0.06),
-            blurRadius: 8,
+            color: colors.foreground.withValues(
+              alpha: widget.dragging ? 0.12 : 0.06,
+            ),
+            blurRadius: widget.dragging ? 12 : 8,
             offset: const Offset(0, 1),
           ),
         ],
@@ -475,12 +592,36 @@ class _EffectCardState extends State<_EffectCard> {
               color: colors.editorControlSurfaceRaised,
               child: Row(
                 children: [
-                  Text(
-                    '⠿',
-                    style: TextStyle(
-                      color: colors.mutedForeground,
-                      fontSize: 11,
-                      height: 1,
+                  MouseRegion(
+                    cursor: widget.reorderEnabled
+                        ? (widget.dragging
+                              ? m.SystemMouseCursors.grabbing
+                              : m.SystemMouseCursors.grab)
+                        : m.SystemMouseCursors.basic,
+                    onEnter: (_) => setState(() => _handleHovered = true),
+                    onExit: (_) => setState(() => _handleHovered = false),
+                    child: Draggable<int>(
+                      data: widget.effect.effectIndex,
+                      maxSimultaneousDrags: widget.reorderEnabled ? 1 : 0,
+                      onDragStarted: widget.onDragStarted,
+                      onDragEnd: (_) => widget.onDragEnded(),
+                      onDraggableCanceled: (_, _) => widget.onDragEnded(),
+                      feedback: _EffectHandle(
+                        active: true,
+                        foreground: colors.foreground,
+                      ),
+                      childWhenDragging: _EffectHandle(
+                        active: true,
+                        foreground: colors.mutedForeground.withValues(
+                          alpha: 0.72,
+                        ),
+                      ),
+                      child: _EffectHandle(
+                        active:
+                            widget.dragging ||
+                            (_handleHovered && widget.reorderEnabled),
+                        foreground: colors.mutedForeground,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppDims.gapSm),
@@ -559,6 +700,86 @@ class _EffectCardState extends State<_EffectCard> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EffectHandle extends StatelessWidget {
+  const _EffectHandle({required this.active, required this.foreground});
+
+  final bool active;
+  final m.Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: active
+            ? foreground.withValues(alpha: 0.12)
+            : m.Colors.transparent,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '⠿',
+        style: TextStyle(
+          color: active ? foreground : foreground.withValues(alpha: 0.88),
+          fontSize: 11,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}
+
+class _EffectDropZone extends StatelessWidget {
+  const _EffectDropZone({
+    required this.active,
+    required this.visible,
+    required this.onHover,
+    required this.onLeave,
+    required this.onAccept,
+  });
+
+  final bool active;
+  final bool visible;
+  final VoidCallback? onHover;
+  final VoidCallback? onLeave;
+  final ValueChanged<int>? onAccept;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) {
+        onHover?.call();
+        return onAccept != null;
+      },
+      onMove: (_) => onHover?.call(),
+      onLeave: (_) => onLeave?.call(),
+      onAcceptWithDetails: (details) => onAccept?.call(details.data),
+      builder: (context, candidateData, rejectedData) {
+        final highlighted = active || candidateData.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          height: visible ? (highlighted ? 16 : 8) : AppDims.gapMd,
+          alignment: Alignment.center,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            height: highlighted ? 3 : 1,
+            decoration: BoxDecoration(
+              color: highlighted
+                  ? colors.primary
+                  : colors.primary.withValues(alpha: visible ? 0.24 : 0),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -303,6 +303,21 @@ struct EffectStack {
     return true;
   }
 
+  bool reorder(std::size_t index, std::size_t to_index) {
+    if (index >= effects.size() || to_index >= effects.size()) {
+      return false;
+    }
+    if (index == to_index) {
+      return true;
+    }
+    Effect moved = std::move(effects[index]);
+    effects.erase(effects.begin() + static_cast<std::ptrdiff_t>(index));
+    effects.insert(effects.begin() + static_cast<std::ptrdiff_t>(to_index),
+                   std::move(moved));
+    ++revision;
+    return true;
+  }
+
   bool set_enabled(std::size_t index, bool enabled) {
     if (index >= effects.size()) {
       return false;
