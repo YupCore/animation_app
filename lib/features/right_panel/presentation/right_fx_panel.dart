@@ -154,7 +154,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
 
   Widget _panelFooter(EngineLayerSnapshot? activeLayer) {
     final colors = ColorScheme.of(context);
-    final enabled = activeLayer != null && !_loading && !activeLayer.locked;
+    final enabled = activeLayer != null && !activeLayer.locked;
     return Container(
       padding: const EdgeInsets.all(AppDims.panelPadLg),
       decoration: BoxDecoration(
