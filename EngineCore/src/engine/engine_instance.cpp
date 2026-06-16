@@ -625,7 +625,8 @@ bool EngineInstance::saveProjectToFile(const std::string &path) {
 }
 
 bool EngineInstance::loadProjectFromFile(const std::string &path) {
-  const bool loaded = m_projectSession.loadProjectFromFile(*m_renderer, path);
+  const bool loaded = m_projectSession.loadProjectFromFile(
+      *m_renderer, path, m_effectPackageIndex);
   if (loaded) {
     syncAudioPreviewState();
   }

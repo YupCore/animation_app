@@ -19,6 +19,7 @@ namespace AnimationAPP {
 class Renderer;
 class RendererBrushInput;
 class EngineInstance;
+class EffectPackageIndex;
 
 struct BrushStrokeHistoryEntry {
   std::uint64_t id = 0u;
@@ -367,7 +368,9 @@ private:
       ExposureCreationMode creation_mode, std::uint32_t fixed_exposure_length,
       PrePostBehavior pre_behavior, PrePostBehavior post_behavior);
   bool saveProjectToFile(const std::string &path);
-  bool loadProjectFromFile(Renderer &renderer, const std::string &path);
+  bool loadProjectFromFile(Renderer &renderer,
+                           const std::string &path,
+                           const EffectPackageIndex &effect_package_index);
   bool captureCommittedBrushStrokeUndo(
       Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
       DrawingId drawing_id, std::vector<PaintStrokeTileChange> &changes);

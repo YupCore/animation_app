@@ -420,36 +420,33 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 ---
 
-## Phase 6 — Project Save/Load + Effect Instance Persistence
+## Phase 6 — Binary Project Save/Load + Effect Instance Persistence
 
-**Goal**: S25 / S26 contract on disk. Projects survive effect-version changes and missing packages.
+**Goal**: S25 / S26 contract on disk through the engine's existing binary project archive. Projects survive effect-version changes and missing packages without introducing a parallel JSON save format.
 
 ### Touches
 
+- **MODIFY** `EngineCore/include/project/effect.h`:
+  - Extend the serialized `Effect` record itself with the persisted package-driven fields required by S25:
+    - `effectId`
+    - `effectVersion`
+    - `lastKnownPackageHash`
+    - `enabled`
+    - `parameters`
+  - Keep this as the single durable project-state owner for layer effect instances. Do not add a duplicate "saved effect DTO" beside the live model unless a real boundary requires it.
+  - Per S26: preserve unknown parameter values verbatim in the serialized parameter map; do not strip fields the engine doesn't recognize.
+- **MODIFY** `EngineCore/include/project/layer.h`:
+  - Ensure `Layer::effect_stack` binary serialization writes and reads the new package-driven `Effect` shape directly via the existing `zpp::serializer` archive path.
 - **MODIFY** `EngineCore/src/io/project/project_io.cpp`:
-  - Project JSON now contains an `effects` array under each layer:
-    ```json
-    {
-      "compositionId": 1,
-      "layerId": 7,
-      "effects": [
-        {
-          "effectId": "app.effects.invert",
-          "effectVersion": "1.0.0",
-          "lastKnownPackageHash": "<16-char hex FNV-1a-64>",
-          "enabled": true,
-          "parameters": { "amount": 0.5 }
-        }
-      ]
-    }
-    ```
-  - Per S26: preserve unknown parameter values verbatim; do not strip fields the engine doesn't recognize.
+  - Persist the new `Effect` shape inside the existing binary project archive written by `save_project_to_file(...)` / read by `load_project_from_file(...)`.
+  - Do not describe or add a project-level JSON object here; the canonical project format remains the native binary archive.
 - **MODIFY** `EngineCore/src/io/project/project_runtime_payload_io.cpp`:
-  - Effect runtime payload (texture cache keys, scratch sizes) goes into runtime payload, not main project JSON.
+  - Keep runtime-only effect data out of the durable project archive. Texture cache keys, resolved shader programs, scratch allocation state, and other render-time artifacts stay in runtime payload IO only if they truly need persistence across a live session.
 - **MODIFY** `EngineCore/src/project/renderer_project_session_io_payloads.cpp`:
-  - On load, walk the saved `effects` array and call `EffectInstanceState::from_saved(...)` for each. The factory is **CPU-only**: it creates the parameter map from the saved JSON and leaves textures + scratch FBOs unallocated. Textures are loaded lazily by `EffectPackageRuntime::ensure_assets_loaded` on first render; scratch FBOs are allocated lazily by `EffectPackageRuntime::ensure_scratch_allocated` on first use. Unknown `effectId` keeps the raw `Effect` record and renders as pass-through (S26: `output = input`).
+  - On load, restore saved effect instances from the binary archive into the live layer model, then let the runtime lazily materialize textures / scratch / compiled programs on first render.
+  - Unknown `effectId` keeps the raw `Effect` record and renders as pass-through (S26: `output = input`).
 - **MODIFY** `EngineCore/src/project/project_document.cpp`:
-  - `applyProjectSnapshot` (or its effect-stack equivalent) merges incoming saved instances with the currently-loaded package set, applies defaults for new parameters, keeps unknown parameters as-is.
+  - The snapshot/apply path merges loaded effect instances with the currently available package set, applies defaults for newly introduced parameters, and keeps unknown saved parameters intact.
 - **NEW** `EngineCore/tests/project_io_effects_test.cpp` (joins `engine_core_tests`):
   - `SaveLoadRoundTripPreservesEffects`
   - `LoadMissingEffectPackageKeepsRawInstance`
@@ -458,13 +455,13 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 ### Out of scope
 
-- The bridge surface for save/load (`EngineService.save/load`) is unchanged. Only the data shape inside the JSON changes.
+- The bridge surface for save/load (`EngineService.save/load`) is unchanged. This phase only changes the binary project/archive contents, not the Flutter-facing method names.
 
 ### Success criteria
 
-- Save + load round-trips a project with `app.effects.invert` effects.
+- Save + load round-trips a binary project file with `app.effects.invert` effects.
 - Renaming a bundled package's directory while keeping its `id` does not break the loaded project (effects still apply).
-- Removing a bundled package renders pass-through and keeps raw instance data.
+- Removing a bundled package renders pass-through and keeps the raw serialized instance data.
 
 ---
 
