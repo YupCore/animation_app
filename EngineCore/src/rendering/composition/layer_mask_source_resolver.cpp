@@ -128,6 +128,7 @@ bool resolve_layer_mask_source_inputs(
                     frame,
                     &mask_source,
                     resolved_mask_framebuffer,
+                    nullptr,
                     cache,
                     &post_effect_key,
                     nullptr,

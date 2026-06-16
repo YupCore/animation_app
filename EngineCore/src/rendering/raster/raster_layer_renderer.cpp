@@ -151,6 +151,7 @@ bool RasterLayerRenderer::renderLayer(
                     request.frame,
                     &source,
                     source_for_layer,
+                    nullptr,
                     request.cache,
                     &post_effect_key,
                     mask_source_inputs.empty() ? nullptr : &mask_source_inputs,

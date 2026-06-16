@@ -128,6 +128,7 @@ bool MediaLayerRenderer::renderLayer(
                 request.frame,
                 nullptr,
                 source_for_layer,
+                nullptr,
                 request.cache,
                 &post_effect_key,
                 mask_source_inputs.empty() ? nullptr : &mask_source_inputs,

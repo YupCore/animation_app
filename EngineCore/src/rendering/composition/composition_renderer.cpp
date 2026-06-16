@@ -85,6 +85,22 @@ const char* debug_layer_kind_name(LayerKind kind) {
     return AnimationAPP::layer_kind_name(kind);
 }
 
+LayerRenderTransform make_adjustment_render_transform(
+    const Layer& layer,
+    const Composition& composition,
+    const Framebuffer& framebuffer) {
+    LayerRenderTransform transform;
+    transform.composition_id = composition.id;
+    transform.layer_id = layer.id;
+    transform.target_kind = TransformTargetKind::Layer;
+    transform.opacity = 1.0f;
+    transform.source_geometry = make_full_source_geometry(
+        static_cast<std::uint32_t>(framebuffer.getWidth()),
+        static_cast<std::uint32_t>(framebuffer.getHeight()),
+        composition.render_revision);
+    return transform;
+}
+
 std::string debug_dump_render_steps(
     std::uint32_t composition_id,
     FrameTime frame,
@@ -555,7 +571,61 @@ bool CompositionRenderer::renderCompositionToTarget(
 
         std::vector<LayerStepResult> steps;
 
-        if (layer.kind == LayerKind::Composition) {
+        if (layer.kind == LayerKind::Adjustment) {
+            std::vector<LayerMaskSourceInput> mask_source_inputs;
+            if (!resolve_layer_mask_source_inputs(
+                    composition,
+                    layer,
+                    runtime_lookup,
+                    frame,
+                    render_depth,
+                    layer_cache,
+                    layer_cache_quality_tier,
+                    m_raster_source_resolver,
+                    m_layer_post_processor,
+                    &mask_source_inputs)) {
+                return false;
+            }
+
+            const Framebuffer* adjusted_output = nullptr;
+            const LayerRenderTransform adjustment_transform =
+                make_adjustment_render_transform(
+                    layer,
+                    composition,
+                    *composite_session.current_target);
+            if (!m_layer_post_processor.process(
+                    LayerPostProcessRequest{
+                        &layer,
+                        frame,
+                        nullptr,
+                        composite_session.current_target,
+                        composite_session.current_target,
+                        nullptr,
+                        nullptr,
+                        mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
+                        &adjustment_transform,
+                    },
+                    &adjusted_output,
+                    &steps)) {
+                return false;
+            }
+            if (!adjusted_output || !adjusted_output->isValid()) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - invalid adjustment output for layer %u",
+                    layer.id);
+                return false;
+            }
+            if (adjusted_output != composite_session.current_target &&
+                !GlHelpers::copyFramebufferColor(
+                    *adjusted_output,
+                    *composite_session.current_target)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - failed to overwrite accumulator for adjustment layer %u",
+                    layer.id);
+                return false;
+            }
+            composite_session.has_composited_content = true;
+        } else if (layer.kind == LayerKind::Composition) {
             if (!m_composition_layer_renderer.renderLayer(
                     CompositionLayerRenderer::Request{
                         &document,

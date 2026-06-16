@@ -27,6 +27,7 @@ struct LayerPostProcessRequest {
     FrameTime frame;
     const RasterLayerSourceResult* raster_source = nullptr;
     const Framebuffer* source_framebuffer = nullptr;
+    const Framebuffer* backdrop_framebuffer = nullptr;
     FrameCache* cache = nullptr;
     const FrameCacheKey* cache_key = nullptr;
     const std::vector<LayerMaskSourceInput>* mask_sources = nullptr;
@@ -69,6 +70,18 @@ public:
     void invalidateEffectRuntimes();
 
 private:
+    struct PreparedMaskCoverage;
+
+    bool executeBackdropCaptureStage(
+        const LayerPostProcessRequest& request,
+        const Framebuffer* input_framebuffer,
+        LayerPostProcessStageResult* out_stage,
+        const Framebuffer** out_backdrop_framebuffer);
+    bool buildMaskCoverage(
+        const LayerPostProcessRequest& request,
+        int width,
+        int height,
+        PreparedMaskCoverage* out_coverage);
     bool tryLoadEffectResultFromDiskCacheOrLocal(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
@@ -77,16 +90,21 @@ private:
     bool executeEffectStage(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
+        const Framebuffer* backdrop_framebuffer,
+        const Framebuffer* mask_framebuffer,
+        bool disable_cache,
         LayerPostProcessStageResult* out_stage);
     bool executeMaskStage(
-        const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
+        const PreparedMaskCoverage& coverage,
         LayerPostProcessStageResult* out_stage);
     bool ensureMaskTarget(int width, int height);
     bool executeEffectChain(
         const Layer& layer,
         FrameTime frame,
         const Framebuffer& layer_source,
+        const Framebuffer* backdrop_framebuffer,
+        const Framebuffer* mask_framebuffer,
         bool* out_applied_effect,
         const Framebuffer** out_effect_result);
     void pruneLayerEffectInstances(const Layer& layer);
@@ -102,6 +120,7 @@ private:
     const EffectPackageIndex* m_effect_package_index = nullptr;
     DiskFrameCache m_disk_cache;
     LayerMaskPass m_mask_pass;
+    Framebuffer m_backdrop_capture;
     Framebuffer m_mask_output;
     Framebuffer m_mask_scratch;
     // Non-owning. When set, evaluate_layer_effects() lookups inside

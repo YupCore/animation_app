@@ -35,6 +35,7 @@ enum class LayerKind : std::uint8_t {
   Media = 1u,
   Composition = 2u,
   Audio = 3u,
+  Adjustment = 4u,
 };
 
 inline bool is_supported_layer_kind(LayerKind kind) {
@@ -43,6 +44,7 @@ inline bool is_supported_layer_kind(LayerKind kind) {
     case LayerKind::Media:
     case LayerKind::Composition:
     case LayerKind::Audio:
+    case LayerKind::Adjustment:
       return true;
   }
   return false;
@@ -58,6 +60,8 @@ inline const char* layer_kind_name(LayerKind kind) {
       return "Composition";
     case LayerKind::Audio:
       return "Audio";
+    case LayerKind::Adjustment:
+      return "Adjustment";
   }
   return "Unknown";
 }
@@ -1356,6 +1360,14 @@ inline bool is_paintable_layer(const Layer& layer) {
   return is_paintable_layer(layer.kind);
 }
 
+inline bool is_adjustment_layer(LayerKind kind) {
+  return kind == LayerKind::Adjustment;
+}
+
+inline bool is_adjustment_layer(const Layer& layer) {
+  return is_adjustment_layer(layer.kind);
+}
+
 // A layer is composited into the active frame only when it is visible, has
 // non-zero opacity at the sampled frame, and is one of the layer kinds that
 // the composition renderer can produce a source framebuffer for.
@@ -1366,7 +1378,8 @@ inline bool is_renderable_layer(const Layer& layer, FrameTime frame) {
          properties.opacity > 0.0f &&
          (layer.kind == LayerKind::Raster ||
           layer.kind == LayerKind::Media ||
-          layer.kind == LayerKind::Composition);
+          layer.kind == LayerKind::Composition ||
+          layer.kind == LayerKind::Adjustment);
 }
 
 inline CompositionLayerContent* composition_content(Layer& layer) {

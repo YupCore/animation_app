@@ -156,6 +156,7 @@ typedef enum {
   ENGINE_LAYER_KIND_MEDIA = 1,
   ENGINE_LAYER_KIND_COMPOSITION = 2,
   ENGINE_LAYER_KIND_AUDIO = 3,
+  ENGINE_LAYER_KIND_ADJUSTMENT = 4,
 } EngineLayerKind;
 
 typedef enum {

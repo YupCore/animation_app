@@ -175,6 +175,8 @@ bool active_composition_output_changes_for_frame(
                 return true;
             case LayerKind::Audio:
                 break;
+            case LayerKind::Adjustment:
+                return true;
         }
     }
     return false;

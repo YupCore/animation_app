@@ -684,6 +684,13 @@ bool EngineInstance::createCompositionLayer(std::uint32_t parent_composition_id,
       out_layer_id);
 }
 
+bool EngineInstance::createAdjustmentLayer(std::uint32_t composition_id,
+                                           std::uint32_t label_slot,
+                                           std::uint32_t *out_layer_id) {
+  return m_projectSession.createAdjustmentLayer(
+      *m_renderer, composition_id, label_slot, out_layer_id);
+}
+
 bool EngineInstance::importMediaFile(
     std::uint32_t composition_id, const std::string &path,
     std::vector<ImportedMediaSource> *out_sources) {

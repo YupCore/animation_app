@@ -134,6 +134,9 @@ public:
                               std::uint32_t source_composition_id,
                               std::uint32_t label_slot,
                               std::uint32_t *out_layer_id);
+  bool createAdjustmentLayer(std::uint32_t composition_id,
+                             std::uint32_t label_slot,
+                             std::uint32_t *out_layer_id);
   bool importMediaFile(std::uint32_t composition_id, const std::string &path,
                        std::vector<ImportedMediaSource> *out_sources);
   bool importMediaFolder(std::uint32_t composition_id,

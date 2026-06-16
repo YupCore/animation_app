@@ -27,6 +27,12 @@ struct LayerPostProcessor::EffectChainInstanceState {
   std::int64_t last_frame_units = std::numeric_limits<std::int64_t>::min();
 };
 
+struct LayerPostProcessor::PreparedMaskCoverage {
+  const Framebuffer* coverage_framebuffer = nullptr;
+  Framebuffer* apply_output_framebuffer = nullptr;
+  bool applied_any = false;
+};
+
 namespace {
 
 void append_stage_step(
@@ -201,22 +207,73 @@ bool LayerPostProcessor::process(
     return false;
   }
 
+  const bool adjustment_layer =
+      request.layer && is_adjustment_layer(*request.layer);
+  const bool has_effects = has_effect_stage(request);
   const Framebuffer* current_source = request.source_framebuffer;
+  const Framebuffer* effect_backdrop = nullptr;
+  PreparedMaskCoverage prepared_mask;
   LayerPostProcessStageResult stage;
-  if (!executeEffectStage(request, current_source, &stage)) {
+
+  if (adjustment_layer && has_effects) {
+    if (!executeBackdropCaptureStage(
+            request,
+            current_source,
+            &stage,
+            &effect_backdrop)) {
+      return false;
+    }
+    append_stage_step(out_steps, stage);
+    if (stage.executed && stage.output_framebuffer) {
+      current_source = stage.output_framebuffer;
+    } else {
+      effect_backdrop = current_source;
+    }
+  }
+
+  if (has_mask_stage(request) &&
+      !buildMaskCoverage(
+          request,
+          current_source->getWidth(),
+          current_source->getHeight(),
+          &prepared_mask)) {
+    return false;
+  }
+
+  if (adjustment_layer && prepared_mask.applied_any && has_effects) {
+    if (!executeMaskStage(current_source, prepared_mask, &stage)) {
+      return false;
+    }
+    append_stage_step(out_steps, stage);
+    if (stage.executed && stage.output_framebuffer) {
+      current_source = stage.output_framebuffer;
+    }
+  }
+
+  if (!executeEffectStage(
+          request,
+          current_source,
+          adjustment_layer ? effect_backdrop : nullptr,
+          prepared_mask.coverage_framebuffer,
+          adjustment_layer || prepared_mask.applied_any,
+          &stage)) {
     return false;
   }
   append_stage_step(out_steps, stage);
-  if (stage.executed) {
+  if (stage.executed && stage.output_framebuffer) {
     current_source = stage.output_framebuffer;
   }
 
-  if (!executeMaskStage(request, current_source, &stage)) {
+  if (!adjustment_layer &&
+      prepared_mask.applied_any &&
+      !executeMaskStage(current_source, prepared_mask, &stage)) {
     return false;
   }
-  append_stage_step(out_steps, stage);
-  if (stage.executed) {
-    current_source = stage.output_framebuffer;
+  if (!adjustment_layer && prepared_mask.applied_any) {
+    append_stage_step(out_steps, stage);
+    if (stage.executed && stage.output_framebuffer) {
+      current_source = stage.output_framebuffer;
+    }
   }
 
   *out_result_framebuffer = current_source;
@@ -226,6 +283,7 @@ bool LayerPostProcessor::process(
 void LayerPostProcessor::shutdown() {
   invalidateEffectRuntimes();
   m_disk_cache.shutdown();
+  m_backdrop_capture.destroy();
   m_mask_output.destroy();
   m_mask_scratch.destroy();
   m_mask_pass.shutdown();
@@ -242,131 +300,61 @@ void LayerPostProcessor::invalidateEffectRuntimes() {
   m_layer_effect_revisions.clear();
 }
 
-bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
+bool LayerPostProcessor::executeBackdropCaptureStage(
     const LayerPostProcessRequest& request,
     const Framebuffer* input_framebuffer,
-    Framebuffer* cache_write_target,
-    LayerPostProcessStageResult* out_stage) {
-  if (!request.cache_key ||
-      !out_stage ||
-      !input_framebuffer ||
+    LayerPostProcessStageResult* out_stage,
+    const Framebuffer** out_backdrop_framebuffer) {
+  if (!out_stage || !out_backdrop_framebuffer || !input_framebuffer ||
       !input_framebuffer->isValid()) {
     return false;
   }
-
-  Framebuffer* disk_target = cache_write_target;
-  if (!disk_target) {
-    return false;
-  }
-
-  if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
-    return false;
-  }
-  if (request.cache) {
-    request.cache->markFilled(*request.cache_key);
-  }
-  out_stage->output_framebuffer = disk_target;
-  out_stage->from_cache = true;
-  return true;
-}
-
-bool LayerPostProcessor::executeEffectStage(
-    const LayerPostProcessRequest& request,
-    const Framebuffer* input_framebuffer,
-    LayerPostProcessStageResult* out_stage) {
-  if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
-    return false;
-  }
   *out_stage = {};
-  if (!has_effect_stage(request)) {
+  *out_backdrop_framebuffer = nullptr;
+  if (!request.layer || !is_adjustment_layer(*request.layer)) {
     return true;
   }
 
-  out_stage->kind = LayerStepKind::ApplyEffects;
-  out_stage->input_framebuffer = input_framebuffer;
+  const Framebuffer* backdrop_source =
+      request.backdrop_framebuffer && request.backdrop_framebuffer->isValid()
+          ? request.backdrop_framebuffer
+          : input_framebuffer;
+  if (!ensure_effect_output_target(
+          m_backdrop_capture,
+          "AdjustmentBackdropCapture",
+          backdrop_source->getWidth(),
+          backdrop_source->getHeight())) {
+    return false;
+  }
+  if (!GlHelpers::copyFramebufferColor(*backdrop_source, m_backdrop_capture)) {
+    return false;
+  }
+
+  out_stage->kind = LayerStepKind::RenderLayer;
+  out_stage->input_framebuffer = backdrop_source;
+  out_stage->output_framebuffer = &m_backdrop_capture;
   out_stage->executed = true;
-
-  const bool temporal_chain =
-      request.layer != nullptr &&
-      effect_chain_has_temporal_dependency(*request.layer);
-  const bool force_full_render = debug_force_render_enabled() || temporal_chain;
-  Framebuffer* cache_write_target = nullptr;
-  if (!force_full_render && request.cache && request.cache_key) {
-    if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
-      out_stage->output_framebuffer = cached;
-      out_stage->from_cache = true;
-      return true;
-    }
-    cache_write_target = request.cache->acquireWriteTarget(
-        *request.cache_key,
-        input_framebuffer->getWidth(),
-        input_framebuffer->getHeight());
-  }
-  if (!force_full_render &&
-      cache_write_target &&
-      tryLoadEffectResultFromDiskCacheOrLocal(
-          request,
-          input_framebuffer,
-          cache_write_target,
-          out_stage)) {
-    return true;
-  }
-
-  const Framebuffer* effect_result = nullptr;
-  bool applied_effect = false;
-  if (!executeEffectChain(
-          *request.layer,
-          request.frame,
-          *input_framebuffer,
-          &applied_effect,
-          &effect_result)) {
-    return false;
-  }
-  if (!effect_result || !effect_result->isValid()) {
-    return false;
-  }
-
-  const Framebuffer* stage_output = effect_result;
-  if (!force_full_render && request.cache_key && cache_write_target) {
-    if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
-      request.cache->markFilled(*request.cache_key);
-      stage_output = cache_write_target;
-      out_stage->from_cache = true;
-    }
-  }
-  if (!force_full_render &&
-      applied_effect &&
-      request.cache &&
-      request.cache_key &&
-      !raster_source_is_being_drawn(request)) {
-    m_disk_cache.store(*request.cache_key, *stage_output);
-  }
-
-  out_stage->output_framebuffer = stage_output;
+  *out_backdrop_framebuffer = &m_backdrop_capture;
   return true;
 }
 
-bool LayerPostProcessor::executeMaskStage(
+bool LayerPostProcessor::buildMaskCoverage(
     const LayerPostProcessRequest& request,
-    const Framebuffer* input_framebuffer,
-    LayerPostProcessStageResult* out_stage) {
-  if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
+    int width,
+    int height,
+    PreparedMaskCoverage* out_coverage) {
+  if (!out_coverage) {
     return false;
   }
-  *out_stage = {};
+  *out_coverage = {};
   if (!has_mask_stage(request)) {
     return true;
   }
-  if (!request.render_transform ||
-      !request.mask_sources ||
-      !ensureMaskTarget(
-          input_framebuffer->getWidth(),
-          input_framebuffer->getHeight())) {
+  if (!request.render_transform || !request.mask_sources ||
+      !ensureMaskTarget(width, height)) {
     return false;
   }
 
-  out_stage->kind = LayerStepKind::ApplyMask;
-  out_stage->input_framebuffer = input_framebuffer;
   const LayerMaskSourceInput* first_active_mask = nullptr;
   for (const LayerMaskSourceInput& mask_source : *request.mask_sources) {
     if (mask_source.slot.source_layer_id != 0u &&
@@ -406,9 +394,8 @@ bool LayerPostProcessor::executeMaskStage(
             request.render_transform,
             current_coverage,
             &mask_source.slot,
-            mask_source.source_framebuffer
-                ? &mask_source.render_transform
-                : nullptr,
+            mask_source.source_framebuffer ? &mask_source.render_transform
+                                           : nullptr,
             mask_source.source_framebuffer,
             current_output,
         })) {
@@ -419,19 +406,149 @@ bool LayerPostProcessor::executeMaskStage(
     current_output =
         current_output == &m_mask_output ? &m_mask_scratch : &m_mask_output;
   }
-  out_stage->executed = applied_any;
-  if (!applied_any) {
-    out_stage->output_framebuffer = input_framebuffer;
+
+  out_coverage->coverage_framebuffer = current_coverage;
+  out_coverage->apply_output_framebuffer = current_output;
+  out_coverage->applied_any = applied_any;
+  return true;
+}
+
+bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    Framebuffer* cache_write_target,
+    LayerPostProcessStageResult* out_stage) {
+  if (!request.cache_key ||
+      !out_stage ||
+      !input_framebuffer ||
+      !input_framebuffer->isValid()) {
+    return false;
+  }
+
+  Framebuffer* disk_target = cache_write_target;
+  if (!disk_target) {
+    return false;
+  }
+
+  if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
+    return false;
+  }
+  if (request.cache) {
+    request.cache->markFilled(*request.cache_key);
+  }
+  out_stage->output_framebuffer = disk_target;
+  out_stage->from_cache = true;
+  return true;
+}
+
+bool LayerPostProcessor::executeEffectStage(
+    const LayerPostProcessRequest& request,
+    const Framebuffer* input_framebuffer,
+    const Framebuffer* backdrop_framebuffer,
+    const Framebuffer* mask_framebuffer,
+    bool disable_cache,
+    LayerPostProcessStageResult* out_stage) {
+  if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
+    return false;
+  }
+  *out_stage = {};
+  if (!has_effect_stage(request)) {
     return true;
   }
+
+  out_stage->kind = LayerStepKind::ApplyEffects;
+  out_stage->input_framebuffer = input_framebuffer;
+  out_stage->executed = true;
+
+  const bool temporal_chain =
+      request.layer != nullptr &&
+      effect_chain_has_temporal_dependency(*request.layer);
+  const bool force_full_render =
+      disable_cache || debug_force_render_enabled() || temporal_chain;
+  Framebuffer* cache_write_target = nullptr;
+  if (!force_full_render && request.cache && request.cache_key) {
+    if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
+      out_stage->output_framebuffer = cached;
+      out_stage->from_cache = true;
+      return true;
+    }
+    cache_write_target = request.cache->acquireWriteTarget(
+        *request.cache_key,
+        input_framebuffer->getWidth(),
+        input_framebuffer->getHeight());
+  }
+  if (!force_full_render &&
+      cache_write_target &&
+      tryLoadEffectResultFromDiskCacheOrLocal(
+          request,
+          input_framebuffer,
+          cache_write_target,
+          out_stage)) {
+    return true;
+  }
+
+  const Framebuffer* effect_result = nullptr;
+  bool applied_effect = false;
+  if (!executeEffectChain(
+          *request.layer,
+          request.frame,
+          *input_framebuffer,
+          backdrop_framebuffer,
+          mask_framebuffer,
+          &applied_effect,
+          &effect_result)) {
+    return false;
+  }
+  if (!effect_result || !effect_result->isValid()) {
+    return false;
+  }
+
+  const Framebuffer* stage_output = effect_result;
+  if (!force_full_render && request.cache_key && cache_write_target) {
+    if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
+      request.cache->markFilled(*request.cache_key);
+      stage_output = cache_write_target;
+      out_stage->from_cache = true;
+    }
+  }
+  if (!force_full_render &&
+      applied_effect &&
+      request.cache &&
+      request.cache_key &&
+      !raster_source_is_being_drawn(request)) {
+    m_disk_cache.store(*request.cache_key, *stage_output);
+  }
+
+  out_stage->output_framebuffer = stage_output;
+  return true;
+}
+
+bool LayerPostProcessor::executeMaskStage(
+    const Framebuffer* input_framebuffer,
+    const PreparedMaskCoverage& coverage,
+    LayerPostProcessStageResult* out_stage) {
+  if (!out_stage || !input_framebuffer || !input_framebuffer->isValid()) {
+    return false;
+  }
+  *out_stage = {};
+  if (!coverage.applied_any) {
+    return true;
+  }
+  if (!coverage.coverage_framebuffer || !coverage.apply_output_framebuffer) {
+    return false;
+  }
+
+  out_stage->kind = LayerStepKind::ApplyMask;
+  out_stage->input_framebuffer = input_framebuffer;
   if (!m_mask_pass.applyCoverage(LayerMaskCoverageApplyRequest{
           input_framebuffer,
-          current_coverage,
-          current_output,
+          coverage.coverage_framebuffer,
+          coverage.apply_output_framebuffer,
       })) {
     return false;
   }
-  out_stage->output_framebuffer = current_output;
+  out_stage->executed = true;
+  out_stage->output_framebuffer = coverage.apply_output_framebuffer;
   return true;
 }
 
@@ -471,6 +588,8 @@ bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
     FrameTime frame,
     const Framebuffer& layer_source,
+    const Framebuffer* backdrop_framebuffer,
+    const Framebuffer* mask_framebuffer,
     bool* out_applied_effect,
     const Framebuffer** out_effect_result) {
   if (!out_effect_result) {
@@ -642,8 +761,8 @@ bool LayerPostProcessor::executeEffectChain(
       execute_request.operation = &operation;
       execute_request.runtime = runtime;
       execute_request.images.input = current_source;
-      execute_request.images.backdrop = nullptr;
-      execute_request.images.mask = nullptr;
+      execute_request.images.backdrop = backdrop_framebuffer;
+      execute_request.images.mask = mask_framebuffer;
       execute_request.images.previous = previous_input;
       execute_request.images.scratch_buffers = &instance.scratch_buffers;
       execute_request.time.time_seconds =

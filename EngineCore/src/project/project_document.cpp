@@ -1895,6 +1895,38 @@ Layer *create_composition_layer(ProjectDocument &document,
   return &parent->layers.back();
 }
 
+Layer *create_adjustment_layer(ProjectDocument &document,
+                               std::uint32_t composition_id,
+                               std::uint32_t label_slot) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition || label_slot > 16u) {
+    return nullptr;
+  }
+
+  const std::uint32_t layer_id = next_layer_id(*composition);
+  Layer layer;
+  layer.id = layer_id;
+  layer.name = "Adjustment " + std::to_string(layer_id);
+  layer.label_slot = label_slot;
+  layer.kind = LayerKind::Adjustment;
+  layer.visible = true;
+  layer.opacity = 1.0f;
+  layer.frame_range.start_frame = 0;
+  layer.frame_range.end_frame_exclusive =
+      static_cast<std::int64_t>(composition->duration_frames);
+  layer.transform.anchor = {static_cast<float>(composition->width) * 0.5f,
+                            static_cast<float>(composition->height) * 0.5f};
+  layer.render_revision = 1u;
+  layer.transform_revision = 1u;
+  layer.content_revision = 1u;
+
+  composition->layers.push_back(layer);
+  composition->active_layer_id = layer_id;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return &composition->layers.back();
+}
+
 Layer *create_media_layer(ProjectDocument &document,
                           std::uint32_t composition_id,
                           const MediaLayerContent &content,

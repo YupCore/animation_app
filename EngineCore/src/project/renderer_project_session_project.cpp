@@ -1163,6 +1163,22 @@ bool RendererProjectSession::createCompositionLayer(
   return true;
 }
 
+bool RendererProjectSession::createAdjustmentLayer(
+    Renderer &renderer, std::uint32_t composition_id, std::uint32_t label_slot,
+    std::uint32_t *out_layer_id) {
+  if (!m_hasActiveProject || !out_layer_id) {
+    return false;
+  }
+  Layer *layer = AnimationAPP::create_adjustment_layer(
+      m_projectDocument, composition_id, label_slot);
+  if (!layer) {
+    return false;
+  }
+  *out_layer_id = layer->id;
+  renderer.requestCompositionRender();
+  return true;
+}
+
 bool RendererProjectSession::importMediaFile(
     std::uint32_t composition_id, const std::string &path,
     std::vector<ImportedMediaSource> *out_sources) {

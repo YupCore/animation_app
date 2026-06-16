@@ -220,6 +220,9 @@ Layer *create_composition_layer(ProjectDocument &document,
                                 std::uint32_t parent_composition_id,
                                 std::uint32_t source_composition_id,
                                 std::uint32_t label_slot = 0u);
+Layer *create_adjustment_layer(ProjectDocument &document,
+                               std::uint32_t composition_id,
+                               std::uint32_t label_slot = 0u);
 Layer *create_media_layer(ProjectDocument &document,
                           std::uint32_t composition_id,
                           const MediaLayerContent &content,
