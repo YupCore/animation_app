@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.fast_blur",
+  "version": "1.0.0",
+  "name": "Fast Blur",
+  "shaderApi": "glsl-effect-v1",
+  "parameterGroups": [
+    {
+      "label": "Main",
+      "parameters": [
+        {
+          "id": "radiusX",
+          "type": "float",
+          "label": "Radius X",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 64.0,
+          "step": 0.25
+        },
+        {
+          "id": "radiusY",
+          "type": "float",
+          "label": "Radius Y",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 64.0,
+          "step": 0.25
+        },
+        {
+          "id": "repeatEdgePixels",
+          "type": "bool",
+          "label": "Repeat Edge Pixels",
+          "default": true
+        },
+        {
+          "id": "blendOpacity",
+          "type": "percent",
+          "label": "Blend Opacity",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01
+        }
+      ]
+    }
+  ],
+  "implementation": {
+    "operations": [
+      {
+        "id": "blur",
+        "op": "builtin.gaussianBlur",
+        "samples": {
+          "source": "input"
+        },
+        "settings": {
+          "radius": "$radiusX"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

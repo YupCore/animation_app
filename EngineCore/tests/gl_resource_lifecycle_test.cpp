@@ -7,8 +7,8 @@
 #include "brush_engine/brush_runtime_resources.h"
 #include "engine/engine_instance.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/overlays/brush_tip_preview_pass.h"
-#include "rendering/passes/effect_pass.h"
 #include "rendering/passes/present_pass.h"
 #include "rendering/raster/brush_program_set.h"
 #include "rendering/raster/paint_layer_runtime.h"
@@ -48,6 +48,25 @@ bool supports_shaders() {
     return GLAD_GL_VERSION_2_0 != 0 && glCreateShader != nullptr;
 }
 
+AnimationAPP::Effect make_color_multiply_effect(float r, float g, float b, float a) {
+    AnimationAPP::Effect effect;
+    effect.effect_id = "app.effects.color_multiply";
+    effect.enabled = true;
+    effect.parameters = {
+        {"multiplyR", r},
+        {"multiplyG", g},
+        {"multiplyB", b},
+        {"multiplyA", a},
+    };
+    effect.parameter_slots = {
+        "multiplyR",
+        "multiplyG",
+        "multiplyB",
+        "multiplyA",
+    };
+    return effect;
+}
+
 struct LifecycleUniformLayout {
     float value[4] = {};
 };
@@ -65,30 +84,6 @@ std::vector<unsigned char> read_single_pixel(const AnimationAPP::Framebuffer& fr
         return {};
     }
     return texture->read(0, 0, 1, 1);
-}
-
-bool smoke_effect_pass(AnimationAPP::EffectPass* pass) {
-    AnimationAPP::Framebuffer src;
-    AnimationAPP::Framebuffer dst;
-    if (!src.create("phase7_effect_src", AnimationAPP::make_composition_output_desc(1, 1)) ||
-        !dst.create("phase7_effect_dst", AnimationAPP::make_composition_output_desc(1, 1))) {
-        return false;
-    }
-    AnimationAPP::GlHelpers::clearFramebuffer(src, 0.8f, 0.5f, 0.25f, 1.0f);
-
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kColorMultiply;
-    effect.enabled = true;
-    effect.param0 = 0.5f;
-    effect.param1 = 0.5f;
-    effect.param2 = 1.0f;
-    effect.param3 = 1.0f;
-    if (!pass->applyColorMultiply(src, dst, effect, glm::mat4(1.0f))) {
-        return false;
-    }
-
-    const std::vector<unsigned char> pixel = read_single_pixel(dst);
-    return pixel.size() == 4u && pixel[0] > 80u && pixel[0] < 120u;
 }
 
 bool smoke_present_pass(AnimationAPP::PresentPass* pass) {
@@ -446,7 +441,7 @@ TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassInitializeCreateOwnVAO) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::EffectPass effect;
+    AnimationAPP::EffectExecutor effect;
     AnimationAPP::LayerCompositePass layer;
     AnimationAPP::PresentPass present;
     AnimationAPP::BrushTipPreviewPass preview;
@@ -478,7 +473,7 @@ TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassRecreateReplacesOwnVAO) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::EffectPass effect;
+    AnimationAPP::EffectExecutor effect;
     AnimationAPP::LayerCompositePass layer;
     AnimationAPP::PresentPass present;
     AnimationAPP::BrushTipPreviewPass preview;
@@ -517,7 +512,7 @@ TEST_F(GlLifecycleFixture, OwnedFullscreenTriangle_PassShutdownReleasesOwnVAO) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::EffectPass effect;
+    AnimationAPP::EffectExecutor effect;
     AnimationAPP::LayerCompositePass layer;
     AnimationAPP::PresentPass present;
     AnimationAPP::BrushTipPreviewPass preview;
@@ -547,12 +542,10 @@ TEST_F(GlLifecycleFixture, ContextLoss_PerPassTriangleRecreatesCleanly) {
         GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
     }
 
-    AnimationAPP::EffectPass effect;
+    AnimationAPP::EffectExecutor effect;
     ASSERT_TRUE(effect.initialize());
-    EXPECT_TRUE(smoke_effect_pass(&effect));
     effect.shutdown();
     ASSERT_TRUE(effect.recreate());
-    EXPECT_TRUE(smoke_effect_pass(&effect));
 
     AnimationAPP::LayerCompositePass layer;
     ASSERT_TRUE(layer.initialize());

@@ -120,7 +120,9 @@ bool EngineInstance::initEngine(const EngineInitParams *params) {
     }
   }
   if (!m_renderer) {
-    m_renderer = std::make_unique<Renderer>(m_projectSession);
+    m_renderer = std::make_unique<Renderer>(
+        m_projectSession,
+        &m_effectPackageIndex);
   }
   if (!m_renderer->initEngine(params)) {
     return false;
@@ -841,23 +843,6 @@ bool EngineInstance::getCompositionLayers(std::uint32_t composition_id,
                                                out_layers, layer_capacity);
 }
 
-bool EngineInstance::getLayerEffectStack(std::uint32_t composition_id,
-                                         std::uint32_t layer_id,
-                                         EngineLayerEffectList *out_list,
-                                         EngineLayerEffectSummary *out_effects,
-                                         std::uint32_t effect_capacity) const {
-  return m_projectSession.getLayerEffectStack(
-      composition_id, layer_id, out_list, out_effects, effect_capacity);
-}
-
-std::optional<std::string> EngineInstance::getEffectPackageListJson() const {
-  return m_effectPackageIndex.package_list_json();
-}
-
-std::optional<std::string> EngineInstance::getEffectDiagnosticsJson() const {
-  return m_effectPackageIndex.diagnostics_json();
-}
-
 bool EngineInstance::getLayerMaskSlots(std::uint32_t composition_id,
                                        std::uint32_t layer_id,
                                        EngineLayerMaskList *out_list,
@@ -1121,37 +1106,6 @@ bool EngineInstance::setPropertyKeyframeTangents(
     syncAudioPreviewState();
   }
   return changed;
-}
-
-bool EngineInstance::addLayerEffect(std::uint32_t composition_id,
-                                    std::uint32_t layer_id,
-                                    const Effect &effect,
-                                    std::uint32_t *out_effect_index) {
-  return m_projectSession.addLayerEffect(*m_renderer, composition_id, layer_id,
-                                         effect, out_effect_index);
-}
-
-bool EngineInstance::updateLayerEffect(std::uint32_t composition_id,
-                                       std::uint32_t layer_id,
-                                       std::uint32_t effect_index,
-                                       const Effect &effect) {
-  return m_projectSession.updateLayerEffect(*m_renderer, composition_id,
-                                            layer_id, effect_index, effect);
-}
-
-bool EngineInstance::removeLayerEffect(std::uint32_t composition_id,
-                                       std::uint32_t layer_id,
-                                       std::uint32_t effect_index) {
-  return m_projectSession.removeLayerEffect(*m_renderer, composition_id,
-                                            layer_id, effect_index);
-}
-
-bool EngineInstance::setLayerEffectEnabled(std::uint32_t composition_id,
-                                           std::uint32_t layer_id,
-                                           std::uint32_t effect_index,
-                                           bool enabled) {
-  return m_projectSession.setLayerEffectEnabled(
-      *m_renderer, composition_id, layer_id, effect_index, enabled);
 }
 
 bool EngineInstance::deleteLayer(std::uint32_t composition_id,

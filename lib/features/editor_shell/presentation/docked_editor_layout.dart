@@ -1,7 +1,6 @@
 import 'package:animation_app/features/editor_shell/application/active_editor_window_controller.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_dock_models.dart';
 import 'package:animation_app/features/editor_shell/presentation/active_editor_window_frame.dart';
-import 'package:animation_app/features/right_panel/presentation/right_fx_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_media_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/right_sidebar.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_panel.dart';
@@ -75,15 +74,6 @@ final List<_DockPanelMeta> _dockPanels = [
     widgetBuilder: _buildMediaPanel,
     defaultSize: AppDims.rightPanelSidebarWidth,
     iconBuilder: _mediaTabIcon,
-    groupWithRightTabs: true,
-  ),
-  _DockPanelMeta(
-    id: EditorDockPanelId.effects,
-    title: 'Effects',
-    windowTitleBuilder: _emptyWindowTitle,
-    widgetBuilder: _buildEffectsPanel,
-    defaultSize: AppDims.rightPanelSidebarWidth,
-    iconBuilder: _effectsTabIcon,
     groupWithRightTabs: true,
   ),
 ];
@@ -348,7 +338,6 @@ Widget _buildToolsPanel() => const Toolbar();
 Widget _buildTimelinePanel() => const TimelinePanel();
 Widget _buildPropertiesPanel() => const RightSidebar();
 Widget _buildMediaPanel() => const RightMediaPanel();
-Widget _buildEffectsPanel() => const RightFxPanel();
 
 Widget _toolsTabIcon(double size) =>
     m.Icon(m.Icons.handyman_rounded, size: size);
@@ -358,5 +347,3 @@ Widget _propertiesTabIcon(double size) =>
     m.Icon(m.Icons.settings_input_component_rounded, size: size);
 Widget _mediaTabIcon(double size) =>
     SvgPicture.asset(CustomIcon.picture, width: size, height: size);
-Widget _effectsTabIcon(double size) =>
-    SvgPicture.asset(CustomIcon.fx, width: size, height: size);

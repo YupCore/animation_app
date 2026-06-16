@@ -425,12 +425,6 @@ class EditorHotkeyDispatcher {
               .read(topMenuControllerProvider)
               .run(TopMenuActionId.toggleMediaPanel),
         );
-      case HotkeyCommandId.toggleEffectsPanel:
-        unawaited(
-          _ref
-              .read(topMenuControllerProvider)
-              .run(TopMenuActionId.toggleEffectsPanel),
-        );
       case HotkeyCommandId.resetLayout:
         unawaited(
           _ref.read(topMenuControllerProvider).run(TopMenuActionId.resetLayout),

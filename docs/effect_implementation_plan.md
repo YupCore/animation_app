@@ -74,6 +74,15 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - Delete in **Phase 3**. Preserve source under `docs/legacy/` as re-implementation reference only. Temporary loss of the old built-in runtime path is acceptable for this repo.
 - `EffectType`, `param0..param3`, old layer-effect bridge structs/methods, and Flutter `EngineEffectType.*`
   - Delete in **Phase 7** when the bridge/UI/runtime all speak package IDs + parameter maps end-to-end.
+- `EngineEffectType`, `EngineLayerEffectParams`, `EngineLayerEffectSummary`, `validate_layer_effect_params`, `MakeLegacyAbiEffect`, and any helper that translates package effects back into `effectType` / `param0..param3`
+  - Delete in **Phase 7** when the public bridge ABI flips to package IDs + parameter maps and `engine_get_layer_effect_stack` stops returning the 4-float summary shape.
+- `Effect::parameter_slots` and any native layer-effect animation/snapshot path that still addresses parameters by `(effect_index, component_index)`
+  - Deleted early during the legacy teardown after **Phase 4**. Do not reintroduce positional parameter-slot animation; later phases must continue toward `(effect_id, parameter_id)` only.
+- Temporary package-list / diagnostics / positional effect-mutation bridge wrappers that were only serving the torn-down legacy Flutter FX surface
+  - Deleted early during the legacy teardown after **Phase 4**. Keep the native package index/runtime, but do not preserve dead bridge/API forwarding methods unless a new package-driven UI actually needs them.
+- Positional effect-instance selection by `effect_index` (`update/remove/set-enabled` ABI calls and any runtime side table keyed by `(layer_id, effect_index)`)
+  - This is temporary instance-selection only, not the final parameter-addressing contract.
+  - Delete in the same phase that introduces stable effect instance ids. Do not preserve positional `effect_index` selection once a real instance-id contract exists.
 
 ---
 
@@ -309,7 +318,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
     ```
   - Replace `m_effect_output` / `m_effect_scratch` with a per-instance scratch FBO table
   - `executeEffectChain` (lines 402–484 of current cpp) is rewritten:
-    - Resolve `Layer::effect_stack` instances to `EffectInstanceState` lookups (kept in a side table on the post-processor, keyed by `(layer_id, effect_index)`, rebuilt when `mark_layer_effect_stack_changed` fires)
+    - Resolve `Layer::effect_stack` instances to `EffectInstanceState` lookups (temporarily kept in a side table on the post-processor, keyed by `(layer_id, effect_index)`, rebuilt when `mark_layer_effect_stack_changed` fires; this positional key is explicitly temporary and must be deleted when stable effect instance ids land)
     - For each effect: ensure runtime + instance state, then walk `implementation.operations` in order, calling `m_effect_executor->execute(...)` with the right sample bindings
     - Apply `boundsExpansionPx` (S27) by inflating the working FBO allocation and the dirty-rect hint
     - Apply `timeDependent` (S23) by reading `app_timeSeconds`/`app_frameIndex`/`app_frameRate` from the composition timeline and exposing them
@@ -477,16 +486,24 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
     - `engine_get_layer_effect_stack` returning JSON parameter maps per effect (replaces the 4-float-summary variant)
     - `engine_get_effect_package_list` (added in Phase 2, threaded here)
     - `engine_get_effect_diagnostics` (added in Phase 2)
+  - **DELETE** `EngineEffectType`, `EngineLayerEffectParams`, `EngineLayerEffectSummary`, their `*_defaults_v1()` helpers, and any validation path that exists only for the int + 4-float ABI.
 - **MODIFY** `EngineCore/src/engine_api.cpp`:
   - New thin wrappers + validation. JSON parsing of the parameter map.
+  - **DELETE** `MakeLegacyAbiEffect` and any old-shape effect translation branch.
 - **MODIFY** `EngineCore/src/engine/engine_instance.cpp`:
   - `add_layer_effect` resolves `package_id` against the `EffectPackageIndex`, instantiates an `EffectInstanceState`, pushes it onto the `Layer::effect_stack`.
   - `update_layer_effect` updates parameter values on the existing instance.
 - **MODIFY** `EngineCore/src/engine/engine_command_handler.cpp`:
-  - The `setPropertyKeyframe` binary command's `PropertyDomain::LayerEffectParameter` case now addresses `(effect_id, parameter_id)` not `(effect_index, component_index)`.
+  - If effect-parameter keyframing returns, it must land directly as `(effect_id, parameter_id)`. The old `PropertyDomain::LayerEffectParameter` path was deleted during the early legacy teardown and must not be restored.
+- **MODIFY** `EngineCore/include/project/effect.h`, `EngineCore/include/project/layer.h`, `EngineCore/src/project/project_document.cpp`, `EngineCore/src/project/renderer_project_session_project.cpp`, and `EngineCore/src/project/renderer_project_session_snapshot.cpp`:
+  - `Effect::parameter_slots` and all native `(effect_index, component_index)` effect-parameter addressing were already deleted during the early legacy teardown.
+  - Do not add any new snapshot/helper path that translates package effects back into legacy `effectType` / `param0..param3` summaries.
 - **MODIFY** `windows/runner/engine_plugin.cpp`:
   - Add 2 new method-channel methods: `addLayerEffect`, `updateLayerEffect` (the new shape). `getEffectPackageList` and `getEffectDiagnostics` were added in Phase 2.
   - **DELETE** the old `addLayerEffect` and `updateLayerEffect` parser branches (int + 4-float variants) — `AGENTS.md` cleanup bias. The legacy `removeLayerEffect` and `setLayerEffectEnabled` parser branches keep their existing shape (they don't carry effect data, no rename needed).
+- **BOUNDARY NOTE**:
+  - `effect_index` is still used here only as temporary positional instance selection for mutate/remove/enable flows.
+  - When a stable effect instance-id contract lands, delete `effect_index` from the bridge/API in that same phase rather than keeping both paths.
 - **MODIFY** `lib/shared/engine/engine_service.dart`:
   - **DELETE** `addLayerEffect` and `updateLayerEffect` (int + 4-float variants).
   - **ADD** `addLayerEffect(String packageId, String? version, Map<String, dynamic> parameters, {bool enabled = true})` returning the new `effectIndex`.
@@ -530,6 +547,8 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 - Flutter can list all bundled effects, add one to a layer, see manifest-driven parameters in the inspector, edit a parameter and see the render change, save and reload the project with the effect intact.
 - All references to `effectType: int`, `param0..param3`, `EngineEffectType.colorMultiply/fastBlur` are gone from Flutter.
+- Native code no longer contains `EngineEffectType`, `EngineLayerEffectParams`, `EngineLayerEffectSummary`, `MakeLegacyAbiEffect`, `legacy_effect_type_from_id`, `legacy_effect_slot_value`, or `Effect::parameter_slots`.
+- The only remaining layer-effect parameter addressing path is `(effect_id, parameter_id)`; no `(effect_index, component_index)` fallback remains for effects.
 
 ---
 
@@ -539,13 +558,13 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 ### Touches
 
-- **NEW** `EngineCore/assets/effects/app.effects.colorMultiply/`:
+- **NEW** `EngineCore/assets/effects/app.effects.color_multiply/`:
   - package replacement for the legacy color-multiply built-in
   - `effect.json`
   - `shaders/main.frag`
   - `assets/thumb.webp`
   - implementation should be informed by `docs/legacy/effect_color_multiply.frag`, but not constrained to copy its structure
-- **NEW** `EngineCore/assets/effects/app.effects.fastBlur/`:
+- **NEW** `EngineCore/assets/effects/app.effects.fast_blur/`:
   - package replacement for the legacy fast-blur built-in
   - `effect.json`
   - `shaders/blur.frag`
@@ -556,7 +575,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - `effect.json` matching S31 example
   - `shaders/main.frag` (straight-alpha aware per S31 hint about preserving `src.a`)
   - `assets/thumb.webp` (small 64×64)
-- **NEW** `EngineCore/assets/effects/app.effects.softGlow/`:
+- **NEW** `EngineCore/assets/effects/app.effects.soft_glow/`:
   - `effect.json` matching S32 example
   - `shaders/blur.frag` (single program with a `uTexelStep` direction uniform — the `builtin.gaussianBlur` op applies it twice, once horizontal once vertical, by setting `uTexelStep = (texel.w, 0)` then `(0, texel.h)`)
   - `shaders/composite.frag`
@@ -566,7 +585,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
   - Boots a real engine harness (existing test harness), loads a project with `app.effects.invert` on one layer, asserts rendered pixels differ from raw input in the expected way.
 - **NEW** `EngineCore/tests/effect_packages_e2e_test.cpp` (joins `engine_render_contract_tests`):
   - Same as above for the native path: load a project, render frame N at frame index 0, render frame N+1 after a parameter change, assert output cache is invalidated.
-- **NEW** `EngineCore/tests/test_assets/effect_packages/app.effects.invert/` and `…/app.effects.softGlow/`:
+- **NEW** `EngineCore/tests/test_assets/effect_packages/app.effects.invert/` and `…/app.effects.soft_glow/`:
   - Test-only copies of the bundled packages, for tests that need a deterministic fixture (no need to ship a separate dev fixture — reuse the shipped ones via `Utilities::getAssetsBasePath() + "/effects/..."` in tests).
 
 ### Out of scope
@@ -576,7 +595,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 
 ### Success criteria
 
-- `app.effects.colorMultiply`, `app.effects.fastBlur`, `app.effects.invert`, and `app.effects.softGlow` show up in the Effects Browser at app launch.
+- `app.effects.color_multiply`, `app.effects.fast_blur`, `app.effects.invert`, and `app.effects.soft_glow` show up in the Effects Browser at app launch.
 - Adding `app.effects.invert` to a layer with `amount=1.0` produces visible inversion in the viewport within one frame.
 - The existing `engine_render_contract_tests` and Flutter `test/features/right_panel/` tests still pass.
 - `flutter build windows --debug` builds clean.
@@ -589,7 +608,7 @@ Legacy pieces do **not** get deleted merely because an adjacent subsystem exists
 - **Per-effect scratch FBO lifetime**: scratch buffers live for the duration of the layer render. For temporal effects that read their own previous scratch across frames, this is wrong — but S24 says `previous` is the only cross-frame input, not scratch. Phase 4 honors that.
 - **Hash function choice**: FNV-1a-64 from `numeric_utils.h`. Non-cryptographic, ~no cost, runs once per engine init. Adequate for content-fingerprint cache invalidation; not a security boundary.
 - **Engine vs Flutter thumbnail path**: spec doesn't mandate which side renders the effect-browser thumbnails. Plan renders them in Flutter (existing `EngineRasterPayloadThumbnailHandle` pattern is the precedent). No new engine ABI for effect thumbnails.
-- **Multi-pass blur as two ops vs one op with two passes**: spec S20 keeps the operation list as the unit of execution, so `app.effects.softGlow` is two ops (`builtin.gaussianBlur` + `shader`). The builtin encapsulates the two-pass separable blur internally.
+- **Multi-pass blur as two ops vs one op with two passes**: spec S20 keeps the operation list as the unit of execution, so `app.effects.soft_glow` is two ops (`builtin.gaussianBlur` + `shader`). The builtin encapsulates the two-pass separable blur internally.
 - **Migration of any in-flight projects**: there are no in-flight user projects (early-stage). No migration tooling required.
 
 ## What This Plan Intentionally Does Not Add

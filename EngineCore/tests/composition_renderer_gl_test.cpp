@@ -4,7 +4,6 @@
 
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/passes/effect_pass.h"
 
 #include <gtest/gtest.h>
 

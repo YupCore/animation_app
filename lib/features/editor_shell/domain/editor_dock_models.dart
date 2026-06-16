@@ -1,4 +1,4 @@
-enum EditorDockPanelId { tools, viewport, timeline, properties, media, effects }
+enum EditorDockPanelId { tools, viewport, timeline, properties, media }
 
 class EditorDockState {
   const EditorDockState({
@@ -7,7 +7,6 @@ class EditorDockState {
     required this.timelineVisible,
     required this.propertiesVisible,
     required this.mediaVisible,
-    required this.effectsVisible,
     this.layoutRevision = 0,
   });
 
@@ -17,7 +16,6 @@ class EditorDockState {
       timelineVisible = true,
       propertiesVisible = true,
       mediaVisible = true,
-      effectsVisible = true,
       layoutRevision = 0;
 
   final bool toolsVisible;
@@ -25,7 +23,6 @@ class EditorDockState {
   final bool timelineVisible;
   final bool propertiesVisible;
   final bool mediaVisible;
-  final bool effectsVisible;
   final int layoutRevision;
 
   bool visible(EditorDockPanelId panelId) {
@@ -40,8 +37,6 @@ class EditorDockState {
         return propertiesVisible;
       case EditorDockPanelId.media:
         return mediaVisible;
-      case EditorDockPanelId.effects:
-        return effectsVisible;
     }
   }
 
@@ -51,7 +46,6 @@ class EditorDockState {
     bool? timelineVisible,
     bool? propertiesVisible,
     bool? mediaVisible,
-    bool? effectsVisible,
     int? layoutRevision,
   }) {
     return EditorDockState(
@@ -60,7 +54,6 @@ class EditorDockState {
       timelineVisible: timelineVisible ?? this.timelineVisible,
       propertiesVisible: propertiesVisible ?? this.propertiesVisible,
       mediaVisible: mediaVisible ?? this.mediaVisible,
-      effectsVisible: effectsVisible ?? this.effectsVisible,
       layoutRevision: layoutRevision ?? this.layoutRevision,
     );
   }

@@ -246,12 +246,16 @@ std::uint64_t apply_layer_stack_frame_overlay(
             hash,
             static_cast<std::uint64_t>(evaluated_effects.size()));
         for (const Effect& effect : evaluated_effects) {
-            hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
+            hash = hash_combine_string(hash, effect.effect_id);
+            hash = hash_combine_string(hash, effect.version);
+            hash = hash_combine_string(hash, effect.package_hash);
             hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-            hash = hash_combine(hash, float_bits(effect.param0));
-            hash = hash_combine(hash, float_bits(effect.param1));
-            hash = hash_combine(hash, float_bits(effect.param2));
-            hash = hash_combine(hash, float_bits(effect.param3));
+            hash = hash_combine(hash, effect.time_dependent ? 1u : 0u);
+            hash = hash_combine(hash, effect.samples_previous ? 1u : 0u);
+            for (const auto& parameter : effect.parameters) {
+                hash = hash_combine_string(hash, parameter.first);
+                hash = hash_combine(hash, hash_effect_parameter_value(parameter.second));
+            }
         }
     }
     return hash;
@@ -266,12 +270,16 @@ std::uint64_t effect_revision_for_frame(
     const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
     hash = hash_combine(hash, static_cast<std::uint64_t>(effects.size()));
     for (const Effect& effect : effects) {
-        hash = hash_combine(hash, static_cast<std::uint64_t>(effect.type));
+        hash = hash_combine_string(hash, effect.effect_id);
+        hash = hash_combine_string(hash, effect.version);
+        hash = hash_combine_string(hash, effect.package_hash);
         hash = hash_combine(hash, effect.enabled ? 1u : 0u);
-        hash = hash_combine(hash, float_bits(effect.param0));
-        hash = hash_combine(hash, float_bits(effect.param1));
-        hash = hash_combine(hash, float_bits(effect.param2));
-        hash = hash_combine(hash, float_bits(effect.param3));
+        hash = hash_combine(hash, effect.time_dependent ? 1u : 0u);
+        hash = hash_combine(hash, effect.samples_previous ? 1u : 0u);
+        for (const auto& parameter : effect.parameters) {
+            hash = hash_combine_string(hash, parameter.first);
+            hash = hash_combine(hash, hash_effect_parameter_value(parameter.second));
+        }
     }
     return hash;
 }

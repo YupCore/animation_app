@@ -74,12 +74,6 @@ EngineStatus validate_audio_layer_create_params(
     const char* context,
     EngineApiErrorSink error_sink);
 
-EngineStatus validate_layer_effect_params(
-    const EngineLayerEffectParams* params,
-    const char* context,
-    EngineApiErrorSink error_sink,
-    bool require_effect_index);
-
 EngineStatus validate_paint_layer_exposure_options_params(
     const EnginePaintLayerExposureOptionsParams* params,
     const char* context,

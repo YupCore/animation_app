@@ -116,10 +116,6 @@ private:
                             EngineCompositionLayerList *out_list,
                             EngineLayerSummary *out_layers,
                             std::uint32_t layer_capacity) const;
-  bool getLayerEffectStack(std::uint32_t composition_id, std::uint32_t layer_id,
-                           EngineLayerEffectList *out_list,
-                           EngineLayerEffectSummary *out_effects,
-                           std::uint32_t effect_capacity) const;
   bool getLayerMaskSlots(std::uint32_t composition_id, std::uint32_t layer_id,
                          EngineLayerMaskList *out_list,
                          EngineLayerMaskSlotSummary *out_slots,
@@ -289,17 +285,6 @@ private:
       AnimationTangentMode out_tangent_mode, float in_tangent_slope,
       float out_tangent_slope, float in_tangent_frame_delta,
       float out_tangent_frame_delta);
-  bool addLayerEffect(Renderer &renderer, std::uint32_t composition_id,
-                      std::uint32_t layer_id, const Effect &effect,
-                      std::uint32_t *out_effect_index);
-  bool updateLayerEffect(Renderer &renderer, std::uint32_t composition_id,
-                         std::uint32_t layer_id, std::uint32_t effect_index,
-                         const Effect &effect);
-  bool removeLayerEffect(Renderer &renderer, std::uint32_t composition_id,
-                         std::uint32_t layer_id, std::uint32_t effect_index);
-  bool setLayerEffectEnabled(Renderer &renderer, std::uint32_t composition_id,
-                             std::uint32_t layer_id, std::uint32_t effect_index,
-                             bool enabled);
   bool deleteLayer(Renderer &renderer, std::uint32_t composition_id,
                    std::uint32_t layer_id);
   bool deleteLayerForUndo(Renderer &renderer, std::uint32_t composition_id,

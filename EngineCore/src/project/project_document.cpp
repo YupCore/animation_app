@@ -596,10 +596,6 @@ bool layer_supports_property_channel(const Layer &layer, PropertyDomain domain,
                              component_index)) {
     return true;
   }
-  if (domain == PropertyDomain::LayerEffectParameter) {
-    return slot_index < layer.effect_stack.effects.size() &&
-           component_index < 4u;
-  }
   if (domain == PropertyDomain::LayerMask) {
     return slot_index < layer.masks.size() && component_index < 2u;
   }
@@ -661,24 +657,6 @@ float evaluated_layer_channel_value(const Layer &layer, FrameTime frame,
                                     PropertyDomain domain,
                                     std::uint32_t slot_index,
                                     std::uint32_t component_index) {
-  if (domain == PropertyDomain::LayerEffectParameter) {
-    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
-    if (slot_index >= effects.size()) {
-      return 0.0f;
-    }
-    switch (component_index) {
-    case 0u:
-      return effects[slot_index].param0;
-    case 1u:
-      return effects[slot_index].param1;
-    case 2u:
-      return effects[slot_index].param2;
-    case 3u:
-      return effects[slot_index].param3;
-    default:
-      return 0.0f;
-    }
-  }
   if (domain == PropertyDomain::LayerMask) {
     const std::vector<LayerMaskSlot> slots =
         evaluate_layer_mask_slots(layer, frame);
@@ -724,9 +702,7 @@ float evaluated_layer_channel_value(const Layer &layer, FrameTime frame,
 
 void mark_layer_animation_changed(Composition &composition, Layer &layer,
                                   PropertyDomain domain) {
-  if (domain == PropertyDomain::LayerEffectParameter) {
-    ++layer.effect_stack.revision;
-  } else if (domain == PropertyDomain::LayerMask) {
+  if (domain == PropertyDomain::LayerMask) {
     ++layer.content_revision;
   } else {
     ++layer.transform_revision;

@@ -121,7 +121,6 @@ inline bool is_supported_media_timing_mode(MediaTimingMode mode) {
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
-  LayerEffectParameter = 2u,
   LayerAudio = 3u,
   LayerMask = 4u
 };
@@ -855,9 +854,7 @@ inline bool is_supported_layer_animation_property_address(
           &channel_id)) {
     return true;
   }
-  return (domain == PropertyDomain::LayerEffectParameter &&
-          component_index < 4u) ||
-         (domain == PropertyDomain::LayerMask &&
+  return (domain == PropertyDomain::LayerMask &&
           component_index < 2u);
 }
 
@@ -1226,55 +1223,10 @@ inline std::vector<Effect> evaluate_layer_effects(
     const Layer& layer,
     FrameTime frame,
     bool* out_has_animated_value = nullptr) {
-  bool has_animated_value = false;
-  std::vector<Effect> effects = layer.effect_stack.effects;
-  for (std::uint32_t effect_index = 0u;
-       effect_index < effects.size();
-       ++effect_index) {
-    Effect& effect = effects[effect_index];
-    for (std::uint32_t component_index = 0u;
-         component_index < 4u;
-         ++component_index) {
-      const AnimationChannel* channel = find_animation_channel(
-          layer.animation,
-          PropertyDomain::LayerEffectParameter,
-          effect_index,
-          component_index);
-      if (!channel || channel->keyframes.empty()) {
-        continue;
-      }
-      has_animated_value = true;
-      const float fallback_value = component_index == 0u
-          ? effect.param0
-          : component_index == 1u
-          ? effect.param1
-          : component_index == 2u
-          ? effect.param2
-          : effect.param3;
-      const float value =
-          evaluate_animation_channel(*channel, frame, fallback_value);
-      switch (component_index) {
-        case 0u:
-          effect.param0 = value;
-          break;
-        case 1u:
-          effect.param1 = value;
-          break;
-        case 2u:
-          effect.param2 = value;
-          break;
-        case 3u:
-          effect.param3 = value;
-          break;
-        default:
-          break;
-      }
-    }
-  }
   if (out_has_animated_value) {
-    *out_has_animated_value = has_animated_value;
+    *out_has_animated_value = false;
   }
-  return effects;
+  return layer.effect_stack.effects;
 }
 
 inline std::vector<LayerMaskSlot> evaluate_layer_mask_slots(
@@ -1327,11 +1279,13 @@ struct EvaluatedEffectsCacheKey {
   std::uint32_t layer_id = 0u;
   std::int64_t frame_units = 0;
   std::uint64_t effect_stack_revision = 0u;
+  std::uint64_t effect_package_signature = 0u;
 
   bool operator==(const EvaluatedEffectsCacheKey& other) const {
     return layer_id == other.layer_id &&
            frame_units == other.frame_units &&
-           effect_stack_revision == other.effect_stack_revision;
+           effect_stack_revision == other.effect_stack_revision &&
+           effect_package_signature == other.effect_package_signature;
   }
 };
 
@@ -1341,6 +1295,8 @@ struct EvaluatedEffectsCacheKeyHash {
     h ^= static_cast<std::size_t>(key.frame_units) +
          0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
     h ^= static_cast<std::size_t>(key.effect_stack_revision) +
+         0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    h ^= static_cast<std::size_t>(key.effect_package_signature) +
          0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
     return h;
   }
@@ -1358,8 +1314,20 @@ inline const std::vector<Effect>& evaluate_layer_effects_cached(
     EvaluatedEffectsCache& cache,
     const Layer& layer,
     FrameTime frame) {
+  std::uint64_t effect_package_signature = 0u;
+  for (const Effect& effect : layer.effect_stack.effects) {
+    effect_package_signature = hash_combine_string(
+        effect_package_signature == 0u ? kHashSeed64 : effect_package_signature,
+        effect.package_hash);
+    effect_package_signature = hash_combine(
+        effect_package_signature,
+        effect.time_dependent ? 1u : 0u);
+  }
   const EvaluatedEffectsCacheKey key{
-      layer.id, frame.to_frame_units(), layer.effect_stack.revision};
+      layer.id,
+      frame.to_frame_units(),
+      layer.effect_stack.revision,
+      effect_package_signature};
   auto it = cache.find(key);
   if (it != cache.end()) {
     return it->second;

@@ -12,11 +12,9 @@ import 'binary/binary_writer.dart';
 import 'bridge_transport_metrics.dart';
 import 'engine_defaults.dart';
 import 'engine_audio_models.dart';
-import 'engine_effect_package.dart';
 import 'engine_export_models.dart';
 import 'engine_frame_library.dart';
 import 'engine_input.dart';
-import 'engine_layer_effect_snapshot.dart';
 import 'engine_layer_snapshot.dart';
 import 'engine_media_models.dart';
 import 'engine_presentation_status.dart';
@@ -506,23 +504,6 @@ class EngineTransformOverride {
     'scaleY': scaleY,
     'rotationRadians': rotationRadians,
   };
-}
-
-enum EngineEffectType {
-  colorMultiply(0),
-  fastBlur(1);
-
-  const EngineEffectType(this.value);
-  final int value;
-
-  static EngineEffectType fromValue(int value) {
-    for (final type in EngineEffectType.values) {
-      if (type.value == value) {
-        return type;
-      }
-    }
-    throw const FormatException('unsupported effect type');
-  }
 }
 
 enum EngineRasterCelEditOperation {
@@ -1672,169 +1653,6 @@ class EngineService extends _$EngineService {
     });
   }
 
-  Future<int> addLayerEffect({
-    required int compositionId,
-    required int layerId,
-    required EngineEffectType effectType,
-    bool enabled = true,
-    double param0 = 1.0,
-    double param1 = 1.0,
-    double param2 = 1.0,
-    double param3 = 1.0,
-  }) async {
-    _requireProjectReady();
-    final result = await _invokeLifecycleResult('addLayerEffect', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'effectType': effectType.value,
-      'enabled': enabled,
-      'param0': param0,
-      'param1': param1,
-      'param2': param2,
-      'param3': param3,
-    });
-    return _readRequiredResponseId(result, 'addLayerEffect', 'effectIndex');
-  }
-
-  Future<void> updateLayerEffect({
-    required int compositionId,
-    required int layerId,
-    required int effectIndex,
-    required EngineEffectType effectType,
-    bool enabled = true,
-    double param0 = 1.0,
-    double param1 = 1.0,
-    double param2 = 1.0,
-    double param3 = 1.0,
-  }) async {
-    _requireProjectReady();
-    await _invokeLifecycleStatus('updateLayerEffect', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'effectIndex': effectIndex,
-      'effectType': effectType.value,
-      'enabled': enabled,
-      'param0': param0,
-      'param1': param1,
-      'param2': param2,
-      'param3': param3,
-    });
-  }
-
-  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async {
-    _requireInitialized();
-    final result = await _invokeLifecycleResult(
-      'getEffectPackageList',
-      const {},
-    );
-    final payload = _readRequiredLifecycleJsonList(
-      result,
-      operation: 'getEffectPackageList',
-      field: 'packagesJson',
-    );
-    return List<EngineEffectPackageInfo>.unmodifiable(
-      payload.map(EngineEffectPackageInfo.fromMethodChannelMap),
-    );
-  }
-
-  Future<List<EngineEffectDiagnostic>> getEffectDiagnostics() async {
-    _requireInitialized();
-    final result = await _invokeLifecycleResult(
-      'getEffectDiagnostics',
-      const {},
-    );
-    final payload = _readRequiredLifecycleJsonList(
-      result,
-      operation: 'getEffectDiagnostics',
-      field: 'diagnosticsJson',
-    );
-    return List<EngineEffectDiagnostic>.unmodifiable(
-      payload.map(EngineEffectDiagnostic.fromMethodChannelMap),
-    );
-  }
-
-  Future<void> removeLayerEffect({
-    required int compositionId,
-    required int layerId,
-    required int effectIndex,
-  }) async {
-    _requireProjectReady();
-    await _invokeLifecycleStatus('removeLayerEffect', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'effectIndex': effectIndex,
-    });
-  }
-
-  Future<void> setLayerEffectEnabled({
-    required int compositionId,
-    required int layerId,
-    required int effectIndex,
-    required bool enabled,
-  }) async {
-    _requireProjectReady();
-    await _invokeLifecycleStatus('setLayerEffectEnabled', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-      'effectIndex': effectIndex,
-      'enabled': enabled,
-    });
-  }
-
-  Future<void> setLayerEffectKeyframe({
-    required int compositionId,
-    required int layerId,
-    required int effectIndex,
-    required int parameterIndex,
-    int? frameIndex,
-    int? timeUnit,
-    required double value,
-  }) {
-    if (parameterIndex < 0 || parameterIndex > 3) {
-      throw ArgumentError.value(
-        parameterIndex,
-        'parameterIndex',
-        'must be between 0 and 3',
-      );
-    }
-    return setPropertyKeyframe(
-      compositionId: compositionId,
-      layerId: layerId,
-      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-      slotIndex: effectIndex,
-      componentIndex: parameterIndex,
-      frameIndex: frameIndex,
-      timeUnits: timeUnit,
-      value: value,
-    );
-  }
-
-  Future<void> removeLayerEffectKeyframe({
-    required int compositionId,
-    required int layerId,
-    required int effectIndex,
-    required int parameterIndex,
-    List<int>? frames,
-    List<int>? timeUnits,
-  }) {
-    if (parameterIndex < 0 || parameterIndex > 3) {
-      throw ArgumentError.value(
-        parameterIndex,
-        'parameterIndex',
-        'must be between 0 and 3',
-      );
-    }
-    return deletePropertyKeyframes(
-      compositionId: compositionId,
-      layerId: layerId,
-      domain: EngineAnimatedPropertyDomain.layerEffectParameter,
-      slotIndex: effectIndex,
-      componentIndex: parameterIndex,
-      frames: frames,
-      timeUnits: timeUnits,
-    );
-  }
-
   Future<(int compositionId, int layerId)> precomposeLayers({
     required int compositionId,
     required List<int> layerIds,
@@ -2448,61 +2266,6 @@ class EngineService extends _$EngineService {
       'compositionId': compositionId,
     });
     return EngineCompositionLayerList.readFromLifecycleResult(result);
-  }
-
-  Future<EngineLayerEffectStackSnapshot> getLayerEffectStack(
-    int compositionId,
-    int layerId,
-  ) async {
-    final result = await _invokeLifecycleResult('getLayerEffectStack', {
-      'compositionId': compositionId,
-      'layerId': layerId,
-    });
-    return EngineLayerEffectStackSnapshot.readFromLifecycleResult(result);
-  }
-
-  List<Map<dynamic, dynamic>> _readRequiredLifecycleJsonList(
-    Object? result, {
-    required String operation,
-    required String field,
-  }) {
-    if (result is! Map) {
-      throw PlatformException(
-        code: 'BAD_ENGINE_RESPONSE',
-        message: '$operation response has unexpected shape.',
-        details: result,
-      );
-    }
-    final rawJson = result[field];
-    if (rawJson is! String) {
-      throw PlatformException(
-        code: 'BAD_ENGINE_RESPONSE',
-        message: '$operation response missing $field.',
-        details: result,
-      );
-    }
-
-    final decoded = jsonDecode(rawJson);
-    if (decoded is! List) {
-      throw PlatformException(
-        code: 'BAD_ENGINE_RESPONSE',
-        message: '$operation $field must decode to a list.',
-        details: rawJson,
-      );
-    }
-
-    return decoded
-        .map((entry) {
-          if (entry is! Map) {
-            throw PlatformException(
-              code: 'BAD_ENGINE_RESPONSE',
-              message: '$operation list contains a non-map entry.',
-              details: rawJson,
-            );
-          }
-          return entry;
-        })
-        .toList(growable: false);
   }
 
   Future<EngineLayerMaskStackSnapshot> getLayerMaskStack(

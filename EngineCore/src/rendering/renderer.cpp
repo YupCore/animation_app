@@ -56,10 +56,15 @@ void commitDirtyFlags(
 
 } // namespace
 
-Renderer::Renderer(RendererProjectSession& project_session)
+Renderer::Renderer(
+    RendererProjectSession& project_session,
+    const EffectPackageIndex* effect_package_index)
     : m_projectSession(project_session),
+      m_effectPackageIndex(effect_package_index),
       m_compositionRenderer(
-          &m_layerCompositePass, &m_effectPass) {}
+          &m_layerCompositePass,
+          &m_effectExecutor,
+          effect_package_index) {}
 
 Renderer::~Renderer()
 {
@@ -568,8 +573,9 @@ bool Renderer::reloadAllShaders()
     ENGINE_LOG("Renderer::reloadAllShaders - reloading all shaders from disk");
     bool ok = true;
 
-    if (!m_effectPass.reloadShaders()) {
-        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - EffectPass reload failed");
+    m_compositionRenderer.invalidateEffectRuntimes();
+    if (!m_effectExecutor.recreate()) {
+        ENGINE_LOG_ERROR("Renderer::reloadAllShaders - EffectExecutor reload failed");
         ok = false;
     }
     if (!m_presentation.reloadPassShaders()) {

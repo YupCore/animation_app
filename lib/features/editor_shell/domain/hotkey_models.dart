@@ -59,7 +59,6 @@ enum HotkeyCommandId {
   toggleTimelinePanel,
   togglePropertiesPanel,
   toggleMediaPanel,
-  toggleEffectsPanel,
   resetLayout,
   reloadShaders,
 }
@@ -262,11 +261,6 @@ const Map<HotkeyCommandId, HotkeyBinding> defaultHotkeyBindings = {
     ctrl: true,
     alt: true,
   ),
-  HotkeyCommandId.toggleEffectsPanel: HotkeyBinding(
-    key: '6',
-    ctrl: true,
-    alt: true,
-  ),
   HotkeyCommandId.resetLayout: HotkeyBinding(key: '0', ctrl: true, alt: true),
   HotkeyCommandId.reloadShaders: HotkeyBinding(
     key: 'F5',
@@ -346,7 +340,6 @@ const Map<String, HotkeyCommandId> hotkeyCommandIniNames = {
   'toggleTimelinePanel': HotkeyCommandId.toggleTimelinePanel,
   'togglePropertiesPanel': HotkeyCommandId.togglePropertiesPanel,
   'toggleMediaPanel': HotkeyCommandId.toggleMediaPanel,
-  'toggleEffectsPanel': HotkeyCommandId.toggleEffectsPanel,
   'resetLayout': HotkeyCommandId.resetLayout,
   'reloadShaders': HotkeyCommandId.reloadShaders,
 };

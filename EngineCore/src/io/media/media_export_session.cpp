@@ -5,11 +5,13 @@
 #include "io/media/ffmpeg_utils.h"
 #include "io/media/codec_capability_probe.h"
 #include "common/log.h"
+#include "common/utilities.h"
+#include "project/effect_package_index.h"
 #include "project/renderer_project_session.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
-#include "rendering/passes/effect_pass.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/passes/present_pass.h"
 #include "rendering/presentation/renderer_presentation.h"
 
@@ -1170,8 +1172,12 @@ struct MediaExportSession::Impl {
     };
 
     LayerCompositePass layer_composite_pass;
-    EffectPass effect_pass;
-    CompositionRenderer composition_renderer{&layer_composite_pass, &effect_pass};
+    EffectPackageIndex effect_package_index;
+    EffectExecutor effect_executor;
+    CompositionRenderer composition_renderer{
+        &layer_composite_pass,
+        &effect_executor,
+        &effect_package_index};
     RendererPresentation presentation;
     FrameCache frame_cache;
     FrameCacheConfig frame_cache_config = make_frame_cache_config();
@@ -1225,7 +1231,7 @@ struct MediaExportSession::Impl {
             frame_cache.shutdown();
             composition_renderer.shutdown();
             presentation.shutdown();
-            effect_pass.shutdown();
+            effect_executor.shutdown();
             layer_composite_pass.shutdown();
         }
     }
@@ -1300,8 +1306,11 @@ struct MediaExportSession::Impl {
             ENGINE_LOG_ERROR("MediaExportSession - layer composite pass init failed");
             return false;
         }
-        if (!effect_pass.initialize()) {
-            ENGINE_LOG_ERROR("MediaExportSession - effect pass init failed");
+        effect_package_index.rebuild(
+            std::filesystem::path(Utilities::getAssetsBasePath()) / "effects",
+            std::filesystem::path(Utilities::getAssetsBasePath()) / "effects" / "user");
+        if (!effect_executor.initialize()) {
+            ENGINE_LOG_ERROR("MediaExportSession - effect executor init failed");
             return false;
         }
         if (!presentation.initialize()) {

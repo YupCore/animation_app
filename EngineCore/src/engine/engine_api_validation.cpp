@@ -20,12 +20,9 @@ static_assert(sizeof(EngineImportedMediaSummary) == 192, "Imported media summary
 static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire size drifted");
 static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
 static_assert(sizeof(EngineAudioLayerCreateParams) == 96, "Audio layer create params wire size drifted");
-static_assert(sizeof(EngineLayerEffectParams) == 56, "Layer effect params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
 static_assert(sizeof(EngineLayerSummary) == 280, "Layer summary wire size drifted");
 static_assert(sizeof(EngineLayerMaskSlotSummary) == 64, "Layer mask slot summary wire size drifted");
-static_assert(sizeof(EngineLayerEffectList) == 40, "Layer effect list wire size drifted");
-static_assert(sizeof(EngineLayerEffectSummary) == 56, "Layer effect summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");
 static_assert(sizeof(EngineAnimatedPropertyGroup) == 40, "Animated property group wire size drifted");
@@ -608,56 +605,6 @@ EngineStatus validate_audio_layer_create_params(
     if (params->reserved0 != 0u ||
         params->reserved1 != 0u ||
         params->reserved2 != 0u) {
-        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    return ENGINE_STATUS_OK;
-}
-
-EngineStatus validate_layer_effect_params(
-    const EngineLayerEffectParams* params,
-    const char* context,
-    EngineApiErrorSink error_sink,
-    bool require_effect_index)
-{
-    const std::string prefix =
-        prefix_or_default(context, "engine_layer_effect");
-    if (!params) {
-        set_engine_api_error(error_sink, prefix + ": null params");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->struct_size < sizeof(EngineLayerEffectParams)) {
-        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->version != ENGINE_LAYER_EFFECT_PARAMS_VERSION_1) {
-        set_engine_api_error(error_sink, prefix + ": unsupported params version");
-        return ENGINE_STATUS_UNSUPPORTED;
-    }
-    if (params->composition_id == 0u || params->layer_id == 0u) {
-        set_engine_api_error(error_sink, prefix + ": composition_id and layer_id must be > 0");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (require_effect_index && params->effect_index == (std::numeric_limits<std::uint32_t>::max)()) {
-        set_engine_api_error(error_sink, prefix + ": effect_index is invalid");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->effect_type > static_cast<std::uint32_t>(ENGINE_EFFECT_TYPE_FAST_BLUR)) {
-        set_engine_api_error(error_sink, prefix + ": unsupported effect_type");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->enabled > 1u) {
-        set_engine_api_error(error_sink, prefix + ": enabled must be 0 or 1");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (!std::isfinite(params->param0) ||
-        !std::isfinite(params->param1) ||
-        !std::isfinite(params->param2) ||
-        !std::isfinite(params->param3)) {
-        set_engine_api_error(error_sink, prefix + ": effect params must be finite");
-        return ENGINE_STATUS_INVALID_ARGUMENT;
-    }
-    if (params->reserved0 != 0u || params->reserved1 != 0u) {
         set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }

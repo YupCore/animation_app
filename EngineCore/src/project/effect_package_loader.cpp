@@ -1,5 +1,7 @@
 #include "project/effect_package_loader.h"
 
+#include "common/utilities.h"
+
 #include <fstream>
 #include <set>
 
@@ -447,20 +449,41 @@ void validate_assets_and_programs(
 
 bool parse_include_name(
     const std::string& line,
+    bool* out_is_app_include,
     std::string* out_include_path) {
   const std::size_t include_pos = line.find("#include");
   if (include_pos == std::string::npos) {
     return false;
   }
+
   const std::size_t quote_begin = line.find('"', include_pos);
-  if (quote_begin == std::string::npos) {
+  const std::size_t angle_begin = line.find('<', include_pos);
+  if (quote_begin != std::string::npos &&
+      (angle_begin == std::string::npos || quote_begin < angle_begin)) {
+    const std::size_t quote_end = line.find('"', quote_begin + 1u);
+    if (quote_end == std::string::npos) {
+      return false;
+    }
+    if (out_is_app_include != nullptr) {
+      *out_is_app_include = false;
+    }
+    *out_include_path =
+        line.substr(quote_begin + 1u, quote_end - quote_begin - 1u);
+    return true;
+  }
+
+  if (angle_begin == std::string::npos) {
     return false;
   }
-  const std::size_t quote_end = line.find('"', quote_begin + 1u);
-  if (quote_end == std::string::npos) {
+  const std::size_t angle_end = line.find('>', angle_begin + 1u);
+  if (angle_end == std::string::npos) {
     return false;
   }
-  *out_include_path = line.substr(quote_begin + 1u, quote_end - quote_begin - 1u);
+  if (out_is_app_include != nullptr) {
+    *out_is_app_include = true;
+  }
+  *out_include_path =
+      line.substr(angle_begin + 1u, angle_end - angle_begin - 1u);
   return true;
 }
 
@@ -487,11 +510,36 @@ void dfs_shader_includes(
   std::ifstream input(normalized);
   std::string line;
   while (std::getline(input, line)) {
+    bool is_app_include = false;
     std::string include_name;
-    if (!parse_include_name(line, &include_name)) {
+    if (!parse_include_name(line, &is_app_include, &include_name)) {
       continue;
     }
     const std::filesystem::path include_path(include_name);
+    if (is_app_include) {
+      if (include_path.generic_string().rfind("app/", 0u) != 0u) {
+        add_diagnostic(
+            context,
+            "include",
+            field_path,
+            "unsupported engine include '" + include_path.generic_string() +
+                "'");
+        continue;
+      }
+      const std::filesystem::path engine_include_path =
+          (std::filesystem::path(Utilities::getAssetsBasePath()) / "shaders" /
+           include_path)
+              .lexically_normal();
+      if (!std::filesystem::is_regular_file(engine_include_path)) {
+        add_diagnostic(
+            context,
+            "include",
+            field_path,
+            "engine include file does not exist '" +
+                include_path.generic_string() + "'");
+      }
+      continue;
+    }
     if (!validate_relative_path(context, include_path, field_path, true)) {
       continue;
     }

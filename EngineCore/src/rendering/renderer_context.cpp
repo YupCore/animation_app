@@ -38,7 +38,7 @@ void Renderer::shutdown()
     m_frameCache.shutdown();
     m_thumbnailRenderer.shutdown();
     m_presentation.shutdown();
-    m_effectPass.shutdown();
+    m_effectExecutor.shutdown();
     m_layerCompositePass.shutdown();
 
     GlHelpers::shutdownScratchFbo();
@@ -82,7 +82,7 @@ void Renderer::onContextLost()
     }
     m_frameCache.shutdown();
     m_projectSession.m_brushToolState.releaseGpuResourcesForContextLoss();
-    m_effectPass.shutdown();
+    m_effectExecutor.shutdown();
     m_layerCompositePass.shutdown();
     m_viewportOverlay.shutdown();
     GlHelpers::shutdownScratchFbo();
@@ -125,8 +125,9 @@ void Renderer::onContextRestored()
     if (!m_layerCompositePass.recreate()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - layer composite pass recreation failed");
     }
-    if (!m_effectPass.recreate()) {
-        ENGINE_LOG_ERROR("Renderer::onContextRestored - effect pass recreation failed");
+    m_compositionRenderer.invalidateEffectRuntimes();
+    if (!m_effectExecutor.recreate()) {
+        ENGINE_LOG_ERROR("Renderer::onContextRestored - effect executor recreation failed");
     }
     if (!m_presentation.recreatePass()) {
         ENGINE_LOG_ERROR("Renderer::onContextRestored - present pass recreation failed");
@@ -177,8 +178,8 @@ bool Renderer::initEngine(const EngineInitParams* params)
         ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");
         return false;
     }
-    if (!m_effectPass.initialize()) {
-        ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize effect pass");
+    if (!m_effectExecutor.initialize()) {
+        ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize effect executor");
         return false;
     }
     if (!m_presentation.initialize()) {

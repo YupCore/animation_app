@@ -2,6 +2,7 @@
 
 #include "gl_test_fixture.h"
 
+#include "effect_test_packages.h"
 #include "assets/asset_resolver.h"
 #include "project/composition.h"
 #include "project/effect.h"
@@ -10,8 +11,8 @@
 #include "rendering/composition/disk_frame_cache.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
+#include "rendering/effects/effect_executor.h"
 #include "gpu/gl_helpers.h"
-#include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "common/utilities.h"
 
@@ -67,6 +68,52 @@ AnimationAPP::Framebuffer make_rgba8_framebuffer(const char* name, int width, in
         name,
         AnimationAPP::make_output_rgba8_desc(width, height)));
     return framebuffer;
+}
+
+AnimationAPP::Effect make_color_multiply_effect(
+    float r,
+    float g,
+    float b,
+    float a) {
+    AnimationAPP::Effect effect;
+    effect.effect_id = "app.effects.color_multiply";
+    effect.enabled = true;
+    effect.parameters = {
+        {"multiplyR", r},
+        {"multiplyG", g},
+        {"multiplyB", b},
+        {"multiplyA", a},
+    };
+    effect.parameter_slots = {
+        "multiplyR",
+        "multiplyG",
+        "multiplyB",
+        "multiplyA",
+    };
+    return effect;
+}
+
+AnimationAPP::Effect make_fast_blur_effect(
+    float radius_x,
+    float radius_y,
+    bool repeat_edge,
+    float blend_opacity) {
+    AnimationAPP::Effect effect;
+    effect.effect_id = "app.effects.fast_blur";
+    effect.enabled = true;
+    effect.parameters = {
+        {"radiusX", radius_x},
+        {"radiusY", radius_y},
+        {"repeatEdgePixels", repeat_edge},
+        {"blendOpacity", AnimationAPP::EffectPercentValue{blend_opacity}},
+    };
+    effect.parameter_slots = {
+        "radiusX",
+        "radiusY",
+        "repeatEdgePixels",
+        "blendOpacity",
+    };
+    return effect;
 }
 
 void upload_top_to_bottom_rgba8(
@@ -255,21 +302,20 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
 
     AnimationAPP::Layer layer;
     layer.id = 31u;
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kFastBlur;
-    effect.param0 = 2.0f;
-    effect.param1 = 2.0f;
-    effect.param2 = 1.0f;
-    effect.param3 = 1.0f;
+    AnimationAPP::Effect effect = make_fast_blur_effect(2.0f, 2.0f, true, 1.0f);
     layer.effect_stack.add(effect);
 
     AnimationAPP::FrameCache cache_a;
     ASSERT_TRUE(cache_a.initialize(make_cache_config()));
     cache_a.beginFrameTick();
 
-    AnimationAPP::EffectPass effect_pass;
-    ASSERT_TRUE(effect_pass.initialize());
-    AnimationAPP::LayerPostProcessor processor_a(&effect_pass);
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+    AnimationAPP::LayerPostProcessor processor_a(
+        &effect_executor,
+        &effect_package_index);
 
     AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
     key.output_width = 5u;
@@ -290,7 +336,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*output_a);
 
     processor_a.shutdown();
-    effect_pass.shutdown();
+    effect_executor.shutdown();
 
     AnimationAPP::FrameCache cache_b;
     ASSERT_TRUE(cache_b.initialize(make_cache_config()));
@@ -326,21 +372,21 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
 
     AnimationAPP::Layer layer;
     layer.id = 32u;
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kColorMultiply;
-    effect.param0 = 0.25f;
-    effect.param1 = 0.5f;
-    effect.param2 = 0.75f;
-    effect.param3 = 1.0f;
+    AnimationAPP::Effect effect =
+        make_color_multiply_effect(0.25f, 0.5f, 0.75f, 1.0f);
     layer.effect_stack.add(effect);
 
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize(make_cache_config()));
     cache.beginFrameTick();
 
-    AnimationAPP::EffectPass effect_pass;
-    ASSERT_TRUE(effect_pass.initialize());
-    AnimationAPP::LayerPostProcessor writer(&effect_pass);
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+    AnimationAPP::LayerPostProcessor writer(
+        &effect_executor,
+        &effect_package_index);
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
     const AnimationAPP::Framebuffer* written_output = nullptr;
@@ -359,7 +405,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*written_output);
 
     writer.shutdown();
-    effect_pass.shutdown();
+    effect_executor.shutdown();
 
     AnimationAPP::LayerPostProcessor reader_without_cache;
     const AnimationAPP::Framebuffer* disk_output = nullptr;
@@ -387,12 +433,8 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
 
     AnimationAPP::Layer layer;
     layer.id = 33u;
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kColorMultiply;
-    effect.param0 = 0.8f;
-    effect.param1 = 0.3f;
-    effect.param2 = 0.1f;
-    effect.param3 = 1.0f;
+    AnimationAPP::Effect effect =
+        make_color_multiply_effect(0.8f, 0.3f, 0.1f, 1.0f);
     layer.effect_stack.add(effect);
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
@@ -400,9 +442,13 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
     std::error_code ec;
     fs::remove(path, ec);
 
-    AnimationAPP::EffectPass effect_pass;
-    ASSERT_TRUE(effect_pass.initialize());
-    AnimationAPP::LayerPostProcessor processor(&effect_pass);
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+    AnimationAPP::LayerPostProcessor processor(
+        &effect_executor,
+        &effect_package_index);
 
     const AnimationAPP::Framebuffer* output = nullptr;
     ASSERT_TRUE(processor.process(

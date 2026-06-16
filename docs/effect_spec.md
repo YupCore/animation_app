@@ -1743,7 +1743,7 @@ Because the color contract is straight alpha, full invert should invert relative
 ```json
 {
   "schemaVersion": 1,
-  "id": "app.effects.softGlow",
+  "id": "app.effects.soft_glow",
   "version": "1.0.0",
   "name": "Soft Glow",
   "shaderApi": "glsl-effect-v1",

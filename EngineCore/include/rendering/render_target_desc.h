@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gpu/framebuffer_desc.h"
+#include "project/effect_package.h"
 
 namespace AnimationAPP {
 
@@ -118,6 +119,55 @@ inline FramebufferDesc make_filter_scratch_desc(int width, int height) {
             GL_CLAMP_TO_EDGE,
             ResourceUsageIntent::MaskTarget));
     return desc;
+}
+
+inline FramebufferDesc make_effect_scratch_desc(
+    int width,
+    int height,
+    EffectScratchFormat format) {
+    switch (format) {
+    case EffectScratchFormat::Rgba8:
+        return make_framebuffer_desc(make_texture_desc(
+            width,
+            height,
+            GL_RGBA8,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            GL_LINEAR,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::TransientRenderTarget));
+    case EffectScratchFormat::R8:
+        return make_framebuffer_desc(make_texture_desc(
+            width,
+            height,
+            GL_R8,
+            GL_RED,
+            GL_UNSIGNED_BYTE,
+            GL_NEAREST,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::TransientRenderTarget));
+    case EffectScratchFormat::R16f:
+        return make_framebuffer_desc(make_texture_desc(
+            width,
+            height,
+            GL_R16F,
+            GL_RED,
+            GL_FLOAT,
+            GL_NEAREST,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::TransientRenderTarget));
+    case EffectScratchFormat::Rgba16f:
+    default:
+        return make_framebuffer_desc(make_texture_desc(
+            width,
+            height,
+            GL_RGBA16F,
+            GL_RGBA,
+            GL_FLOAT,
+            GL_LINEAR,
+            GL_CLAMP_TO_EDGE,
+            ResourceUsageIntent::TransientRenderTarget));
+    }
 }
 
 } // namespace AnimationAPP

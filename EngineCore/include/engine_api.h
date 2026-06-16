@@ -209,11 +209,6 @@ typedef enum {
 } EngineBlendMode;
 
 typedef enum {
-  ENGINE_EFFECT_TYPE_COLOR_MULTIPLY = 0,
-  ENGINE_EFFECT_TYPE_FAST_BLUR = 1,
-} EngineEffectType;
-
-typedef enum {
   ENGINE_EXPOSURE_CREATION_HOLD_UNTIL_NEXT = 0,
   ENGINE_EXPOSURE_CREATION_SINGLE_FRAME = 1,
   ENGINE_EXPOSURE_CREATION_FIXED_EXPOSURE = 2,
@@ -570,65 +565,6 @@ engine_layer_mask_slot_defaults_v1(void) {
   summary.mode = (uint32_t)ENGINE_LAYER_MASK_MODE_ADD;
   summary.reserved1 = 0u;
   summary.reserved2 = 0u;
-  return summary;
-}
-
-typedef struct {
-  uint32_t struct_size;
-  uint32_t version;
-  uint32_t composition_id;
-  uint32_t layer_id;
-  uint32_t effect_count;
-  uint32_t reserved0;
-  uint64_t reserved1;
-  uint64_t reserved2;
-} EngineLayerEffectList;
-
-static inline EngineLayerEffectList engine_layer_effect_list_defaults_v1(void) {
-  EngineLayerEffectList list = {0};
-  list.struct_size = (uint32_t)sizeof(EngineLayerEffectList);
-  list.version = ENGINE_LAYER_EFFECT_LIST_VERSION_1;
-  list.composition_id = 0u;
-  list.layer_id = 0u;
-  list.effect_count = 0u;
-  list.reserved0 = 0u;
-  list.reserved1 = 0u;
-  list.reserved2 = 0u;
-  return list;
-}
-
-typedef struct {
-  uint32_t struct_size;
-  uint32_t version;
-  uint32_t composition_id;
-  uint32_t layer_id;
-  uint32_t effect_index;
-  uint32_t effect_type;
-  uint32_t enabled;
-  uint32_t reserved0;
-  float param0;
-  float param1;
-  float param2;
-  float param3;
-  uint64_t reserved1;
-} EngineLayerEffectSummary;
-
-static inline EngineLayerEffectSummary
-engine_layer_effect_summary_defaults_v1(void) {
-  EngineLayerEffectSummary summary = {0};
-  summary.struct_size = (uint32_t)sizeof(EngineLayerEffectSummary);
-  summary.version = ENGINE_LAYER_EFFECT_SUMMARY_VERSION_1;
-  summary.composition_id = 0u;
-  summary.layer_id = 0u;
-  summary.effect_index = 0u;
-  summary.effect_type = (uint32_t)ENGINE_EFFECT_TYPE_COLOR_MULTIPLY;
-  summary.enabled = 1u;
-  summary.reserved0 = 0u;
-  summary.param0 = 1.0f;
-  summary.param1 = 1.0f;
-  summary.param2 = 1.0f;
-  summary.param3 = 1.0f;
-  summary.reserved1 = 0u;
   return summary;
 }
 
@@ -1052,41 +988,6 @@ engine_audio_layer_properties_defaults_v1(void) {
   properties.reserved0 = 0u;
   properties.reserved1 = 0u;
   return properties;
-}
-
-typedef struct {
-  uint32_t struct_size;
-  uint32_t version;
-  uint32_t composition_id;
-  uint32_t layer_id;
-  uint32_t effect_index;
-  uint32_t effect_type;
-  uint32_t enabled;
-  uint32_t reserved0;
-  float param0;
-  float param1;
-  float param2;
-  float param3;
-  uint64_t reserved1;
-} EngineLayerEffectParams;
-
-static inline EngineLayerEffectParams
-engine_layer_effect_params_defaults_v1(void) {
-  EngineLayerEffectParams params = {0};
-  params.struct_size = (uint32_t)sizeof(EngineLayerEffectParams);
-  params.version = ENGINE_LAYER_EFFECT_PARAMS_VERSION_1;
-  params.composition_id = 0u;
-  params.layer_id = 0u;
-  params.effect_index = 0u;
-  params.effect_type = (uint32_t)ENGINE_EFFECT_TYPE_COLOR_MULTIPLY;
-  params.enabled = 1u;
-  params.reserved0 = 0u;
-  params.param0 = 1.0f;
-  params.param1 = 1.0f;
-  params.param2 = 1.0f;
-  params.param3 = 1.0f;
-  params.reserved1 = 0u;
-  return params;
 }
 
 typedef struct {
@@ -2134,10 +2035,6 @@ engine_hardware_caps_initialize(void *handle,
                                 EngineHardwareCapsReprobeResult *out_result);
 size_t engine_hardware_caps_json(void *handle, char *out_buffer,
                                  size_t out_buffer_size);
-size_t engine_get_effect_package_list(void *handle, char *out_json,
-                                      uint32_t json_capacity);
-size_t engine_get_effect_diagnostics(void *handle, char *out_json,
-                                     uint32_t json_capacity);
 EngineStatus engine_start_media_export(void *handle,
                                        const EngineMediaExportRequest *request);
 EngineStatus engine_poll_media_export(void *handle,
@@ -2231,19 +2128,6 @@ EngineStatus engine_reset_transform_override(void *handle,
 EngineStatus engine_pick_viewport_transform_target(
     void *handle, uint32_t coordinate_space, float x, float y,
     EngineViewportTransformPickResult *out_result);
-EngineStatus engine_add_layer_effect(void *handle,
-                                     const EngineLayerEffectParams *params,
-                                     uint32_t *out_effect_index);
-EngineStatus engine_update_layer_effect(void *handle,
-                                        const EngineLayerEffectParams *params);
-EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
-                                        uint32_t layer_id,
-                                        uint32_t effect_index);
-EngineStatus engine_set_layer_effect_enabled(void *handle,
-                                             uint32_t composition_id,
-                                             uint32_t layer_id,
-                                             uint32_t effect_index,
-                                             uint32_t enabled);
 EngineStatus engine_precompose_layers(void *handle, uint32_t composition_id,
                                       const uint32_t *layer_ids,
                                       uint32_t layer_count, const char *name,
@@ -2303,10 +2187,6 @@ EngineStatus engine_reorder_layer_mask(void *handle, uint32_t composition_id,
                                        uint32_t target_layer_id,
                                        uint64_t slot_id,
                                        uint64_t before_slot_id);
-EngineStatus engine_get_layer_effect_stack(
-    void *handle, uint32_t composition_id, uint32_t layer_id,
-    EngineLayerEffectList *out_list, EngineLayerEffectSummary *out_effects,
-    uint32_t effect_capacity);
 EngineStatus engine_get_composition_timeline(
     void *handle, uint32_t composition_id,
     EngineCompositionTimeline *out_timeline,

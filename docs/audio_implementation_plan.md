@@ -223,8 +223,8 @@ Property additions:
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
-  LayerEffectParameter = 2u,
   LayerAudio = 3u,
+  LayerMask = 4u,
 };
 ```
 

@@ -4,6 +4,7 @@
 #include "rendering/composition/composition_compositor.h"
 #include "rendering/composition/composition_layer_renderer.h"
 #include "rendering/composition/composition_layer_source_resolver.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/composition/layer_composite_pass.h"
@@ -18,6 +19,7 @@
 
 namespace AnimationAPP {
 
+class EffectPackageIndex;
 namespace media { struct HardwareCapabilities; }
 
 struct LastCompositionRenderInfo {
@@ -61,7 +63,8 @@ public:
 
     CompositionRenderer(
         LayerCompositePass* layer_composite_pass,
-        EffectPass* effect_pass = nullptr);
+        EffectExecutor* effect_executor = nullptr,
+        const EffectPackageIndex* effect_package_index = nullptr);
 
     bool initialize();
     void shutdown();
@@ -92,6 +95,7 @@ public:
     const LastCompositionRenderInfo& lastRenderInfo() const;
     MediaSourceResolver& mediaSourceResolver() { return m_media_source_resolver; }
     void reloadMediaShaders();
+    void invalidateEffectRuntimes();
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);

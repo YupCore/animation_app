@@ -3,6 +3,7 @@
 #include "gl_test_fixture.h"
 #include "gl_test_scopes.h"
 
+#include "effect_test_packages.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stamp_packing.h"
 #include "common/constants.h"
@@ -20,8 +21,8 @@
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/overlays/brush_tip_preview_pass.h"
-#include "rendering/passes/effect_pass.h"
 #include "rendering/passes/present_pass.h"
 #include "rendering/presentation/renderer_presentation.h"
 #include "rendering/raster/paint_edit_session.h"
@@ -104,6 +105,50 @@ std::filesystem::path uniquePath(const char *stem, const char *ext) {
       std::chrono::steady_clock::now().time_since_epoch().count());
   return std::filesystem::temp_directory_path() /
          (std::string(stem) + "_" + std::to_string(stamp) + ext);
+}
+
+AnimationAPP::Effect make_color_multiply_effect(float r,
+                                                float g,
+                                                float b,
+                                                float a) {
+  AnimationAPP::Effect effect;
+  effect.effect_id = "app.effects.color_multiply";
+  effect.enabled = true;
+  effect.parameters = {
+      {"multiplyR", r},
+      {"multiplyG", g},
+      {"multiplyB", b},
+      {"multiplyA", a},
+  };
+  effect.parameter_slots = {
+      "multiplyR",
+      "multiplyG",
+      "multiplyB",
+      "multiplyA",
+  };
+  return effect;
+}
+
+AnimationAPP::Effect make_fast_blur_effect(float radius_x,
+                                           float radius_y,
+                                           bool repeat_edge,
+                                           float blend_opacity) {
+  AnimationAPP::Effect effect;
+  effect.effect_id = "app.effects.fast_blur";
+  effect.enabled = true;
+  effect.parameters = {
+      {"radiusX", radius_x},
+      {"radiusY", radius_y},
+      {"repeatEdgePixels", repeat_edge},
+      {"blendOpacity", AnimationAPP::EffectPercentValue{blend_opacity}},
+  };
+  effect.parameter_slots = {
+      "radiusX",
+      "radiusY",
+      "repeatEdgePixels",
+      "blendOpacity",
+  };
+  return effect;
 }
 
 void append_be32(std::vector<std::uint8_t> *out, std::uint32_t value) {
@@ -10090,21 +10135,20 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
   bindings.push_back(AnimationAPP::RasterLayerBinding{
       composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
 
-  AnimationAPP::Effect effect;
-  effect.type = AnimationAPP::EffectType::kColorMultiply;
-  effect.enabled = true;
-  effect.param0 = 0.5f;
-  effect.param1 = 1.0f;
-  effect.param2 = 1.0f;
-  effect.param3 = 1.0f;
+  AnimationAPP::Effect effect =
+      make_color_multiply_effect(0.5f, 1.0f, 1.0f, 1.0f);
   layer->effect_stack.add(effect);
 
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-  AnimationAPP::EffectPass effect_pass;
-  ASSERT_TRUE(effect_pass.initialize());
-  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass,
-                                                         &effect_pass);
+  AnimationAPP::EffectExecutor effect_executor;
+  ASSERT_TRUE(effect_executor.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(
+      &composite_pass,
+      &effect_executor,
+      &effect_package_index);
   ASSERT_TRUE(composition_renderer.initialize());
 
   AnimationAPP::RasterLayerRuntimeLookup lookup;
@@ -10163,13 +10207,7 @@ TEST_F(WglOpenGLFixture, EffectParameterTimelineSummaryIncludesBlurChannel) {
       AnimationAPP::find_layer_by_id(*composition, layer_id);
   ASSERT_NE(layer, nullptr);
 
-  AnimationAPP::Effect blur;
-  blur.type = AnimationAPP::EffectType::kFastBlur;
-  blur.enabled = true;
-  blur.param0 = 1.0f;
-  blur.param1 = 1.0f;
-  blur.param2 = 1.0f;
-  blur.param3 = 1.0f;
+  AnimationAPP::Effect blur = make_fast_blur_effect(1.0f, 1.0f, true, 1.0f);
   const std::size_t blur_index = layer->effect_stack.add(blur);
   ASSERT_EQ(blur_index, 0u);
 
@@ -10275,21 +10313,20 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
   bindings.push_back(AnimationAPP::RasterLayerBinding{
       composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
 
-  AnimationAPP::Effect effect;
-  effect.type = AnimationAPP::EffectType::kColorMultiply;
-  effect.enabled = true;
-  effect.param0 = 1.0f;
-  effect.param1 = 1.0f;
-  effect.param2 = 1.0f;
-  effect.param3 = 1.0f;
+  AnimationAPP::Effect effect =
+      make_color_multiply_effect(1.0f, 1.0f, 1.0f, 1.0f);
   const std::size_t effect_index = layer->effect_stack.add(effect);
 
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-  AnimationAPP::EffectPass effect_pass;
-  ASSERT_TRUE(effect_pass.initialize());
-  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass,
-                                                         &effect_pass);
+  AnimationAPP::EffectExecutor effect_executor;
+  ASSERT_TRUE(effect_executor.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(
+      &composite_pass,
+      &effect_executor,
+      &effect_package_index);
   ASSERT_TRUE(composition_renderer.initialize());
 
   AnimationAPP::FrameCache cache;
@@ -10312,8 +10349,14 @@ TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
       readTexturePixel(first_output->getColorTexture()->getID(), 2, 2);
   ASSERT_EQ(before_pixel.size(), 4u);
 
-  ASSERT_TRUE(
-      layer->effect_stack.set_params(effect_index, 0.25f, 0.25f, 0.25f, 1.0f));
+  ASSERT_TRUE(layer->effect_stack.set_params(
+      effect_index,
+      {
+          {"multiplyR", 0.25f},
+          {"multiplyG", 0.25f},
+          {"multiplyB", 0.25f},
+          {"multiplyA", 1.0f},
+      }));
   ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
   const AnimationAPP::Framebuffer *second_output =
       composition_renderer.currentOutput();
@@ -10367,31 +10410,25 @@ TEST_F(WglOpenGLFixture,
   bindings.push_back(AnimationAPP::RasterLayerBinding{
       composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
 
-  AnimationAPP::Effect effect_one;
-  effect_one.type = AnimationAPP::EffectType::kColorMultiply;
-  effect_one.enabled = true;
-  effect_one.param0 = 0.5f;
-  effect_one.param1 = 1.0f;
-  effect_one.param2 = 1.0f;
-  effect_one.param3 = 1.0f;
+  AnimationAPP::Effect effect_one =
+      make_color_multiply_effect(0.5f, 1.0f, 1.0f, 1.0f);
   const std::size_t effect_one_index = layer->effect_stack.add(effect_one);
 
-  AnimationAPP::Effect effect_two;
-  effect_two.type = AnimationAPP::EffectType::kColorMultiply;
-  effect_two.enabled = true;
-  effect_two.param0 = 1.0f;
-  effect_two.param1 = 0.5f;
-  effect_two.param2 = 1.0f;
-  effect_two.param3 = 1.0f;
+  AnimationAPP::Effect effect_two =
+      make_color_multiply_effect(1.0f, 0.5f, 1.0f, 1.0f);
   const std::size_t effect_two_index = layer->effect_stack.add(effect_two);
   ASSERT_NE(effect_one_index, effect_two_index);
 
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-  AnimationAPP::EffectPass effect_pass;
-  ASSERT_TRUE(effect_pass.initialize());
-  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass,
-                                                         &effect_pass);
+  AnimationAPP::EffectExecutor effect_executor;
+  ASSERT_TRUE(effect_executor.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(
+      &composite_pass,
+      &effect_executor,
+      &effect_package_index);
   ASSERT_TRUE(composition_renderer.initialize());
 
   AnimationAPP::FrameCache cache;
@@ -10419,8 +10456,14 @@ TEST_F(WglOpenGLFixture,
   EXPECT_GE(first_stats.misses, 1u);
   EXPECT_GE(first_stats.stores, 1u);
 
-  ASSERT_TRUE(layer->effect_stack.set_params(effect_two_index, 1.0f, 0.25f,
-                                             1.0f, 1.0f));
+  ASSERT_TRUE(layer->effect_stack.set_params(
+      effect_two_index,
+      {
+          {"multiplyR", 1.0f},
+          {"multiplyG", 0.25f},
+          {"multiplyB", 1.0f},
+          {"multiplyA", 1.0f},
+      }));
   cache.beginFrameTick();
   ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
   const AnimationAPP::Framebuffer *second_output =
@@ -10500,21 +10543,19 @@ TEST_F(WglOpenGLFixture,
   bindings.push_back(AnimationAPP::RasterLayerBinding{
       composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
 
-  AnimationAPP::Effect blur;
-  blur.type = AnimationAPP::EffectType::kFastBlur;
-  blur.enabled = true;
-  blur.param0 = 1.0f;
-  blur.param1 = 1.0f;
-  blur.param2 = 1.0f;
-  blur.param3 = 1.0f;
+  AnimationAPP::Effect blur = make_fast_blur_effect(1.0f, 1.0f, true, 1.0f);
   const std::size_t blur_index = layer->effect_stack.add(blur);
 
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-  AnimationAPP::EffectPass effect_pass;
-  ASSERT_TRUE(effect_pass.initialize());
-  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass,
-                                                         &effect_pass);
+  AnimationAPP::EffectExecutor effect_executor;
+  ASSERT_TRUE(effect_executor.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(
+      &composite_pass,
+      &effect_executor,
+      &effect_package_index);
   ASSERT_TRUE(composition_renderer.initialize());
 
   AnimationAPP::FrameCache cache;
@@ -10545,8 +10586,14 @@ TEST_F(WglOpenGLFixture,
   EXPECT_GE(first_stats.misses, 1u);
   EXPECT_GE(first_stats.stores, 1u);
 
-  ASSERT_TRUE(
-      layer->effect_stack.set_params(blur_index, 3.0f, 3.0f, 1.0f, 1.0f));
+  ASSERT_TRUE(layer->effect_stack.set_params(
+      blur_index,
+      {
+          {"radiusX", 3.0f},
+          {"radiusY", 3.0f},
+          {"repeatEdgePixels", true},
+          {"blendOpacity", AnimationAPP::EffectPercentValue{1.0f}},
+      }));
   cache.beginFrameTick();
   ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
   const AnimationAPP::Framebuffer *second_output =
@@ -10629,13 +10676,7 @@ TEST_F(WglOpenGLFixture,
   bindings.push_back(AnimationAPP::RasterLayerBinding{
       composition->id, layer->id, raster.exposures.front().drawing_id, 0u});
 
-  AnimationAPP::Effect blur;
-  blur.type = AnimationAPP::EffectType::kFastBlur;
-  blur.enabled = true;
-  blur.param0 = 1.0f;
-  blur.param1 = 1.0f;
-  blur.param2 = 1.0f;
-  blur.param3 = 1.0f;
+  AnimationAPP::Effect blur = make_fast_blur_effect(1.0f, 1.0f, true, 1.0f);
   const std::size_t blur_index = layer->effect_stack.add(blur);
 
   ASSERT_TRUE(AnimationAPP::toggle_layer_property_animation(
@@ -10648,12 +10689,16 @@ TEST_F(WglOpenGLFixture,
       static_cast<std::uint32_t>(blur_index), 0u, AnimationAPP::FrameTime{6},
       3.0f));
 
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
   AnimationAPP::LayerCompositePass composite_pass;
   ASSERT_TRUE(composite_pass.initialize());
-  AnimationAPP::EffectPass effect_pass;
-  ASSERT_TRUE(effect_pass.initialize());
-  AnimationAPP::CompositionRenderer composition_renderer(&composite_pass,
-                                                         &effect_pass);
+  AnimationAPP::EffectExecutor effect_executor;
+  ASSERT_TRUE(effect_executor.initialize());
+  AnimationAPP::CompositionRenderer composition_renderer(
+      &composite_pass,
+      &effect_executor,
+      &effect_package_index);
   ASSERT_TRUE(composition_renderer.initialize());
 
   AnimationAPP::FrameCache cache;

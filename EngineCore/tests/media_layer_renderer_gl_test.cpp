@@ -1,11 +1,12 @@
 #include "assets/asset_uri.h"
+#include "effect_test_packages.h"
 #include "test_image_write.h"
 #include "io/media/media_importer.h"
 #include "project/project_document.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/layer_composite_pass.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/media/media_frame_upload_cache.h"
-#include "rendering/passes/effect_pass.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/raster/raster_layer_runtime.h"
@@ -44,6 +45,52 @@ fs::path unique_folder(const char* stem) {
         std::chrono::steady_clock::now().time_since_epoch().count());
     return fs::temp_directory_path() /
            (std::string(stem) + "_" + std::to_string(stamp));
+}
+
+AnimationAPP::Effect make_color_multiply_effect(
+    float r,
+    float g,
+    float b,
+    float a) {
+    AnimationAPP::Effect effect;
+    effect.effect_id = "app.effects.color_multiply";
+    effect.enabled = true;
+    effect.parameters = {
+        {"multiplyR", r},
+        {"multiplyG", g},
+        {"multiplyB", b},
+        {"multiplyA", a},
+    };
+    effect.parameter_slots = {
+        "multiplyR",
+        "multiplyG",
+        "multiplyB",
+        "multiplyA",
+    };
+    return effect;
+}
+
+AnimationAPP::Effect make_fast_blur_effect(
+    float radius_x,
+    float radius_y,
+    bool repeat_edge,
+    float blend_opacity) {
+    AnimationAPP::Effect effect;
+    effect.effect_id = "app.effects.fast_blur";
+    effect.enabled = true;
+    effect.parameters = {
+        {"radiusX", radius_x},
+        {"radiusY", radius_y},
+        {"repeatEdgePixels", repeat_edge},
+        {"blendOpacity", AnimationAPP::EffectPercentValue{blend_opacity}},
+    };
+    effect.parameter_slots = {
+        "radiusX",
+        "radiusY",
+        "repeatEdgePixels",
+        "blendOpacity",
+    };
+    return effect;
 }
 
 AnimationAPP::ImageRgba8 make_solid(
@@ -263,14 +310,18 @@ std::array<unsigned char, 4u> render_pixel(
     int x,
     int y,
     const AnimationAPP::RasterLayerRuntimeLookup* runtime_lookup = nullptr,
-    bool wait_for_content = false) {
+    bool wait_for_content = false,
+    const AnimationAPP::EffectPackageIndex* effect_package_index = nullptr) {
     AnimationAPP::LayerCompositePass composite_pass;
     EXPECT_TRUE(composite_pass.initialize());
 
-    AnimationAPP::EffectPass effect_pass;
-    EXPECT_TRUE(effect_pass.initialize());
+    AnimationAPP::EffectExecutor effect_executor;
+    EXPECT_TRUE(effect_executor.initialize());
 
-    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    AnimationAPP::CompositionRenderer renderer(
+        &composite_pass,
+        &effect_executor,
+        effect_package_index);
     EXPECT_TRUE(renderer.initialize());
 
     const AnimationAPP::RasterLayerRuntimeLookup empty_runtime_lookup{};
@@ -321,7 +372,7 @@ std::array<unsigned char, 4u> render_pixel(
     }
 
     renderer.shutdown();
-    effect_pass.shutdown();
+    effect_executor.shutdown();
     composite_pass.shutdown();
     return pixel;
 }
@@ -735,12 +786,8 @@ TEST_F(MediaLayerRendererGlFixture, MediaLayerEffectsRunOnRenderedSource) {
             .toString(),
         8u,
         6u);
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kColorMultiply;
-    effect.param0 = 0.15f;
-    effect.param1 = 0.55f;
-    effect.param2 = 0.95f;
-    effect.param3 = 1.0f;
+    AnimationAPP::Effect effect =
+        make_color_multiply_effect(0.15f, 0.55f, 0.95f, 1.0f);
     layer.effect_stack.add(effect);
 
     AnimationAPP::ProjectDocument document;
@@ -748,8 +795,18 @@ TEST_F(MediaLayerRendererGlFixture, MediaLayerEffectsRunOnRenderedSource) {
     composition.layers.push_back(layer);
     document.compositions.push_back(composition);
 
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
     const std::array<unsigned char, 4u> pixel =
-        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 3, 2);
+        render_pixel(
+            document,
+            composition.id,
+            AnimationAPP::FrameTime{0},
+            3,
+            2,
+            nullptr,
+            false,
+            &effect_package_index);
     EXPECT_LT(pixel[0], 90u);
     EXPECT_GT(pixel[1], 80u);
     EXPECT_GT(pixel[2], 160u);
@@ -774,12 +831,7 @@ TEST_F(MediaLayerRendererGlFixture, MediaLayerFastBlurSoftensRenderedSource) {
             .toString(),
         9u,
         9u);
-    AnimationAPP::Effect effect;
-    effect.type = AnimationAPP::EffectType::kFastBlur;
-    effect.param0 = 2.0f;
-    effect.param1 = 2.0f;
-    effect.param2 = 1.0f;
-    effect.param3 = 1.0f;
+    AnimationAPP::Effect effect = make_fast_blur_effect(2.0f, 2.0f, true, 1.0f);
     layer.effect_stack.add(effect);
 
     AnimationAPP::ProjectDocument document;
@@ -787,10 +839,28 @@ TEST_F(MediaLayerRendererGlFixture, MediaLayerFastBlurSoftensRenderedSource) {
     composition.layers.push_back(layer);
     document.compositions.push_back(composition);
 
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
     const std::array<unsigned char, 4u> center =
-        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 4, 4);
+        render_pixel(
+            document,
+            composition.id,
+            AnimationAPP::FrameTime{0},
+            4,
+            4,
+            nullptr,
+            false,
+            &effect_package_index);
     const std::array<unsigned char, 4u> neighbor =
-        render_pixel(document, composition.id, AnimationAPP::FrameTime{0}, 5, 4);
+        render_pixel(
+            document,
+            composition.id,
+            AnimationAPP::FrameTime{0},
+            5,
+            4,
+            nullptr,
+            false,
+            &effect_package_index);
     EXPECT_LT(center[0], 255u);
     EXPECT_GT(center[0], neighbor[0]);
     EXPECT_GT(neighbor[0], 0u);
@@ -827,9 +897,9 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderIncludesMediaLayerBel
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::EffectPass effect_pass;
-    ASSERT_TRUE(effect_pass.initialize());
-    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_executor);
     ASSERT_TRUE(renderer.initialize());
 
     AnimationAPP::ProjectDocument document;
@@ -890,7 +960,7 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderIncludesMediaLayerBel
     EXPECT_GT(below_pixel[3], 240u);
 
     renderer.shutdown();
-    effect_pass.shutdown();
+    effect_executor.shutdown();
     composite_pass.shutdown();
 
     std::error_code ec;
@@ -906,9 +976,9 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderRespectsTransformedMe
 
     AnimationAPP::LayerCompositePass composite_pass;
     ASSERT_TRUE(composite_pass.initialize());
-    AnimationAPP::EffectPass effect_pass;
-    ASSERT_TRUE(effect_pass.initialize());
-    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_pass);
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+    AnimationAPP::CompositionRenderer renderer(&composite_pass, &effect_executor);
     ASSERT_TRUE(renderer.initialize());
 
     AnimationAPP::ProjectDocument document;
@@ -979,7 +1049,7 @@ TEST_F(MediaLayerRendererGlFixture, CompositionPrefixRenderRespectsTransformedMe
     EXPECT_EQ(outside_pixel[3], 0u);
 
     renderer.shutdown();
-    effect_pass.shutdown();
+    effect_executor.shutdown();
     composite_pass.shutdown();
 
     std::error_code ec;

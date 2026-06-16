@@ -44,7 +44,6 @@ enum TopMenuActionId {
   toggleTimelinePanel,
   togglePropertiesPanel,
   toggleMediaPanel,
-  toggleEffectsPanel,
   resetLayout,
 }
 
@@ -83,7 +82,6 @@ bool isTopMenuActionEnabled(
     case TopMenuActionId.toggleTimelinePanel:
     case TopMenuActionId.togglePropertiesPanel:
     case TopMenuActionId.toggleMediaPanel:
-    case TopMenuActionId.toggleEffectsPanel:
     case TopMenuActionId.resetLayout:
       return true;
   }
@@ -327,17 +325,6 @@ List<TopMenuGroup> buildTopMenuGroups({
           shortcut: 'Ctrl+Alt+5',
           enabled: isTopMenuActionEnabled(
             TopMenuActionId.toggleMediaPanel,
-            engineInitialized: engineInitialized,
-            projectReady: projectReady,
-            hasActiveComposition: hasActiveComposition,
-          ),
-        ),
-        TopMenuItem(
-          action: TopMenuActionId.toggleEffectsPanel,
-          label: 'Effects',
-          shortcut: 'Ctrl+Alt+6',
-          enabled: isTopMenuActionEnabled(
-            TopMenuActionId.toggleEffectsPanel,
             engineInitialized: engineInitialized,
             projectReady: projectReady,
             hasActiveComposition: hasActiveComposition,

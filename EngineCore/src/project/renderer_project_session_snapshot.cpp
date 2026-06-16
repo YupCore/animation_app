@@ -9,7 +9,6 @@ namespace AnimationAPP
 
     namespace
     {
-
         void fill_media_resolution_flags(
             const MediaLayerContent& content,
             std::uint32_t* out_resolved,
@@ -301,63 +300,6 @@ namespace AnimationAPP
             summary.feather_radius = slot.feather_radius;
             summary.mode = static_cast<std::uint32_t>(slot.mode);
             out_slots[index] = summary;
-        }
-        return true;
-    }
-
-    bool RendererProjectSession::getLayerEffectStack(
-        std::uint32_t composition_id,
-        std::uint32_t layer_id,
-        EngineLayerEffectList* out_list,
-        EngineLayerEffectSummary* out_effects,
-        std::uint32_t effect_capacity) const
-    {
-        if (!m_hasActiveProject || !out_list) {
-            return false;
-        }
-        if (!out_effects && effect_capacity != 0u) {
-            return false;
-        }
-        const Composition* composition = find_composition_by_id(
-            m_projectDocument,
-            composition_id);
-        const Layer* layer = composition
-            ? find_layer_by_id(*composition, layer_id)
-            : nullptr;
-        if (!layer) {
-            return false;
-        }
-        if (out_effects &&
-            effect_capacity < layer->effect_stack.effects.size()) {
-            return false;
-        }
-
-        EngineLayerEffectList list = engine_layer_effect_list_defaults_v1();
-        list.composition_id = composition_id;
-        list.layer_id = layer_id;
-        list.effect_count = static_cast<std::uint32_t>(
-            layer->effect_stack.effects.size());
-        *out_list = list;
-
-        if (!out_effects) {
-            return true;
-        }
-
-        for (std::size_t index = 0u; index < layer->effect_stack.effects.size();
-             ++index) {
-            const Effect& effect = layer->effect_stack.effects[index];
-            EngineLayerEffectSummary summary =
-                engine_layer_effect_summary_defaults_v1();
-            summary.composition_id = composition_id;
-            summary.layer_id = layer_id;
-            summary.effect_index = static_cast<std::uint32_t>(index);
-            summary.effect_type = static_cast<std::uint32_t>(effect.type);
-            summary.enabled = effect.enabled ? 1u : 0u;
-            summary.param0 = effect.param0;
-            summary.param1 = effect.param1;
-            summary.param2 = effect.param2;
-            summary.param3 = effect.param3;
-            out_effects[index] = summary;
         }
         return true;
     }

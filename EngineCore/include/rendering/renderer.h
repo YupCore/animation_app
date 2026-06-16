@@ -4,7 +4,7 @@
 #include "project/renderer_project_session.h"
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/composition/composition_renderer.h"
-#include "rendering/passes/effect_pass.h"
+#include "rendering/effects/effect_executor.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_composite_pass.h"
 #include "rendering/renderer_brush_input.h"
@@ -28,6 +28,7 @@ namespace AnimationAPP
 {
 
 class EngineCommandHandler;
+class EffectPackageIndex;
 namespace media { struct HardwareCapabilities; }
 
 struct RenderFrameResult {
@@ -84,7 +85,9 @@ struct RenderFrameResult {
 
 class Renderer {
 public:
-    explicit Renderer(RendererProjectSession& project_session);
+    explicit Renderer(
+        RendererProjectSession& project_session,
+        const EffectPackageIndex* effect_package_index = nullptr);
     ~Renderer();
 
     bool initEngine(const EngineInitParams* params);
@@ -189,8 +192,9 @@ private:
     bool m_frameTimerStarted = false;
 
     RendererProjectSession& m_projectSession;
+    const EffectPackageIndex* m_effectPackageIndex = nullptr;
     LayerCompositePass m_layerCompositePass;
-    EffectPass m_effectPass;
+    EffectExecutor m_effectExecutor;
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig{8u, 64u};

@@ -2016,38 +2016,6 @@ void main() {
         labelSlot: 2,
         name: ' Imported Still ',
       );
-      final effectIndex = await service.addLayerEffect(
-        compositionId: 1,
-        layerId: layerId,
-        effectType: EngineEffectType.fastBlur,
-        param0: 8.5,
-        param1: 4.25,
-        param2: 0.0,
-        param3: 1.0,
-      );
-      await service.updateLayerEffect(
-        compositionId: 1,
-        layerId: layerId,
-        effectIndex: effectIndex,
-        effectType: EngineEffectType.fastBlur,
-        enabled: false,
-        param0: 12.0,
-        param1: 6.0,
-        param2: 0.0,
-        param3: 1.0,
-      );
-      await service.setLayerEffectEnabled(
-        compositionId: 1,
-        layerId: layerId,
-        effectIndex: effectIndex,
-        enabled: true,
-      );
-      await service.removeLayerEffect(
-        compositionId: 1,
-        layerId: layerId,
-        effectIndex: effectIndex,
-      );
-
       expect(still.sourceType, EngineMediaSourceType.staticImage);
       expect(still.width, 640);
       expect(still.defaultLayerDurationFrames, 120);
@@ -2056,7 +2024,6 @@ void main() {
       expect(sequences.single.sequencePattern, 'shot_%04d.png');
       expect(sequences.single.sequenceEntries, hasLength(3));
       expect(layerId, 12);
-      expect(effectIndex, 1);
 
       expect(payloads['importMediaFile']?['path'], 'D:/media/still.png');
       expect(payloads['importMediaFile']?['compositionId'], 1);
@@ -2074,10 +2041,6 @@ void main() {
       expect(payloads['createMediaLayer']?['sequenceEntries'], <String>[]);
       expect(payloads['addLayerEffect']?['compositionId'], 1);
       expect(payloads['addLayerEffect']?['layerId'], 12);
-      expect(
-        payloads['addLayerEffect']?['effectType'],
-        EngineEffectType.fastBlur.value,
-      );
       expect(payloads['addLayerEffect']?['enabled'], isTrue);
       expect(payloads['addLayerEffect']?['param0'], 8.5);
       expect(payloads['updateLayerEffect']?['effectIndex'], 1);
@@ -3570,68 +3533,6 @@ void main() {
           'removeLayerMask',
           'getLayerMaskStack',
         ]),
-      );
-    },
-  );
-
-  test(
-    'getLayerEffectStack parses valid stacks and rejects malformed responses',
-    () async {
-      var malformed = false;
-      setLifecycleHandler((call) async {
-        switch (call.method) {
-          case 'init':
-            return 3;
-          case 'createProject':
-            return <String, Object>{
-              'statusCode': 0,
-              'projectSnapshot': _projectSnapshotMap(),
-            };
-          case 'getLayerEffectStack':
-            return <String, Object>{
-              'statusCode': 0,
-              'layerEffectStack': <String, Object>{
-                'compositionId': 1,
-                'layerId': 12,
-                'effectCount': malformed ? 2 : 1,
-                'effects': <Object>[
-                  <String, Object>{
-                    'compositionId': 1,
-                    'layerId': 12,
-                    'effectIndex': 0,
-                    'effectType': EngineEffectType.fastBlur.value,
-                    'enabled': true,
-                    'param0': 8.0,
-                    'param1': 4.0,
-                    'param2': 1.0,
-                    'param3': 0.75,
-                  },
-                ],
-              },
-            };
-          default:
-            return null;
-        }
-      });
-
-      final container = ProviderContainer.test();
-      addTearDown(container.dispose);
-      final service = container.read(engineServiceProvider.notifier);
-
-      await service.init(640, 480);
-      await service.createProject(const EngineCompositionSettings.defaults());
-
-      final stack = await service.getLayerEffectStack(1, 12);
-      expect(stack.compositionId, 1);
-      expect(stack.layerId, 12);
-      expect(stack.effects.single.effectType, EngineEffectType.fastBlur.value);
-      expect(stack.effects.single.param0, 8.0);
-      expect(stack.effects.single.param3, 0.75);
-
-      malformed = true;
-      await expectLater(
-        service.getLayerEffectStack(1, 12),
-        throwsA(isA<FormatException>()),
       );
     },
   );

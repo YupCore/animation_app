@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.color_multiply",
+  "version": "1.0.0",
+  "name": "Color Multiply",
+  "shaderApi": "glsl-effect-v1",
+  "parameterGroups": [
+    {
+      "label": "Main",
+      "parameters": [
+        {
+          "id": "multiplyR",
+          "type": "float",
+          "label": "Red",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01
+        },
+        {
+          "id": "multiplyG",
+          "type": "float",
+          "label": "Green",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01
+        },
+        {
+          "id": "multiplyB",
+          "type": "float",
+          "label": "Blue",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01
+        },
+        {
+          "id": "multiplyA",
+          "type": "float",
+          "label": "Alpha",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.01
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "main",
+        "op": "shader",
+        "program": "main",
+        "samples": {
+          "source": "input"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

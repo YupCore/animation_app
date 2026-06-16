@@ -2,13 +2,16 @@
 
 #include "rendering/composition/disk_frame_cache.h"
 #include "rendering/composition/layer_mask_pass.h"
+#include "project/effect_package_index.h"
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
+#include "rendering/effects/effect_executor.h"
 #include "gpu/framebuffer.h"
 #include "rendering/layer_render_output.h"
-#include "rendering/passes/effect_pass.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
+#include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace AnimationAPP {
@@ -49,8 +52,10 @@ struct LayerPostProcessStageResult {
 class LayerPostProcessor {
 public:
     LayerPostProcessor(
-        EffectPass* effect_pass = nullptr,
+        EffectExecutor* effect_executor = nullptr,
+        const EffectPackageIndex* effect_package_index = nullptr,
         EvaluatedEffectsCache* evaluated_effects_cache = nullptr);
+    ~LayerPostProcessor();
 
     bool buildLayerContent(
         const LayerPostProcessRequest& request,
@@ -61,6 +66,7 @@ public:
         const Framebuffer** out_result_framebuffer,
         std::vector<LayerStepResult>* out_steps);
     void shutdown();
+    void invalidateEffectRuntimes();
 
 private:
     bool tryLoadEffectResultFromDiskCacheOrLocal(
@@ -76,7 +82,6 @@ private:
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
         LayerPostProcessStageResult* out_stage);
-    bool ensureEffectChainTargets(int width, int height);
     bool ensureMaskTarget(int width, int height);
     bool executeEffectChain(
         const Layer& layer,
@@ -84,16 +89,18 @@ private:
         const Framebuffer& layer_source,
         bool* out_applied_effect,
         const Framebuffer** out_effect_result);
+    void pruneLayerEffectInstances(const Layer& layer);
 
 public:
     DiskFrameCache& diskCache() { return m_disk_cache; }
     const DiskFrameCache& diskCache() const { return m_disk_cache; }
 
 private:
-    EffectPass* m_effect_pass = nullptr;
+    struct EffectChainInstanceState;
+
+    EffectExecutor* m_effect_executor = nullptr;
+    const EffectPackageIndex* m_effect_package_index = nullptr;
     DiskFrameCache m_disk_cache;
-    Framebuffer m_effect_output;
-    Framebuffer m_effect_scratch;
     LayerMaskPass m_mask_pass;
     Framebuffer m_mask_output;
     Framebuffer m_mask_scratch;
@@ -101,6 +108,11 @@ private:
     // executeEffectChain() are routed through this cache instead of
     // allocating a fresh vector per layer per frame.
     EvaluatedEffectsCache* m_evaluated_effects_cache = nullptr;
+    std::unordered_map<std::string, std::unique_ptr<EffectPackageRuntime>>
+        m_runtimes;
+    std::unordered_map<std::uint64_t, std::unique_ptr<EffectChainInstanceState>>
+        m_effect_instances;
+    std::unordered_map<std::uint32_t, std::uint64_t> m_layer_effect_revisions;
 };
 
 } // namespace AnimationAPP

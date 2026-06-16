@@ -144,12 +144,16 @@ std::string debug_dump_render_steps(
 
 CompositionRenderer::CompositionRenderer(
     LayerCompositePass* layer_composite_pass,
-    EffectPass* effect_pass)
+    EffectExecutor* effect_executor,
+    const EffectPackageIndex* effect_package_index)
     : m_layer_composite_pass(layer_composite_pass),
       m_raster_source_resolver(layer_composite_pass),
       m_media_source_resolver(),
       m_compositor(layer_composite_pass),
-      m_layer_post_processor(effect_pass, &m_evaluated_effects_cache),
+      m_layer_post_processor(
+          effect_executor,
+          effect_package_index,
+          &m_evaluated_effects_cache),
       m_raster_layer_renderer(
           &m_raster_source_resolver,
           &m_layer_post_processor,
@@ -682,6 +686,10 @@ const LastCompositionRenderInfo& CompositionRenderer::lastRenderInfo() const {
 void CompositionRenderer::reloadMediaShaders() {
     ENGINE_LOG("CompositionRenderer::reloadMediaShaders - reloading media shaders");
     m_media_source_resolver.reloadShaders();
+}
+
+void CompositionRenderer::invalidateEffectRuntimes() {
+    m_layer_post_processor.invalidateEffectRuntimes();
 }
 
 void CompositionRenderer::setPreviewFrameDropPolicy(bool allow_frame_drop) {

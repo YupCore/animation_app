@@ -1,4 +1,5 @@
 #include "common/engine_defaults.h"
+#include "project/effect_instance_utils.h"
 #include "project/project_document.h"
 
 #include <gtest/gtest.h>
@@ -455,12 +456,20 @@ TEST(EngineProjectDocumentTest,
   AnimationAPP::Layer layer;
 
   AnimationAPP::Effect blur;
-  blur.type = AnimationAPP::EffectType::kFastBlur;
+  blur.effect_id = "app.effects.fast_blur";
   blur.enabled = true;
-  blur.param0 = 1.0f;
-  blur.param1 = 2.0f;
-  blur.param2 = 0.5f;
-  blur.param3 = 1.0f;
+  blur.parameters = {
+      {"radiusX", 1.0f},
+      {"radiusY", 2.0f},
+      {"repeatEdgePixels", false},
+      {"blendOpacity", AnimationAPP::EffectPercentValue{1.0f}},
+  };
+  blur.parameter_slots = {
+      "radiusX",
+      "radiusY",
+      "repeatEdgePixels",
+      "blendOpacity",
+  };
   layer.effect_stack.add(blur);
 
   AnimationAPP::AnimationChannel blur_radius;
@@ -495,12 +504,24 @@ TEST(EngineProjectDocumentTest,
 
   ASSERT_EQ(evaluated.size(), 1u);
   EXPECT_TRUE(has_animated_value);
-  EXPECT_EQ(evaluated[0].type, AnimationAPP::EffectType::kFastBlur);
+  EXPECT_EQ(evaluated[0].effect_id, "app.effects.fast_blur");
   EXPECT_TRUE(evaluated[0].enabled);
-  EXPECT_FLOAT_EQ(evaluated[0].param0, 2.0f);
-  EXPECT_FLOAT_EQ(evaluated[0].param1, 2.0f);
-  EXPECT_FLOAT_EQ(evaluated[0].param2, 0.5f);
-  EXPECT_FLOAT_EQ(evaluated[0].param3, 0.25f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          evaluated[0].parameters.at("radiusX")),
+      2.0f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          evaluated[0].parameters.at("radiusY")),
+      2.0f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          evaluated[0].parameters.at("repeatEdgePixels")),
+      0.0f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          evaluated[0].parameters.at("blendOpacity")),
+      0.25f);
 }
 
 TEST(EngineProjectDocumentTest,
@@ -573,9 +594,12 @@ TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {
   layer.id = 7u;
 
   AnimationAPP::Effect blur;
-  blur.type = AnimationAPP::EffectType::kFastBlur;
+  blur.effect_id = "app.effects.fast_blur";
   blur.enabled = true;
-  blur.param0 = 0.0f;
+  blur.parameters = {
+      {"radiusX", 0.0f},
+  };
+  blur.parameter_slots = {"radiusX"};
   layer.effect_stack.add(blur);
 
   AnimationAPP::AnimationChannel blur_radius;
@@ -603,8 +627,14 @@ TEST(EngineProjectDocumentTest, EvaluatedEffectsCacheKeysBySubframeUnits) {
 
   ASSERT_EQ(start.size(), 1u);
   ASSERT_EQ(half.size(), 1u);
-  EXPECT_FLOAT_EQ(start[0].param0, 0.0f);
-  EXPECT_FLOAT_EQ(half[0].param0, 10.0f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          start[0].parameters.at("radiusX")),
+      0.0f);
+  EXPECT_FLOAT_EQ(
+      *AnimationAPP::effect_parameter_scalar_value(
+          half[0].parameters.at("radiusX")),
+      10.0f);
 }
 
 TEST(EngineProjectDocumentTest,
