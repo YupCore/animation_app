@@ -62,12 +62,13 @@ struct ProjectDocument {
   std::uint32_t active_composition_id = 0u;
   std::vector<ImportedMediaSource> imported_media;
   std::vector<RasterPayloadDescriptor> raster_payloads;
+  std::uint64_t next_effect_instance_id = 1u;
 
   template <typename Archive, typename Self>
   static void serialize(Archive &archive, Self &self) {
     archive(self.compositions, self.default_composition_id,
             self.active_composition_id, self.imported_media,
-            self.raster_payloads);
+            self.raster_payloads, self.next_effect_instance_id);
   }
 };
 
@@ -133,6 +134,7 @@ std::uint32_t next_layer_id(const Composition &composition);
 DrawingId next_raster_drawing_id(const ProjectDocument &document,
                                  std::uint32_t composition_id,
                                  std::uint32_t layer_id);
+std::uint64_t allocate_effect_instance_id(ProjectDocument &document);
 bool collect_raster_drawing_ids(const RasterLayer &raster_layer,
                                 std::vector<DrawingId> *out_drawing_ids);
 bool collect_raster_payload_descriptors(

@@ -38,6 +38,11 @@ fs::path unique_folder(const char* stem) {
            (std::string(stem) + "_" + std::to_string(stamp));
 }
 
+std::uint64_t next_test_effect_instance_id() {
+    static std::uint64_t next_id = 1u;
+    return next_id++;
+}
+
 AnimationAPP::FrameCacheKey make_post_effect_key(std::uint32_t layer_id) {
     AnimationAPP::FrameCacheKey key;
     key.tier = AnimationAPP::FrameCacheTier::PostEffectLayer;
@@ -76,6 +81,7 @@ AnimationAPP::Effect make_color_multiply_effect(
     float b,
     float a) {
     AnimationAPP::Effect effect;
+    effect.instance_id = next_test_effect_instance_id();
     effect.effect_id = "app.effects.color_multiply";
     effect.enabled = true;
     effect.parameters = {
@@ -93,6 +99,7 @@ AnimationAPP::Effect make_fast_blur_effect(
     bool repeat_edge,
     float blend_opacity) {
     AnimationAPP::Effect effect;
+    effect.instance_id = next_test_effect_instance_id();
     effect.effect_id = "app.effects.fast_blur";
     effect.enabled = true;
     effect.parameters = {

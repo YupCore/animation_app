@@ -2098,8 +2098,9 @@ bool RendererProjectSession::addLayerEffect(Renderer &renderer,
                                             std::uint32_t composition_id,
                                             std::uint32_t layer_id,
                                             const Effect &effect,
-                                            std::uint32_t *out_effect_index) {
-  if (!m_hasActiveProject || !out_effect_index || effect.effect_id.empty()) {
+                                            std::uint64_t *out_effect_instance_id) {
+  if (!m_hasActiveProject || !out_effect_instance_id ||
+      effect.effect_id.empty()) {
     return false;
   }
   Composition *composition =
@@ -2109,21 +2110,18 @@ bool RendererProjectSession::addLayerEffect(Renderer &renderer,
   if (!composition || !layer) {
     return false;
   }
-  const std::size_t index = layer->effect_stack.add(effect);
-  if (index > static_cast<std::size_t>(
-                  (std::numeric_limits<std::uint32_t>::max)())) {
-    layer->effect_stack.remove(index);
-    return false;
-  }
+  Effect next_effect = effect;
+  next_effect.instance_id = allocate_effect_instance_id(m_projectDocument);
+  layer->effect_stack.add(next_effect);
   mark_layer_effect_stack_changed(*composition, *layer);
   renderer.requestCompositionRender();
-  *out_effect_index = static_cast<std::uint32_t>(index);
+  *out_effect_instance_id = next_effect.instance_id;
   return true;
 }
 
 bool RendererProjectSession::updateLayerEffect(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
-    std::uint32_t effect_index, const EffectParameterMap &parameters) {
+    std::uint64_t effect_instance_id, const EffectParameterMap &parameters) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2131,8 +2129,10 @@ bool RendererProjectSession::updateLayerEffect(
       find_composition_by_id(m_projectDocument, composition_id);
   Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
                              : nullptr;
-  if (!composition || !layer ||
-      effect_index >= layer->effect_stack.effects.size()) {
+  const std::size_t effect_index =
+      layer ? layer->effect_stack.find_index_by_instance_id(effect_instance_id)
+            : 0u;
+  if (!composition || !layer || effect_index >= layer->effect_stack.effects.size()) {
     return false;
   }
   const std::uint64_t before_revision = layer->effect_stack.revision;
@@ -2149,7 +2149,7 @@ bool RendererProjectSession::updateLayerEffect(
 bool RendererProjectSession::removeLayerEffect(Renderer &renderer,
                                                std::uint32_t composition_id,
                                                std::uint32_t layer_id,
-                                               std::uint32_t effect_index) {
+                                               std::uint64_t effect_instance_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2157,7 +2157,11 @@ bool RendererProjectSession::removeLayerEffect(Renderer &renderer,
       find_composition_by_id(m_projectDocument, composition_id);
   Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
                              : nullptr;
+  const std::size_t effect_index =
+      layer ? layer->effect_stack.find_index_by_instance_id(effect_instance_id)
+            : 0u;
   if (!composition || !layer ||
+      effect_index >= layer->effect_stack.effects.size() ||
       !layer->effect_stack.remove(effect_index)) {
     return false;
   }
@@ -2169,7 +2173,7 @@ bool RendererProjectSession::removeLayerEffect(Renderer &renderer,
 bool RendererProjectSession::reorderLayerEffect(Renderer &renderer,
                                                 std::uint32_t composition_id,
                                                 std::uint32_t layer_id,
-                                                std::uint32_t effect_index,
+                                                std::uint64_t effect_instance_id,
                                                 std::uint32_t to_effect_index) {
   if (!m_hasActiveProject) {
     return false;
@@ -2178,6 +2182,9 @@ bool RendererProjectSession::reorderLayerEffect(Renderer &renderer,
       find_composition_by_id(m_projectDocument, composition_id);
   Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
                              : nullptr;
+  const std::size_t effect_index =
+      layer ? layer->effect_stack.find_index_by_instance_id(effect_instance_id)
+            : 0u;
   if (!composition || !layer ||
       effect_index >= layer->effect_stack.effects.size() ||
       to_effect_index >= layer->effect_stack.effects.size()) {
@@ -2196,7 +2203,7 @@ bool RendererProjectSession::reorderLayerEffect(Renderer &renderer,
 
 bool RendererProjectSession::setLayerEffectEnabled(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
-    std::uint32_t effect_index, bool enabled) {
+    std::uint64_t effect_instance_id, bool enabled) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2204,8 +2211,10 @@ bool RendererProjectSession::setLayerEffectEnabled(
       find_composition_by_id(m_projectDocument, composition_id);
   Layer *layer = composition ? find_layer_by_id(*composition, layer_id)
                              : nullptr;
-  if (!composition || !layer ||
-      effect_index >= layer->effect_stack.effects.size()) {
+  const std::size_t effect_index =
+      layer ? layer->effect_stack.find_index_by_instance_id(effect_instance_id)
+            : 0u;
+  if (!composition || !layer || effect_index >= layer->effect_stack.effects.size()) {
     return false;
   }
   const std::uint64_t before_revision = layer->effect_stack.revision;

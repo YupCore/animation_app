@@ -229,6 +229,7 @@ inline bool set_effect_parameter_scalar_value(
 struct Effect {
   friend zpp::serializer::access;
 
+  std::uint64_t instance_id = 0u;
   std::string effect_id;
   std::string version;
   std::string package_hash;
@@ -252,7 +253,8 @@ struct Effect {
     std::uint8_t enabled = self.enabled ? 1u : 0u;
     std::uint8_t time_dependent = self.time_dependent ? 1u : 0u;
     std::uint8_t samples_previous = self.samples_previous ? 1u : 0u;
-    archive(self.effect_id,
+    archive(self.instance_id,
+            self.effect_id,
             self.version,
             self.package_hash,
             enabled,
@@ -341,6 +343,28 @@ struct EffectStack {
     effect.parameters = parameters;
     ++revision;
     return true;
+  }
+
+  std::size_t find_index_by_instance_id(std::uint64_t instance_id) const {
+    if (instance_id == 0u) {
+      return effects.size();
+    }
+    for (std::size_t index = 0u; index < effects.size(); ++index) {
+      if (effects[index].instance_id == instance_id) {
+        return index;
+      }
+    }
+    return effects.size();
+  }
+
+  const Effect* find_by_instance_id(std::uint64_t instance_id) const {
+    const std::size_t index = find_index_by_instance_id(instance_id);
+    return index < effects.size() ? &effects[index] : nullptr;
+  }
+
+  Effect* find_by_instance_id(std::uint64_t instance_id) {
+    const std::size_t index = find_index_by_instance_id(instance_id);
+    return index < effects.size() ? &effects[index] : nullptr;
   }
 
   bool has_enabled_effects() const {

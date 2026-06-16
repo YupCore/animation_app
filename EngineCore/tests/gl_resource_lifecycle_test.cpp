@@ -51,6 +51,8 @@ bool supports_shaders() {
 
 AnimationAPP::Effect make_color_multiply_effect(float r, float g, float b, float a) {
     AnimationAPP::Effect effect;
+    static std::uint64_t next_effect_instance_id = 1u;
+    effect.instance_id = next_effect_instance_id++;
     effect.effect_id = "app.effects.color_multiply";
     effect.enabled = true;
     effect.parameters = {

@@ -252,20 +252,21 @@ public:
                          std::uint32_t layer_id, BlendMode blend_mode);
   bool addLayerEffect(Renderer &renderer, std::uint32_t composition_id,
                       std::uint32_t layer_id, const Effect &effect,
-                      std::uint32_t *out_effect_index);
+                      std::uint64_t *out_effect_instance_id);
   bool updateLayerEffect(Renderer &renderer, std::uint32_t composition_id,
-                         std::uint32_t layer_id, std::uint32_t effect_index,
+                         std::uint32_t layer_id,
+                         std::uint64_t effect_instance_id,
                          const EffectParameterMap &parameters);
   bool removeLayerEffect(Renderer &renderer, std::uint32_t composition_id,
                          std::uint32_t layer_id,
-                         std::uint32_t effect_index);
+                         std::uint64_t effect_instance_id);
   bool reorderLayerEffect(Renderer &renderer, std::uint32_t composition_id,
-                          std::uint32_t layer_id,
-                          std::uint32_t effect_index,
-                          std::uint32_t to_effect_index);
+                           std::uint32_t layer_id,
+                           std::uint64_t effect_instance_id,
+                           std::uint32_t to_effect_index);
   bool setLayerEffectEnabled(Renderer &renderer, std::uint32_t composition_id,
-                             std::uint32_t layer_id,
-                             std::uint32_t effect_index, bool enabled);
+                              std::uint32_t layer_id,
+                              std::uint64_t effect_instance_id, bool enabled);
   bool getLayerEffectStack(std::uint32_t composition_id,
                            std::uint32_t layer_id,
                            std::vector<Effect> *out_effects) const;

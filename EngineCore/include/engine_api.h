@@ -1022,10 +1022,9 @@ typedef struct {
   uint32_t version;
   uint32_t composition_id;
   uint32_t layer_id;
-  uint32_t effect_index;
-  uint32_t reserved0;
+  uint64_t effect_instance_id;
   const char *parameters_json; // nullable, empty = no overrides
-  uint64_t reserved1;
+  uint64_t reserved0;
 } EngineUpdateLayerEffectParams;
 
 static inline EngineUpdateLayerEffectParams
@@ -1035,10 +1034,9 @@ engine_update_layer_effect_params_defaults_v1(void) {
   params.version = ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1;
   params.composition_id = 0u;
   params.layer_id = 0u;
-  params.effect_index = 0u;
-  params.reserved0 = 0u;
+  params.effect_instance_id = 0u;
   params.parameters_json = NULL;
-  params.reserved1 = 0u;
+  params.reserved0 = 0u;
   return params;
 }
 
@@ -2244,20 +2242,20 @@ EngineStatus engine_reorder_layer_mask(void *handle, uint32_t composition_id,
                                        uint64_t before_slot_id);
 EngineStatus engine_add_layer_effect(void *handle,
                                      const EngineAddLayerEffectParams *params,
-                                     uint32_t *out_effect_index);
+                                     uint64_t *out_effect_instance_id);
 EngineStatus engine_update_layer_effect(
     void *handle, const EngineUpdateLayerEffectParams *params);
 EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
                                         uint32_t layer_id,
-                                        uint32_t effect_index);
+                                        uint64_t effect_instance_id);
 EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
                                          uint32_t layer_id,
-                                         uint32_t effect_index,
+                                         uint64_t effect_instance_id,
                                          uint32_t to_effect_index);
 EngineStatus engine_set_layer_effect_enabled(void *handle,
                                              uint32_t composition_id,
                                              uint32_t layer_id,
-                                             uint32_t effect_index,
+                                             uint64_t effect_instance_id,
                                              uint32_t enabled);
 size_t engine_get_layer_effect_stack(void *handle, uint32_t composition_id,
                                      uint32_t layer_id, char *out_json,

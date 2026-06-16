@@ -1048,7 +1048,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 16u);
+    EXPECT_EQ(version, 17u);
 
     bytes[4] = 15u;
     bytes[5] = 0u;
@@ -1065,6 +1065,82 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
         &loaded_document,
         sink,
         file_path.string().c_str()));
+
+    std::error_code ec;
+    std::filesystem::remove(file_path, ec);
+}
+
+TEST(ProjectIoTest, SaveLoadPreservesEffectInstanceIdsAndAllocatorState) {
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document, source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(AnimationAPP::create_raster_layer(
+                  source_document,
+                  composition->id,
+                  AnimationAPP::ExposureCreationMode::HoldUntilNext),
+              nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition, composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    ASSERT_NE(AnimationAPP::raster_content(*layer), nullptr);
+
+    AnimationAPP::Effect first_effect;
+    first_effect.instance_id = 41u;
+    first_effect.effect_id = "app.effects.color_multiply";
+    first_effect.version = "1.0.0";
+    first_effect.enabled = true;
+    first_effect.parameters = {
+        {"multiplyR", 0.75f},
+        {"multiplyG", 0.5f},
+        {"multiplyB", 0.25f},
+        {"multiplyA", 1.0f},
+    };
+    AnimationAPP::Effect second_effect;
+    second_effect.instance_id = 84u;
+    second_effect.effect_id = "app.effects.fast_blur";
+    second_effect.version = "1.0.0";
+    second_effect.enabled = false;
+    second_effect.parameters = {
+        {"radiusX", 3.0f},
+        {"radiusY", 2.0f},
+    };
+    layer->effect_stack.add(first_effect);
+    layer->effect_stack.add(second_effect);
+    source_document.next_effect_instance_id = 100u;
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = nullptr;
+    source.read_layer_linear_rgba16f = read_unexpected_layer;
+
+    const std::filesystem::path file_path =
+        unique_test_path("project_effect_ids_roundtrip");
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        file_path.string().c_str()));
+
+    AnimationAPP::ProjectDocument loaded_document;
+    SinkContext sink_context;
+    AnimationAPP::ProjectRuntimeRasterSink sink;
+    sink.user_context = &sink_context;
+    sink.write_layer_linear_rgba16f = write_collect_layer;
+    ASSERT_TRUE(AnimationAPP::load_project(
+        &loaded_document,
+        sink,
+        file_path.string().c_str()));
+
+    const AnimationAPP::Composition* loaded_composition =
+        AnimationAPP::find_composition_by_id(loaded_document, composition->id);
+    ASSERT_NE(loaded_composition, nullptr);
+    const AnimationAPP::Layer* loaded_layer = AnimationAPP::find_layer_by_id(
+        *loaded_composition, layer->id);
+    ASSERT_NE(loaded_layer, nullptr);
+    ASSERT_EQ(loaded_layer->effect_stack.effects.size(), 2u);
+    EXPECT_EQ(loaded_layer->effect_stack.effects[0].instance_id, 41u);
+    EXPECT_EQ(loaded_layer->effect_stack.effects[1].instance_id, 84u);
+    EXPECT_EQ(loaded_document.next_effect_instance_id, 100u);
 
     std::error_code ec;
     std::filesystem::remove(file_path, ec);

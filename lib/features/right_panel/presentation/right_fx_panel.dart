@@ -29,7 +29,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   bool _loading = false;
   bool _browserOpen = false;
   int _generation = 0;
-  int? _draggedEffectIndex;
+  int? _draggedEffectInstanceId;
   int? _hoverInsertIndex;
   final List<String> _recentPackageIds = <String>[];
 
@@ -179,11 +179,11 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                         },
                   onAccept: readOnly
                       ? null
-                      : (effectIndex) => unawaited(
+                      : (effectInstanceId) => unawaited(
                           _reorderEffect(
                             layer: activeLayer,
                             effects: effects,
-                            draggedEffectIndex: effectIndex,
+                            draggedEffectInstanceId: effectInstanceId,
                             insertIndex: insertIndex,
                           ),
                         ),
@@ -198,11 +198,11 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                   package: package,
                   readOnly: readOnly,
                   reorderEnabled: !readOnly,
-                  dragging: _draggedEffectIndex == effect.effectIndex,
+                  dragging: _draggedEffectInstanceId == effect.effectInstanceId,
                   onDragStarted: () {
                     setState(() {
-                      _draggedEffectIndex = effect.effectIndex;
-                      _hoverInsertIndex = effect.effectIndex;
+                      _draggedEffectInstanceId = effect.effectInstanceId;
+                      _hoverInsertIndex = effect.orderIndex;
                     });
                   },
                   onDragEnded: () {
@@ -394,7 +394,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
           .updateLayerEffect(
             compositionId: layer.compositionId,
             layerId: layer.id,
-            effectIndex: effect.effectIndex,
+            effectInstanceId: effect.effectInstanceId,
             parameters: parameters,
           );
       await _reload();
@@ -415,7 +415,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         .setLayerEffectEnabled(
           compositionId: layer.compositionId,
           layerId: layer.id,
-          effectIndex: effect.effectIndex,
+          effectInstanceId: effect.effectInstanceId,
           enabled: enabled,
         );
     await _reload();
@@ -430,7 +430,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         .removeLayerEffect(
           compositionId: layer.compositionId,
           layerId: layer.id,
-          effectIndex: effect.effectIndex,
+          effectInstanceId: effect.effectInstanceId,
         );
     await ref
         .read(timelinePanelControllerProvider.notifier)
@@ -441,14 +441,14 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   Future<void> _reorderEffect({
     required EngineLayerSnapshot layer,
     required List<EngineLayerEffectSnapshot> effects,
-    required int draggedEffectIndex,
+    required int draggedEffectInstanceId,
     required int insertIndex,
   }) async {
     final fromIndex = effects.indexWhere(
-      (effect) => effect.effectIndex == draggedEffectIndex,
+      (effect) => effect.effectInstanceId == draggedEffectInstanceId,
     );
     setState(() {
-      _draggedEffectIndex = null;
+      _draggedEffectInstanceId = null;
       _hoverInsertIndex = null;
     });
     if (fromIndex < 0) {
@@ -467,7 +467,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
           .reorderLayerEffect(
             compositionId: layer.compositionId,
             layerId: layer.id,
-            effectIndex: draggedEffectIndex,
+            effectInstanceId: draggedEffectInstanceId,
             toEffectIndex: toIndex,
           );
       await _reload();
@@ -620,7 +620,7 @@ class _EffectCardState extends State<_EffectCard> {
                     onEnter: (_) => setState(() => _handleHovered = true),
                     onExit: (_) => setState(() => _handleHovered = false),
                     child: Draggable<int>(
-                      data: widget.effect.effectIndex,
+                      data: widget.effect.effectInstanceId,
                       maxSimultaneousDrags: widget.reorderEnabled ? 1 : 0,
                       onDragStarted: widget.onDragStarted,
                       onDragEnd: (_) => widget.onDragEnded(),

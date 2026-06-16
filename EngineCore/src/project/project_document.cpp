@@ -883,6 +883,13 @@ std::uint32_t next_layer_id(const Composition &composition) {
   return next_id_after_max(composition.layers, 1u);
 }
 
+std::uint64_t allocate_effect_instance_id(ProjectDocument &document) {
+  if (document.next_effect_instance_id == 0u) {
+    document.next_effect_instance_id = 1u;
+  }
+  return document.next_effect_instance_id++;
+}
+
 DrawingId next_raster_drawing_id(const ProjectDocument &document,
                                  std::uint32_t composition_id,
                                  std::uint32_t layer_id) {
@@ -3165,8 +3172,18 @@ bool batch_edit_raster_exposures(ProjectDocument &document,
 }
 
 bool validate_raster_layer_schema(const ProjectDocument &document) {
+  std::unordered_set<std::uint64_t> effect_instance_ids;
+  std::uint64_t max_effect_instance_id = 0u;
   for (const Composition &composition : document.compositions) {
     for (const Layer &layer : composition.layers) {
+      for (const Effect &effect : layer.effect_stack.effects) {
+        if (effect.instance_id == 0u ||
+            !effect_instance_ids.insert(effect.instance_id).second) {
+          return false;
+        }
+        max_effect_instance_id =
+            std::max(max_effect_instance_id, effect.instance_id);
+      }
       const RasterLayer *raster = raster_content(layer);
       if (!raster) {
         continue;
@@ -3235,7 +3252,8 @@ bool validate_raster_layer_schema(const ProjectDocument &document) {
       }
     }
   }
-  return true;
+  return document.next_effect_instance_id != 0u &&
+         document.next_effect_instance_id > max_effect_instance_id;
 }
 
 namespace {

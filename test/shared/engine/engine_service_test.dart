@@ -1982,7 +1982,7 @@ void main() {
           case 'createMediaLayer':
             return <String, Object>{'statusCode': 0, 'layerId': 12};
           case 'addLayerEffect':
-            return <String, Object>{'statusCode': 0, 'effectIndex': 1};
+            return <String, Object>{'statusCode': 0, 'effectInstanceId': 1};
           case 'updateLayerEffect':
           case 'removeLayerEffect':
           case 'setLayerEffectEnabled':
@@ -2016,7 +2016,7 @@ void main() {
         labelSlot: 2,
         name: ' Imported Still ',
       );
-      final effectIndex = await service.addLayerEffect(
+      final effectInstanceId = await service.addLayerEffect(
         compositionId: 1,
         layerId: layerId,
         packageId: 'app.effects.fast_blur',
@@ -2025,19 +2025,19 @@ void main() {
       await service.updateLayerEffect(
         compositionId: 1,
         layerId: layerId,
-        effectIndex: effectIndex,
+        effectInstanceId: effectInstanceId,
         parameters: <String, Object?>{'radiusX': 12.0},
       );
       await service.setLayerEffectEnabled(
         compositionId: 1,
         layerId: layerId,
-        effectIndex: effectIndex,
+        effectInstanceId: effectInstanceId,
         enabled: true,
       );
       await service.removeLayerEffect(
         compositionId: 1,
         layerId: layerId,
-        effectIndex: effectIndex,
+        effectInstanceId: effectInstanceId,
       );
       expect(still.sourceType, EngineMediaSourceType.staticImage);
       expect(still.width, 640);
@@ -2070,14 +2070,14 @@ void main() {
         jsonDecode(payloads['addLayerEffect']?['parametersJson']! as String),
         <String, Object?>{'radiusX': 8.5},
       );
-      expect(payloads['updateLayerEffect']?['effectIndex'], 1);
+      expect(payloads['updateLayerEffect']?['effectInstanceId'], 1);
       expect(
         jsonDecode(payloads['updateLayerEffect']?['parametersJson']! as String),
         <String, Object?>{'radiusX': 12.0},
       );
-      expect(payloads['setLayerEffectEnabled']?['effectIndex'], 1);
+      expect(payloads['setLayerEffectEnabled']?['effectInstanceId'], 1);
       expect(payloads['setLayerEffectEnabled']?['enabled'], isTrue);
-      expect(payloads['removeLayerEffect']?['effectIndex'], 1);
+      expect(payloads['removeLayerEffect']?['effectInstanceId'], 1);
     },
   );
 

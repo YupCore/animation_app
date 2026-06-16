@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace AnimationAPP {
@@ -112,7 +113,7 @@ private:
         const EffectPackage& package);
     [[nodiscard]] EffectChainInstanceState& findOrResetEffectInstance(
         std::uint32_t layer_id,
-        std::uint32_t effect_index,
+        std::uint64_t effect_instance_id,
         const EffectPackage& package);
     [[nodiscard]] bool ensureScratchBuffers(
         EffectChainInstanceState& instance,
@@ -150,6 +151,8 @@ private:
         m_runtimes;
     std::unordered_map<std::uint64_t, std::unique_ptr<EffectChainInstanceState>>
         m_effect_instances;
+    std::unordered_map<std::uint32_t, std::unordered_set<std::uint64_t>>
+        m_layer_effect_instance_ids;
     std::unordered_map<std::uint32_t, std::uint64_t> m_layer_effect_revisions;
 };
 

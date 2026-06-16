@@ -253,23 +253,23 @@ public:
                       const std::string &package_id,
                       const std::string &version,
                       const std::string &parameters_json, bool enabled,
-                      std::uint32_t *out_effect_index,
+                      std::uint64_t *out_effect_instance_id,
                       std::string *out_error = nullptr);
   bool updateLayerEffect(std::uint32_t composition_id,
                          std::uint32_t layer_id,
-                         std::uint32_t effect_index,
+                         std::uint64_t effect_instance_id,
                          const std::string &parameters_json,
                          std::string *out_error = nullptr);
   bool removeLayerEffect(std::uint32_t composition_id,
                          std::uint32_t layer_id,
-                         std::uint32_t effect_index);
+                         std::uint64_t effect_instance_id);
   bool reorderLayerEffect(std::uint32_t composition_id,
                           std::uint32_t layer_id,
-                          std::uint32_t effect_index,
+                          std::uint64_t effect_instance_id,
                           std::uint32_t to_effect_index);
   bool setLayerEffectEnabled(std::uint32_t composition_id,
                              std::uint32_t layer_id,
-                             std::uint32_t effect_index, bool enabled);
+                             std::uint64_t effect_instance_id, bool enabled);
   std::optional<std::string>
   getLayerEffectStackJson(std::uint32_t composition_id,
                           std::uint32_t layer_id) const;

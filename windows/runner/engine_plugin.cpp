@@ -6568,11 +6568,11 @@ void EnginePlugin::HandleLifecycleCall(
     params.parameters_json = parameters_json.c_str();
     params.enabled = enabled ? 1u : 0u;
     EngineStatus status = ENGINE_STATUS_OK;
-    uint32_t effect_index = 0u;
+    uint64_t effect_instance_id = 0u;
     try {
-      RunEngineTaskSync([this, &params, &status, &effect_index]() {
+      RunEngineTaskSync([this, &params, &status, &effect_instance_id]() {
         status = engine_ ? engine_add_layer_effect(engine_, &params,
-                                                   &effect_index)
+                                                   &effect_instance_id)
                          : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception &e) {
@@ -6587,8 +6587,8 @@ void EnginePlugin::HandleLifecycleCall(
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("statusCode"),
          flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
-        {flutter::EncodableValue("effectIndex"),
-         flutter::EncodableValue(static_cast<int32_t>(effect_index))},
+        {flutter::EncodableValue("effectInstanceId"),
+         flutter::EncodableValue(static_cast<int64_t>(effect_instance_id))},
     }));
 
   } else if (name == "updateLayerEffect") {
@@ -6603,14 +6603,14 @@ void EnginePlugin::HandleLifecycleCall(
     }
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    uint32_t effect_index = 0u;
+    uint64_t effect_instance_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "updateLayerEffect",
                             &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "layerId", "updateLayerEffect", &layer_id,
                             &parse_error) ||
-        !ReadRequiredUint32AllowZero(*args, "effectIndex",
-                                     "updateLayerEffect", &effect_index,
+        !ReadRequiredUint64AllowZero(*args, "effectInstanceId",
+                                     "updateLayerEffect", &effect_instance_id,
                                      &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
@@ -6621,7 +6621,7 @@ void EnginePlugin::HandleLifecycleCall(
         engine_update_layer_effect_params_defaults_v1();
     params.composition_id = composition_id;
     params.layer_id = layer_id;
-    params.effect_index = effect_index;
+    params.effect_instance_id = effect_instance_id;
     params.parameters_json = parameters_json.c_str();
     EngineStatus status = ENGINE_STATUS_OK;
     try {
@@ -6648,14 +6648,14 @@ void EnginePlugin::HandleLifecycleCall(
     }
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    uint32_t effect_index = 0u;
+    uint64_t effect_instance_id = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "removeLayerEffect",
                             &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "layerId", "removeLayerEffect", &layer_id,
                             &parse_error) ||
-        !ReadRequiredUint32AllowZero(*args, "effectIndex",
-                                     "removeLayerEffect", &effect_index,
+        !ReadRequiredUint64AllowZero(*args, "effectInstanceId",
+                                     "removeLayerEffect", &effect_instance_id,
                                      &parse_error)) {
       result->Error("BAD_ARGS", parse_error);
       return;
@@ -6663,9 +6663,10 @@ void EnginePlugin::HandleLifecycleCall(
     EngineStatus status = ENGINE_STATUS_OK;
     try {
       RunEngineTaskSync([this, &status, composition_id, layer_id,
-                         effect_index]() {
+                         effect_instance_id]() {
         status = engine_ ? engine_remove_layer_effect(
-                               engine_, composition_id, layer_id, effect_index)
+                               engine_, composition_id, layer_id,
+                               effect_instance_id)
                          : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception &e) {
@@ -6687,15 +6688,15 @@ void EnginePlugin::HandleLifecycleCall(
     }
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    uint32_t effect_index = 0u;
+    uint64_t effect_instance_id = 0u;
     uint32_t to_effect_index = 0u;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "reorderLayerEffect",
                             &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "layerId", "reorderLayerEffect", &layer_id,
                             &parse_error) ||
-        !ReadRequiredUint32AllowZero(*args, "effectIndex",
-                                     "reorderLayerEffect", &effect_index,
+        !ReadRequiredUint64AllowZero(*args, "effectInstanceId",
+                                     "reorderLayerEffect", &effect_instance_id,
                                      &parse_error) ||
         !ReadRequiredUint32AllowZero(*args, "toEffectIndex",
                                      "reorderLayerEffect", &to_effect_index,
@@ -6705,11 +6706,11 @@ void EnginePlugin::HandleLifecycleCall(
     }
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_index,
+      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_instance_id,
                          to_effect_index]() {
         status = engine_ ? engine_reorder_layer_effect(
-                               engine_, composition_id, layer_id, effect_index,
-                               to_effect_index)
+                               engine_, composition_id, layer_id, effect_instance_id,
+                                to_effect_index)
                          : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception &e) {
@@ -6731,15 +6732,16 @@ void EnginePlugin::HandleLifecycleCall(
     }
     uint32_t composition_id = 0u;
     uint32_t layer_id = 0u;
-    uint32_t effect_index = 0u;
+    uint64_t effect_instance_id = 0u;
     bool enabled = true;
     std::string parse_error;
     if (!ReadRequiredUint32(*args, "compositionId", "setLayerEffectEnabled",
                             &composition_id, &parse_error) ||
         !ReadRequiredUint32(*args, "layerId", "setLayerEffectEnabled",
                             &layer_id, &parse_error) ||
-        !ReadRequiredUint32AllowZero(*args, "effectIndex",
-                                     "setLayerEffectEnabled", &effect_index,
+        !ReadRequiredUint64AllowZero(*args, "effectInstanceId",
+                                     "setLayerEffectEnabled",
+                                     &effect_instance_id,
                                      &parse_error) ||
         !ReadRequiredBool(*args, "enabled", "setLayerEffectEnabled", &enabled,
                           &parse_error)) {
@@ -6748,11 +6750,12 @@ void EnginePlugin::HandleLifecycleCall(
     }
     EngineStatus status = ENGINE_STATUS_OK;
     try {
-      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_index,
+      RunEngineTaskSync([this, &status, composition_id, layer_id, effect_instance_id,
                          enabled]() {
         status = engine_ ? engine_set_layer_effect_enabled(
-                               engine_, composition_id, layer_id, effect_index,
-                               enabled ? 1u : 0u)
+                               engine_, composition_id, layer_id,
+                               effect_instance_id,
+                                enabled ? 1u : 0u)
                          : ENGINE_STATUS_INVALID_HANDLE;
       });
     } catch (const std::exception &e) {

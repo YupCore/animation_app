@@ -112,6 +112,8 @@ AnimationAPP::Effect make_color_multiply_effect(float r,
                                                 float b,
                                                 float a) {
   AnimationAPP::Effect effect;
+  static std::uint64_t next_effect_instance_id = 1u;
+  effect.instance_id = next_effect_instance_id++;
   effect.effect_id = "app.effects.color_multiply";
   effect.enabled = true;
   effect.parameters = {
@@ -128,6 +130,8 @@ AnimationAPP::Effect make_fast_blur_effect(float radius_x,
                                            bool repeat_edge,
                                            float blend_opacity) {
   AnimationAPP::Effect effect;
+  static std::uint64_t next_effect_instance_id = 100000u;
+  effect.instance_id = next_effect_instance_id++;
   effect.effect_id = "app.effects.fast_blur";
   effect.enabled = true;
   effect.parameters = {
@@ -3660,7 +3664,7 @@ TEST_F(WglOpenGLFixture, EngineInstanceAdjustmentEffectUsesPackageIndex) {
   std::uint32_t adjustment_layer_id = 0u;
   ASSERT_TRUE(renderer.createAdjustmentLayer(1u, 0u, &adjustment_layer_id));
 
-  std::uint32_t effect_index = 0u;
+  std::uint64_t effect_instance_id = 0u;
   std::string error;
   ASSERT_TRUE(renderer.addLayerEffect(
       1u,
@@ -3669,7 +3673,7 @@ TEST_F(WglOpenGLFixture, EngineInstanceAdjustmentEffectUsesPackageIndex) {
       "",
       R"({"amount":1.0})",
       true,
-      &effect_index,
+      &effect_instance_id,
       &error)) << error;
 
   ASSERT_EQ(renderer.renderFrame(true), AnimationAPP::RenderFrameResult::kPublished);

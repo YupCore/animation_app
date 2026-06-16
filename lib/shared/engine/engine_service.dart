@@ -2602,20 +2602,24 @@ class EngineService extends _$EngineService {
       'parametersJson': jsonEncode(parameters),
       'enabled': enabled,
     });
-    return _readRequiredResponseId(result, 'addLayerEffect', 'effectIndex');
+    return _readRequiredResponseId(
+      result,
+      'addLayerEffect',
+      'effectInstanceId',
+    );
   }
 
   Future<void> updateLayerEffect({
     required int compositionId,
     required int layerId,
-    required int effectIndex,
+    required int effectInstanceId,
     required Map<String, Object?> parameters,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('updateLayerEffect', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'effectIndex': effectIndex,
+      'effectInstanceId': effectInstanceId,
       'parametersJson': jsonEncode(parameters),
     });
   }
@@ -2623,27 +2627,27 @@ class EngineService extends _$EngineService {
   Future<void> removeLayerEffect({
     required int compositionId,
     required int layerId,
-    required int effectIndex,
+    required int effectInstanceId,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('removeLayerEffect', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'effectIndex': effectIndex,
+      'effectInstanceId': effectInstanceId,
     });
   }
 
   Future<void> reorderLayerEffect({
     required int compositionId,
     required int layerId,
-    required int effectIndex,
+    required int effectInstanceId,
     required int toEffectIndex,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('reorderLayerEffect', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'effectIndex': effectIndex,
+      'effectInstanceId': effectInstanceId,
       'toEffectIndex': toEffectIndex,
     });
   }
@@ -2651,14 +2655,14 @@ class EngineService extends _$EngineService {
   Future<void> setLayerEffectEnabled({
     required int compositionId,
     required int layerId,
-    required int effectIndex,
+    required int effectInstanceId,
     required bool enabled,
   }) async {
     _requireProjectReady();
     await _invokeLifecycleStatus('setLayerEffectEnabled', {
       'compositionId': compositionId,
       'layerId': layerId,
-      'effectIndex': effectIndex,
+      'effectInstanceId': effectInstanceId,
       'enabled': enabled,
     });
   }

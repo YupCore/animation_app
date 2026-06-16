@@ -8,7 +8,8 @@ class EngineLayerEffectSnapshot {
   const EngineLayerEffectSnapshot({
     required this.compositionId,
     required this.layerId,
-    required this.effectIndex,
+    required this.effectInstanceId,
+    required this.orderIndex,
     required this.effectId,
     required this.effectVersion,
     required this.packageHash,
@@ -20,7 +21,8 @@ class EngineLayerEffectSnapshot {
 
   final int compositionId;
   final int layerId;
-  final int effectIndex;
+  final int effectInstanceId;
+  final int orderIndex;
   final String effectId;
   final String effectVersion;
   final String? packageHash;
@@ -36,7 +38,8 @@ class EngineLayerEffectSnapshot {
     return EngineLayerEffectSnapshot(
       compositionId: _requiredPositiveInt(map, 'compositionId'),
       layerId: _requiredPositiveInt(map, 'layerId'),
-      effectIndex: _requiredNonNegativeInt(map, 'effectIndex'),
+      effectInstanceId: _requiredPositiveInt(map, 'effectInstanceId'),
+      orderIndex: _requiredNonNegativeInt(map, 'orderIndex'),
       effectId: _requiredString(map, 'effectId'),
       effectVersion: _requiredString(map, 'effectVersion'),
       packageHash: _optionalString(map, 'packageHash'),

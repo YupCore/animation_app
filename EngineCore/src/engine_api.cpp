@@ -2754,7 +2754,7 @@ EngineStatus engine_reorder_layer_mask(void *handle, uint32_t composition_id,
 
 EngineStatus engine_add_layer_effect(void *handle,
                                      const EngineAddLayerEffectParams *params,
-                                     uint32_t *out_effect_index) {
+                                     uint64_t *out_effect_instance_id) {
   if (!handle) {
     SetLastError("engine_add_layer_effect: null engine handle");
     return ENGINE_STATUS_INVALID_HANDLE;
@@ -2763,11 +2763,11 @@ EngineStatus engine_add_layer_effect(void *handle,
       params->version != ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1 ||
       params->composition_id == 0u || params->layer_id == 0u ||
       !params->package_id || params->package_id[0] == '\0' ||
-      !out_effect_index) {
+      !out_effect_instance_id) {
     SetLastError("engine_add_layer_effect: invalid arguments");
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
-  *out_effect_index = 0u;
+  *out_effect_instance_id = 0u;
   auto *engine = EngineFromHandle(handle);
   {
     const EngineStatus export_status =
@@ -2781,7 +2781,7 @@ EngineStatus engine_add_layer_effect(void *handle,
           params->composition_id, params->layer_id, params->package_id,
           params->version_override ? params->version_override : "",
           params->parameters_json ? params->parameters_json : "",
-          params->enabled != 0u, out_effect_index, &error_text)) {
+          params->enabled != 0u, out_effect_instance_id, &error_text)) {
     SetLastError(error_text.empty()
                      ? "engine_add_layer_effect: renderer failed to add effect"
                      : "engine_add_layer_effect: " + error_text);
@@ -2800,7 +2800,8 @@ EngineStatus engine_update_layer_effect(
   if (!params ||
       params->struct_size < sizeof(EngineUpdateLayerEffectParams) ||
       params->version != ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1 ||
-      params->composition_id == 0u || params->layer_id == 0u) {
+      params->composition_id == 0u || params->layer_id == 0u ||
+      params->effect_instance_id == 0u) {
     SetLastError("engine_update_layer_effect: invalid arguments");
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
@@ -2814,7 +2815,9 @@ EngineStatus engine_update_layer_effect(
   }
   std::string error_text;
   if (!engine->updateLayerEffect(
-          params->composition_id, params->layer_id, params->effect_index,
+          params->composition_id,
+          params->layer_id,
+          params->effect_instance_id,
           params->parameters_json ? params->parameters_json : "",
           &error_text)) {
     SetLastError(
@@ -2829,12 +2832,12 @@ EngineStatus engine_update_layer_effect(
 
 EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
                                         uint32_t layer_id,
-                                        uint32_t effect_index) {
+                                        uint64_t effect_instance_id) {
   if (!handle) {
     SetLastError("engine_remove_layer_effect: null engine handle");
     return ENGINE_STATUS_INVALID_HANDLE;
   }
-  if (composition_id == 0u || layer_id == 0u) {
+  if (composition_id == 0u || layer_id == 0u || effect_instance_id == 0u) {
     SetLastError("engine_remove_layer_effect: invalid arguments");
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
@@ -2846,7 +2849,8 @@ EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
       return export_status;
     }
   }
-  if (!engine->removeLayerEffect(composition_id, layer_id, effect_index)) {
+  if (!engine->removeLayerEffect(
+          composition_id, layer_id, effect_instance_id)) {
     SetLastError(
         "engine_remove_layer_effect: renderer failed to remove effect");
     return ENGINE_STATUS_ENGINE_FAILURE;
@@ -2857,13 +2861,13 @@ EngineStatus engine_remove_layer_effect(void *handle, uint32_t composition_id,
 
 EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
                                          uint32_t layer_id,
-                                         uint32_t effect_index,
+                                         uint64_t effect_instance_id,
                                          uint32_t to_effect_index) {
   if (!handle) {
     SetLastError("engine_reorder_layer_effect: null engine handle");
     return ENGINE_STATUS_INVALID_HANDLE;
   }
-  if (composition_id == 0u || layer_id == 0u) {
+  if (composition_id == 0u || layer_id == 0u || effect_instance_id == 0u) {
     SetLastError("engine_reorder_layer_effect: invalid arguments");
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
@@ -2875,7 +2879,7 @@ EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
       return export_status;
     }
   }
-  if (!engine->reorderLayerEffect(composition_id, layer_id, effect_index,
+  if (!engine->reorderLayerEffect(composition_id, layer_id, effect_instance_id,
                                   to_effect_index)) {
     SetLastError(
         "engine_reorder_layer_effect: renderer failed to reorder effect");
@@ -2888,13 +2892,13 @@ EngineStatus engine_reorder_layer_effect(void *handle, uint32_t composition_id,
 EngineStatus engine_set_layer_effect_enabled(void *handle,
                                              uint32_t composition_id,
                                              uint32_t layer_id,
-                                             uint32_t effect_index,
+                                             uint64_t effect_instance_id,
                                              uint32_t enabled) {
   if (!handle) {
     SetLastError("engine_set_layer_effect_enabled: null engine handle");
     return ENGINE_STATUS_INVALID_HANDLE;
   }
-  if (composition_id == 0u || layer_id == 0u) {
+  if (composition_id == 0u || layer_id == 0u || effect_instance_id == 0u) {
     SetLastError("engine_set_layer_effect_enabled: invalid arguments");
     return ENGINE_STATUS_INVALID_ARGUMENT;
   }
@@ -2906,8 +2910,9 @@ EngineStatus engine_set_layer_effect_enabled(void *handle,
       return export_status;
     }
   }
-  if (!engine->setLayerEffectEnabled(composition_id, layer_id, effect_index,
-                                     enabled != 0u)) {
+  if (!engine->setLayerEffectEnabled(
+          composition_id, layer_id, effect_instance_id,
+                                      enabled != 0u)) {
     SetLastError("engine_set_layer_effect_enabled: renderer failed to set "
                  "effect enabled state");
     return ENGINE_STATUS_ENGINE_FAILURE;

@@ -80,13 +80,6 @@ bool raster_source_is_being_drawn(const LayerPostProcessRequest& request) {
   return runtime->paint_workspace->isDrawing();
 }
 
-[[nodiscard]] std::uint64_t make_instance_key(
-    std::uint32_t layer_id,
-    std::uint32_t effect_index) {
-  return (static_cast<std::uint64_t>(layer_id) << 32u) |
-         static_cast<std::uint64_t>(effect_index);
-}
-
 [[nodiscard]] bool effect_chain_has_temporal_dependency(const Layer& layer) {
   for (const Effect& effect : layer.effect_stack.effects) {
     if (effect.enabled &&
@@ -285,6 +278,7 @@ void LayerPostProcessor::invalidateEffectRuntimes() {
   }
   m_runtimes.clear();
   m_effect_instances.clear();
+  m_layer_effect_instance_ids.clear();
   m_layer_effect_revisions.clear();
 }
 
@@ -567,14 +561,12 @@ void LayerPostProcessor::pruneLayerEffectInstances(const Layer& layer) {
     return;
   }
 
-  for (auto it = m_effect_instances.begin(); it != m_effect_instances.end();) {
-    const std::uint32_t instance_layer_id =
-        static_cast<std::uint32_t>(it->first >> 32u);
-    if (instance_layer_id == layer.id) {
-      it = m_effect_instances.erase(it);
-    } else {
-      ++it;
+  const auto ids_it = m_layer_effect_instance_ids.find(layer.id);
+  if (ids_it != m_layer_effect_instance_ids.end()) {
+    for (const std::uint64_t effect_instance_id : ids_it->second) {
+      m_effect_instances.erase(effect_instance_id);
     }
+    ids_it->second.clear();
   }
   m_layer_effect_revisions[layer.id] = layer.effect_stack.revision;
 }
@@ -595,17 +587,17 @@ EffectPackageRuntime* LayerPostProcessor::findOrCreateRuntime(
 LayerPostProcessor::EffectChainInstanceState&
 LayerPostProcessor::findOrResetEffectInstance(
     std::uint32_t layer_id,
-    std::uint32_t effect_index,
+    std::uint64_t effect_instance_id,
     const EffectPackage& package) {
-  const std::uint64_t instance_key = make_instance_key(layer_id, effect_index);
-  auto instance_it = m_effect_instances.find(instance_key);
+  auto instance_it = m_effect_instances.find(effect_instance_id);
   if (instance_it == m_effect_instances.end()) {
     instance_it = m_effect_instances
                       .emplace(
-                          instance_key,
+                          effect_instance_id,
                           std::make_unique<EffectChainInstanceState>())
                       .first;
   }
+  m_layer_effect_instance_ids[layer_id].insert(effect_instance_id);
   EffectChainInstanceState& instance = *instance_it->second;
   if (instance.package_hash != package.last_known_package_hash) {
     instance = EffectChainInstanceState{};
@@ -774,7 +766,7 @@ bool LayerPostProcessor::executeEffectChain(
 
     EffectChainInstanceState& instance = findOrResetEffectInstance(
         layer.id,
-        static_cast<std::uint32_t>(effect_index),
+        effect.instance_id,
         *package);
 
     if (!ensure_effect_output_target(

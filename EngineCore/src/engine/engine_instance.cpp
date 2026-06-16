@@ -8,6 +8,7 @@
 #include "project/project_document.h"
 #include "rendering/renderer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -1167,7 +1168,7 @@ bool EngineInstance::addLayerEffect(std::uint32_t composition_id,
                                     const std::string &version,
                                     const std::string &parameters_json,
                                     bool enabled,
-                                    std::uint32_t *out_effect_index,
+                                    std::uint64_t *out_effect_instance_id,
                                     std::string *out_error) {
   const EffectPackage *package = m_effectPackageIndex.find_by_id(package_id);
   if (!package) {
@@ -1185,28 +1186,39 @@ bool EngineInstance::addLayerEffect(std::uint32_t composition_id,
       *package, overrides, enabled,
       version.empty() ? std::nullopt : std::optional<std::string>(version));
   return m_projectSession.addLayerEffect(*m_renderer, composition_id, layer_id,
-                                         effect, out_effect_index);
+                                         effect, out_effect_instance_id);
 }
 
 bool EngineInstance::updateLayerEffect(std::uint32_t composition_id,
                                        std::uint32_t layer_id,
-                                       std::uint32_t effect_index,
+                                       std::uint64_t effect_instance_id,
                                        const std::string &parameters_json,
                                        std::string *out_error) {
   std::vector<Effect> effects;
   if (!m_projectSession.getLayerEffectStack(composition_id, layer_id,
-                                            &effects) ||
-      effect_index >= effects.size()) {
+                                            &effects)) {
+    if (out_error) {
+      *out_error = "unknown layer effect";
+    }
+    return false;
+  }
+  const auto effect_it = std::find_if(
+      effects.begin(),
+      effects.end(),
+      [effect_instance_id](const Effect &effect) {
+        return effect.instance_id == effect_instance_id;
+      });
+  if (effect_it == effects.end()) {
     if (out_error) {
       *out_error = "unknown layer effect";
     }
     return false;
   }
   const EffectPackage *package =
-      m_effectPackageIndex.find_by_id(effects[effect_index].effect_id);
+      m_effectPackageIndex.find_by_id(effect_it->effect_id);
   if (!package) {
     if (out_error) {
-      *out_error = "unknown effect package: " + effects[effect_index].effect_id;
+      *out_error = "unknown effect package: " + effect_it->effect_id;
     }
     return false;
   }
@@ -1216,31 +1228,35 @@ bool EngineInstance::updateLayerEffect(std::uint32_t composition_id,
     return false;
   }
   return m_projectSession.updateLayerEffect(
-      *m_renderer, composition_id, layer_id, effect_index, next_parameters);
+      *m_renderer,
+      composition_id,
+      layer_id,
+      effect_instance_id,
+      next_parameters);
 }
 
 bool EngineInstance::removeLayerEffect(std::uint32_t composition_id,
                                        std::uint32_t layer_id,
-                                       std::uint32_t effect_index) {
+                                       std::uint64_t effect_instance_id) {
   return m_projectSession.removeLayerEffect(*m_renderer, composition_id,
-                                            layer_id, effect_index);
+                                            layer_id, effect_instance_id);
 }
 
 bool EngineInstance::reorderLayerEffect(std::uint32_t composition_id,
                                         std::uint32_t layer_id,
-                                        std::uint32_t effect_index,
+                                        std::uint64_t effect_instance_id,
                                         std::uint32_t to_effect_index) {
   return m_projectSession.reorderLayerEffect(*m_renderer, composition_id,
-                                             layer_id, effect_index,
+                                             layer_id, effect_instance_id,
                                              to_effect_index);
 }
 
 bool EngineInstance::setLayerEffectEnabled(std::uint32_t composition_id,
                                            std::uint32_t layer_id,
-                                           std::uint32_t effect_index,
+                                           std::uint64_t effect_instance_id,
                                            bool enabled) {
   return m_projectSession.setLayerEffectEnabled(
-      *m_renderer, composition_id, layer_id, effect_index, enabled);
+      *m_renderer, composition_id, layer_id, effect_instance_id, enabled);
 }
 
 std::optional<std::string> EngineInstance::getLayerEffectStackJson(
@@ -1261,7 +1277,8 @@ std::optional<std::string> EngineInstance::getLayerEffectStackJson(
     payload["effects"].push_back({
         {"compositionId", composition_id},
         {"layerId", layer_id},
-        {"effectIndex", static_cast<std::uint32_t>(index)},
+        {"effectInstanceId", effect.instance_id},
+        {"orderIndex", static_cast<std::uint32_t>(index)},
         {"effectId", effect.effect_id},
         {"effectVersion", effect.version},
         {"packageHash",
