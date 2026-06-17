@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/native_undo_token_history.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
@@ -98,7 +99,10 @@ class EditorProjectSessionController {
           CallbackHistoryCommand(
             label: 'Create Composition',
             undo: (ref) async {
-              _releaseNativeUndoTokenBestEffort(ref, redoSnapshot);
+              releaseNativeUndoTokenBestEffort(
+                ref.read(engineServiceProvider.notifier),
+                redoSnapshot,
+              );
               redoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteCompositionForUndo(compositionId);
@@ -126,8 +130,10 @@ class EditorProjectSessionController {
                   .read(editorProjectSessionControllerProvider)
                   .applyProjectSnapshot(nextSnapshot);
             },
-            dispose: (ref) =>
-                _releaseNativeUndoTokenBestEffort(ref, redoSnapshot),
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              redoSnapshot,
+            ),
           ),
         );
     return compositionId;
@@ -304,7 +310,10 @@ class EditorProjectSessionController {
                   .applyProjectSnapshot(nextSnapshot);
             },
             redo: (ref) async {
-              _releaseNativeUndoTokenBestEffort(ref, undoSnapshot);
+              releaseNativeUndoTokenBestEffort(
+                ref.read(engineServiceProvider.notifier),
+                undoSnapshot,
+              );
               undoSnapshot = await ref
                   .read(engineServiceProvider.notifier)
                   .deleteCompositionForUndo(compositionId);
@@ -315,8 +324,10 @@ class EditorProjectSessionController {
                   .read(editorProjectSessionControllerProvider)
                   .applyProjectSnapshot(nextSnapshot);
             },
-            dispose: (ref) =>
-                _releaseNativeUndoTokenBestEffort(ref, undoSnapshot),
+            dispose: (ref) => releaseNativeUndoTokenBestEffort(
+              ref.read(engineServiceProvider.notifier),
+              undoSnapshot,
+            ),
           ),
         );
   }
@@ -401,18 +412,4 @@ bool _hasComposition(EngineProjectSnapshot? snapshot, int compositionId) {
       snapshot.compositions.any(
         (composition) => composition.id == compositionId,
       );
-}
-
-void _releaseNativeUndoTokenBestEffort(Ref ref, Uint8List? token) {
-  if (token == null || token.isEmpty) {
-    return;
-  }
-  try {
-    unawaited(
-      ref
-          .read(engineServiceProvider.notifier)
-          .releaseNativeUndoToken(token)
-          .catchError((Object _) {}),
-    );
-  } catch (_) {}
 }

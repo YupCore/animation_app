@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:animation_app/features/editor_shell/application/editor_preferences_controller.dart';
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/native_undo_token_history.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_history_models.dart';
 import 'package:animation_app/features/editor_shell/domain/editor_preferences_models.dart';
 import 'package:animation_app/features/timeline/application/timeline_graph_controller.dart';
-import 'package:animation_app/features/timeline/application/history/timeline_native_undo_token_history.dart';
 import 'package:animation_app/features/timeline/application/keyframes/timeline_channel_snapshot_io.dart';
 import 'package:animation_app/features/timeline/application/playback/timeline_playback_driver.dart';
 import 'package:animation_app/features/timeline/application/timeline_selection_controller.dart';
