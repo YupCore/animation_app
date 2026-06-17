@@ -26,6 +26,7 @@ namespace {
 thread_local std::vector<std::uint8_t> g_command_response_scratch;
 thread_local EngineApiErrorSink g_error_sink;
 constexpr std::uint32_t kCommandPayloadVersion1 = 1u;
+constexpr std::uint32_t kCommandPayloadVersion2 = 2u;
 constexpr std::uint32_t kMaxRasterCelEditSpans = 64u;
 
 void SetLastError(const std::string& message)
@@ -402,12 +403,14 @@ struct LayerBlendModeCommandPayloadV1 {
 struct PropertyAnimationAddressCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -417,19 +420,23 @@ struct PropertyAnimationAddressCommandPayloadV1 {
             self.layer_id,
             self.domain,
             self.slot_index,
-            self.component_index);
+            self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id);
     }
 };
 
 struct SetPropertyKeyframeCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
     std::int64_t time_units = 0;
     float value = 0.0f;
 
@@ -442,6 +449,8 @@ struct SetPropertyKeyframeCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.time_units,
             self.value);
     }
@@ -450,12 +459,14 @@ struct SetPropertyKeyframeCommandPayloadV1 {
 struct PropertyKeyframeFramesCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
     std::vector<std::int64_t> key_times;
 
     template <typename Archive, typename Self>
@@ -467,6 +478,8 @@ struct PropertyKeyframeFramesCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times);
     }
 };
@@ -474,12 +487,14 @@ struct PropertyKeyframeFramesCommandPayloadV1 {
 struct MovePropertyKeyframesCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
     std::vector<std::int64_t> key_times;
     std::int64_t time_delta_units = 0;
 
@@ -492,6 +507,8 @@ struct MovePropertyKeyframesCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times,
             self.time_delta_units);
     }
@@ -500,12 +517,14 @@ struct MovePropertyKeyframesCommandPayloadV1 {
 struct SetKeyframeInterpolationCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
     std::vector<std::int64_t> key_times;
     std::uint32_t interpolation = 0u;
 
@@ -518,6 +537,8 @@ struct SetKeyframeInterpolationCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times,
             self.interpolation);
     }
@@ -526,12 +547,14 @@ struct SetKeyframeInterpolationCommandPayloadV1 {
 struct SetKeyframeTangentsCommandPayloadV1 {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t version = kCommandPayloadVersion2;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
     std::vector<std::int64_t> key_times;
     std::uint32_t in_tangent_mode = 0u;
     std::uint32_t out_tangent_mode = 0u;
@@ -549,6 +572,8 @@ struct SetKeyframeTangentsCommandPayloadV1 {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times,
             self.in_tangent_mode,
             self.out_tangent_mode,
@@ -835,7 +860,8 @@ EngineStatus DecodeCommandPayload(
                            : std::string(": failed to decode payload: ") + error));
         return ENGINE_STATUS_INVALID_ARGUMENT;
     }
-    if (out_value.version != kCommandPayloadVersion1) {
+    if (out_value.version != kCommandPayloadVersion1 &&
+        out_value.version != kCommandPayloadVersion2) {
         SetLastError(prefix + ": unsupported payload version");
         return ENGINE_STATUS_UNSUPPORTED;
     }
@@ -1136,6 +1162,17 @@ EngineStatus ValidatePropertyAddressPayload(
     if (!DecodePropertyDomain(payload.domain, &domain)) {
         SetLastError(std::string(context) + ": unsupported property domain");
         return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (domain == AnimationAPP::PropertyDomain::LayerEffect) {
+        if (payload.effect_instance_id == 0u ||
+            payload.effect_parameter_id.empty()) {
+            SetLastError(std::string(context) + ": effect property address missing owner");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+        if (out_domain) {
+            *out_domain = domain;
+        }
+        return ENGINE_STATUS_OK;
     }
     if (!AnimationAPP::is_supported_layer_animation_property_address(
             domain,
@@ -1470,7 +1507,9 @@ EngineStatus ApplyTogglePropertyAnimationCommand(
             payload.layer_id,
             domain,
             payload.slot_index,
-            payload.component_index)) {
+            payload.component_index,
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected property animation toggle");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1499,7 +1538,9 @@ EngineStatus ApplySetPropertyKeyframeCommand(
             payload.slot_index,
             payload.component_index,
             AnimationAPP::FrameTime::from_frame_units(payload.time_units),
-            payload.value)) {
+            payload.value,
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected property keyframe");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1529,7 +1570,9 @@ EngineStatus ApplyDeletePropertyKeyframesCommand(
             payload.slot_index,
             payload.component_index,
             frames.data(),
-            frames.size())) {
+            frames.size(),
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe delete");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1564,7 +1607,9 @@ EngineStatus ApplyMovePropertyKeyframesCommand(
             payload.component_index,
             frames.data(),
             frames.size(),
-            AnimationAPP::FrameTime::from_frame_units(payload.time_delta_units))) {
+            AnimationAPP::FrameTime::from_frame_units(payload.time_delta_units),
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe move");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1600,7 +1645,9 @@ EngineStatus ApplySetKeyframeInterpolationCommand(
             payload.component_index,
             frames.data(),
             frames.size(),
-            interpolation)) {
+            interpolation,
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe interpolation");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
@@ -1647,7 +1694,9 @@ EngineStatus ApplySetKeyframeTangentsCommand(
             payload.in_tangent_slope,
             payload.out_tangent_slope,
             payload.in_tangent_frame_delta,
-            payload.out_tangent_frame_delta)) {
+            payload.out_tangent_frame_delta,
+            payload.effect_instance_id,
+            payload.effect_parameter_id)) {
         SetLastError(std::string(context) + ": renderer rejected keyframe tangents");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }

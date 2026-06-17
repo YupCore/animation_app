@@ -14,6 +14,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -125,6 +126,7 @@ inline bool is_supported_media_timing_mode(MediaTimingMode mode) {
 enum class PropertyDomain : std::uint8_t {
   LayerTransform = 0u,
   LayerOpacity = 1u,
+  LayerEffect = 2u,
   LayerAudio = 3u,
   LayerMask = 4u
 };
@@ -218,6 +220,8 @@ struct AnimationChannel {
   PropertyDomain domain = PropertyDomain::LayerTransform;
   std::uint32_t slot_index = 0u;
   std::uint32_t component_index = 0u;
+  std::uint64_t effect_instance_id = 0u;
+  std::string parameter_id;
   std::vector<AnimationKeyframe> keyframes;
 
   template <typename Archive, typename Self>
@@ -227,6 +231,8 @@ struct AnimationChannel {
         domain_value,
         self.slot_index,
         self.component_index,
+        self.effect_instance_id,
+        self.parameter_id,
         self.keyframes);
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.domain = static_cast<PropertyDomain>(domain_value);
@@ -848,6 +854,9 @@ inline bool is_supported_layer_animation_property_address(
     PropertyDomain domain,
     std::uint32_t slot_index,
     std::uint32_t component_index) {
+  if (domain == PropertyDomain::LayerEffect) {
+    return component_index < 4u;
+  }
   LayerAnimationChannelId channel_id;
   if (try_get_layer_animation_channel_id(
           domain,
@@ -864,11 +873,17 @@ inline const AnimationChannel* find_animation_channel(
     const LayerAnimation& animation,
     PropertyDomain domain,
     std::uint32_t slot_index,
-    std::uint32_t component_index) {
+    std::uint32_t component_index,
+    std::uint64_t effect_instance_id = 0u,
+    std::string_view parameter_id = {}) {
   for (const AnimationChannel& channel : animation.channels) {
+    const bool slot_matches =
+        domain == PropertyDomain::LayerEffect || channel.slot_index == slot_index;
     if (channel.domain == domain &&
-        channel.slot_index == slot_index &&
-        channel.component_index == component_index) {
+        slot_matches &&
+        channel.component_index == component_index &&
+        channel.effect_instance_id == effect_instance_id &&
+        channel.parameter_id == parameter_id) {
       return &channel;
     }
   }
@@ -879,11 +894,17 @@ inline AnimationChannel* find_animation_channel(
     LayerAnimation& animation,
     PropertyDomain domain,
     std::uint32_t slot_index,
-    std::uint32_t component_index) {
+    std::uint32_t component_index,
+    std::uint64_t effect_instance_id = 0u,
+    std::string_view parameter_id = {}) {
   for (AnimationChannel& channel : animation.channels) {
+    const bool slot_matches =
+        domain == PropertyDomain::LayerEffect || channel.slot_index == slot_index;
     if (channel.domain == domain &&
-        channel.slot_index == slot_index &&
-        channel.component_index == component_index) {
+        slot_matches &&
+        channel.component_index == component_index &&
+        channel.effect_instance_id == effect_instance_id &&
+        channel.parameter_id == parameter_id) {
       return &channel;
     }
   }
@@ -1228,7 +1249,90 @@ inline std::vector<Effect> evaluate_layer_effects(
   if (out_has_animated_value) {
     *out_has_animated_value = false;
   }
-  return layer.effect_stack.effects;
+  bool has_animated_value = false;
+  std::vector<Effect> effects = layer.effect_stack.effects;
+  for (Effect& effect : effects) {
+    for (const AnimationChannel& channel : layer.animation.channels) {
+      if (channel.domain != PropertyDomain::LayerEffect ||
+          channel.effect_instance_id != effect.instance_id ||
+          channel.parameter_id.empty() ||
+          channel.keyframes.empty()) {
+        continue;
+      }
+      auto parameter_it = effect.parameters.find(channel.parameter_id);
+      if (parameter_it == effect.parameters.end()) {
+        continue;
+      }
+      auto apply_scalar =
+          [&channel, frame, &has_animated_value](float fallback) -> float {
+        has_animated_value = true;
+        return evaluate_animation_channel(channel, frame, fallback);
+      };
+      EffectParameterValue& value = parameter_it->second;
+      const std::uint32_t component_index = channel.component_index;
+      const bool applied = std::visit(
+          [&apply_scalar, component_index](auto& typed_value) -> bool {
+            using T = std::decay_t<decltype(typed_value)>;
+            if constexpr (std::is_same_v<T, bool>) {
+              if (component_index != 0u) {
+                return false;
+              }
+              typed_value = apply_scalar(typed_value ? 1.0f : 0.0f) >= 0.5f;
+              return true;
+            } else if constexpr (std::is_same_v<T, std::int32_t>) {
+              if (component_index != 0u) {
+                return false;
+              }
+              typed_value = static_cast<std::int32_t>(apply_scalar(
+                  static_cast<float>(typed_value)));
+              return true;
+            } else if constexpr (std::is_same_v<T, float>) {
+              if (component_index != 0u) {
+                return false;
+              }
+              typed_value = apply_scalar(typed_value);
+              return true;
+            } else if constexpr (std::is_same_v<T, glm::vec2>) {
+              if (component_index > 1u) {
+                return false;
+              }
+              typed_value[component_index] =
+                  apply_scalar(typed_value[component_index]);
+              return true;
+            } else if constexpr (std::is_same_v<T, glm::vec4>) {
+              if (component_index > 3u) {
+                return false;
+              }
+              typed_value[component_index] =
+                  apply_scalar(typed_value[component_index]);
+              return true;
+            } else if constexpr (std::is_same_v<T, EffectEnumValue>) {
+              if (component_index != 0u) {
+                return false;
+              }
+              typed_value.value = static_cast<std::int32_t>(apply_scalar(
+                  static_cast<float>(typed_value.value)));
+              return true;
+            } else if constexpr (std::is_same_v<T, EffectPercentValue>) {
+              if (component_index != 0u) {
+                return false;
+              }
+              typed_value.value = apply_scalar(typed_value.value);
+              return true;
+            } else {
+              return false;
+            }
+          },
+          value);
+      if (!applied) {
+        has_animated_value = false;
+      }
+    }
+  }
+  if (out_has_animated_value) {
+    *out_has_animated_value = has_animated_value;
+  }
+  return effects;
 }
 
 inline std::vector<LayerMaskSlot> evaluate_layer_mask_slots(

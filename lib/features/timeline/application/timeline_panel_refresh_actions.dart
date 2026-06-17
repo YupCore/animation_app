@@ -41,6 +41,9 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       expandedTransformLayerIds: keepCurrentRows
           ? state.expandedTransformLayerIds
           : const {},
+      expandedEffectLayerIds: keepCurrentRows
+          ? state.expandedEffectLayerIds
+          : const {},
       expandedMaskLayerIds: keepCurrentRows
           ? state.expandedMaskLayerIds
           : const {},
@@ -49,6 +52,12 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       maskStacksByTargetLayerId: keepCurrentRows
           ? state.maskStacksByTargetLayerId
           : const <int, EngineLayerMaskStackSnapshot>{},
+      effectStacksByLayerId: keepCurrentRows
+          ? state.effectStacksByLayerId
+          : const <int, EngineLayerEffectStackSnapshot>{},
+      effectPackagesById: keepCurrentRows
+          ? state.effectPackagesById
+          : const <String, EngineEffectPackageInfo>{},
       rasterLayerTimelinesByLayerId: keepCurrentRows
           ? state.rasterLayerTimelinesByLayerId
           : const <int, EngineRasterLayerTimelineSnapshot>{},
@@ -82,6 +91,8 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     EngineCompositionLayerList layerList, {
     EngineCompositionTimelineSnapshot? timeline,
     Map<int, EngineLayerMaskStackSnapshot>? maskStacksByTargetLayerId,
+    Map<int, EngineLayerEffectStackSnapshot>? effectStacksByLayerId,
+    Map<String, EngineEffectPackageInfo>? effectPackagesById,
     bool scheduleActiveCelSync = true,
   }) {
     final sameComposition =
@@ -141,6 +152,12 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
                 if (availableLayerIds.contains(layerId)) layerId,
             }
           : <int>{},
+      expandedEffectLayerIds: sameComposition
+          ? {
+              for (final layerId in state.expandedEffectLayerIds)
+                if (availableLayerIds.contains(layerId)) layerId,
+            }
+          : <int>{},
       expandedMaskLayerIds: sameComposition
           ? {
               for (final layerId in state.expandedMaskLayerIds)
@@ -159,6 +176,8 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       onionSkin: timeline?.onionSkin ?? state.onionSkin,
       layers: layerList.layers,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId ?? const {},
+      effectStacksByLayerId: effectStacksByLayerId ?? const {},
+      effectPackagesById: effectPackagesById ?? state.effectPackagesById,
       rasterLayerTimelinesByLayerId:
           timeline?.rasterLayersByLayerId ??
           state.rasterLayerTimelinesByLayerId,
@@ -257,6 +276,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         state.selectedLayerIds.isEmpty &&
         state.expandedLayerIds.isEmpty &&
         state.expandedTransformLayerIds.isEmpty &&
+        state.expandedEffectLayerIds.isEmpty &&
         state.expandedMaskLayerIds.isEmpty &&
         _selectionState.primaryProperty == null &&
         _selectionState.selectedKeyframes.isEmpty &&
@@ -264,6 +284,7 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         _selectionState.keyframeClipboard.isEmpty &&
         state.layers.isEmpty &&
         state.maskStacksByTargetLayerId.isEmpty &&
+        state.effectStacksByLayerId.isEmpty &&
         state.inlineRenameLayerId == 0 &&
         state.inlineRenameRequestId == 0 &&
         !state.precomposeDialogOpen &&
@@ -310,6 +331,10 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
         state.layers,
         compositionId,
       ),
+      effectStacksByLayerId: await _readEffectStacksForLayers(
+        state.layers,
+        compositionId,
+      ),
       rasterLayerTimelinesByLayerId: timeline.rasterLayersByLayerId,
       animatedPropertyGroupsByLayerId: _animatedGroupsByLayerId(
         timeline.animatedPropertyGroups,
@@ -334,6 +359,13 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       layerList.layers,
       compositionId,
     );
+    final effectStacksByLayerId = await _readEffectStacksForLayers(
+      layerList.layers,
+      compositionId,
+    );
+    final effectPackages = await ref
+        .read(engineServiceProvider.notifier)
+        .getEffectPackageList();
     if (staleCompositionGuard &&
         ref.read(viewportPanelControllerProvider).activeCompositionId !=
             layerList.compositionId) {
@@ -347,6 +379,10 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       layerList,
       timeline: timeline,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+      effectStacksByLayerId: effectStacksByLayerId,
+      effectPackagesById: {
+        for (final package in effectPackages) package.id: package,
+      },
       scheduleActiveCelSync: false,
     );
     await _syncActiveSourceInstanceTransform();
@@ -368,6 +404,28 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
     final entries = <int, EngineLayerMaskStackSnapshot>{};
     for (final layerId in targetLayerIds) {
       entries[layerId] = await engine.getLayerMaskStack(compositionId, layerId);
+    }
+    return entries;
+  }
+
+  Future<Map<int, EngineLayerEffectStackSnapshot>> _readEffectStacksForLayers(
+    List<EngineLayerSnapshot> layers,
+    int compositionId,
+  ) async {
+    final targetLayerIds = [
+      for (final layer in layers)
+        if (layer.compositionId == compositionId && layer.fxCount > 0) layer.id,
+    ];
+    if (targetLayerIds.isEmpty) {
+      return const <int, EngineLayerEffectStackSnapshot>{};
+    }
+    final engine = ref.read(engineServiceProvider.notifier);
+    final entries = <int, EngineLayerEffectStackSnapshot>{};
+    for (final layerId in targetLayerIds) {
+      entries[layerId] = await engine.getLayerEffectStack(
+        compositionId: compositionId,
+        layerId: layerId,
+      );
     }
     return entries;
   }

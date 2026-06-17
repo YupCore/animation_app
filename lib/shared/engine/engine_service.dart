@@ -638,6 +638,7 @@ class EngineService extends _$EngineService {
   static const _exportEvents = EventChannel('engine/export_events');
   static const _engineStatusOk = 0;
   static const _commandPayloadVersion = 1;
+  static const _propertyCommandPayloadVersion = 2;
 
   @override
   EngineState build() => const EngineState.initial();
@@ -2772,6 +2773,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
   }) async {
     _requireProjectReady();
     await _invokeEngineStatusCommand(
@@ -2779,12 +2782,14 @@ class EngineService extends _$EngineService {
       operation: 'togglePropertyAnimation',
       payload:
           (BinaryWriter()
-                ..writeU32(_commandPayloadVersion)
+                ..writeU32(_propertyCommandPayloadVersion)
                 ..writeU32(compositionId)
                 ..writeU32(layerId)
                 ..writeU32(domain.value)
                 ..writeU32(slotIndex)
-                ..writeU32(componentIndex))
+                ..writeU32(componentIndex)
+                ..writeU64(BigInt.from(effectInstanceId ?? 0))
+                ..writeStringUtf8(effectParameterId))
               .toBytes(),
     );
   }
@@ -2795,6 +2800,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     int? frameIndex,
     int? timeUnits,
     required double value,
@@ -2806,12 +2813,14 @@ class EngineService extends _$EngineService {
       operation: 'setPropertyKeyframe',
       payload:
           (BinaryWriter()
-                ..writeU32(_commandPayloadVersion)
+                ..writeU32(_propertyCommandPayloadVersion)
                 ..writeU32(compositionId)
                 ..writeU32(layerId)
                 ..writeU32(domain.value)
                 ..writeU32(slotIndex)
                 ..writeU32(componentIndex)
+                ..writeU64(BigInt.from(effectInstanceId ?? 0))
+                ..writeStringUtf8(effectParameterId)
                 ..writeI64(resolvedTimeUnits)
                 ..writeF32(value))
               .toBytes(),
@@ -2824,6 +2833,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
   }) async {
@@ -2833,12 +2844,14 @@ class EngineService extends _$EngineService {
     );
     _requireProjectReady();
     final writer = BinaryWriter()
-      ..writeU32(_commandPayloadVersion)
+      ..writeU32(_propertyCommandPayloadVersion)
       ..writeU32(compositionId)
       ..writeU32(layerId)
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
-      ..writeU32(componentIndex);
+      ..writeU32(componentIndex)
+      ..writeU64(BigInt.from(effectInstanceId ?? 0))
+      ..writeStringUtf8(effectParameterId);
     writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
       if (timeUnit < 0) {
         throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
@@ -2858,6 +2871,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     int? frameDelta,
@@ -2871,12 +2886,14 @@ class EngineService extends _$EngineService {
         timeDeltaUnits ?? _frameIndexToTimeUnits(frameDelta);
     _requireProjectReady();
     final writer = BinaryWriter()
-      ..writeU32(_commandPayloadVersion)
+      ..writeU32(_propertyCommandPayloadVersion)
       ..writeU32(compositionId)
       ..writeU32(layerId)
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
-      ..writeU32(componentIndex);
+      ..writeU32(componentIndex)
+      ..writeU64(BigInt.from(effectInstanceId ?? 0))
+      ..writeStringUtf8(effectParameterId);
     writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
       if (timeUnit < 0) {
         throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
@@ -2897,6 +2914,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
@@ -2907,12 +2926,14 @@ class EngineService extends _$EngineService {
     );
     _requireProjectReady();
     final writer = BinaryWriter()
-      ..writeU32(_commandPayloadVersion)
+      ..writeU32(_propertyCommandPayloadVersion)
       ..writeU32(compositionId)
       ..writeU32(layerId)
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
-      ..writeU32(componentIndex);
+      ..writeU32(componentIndex)
+      ..writeU64(BigInt.from(effectInstanceId ?? 0))
+      ..writeStringUtf8(effectParameterId);
     writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
       if (timeUnit < 0) {
         throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');
@@ -2933,6 +2954,8 @@ class EngineService extends _$EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
@@ -2948,12 +2971,14 @@ class EngineService extends _$EngineService {
     );
     _requireProjectReady();
     final writer = BinaryWriter()
-      ..writeU32(_commandPayloadVersion)
+      ..writeU32(_propertyCommandPayloadVersion)
       ..writeU32(compositionId)
       ..writeU32(layerId)
       ..writeU32(domain.value)
       ..writeU32(slotIndex)
-      ..writeU32(componentIndex);
+      ..writeU32(componentIndex)
+      ..writeU64(BigInt.from(effectInstanceId ?? 0))
+      ..writeStringUtf8(effectParameterId);
     writer.writeList<int>(resolvedTimeUnits, (timeUnit) {
       if (timeUnit < 0) {
         throw ArgumentError.value(timeUnit, 'timeUnits', 'must be >= 0');

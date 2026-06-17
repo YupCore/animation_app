@@ -69,6 +69,7 @@ enum EnginePrePostBehavior {
 enum EngineAnimatedPropertyDomain {
   layerTransform(0),
   layerOpacity(1),
+  layerEffect(2),
   layerAudio(3),
   layerMask(4);
 
@@ -465,6 +466,7 @@ class EngineAnimationKeyframeSnapshot {
     required this.domain,
     required this.slotIndex,
     required this.componentIndex,
+    this.effectInstanceId,
     int? frameIndex,
     int? timeUnits,
     required this.value,
@@ -483,6 +485,7 @@ class EngineAnimationKeyframeSnapshot {
   final EngineAnimatedPropertyDomain domain;
   final int slotIndex;
   final int componentIndex;
+  final int? effectInstanceId;
   final int timeUnits;
   int get frameIndex => timeUnits ~/ engineAnimationTimeUnitsPerFrame;
   int get subframeUnits => timeUnits % engineAnimationTimeUnitsPerFrame;
@@ -505,6 +508,7 @@ class EngineAnimationKeyframeSnapshot {
     final domain = map['domain'];
     final slotIndex = map['slotIndex'];
     final componentIndex = map['componentIndex'];
+    final effectInstanceId = map['effectInstanceId'];
     final frameIndex = map['frameIndex'];
     final timeUnits = map['timeUnits'];
     final value = map['value'];
@@ -529,6 +533,10 @@ class EngineAnimationKeyframeSnapshot {
     }
     if (componentIndex is! int || componentIndex < 0) {
       throw const FormatException('keyframe componentIndex must be >= 0');
+    }
+    if (effectInstanceId != null &&
+        (effectInstanceId is! int || effectInstanceId <= 0)) {
+      throw const FormatException('keyframe effectInstanceId must be > 0');
     }
     if (timeUnits is! int && (frameIndex is! int || frameIndex < 0)) {
       throw const FormatException(
@@ -562,6 +570,7 @@ class EngineAnimationKeyframeSnapshot {
       domain: EngineAnimatedPropertyDomain.fromValue(domain),
       slotIndex: slotIndex,
       componentIndex: componentIndex,
+      effectInstanceId: effectInstanceId as int?,
       timeUnits: timeUnits is int
           ? timeUnits
           : frameIndex * engineAnimationTimeUnitsPerFrame,
@@ -588,6 +597,7 @@ class EngineAnimationKeyframeSnapshot {
         other.domain == domain &&
         other.slotIndex == slotIndex &&
         other.componentIndex == componentIndex &&
+        other.effectInstanceId == effectInstanceId &&
         other.timeUnits == timeUnits &&
         other.value == value &&
         other.interpolation == interpolation &&
@@ -606,6 +616,7 @@ class EngineAnimationKeyframeSnapshot {
     domain,
     slotIndex,
     componentIndex,
+    effectInstanceId,
     timeUnits,
     value,
     interpolation,
@@ -625,6 +636,7 @@ class EngineAnimatedPropertyChannelSnapshot {
     required this.domain,
     required this.slotIndex,
     required this.componentIndex,
+    this.effectInstanceId,
     required this.keyframes,
   });
 
@@ -633,6 +645,7 @@ class EngineAnimatedPropertyChannelSnapshot {
   final EngineAnimatedPropertyDomain domain;
   final int slotIndex;
   final int componentIndex;
+  final int? effectInstanceId;
   final List<EngineAnimationKeyframeSnapshot> keyframes;
 
   factory EngineAnimatedPropertyChannelSnapshot.fromMethodChannelMap(
@@ -643,6 +656,7 @@ class EngineAnimatedPropertyChannelSnapshot {
     final domain = map['domain'];
     final slotIndex = map['slotIndex'];
     final componentIndex = map['componentIndex'];
+    final effectInstanceId = map['effectInstanceId'];
     final keyframeCount = map['keyframeCount'];
     final keyframeList = map['keyframes'];
     if (compositionId is! int || compositionId <= 0) {
@@ -657,6 +671,10 @@ class EngineAnimatedPropertyChannelSnapshot {
         componentIndex is! int ||
         componentIndex < 0) {
       throw const FormatException('animated channel address invalid');
+    }
+    if (effectInstanceId != null &&
+        (effectInstanceId is! int || effectInstanceId <= 0)) {
+      throw const FormatException('animated channel effectInstanceId invalid');
     }
     if (keyframeList is! List) {
       throw const FormatException('animated channel keyframes missing');
@@ -676,7 +694,8 @@ class EngineAnimatedPropertyChannelSnapshot {
           keyframe.layerId != layerId ||
           keyframe.domain.value != domain ||
           keyframe.slotIndex != slotIndex ||
-          keyframe.componentIndex != componentIndex) {
+          keyframe.componentIndex != componentIndex ||
+          keyframe.effectInstanceId != effectInstanceId) {
         throw const FormatException('animated keyframe parent mismatch');
       }
       parsedKeyframes.add(keyframe);
@@ -687,6 +706,7 @@ class EngineAnimatedPropertyChannelSnapshot {
       domain: EngineAnimatedPropertyDomain.fromValue(domain),
       slotIndex: slotIndex,
       componentIndex: componentIndex,
+      effectInstanceId: effectInstanceId as int?,
       keyframes: List.unmodifiable(parsedKeyframes),
     );
   }
@@ -699,6 +719,7 @@ class EngineAnimatedPropertyChannelSnapshot {
         other.domain == domain &&
         other.slotIndex == slotIndex &&
         other.componentIndex == componentIndex &&
+        other.effectInstanceId == effectInstanceId &&
         _listEquals(other.keyframes, keyframes);
   }
 
@@ -709,6 +730,7 @@ class EngineAnimatedPropertyChannelSnapshot {
     domain,
     slotIndex,
     componentIndex,
+    effectInstanceId,
     Object.hashAll(keyframes),
   );
 }
@@ -719,6 +741,7 @@ class EngineAnimatedPropertyGroupSnapshot {
     required this.layerId,
     required this.domain,
     required this.slotIndex,
+    this.effectInstanceId,
     required this.channels,
   });
 
@@ -726,6 +749,7 @@ class EngineAnimatedPropertyGroupSnapshot {
   final int layerId;
   final EngineAnimatedPropertyDomain domain;
   final int slotIndex;
+  final int? effectInstanceId;
   final List<EngineAnimatedPropertyChannelSnapshot> channels;
 
   factory EngineAnimatedPropertyGroupSnapshot.fromMethodChannelMap(
@@ -735,6 +759,7 @@ class EngineAnimatedPropertyGroupSnapshot {
     final layerId = map['layerId'];
     final domain = map['domain'];
     final slotIndex = map['slotIndex'];
+    final effectInstanceId = map['effectInstanceId'];
     final channelCount = map['channelCount'];
     final channelList = map['channels'];
     if (compositionId is! int || compositionId <= 0) {
@@ -745,6 +770,10 @@ class EngineAnimatedPropertyGroupSnapshot {
     }
     if (domain is! int || slotIndex is! int || slotIndex < 0) {
       throw const FormatException('animated group address invalid');
+    }
+    if (effectInstanceId != null &&
+        (effectInstanceId is! int || effectInstanceId <= 0)) {
+      throw const FormatException('animated group effectInstanceId invalid');
     }
     if (channelList is! List) {
       throw const FormatException('animated group channels missing');
@@ -762,7 +791,8 @@ class EngineAnimatedPropertyGroupSnapshot {
       if (channel.compositionId != compositionId ||
           channel.layerId != layerId ||
           channel.domain.value != domain ||
-          channel.slotIndex != slotIndex) {
+          channel.slotIndex != slotIndex ||
+          channel.effectInstanceId != effectInstanceId) {
         throw const FormatException('animated channel parent mismatch');
       }
       parsedChannels.add(channel);
@@ -772,6 +802,7 @@ class EngineAnimatedPropertyGroupSnapshot {
       layerId: layerId,
       domain: EngineAnimatedPropertyDomain.fromValue(domain),
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId as int?,
       channels: List.unmodifiable(parsedChannels),
     );
   }
@@ -783,6 +814,7 @@ class EngineAnimatedPropertyGroupSnapshot {
         other.layerId == layerId &&
         other.domain == domain &&
         other.slotIndex == slotIndex &&
+        other.effectInstanceId == effectInstanceId &&
         _listEquals(other.channels, channels);
   }
 
@@ -792,6 +824,7 @@ class EngineAnimatedPropertyGroupSnapshot {
     layerId,
     domain,
     slotIndex,
+    effectInstanceId,
     Object.hashAll(channels),
   );
 }

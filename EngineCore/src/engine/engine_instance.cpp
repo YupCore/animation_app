@@ -1306,10 +1306,12 @@ bool EngineInstance::togglePropertyAnimation(std::uint32_t composition_id,
                                              std::uint32_t layer_id,
                                              PropertyDomain domain,
                                              std::uint32_t slot_index,
-                                             std::uint32_t component_index) {
+                                             std::uint32_t component_index,
+                                             std::uint64_t effect_instance_id,
+                                             std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.togglePropertyAnimation(
       *m_renderer, composition_id, layer_id, domain, slot_index,
-      component_index);
+      component_index, effect_instance_id, effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }
@@ -1321,10 +1323,13 @@ bool EngineInstance::setPropertyKeyframe(std::uint32_t composition_id,
                                          PropertyDomain domain,
                                          std::uint32_t slot_index,
                                          std::uint32_t component_index,
-                                         FrameTime frame, float value) {
+                                         FrameTime frame, float value,
+                                         std::uint64_t effect_instance_id,
+                                         std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.setPropertyKeyframe(
       *m_renderer, composition_id, layer_id, domain, slot_index,
-      component_index, frame, value);
+      component_index, frame, value, effect_instance_id,
+      effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }
@@ -1334,10 +1339,12 @@ bool EngineInstance::setPropertyKeyframe(std::uint32_t composition_id,
 bool EngineInstance::deletePropertyKeyframes(
     std::uint32_t composition_id, std::uint32_t layer_id, PropertyDomain domain,
     std::uint32_t slot_index, std::uint32_t component_index,
-    const FrameTime *frames, std::size_t frame_count) {
+    const FrameTime *frames, std::size_t frame_count,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.deletePropertyKeyframes(
       *m_renderer, composition_id, layer_id, domain, slot_index,
-      component_index, frames, frame_count);
+      component_index, frames, frame_count, effect_instance_id,
+      effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }
@@ -1347,10 +1354,12 @@ bool EngineInstance::deletePropertyKeyframes(
 bool EngineInstance::movePropertyKeyframes(
     std::uint32_t composition_id, std::uint32_t layer_id, PropertyDomain domain,
     std::uint32_t slot_index, std::uint32_t component_index,
-    const FrameTime *frames, std::size_t frame_count, FrameTime frame_delta) {
+    const FrameTime *frames, std::size_t frame_count, FrameTime frame_delta,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.movePropertyKeyframes(
       *m_renderer, composition_id, layer_id, domain, slot_index,
-      component_index, frames, frame_count, frame_delta);
+      component_index, frames, frame_count, frame_delta, effect_instance_id,
+      effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }
@@ -1361,10 +1370,12 @@ bool EngineInstance::setPropertyKeyframeInterpolation(
     std::uint32_t composition_id, std::uint32_t layer_id, PropertyDomain domain,
     std::uint32_t slot_index, std::uint32_t component_index,
     const FrameTime *frames, std::size_t frame_count,
-    AnimationInterpolationMode interpolation) {
+    AnimationInterpolationMode interpolation, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.setPropertyKeyframeInterpolation(
       *m_renderer, composition_id, layer_id, domain, slot_index,
-      component_index, frames, frame_count, interpolation);
+      component_index, frames, frame_count, interpolation,
+      effect_instance_id, effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }
@@ -1377,12 +1388,13 @@ bool EngineInstance::setPropertyKeyframeTangents(
     const FrameTime *frames, std::size_t frame_count,
     AnimationTangentMode in_tangent_mode, AnimationTangentMode out_tangent_mode,
     float in_tangent_slope, float out_tangent_slope,
-    float in_tangent_frame_delta, float out_tangent_frame_delta) {
+    float in_tangent_frame_delta, float out_tangent_frame_delta,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   const bool changed = m_projectSession.setPropertyKeyframeTangents(
       *m_renderer, composition_id, layer_id, domain, slot_index,
       component_index, frames, frame_count, in_tangent_mode, out_tangent_mode,
       in_tangent_slope, out_tangent_slope, in_tangent_frame_delta,
-      out_tangent_frame_delta);
+      out_tangent_frame_delta, effect_instance_id, effect_parameter_id);
   if (changed && domain == PropertyDomain::LayerAudio) {
     syncAudioPreviewState();
   }

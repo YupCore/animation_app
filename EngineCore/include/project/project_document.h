@@ -6,7 +6,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace zpp::serializer {
@@ -180,28 +182,37 @@ bool toggle_layer_property_animation(ProjectDocument &document,
                                      std::uint32_t layer_id,
                                      PropertyDomain domain,
                                      std::uint32_t slot_index,
-                                     std::uint32_t component_index);
+                                     std::uint32_t component_index,
+                                     std::uint64_t effect_instance_id = 0u,
+                                     std::string_view effect_parameter_id = {});
 bool set_layer_property_keyframe(ProjectDocument &document,
                                  std::uint32_t composition_id,
                                  std::uint32_t layer_id, PropertyDomain domain,
                                  std::uint32_t slot_index,
                                  std::uint32_t component_index, FrameTime frame,
-                                 float value);
+                                 float value,
+                                 std::uint64_t effect_instance_id = 0u,
+                                 std::string_view effect_parameter_id = {});
 bool delete_layer_property_keyframes(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count);
+    std::size_t frame_count, std::uint64_t effect_instance_id = 0u,
+    std::string_view effect_parameter_id = {});
 bool move_layer_property_keyframes(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, FrameTime frame_delta);
+    std::size_t frame_count, FrameTime frame_delta,
+    std::uint64_t effect_instance_id = 0u,
+    std::string_view effect_parameter_id = {});
 bool set_layer_property_keyframe_interpolation(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, AnimationInterpolationMode interpolation);
+    std::size_t frame_count, AnimationInterpolationMode interpolation,
+    std::uint64_t effect_instance_id = 0u,
+    std::string_view effect_parameter_id = {});
 bool set_layer_property_keyframe_tangents(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
@@ -209,7 +220,24 @@ bool set_layer_property_keyframe_tangents(
     std::size_t frame_count, AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode, float in_tangent_slope,
     float out_tangent_slope, float in_tangent_frame_delta,
-    float out_tangent_frame_delta);
+    float out_tangent_frame_delta, std::uint64_t effect_instance_id = 0u,
+    std::string_view effect_parameter_id = {});
+bool upsert_animation_keyframe(AnimationChannel &channel, FrameTime frame,
+                               float value, bool *out_changed = nullptr);
+std::uint32_t
+effect_parameter_component_count(const EffectParameterValue &value);
+std::optional<float>
+effect_parameter_component_value(const EffectParameterValue &value,
+                                 std::uint32_t component_index);
+bool set_effect_parameter_component_value(EffectParameterValue *value,
+                                          std::uint32_t component_index,
+                                          float scalar);
+AnimationChannel *ensure_animation_channel(
+    LayerAnimation &animation, PropertyDomain domain, std::uint32_t slot_index,
+    std::uint32_t component_index, std::uint64_t effect_instance_id = 0u,
+    std::string_view effect_parameter_id = {});
+void mark_layer_animation_changed(Composition &composition, Layer &layer,
+                                  PropertyDomain domain);
 bool delete_layer(ProjectDocument &document, std::uint32_t composition_id,
                   std::uint32_t layer_id);
 bool move_layer(ProjectDocument &document, std::uint32_t composition_id,

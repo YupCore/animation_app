@@ -1,4 +1,6 @@
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_layer_effect_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_effect_package.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 
@@ -56,6 +58,7 @@ class TimelinePanelState {
   final Set<TimelineLayerLockKey> softLockedLayerIds;
   final Set<int> expandedLayerIds;
   final Set<int> expandedTransformLayerIds;
+  final Set<int> expandedEffectLayerIds;
   final Set<int> expandedMaskLayerIds;
   final Set<String> collapsedMaskSlotKeys;
   final Set<TimelineCelSelection> selectedCels;
@@ -78,6 +81,8 @@ class TimelinePanelState {
   final double pixelsPerFrame;
   final List<EngineLayerSnapshot> layers;
   final Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId;
+  final Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId;
+  final Map<String, EngineEffectPackageInfo> effectPackagesById;
   final Map<int, EngineRasterLayerTimelineSnapshot>
   rasterLayerTimelinesByLayerId;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
@@ -104,6 +109,7 @@ class TimelinePanelState {
     required this.softLockedLayerIds,
     required this.expandedLayerIds,
     required this.expandedTransformLayerIds,
+    required this.expandedEffectLayerIds,
     required this.expandedMaskLayerIds,
     required this.collapsedMaskSlotKeys,
     required this.selectedCels,
@@ -123,6 +129,8 @@ class TimelinePanelState {
     required this.pixelsPerFrame,
     required this.layers,
     required this.maskStacksByTargetLayerId,
+    required this.effectStacksByLayerId,
+    required this.effectPackagesById,
     required this.rasterLayerTimelinesByLayerId,
     required this.animatedPropertyGroupsByLayerId,
     required this.inlineRenameLayerId,
@@ -148,6 +156,7 @@ class TimelinePanelState {
     softLockedLayerIds: <TimelineLayerLockKey>{},
     expandedLayerIds: {},
     expandedTransformLayerIds: {},
+    expandedEffectLayerIds: {},
     expandedMaskLayerIds: {},
     collapsedMaskSlotKeys: {},
     selectedCels: {},
@@ -167,6 +176,8 @@ class TimelinePanelState {
     pixelsPerFrame: defaultPixelsPerFrame,
     layers: [],
     maskStacksByTargetLayerId: {},
+    effectStacksByLayerId: {},
+    effectPackagesById: {},
     rasterLayerTimelinesByLayerId: {},
     animatedPropertyGroupsByLayerId: {},
     inlineRenameLayerId: 0,
@@ -192,6 +203,7 @@ class TimelinePanelState {
     Set<TimelineLayerLockKey>? softLockedLayerIds,
     Set<int>? expandedLayerIds,
     Set<int>? expandedTransformLayerIds,
+    Set<int>? expandedEffectLayerIds,
     Set<int>? expandedMaskLayerIds,
     Set<String>? collapsedMaskSlotKeys,
     Set<TimelineCelSelection>? selectedCels,
@@ -211,6 +223,8 @@ class TimelinePanelState {
     double? pixelsPerFrame,
     List<EngineLayerSnapshot>? layers,
     Map<int, EngineLayerMaskStackSnapshot>? maskStacksByTargetLayerId,
+    Map<int, EngineLayerEffectStackSnapshot>? effectStacksByLayerId,
+    Map<String, EngineEffectPackageInfo>? effectPackagesById,
     Map<int, EngineRasterLayerTimelineSnapshot>? rasterLayerTimelinesByLayerId,
     Map<int, List<EngineAnimatedPropertyGroupSnapshot>>?
     animatedPropertyGroupsByLayerId,
@@ -239,6 +253,8 @@ class TimelinePanelState {
       expandedLayerIds: expandedLayerIds ?? this.expandedLayerIds,
       expandedTransformLayerIds:
           expandedTransformLayerIds ?? this.expandedTransformLayerIds,
+      expandedEffectLayerIds:
+          expandedEffectLayerIds ?? this.expandedEffectLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds ?? this.expandedMaskLayerIds,
       collapsedMaskSlotKeys:
           collapsedMaskSlotKeys ?? this.collapsedMaskSlotKeys,
@@ -266,6 +282,9 @@ class TimelinePanelState {
       layers: layers ?? this.layers,
       maskStacksByTargetLayerId:
           maskStacksByTargetLayerId ?? this.maskStacksByTargetLayerId,
+      effectStacksByLayerId:
+          effectStacksByLayerId ?? this.effectStacksByLayerId,
+      effectPackagesById: effectPackagesById ?? this.effectPackagesById,
       rasterLayerTimelinesByLayerId:
           rasterLayerTimelinesByLayerId ?? this.rasterLayerTimelinesByLayerId,
       animatedPropertyGroupsByLayerId:

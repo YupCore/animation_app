@@ -91,13 +91,18 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
         propertyId.domain == EngineAnimatedPropertyDomain.layerAudio;
     final autoCreateMaskChannels =
         propertyId.domain == EngineAnimatedPropertyDomain.layerMask;
+    final effectAddress = _effectCommandAddressForLayerProperty(
+      layerId: layer.id,
+      propertyId: propertyId,
+    );
+    final autoCreateEffectChannels = effectAddress != null;
     if (before.isEmpty &&
         transformProperty == null &&
         !autoCreateAudioChannels &&
-        !autoCreateMaskChannels) {
+        !autoCreateMaskChannels &&
+        !autoCreateEffectChannels) {
       state = state.copyWith(
-        errorMessage: () =>
-            'Effect animation needs an existing animated channel.',
+        errorMessage: () => 'Effect animation metadata is unavailable.',
       );
       return;
     }
@@ -108,13 +113,16 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       if (before.isEmpty &&
           (transformProperty != null ||
               autoCreateAudioChannels ||
-              autoCreateMaskChannels)) {
+              autoCreateMaskChannels ||
+              autoCreateEffectChannels)) {
         final componentIndexes = propertyId.componentIndexFilter != null
             ? [propertyId.componentIndexFilter!]
             : [
                 for (
                   var componentIndex = 0;
-                  componentIndex < (transformProperty?.componentCount ?? 1);
+                  componentIndex <
+                      (transformProperty?.componentCount ??
+                          propertyId.componentCount);
                   componentIndex += 1
                 )
                   componentIndex,
@@ -128,6 +136,8 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
                 domain: propertyId.domain,
                 slotIndex: propertyId.slotIndex,
                 componentIndex: componentIndex,
+                effectInstanceId: effectAddress?.effectInstanceId,
+                effectParameterId: effectAddress?.effectParameterId ?? '',
               );
         }
       } else {
@@ -140,6 +150,8 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
                 domain: propertyId.domain,
                 slotIndex: propertyId.slotIndex,
                 componentIndex: channel.componentIndex,
+                effectInstanceId: effectAddress?.effectInstanceId,
+                effectParameterId: effectAddress?.effectParameterId ?? '',
               );
         }
       }
@@ -279,10 +291,14 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     if (!timelinePropertyIsAnimated(groups: groups, propertyId: propertyId)) {
       final transformProperty = propertyId.transformProperty;
       if (transformProperty == null &&
-          propertyId.domain != EngineAnimatedPropertyDomain.layerAudio) {
+          propertyId.domain != EngineAnimatedPropertyDomain.layerAudio &&
+          _effectCommandAddressForLayerProperty(
+                layerId: layer.id,
+                propertyId: propertyId,
+              ) ==
+              null) {
         state = state.copyWith(
-          errorMessage: () =>
-              'Effect keyframe creation needs an existing animated channel.',
+          errorMessage: () => 'Effect animation metadata is unavailable.',
         );
         return;
       }
@@ -304,6 +320,10 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       propertyId: propertyId,
       readGroupsByLayerId: () => state.animatedPropertyGroupsByLayerId,
     );
+    final effectAddress = _effectCommandAddressForLayerProperty(
+      layerId: layer.id,
+      propertyId: propertyId,
+    );
     final frames = [state.activeFrame];
     final existingChannels = before;
     try {
@@ -322,6 +342,8 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
                 slotIndex: channel.propertyId.slotIndex,
                 componentIndex: channel.componentIndex,
                 frames: frames,
+                effectInstanceId: effectAddress?.effectInstanceId,
+                effectParameterId: effectAddress?.effectParameterId ?? '',
               );
         }
       } else {
@@ -340,6 +362,8 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
                   propertyId,
                   channel.componentIndex,
                 ),
+                effectInstanceId: effectAddress?.effectInstanceId,
+                effectParameterId: effectAddress?.effectParameterId ?? '',
               );
         }
       }
@@ -615,6 +639,43 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
     TimelineAnimatedPropertyId propertyId,
     int componentIndex,
   ) {
+    final effectAddress = _effectCommandAddressForLayerProperty(
+      layerId: layer.id,
+      propertyId: propertyId,
+    );
+    if (effectAddress != null) {
+      final descriptor = findEffectAnimatedPropertyDescriptor(
+        stack: state.effectStacksByLayerId[layer.id],
+        packagesById: state.effectPackagesById,
+        propertyId: propertyId,
+      );
+      final effect = state.effectStacksByLayerId[layer.id]?.effects
+          .where(
+            (candidate) =>
+                candidate.effectInstanceId == effectAddress.effectInstanceId,
+          )
+          .firstOrNull;
+      final value = effect?.parameters[effectAddress.effectParameterId];
+      if (value is num) {
+        return value.toDouble();
+      }
+      if (value is bool) {
+        return value ? 1.0 : 0.0;
+      }
+      if (value is List<Object?> &&
+          componentIndex >= 0 &&
+          componentIndex < value.length) {
+        final componentValue = value[componentIndex];
+        if (componentValue is num) {
+          return componentValue.toDouble();
+        }
+      }
+      if (descriptor != null &&
+          componentIndex >= 0 &&
+          componentIndex < descriptor.componentLabels.length) {
+        return 0;
+      }
+    }
     if (propertyId.domain == EngineAnimatedPropertyDomain.layerMask) {
       final slots = state.maskStacksByTargetLayerId[layer.id]?.slots;
       final slot =
@@ -639,6 +700,39 @@ extension TimelinePanelKeyframeActions on TimelinePanelController {
       propertyId: propertyId,
       componentIndex: componentIndex,
       frameIndex: state.activeFrame,
+    );
+  }
+
+  ({int effectInstanceId, String effectParameterId})?
+  _effectCommandAddressForLayerProperty({
+    required int layerId,
+    required TimelineAnimatedPropertyId propertyId,
+  }) {
+    if (propertyId.domain != EngineAnimatedPropertyDomain.layerEffect) {
+      return null;
+    }
+    final effectInstanceId = propertyId.effectInstanceId;
+    final effectParameterId = propertyId.effectParameterId;
+    if (effectInstanceId != null &&
+        effectInstanceId > 0 &&
+        effectParameterId != null &&
+        effectParameterId.isNotEmpty) {
+      return (
+        effectInstanceId: effectInstanceId,
+        effectParameterId: effectParameterId,
+      );
+    }
+    final descriptor = findEffectAnimatedPropertyDescriptor(
+      stack: state.effectStacksByLayerId[layerId],
+      packagesById: state.effectPackagesById,
+      propertyId: propertyId,
+    );
+    if (descriptor == null) {
+      return null;
+    }
+    return (
+      effectInstanceId: descriptor.effectInstanceId,
+      effectParameterId: descriptor.parameterId,
     );
   }
 }

@@ -2003,6 +2003,8 @@ static flutter::EncodableMap CompositionTimelineMap(
   flutter::EncodableList property_group_list;
   property_group_list.reserve(property_groups.size());
   for (const EngineAnimatedPropertyGroup &group : property_groups) {
+    const bool effect_group = group.domain == 2u;
+    const uint64_t effect_instance_id = effect_group ? group.reserved0 : 0u;
     flutter::EncodableList property_channel_list;
     property_channel_list.reserve(group.channel_count);
     for (uint32_t channel_offset = 0u;
@@ -2024,7 +2026,7 @@ static flutter::EncodableMap CompositionTimelineMap(
                 static_cast<int64_t>(
                     AnimationAPP::FrameTime::kSubframeResolution) +
             static_cast<int64_t>(keyframe.subframe);
-        keyframe_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+        flutter::EncodableMap keyframe_map{
             {flutter::EncodableValue("compositionId"),
              flutter::EncodableValue(
                  static_cast<int64_t>(keyframe.composition_id))},
@@ -2068,31 +2070,41 @@ static flutter::EncodableMap CompositionTimelineMap(
             {flutter::EncodableValue("outTangentFrameDelta"),
              flutter::EncodableValue(
                  static_cast<double>(keyframe.out_tangent_frame_delta))},
-        }));
+        };
+        if (effect_group) {
+          keyframe_map[flutter::EncodableValue("effectInstanceId")] =
+              flutter::EncodableValue(static_cast<int64_t>(effect_instance_id));
+        }
+        keyframe_list.push_back(flutter::EncodableValue(std::move(keyframe_map)));
+      }
+      flutter::EncodableMap channel_map{
+          {flutter::EncodableValue("compositionId"),
+           flutter::EncodableValue(
+               static_cast<int64_t>(channel.composition_id))},
+          {flutter::EncodableValue("layerId"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.layer_id))},
+          {flutter::EncodableValue("domain"),
+           flutter::EncodableValue(static_cast<int64_t>(channel.domain))},
+          {flutter::EncodableValue("slotIndex"),
+           flutter::EncodableValue(
+               static_cast<int64_t>(channel.slot_index))},
+          {flutter::EncodableValue("componentIndex"),
+           flutter::EncodableValue(
+               static_cast<int64_t>(channel.component_index))},
+          {flutter::EncodableValue("keyframeCount"),
+           flutter::EncodableValue(
+               static_cast<int64_t>(channel.keyframe_count))},
+          {flutter::EncodableValue("keyframes"),
+           flutter::EncodableValue(keyframe_list)},
+      };
+      if (effect_group) {
+        channel_map[flutter::EncodableValue("effectInstanceId")] =
+            flutter::EncodableValue(static_cast<int64_t>(effect_instance_id));
       }
       property_channel_list.push_back(
-          flutter::EncodableValue(flutter::EncodableMap{
-              {flutter::EncodableValue("compositionId"),
-               flutter::EncodableValue(
-                   static_cast<int64_t>(channel.composition_id))},
-              {flutter::EncodableValue("layerId"),
-               flutter::EncodableValue(static_cast<int64_t>(channel.layer_id))},
-              {flutter::EncodableValue("domain"),
-               flutter::EncodableValue(static_cast<int64_t>(channel.domain))},
-              {flutter::EncodableValue("slotIndex"),
-               flutter::EncodableValue(
-                   static_cast<int64_t>(channel.slot_index))},
-              {flutter::EncodableValue("componentIndex"),
-               flutter::EncodableValue(
-                   static_cast<int64_t>(channel.component_index))},
-              {flutter::EncodableValue("keyframeCount"),
-               flutter::EncodableValue(
-                   static_cast<int64_t>(channel.keyframe_count))},
-              {flutter::EncodableValue("keyframes"),
-               flutter::EncodableValue(keyframe_list)},
-          }));
+          flutter::EncodableValue(std::move(channel_map)));
     }
-    property_group_list.push_back(flutter::EncodableValue(flutter::EncodableMap{
+    flutter::EncodableMap group_map{
         {flutter::EncodableValue("compositionId"),
          flutter::EncodableValue(static_cast<int64_t>(group.composition_id))},
         {flutter::EncodableValue("layerId"),
@@ -2105,7 +2117,12 @@ static flutter::EncodableMap CompositionTimelineMap(
          flutter::EncodableValue(static_cast<int64_t>(group.channel_count))},
         {flutter::EncodableValue("channels"),
          flutter::EncodableValue(property_channel_list)},
-    }));
+    };
+    if (effect_group) {
+      group_map[flutter::EncodableValue("effectInstanceId")] =
+          flutter::EncodableValue(static_cast<int64_t>(effect_instance_id));
+    }
+    property_group_list.push_back(flutter::EncodableValue(std::move(group_map)));
   }
   return flutter::EncodableMap{
       {flutter::EncodableValue("compositionId"),

@@ -6,6 +6,8 @@ import 'package:animation_app/features/editor_shell/application/native_undo_toke
 import 'package:animation_app/features/right_panel/presentation/effects_browser.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
+import 'package:animation_app/shared/engine/engine_effect_animation.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -247,6 +249,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppDims.gapMd),
                 child: _EffectCard(
+                  layer: activeLayer,
                   effect: effect,
                   package: package,
                   readOnly: readOnly,

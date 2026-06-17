@@ -61,6 +61,11 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         (state) => state.expandedTransformLayerIds,
       ),
     );
+    final expandedEffectLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedEffectLayerIds,
+      ),
+    );
     final expandedMaskLayerIds = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.expandedMaskLayerIds,
@@ -81,15 +86,28 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         (state) => state.animatedPropertyGroupsByLayerId,
       ),
     );
+    final effectStacksByLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.effectStacksByLayerId,
+      ),
+    );
+    final effectPackagesById = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.effectPackagesById,
+      ),
+    );
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       expandedTransformLayerIds: expandedTransformLayerIds,
+      expandedEffectLayerIds: expandedEffectLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds,
       collapsedMaskSlotKeys: collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+      effectStacksByLayerId: effectStacksByLayerId,
+      effectPackagesById: effectPackagesById,
     );
     return widgets.RawScrollbar(
       controller: widget.controller,
@@ -229,11 +247,14 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
       layers: state.layers,
       expandedLayerIds: state.expandedLayerIds,
       expandedTransformLayerIds: state.expandedTransformLayerIds,
+      expandedEffectLayerIds: state.expandedEffectLayerIds,
       expandedMaskLayerIds: state.expandedMaskLayerIds,
       collapsedMaskSlotKeys: state.collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: state.animatedPropertyGroupsByLayerId,
       maskStacksByTargetLayerId: state.maskStacksByTargetLayerId,
+      effectStacksByLayerId: state.effectStacksByLayerId,
+      effectPackagesById: state.effectPackagesById,
     );
   }
 

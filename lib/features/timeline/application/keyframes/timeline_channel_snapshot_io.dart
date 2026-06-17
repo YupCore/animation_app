@@ -133,6 +133,8 @@ Future<void> applyTimelineChannelSnapshots(
         slotIndex: address.propertyId.slotIndex,
         componentIndex: address.componentIndex,
         timeUnits: deleteFrames,
+        effectInstanceId: address.propertyId.effectInstanceId,
+        effectParameterId: address.propertyId.effectParameterId ?? '',
       );
     }
     for (final keyframe in desiredFrames.values) {
@@ -144,6 +146,8 @@ Future<void> applyTimelineChannelSnapshots(
         componentIndex: address.componentIndex,
         timeUnits: keyframe.timeUnits,
         value: keyframe.value,
+        effectInstanceId: address.propertyId.effectInstanceId,
+        effectParameterId: address.propertyId.effectParameterId ?? '',
       );
     }
     final framesByInterpolation =
@@ -173,6 +177,8 @@ Future<void> applyTimelineChannelSnapshots(
         componentIndex: address.componentIndex,
         timeUnits: entry.value,
         interpolation: entry.key,
+        effectInstanceId: address.propertyId.effectInstanceId,
+        effectParameterId: address.propertyId.effectParameterId ?? '',
       );
     }
     for (final entry in framesByTangents.entries) {
@@ -189,6 +195,8 @@ Future<void> applyTimelineChannelSnapshots(
         outTangentSlope: entry.key.outTangentSlope,
         inTangentFrameDelta: entry.key.inTangentFrameDelta,
         outTangentFrameDelta: entry.key.outTangentFrameDelta,
+        effectInstanceId: address.propertyId.effectInstanceId,
+        effectParameterId: address.propertyId.effectParameterId ?? '',
       );
     }
   }

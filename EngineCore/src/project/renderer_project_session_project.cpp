@@ -2137,12 +2137,105 @@ bool RendererProjectSession::updateLayerEffect(
   if (!composition || !layer || effect_index >= layer->effect_stack.effects.size()) {
     return false;
   }
-  const std::uint64_t before_revision = layer->effect_stack.revision;
-  if (!layer->effect_stack.set_params(effect_index, parameters)) {
+  Effect& effect = layer->effect_stack.effects[effect_index];
+  EffectParameterMap next_base_parameters = effect.parameters;
+  bool base_changed = false;
+  bool animated_changed = false;
+  const FrameTime active_frame = composition->active_frame;
+
+  for (const auto& entry : parameters) {
+    const auto current_it = effect.parameters.find(entry.first);
+    if (current_it == effect.parameters.end()) {
+      continue;
+    }
+    const EffectParameterValue& next_value = entry.second;
+    const std::uint32_t component_count = (std::max)(
+        effect_parameter_component_count(current_it->second),
+        effect_parameter_component_count(next_value));
+    bool has_animated_component = false;
+    for (std::uint32_t component_index = 0u;
+         component_index < component_count;
+         ++component_index) {
+      const AnimationChannel* existing_channel = find_animation_channel(
+          layer->animation,
+          PropertyDomain::LayerEffect,
+          0u,
+          component_index,
+          effect_instance_id,
+          entry.first);
+      if (!existing_channel || existing_channel->keyframes.empty()) {
+        continue;
+      }
+      const std::optional<float> scalar = effect_parameter_component_value(
+          next_value, component_index);
+      if (!scalar.has_value()) {
+        continue;
+      }
+      has_animated_component = true;
+      AnimationChannel* channel = ensure_animation_channel(
+          layer->animation,
+          PropertyDomain::LayerEffect,
+          0u,
+          component_index,
+          effect_instance_id,
+          entry.first);
+      bool changed = false;
+      if (!channel ||
+          !upsert_animation_keyframe(
+              *channel, active_frame, *scalar, &changed)) {
+        return false;
+      }
+      animated_changed = animated_changed || changed;
+    }
+    if (!has_animated_component) {
+      if (!effect_parameter_values_equal(current_it->second, next_value)) {
+        next_base_parameters[entry.first] = next_value;
+        base_changed = true;
+      }
+      continue;
+    }
+    EffectParameterValue merged_base_value = current_it->second;
+    for (std::uint32_t component_index = 0u;
+         component_index < component_count;
+         ++component_index) {
+      const AnimationChannel* existing_channel = find_animation_channel(
+          layer->animation,
+          PropertyDomain::LayerEffect,
+          0u,
+          component_index,
+          effect_instance_id,
+          entry.first);
+      if (existing_channel && !existing_channel->keyframes.empty()) {
+        continue;
+      }
+      const std::optional<float> scalar = effect_parameter_component_value(
+          next_value, component_index);
+      if (!scalar.has_value()) {
+        merged_base_value = next_value;
+        break;
+      }
+      if (!set_effect_parameter_component_value(
+              &merged_base_value, component_index, *scalar)) {
+        merged_base_value = next_value;
+        break;
+      }
+    }
+    if (!effect_parameter_values_equal(current_it->second, merged_base_value)) {
+      next_base_parameters[entry.first] = std::move(merged_base_value);
+      base_changed = true;
+    }
+  }
+
+  if (base_changed && !layer->effect_stack.set_params(effect_index, next_base_parameters)) {
     return false;
   }
-  if (layer->effect_stack.revision != before_revision) {
+  if (base_changed) {
     mark_layer_effect_stack_changed(*composition, *layer);
+  }
+  if (animated_changed) {
+    mark_layer_animation_changed(*composition, *layer, PropertyDomain::LayerEffect);
+  }
+  if (base_changed || animated_changed) {
     renderer.requestCompositionRender();
   }
   return true;
@@ -2444,7 +2537,8 @@ bool RendererProjectSession::setLayerProperties(Renderer &renderer,
 bool RendererProjectSession::togglePropertyAnimation(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     PropertyDomain domain, std::uint32_t slot_index,
-    std::uint32_t component_index) {
+    std::uint32_t component_index, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2452,7 +2546,7 @@ bool RendererProjectSession::togglePropertyAnimation(
       composition_render_revision(m_projectDocument, composition_id);
   if (!AnimationAPP::toggle_layer_property_animation(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
-          component_index)) {
+          component_index, effect_instance_id, effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,
@@ -2465,7 +2559,8 @@ bool RendererProjectSession::togglePropertyAnimation(
 bool RendererProjectSession::setPropertyKeyframe(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     PropertyDomain domain, std::uint32_t slot_index,
-    std::uint32_t component_index, FrameTime frame, float value) {
+    std::uint32_t component_index, FrameTime frame, float value,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2473,7 +2568,8 @@ bool RendererProjectSession::setPropertyKeyframe(
       composition_render_revision(m_projectDocument, composition_id);
   if (!AnimationAPP::set_layer_property_keyframe(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
-          component_index, frame, value)) {
+          component_index, frame, value, effect_instance_id,
+          effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,
@@ -2487,7 +2583,8 @@ bool RendererProjectSession::deletePropertyKeyframes(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count) {
+    std::size_t frame_count, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2495,7 +2592,8 @@ bool RendererProjectSession::deletePropertyKeyframes(
       composition_render_revision(m_projectDocument, composition_id);
   if (!AnimationAPP::delete_layer_property_keyframes(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
-          component_index, frames, frame_count)) {
+          component_index, frames, frame_count, effect_instance_id,
+          effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,
@@ -2509,7 +2607,8 @@ bool RendererProjectSession::movePropertyKeyframes(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, FrameTime frame_delta) {
+    std::size_t frame_count, FrameTime frame_delta,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2517,7 +2616,8 @@ bool RendererProjectSession::movePropertyKeyframes(
       composition_render_revision(m_projectDocument, composition_id);
   if (!AnimationAPP::move_layer_property_keyframes(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
-          component_index, frames, frame_count, frame_delta)) {
+          component_index, frames, frame_count, frame_delta,
+          effect_instance_id, effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,
@@ -2531,7 +2631,8 @@ bool RendererProjectSession::setPropertyKeyframeInterpolation(
     Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
     PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, AnimationInterpolationMode interpolation) {
+    std::size_t frame_count, AnimationInterpolationMode interpolation,
+    std::uint64_t effect_instance_id, std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2539,7 +2640,8 @@ bool RendererProjectSession::setPropertyKeyframeInterpolation(
       composition_render_revision(m_projectDocument, composition_id);
   if (!AnimationAPP::set_layer_property_keyframe_interpolation(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
-          component_index, frames, frame_count, interpolation)) {
+          component_index, frames, frame_count, interpolation,
+          effect_instance_id, effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,
@@ -2556,7 +2658,8 @@ bool RendererProjectSession::setPropertyKeyframeTangents(
     std::size_t frame_count, AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode, float in_tangent_slope,
     float out_tangent_slope, float in_tangent_frame_delta,
-    float out_tangent_frame_delta) {
+    float out_tangent_frame_delta, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!m_hasActiveProject) {
     return false;
   }
@@ -2566,7 +2669,8 @@ bool RendererProjectSession::setPropertyKeyframeTangents(
           m_projectDocument, composition_id, layer_id, domain, slot_index,
           component_index, frames, frame_count, in_tangent_mode,
           out_tangent_mode, in_tangent_slope, out_tangent_slope,
-          in_tangent_frame_delta, out_tangent_frame_delta)) {
+          in_tangent_frame_delta, out_tangent_frame_delta,
+          effect_instance_id, effect_parameter_id)) {
     return false;
   }
   if (composition_render_changed(m_projectDocument, composition_id,

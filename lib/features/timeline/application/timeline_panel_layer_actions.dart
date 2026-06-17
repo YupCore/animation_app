@@ -1392,6 +1392,17 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     state = state.copyWith(expandedTransformLayerIds: next);
   }
 
+  void toggleLayerEffectExpanded(int layerId) {
+    if (layerId <= 0) {
+      return;
+    }
+    final next = Set<int>.from(state.expandedEffectLayerIds);
+    if (!next.remove(layerId)) {
+      next.add(layerId);
+    }
+    state = state.copyWith(expandedEffectLayerIds: next);
+  }
+
   void toggleLayerMaskExpanded(int layerId) {
     if (layerId <= 0) {
       return;

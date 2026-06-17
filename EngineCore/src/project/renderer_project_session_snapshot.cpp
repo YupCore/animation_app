@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
 
 namespace AnimationAPP
 {
@@ -350,6 +351,8 @@ namespace AnimationAPP
             const Layer* layer = nullptr;
             PropertyDomain domain = PropertyDomain::LayerTransform;
             std::uint32_t slot_index = 0u;
+            std::uint64_t effect_instance_id = 0u;
+            std::string effect_parameter_id;
             std::vector<AnimatedChannelRef> channels;
         };
 
@@ -379,14 +382,24 @@ namespace AnimationAPP
                 for (AnimatedGroupRef& group : animated_groups) {
                     if (group.layer == &layer &&
                         group.domain == channel.domain &&
-                        group.slot_index == channel.slot_index) {
+                        ((channel.domain == PropertyDomain::LayerEffect &&
+                          group.effect_instance_id == channel.effect_instance_id &&
+                          group.effect_parameter_id == channel.parameter_id) ||
+                         (channel.domain != PropertyDomain::LayerEffect &&
+                          group.slot_index == channel.slot_index))) {
                         matching_group = &group;
                         break;
                     }
                 }
                 if (!matching_group) {
                     animated_groups.push_back(
-                        AnimatedGroupRef{&layer, channel.domain, channel.slot_index, {}});
+                        AnimatedGroupRef{
+                            &layer,
+                            channel.domain,
+                            channel.slot_index,
+                            channel.effect_instance_id,
+                            channel.parameter_id,
+                            {}});
                     matching_group = &animated_groups.back();
                     ++property_group_count;
                 }
@@ -504,17 +517,49 @@ namespace AnimationAPP
         std::uint32_t property_group_index = 0u;
         std::uint32_t property_channel_index = 0u;
         std::uint32_t keyframe_index = 0u;
+        std::map<std::uint64_t, std::vector<std::string>> effect_parameter_orders;
         for (const AnimatedGroupRef& group : animated_groups) {
+            if (group.domain != PropertyDomain::LayerEffect ||
+                group.effect_instance_id == 0u ||
+                group.effect_parameter_id.empty()) {
+                continue;
+            }
+            auto& parameters = effect_parameter_orders[group.effect_instance_id];
+            if (std::find(parameters.begin(), parameters.end(),
+                          group.effect_parameter_id) == parameters.end()) {
+                parameters.push_back(group.effect_parameter_id);
+            }
+        }
+        for (auto& entry : effect_parameter_orders) {
+            std::sort(entry.second.begin(), entry.second.end());
+        }
+        for (const AnimatedGroupRef& group : animated_groups) {
+            std::uint32_t resolved_slot_index = group.slot_index;
+            if (group.domain == PropertyDomain::LayerEffect) {
+                const auto order_it =
+                    effect_parameter_orders.find(group.effect_instance_id);
+                if (order_it != effect_parameter_orders.end()) {
+                    const auto parameter_it = std::find(
+                        order_it->second.begin(),
+                        order_it->second.end(),
+                        group.effect_parameter_id);
+                    if (parameter_it != order_it->second.end()) {
+                        resolved_slot_index = static_cast<std::uint32_t>(
+                            std::distance(order_it->second.begin(), parameter_it));
+                    }
+                }
+            }
             if (out_property_groups) {
                 EngineAnimatedPropertyGroup summary =
                     engine_animated_property_group_defaults_v1();
                 summary.composition_id = composition->id;
                 summary.layer_id = group.layer->id;
                 summary.domain = static_cast<std::uint32_t>(group.domain);
-                summary.slot_index = group.slot_index;
+                summary.slot_index = resolved_slot_index;
                 summary.channel_start_index = property_channel_index;
                 summary.channel_count =
                     static_cast<std::uint32_t>(group.channels.size());
+                summary.reserved0 = group.effect_instance_id;
                 out_property_groups[property_group_index] = summary;
             }
             ++property_group_index;
@@ -527,11 +572,14 @@ namespace AnimationAPP
                     summary.composition_id = composition->id;
                     summary.layer_id = channel_ref.layer->id;
                     summary.domain = static_cast<std::uint32_t>(channel.domain);
-                    summary.slot_index = channel.slot_index;
+                    summary.slot_index = resolved_slot_index;
                     summary.component_index = channel.component_index;
                     summary.keyframe_start_index = keyframe_index;
                     summary.keyframe_count =
                         static_cast<std::uint32_t>(channel.keyframes.size());
+                    summary.reserved0 = group.domain == PropertyDomain::LayerEffect
+                        ? static_cast<std::uint32_t>(group.effect_instance_id & 0xffffffffu)
+                        : 0u;
                     out_property_channels[property_channel_index] = summary;
                 }
                 ++property_channel_index;
@@ -543,10 +591,11 @@ namespace AnimationAPP
                         summary.composition_id = composition->id;
                         summary.layer_id = channel_ref.layer->id;
                         summary.domain = static_cast<std::uint32_t>(channel.domain);
-                        summary.slot_index = channel.slot_index;
+                        summary.slot_index = resolved_slot_index;
                         summary.component_index = channel.component_index;
                         summary.frame_index = keyframe.frame.frame_index;
                         summary.subframe = keyframe.frame.subframe;
+                        summary.reserved0 = 0u;
                         summary.value = keyframe.value;
                         summary.interpolation =
                             static_cast<std::uint32_t>(keyframe.interpolation);

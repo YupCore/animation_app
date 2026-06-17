@@ -529,8 +529,10 @@ bool composition_reaches(const ProjectDocument &document,
   return false;
 }
 
+} // namespace
+
 bool upsert_animation_keyframe(AnimationChannel &channel, FrameTime frame,
-                               float value, bool *out_changed = nullptr) {
+                               float value, bool *out_changed) {
   if (out_changed) {
     *out_changed = false;
   }
@@ -588,12 +590,146 @@ bool resolve_supported_layer_animation_channel(
                                             out_channel_id);
 }
 
+std::uint32_t effect_parameter_component_count(
+    const EffectParameterValue& value) {
+  return std::visit(
+      [](const auto& typed_value) -> std::uint32_t {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, glm::vec2>) {
+          return 2u;
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          return 4u;
+        } else if constexpr (std::is_same_v<T, std::string>) {
+          return 0u;
+        } else {
+          return 1u;
+        }
+      },
+      value);
+}
+
+std::optional<float> effect_parameter_component_value(
+    const EffectParameterValue& value,
+    std::uint32_t component_index) {
+  return std::visit(
+      [component_index](const auto& typed_value) -> std::optional<float> {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+          return component_index == 0u
+              ? std::optional<float>(typed_value ? 1.0f : 0.0f)
+              : std::nullopt;
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+          return component_index == 0u
+              ? std::optional<float>(static_cast<float>(typed_value))
+              : std::nullopt;
+        } else if constexpr (std::is_same_v<T, float>) {
+          return component_index == 0u ? std::optional<float>(typed_value)
+                                       : std::nullopt;
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          return component_index < 2u
+              ? std::optional<float>(typed_value[component_index])
+              : std::nullopt;
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          return component_index < 4u
+              ? std::optional<float>(typed_value[component_index])
+              : std::nullopt;
+        } else if constexpr (std::is_same_v<T, EffectEnumValue>) {
+          return component_index == 0u
+              ? std::optional<float>(static_cast<float>(typed_value.value))
+              : std::nullopt;
+        } else if constexpr (std::is_same_v<T, EffectPercentValue>) {
+          return component_index == 0u ? std::optional<float>(typed_value.value)
+                                       : std::nullopt;
+        } else {
+          return std::nullopt;
+        }
+      },
+      value);
+}
+
+bool set_effect_parameter_component_value(EffectParameterValue* value,
+                                          std::uint32_t component_index,
+                                          float scalar) {
+  if (!value) {
+    return false;
+  }
+  return std::visit(
+      [component_index, scalar](auto& typed_value) -> bool {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+          if (component_index != 0u) {
+            return false;
+          }
+          typed_value = scalar >= 0.5f;
+          return true;
+        } else if constexpr (std::is_same_v<T, std::int32_t>) {
+          if (component_index != 0u) {
+            return false;
+          }
+          typed_value = static_cast<std::int32_t>(scalar);
+          return true;
+        } else if constexpr (std::is_same_v<T, float>) {
+          if (component_index != 0u) {
+            return false;
+          }
+          typed_value = scalar;
+          return true;
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          if (component_index >= 2u) {
+            return false;
+          }
+          typed_value[component_index] = scalar;
+          return true;
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          if (component_index >= 4u) {
+            return false;
+          }
+          typed_value[component_index] = scalar;
+          return true;
+        } else if constexpr (std::is_same_v<T, EffectEnumValue>) {
+          if (component_index != 0u) {
+            return false;
+          }
+          typed_value.value = static_cast<std::int32_t>(scalar);
+          return true;
+        } else if constexpr (std::is_same_v<T, EffectPercentValue>) {
+          if (component_index != 0u) {
+            return false;
+          }
+          typed_value.value = scalar;
+          return true;
+        } else {
+          return false;
+        }
+      },
+      *value);
+}
+
 bool layer_supports_property_channel(const Layer &layer, PropertyDomain domain,
                                      std::uint32_t slot_index,
-                                     std::uint32_t component_index) {
+                                     std::uint32_t component_index,
+                                     std::uint64_t effect_instance_id = 0u,
+                                     std::string_view effect_parameter_id = {}) {
   if (find_animation_channel(layer.animation, domain, slot_index,
-                             component_index)) {
+                             component_index, effect_instance_id,
+                             effect_parameter_id)) {
     return true;
+  }
+  if (domain == PropertyDomain::LayerEffect) {
+    if (effect_instance_id == 0u || effect_parameter_id.empty()) {
+      return false;
+    }
+    const Effect* effect = layer.effect_stack.find_by_instance_id(
+        effect_instance_id);
+    if (!effect) {
+      return false;
+    }
+    const auto parameter_it = effect->parameters.find(effect_parameter_id);
+    if (parameter_it == effect->parameters.end()) {
+      return false;
+    }
+    return component_index <
+           effect_parameter_component_count(parameter_it->second);
   }
   if (domain == PropertyDomain::LayerMask) {
     return slot_index < layer.masks.size() && component_index < 2u;
@@ -605,22 +741,37 @@ bool layer_supports_property_channel(const Layer &layer, PropertyDomain domain,
 AnimationChannel *ensure_animation_channel(LayerAnimation &animation,
                                            PropertyDomain domain,
                                            std::uint32_t slot_index,
-                                           std::uint32_t component_index) {
+                                           std::uint32_t component_index,
+                                           std::uint64_t effect_instance_id,
+                                           std::string_view effect_parameter_id) {
   if (AnimationChannel *existing = find_animation_channel(
-          animation, domain, slot_index, component_index)) {
+          animation, domain, slot_index, component_index, effect_instance_id,
+          effect_parameter_id)) {
     return existing;
   }
 
   AnimationChannel channel;
   channel.domain = domain;
-  channel.slot_index = slot_index;
+  channel.slot_index =
+      domain == PropertyDomain::LayerEffect ? 0u : slot_index;
   channel.component_index = component_index;
+  channel.effect_instance_id = effect_instance_id;
+  channel.parameter_id = std::string(effect_parameter_id);
   auto it = std::lower_bound(
       animation.channels.begin(), animation.channels.end(), channel,
       [](const AnimationChannel &lhs, const AnimationChannel &rhs) {
         if (lhs.domain != rhs.domain) {
           return static_cast<std::uint8_t>(lhs.domain) <
                  static_cast<std::uint8_t>(rhs.domain);
+        }
+        if (lhs.effect_instance_id != rhs.effect_instance_id) {
+          return lhs.effect_instance_id < rhs.effect_instance_id;
+        }
+        if (lhs.parameter_id != rhs.parameter_id) {
+          return lhs.parameter_id < rhs.parameter_id;
+        }
+        if (lhs.domain == PropertyDomain::LayerEffect) {
+          return lhs.component_index < rhs.component_index;
         }
         if (lhs.slot_index != rhs.slot_index) {
           return lhs.slot_index < rhs.slot_index;
@@ -655,7 +806,25 @@ Layer *find_editable_layer_for_animation(ProjectDocument &document,
 float evaluated_layer_channel_value(const Layer &layer, FrameTime frame,
                                     PropertyDomain domain,
                                     std::uint32_t slot_index,
-                                    std::uint32_t component_index) {
+                                    std::uint32_t component_index,
+                                    std::uint64_t effect_instance_id = 0u,
+                                    std::string_view effect_parameter_id = {}) {
+  if (domain == PropertyDomain::LayerEffect) {
+    const std::vector<Effect> effects = evaluate_layer_effects(layer, frame);
+    for (const Effect& effect : effects) {
+      if (effect.instance_id != effect_instance_id) {
+        continue;
+      }
+      const auto parameter_it = effect.parameters.find(effect_parameter_id);
+      if (parameter_it == effect.parameters.end()) {
+        return 0.0f;
+      }
+      const std::optional<float> value = effect_parameter_component_value(
+          parameter_it->second, component_index);
+      return value.value_or(0.0f);
+    }
+    return 0.0f;
+  }
   if (domain == PropertyDomain::LayerMask) {
     const std::vector<LayerMaskSlot> slots =
         evaluate_layer_mask_slots(layer, frame);
@@ -703,12 +872,16 @@ void mark_layer_animation_changed(Composition &composition, Layer &layer,
                                   PropertyDomain domain) {
   if (domain == PropertyDomain::LayerMask) {
     ++layer.content_revision;
+  } else if (domain == PropertyDomain::LayerEffect) {
+    ++layer.effect_stack.revision;
   } else {
     ++layer.transform_revision;
   }
   ++layer.render_revision;
   ++composition.render_revision;
 }
+
+namespace {
 
 // Forward-declared mask helpers. Definitions live in the trailing
 // anonymous namespace block at the end of the file.
@@ -1374,7 +1547,9 @@ bool toggle_layer_property_animation(ProjectDocument &document,
                                      std::uint32_t layer_id,
                                      PropertyDomain domain,
                                      std::uint32_t slot_index,
-                                     std::uint32_t component_index) {
+                                     std::uint32_t component_index,
+                                     std::uint64_t effect_instance_id,
+                                     std::string_view effect_parameter_id) {
   Composition *composition = nullptr;
   Layer *layer = find_editable_layer_for_animation(document, composition_id,
                                                    layer_id, &composition);
@@ -1383,16 +1558,22 @@ bool toggle_layer_property_animation(ProjectDocument &document,
   }
 
   AnimationChannel *channel = find_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   if (channel && !channel->keyframes.empty()) {
     layer->animation.channels.erase(
         std::remove_if(layer->animation.channels.begin(),
                        layer->animation.channels.end(),
-                       [domain, slot_index,
-                        component_index](const AnimationChannel &entry) {
+                       [domain, slot_index, component_index, effect_instance_id,
+                        effect_parameter_id](const AnimationChannel &entry) {
+                         const bool slot_matches =
+                             domain == PropertyDomain::LayerEffect ||
+                             entry.slot_index == slot_index;
                          return entry.domain == domain &&
-                                entry.slot_index == slot_index &&
-                                entry.component_index == component_index;
+                                slot_matches &&
+                                entry.component_index == component_index &&
+                                entry.effect_instance_id == effect_instance_id &&
+                                entry.parameter_id == effect_parameter_id;
                        }),
         layer->animation.channels.end());
     mark_layer_animation_changed(*composition, *layer, domain);
@@ -1400,12 +1581,14 @@ bool toggle_layer_property_animation(ProjectDocument &document,
   }
 
   if (!layer_supports_property_channel(*layer, domain, slot_index,
-                                       component_index)) {
+                                       component_index, effect_instance_id,
+                                       effect_parameter_id)) {
     return false;
   }
 
   channel = ensure_animation_channel(layer->animation, domain, slot_index,
-                                     component_index);
+                                     component_index, effect_instance_id,
+                                     effect_parameter_id);
   if (!channel) {
     return false;
   }
@@ -1414,7 +1597,8 @@ bool toggle_layer_property_animation(ProjectDocument &document,
   if (!upsert_animation_keyframe(
           *channel, frame,
           evaluated_layer_channel_value(*layer, frame, domain, slot_index,
-                                        component_index))) {
+                                        component_index, effect_instance_id,
+                                        effect_parameter_id))) {
     return false;
   }
   mark_layer_animation_changed(*composition, *layer, domain);
@@ -1426,7 +1610,9 @@ bool set_layer_property_keyframe(ProjectDocument &document,
                                  std::uint32_t layer_id, PropertyDomain domain,
                                  std::uint32_t slot_index,
                                  std::uint32_t component_index, FrameTime frame,
-                                 float value) {
+                                 float value,
+                                 std::uint64_t effect_instance_id,
+                                 std::string_view effect_parameter_id) {
   const std::int64_t frame_units = frame.to_frame_units();
   if (!std::isfinite(value) || frame_units < 0) {
     return false;
@@ -1442,12 +1628,14 @@ bool set_layer_property_keyframe(ProjectDocument &document,
     return false;
   }
   if (!layer_supports_property_channel(*layer, domain, slot_index,
-                                       component_index)) {
+                                       component_index, effect_instance_id,
+                                       effect_parameter_id)) {
     return false;
   }
 
   AnimationChannel *channel = ensure_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   bool changed = false;
   if (!channel ||
       !upsert_animation_keyframe(*channel, frame, value, &changed)) {
@@ -1463,7 +1651,8 @@ bool delete_layer_property_keyframes(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count) {
+    std::size_t frame_count, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!frames || frame_count == 0u) {
     return false;
   }
@@ -1476,7 +1665,8 @@ bool delete_layer_property_keyframes(
   }
 
   AnimationChannel *channel = find_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   if (!channel) {
     return true;
   }
@@ -1501,11 +1691,16 @@ bool delete_layer_property_keyframes(
     layer->animation.channels.erase(
         std::remove_if(layer->animation.channels.begin(),
                        layer->animation.channels.end(),
-                       [domain, slot_index,
-                        component_index](const AnimationChannel &entry) {
+                       [domain, slot_index, component_index, effect_instance_id,
+                        effect_parameter_id](const AnimationChannel &entry) {
+                         const bool slot_matches =
+                             domain == PropertyDomain::LayerEffect ||
+                             entry.slot_index == slot_index;
                          return entry.domain == domain &&
-                                entry.slot_index == slot_index &&
-                                entry.component_index == component_index;
+                                slot_matches &&
+                                entry.component_index == component_index &&
+                                entry.effect_instance_id == effect_instance_id &&
+                                entry.parameter_id == effect_parameter_id;
                        }),
         layer->animation.channels.end());
   }
@@ -1517,7 +1712,9 @@ bool move_layer_property_keyframes(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, FrameTime frame_delta) {
+    std::size_t frame_count, FrameTime frame_delta,
+    std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   const std::int64_t frame_delta_units = frame_delta.to_frame_units();
   if (!frames || frame_count == 0u || frame_delta_units == 0) {
     return false;
@@ -1531,7 +1728,8 @@ bool move_layer_property_keyframes(
   }
 
   AnimationChannel *channel = find_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   if (!channel) {
     return true;
   }
@@ -1591,7 +1789,9 @@ bool set_layer_property_keyframe_interpolation(
     ProjectDocument &document, std::uint32_t composition_id,
     std::uint32_t layer_id, PropertyDomain domain, std::uint32_t slot_index,
     std::uint32_t component_index, const FrameTime *frames,
-    std::size_t frame_count, AnimationInterpolationMode interpolation) {
+    std::size_t frame_count, AnimationInterpolationMode interpolation,
+    std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!frames || frame_count == 0u) {
     return false;
   }
@@ -1604,7 +1804,8 @@ bool set_layer_property_keyframe_interpolation(
   }
 
   AnimationChannel *channel = find_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   if (!channel) {
     return true;
   }
@@ -1637,7 +1838,8 @@ bool set_layer_property_keyframe_tangents(
     std::size_t frame_count, AnimationTangentMode in_tangent_mode,
     AnimationTangentMode out_tangent_mode, float in_tangent_slope,
     float out_tangent_slope, float in_tangent_frame_delta,
-    float out_tangent_frame_delta) {
+    float out_tangent_frame_delta, std::uint64_t effect_instance_id,
+    std::string_view effect_parameter_id) {
   if (!frames || frame_count == 0u || !std::isfinite(in_tangent_slope) ||
       !std::isfinite(out_tangent_slope) ||
       !std::isfinite(in_tangent_frame_delta) ||
@@ -1653,7 +1855,8 @@ bool set_layer_property_keyframe_tangents(
   }
 
   AnimationChannel *channel = find_animation_channel(
-      layer->animation, domain, slot_index, component_index);
+      layer->animation, domain, slot_index, component_index,
+      effect_instance_id, effect_parameter_id);
   if (!channel) {
     return true;
   }

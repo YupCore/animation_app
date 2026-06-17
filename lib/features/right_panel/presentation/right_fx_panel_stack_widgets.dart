@@ -37,6 +37,7 @@ class _FxHeader extends StatelessWidget {
 
 class _EffectCard extends StatefulWidget {
   const _EffectCard({
+    required this.layer,
     required this.effect,
     required this.package,
     required this.readOnly,
@@ -50,6 +51,7 @@ class _EffectCard extends StatefulWidget {
     required this.onRemove,
   });
 
+  final EngineLayerSnapshot layer;
   final EngineLayerEffectSnapshot effect;
   final EngineEffectPackageInfo? package;
   final bool readOnly;
@@ -220,6 +222,9 @@ class _EffectCardState extends State<_EffectCard> {
                             index += 1
                           ) ...[
                             _EffectParameterGroup(
+                              layer: widget.layer,
+                              effect: widget.effect,
+                              package: package,
                               group: package.parameterGroups[index],
                               effectParameters: widget.effect.parameters,
                               readOnly: widget.readOnly,

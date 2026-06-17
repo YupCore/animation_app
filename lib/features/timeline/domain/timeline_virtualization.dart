@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:animation_app/shared/engine/engine_effect_animation.dart';
+import 'package:animation_app/shared/engine/engine_effect_package.dart';
+import 'package:animation_app/shared/engine/engine_layer_effect_snapshot.dart';
 import 'package:animation_app/features/timeline/domain/timeline_transform_editing.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
@@ -27,6 +30,8 @@ class TimelineAnimatedPropertyId {
     required this.componentLabels,
     this.transformProperty,
     this.componentIndexFilter,
+    this.effectInstanceId,
+    this.effectParameterId,
   });
 
   factory TimelineAnimatedPropertyId.fromTransform(
@@ -82,6 +87,26 @@ class TimelineAnimatedPropertyId {
     );
   }
 
+  factory TimelineAnimatedPropertyId.fromEffectParameter({
+    required int effectInstanceId,
+    required int slotIndex,
+    required String label,
+    required List<String> componentLabels,
+    String? effectParameterId,
+    int? componentIndex,
+  }) {
+    return TimelineAnimatedPropertyId(
+      label: label,
+      domain: EngineAnimatedPropertyDomain.layerEffect,
+      slotIndex: slotIndex,
+      componentCount: componentLabels.length,
+      componentLabels: List<String>.unmodifiable(componentLabels),
+      componentIndexFilter: componentIndex,
+      effectInstanceId: effectInstanceId,
+      effectParameterId: effectParameterId,
+    );
+  }
+
   factory TimelineAnimatedPropertyId.fromKeyframe(
     EngineAnimationKeyframeSnapshot keyframe,
   ) {
@@ -97,6 +122,14 @@ class TimelineAnimatedPropertyId {
       EngineAnimatedPropertyDomain.layerMask =>
         TimelineAnimatedPropertyId.fromLayerMask(
           slotIndex: keyframe.slotIndex,
+          componentIndex: keyframe.componentIndex,
+        ),
+      EngineAnimatedPropertyDomain.layerEffect =>
+        TimelineAnimatedPropertyId.fromEffectParameter(
+          effectInstanceId: keyframe.effectInstanceId ?? 0,
+          slotIndex: keyframe.slotIndex,
+          label: 'Effect',
+          componentLabels: const ['Value'],
           componentIndex: keyframe.componentIndex,
         ),
       EngineAnimatedPropertyDomain.layerTransform => TimelineAnimatedPropertyId(
@@ -118,6 +151,8 @@ class TimelineAnimatedPropertyId {
   final List<String> componentLabels;
   final TimelineTransformPropertyId? transformProperty;
   final int? componentIndexFilter;
+  final int? effectInstanceId;
+  final String? effectParameterId;
 
   String componentLabel(int componentIndex) {
     if (componentIndex < 0 || componentIndex >= componentLabels.length) {
@@ -141,6 +176,15 @@ class TimelineAnimatedPropertyId {
     if (domain == EngineAnimatedPropertyDomain.layerMask && component != null) {
       return 'mask_${slotIndex}_$component';
     }
+    final effectId = effectInstanceId;
+    if (domain == EngineAnimatedPropertyDomain.layerEffect &&
+        effectId != null &&
+        effectId > 0) {
+      final parameterId = effectParameterId;
+      return component == null
+          ? 'fx_${effectId}_${parameterId ?? slotIndex}'
+          : 'fx_${effectId}_${parameterId ?? slotIndex}_$component';
+    }
     return '${domain.name}_$slotIndex';
   }
 
@@ -149,11 +193,13 @@ class TimelineAnimatedPropertyId {
     return other is TimelineAnimatedPropertyId &&
         other.domain == domain &&
         other.slotIndex == slotIndex &&
-        other.componentIndexFilter == componentIndexFilter;
+        other.componentIndexFilter == componentIndexFilter &&
+        other.effectInstanceId == effectInstanceId;
   }
 
   @override
-  int get hashCode => Object.hash(domain, slotIndex, componentIndexFilter);
+  int get hashCode =>
+      Object.hash(domain, slotIndex, componentIndexFilter, effectInstanceId);
 }
 
 extension TimelineTransformAnimatedPropertyId on TimelineTransformPropertyId {
@@ -800,12 +846,15 @@ List<TimelineVisibleRow> timelineVisibleRows({
   required List<EngineLayerSnapshot> layers,
   required Set<int> expandedLayerIds,
   required Set<int> expandedTransformLayerIds,
+  required Set<int> expandedEffectLayerIds,
   required Set<int> expandedMaskLayerIds,
   Set<String> collapsedMaskSlotKeys = const {},
   required String searchQuery,
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
       const {},
   Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
+  Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId = const {},
+  Map<String, EngineEffectPackageInfo> effectPackagesById = const {},
 }) {
   final normalizedQuery = searchQuery.trim().toLowerCase();
   final visualLayers = layers.reversed.toList(growable: false);
@@ -821,7 +870,13 @@ List<TimelineVisibleRow> timelineVisibleRows({
     }
     final expanded = expandedLayerIds.contains(layer.id);
     final transformExpanded = expandedTransformLayerIds.contains(layer.id);
+    final effectsExpanded = expandedEffectLayerIds.contains(layer.id);
     final masksExpanded = expandedMaskLayerIds.contains(layer.id);
+    final effectDescriptors = buildEffectAnimatedPropertyDescriptors(
+      stack: effectStacksByLayerId[layer.id],
+      packagesById: effectPackagesById,
+    );
+    final hasEffects = layer.fxCount > 0;
     rows.add(
       TimelineVisibleRow(
         kind: TimelineVisibleRowKind.layer,
@@ -844,6 +899,38 @@ List<TimelineVisibleRow> timelineVisibleRows({
     );
     if (!expanded) {
       continue;
+    }
+    if (hasEffects) {
+      rows.add(
+        TimelineVisibleRow(
+          kind: TimelineVisibleRowKind.group,
+          layer: layer,
+          visualIndex: visualIndex,
+          displayOrder: displayOrder,
+          expanded: effectsExpanded,
+          targetIndexBefore: 0,
+          targetIndexAfter: 0,
+          height: AppDims.timelineTransformTreeRowHeight,
+          groupKey: 'effects',
+        ),
+      );
+      if (effectsExpanded) {
+        for (final descriptor in effectDescriptors) {
+          rows.add(
+            TimelineVisibleRow(
+              kind: TimelineVisibleRowKind.property,
+              layer: layer,
+              visualIndex: visualIndex,
+              displayOrder: displayOrder,
+              expanded: true,
+              targetIndexBefore: 0,
+              targetIndexAfter: 0,
+              height: AppDims.timelineTransformTreeRowHeight,
+              propertyId: descriptor.propertyId,
+            ),
+          );
+        }
+      }
     }
     if (layer.kind != EngineLayerKind.audio) {
       rows.add(
@@ -1032,7 +1119,8 @@ Iterable<EngineAnimatedPropertyChannelSnapshot> timelineChannelsForProperty({
 }) sync* {
   for (final group in groups) {
     if (group.domain != propertyId.domain ||
-        group.slotIndex != propertyId.slotIndex) {
+        group.slotIndex != propertyId.slotIndex ||
+        group.effectInstanceId != propertyId.effectInstanceId) {
       continue;
     }
     for (final channel in group.channels) {
@@ -1241,6 +1329,9 @@ double timelineSamplePropertyComponentValue({
       _ => 0,
     };
   }
+  if (propertyId.domain == EngineAnimatedPropertyDomain.layerEffect) {
+    return 0;
+  }
   return 0;
 }
 
@@ -1378,6 +1469,26 @@ Iterable<TimelineAnimatedPropertyId> timelineAnimatedPropertiesForGroups({
   }
   final maskGroups = <int, List<int>>{};
   for (final group in groups) {
+    if (group.domain == EngineAnimatedPropertyDomain.layerEffect) {
+      final componentLabels = <int, String>{};
+      for (final channel in group.channels) {
+        componentLabels[channel.componentIndex] = 'Value';
+      }
+      final orderedComponents = componentLabels.keys.toList()..sort();
+      final propertyId = TimelineAnimatedPropertyId.fromEffectParameter(
+        effectInstanceId: group.effectInstanceId ?? 0,
+        slotIndex: group.slotIndex,
+        label: 'Effect',
+        componentLabels: [
+          for (final componentIndex in orderedComponents)
+            componentLabels[componentIndex]!,
+        ],
+      );
+      if (seen.add(propertyId)) {
+        yield propertyId;
+      }
+      continue;
+    }
     if (group.domain != EngineAnimatedPropertyDomain.layerMask) {
       continue;
     }

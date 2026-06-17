@@ -12,6 +12,7 @@ import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart
 import 'package:animation_app/features/timeline/domain/timeline_selection_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
+import 'package:animation_app/shared/engine/engine_effect_animation.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -552,6 +553,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
         (state) => state.expandedTransformLayerIds,
       ),
     );
+    final expandedEffectLayerIds = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedEffectLayerIds,
+      ),
+    );
     final expandedMaskLayerIds = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.expandedMaskLayerIds,
@@ -572,15 +578,28 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
         (state) => state.animatedPropertyGroupsByLayerId,
       ),
     );
+    final effectStacksByLayerId = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.effectStacksByLayerId,
+      ),
+    );
+    final effectPackagesById = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.effectPackagesById,
+      ),
+    );
     final visibleRows = timelineVisibleRows(
       layers: layers,
       expandedLayerIds: expandedLayerIds,
       expandedTransformLayerIds: expandedTransformLayerIds,
+      expandedEffectLayerIds: expandedEffectLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds,
       collapsedMaskSlotKeys: collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+      effectStacksByLayerId: effectStacksByLayerId,
+      effectPackagesById: effectPackagesById,
     );
     final layerRows = [
       for (final row in visibleRows)
@@ -671,6 +690,8 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
                                 widths: widths,
                                 tableWidth: tableWidth,
                                 transformExpanded: expandedTransformLayerIds
+                                    .contains(row.layer.id),
+                                effectsExpanded: expandedEffectLayerIds
                                     .contains(row.layer.id),
                                 masksExpanded: expandedMaskLayerIds.contains(
                                   row.layer.id,
@@ -1471,6 +1492,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
     required this.widths,
     required this.tableWidth,
     required this.transformExpanded,
+    required this.effectsExpanded,
     required this.masksExpanded,
     super.key,
   });
@@ -1480,6 +1502,7 @@ class _TimelineLayerTableRow extends ConsumerStatefulWidget {
   final _TimelineLayerColumnWidths widths;
   final double tableWidth;
   final bool transformExpanded;
+  final bool effectsExpanded;
   final bool masksExpanded;
 
   @override
@@ -1663,13 +1686,23 @@ class _TimelineLayerTableRowState
               ),
             ),
             if (expanded) ...[
-              if (widget.layer.kind == EngineLayerKind.audio)
+              if (widget.layer.kind == EngineLayerKind.audio) ...[
+                if (widget.layer.fxCount > 0)
+                  _buildEffectsPanel(
+                    colors,
+                    effectsExpanded: widget.effectsExpanded,
+                  ),
                 _buildAudioPanel(
                   colors,
                   audioExpanded: widget.transformExpanded,
-                )
-              else ...[
+                ),
+              ] else ...[
                 _buildMasksPanel(colors, masksExpanded: widget.masksExpanded),
+                if (widget.layer.fxCount > 0)
+                  _buildEffectsPanel(
+                    colors,
+                    effectsExpanded: widget.effectsExpanded,
+                  ),
                 _buildTransformPanel(
                   colors,
                   transformExpanded: widget.transformExpanded,
@@ -2283,6 +2316,171 @@ class _TimelineLayerTableRowState
           ),
         ),
       ),
+      leadingControlWidth: 0,
+    );
+  }
+
+  Widget _buildEffectsPanel(
+    ColorScheme colors, {
+    required bool effectsExpanded,
+  }) {
+    final selectionState = ref.watch(timelineSelectionControllerProvider);
+    final viewMode = ref.watch(
+      timelinePanelControllerProvider.select((state) => state.viewMode),
+    );
+    final effectUi = ref.watch(
+      timelinePanelControllerProvider.select((state) {
+        final groups =
+            state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        final descriptors = buildEffectAnimatedPropertyDescriptors(
+          stack: state.effectStacksByLayerId[widget.layer.id],
+          packagesById: state.effectPackagesById,
+        );
+        return (
+          timelineLayerIsEditLocked(state, widget.layer),
+          descriptors,
+          {
+            for (final descriptor in descriptors)
+              descriptor.propertyId: timelineDerivedPropertyState(
+                groups: groups,
+                propertyId: descriptor.propertyId,
+                activeFrame: state.activeFrame,
+                selected: _timelinePropertySelectedInPanel(
+                  viewMode: viewMode,
+                  selectionState: selectionState,
+                  layerId: widget.layer.id,
+                  propertyId: descriptor.propertyId,
+                ),
+              ),
+          },
+        );
+      }),
+    );
+    final editLocked = effectUi.$1;
+    final descriptors = effectUi.$2;
+    final propertyStates = effectUi.$3;
+    return SizedBox(
+      width: widget.tableWidth,
+      child: ColoredBox(
+        key: ValueKey('timeline-layer-effects-panel-${widget.layer.id}'),
+        color: colors.trackItem.withValues(alpha: 0.94),
+        child: AnimatedPropertyGroupSection(
+          layout: AnimatedPropertyGroupLayout.timelineTree,
+          title: 'Effects',
+          expanded: effectsExpanded,
+          headerToggleKey: ValueKey(
+            'timeline-layer-effects-expand-${widget.layer.id}',
+          ),
+          timelineLeadingWidth: _timelineTransformTreeLeadingWidth(
+            widget.widths,
+          ),
+          onToggleExpanded: () {
+            ref
+                .read(timelinePanelControllerProvider.notifier)
+                .toggleLayerEffectExpanded(widget.layer.id);
+          },
+          children: [
+            for (final descriptor in descriptors)
+              _buildEffectPropertyRow(
+                descriptor: descriptor,
+                editLocked: editLocked,
+                viewMode: viewMode,
+                propertyState:
+                    propertyStates[descriptor.propertyId] ??
+                    TimelineDerivedPropertyState.empty,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEffectPropertyRow({
+    required EngineEffectAnimatedPropertyDescriptor descriptor,
+    required bool editLocked,
+    required TimelineViewMode viewMode,
+    required TimelineDerivedPropertyState propertyState,
+  }) {
+    final propertyId = descriptor.propertyId;
+    return AnimatedPropertyEditorRow(
+      rowKey: ValueKey(
+        'timeline-layer-effect-property-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
+      ),
+      layout: AnimatedPropertyGroupLayout.timelineTree,
+      timelineLeadingWidth:
+          _timelineTransformTreeLeadingWidth(widget.widths) + 16,
+      label: propertyId.label,
+      showStopwatch: true,
+      propertyState: _animatedPropertyStateFromDerived(propertyState),
+      animationActionEnabled: !editLocked,
+      keyframeActionEnabled: !editLocked,
+      animationButtonKey: ValueKey(
+        'timeline-layer-effect-animation-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
+      ),
+      keyframeButtonKey: ValueKey(
+        'timeline-layer-effect-keyframe-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
+      ),
+      previousButtonKey: ValueKey(
+        'timeline-layer-effect-previous-key-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
+      ),
+      nextButtonKey: ValueKey(
+        'timeline-layer-effect-next-key-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
+      ),
+      showKeyframeButton: true,
+      onPropertyTap: () => ref
+          .read(timelineSelectionControllerProvider.notifier)
+          .selectProperty(
+            layerId: widget.layer.id,
+            propertyId: propertyId,
+            toggle: _timelinePropertyMultiSelectModifierPressed(viewMode),
+          ),
+      onToggleAnimation: editLocked
+          ? null
+          : () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .toggleAnimatedPropertyForLayer(
+                      layer: widget.layer,
+                      propertyId: propertyId,
+                    ),
+              );
+            },
+      onToggleKeyframe: editLocked
+          ? null
+          : () {
+              unawaited(
+                ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    .togglePropertyKeyAtCurrentFrame(
+                      layer: widget.layer,
+                      propertyId: propertyId,
+                    ),
+              );
+            },
+      onPreviousKey: () {
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToPropertyKeyframe(
+                layerId: widget.layer.id,
+                propertyId: propertyId,
+                direction: -1,
+              ),
+        );
+      },
+      onNextKey: () {
+        unawaited(
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .jumpToPropertyKeyframe(
+                layerId: widget.layer.id,
+                propertyId: propertyId,
+                direction: 1,
+              ),
+        );
+      },
+      values: const SizedBox.shrink(),
       leadingControlWidth: 0,
     );
   }

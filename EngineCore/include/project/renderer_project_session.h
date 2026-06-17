@@ -287,29 +287,39 @@ private:
   bool togglePropertyAnimation(Renderer &renderer, std::uint32_t composition_id,
                                std::uint32_t layer_id, PropertyDomain domain,
                                std::uint32_t slot_index,
-                               std::uint32_t component_index);
+                               std::uint32_t component_index,
+                               std::uint64_t effect_instance_id = 0u,
+                               std::string_view effect_parameter_id = {});
   bool setPropertyKeyframe(Renderer &renderer, std::uint32_t composition_id,
                            std::uint32_t layer_id, PropertyDomain domain,
                            std::uint32_t slot_index,
                            std::uint32_t component_index, FrameTime frame,
-                           float value);
+                           float value,
+                           std::uint64_t effect_instance_id = 0u,
+                           std::string_view effect_parameter_id = {});
   bool deletePropertyKeyframes(Renderer &renderer, std::uint32_t composition_id,
                                std::uint32_t layer_id, PropertyDomain domain,
                                std::uint32_t slot_index,
                                std::uint32_t component_index,
                                const FrameTime *frames,
-                               std::size_t frame_count);
+                               std::size_t frame_count,
+                               std::uint64_t effect_instance_id = 0u,
+                               std::string_view effect_parameter_id = {});
   bool movePropertyKeyframes(Renderer &renderer, std::uint32_t composition_id,
                              std::uint32_t layer_id, PropertyDomain domain,
                              std::uint32_t slot_index,
                              std::uint32_t component_index,
                              const FrameTime *frames, std::size_t frame_count,
-                             FrameTime frame_delta);
+                             FrameTime frame_delta,
+                             std::uint64_t effect_instance_id = 0u,
+                             std::string_view effect_parameter_id = {});
   bool setPropertyKeyframeInterpolation(
       Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
       PropertyDomain domain, std::uint32_t slot_index,
       std::uint32_t component_index, const FrameTime *frames,
-      std::size_t frame_count, AnimationInterpolationMode interpolation);
+      std::size_t frame_count, AnimationInterpolationMode interpolation,
+      std::uint64_t effect_instance_id = 0u,
+      std::string_view effect_parameter_id = {});
   bool setPropertyKeyframeTangents(
       Renderer &renderer, std::uint32_t composition_id, std::uint32_t layer_id,
       PropertyDomain domain, std::uint32_t slot_index,
@@ -317,7 +327,8 @@ private:
       std::size_t frame_count, AnimationTangentMode in_tangent_mode,
       AnimationTangentMode out_tangent_mode, float in_tangent_slope,
       float out_tangent_slope, float in_tangent_frame_delta,
-      float out_tangent_frame_delta);
+      float out_tangent_frame_delta, std::uint64_t effect_instance_id = 0u,
+      std::string_view effect_parameter_id = {});
   bool deleteLayer(Renderer &renderer, std::uint32_t composition_id,
                    std::uint32_t layer_id);
   bool deleteLayerForUndo(Renderer &renderer, std::uint32_t composition_id,

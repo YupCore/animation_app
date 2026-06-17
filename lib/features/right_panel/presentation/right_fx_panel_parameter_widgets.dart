@@ -2,6 +2,9 @@ part of 'right_fx_panel.dart';
 
 class _EffectParameterGroup extends StatelessWidget {
   const _EffectParameterGroup({
+    required this.layer,
+    required this.effect,
+    required this.package,
     required this.group,
     required this.effectParameters,
     required this.readOnly,
@@ -9,6 +12,9 @@ class _EffectParameterGroup extends StatelessWidget {
     required this.onPreviewChanged,
   });
 
+  final EngineLayerSnapshot layer;
+  final EngineLayerEffectSnapshot effect;
+  final EngineEffectPackageInfo package;
   final EngineEffectParameterGroup group;
   final Map<String, Object?> effectParameters;
   final bool readOnly;
@@ -17,6 +23,13 @@ class _EffectParameterGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final descriptorsByParameter = {
+      for (final descriptor in buildEffectAnimatedPropertyDescriptorsForEffect(
+        effect: effect,
+        package: package,
+      ))
+        descriptor.parameterId: descriptor,
+    };
     final visibleParameters = [
       for (final parameter in group.parameters)
         if (_isParameterVisible(parameter, effectParameters)) parameter,
@@ -34,6 +47,9 @@ class _EffectParameterGroup extends StatelessWidget {
         for (var index = 0; index < visibleParameters.length; index += 1) ...[
           if (index > 0) const _EffectParameterDivider(),
           _ParameterRow(
+            layer: layer,
+            effect: effect,
+            descriptor: descriptorsByParameter[visibleParameters[index].id],
             parameter: visibleParameters[index],
             value: effectParameters[visibleParameters[index].id],
             parameters: effectParameters,
@@ -85,8 +101,11 @@ class _EffectParameterDivider extends StatelessWidget {
   }
 }
 
-class _ParameterRow extends StatefulWidget {
+class _ParameterRow extends ConsumerStatefulWidget {
   const _ParameterRow({
+    required this.layer,
+    required this.effect,
+    required this.descriptor,
     required this.parameter,
     required this.value,
     required this.parameters,
@@ -95,6 +114,9 @@ class _ParameterRow extends StatefulWidget {
     required this.onPreviewChanged,
   });
 
+  final EngineLayerSnapshot layer;
+  final EngineLayerEffectSnapshot effect;
+  final EngineEffectAnimatedPropertyDescriptor? descriptor;
   final EngineEffectParameter parameter;
   final Object? value;
   final Map<String, Object?> parameters;
@@ -103,13 +125,12 @@ class _ParameterRow extends StatefulWidget {
   final ValueChanged<Map<String, Object?>> onPreviewChanged;
 
   @override
-  State<_ParameterRow> createState() => _ParameterRowState();
+  ConsumerState<_ParameterRow> createState() => _ParameterRowState();
 }
 
-class _ParameterRowState extends State<_ParameterRow> {
+class _ParameterRowState extends ConsumerState<_ParameterRow> {
   late final TextEditingController _controller;
   late bool _sliderExpanded;
-  bool _animationEnabled = false;
 
   @override
   void initState() {
@@ -127,9 +148,6 @@ class _ParameterRowState extends State<_ParameterRow> {
     }
     if (!_supportsExpandedSlider) {
       _sliderExpanded = false;
-    }
-    if (!widget.enabled || !widget.parameter.animatable) {
-      _animationEnabled = false;
     }
   }
 
@@ -499,12 +517,46 @@ class _ParameterRowState extends State<_ParameterRow> {
   }
 
   Widget _buildAnimationButton(BuildContext context) {
+    final descriptor = widget.descriptor;
+    final propertyState = descriptor == null
+        ? AnimatedPropertyState.empty
+        : ref.watch(
+            timelinePanelControllerProvider.select((state) {
+              final groups =
+                  state.animatedPropertyGroupsByLayerId[widget.layer.id] ??
+                  const [];
+              final derived = timelineDerivedPropertyState(
+                groups: groups,
+                propertyId: descriptor.propertyId,
+                activeFrame: state.activeFrame,
+                selected: false,
+              );
+              return AnimatedPropertyState(
+                animated: derived.animated,
+                selected: false,
+                keyAtCurrentFrame: derived.keyAtCurrentFrame,
+                canJumpToPreviousKey: derived.canJumpToPreviousKey,
+                canJumpToNextKey: derived.canJumpToNextKey,
+              );
+            }),
+          );
     return AnimatedPropertyStopwatchAction(
-      tooltip: _animationEnabled ? 'Disable animation' : 'Enable animation',
-      enabled: widget.enabled && widget.parameter.animatable,
-      animated: _animationEnabled,
-      onPressed: widget.enabled && widget.parameter.animatable
-          ? () => setState(() => _animationEnabled = !_animationEnabled)
+      tooltip: propertyState.animated
+          ? 'Disable animation'
+          : 'Enable animation',
+      enabled:
+          widget.enabled && widget.parameter.animatable && descriptor != null,
+      animated: propertyState.animated,
+      onPressed:
+          widget.enabled && widget.parameter.animatable && descriptor != null
+          ? () => unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .toggleAnimatedPropertyForLayer(
+                    layer: widget.layer,
+                    propertyId: descriptor.propertyId,
+                  ),
+            )
           : null,
     );
   }
