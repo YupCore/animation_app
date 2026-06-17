@@ -2866,6 +2866,23 @@ EngineResponse DispatchEngineCommand(AnimationAPP::EngineInstance* engine, const
             response.statusCode = static_cast<int>(status);
             return response;
         }
+        case ENGINE_COMMAND_CAPTURE_STRUCTURAL_UNDO_TOKEN: {
+            const char* context = "engine_post_command: capture structural undo token";
+            std::vector<std::uint8_t> token;
+            EngineStatus status = ENGINE_STATUS_OK;
+            if (payload && payload_size != 0u) {
+                SetLastError(std::string(context) + ": expected empty payload");
+                status = ENGINE_STATUS_INVALID_ARGUMENT;
+            } else if (!engine->captureStructuralUndoToken(&token)) {
+                SetLastError(std::string(context) + ": renderer failed to capture token");
+                status = ENGINE_STATUS_ENGINE_FAILURE;
+            } else {
+                clear_engine_api_error(g_error_sink);
+                set_raw_payload(std::move(token));
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
         case ENGINE_COMMAND_CONSUME_BRUSH_STROKE_UNDO: {
             const char* context = "engine_post_command: consume brush stroke undo";
             std::vector<std::uint8_t> snapshot;

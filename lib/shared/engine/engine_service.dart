@@ -82,7 +82,8 @@ enum EngineCommandType {
   setKeyframeTangents(49),
   reloadShaders(50),
   setLayerAudioEnabled(51),
-  setLayerBlendMode(52);
+  setLayerBlendMode(52),
+  captureStructuralUndoToken(53);
 
   const EngineCommandType(this.value);
   final int value;
@@ -1901,6 +1902,21 @@ class EngineService extends _$EngineService {
     );
   }
 
+  Future<Uint8List> captureStructuralUndoToken() async {
+    _requireProjectReady();
+    return _invokeEnginePayloadCommand(
+      EngineCommandType.captureStructuralUndoToken,
+      operation: 'captureStructuralUndoToken',
+    );
+  }
+
+  Future<void> restoreNativeUndoToken(Uint8List token) =>
+      _invokeSnapshotCommand(
+        EngineCommandType.restoreUndoSnapshot,
+        operation: 'restoreNativeUndoToken',
+        snapshot: token,
+      );
+
   Future<Uint8List?> takeCommittedBrushStrokeUndo() async {
     _requireProjectReady();
     final response = await _invokeEngineCommand(
@@ -3026,18 +3042,10 @@ class EngineService extends _$EngineService {
   }
 
   Future<void> restoreLayerFromUndoSnapshot(Uint8List snapshot) =>
-      _invokeSnapshotCommand(
-        EngineCommandType.restoreUndoSnapshot,
-        operation: 'restoreLayerFromUndoSnapshot',
-        snapshot: snapshot,
-      );
+      restoreNativeUndoToken(snapshot);
 
   Future<void> restoreCompositionFromUndoSnapshot(Uint8List snapshot) =>
-      _invokeSnapshotCommand(
-        EngineCommandType.restoreUndoSnapshot,
-        operation: 'restoreCompositionFromUndoSnapshot',
-        snapshot: snapshot,
-      );
+      restoreNativeUndoToken(snapshot);
 
   Future<void> moveLayer({
     required int compositionId,

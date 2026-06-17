@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:animation_app/shared/engine/engine_effect_package.dart';
 import 'package:animation_app/shared/engine/engine_frame_library_provider.dart';
 import 'package:animation_app/shared/engine/engine_input.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -2375,7 +2374,8 @@ void main() {
               .add(args['payload'] as Uint8List);
           final responsePayload = switch (type) {
             EngineCommandType.deleteLayerForUndo ||
-            EngineCommandType.deleteCompositionForUndo => snapshot,
+            EngineCommandType.deleteCompositionForUndo ||
+            EngineCommandType.captureStructuralUndoToken => snapshot,
             EngineCommandType.createBlankFrameForUndo ||
             EngineCommandType.duplicateDrawingForUndo ||
             EngineCommandType.insertHoldFrameForUndo ||
@@ -2415,6 +2415,7 @@ void main() {
       snapshot,
     );
     expect(await service.deleteCompositionForUndo(2), snapshot);
+    expect(await service.captureStructuralUndoToken(), snapshot);
     expect(
       await service.createBlankFrameForUndo(
         compositionId: 2,
@@ -2475,6 +2476,7 @@ void main() {
       ),
       frameSnapshotPair,
     );
+    await service.restoreNativeUndoToken(snapshot);
     await service.restoreLayerFromUndoSnapshot(snapshot);
     await service.restoreCompositionFromUndoSnapshot(snapshot);
     await service.undoFrameCreation(frameSnapshotPair);
@@ -2496,6 +2498,10 @@ void main() {
         commandPayloads[EngineCommandType.deleteCompositionForUndo]!.single,
       ),
       2,
+    );
+    expect(
+      commandPayloads[EngineCommandType.captureStructuralUndoToken]!.single,
+      isEmpty,
     );
     expect(
       _readFrameCommand(
@@ -2536,6 +2542,7 @@ void main() {
       (EngineRasterCelEditOperation.move.value, 2, 1, 4, 8, 3, 17, 5, 12, 3),
     );
     expect(commandPayloads[EngineCommandType.restoreUndoSnapshot], <Uint8List>[
+      snapshot,
       snapshot,
       snapshot,
     ]);
@@ -3924,27 +3931,6 @@ _readTogglePropertyAnimationCommand(Uint8List payload) {
   );
   expect(reader.isAtEnd, isTrue);
   return result;
-}
-
-(
-  int compositionId,
-  int layerId,
-  int domain,
-  int slotIndex,
-  int componentIndex,
-  List<int> timeUnits,
-)
-_readDeletePropertyKeyframesCommand(Uint8List payload) {
-  final reader = BinaryReader(payload);
-  _expectPayloadVersion(reader);
-  final compositionId = reader.readU32();
-  final layerId = reader.readU32();
-  final domain = reader.readU32();
-  final slotIndex = reader.readU32();
-  final componentIndex = reader.readU32();
-  final timeUnits = reader.readList<int>(reader.readI64);
-  expect(reader.isAtEnd, isTrue);
-  return (compositionId, layerId, domain, slotIndex, componentIndex, timeUnits);
 }
 
 (int compositionId, int layerId, int beforeLayerId) _readLayerMoveCommand(

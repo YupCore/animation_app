@@ -1444,6 +1444,11 @@ bool EngineInstance::releaseNativeUndoToken(
   return m_projectSession.releaseNativeUndoToken(token_payload);
 }
 
+bool EngineInstance::captureStructuralUndoToken(
+    std::vector<std::uint8_t> *out_token) {
+  return m_projectSession.captureStructuralUndoToken(out_token);
+}
+
 bool EngineInstance::moveLayer(std::uint32_t composition_id,
                                std::uint32_t layer_id,
                                std::uint32_t before_layer_id) {

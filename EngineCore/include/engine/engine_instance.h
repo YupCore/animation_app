@@ -323,6 +323,7 @@ public:
   bool applyNativeUndoToken(const std::vector<std::uint8_t> &token_payload,
                             bool restore_before_state);
   bool releaseNativeUndoToken(const std::vector<std::uint8_t> &token_payload);
+  bool captureStructuralUndoToken(std::vector<std::uint8_t> *out_token);
   bool moveLayer(std::uint32_t composition_id, std::uint32_t layer_id,
                  std::uint32_t before_layer_id);
   bool createBlankFrame(std::uint32_t composition_id, std::uint32_t layer_id,

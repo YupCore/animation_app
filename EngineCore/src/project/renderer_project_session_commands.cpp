@@ -460,6 +460,17 @@ namespace AnimationAPP
         }
         return true;
     }
+    bool RendererProjectSession::captureStructuralUndoToken(
+        std::vector<std::uint8_t>* out_token)
+    {
+        if (!m_hasActiveProject || !out_token) {
+            return false;
+        }
+        return captureStructuralTimelineUndoToken(
+            "capture_structural_undo_token",
+            m_projectDocument,
+            out_token);
+    }
 
 
 
@@ -649,4 +660,3 @@ namespace AnimationAPP
 
 
 } // namespace AnimationAPP
-

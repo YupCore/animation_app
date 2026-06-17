@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:animation_app/features/editor_shell/application/editor_history_controller.dart';
+import 'package:animation_app/features/editor_shell/application/native_undo_token_history.dart';
 import 'package:animation_app/features/right_panel/presentation/effects_browser.dart';
 import 'package:animation_app/features/timeline/application/timeline_panel_controller.dart';
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
@@ -14,6 +16,35 @@ import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+class _PendingEffectDraft {
+  const _PendingEffectDraft({
+    required this.compositionId,
+    required this.layerId,
+    required this.effectInstanceId,
+    required this.beforeParameters,
+    required this.currentParameters,
+    required this.beforeToken,
+  });
+
+  final int compositionId;
+  final int layerId;
+  final int effectInstanceId;
+  final Map<String, Object?> beforeParameters;
+  final Map<String, Object?> currentParameters;
+  final Uint8List beforeToken;
+
+  _PendingEffectDraft copyWith({Map<String, Object?>? currentParameters}) {
+    return _PendingEffectDraft(
+      compositionId: compositionId,
+      layerId: layerId,
+      effectInstanceId: effectInstanceId,
+      beforeParameters: beforeParameters,
+      currentParameters: currentParameters ?? this.currentParameters,
+      beforeToken: beforeToken,
+    );
+  }
+}
 
 class RightFxPanel extends ConsumerStatefulWidget {
   const RightFxPanel({super.key});
@@ -32,6 +63,8 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   int? _draggedEffectInstanceId;
   int? _hoverInsertIndex;
   final List<String> _recentPackageIds = <String>[];
+  Future<void> _effectMutationQueue = Future<void>.value();
+  _PendingEffectDraft? _pendingEffectDraft;
 
   @override
   void initState() {
@@ -40,7 +73,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
       timelinePanelControllerProvider.select(
         (state) => (state.activeCompositionId, state.activeLayerId),
       ),
-      (_, _) => unawaited(_reload()),
+      (_, _) => unawaited(_handleActiveLayerChanged()),
       fireImmediately: true,
     );
     ref.listenManual(
@@ -91,8 +124,11 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                         enabled: !_loading && !readOnly,
                         recentPackageIds: _recentPackageIds,
                         appliedEffectCounts: _effectCounts(_stack),
-                        onAdd: (package) =>
-                            unawaited(_addEffect(activeLayer, package)),
+                        onAdd: (package) => unawaited(
+                          _enqueueEffectTask(
+                            () => _addEffect(activeLayer, package),
+                          ),
+                        ),
                         onClose: _closeBrowser,
                       ),
                     ),
@@ -103,6 +139,16 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    releaseNativeUndoTokenBestEffort(
+      ref.read(engineServiceProvider.notifier),
+      _pendingEffectDraft?.beforeToken,
+    );
+    _pendingEffectDraft = null;
+    super.dispose();
   }
 
   Widget _body(EngineLayerSnapshot? activeLayer, {required bool readOnly}) {
@@ -214,11 +260,28 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
                       _hoverInsertIndex = null;
                     });
                   },
-                  onChanged: (parameters) =>
-                      unawaited(_updateEffect(activeLayer, effect, parameters)),
-                  onEnabledChanged: (enabled) =>
-                      unawaited(_setEnabled(activeLayer, effect, enabled)),
-                  onRemove: () => unawaited(_removeEffect(activeLayer, effect)),
+                  onChanged: (parameters) => unawaited(
+                    _enqueueEffectTask(
+                      () =>
+                          _commitEffectChange(activeLayer, effect, parameters),
+                    ),
+                  ),
+                  onPreviewChanged: (parameters) => unawaited(
+                    _enqueueEffectTask(
+                      () =>
+                          _previewEffectChange(activeLayer, effect, parameters),
+                    ),
+                  ),
+                  onEnabledChanged: (enabled) => unawaited(
+                    _enqueueEffectTask(
+                      () => _setEnabled(activeLayer, effect, enabled),
+                    ),
+                  ),
+                  onRemove: () => unawaited(
+                    _enqueueEffectTask(
+                      () => _removeEffect(activeLayer, effect),
+                    ),
+                  ),
                 ),
               );
             },
@@ -312,6 +375,189 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     }
   }
 
+  Future<void> _handleActiveLayerChanged() async {
+    await _enqueueEffectTask(() => _flushPendingEffectDraft(commit: true));
+    await _reload();
+  }
+
+  Future<void> _refreshAfterEffectMutation({
+    required bool refreshLayers,
+  }) async {
+    if (refreshLayers) {
+      await ref
+          .read(timelinePanelControllerProvider.notifier)
+          .refreshActiveCompositionLayers();
+    }
+    await _reload();
+  }
+
+  Future<void> _refreshEffectHistoryDependencies(
+    Ref ref, {
+    required bool refreshLayers,
+  }) async {
+    if (!refreshLayers) {
+      return;
+    }
+    await ref
+        .read(timelinePanelControllerProvider.notifier)
+        .refreshActiveCompositionLayers();
+  }
+
+  Future<void> _performEffectMutationWithUndo({
+    required String label,
+    required EngineLayerSnapshot layer,
+    required bool refreshLayers,
+    required Future<void> Function(EngineService engine) mutate,
+    VoidCallback? onCommitted,
+  }) async {
+    await _flushPendingEffectDraft(commit: true);
+    final engine = ref.read(engineServiceProvider.notifier);
+    final beforeToken = await engine.captureStructuralUndoToken();
+    var mutationApplied = false;
+    try {
+      await mutate(engine);
+      mutationApplied = true;
+      final afterToken = await engine.captureStructuralUndoToken();
+      await _refreshAfterEffectMutation(refreshLayers: refreshLayers);
+      onCommitted?.call();
+      recordNativeUndoTokenHistory(
+        ref: ref,
+        label: label,
+        beforeToken: beforeToken,
+        afterToken: afterToken,
+        refresh: (ref) => _refreshEffectHistoryDependencies(
+          ref,
+          refreshLayers: refreshLayers,
+        ),
+      );
+    } catch (error) {
+      releaseNativeUndoTokenBestEffort(engine, beforeToken);
+      if (mutationApplied) {
+        await _refreshAfterEffectMutation(refreshLayers: refreshLayers);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _flushPendingEffectDraft({required bool commit}) async {
+    final draft = _pendingEffectDraft;
+    if (draft == null) {
+      return;
+    }
+    _pendingEffectDraft = null;
+    final engine = ref.read(engineServiceProvider.notifier);
+    if (!commit ||
+        _parameterMapsEqual(draft.beforeParameters, draft.currentParameters)) {
+      releaseNativeUndoTokenBestEffort(engine, draft.beforeToken);
+      return;
+    }
+    try {
+      final afterToken = await engine.captureStructuralUndoToken();
+      recordNativeUndoTokenHistory(
+        ref: ref,
+        label: 'Effect Parameter',
+        beforeToken: draft.beforeToken,
+        afterToken: afterToken,
+        refresh: (_) async {},
+      );
+    } catch (error) {
+      releaseNativeUndoTokenBestEffort(engine, draft.beforeToken);
+      rethrow;
+    }
+  }
+
+  bool _matchesPendingDraft(
+    EngineLayerSnapshot layer,
+    EngineLayerEffectSnapshot effect,
+    _PendingEffectDraft draft,
+  ) {
+    return draft.compositionId == layer.compositionId &&
+        draft.layerId == layer.id &&
+        draft.effectInstanceId == effect.effectInstanceId;
+  }
+
+  Future<void> _previewEffectChange(
+    EngineLayerSnapshot layer,
+    EngineLayerEffectSnapshot effect,
+    Map<String, Object?> parameters,
+  ) async {
+    final existingDraft = _pendingEffectDraft;
+    if (existingDraft != null &&
+        !_matchesPendingDraft(layer, effect, existingDraft)) {
+      await _flushPendingEffectDraft(commit: true);
+    }
+    var draft = _pendingEffectDraft;
+    if (draft == null) {
+      final beforeToken = await ref
+          .read(engineServiceProvider.notifier)
+          .captureStructuralUndoToken();
+      draft = _PendingEffectDraft(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        effectInstanceId: effect.effectInstanceId,
+        beforeParameters: Map<String, Object?>.unmodifiable(effect.parameters),
+        currentParameters: Map<String, Object?>.unmodifiable(parameters),
+        beforeToken: beforeToken,
+      );
+    } else {
+      draft = draft.copyWith(
+        currentParameters: Map<String, Object?>.unmodifiable(parameters),
+      );
+    }
+    _pendingEffectDraft = draft;
+    await ref
+        .read(engineServiceProvider.notifier)
+        .updateLayerEffect(
+          compositionId: layer.compositionId,
+          layerId: layer.id,
+          effectInstanceId: effect.effectInstanceId,
+          parameters: parameters,
+        );
+    if (mounted) {
+      setState(() {
+        final stack = _stack;
+        _stack = stack == null
+            ? null
+            : _copyStackWithEffectParameters(
+                stack,
+                effect.effectInstanceId,
+                parameters,
+              );
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _commitEffectChange(
+    EngineLayerSnapshot layer,
+    EngineLayerEffectSnapshot effect,
+    Map<String, Object?> parameters,
+  ) async {
+    final draft = _pendingEffectDraft;
+    if (draft != null && _matchesPendingDraft(layer, effect, draft)) {
+      _pendingEffectDraft = draft.copyWith(
+        currentParameters: Map<String, Object?>.unmodifiable(parameters),
+      );
+      await _flushPendingEffectDraft(commit: true);
+      await _reload();
+      return;
+    }
+    if (_parameterMapsEqual(effect.parameters, parameters)) {
+      return;
+    }
+    await _performEffectMutationWithUndo(
+      label: 'Effect Parameter',
+      layer: layer,
+      refreshLayers: false,
+      mutate: (engine) => engine.updateLayerEffect(
+        compositionId: layer.compositionId,
+        layerId: layer.id,
+        effectInstanceId: effect.effectInstanceId,
+        parameters: parameters,
+      ),
+    );
+  }
+
   Future<void> _reload() async {
     final generation = ++_generation;
     final state = ref.read(timelinePanelControllerProvider);
@@ -359,48 +605,27 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     EngineEffectPackageInfo package,
   ) async {
     try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .addLayerEffect(
-            compositionId: layer.compositionId,
-            layerId: layer.id,
-            packageId: package.id,
-            version: package.version,
-            parameters: package.defaultParameterMap(),
-          );
-      await ref
-          .read(timelinePanelControllerProvider.notifier)
-          .refreshActiveCompositionLayers();
-      _pushRecentPackage(package.id);
-      await _reload();
-      if (mounted) {
-        setState(() => _browserOpen = false);
-      }
+      await _performEffectMutationWithUndo(
+        label: 'Add Effect',
+        layer: layer,
+        refreshLayers: true,
+        mutate: (engine) => engine.addLayerEffect(
+          compositionId: layer.compositionId,
+          layerId: layer.id,
+          packageId: package.id,
+          version: package.version,
+          parameters: package.defaultParameterMap(),
+        ),
+        onCommitted: () {
+          _pushRecentPackage(package.id);
+          if (mounted) {
+            setState(() => _browserOpen = false);
+          }
+        },
+      );
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Add effect failed: $error');
-      }
-    }
-  }
-
-  Future<void> _updateEffect(
-    EngineLayerSnapshot layer,
-    EngineLayerEffectSnapshot effect,
-    Map<String, Object?> parameters,
-  ) async {
-    try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .updateLayerEffect(
-            compositionId: layer.compositionId,
-            layerId: layer.id,
-            effectInstanceId: effect.effectInstanceId,
-            parameters: parameters,
-          );
-      await _reload();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = 'Update effect failed: $error');
       }
     }
   }
@@ -410,32 +635,48 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     EngineLayerEffectSnapshot effect,
     bool enabled,
   ) async {
-    await ref
-        .read(engineServiceProvider.notifier)
-        .setLayerEffectEnabled(
+    if (effect.enabled == enabled) {
+      return;
+    }
+    try {
+      await _performEffectMutationWithUndo(
+        label: 'Effect Enabled',
+        layer: layer,
+        refreshLayers: false,
+        mutate: (engine) => engine.setLayerEffectEnabled(
           compositionId: layer.compositionId,
           layerId: layer.id,
           effectInstanceId: effect.effectInstanceId,
           enabled: enabled,
-        );
-    await _reload();
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Set effect enabled failed: $error');
+      }
+    }
   }
 
   Future<void> _removeEffect(
     EngineLayerSnapshot layer,
     EngineLayerEffectSnapshot effect,
   ) async {
-    await ref
-        .read(engineServiceProvider.notifier)
-        .removeLayerEffect(
+    try {
+      await _performEffectMutationWithUndo(
+        label: 'Remove Effect',
+        layer: layer,
+        refreshLayers: true,
+        mutate: (engine) => engine.removeLayerEffect(
           compositionId: layer.compositionId,
           layerId: layer.id,
           effectInstanceId: effect.effectInstanceId,
-        );
-    await ref
-        .read(timelinePanelControllerProvider.notifier)
-        .refreshActiveCompositionLayers();
-    await _reload();
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Remove effect failed: $error');
+      }
+    }
   }
 
   Future<void> _reorderEffect({
@@ -462,15 +703,17 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
       return;
     }
     try {
-      await ref
-          .read(engineServiceProvider.notifier)
-          .reorderLayerEffect(
-            compositionId: layer.compositionId,
-            layerId: layer.id,
-            effectInstanceId: draggedEffectInstanceId,
-            toEffectIndex: toIndex,
-          );
-      await _reload();
+      await _performEffectMutationWithUndo(
+        label: 'Reorder Effect',
+        layer: layer,
+        refreshLayers: false,
+        mutate: (engine) => engine.reorderLayerEffect(
+          compositionId: layer.compositionId,
+          layerId: layer.id,
+          effectInstanceId: draggedEffectInstanceId,
+          toEffectIndex: toIndex,
+        ),
+      );
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Reorder effect failed: $error');
@@ -496,6 +739,15 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
     if (_recentPackageIds.length > 8) {
       _recentPackageIds.removeRange(8, _recentPackageIds.length);
     }
+  }
+
+  Future<void> _enqueueEffectTask(Future<void> Function() task) {
+    final next = _effectMutationQueue.then(
+      (_) => task(),
+      onError: (_) => task(),
+    );
+    _effectMutationQueue = next.catchError((_) {});
+    return next;
   }
 }
 
@@ -544,6 +796,7 @@ class _EffectCard extends StatefulWidget {
     required this.onDragStarted,
     required this.onDragEnded,
     required this.onChanged,
+    required this.onPreviewChanged,
     required this.onEnabledChanged,
     required this.onRemove,
   });
@@ -556,6 +809,7 @@ class _EffectCard extends StatefulWidget {
   final VoidCallback onDragStarted;
   final VoidCallback onDragEnded;
   final ValueChanged<Map<String, Object?>> onChanged;
+  final ValueChanged<Map<String, Object?>> onPreviewChanged;
   final ValueChanged<bool> onEnabledChanged;
   final VoidCallback onRemove;
 
@@ -709,6 +963,7 @@ class _EffectCardState extends State<_EffectCard> {
                               effectParameters: widget.effect.parameters,
                               readOnly: widget.readOnly,
                               onChanged: widget.onChanged,
+                              onPreviewChanged: widget.onPreviewChanged,
                             ),
                             if (index != package.parameterGroups.length - 1)
                               const SizedBox(height: AppDims.gapMd),
@@ -835,12 +1090,14 @@ class _EffectParameterGroup extends StatelessWidget {
     required this.effectParameters,
     required this.readOnly,
     required this.onChanged,
+    required this.onPreviewChanged,
   });
 
   final EngineEffectParameterGroup group;
   final Map<String, Object?> effectParameters;
   final bool readOnly;
   final ValueChanged<Map<String, Object?>> onChanged;
+  final ValueChanged<Map<String, Object?>> onPreviewChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -866,6 +1123,7 @@ class _EffectParameterGroup extends StatelessWidget {
             enabled:
                 !readOnly && _isParameterEnabled(parameter, effectParameters),
             onChanged: onChanged,
+            onPreviewChanged: onPreviewChanged,
           ),
       ],
     );
@@ -890,6 +1148,7 @@ class _ParameterRow extends StatefulWidget {
     required this.parameters,
     required this.enabled,
     required this.onChanged,
+    required this.onPreviewChanged,
   });
 
   final EngineEffectParameter parameter;
@@ -897,6 +1156,7 @@ class _ParameterRow extends StatefulWidget {
   final Map<String, Object?> parameters;
   final bool enabled;
   final ValueChanged<Map<String, Object?>> onChanged;
+  final ValueChanged<Map<String, Object?>> onPreviewChanged;
 
   @override
   State<_ParameterRow> createState() => _ParameterRowState();
@@ -1004,6 +1264,7 @@ class _ParameterRowState extends State<_ParameterRow> {
         value: _colorValue(widget.value),
         enabled: widget.enabled,
         onChanged: _commit,
+        onChanging: _preview,
       );
     }
     if (widget.parameter.type == 'vec2') {
@@ -1091,7 +1352,8 @@ class _ParameterRowState extends State<_ParameterRow> {
             max: _displayLimit(max) ?? max,
             step: _displayStep(parameter.step, isInt: isInt),
             enabled: widget.enabled,
-            onChanged: commit,
+            onChanged: (next) => _previewNumber(next, index: index),
+            onChangeEnd: commit,
           ),
         ),
       ],
@@ -1117,6 +1379,25 @@ class _ParameterRowState extends State<_ParameterRow> {
     final next = Map<String, Object?>.from(widget.parameters);
     next[widget.parameter.id] = value;
     widget.onChanged(Map.unmodifiable(next));
+  }
+
+  void _preview(Object? value) {
+    final next = Map<String, Object?>.from(widget.parameters);
+    next[widget.parameter.id] = value;
+    widget.onPreviewChanged(Map.unmodifiable(next));
+  }
+
+  void _previewNumber(double parsed, {int? index}) {
+    final storageValue = _storageNumber(parsed);
+    if (index == null) {
+      _preview(
+        widget.parameter.type == 'int' ? storageValue.round() : storageValue,
+      );
+      return;
+    }
+    final values = _doubleList(widget.value, 2);
+    values[index] = storageValue;
+    _preview(List<double>.unmodifiable(values));
   }
 
   String _stringValue(Object? value) {
@@ -1238,13 +1519,14 @@ class _EffectNumericFieldState extends State<_EffectNumericField> {
   }
 }
 
-class _EffectMiniSlider extends StatelessWidget {
+class _EffectMiniSlider extends StatefulWidget {
   const _EffectMiniSlider({
     required this.value,
     required this.min,
     required this.max,
     required this.enabled,
     required this.onChanged,
+    required this.onChangeEnd,
     this.step,
   });
 
@@ -1254,12 +1536,35 @@ class _EffectMiniSlider extends StatelessWidget {
   final bool enabled;
   final double? step;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  State<_EffectMiniSlider> createState() => _EffectMiniSliderState();
+}
+
+class _EffectMiniSliderState extends State<_EffectMiniSlider> {
+  double? _activeValue;
+
+  double get _effectiveValue => _activeValue ?? widget.value;
+
+  @override
+  void didUpdateWidget(covariant _EffectMiniSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_activeValue != null &&
+        (_activeValue! - widget.value).abs() < 0.000001) {
+      _activeValue = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
-    final normalized = ((value - min) / (max - min)).clamp(0.0, 1.0);
-    final active = enabled ? colors.primary : colors.mutedForeground;
+    final normalized =
+        ((_effectiveValue - widget.min) / (widget.max - widget.min)).clamp(
+          0.0,
+          1.0,
+        );
+    final active = widget.enabled ? colors.primary : colors.mutedForeground;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -1268,14 +1573,27 @@ class _EffectMiniSlider extends StatelessWidget {
             : (normalized * width - 4).clamp(0.0, width - 8);
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: enabled
-              ? (details) => _emit(details.localPosition.dx, width)
+          onTapDown: widget.enabled
+              ? (details) {
+                  final nextValue = _resolve(details.localPosition.dx, width);
+                  _emit(nextValue);
+                  widget.onChangeEnd(nextValue);
+                }
               : null,
-          onHorizontalDragUpdate: enabled
-              ? (details) => _emit(details.localPosition.dx, width)
+          onHorizontalDragStart: widget.enabled
+              ? (details) => _emit(_resolve(details.localPosition.dx, width))
+              : null,
+          onHorizontalDragUpdate: widget.enabled
+              ? (details) => _emit(_resolve(details.localPosition.dx, width))
+              : null,
+          onHorizontalDragEnd: widget.enabled
+              ? (_) => widget.onChangeEnd(_effectiveValue)
+              : null,
+          onHorizontalDragCancel: widget.enabled
+              ? () => widget.onChangeEnd(_effectiveValue)
               : null,
           child: MouseRegion(
-            cursor: enabled
+            cursor: widget.enabled
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,
             child: Stack(
@@ -1317,18 +1635,25 @@ class _EffectMiniSlider extends StatelessWidget {
     );
   }
 
-  void _emit(double dx, double width) {
-    if (width <= 0) {
+  void _emit(double nextValue) {
+    if ((_effectiveValue - nextValue).abs() < 0.000001) {
       return;
+    }
+    setState(() => _activeValue = nextValue);
+    widget.onChanged(nextValue);
+  }
+
+  double _resolve(double dx, double width) {
+    if (width <= 0) {
+      return widget.value;
     }
     final normalized = (dx / width).clamp(0.0, 1.0);
-    final raw = min + normalized * (max - min);
-    final snap = step;
+    final raw = widget.min + normalized * (widget.max - widget.min);
+    final snap = widget.step;
     if (snap == null || snap <= 0) {
-      onChanged(raw);
-      return;
+      return raw;
     }
-    onChanged((raw / snap).round() * snap);
+    return (raw / snap).round() * snap;
   }
 }
 
@@ -1337,11 +1662,13 @@ class _EffectColorControl extends StatefulWidget {
     required this.value,
     required this.enabled,
     required this.onChanged,
+    required this.onChanging,
   });
 
   final List<double> value;
   final bool enabled;
   final ValueChanged<Object?> onChanged;
+  final ValueChanged<Object?> onChanging;
 
   @override
   State<_EffectColorControl> createState() => _EffectColorControlState();
@@ -1406,6 +1733,7 @@ class _EffectColorControlState extends State<_EffectColorControl> {
         groupId: _pickerRegionGroupId,
         child: ColorPickerPanel(
           value: _colorDerivativeFromLinear(widget.value),
+          onChanging: (color) => widget.onChanging(_linearFromColor(color)),
           onChanged: (color) => widget.onChanged(_linearFromColor(color)),
         ),
       ),
@@ -1419,6 +1747,33 @@ class _EffectColorControlState extends State<_EffectColorControl> {
       }),
     );
   }
+}
+
+EngineLayerEffectStackSnapshot _copyStackWithEffectParameters(
+  EngineLayerEffectStackSnapshot stack,
+  int effectInstanceId,
+  Map<String, Object?> parameters,
+) {
+  return EngineLayerEffectStackSnapshot(
+    compositionId: stack.compositionId,
+    layerId: stack.layerId,
+    effects: List<EngineLayerEffectSnapshot>.unmodifiable([
+      for (final effect in stack.effects)
+        if (effect.effectInstanceId == effectInstanceId)
+          EngineLayerEffectSnapshot(
+            compositionId: effect.compositionId,
+            layerId: effect.layerId,
+            effectInstanceId: effect.effectInstanceId,
+            orderIndex: effect.orderIndex,
+            effectId: effect.effectId,
+            effectVersion: effect.effectVersion,
+            enabled: effect.enabled,
+            parameters: Map<String, Object?>.unmodifiable(parameters),
+          )
+        else
+          effect,
+    ]),
+  );
 }
 
 bool _isParameterVisible(
@@ -1497,6 +1852,25 @@ bool _parameterValueEquals(Object? left, Object? right) {
     return true;
   }
   return left == right;
+}
+
+bool _parameterMapsEqual(
+  Map<String, Object?> left,
+  Map<String, Object?> right,
+) {
+  if (identical(left, right)) {
+    return true;
+  }
+  if (left.length != right.length) {
+    return false;
+  }
+  for (final entry in left.entries) {
+    if (!right.containsKey(entry.key) ||
+        !_parameterValueEquals(entry.value, right[entry.key])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 double _numberValue(Object? value) {
