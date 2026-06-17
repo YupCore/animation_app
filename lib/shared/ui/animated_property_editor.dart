@@ -7,9 +7,12 @@ import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' hide Column, Expanded, Row;
+import 'package:shadcn_flutter/shadcn_flutter.dart'
+    hide Column, Expanded, Row, Positioned, Stack;
 
 enum AnimatedPropertyGroupLayout { inspector, timelineTree }
+
+const double _timelineKeyframeClusterWidth = 46;
 
 class AnimatedPropertyState {
   const AnimatedPropertyState({
@@ -301,77 +304,111 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
         height: _isTimelineTree ? AppDims.timelineTransformTreeRowHeight : null,
         child: Padding(
           padding: padding,
-          child: Row(
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              if (renderTimelineKeyframeCluster) ...[
-                if (onPreviousKey != null)
-                  AnimatedPropertyIconAction(
-                    key: previousButtonKey,
-                    tooltip: 'Previous key',
-                    enabled:
-                        propertyState.canJumpToPreviousKey &&
-                        onPreviousKey != null,
-                    onPressed: onPreviousKey,
-                    child: const Icon(LucideIcons.chevronLeft, size: 11),
-                  ),
-                if (renderKeyframeButton)
-                  AnimatedPropertyIconAction(
-                    key: keyframeButtonKey,
-                    tooltip: propertyState.keyAtCurrentFrame
-                        ? 'Remove key at current frame'
-                        : 'Add key at current frame',
-                    enabled:
-                        propertyState.animated &&
-                        keyframeActionEnabled &&
-                        onToggleKeyframe != null,
-                    selected: propertyState.keyAtCurrentFrame,
-                    onPressed: onToggleKeyframe,
-                    child: keyframeIcon ?? const _AnimatedPropertyDiamondIcon(),
-                  ),
-                if (onNextKey != null)
-                  AnimatedPropertyIconAction(
-                    key: nextButtonKey,
-                    tooltip: 'Next key',
-                    enabled:
-                        propertyState.canJumpToNextKey && onNextKey != null,
-                    onPressed: onNextKey,
-                    child: const Icon(LucideIcons.chevronRight, size: 11),
-                  ),
-              ],
-              if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
-              SizedBox(
-                width: resolvedLabelWidth,
-                child: Row(
-                  children: [
-                    if (showStopwatch)
-                      AnimatedPropertyStopwatchAction(
-                        key: animationButtonKey,
-                        tooltip: propertyState.animated
-                            ? 'Disable animation'
-                            : 'Enable animation',
-                        enabled:
-                            animationActionEnabled && onToggleAnimation != null,
-                        animated: propertyState.animated,
-                        onPressed: onToggleAnimation,
-                      ),
-                    if (showStopwatch) const SizedBox(width: 2),
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onPropertyTap,
-                        child: Text(
-                          label,
-                        ).xSmall.singleLine.ellipsis.foreground,
-                      ),
+              Row(
+                children: [
+                  if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
+                  SizedBox(
+                    width: resolvedLabelWidth,
+                    child: Row(
+                      children: [
+                        if (showStopwatch)
+                          AnimatedPropertyStopwatchAction(
+                            key: animationButtonKey,
+                            tooltip: propertyState.animated
+                                ? 'Disable animation'
+                                : 'Enable animation',
+                            enabled:
+                                animationActionEnabled && onToggleAnimation != null,
+                            animated: propertyState.animated,
+                            onPressed: onToggleAnimation,
+                          ),
+                        if (showStopwatch) const SizedBox(width: 2),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onPropertyTap,
+                            child: Text(
+                              label,
+                            ).xSmall.singleLine.ellipsis.foreground,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                  SizedBox(
+                    width: leadingControlWidth,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: leadingControl ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: values,
+                  ),
+                ],
+              ),
+              if (showStopwatch)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: _timelineKeyframeClusterWidth,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: renderTimelineKeyframeCluster
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (onPreviousKey != null)
+                                AnimatedPropertyIconAction(
+                                  key: previousButtonKey,
+                                  tooltip: 'Previous key',
+                                  enabled:
+                                      propertyState.canJumpToPreviousKey &&
+                                      onPreviousKey != null,
+                                  onPressed: onPreviousKey,
+                                  child: const Icon(
+                                    LucideIcons.chevronLeft,
+                                    size: 11,
+                                  ),
+                                ),
+                              if (renderKeyframeButton)
+                                AnimatedPropertyIconAction(
+                                  key: keyframeButtonKey,
+                                  tooltip: propertyState.keyAtCurrentFrame
+                                      ? 'Remove key at current frame'
+                                      : 'Add key at current frame',
+                                  enabled:
+                                      propertyState.animated &&
+                                      keyframeActionEnabled &&
+                                      onToggleKeyframe != null,
+                                  selected: propertyState.keyAtCurrentFrame,
+                                  onPressed: onToggleKeyframe,
+                                  child: keyframeIcon ??
+                                      const _AnimatedPropertyDiamondIcon(),
+                                ),
+                              if (onNextKey != null)
+                                AnimatedPropertyIconAction(
+                                  key: nextButtonKey,
+                                  tooltip: 'Next key',
+                                  enabled:
+                                      propertyState.canJumpToNextKey &&
+                                      onNextKey != null,
+                                  onPressed: onNextKey,
+                                  child: const Icon(
+                                    LucideIcons.chevronRight,
+                                    size: 11,
+                                  ),
+                                ),
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: leadingControlWidth,
-                child: leadingControl ?? const SizedBox.shrink(),
-              ),
-              values,
             ],
           ),
         ),
