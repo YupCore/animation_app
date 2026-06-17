@@ -276,10 +276,7 @@ class _ParameterRowState extends ConsumerState<_ParameterRow> {
   }
 
   double get _controlWidth => switch (widget.parameter.type) {
-    'bool' => 44,
-    'vec2' => 132,
-    'color' => 64,
-    _ => 88,
+    _ => effectParameterControlWidth(widget.parameter),
   };
 
   bool get _supportsExpandedSlider {
@@ -295,143 +292,14 @@ class _ParameterRowState extends ConsumerState<_ParameterRow> {
   }
 
   Widget _control(BuildContext context) {
-    if (widget.parameter.type == 'bool') {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: EditorSwitch(
-          value: widget.value == true,
-          enabled: widget.enabled,
-          onChanged: (value) => _commit(value),
-        ),
-      );
-    }
-    if (widget.parameter.type == 'enum' &&
-        widget.parameter.choices.isNotEmpty) {
-      return Select<Object?>(
-        value: widget.value,
-        enabled: widget.enabled,
-        itemBuilder: (context, value) {
-          final index = value is int ? value : -1;
-          final label = index >= 0 && index < widget.parameter.choices.length
-              ? widget.parameter.choices[index].label
-              : '$value';
-          return Text(label).small;
-        },
-        onChanged: _commit,
-        popup: SelectPopup(
-          items: SelectItemList(
-            children: [
-              for (
-                var index = 0;
-                index < widget.parameter.choices.length;
-                index++
-              )
-                SelectItemButton<Object?>(
-                  value: index,
-                  child: Text(widget.parameter.choices[index].label).small,
-                ),
-            ],
-          ),
-        ).call,
-      );
-    }
-    if (widget.parameter.type == 'color') {
-      return _EffectColorControl(
-        value: _colorValue(widget.value),
-        enabled: widget.enabled,
-        onChanged: _commit,
-        onChanging: _preview,
-      );
-    }
-    if (widget.parameter.type == 'vec2') {
-      final values = _doubleList(widget.value, 2);
-      return Row(
-        children: [
-          Expanded(child: _numericField(values[0], index: 0)),
-          const SizedBox(width: AppDims.gapSm),
-          Expanded(child: _numericField(values[1], index: 1)),
-        ],
-      );
-    }
-    final type = widget.parameter.type;
-    if (type == 'float' ||
-        type == 'int' ||
-        type == 'angle' ||
-        type == 'percent') {
-      return _numericField(
-        _displayNumber(_numberValue(widget.value)),
-        suffix: switch (type) {
-          'angle' => 'deg',
-          'percent' => '%',
-          _ => null,
-        },
-      );
-    }
-    return TextField(
-      controller: _controller,
+    return EffectParameterValueEditor(
+      parameter: widget.parameter,
+      value: widget.value,
+      parameters: widget.parameters,
       enabled: widget.enabled,
-      style: TextStyle(
-        color: widget.enabled
-            ? ColorScheme.of(context).editorValueText
-            : ColorScheme.of(context).mutedForeground.withValues(alpha: 0.55),
-        fontSize: 11,
-      ),
-      textAlign: TextAlign.right,
-      onSubmitted: (value) => _commit(_parse(value)),
+      onChanged: _commit,
+      onPreviewChanged: _preview,
     );
-  }
-
-  Widget _numericField(double value, {String? suffix, int? index}) {
-    final parameter = widget.parameter;
-    final type = parameter.type;
-    final isInt = type == 'int';
-    final isPercent = type == 'percent';
-    void commit(double parsed) {
-      final storageValue = _storageNumber(parsed);
-      if (index == null) {
-        _commit(isInt ? storageValue.round() : storageValue);
-        return;
-      }
-      final values = _doubleList(widget.value, 2);
-      values[index] = storageValue;
-      _commit(List<double>.unmodifiable(values));
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: _EffectNumericField(
-            value: value,
-            enabled: widget.enabled,
-            wholeNumbers: isInt,
-            decimalPlaces: isPercent ? 1 : 2,
-            step: _displayStep(parameter.step, isInt: isInt),
-            min: _displayLimit(parameter.min),
-            max: _displayLimit(parameter.max),
-            onChanged: commit,
-          ),
-        ),
-        if (suffix != null) ...[
-          const SizedBox(width: 4),
-          Text(suffix).xSmall.muted,
-        ],
-      ],
-    );
-  }
-
-  Object? _parse(String text) {
-    final type = widget.parameter.type;
-    if (type == 'int') {
-      return int.tryParse(text) ?? widget.value;
-    }
-    if (type == 'float' || type == 'angle') {
-      return double.tryParse(text) ?? widget.value;
-    }
-    if (type == 'percent') {
-      final parsed = double.tryParse(text);
-      return parsed == null ? widget.value : parsed / 100.0;
-    }
-    return text;
   }
 
   void _commit(Object? value) {
@@ -559,88 +427,6 @@ class _ParameterRowState extends ConsumerState<_ParameterRow> {
             )
           : null,
     );
-  }
-}
-
-class _EffectNumericField extends StatefulWidget {
-  const _EffectNumericField({
-    required this.value,
-    required this.enabled,
-    required this.wholeNumbers,
-    required this.decimalPlaces,
-    required this.step,
-    required this.min,
-    required this.max,
-    required this.onChanged,
-  });
-
-  final double value;
-  final bool enabled;
-  final bool wholeNumbers;
-  final int decimalPlaces;
-  final double step;
-  final double? min;
-  final double? max;
-  final ValueChanged<double> onChanged;
-
-  @override
-  State<_EffectNumericField> createState() => _EffectNumericFieldState();
-}
-
-class _EffectNumericFieldState extends State<_EffectNumericField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: _format(widget.value));
-  }
-
-  @override
-  void didUpdateWidget(covariant _EffectNumericField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final text = _format(widget.value);
-    if (_controller.text != text) {
-      _controller.text = text;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.of(context);
-    return DragInputField(
-      controller: _controller,
-      enabled: widget.enabled,
-      wholeNumbers: widget.wholeNumbers,
-      decimalPlaces: widget.decimalPlaces,
-      step: widget.step,
-      min: widget.min,
-      max: widget.max,
-      textAlign: TextAlign.right,
-      inlineEditing: true,
-      trimTrailingZeros: true,
-      style: TextStyle(color: colors.editorValueText, fontSize: 11),
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-      onChanged: (_) {},
-      onSubmitted: (text) {
-        final parsed = double.tryParse(text.trim());
-        if (parsed != null) {
-          widget.onChanged(parsed);
-        }
-      },
-    );
-  }
-
-  String _format(double value) {
-    return value
-        .toStringAsFixed(widget.decimalPlaces)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
   }
 }
 
@@ -779,97 +565,5 @@ class _EffectMiniSliderState extends State<_EffectMiniSlider> {
       return raw;
     }
     return (raw / snap).round() * snap;
-  }
-}
-
-class _EffectColorControl extends StatefulWidget {
-  const _EffectColorControl({
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-    required this.onChanging,
-  });
-
-  final List<double> value;
-  final bool enabled;
-  final ValueChanged<Object?> onChanged;
-  final ValueChanged<Object?> onChanging;
-
-  @override
-  State<_EffectColorControl> createState() => _EffectColorControlState();
-}
-
-class _EffectColorControlState extends State<_EffectColorControl> {
-  final Object _pickerRegionGroupId = Object();
-  final GlobalKey<OverlayHandlerStateMixin> _pickerOverlayKey =
-      GlobalKey<OverlayHandlerStateMixin>(debugLabel: 'effect-color-picker');
-  OverlayCompleter<void>? _pickerCompleter;
-
-  @override
-  void dispose() {
-    final completer = _pickerCompleter;
-    if (completer != null && !completer.isCompleted) {
-      unawaited(_pickerOverlayKey.currentState?.close(true) ?? Future.value());
-    }
-    _pickerCompleter = null;
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _colorDerivativeFromLinear(widget.value);
-    return TapRegion(
-      groupId: _pickerRegionGroupId,
-      child: GestureDetector(
-        onTap: widget.enabled ? () => _openColorPicker(context) : null,
-        child: MouseRegion(
-          cursor: widget.enabled
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          child: Container(
-            height: 22,
-            decoration: BoxDecoration(
-              color: color.toColor(),
-              border: Border.all(color: ColorScheme.of(context).border),
-              borderRadius: BorderRadius.circular(5),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openColorPicker(BuildContext context) {
-    if (_pickerCompleter != null && !_pickerCompleter!.isCompleted) {
-      _pickerOverlayKey.currentState?.anchorContext = context;
-      return;
-    }
-    _pickerCompleter = showPopover(
-      context: context,
-      alignment: Alignment.topLeft,
-      anchorAlignment: Alignment.bottomLeft,
-      key: _pickerOverlayKey,
-      widthConstraint: PopoverConstraint.intrinsic,
-      heightConstraint: PopoverConstraint.flexible,
-      modal: false,
-      regionGroupId: _pickerRegionGroupId,
-      handler: OverlayHandler.popover,
-      builder: (context) => TapRegion(
-        groupId: _pickerRegionGroupId,
-        child: ColorPickerPanel(
-          value: _colorDerivativeFromLinear(widget.value),
-          onChanging: (color) => widget.onChanging(_linearFromColor(color)),
-          onChanged: (color) => widget.onChanged(_linearFromColor(color)),
-        ),
-      ),
-    );
-    final completer = _pickerCompleter!;
-    unawaited(
-      completer.animationFuture.then((_) {
-        if (identical(_pickerCompleter, completer)) {
-          _pickerCompleter = null;
-        }
-      }),
-    );
   }
 }

@@ -8,13 +8,13 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/shared/engine/engine_effect_animation.dart';
+import 'package:animation_app/shared/engine/engine_effect_parameter_utils.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/ui/animated_property_editor.dart';
-import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
-import 'package:animation_app/shared/ui/drag_input_field.dart';
+import 'package:animation_app/shared/ui/effect_parameter_value_editor.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_riverpod/flutter_riverpod.dart';

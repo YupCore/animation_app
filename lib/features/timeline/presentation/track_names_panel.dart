@@ -13,6 +13,7 @@ import 'package:animation_app/features/timeline/domain/timeline_selection_state.
 import 'package:animation_app/features/timeline/domain/timeline_virtualization.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_effect_animation.dart';
+import 'package:animation_app/shared/engine/engine_effect_parameter_utils.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -20,6 +21,7 @@ import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
 import 'package:animation_app/shared/theme/icons.dart';
 import 'package:animation_app/shared/ui/animated_property_editor.dart';
+import 'package:animation_app/shared/ui/effect_parameter_value_editor.dart';
 import 'package:animation_app/shared/ui/audio_layer_editor.dart';
 import 'package:animation_app/shared/ui/app_tooltip.dart';
 import 'package:animation_app/shared/ui/editor_icon_slot.dart';
@@ -2332,12 +2334,15 @@ class _TimelineLayerTableRowState
       timelinePanelControllerProvider.select((state) {
         final groups =
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
+        final stack = state.effectStacksByLayerId[widget.layer.id];
         final descriptors = buildEffectAnimatedPropertyDescriptors(
-          stack: state.effectStacksByLayerId[widget.layer.id],
+          stack: stack,
           packagesById: state.effectPackagesById,
         );
         return (
           timelineLayerIsEditLocked(state, widget.layer),
+          stack,
+          state.effectPackagesById,
           descriptors,
           {
             for (final descriptor in descriptors)
@@ -2357,8 +2362,10 @@ class _TimelineLayerTableRowState
       }),
     );
     final editLocked = effectUi.$1;
-    final descriptors = effectUi.$2;
-    final propertyStates = effectUi.$3;
+    final stack = effectUi.$2;
+    final effectPackagesById = effectUi.$3;
+    final descriptors = effectUi.$4;
+    final propertyStates = effectUi.$5;
     return SizedBox(
       width: widget.tableWidth,
       child: ColoredBox(
@@ -2383,6 +2390,14 @@ class _TimelineLayerTableRowState
             for (final descriptor in descriptors)
               _buildEffectPropertyRow(
                 descriptor: descriptor,
+                effect: _effectSnapshotForDescriptor(
+                  stack,
+                  descriptor.effectInstanceId,
+                ),
+                parameter: _effectParameterForDescriptor(
+                  effectPackagesById[descriptor.effectId],
+                  descriptor.parameterId,
+                ),
                 editLocked: editLocked,
                 viewMode: viewMode,
                 propertyState:
@@ -2397,11 +2412,16 @@ class _TimelineLayerTableRowState
 
   Widget _buildEffectPropertyRow({
     required EngineEffectAnimatedPropertyDescriptor descriptor,
+    required EngineLayerEffectSnapshot? effect,
+    required EngineEffectParameter? parameter,
     required bool editLocked,
     required TimelineViewMode viewMode,
     required TimelineDerivedPropertyState propertyState,
   }) {
     final propertyId = descriptor.propertyId;
+    if (effect == null || parameter == null) {
+      return const SizedBox.shrink();
+    }
     return AnimatedPropertyEditorRow(
       rowKey: ValueKey(
         'timeline-layer-effect-property-${widget.layer.id}-${descriptor.effectInstanceId}-${descriptor.parameterId}',
@@ -2477,10 +2497,31 @@ class _TimelineLayerTableRowState
                 layerId: widget.layer.id,
                 propertyId: propertyId,
                 direction: 1,
-              ),
+          ),
         );
       },
-      values: const SizedBox.shrink(),
+      values: SizedBox(
+        width: effectParameterControlWidth(parameter),
+        child: EffectParameterValueEditor(
+          parameter: parameter,
+          value: effect.parameters[parameter.id],
+          parameters: effect.parameters,
+          enabled: !editLocked && effectParameterEnabled(parameter, effect.parameters),
+          onChanged: (value) {
+            final next = Map<String, Object?>.from(effect.parameters);
+            next[parameter.id] = value;
+            unawaited(
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .setLayerEffectParameters(
+                    layer: widget.layer,
+                    effectInstanceId: descriptor.effectInstanceId,
+                    parameters: Map<String, Object?>.unmodifiable(next),
+                  ),
+            );
+          },
+        ),
+      ),
       leadingControlWidth: 0,
     );
   }
@@ -3540,6 +3581,38 @@ TimelineAudioLayerProperties _timelineAudioPropertiesFromEditor(
     muted: value.muted,
     solo: value.solo,
   );
+}
+
+EngineEffectParameter? _effectParameterForDescriptor(
+  EngineEffectPackageInfo? package,
+  String parameterId,
+) {
+  if (package == null) {
+    return null;
+  }
+  for (final group in package.parameterGroups) {
+    for (final parameter in group.parameters) {
+      if (parameter.id == parameterId) {
+        return parameter;
+      }
+    }
+  }
+  return null;
+}
+
+EngineLayerEffectSnapshot? _effectSnapshotForDescriptor(
+  EngineLayerEffectStackSnapshot? stack,
+  int effectInstanceId,
+) {
+  if (stack == null) {
+    return null;
+  }
+  for (final effect in stack.effects) {
+    if (effect.effectInstanceId == effectInstanceId) {
+      return effect;
+    }
+  }
+  return null;
 }
 
 AnimatedPropertyState _animatedPropertyStateFromDerived(

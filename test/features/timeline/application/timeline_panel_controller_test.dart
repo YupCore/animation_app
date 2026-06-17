@@ -14,6 +14,7 @@ import 'package:animation_app/features/timeline/domain/timeline_virtualization.d
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
+import 'package:animation_app/shared/engine/engine_effect_animation.dart';
 import 'package:animation_app/shared/engine/engine_presentation_status.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
@@ -273,6 +274,136 @@ void main() {
           layerId: 12,
           propertyId: TimelineAnimatedPropertyId.fromAudio(slotIndex: 2),
         ),
+      );
+    },
+  );
+
+  test(
+    'effect properties can enable animation and toggle a current-frame key',
+    () async {
+      final layer = _layer(id: 12, fxCount: 1);
+      final effectStack = EngineLayerEffectStackSnapshot(
+        compositionId: 1,
+        layerId: 12,
+        effects: const [
+          EngineLayerEffectSnapshot(
+            compositionId: 1,
+            layerId: 12,
+            effectInstanceId: 900,
+            orderIndex: 0,
+            effectId: 'app.effects.offset',
+            effectVersion: '1.0.0',
+            enabled: true,
+            parameters: {
+              'center': [0.25, 0.75],
+            },
+          ),
+        ],
+      );
+      const effectPackage = EngineEffectPackageInfo(
+        id: 'app.effects.offset',
+        version: '1.0.0',
+        name: 'Offset',
+        description: null,
+        category: 'Distort',
+        tags: ['offset'],
+        thumbnailRef: null,
+        boundsExpansionPx: 0,
+        timeDependent: false,
+        parameterGroups: [
+          EngineEffectParameterGroup(
+            id: 'main',
+            label: 'Main',
+            parameters: [
+              EngineEffectParameter(
+                id: 'center',
+                type: 'vec2',
+                label: 'Center',
+                defaultValue: [0.0, 0.0],
+                min: 0,
+                max: 1,
+                step: 0.01,
+                choices: [],
+                animatable: true,
+                enabledWhen: null,
+              ),
+            ],
+          ),
+        ],
+        parameterGroupCount: 1,
+        programCount: 1,
+        operationCount: 1,
+      );
+      final propertyId = buildEffectAnimatedPropertyDescriptors(
+        stack: effectStack,
+        packagesById: {effectPackage.id: effectPackage},
+      ).single.propertyId;
+      final fakeEngine = _TimelineEngineService(layers: [layer])..activeFrame = 7;
+      fakeEngine.effectStacksByLayerId[12] = effectStack;
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+        timeline: _timelineWithAnimatedGroups(
+          activeLayerId: 12,
+          activeFrame: 7,
+        ),
+        effectStacksByLayerId: {12: effectStack},
+        effectPackagesById: {effectPackage.id: effectPackage},
+      );
+
+      await controller.toggleAnimatedPropertyForLayer(
+        layer: layer,
+        propertyId: propertyId,
+      );
+
+      var groups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      expect(
+        timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+        isTrue,
+      );
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: propertyId,
+          frameIndex: 7,
+        ),
+        isTrue,
+      );
+
+      await controller.togglePropertyKeyAtCurrentFrame(
+        layer: layer,
+        propertyId: propertyId,
+      );
+
+      groups =
+          container
+              .read(timelinePanelControllerProvider)
+              .animatedPropertyGroupsByLayerId[12] ??
+          const [];
+      expect(
+        timelinePropertyIsAnimated(groups: groups, propertyId: propertyId),
+        isFalse,
+      );
+      expect(
+        timelinePropertyHasKeyAtFrame(
+          groups: groups,
+          propertyId: propertyId,
+          frameIndex: 7,
+        ),
+        isFalse,
       );
     },
   );
@@ -4039,6 +4170,7 @@ EngineLayerSnapshot _layer({
   bool audioMuted = false,
   bool audioSolo = false,
   EngineLayerBlendMode blendMode = EngineLayerBlendMode.normal,
+  int fxCount = 0,
   int maskCount = 0,
   bool isMaskSource = false,
   int maskTargetLayerId = 0,
@@ -4051,7 +4183,7 @@ EngineLayerSnapshot _layer({
     name: 'Paint $id',
     visible: visible,
     audioEnabled: audioEnabled,
-    fxCount: 0,
+    fxCount: fxCount,
     blendMode: blendMode,
     sourceCompositionId: 0,
     maskCount: maskCount,
@@ -4417,6 +4549,7 @@ class _TimelineEngineService extends EngineService {
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides =
       {};
   final Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = {};
+  final Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId = {};
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
   animatedPropertyGroupOverrides = {};
   final List<int> createRasterLayerCalls = [];
@@ -4819,6 +4952,19 @@ class _TimelineEngineService extends EngineService {
   }
 
   @override
+  Future<EngineLayerEffectStackSnapshot> getLayerEffectStack({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    return effectStacksByLayerId[layerId] ??
+        EngineLayerEffectStackSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          effects: const [],
+        );
+  }
+
+  @override
   Future<void> assignLayerMask({
     required int compositionId,
     required int targetLayerId,
@@ -5209,12 +5355,17 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
   }) async {
     final groups = List<EngineAnimatedPropertyGroupSnapshot>.from(
       animatedPropertyGroupOverrides[layerId] ?? const [],
     );
     final groupIndex = groups.indexWhere(
-      (group) => group.domain == domain && group.slotIndex == slotIndex,
+      (group) =>
+          group.domain == domain &&
+          group.slotIndex == slotIndex &&
+          group.effectInstanceId == effectInstanceId,
     );
     final existingChannels = groupIndex >= 0
         ? List<EngineAnimatedPropertyChannelSnapshot>.from(
@@ -5239,6 +5390,7 @@ class _TimelineEngineService extends EngineService {
           domain: domain,
           slotIndex: slotIndex,
           componentIndex: componentIndex,
+          effectInstanceId: effectInstanceId,
           keyframes: [
             EngineAnimationKeyframeSnapshot(
               compositionId: compositionId,
@@ -5246,6 +5398,7 @@ class _TimelineEngineService extends EngineService {
               domain: domain,
               slotIndex: slotIndex,
               componentIndex: componentIndex,
+              effectInstanceId: effectInstanceId,
               frameIndex: activeFrame,
               value: _propertyValueFor(
                 layer,
@@ -5268,6 +5421,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: existingChannels,
     );
   }
@@ -5279,6 +5433,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     int? frameIndex,
     int? timeUnits,
     required double value,
@@ -5291,6 +5447,7 @@ class _TimelineEngineService extends EngineService {
       layerId: layerId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
     );
     final channelIndex = channels.indexWhere(
       (channel) => channel.componentIndex == componentIndex,
@@ -5310,6 +5467,7 @@ class _TimelineEngineService extends EngineService {
         domain: domain,
         slotIndex: slotIndex,
         componentIndex: componentIndex,
+        effectInstanceId: effectInstanceId,
         timeUnits: resolvedTimeUnits,
         value: value,
         interpolation: EngineAnimationInterpolationMode.linear,
@@ -5327,6 +5485,7 @@ class _TimelineEngineService extends EngineService {
         domain: domain,
         slotIndex: slotIndex,
         componentIndex: componentIndex,
+        effectInstanceId: effectInstanceId,
         keyframes: keyframes,
       );
     } else {
@@ -5337,6 +5496,7 @@ class _TimelineEngineService extends EngineService {
           domain: domain,
           slotIndex: slotIndex,
           componentIndex: componentIndex,
+          effectInstanceId: effectInstanceId,
           keyframes: keyframes,
         ),
       );
@@ -5346,6 +5506,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: channels,
     );
   }
@@ -5357,6 +5518,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
   }) async {
@@ -5368,6 +5531,7 @@ class _TimelineEngineService extends EngineService {
       layerId: layerId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
     );
     final channelIndex = channels.indexWhere(
       (channel) => channel.componentIndex == componentIndex,
@@ -5387,6 +5551,7 @@ class _TimelineEngineService extends EngineService {
         domain: domain,
         slotIndex: slotIndex,
         componentIndex: componentIndex,
+        effectInstanceId: effectInstanceId,
         keyframes: keyframes,
       );
     }
@@ -5395,6 +5560,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: channels,
     );
   }
@@ -5406,6 +5572,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     int? frameDelta,
@@ -5422,6 +5590,7 @@ class _TimelineEngineService extends EngineService {
       layerId: layerId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
     );
     final channelIndex = channels.indexWhere(
       (channel) => channel.componentIndex == componentIndex,
@@ -5438,6 +5607,7 @@ class _TimelineEngineService extends EngineService {
             domain: keyframe.domain,
             slotIndex: keyframe.slotIndex,
             componentIndex: keyframe.componentIndex,
+            effectInstanceId: keyframe.effectInstanceId,
             timeUnits: keyframe.timeUnits + resolvedTimeDeltaUnits,
             value: keyframe.value,
             interpolation: keyframe.interpolation,
@@ -5455,6 +5625,7 @@ class _TimelineEngineService extends EngineService {
       domain: domain,
       slotIndex: slotIndex,
       componentIndex: componentIndex,
+      effectInstanceId: effectInstanceId,
       keyframes: keyframes,
     );
     _writeAnimatedChannels(
@@ -5462,6 +5633,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: channels,
     );
   }
@@ -5473,6 +5645,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
@@ -5485,6 +5659,7 @@ class _TimelineEngineService extends EngineService {
       layerId: layerId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
     );
     final channelIndex = channels.indexWhere(
       (channel) => channel.componentIndex == componentIndex,
@@ -5501,6 +5676,7 @@ class _TimelineEngineService extends EngineService {
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
+                effectInstanceId: keyframe.effectInstanceId,
                 timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: interpolation,
@@ -5517,6 +5693,7 @@ class _TimelineEngineService extends EngineService {
       domain: domain,
       slotIndex: slotIndex,
       componentIndex: componentIndex,
+      effectInstanceId: effectInstanceId,
       keyframes: keyframes,
     );
     _writeAnimatedChannels(
@@ -5524,6 +5701,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: channels,
     );
   }
@@ -5535,6 +5713,8 @@ class _TimelineEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,
@@ -5552,6 +5732,7 @@ class _TimelineEngineService extends EngineService {
       layerId: layerId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
     );
     final channelIndex = channels.indexWhere(
       (channel) => channel.componentIndex == componentIndex,
@@ -5568,6 +5749,7 @@ class _TimelineEngineService extends EngineService {
                 domain: keyframe.domain,
                 slotIndex: keyframe.slotIndex,
                 componentIndex: keyframe.componentIndex,
+                effectInstanceId: keyframe.effectInstanceId,
                 timeUnits: keyframe.timeUnits,
                 value: keyframe.value,
                 interpolation: keyframe.interpolation,
@@ -5586,6 +5768,7 @@ class _TimelineEngineService extends EngineService {
       domain: domain,
       slotIndex: slotIndex,
       componentIndex: componentIndex,
+      effectInstanceId: effectInstanceId,
       keyframes: keyframes,
     );
     _writeAnimatedChannels(
@@ -5593,6 +5776,7 @@ class _TimelineEngineService extends EngineService {
       compositionId: compositionId,
       domain: domain,
       slotIndex: slotIndex,
+      effectInstanceId: effectInstanceId,
       channels: channels,
     );
   }
@@ -5807,10 +5991,13 @@ class _TimelineEngineService extends EngineService {
     required int layerId,
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
+    int? effectInstanceId,
   }) {
     final groups = animatedPropertyGroupOverrides[layerId] ?? const [];
     for (final group in groups) {
-      if (group.domain == domain && group.slotIndex == slotIndex) {
+      if (group.domain == domain &&
+          group.slotIndex == slotIndex &&
+          group.effectInstanceId == effectInstanceId) {
         return List<EngineAnimatedPropertyChannelSnapshot>.from(group.channels);
       }
     }
@@ -5822,13 +6009,17 @@ class _TimelineEngineService extends EngineService {
     required int compositionId,
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
+    int? effectInstanceId,
     required List<EngineAnimatedPropertyChannelSnapshot> channels,
   }) {
     final groups =
         List<EngineAnimatedPropertyGroupSnapshot>.from(
           animatedPropertyGroupOverrides[layerId] ?? const [],
         )..removeWhere(
-          (group) => group.domain == domain && group.slotIndex == slotIndex,
+          (group) =>
+              group.domain == domain &&
+              group.slotIndex == slotIndex &&
+              group.effectInstanceId == effectInstanceId,
         );
     if (channels.isNotEmpty) {
       groups.add(
@@ -5837,6 +6028,7 @@ class _TimelineEngineService extends EngineService {
           layerId: layerId,
           domain: domain,
           slotIndex: slotIndex,
+          effectInstanceId: effectInstanceId,
           channels: channels,
         ),
       );

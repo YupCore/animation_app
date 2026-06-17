@@ -1392,6 +1392,75 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     state = state.copyWith(expandedTransformLayerIds: next);
   }
 
+  Future<void> setLayerEffectParameters({
+    required EngineLayerSnapshot layer,
+    required int effectInstanceId,
+    required Map<String, Object?> parameters,
+  }) async {
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null || isLayerEditLocked(layer)) {
+      return;
+    }
+    final stack = state.effectStacksByLayerId[layer.id];
+    EngineLayerEffectSnapshot? effect;
+    for (final candidate in stack?.effects ?? const <EngineLayerEffectSnapshot>[]) {
+      if (candidate.effectInstanceId == effectInstanceId) {
+        effect = candidate;
+        break;
+      }
+    }
+    if (effect == null ||
+        effectParameterMapsEqual(effect.parameters, parameters)) {
+      return;
+    }
+    final engine = ref.read(engineServiceProvider.notifier);
+    final beforeToken = await engine.captureStructuralUndoToken();
+    try {
+      await engine.updateLayerEffect(
+        compositionId: compositionId,
+        layerId: layer.id,
+        effectInstanceId: effectInstanceId,
+        parameters: parameters,
+      );
+      final afterToken = await engine.captureStructuralUndoToken();
+      await _refreshTimelineOnly(compositionId);
+      ref
+          .read(editorHistoryControllerProvider.notifier)
+          .recordApplied(
+            CallbackHistoryCommand(
+              label: 'Effect Parameter',
+              undo: (ref) async {
+                await ref
+                    .read(engineServiceProvider.notifier)
+                    .restoreNativeUndoToken(beforeToken);
+                await ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    ._refreshTimelineOnly(compositionId);
+              },
+              redo: (ref) async {
+                await ref
+                    .read(engineServiceProvider.notifier)
+                    .restoreNativeUndoToken(afterToken);
+                await ref
+                    .read(timelinePanelControllerProvider.notifier)
+                    ._refreshTimelineOnly(compositionId);
+              },
+              dispose: (ref) {
+                final engine = ref.read(engineServiceProvider.notifier);
+                releaseNativeUndoTokenBestEffort(engine, beforeToken);
+                releaseNativeUndoTokenBestEffort(engine, afterToken);
+              },
+            ),
+          );
+      state = state.copyWith(errorMessage: () => null);
+    } catch (error) {
+      releaseNativeUndoTokenBestEffort(engine, beforeToken);
+      state = state.copyWith(
+        errorMessage: () => 'Effect parameter command failed: $error',
+      );
+    }
+  }
+
   void toggleLayerEffectExpanded(int layerId) {
     if (layerId <= 0) {
       return;
