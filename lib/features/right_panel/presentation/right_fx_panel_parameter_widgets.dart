@@ -28,20 +28,59 @@ class _EffectParameterGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (group.label.isNotEmpty) ...[
-          Text(group.label).xSmall.muted,
-          const SizedBox(height: AppDims.gapSm),
+          _EffectParameterGroupLabel(label: group.label),
+          const SizedBox(height: 2),
         ],
-        for (final parameter in visibleParameters)
+        for (var index = 0; index < visibleParameters.length; index += 1) ...[
+          if (index > 0) const _EffectParameterDivider(),
           _ParameterRow(
-            parameter: parameter,
-            value: effectParameters[parameter.id],
+            parameter: visibleParameters[index],
+            value: effectParameters[visibleParameters[index].id],
             parameters: effectParameters,
             enabled:
-                !readOnly && _isParameterEnabled(parameter, effectParameters),
+                !readOnly &&
+                _isParameterEnabled(visibleParameters[index], effectParameters),
             onChanged: onChanged,
             onPreviewChanged: onPreviewChanged,
           ),
+        ],
       ],
+    );
+  }
+}
+
+class _EffectParameterGroupLabel extends StatelessWidget {
+  const _EffectParameterGroupLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 1),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: colors.mutedForeground.withValues(alpha: 0.82),
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+class _EffectParameterDivider extends StatelessWidget {
+  const _EffectParameterDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 24),
+      child: Container(height: 1, color: colors.border),
     );
   }
 }
@@ -106,8 +145,11 @@ class _ParameterRowState extends State<_ParameterRow> {
     final showSlider = _sliderExpanded && _supportsExpandedSlider;
     final minLabel = _sliderLabel(widget.parameter.min);
     final maxLabel = _sliderLabel(widget.parameter.max);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppDims.gapSm),
+    final labelColor = widget.enabled
+        ? colors.foreground.withValues(alpha: 0.9)
+        : colors.mutedForeground.withValues(alpha: 0.62);
+    return Container(
+      padding: EdgeInsets.fromLTRB(0, 5, 0, showSlider ? 7 : 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -140,11 +182,14 @@ class _ParameterRowState extends State<_ParameterRow> {
                 child: Text(
                   widget.parameter.label,
                   style: TextStyle(
-                    color: widget.enabled
-                        ? colors.foreground
-                        : colors.mutedForeground.withValues(alpha: 0.7),
+                    color: labelColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.15,
                   ),
-                ).small,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
               ),
               SizedBox(width: _controlWidth, child: _control(context)),
               const SizedBox(width: AppDims.gapSm),
@@ -157,7 +202,7 @@ class _ParameterRowState extends State<_ParameterRow> {
           ),
           if (showSlider)
             Padding(
-              padding: const EdgeInsets.only(left: 24, top: 4),
+              padding: const EdgeInsets.only(left: 24, top: 5),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
