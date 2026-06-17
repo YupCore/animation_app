@@ -762,20 +762,23 @@ bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime) {
     if (!clean_source || !clean_source->isValid()) {
         return false;
     }
-    return runtime.tiled_runtime->copyFramebufferRectToTiles(
+    RasterIntRect dirty_rect = runtime.last_dirty_rect;
+    if (raster_rect_empty(dirty_rect)) {
+        dirty_rect = RasterIntRect{
+            0,
+            0,
+            runtime.paint_workspace->getWidth(),
+            runtime.paint_workspace->getHeight(),
+        };
+    }
+    const bool copied = runtime.tiled_runtime->copyFramebufferRectToTiles(
         *clean_source,
-        RasterIntRect{
-            0,
-            0,
-            runtime.paint_workspace->getWidth(),
-            runtime.paint_workspace->getHeight(),
-        },
-        RasterIntRect{
-            0,
-            0,
-            runtime.paint_workspace->getWidth(),
-            runtime.paint_workspace->getHeight(),
-        });
+        dirty_rect,
+        dirty_rect);
+    if (copied) {
+        runtime.last_dirty_rect = RasterIntRect{};
+    }
+    return copied;
 }
 
 } // namespace AnimationAPP

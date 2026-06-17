@@ -89,7 +89,7 @@ TEST_F(ReadbackPboRingGlFixture, WarmupCallReturnsFalseUntilSecondCall) {
     // verify the ring's API surface (warmup return, ready/primed
     // transitions) on this test fixture.
     AnimationAPP::ReadbackPboRing ring;
-    EXPECT_EQ(ring.depth(), 3u);
+    EXPECT_EQ(ring.depth(), 2u);
     AnimationAPP::Framebuffer source =
         make_rgba8_framebuffer("PboRingSource", 4, 2);
     AnimationAPP::Framebuffer flipped =
@@ -144,13 +144,16 @@ TEST_F(ReadbackPboRingGlFixture, PublishedSlotCarriesQueuedMetadata) {
         2 * 4,
         AnimationAPP::ReadbackPboMetadata{},
         &published);
-    const bool did_publish = ring.readFramebufferRgba8FlippedTopToBottom(
-        source,
-        flipped,
-        result.data(),
-        2 * 4,
-        AnimationAPP::ReadbackPboMetadata{},
-        &published);
+    bool did_publish = published.valid;
+    if (!did_publish) {
+        did_publish = ring.readFramebufferRgba8FlippedTopToBottom(
+            source,
+            flipped,
+            result.data(),
+            2 * 4,
+            AnimationAPP::ReadbackPboMetadata{},
+            &published);
+    }
 
     if (!did_publish) {
         GTEST_SKIP() << "PBO publish unavailable on this GL context";

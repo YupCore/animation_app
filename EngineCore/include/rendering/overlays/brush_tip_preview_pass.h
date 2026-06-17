@@ -24,7 +24,12 @@ public:
 private:
     bool loadShader();
     bool ensureUnderlaySnapshot(int width, int height);
-    bool copyOutputToUnderlaySnapshot(const Framebuffer& output_target);
+    bool copyOutputToUnderlaySnapshot(
+        const Framebuffer& output_target,
+        int x,
+        int y,
+        int width,
+        int height);
 
     Shader m_shader;
     FullscreenTriangle m_triangle;

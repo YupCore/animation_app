@@ -462,9 +462,11 @@ bool LayerCompositePass::compositeLayerInternal(
     GlHelpers::bindTexture2D(
         GlHelpers::kSourceTextureUnit,
         request.sourceTextureId());
-    GlHelpers::bindTexture2D(
-        GlHelpers::kScratchTextureUnit,
-        destination_texture ? destination_texture->getID() : request.sourceTextureId());
+    if (use_destination) {
+        GlHelpers::bindTexture2D(
+            GlHelpers::kScratchTextureUnit,
+            destination_texture->getID());
+    }
 
     ScissorRect scissor_rect{};
     const SourceScissorMode scissor_mode =

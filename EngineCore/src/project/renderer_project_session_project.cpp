@@ -809,6 +809,7 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
   if (!active_runtime.usesBoundedWorkspace()) {
     if (RasterLayerRuntimeState *active_state =
             m_rasterLayerRuntimes.activeState(m_projectDocument)) {
+      active_state->last_dirty_rect = active_runtime.lastDirtyRect();
       if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
         return false;
       }
@@ -824,6 +825,8 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
   }
   active_runtime.clearCommittedStrokeTileChanges();
 
+  renderer.m_frameCache.invalidateLayer(
+      m_projectDocument.active_composition_id, composition->active_layer_id);
   markLayerPixelsChanged(*composition, *layer);
   renderer.requestCompositionRender();
   return true;

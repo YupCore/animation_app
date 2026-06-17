@@ -1477,6 +1477,7 @@ namespace AnimationAPP {
     PaintLayerUpdateResult PaintLayerRuntime::update()
     {
         PaintLayerUpdateResult result;
+        m_lastDirtyRect = RasterIntRect{};
         result.stroke_active = m_isDrawing;
 
         if (!m_isDrawing || m_strokeState.currentStroke.empty() || !isValid()) {
@@ -1617,6 +1618,7 @@ namespace AnimationAPP {
                 return result;
             }
             result.painted = true;
+            m_lastDirtyRect = result.dirty_rect;
         }
 
         m_strokeState.lastDrawnIndex = m_strokeState.currentStroke.size() - 1;

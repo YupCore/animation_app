@@ -2,6 +2,7 @@
 
 #include "project/frame_time.h"
 #include "rendering/layer_render_output.h"
+#include "rendering/overlays/overlay_planner.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,16 @@ private:
     RasterLayerSourceResolver* m_source_resolver = nullptr;
     LayerPostProcessor* m_post_processor = nullptr;
     OverlayPlanner* m_overlay_planner = nullptr;
+    RasterLayerOverlayPlan m_cached_overlay_plan;
+    std::uint32_t m_plan_cache_composition_id = 0u;
+    std::uint32_t m_plan_cache_layer_id = 0u;
+    std::uint32_t m_plan_cache_active_layer_id = 0u;
+    std::uint32_t m_plan_cache_duration_frames = 0u;
+    std::int64_t m_plan_cache_frame_index = 0;
+    std::uint64_t m_plan_cache_layer_content_revision = 0u;
+    std::uint64_t m_plan_cache_onion_skin_revision = 0u;
+    bool m_plan_cache_include_onion_skin = false;
+    bool m_plan_cache_valid = false;
 };
 
 } // namespace AnimationAPP

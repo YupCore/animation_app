@@ -90,18 +90,41 @@ bool RasterLayerRenderer::renderLayer(
         return true;
     }
 
-    RasterLayerOverlayPlan overlay_plan;
-    if (!m_overlay_planner->buildRasterLayerPlan(
-            *request.composition,
-            *request.layer,
-            request.frame,
-            request.include_onion_skin,
-            &overlay_plan)) {
-        ENGINE_LOG_ERROR(
-            "RasterLayerRenderer::renderLayer - failed to build overlay plan for layer %u",
-            source.identity.layer_id);
-        return false;
+    const std::uint64_t onion_skin_revision =
+        build_onion_skin_revision(request.composition->onion_skin);
+    const bool plan_cache_hit =
+        m_plan_cache_valid &&
+        m_plan_cache_composition_id == request.composition->id &&
+        m_plan_cache_layer_id == request.layer->id &&
+        m_plan_cache_active_layer_id == request.composition->active_layer_id &&
+        m_plan_cache_duration_frames == request.composition->duration_frames &&
+        m_plan_cache_frame_index == request.frame.frame_index &&
+        m_plan_cache_layer_content_revision == request.layer->content_revision &&
+        m_plan_cache_onion_skin_revision == onion_skin_revision &&
+        m_plan_cache_include_onion_skin == request.include_onion_skin;
+    if (!plan_cache_hit) {
+        if (!m_overlay_planner->buildRasterLayerPlan(
+                *request.composition,
+                *request.layer,
+                request.frame,
+                request.include_onion_skin,
+                &m_cached_overlay_plan)) {
+            ENGINE_LOG_ERROR(
+                "RasterLayerRenderer::renderLayer - failed to build overlay plan for layer %u",
+                source.identity.layer_id);
+            return false;
+        }
+        m_plan_cache_composition_id = request.composition->id;
+        m_plan_cache_layer_id = request.layer->id;
+        m_plan_cache_active_layer_id = request.composition->active_layer_id;
+        m_plan_cache_duration_frames = request.composition->duration_frames;
+        m_plan_cache_frame_index = request.frame.frame_index;
+        m_plan_cache_layer_content_revision = request.layer->content_revision;
+        m_plan_cache_onion_skin_revision = onion_skin_revision;
+        m_plan_cache_include_onion_skin = request.include_onion_skin;
+        m_plan_cache_valid = true;
     }
+    const RasterLayerOverlayPlan& overlay_plan = m_cached_overlay_plan;
 
     for (const LayerOverlayInsert& overlay : overlay_plan.inserts) {
         if (overlay.placement != LayerOverlayPlacement::BeforeLayer) {

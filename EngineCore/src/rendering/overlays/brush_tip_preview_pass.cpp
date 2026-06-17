@@ -135,11 +135,30 @@ bool BrushTipPreviewPass::render(
             &bounds)) {
         return true;
     }
+    const int underlay_margin = 4;
+    const int underlay_x = std::max(0, bounds.x - underlay_margin);
+    const int underlay_y = std::max(0, bounds.y - underlay_margin);
+    const int underlay_right = std::min(
+        output_target.getWidth(),
+        bounds.x + bounds.width + underlay_margin);
+    const int underlay_bottom = std::min(
+        output_target.getHeight(),
+        bounds.y + bounds.height + underlay_margin);
+    const int underlay_width = std::max(0, underlay_right - underlay_x);
+    const int underlay_height = std::max(0, underlay_bottom - underlay_y);
 
     const int tip_mode = preview.outline_texture_array != 0u
         ? 2
         : (preview.outline_texture != 0u ? 1 : 0);
-    const bool has_underlay = copyOutputToUnderlaySnapshot(output_target);
+    const bool has_underlay =
+        underlay_width > 0 &&
+        underlay_height > 0 &&
+        copyOutputToUnderlaySnapshot(
+            output_target,
+            underlay_x,
+            underlay_y,
+            underlay_width,
+            underlay_height);
 
     GlHelpers::bindFramebuffer(output_target, true, GL_FRAMEBUFFER);
     const ScopedBlendState blend_state(GlHelpers::BlendMode::AlphaOver);
@@ -256,16 +275,37 @@ bool BrushTipPreviewPass::ensureUnderlaySnapshot(int width, int height) {
 }
 
 bool BrushTipPreviewPass::copyOutputToUnderlaySnapshot(
-    const Framebuffer& output_target) {
-    const int width = output_target.getWidth();
-    const int height = output_target.getHeight();
-    if (!output_target.isValid() || !ensureUnderlaySnapshot(width, height)) {
+    const Framebuffer& output_target,
+    int x,
+    int y,
+    int copy_width,
+    int copy_height) {
+    const int output_width = output_target.getWidth();
+    const int output_height = output_target.getHeight();
+    if (!output_target.isValid() ||
+        !ensureUnderlaySnapshot(output_width, output_height)) {
         return false;
     }
+    const GlHelpers::GlRect gl_rect =
+        GlHelpers::topLeftRectToGlRect(
+            output_height,
+            x,
+            y,
+            copy_width,
+            copy_height);
 
     GlHelpers::blitFramebufferColor(
-        output_target, 0, 0, width, height,
-        m_underlaySnapshot, 0, 0, width, height, GL_NEAREST);
+        output_target,
+        gl_rect.x,
+        gl_rect.y,
+        gl_rect.width,
+        gl_rect.height,
+        m_underlaySnapshot,
+        gl_rect.x,
+        gl_rect.y,
+        gl_rect.width,
+        gl_rect.height,
+        GL_NEAREST);
     render_debug_log_gl_errors("BrushTipPreviewPass::copyOutputToUnderlaySnapshot");
     return true;
 }

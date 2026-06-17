@@ -260,10 +260,9 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     write_slot.metadata = queued_metadata;
     m_write_index = (m_write_index + 1u) % kDepth;
 
-    // Step 3: read the oldest queued slot. With a three-deep ring this is
-    // two calls behind the just-written slot, giving the GPU enough slack
-    // for responsive frame-drop mode instead of polling the previous slot
-    // too early and skipping most publishes.
+    // Step 3: read the previously written slot. With a two-deep ring this is
+    // one call behind the just-written slot, cutting readback latency by one
+    // frame while keeping the same fence-based safety contract.
     const std::uint32_t read_slot_index = m_write_index;
     Slot& read_slot = m_slots[read_slot_index];
     if (!read_slot.fence) {

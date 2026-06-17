@@ -114,19 +114,23 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
     m_frameTimerStarted = true;
 
     PaintLayerUpdateResult paint_update;
+    RasterLayerRuntimeState* active_state = nullptr;
     if (active_canvas) {
         paint_update = active_canvas->update();
+        active_state = m_projectSession.m_rasterLayerRuntimes.activeState(
+            m_projectSession.m_projectDocument);
+        if (active_state) {
+            active_state->last_dirty_rect =
+                paint_update.painted ? paint_update.dirty_rect : RasterIntRect{};
+        }
         if (paint_update.painted &&
             !paint_update.stroke_active &&
             !active_canvas->usesBoundedWorkspace()) {
-            if (RasterLayerRuntimeState* active_state =
-                    m_projectSession.m_rasterLayerRuntimes.activeState(
-                        m_projectSession.m_projectDocument)) {
-                if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
-                    ENGINE_LOG_ERROR(
-                        "Renderer::render - failed to flush paint runtime to tiled runtime");
-                    return RenderFrameResult::kFailed;
-                }
+            if (active_state &&
+                !flush_paint_workspace_to_tiled_runtime(*active_state)) {
+                ENGINE_LOG_ERROR(
+                    "Renderer::render - failed to flush paint runtime to tiled runtime");
+                return RenderFrameResult::kFailed;
             }
         }
     }

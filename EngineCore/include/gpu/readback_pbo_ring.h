@@ -28,9 +28,9 @@ struct ReadbackPboMetadata {
 //   2. Wait for the *previous* PBO's fence (one frame behind), map
 //      that PBO read-only, and memcpy into `dst`.
 //
-// The N=3 ring is triple-buffered: one PBO is being written, one can
-// be in flight, and one older write can be consumed. With this depth the
-// bytes the host receives are up to 2 frames stale. That is acceptable for
+// The N=2 ring is double-buffered: one PBO is being written and one older
+// write can be consumed. With this depth the bytes the host receives are up
+// to 1 frame stale. That is acceptable for
 // the playback path because the published PBO slot carries the
 // metadata for the bytes actually copied into the host buffer.
 //
@@ -39,10 +39,9 @@ struct ReadbackPboMetadata {
 // goes away.
 class ReadbackPboRing {
 public:
-    // Ring depth. 3 avoids overwriting a still-busy PBO during preview
-    // bursts and gives the nonblocking fence-poll path room to skip
-    // a publish without stalling the render thread.
-    static constexpr std::uint32_t kDepth = 3u;
+    // Ring depth. 2 keeps one queued readback in flight while publishing the
+    // previous slot, which cuts presentation latency by one frame.
+    static constexpr std::uint32_t kDepth = 2u;
 
     ReadbackPboRing();
     ~ReadbackPboRing();

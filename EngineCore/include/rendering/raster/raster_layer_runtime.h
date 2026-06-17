@@ -15,6 +15,7 @@ struct RasterLayerRuntimeState {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
+    RasterIntRect last_dirty_rect;
     std::unique_ptr<TiledRasterRuntime> tiled_runtime;
     std::unique_ptr<PaintLayerRuntime> paint_workspace;
 };

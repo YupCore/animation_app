@@ -164,6 +164,7 @@ public:
     int getWorkspaceWidth() const { return m_workspaceWindow.targetWidth(); }
     int getWorkspaceHeight() const { return m_workspaceWindow.targetHeight(); }
     RasterIntRect getWorkspaceRect() const { return m_workspaceWindow.workspaceRect(); }
+    RasterIntRect lastDirtyRect() const { return m_lastDirtyRect; }
     bool usesBoundedWorkspace() const { return m_workspaceWindow.usesBoundedWorkspace(); }
     void setCanonicalRuntime(TiledRasterRuntime* runtime);
     bool refreshWorkspaceFromCanonical();
@@ -232,6 +233,7 @@ private:
     glm::mat4 m_projection = glm::mat4(1.0f);
     PaintWorkspaceWindow m_workspaceWindow;
     StrokeTileHistory m_strokeTileHistory;
+    RasterIntRect m_lastDirtyRect;
 
     /**
      * @brief Initialize shaders for rendering

@@ -565,8 +565,7 @@ engine_pump_presentation(void *handle,
 
   const auto render_start = std::chrono::steady_clock::now();
   if (should_render) {
-    frame_result =
-        engine->renderFrame(force_present || playback_frame_advanced);
+    frame_result = engine->renderFrame(force_present);
   }
   const auto render_end = std::chrono::steady_clock::now();
   if (frame_result.failed()) {
