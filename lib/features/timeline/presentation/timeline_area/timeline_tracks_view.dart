@@ -71,6 +71,11 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
         (state) => state.expandedMaskLayerIds,
       ),
     );
+    final expandedEffectInstanceKeys = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedEffectInstanceKeys,
+      ),
+    );
     final collapsedMaskSlotKeys = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.collapsedMaskSlotKeys,
@@ -102,6 +107,7 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
       expandedTransformLayerIds: expandedTransformLayerIds,
       expandedEffectLayerIds: expandedEffectLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds,
+      expandedEffectInstanceKeys: expandedEffectInstanceKeys,
       collapsedMaskSlotKeys: collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
@@ -249,6 +255,7 @@ class _TimelineTrackViewportState extends ConsumerState<TimelineTrackViewport> {
       expandedTransformLayerIds: state.expandedTransformLayerIds,
       expandedEffectLayerIds: state.expandedEffectLayerIds,
       expandedMaskLayerIds: state.expandedMaskLayerIds,
+      expandedEffectInstanceKeys: state.expandedEffectInstanceKeys,
       collapsedMaskSlotKeys: state.collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: state.animatedPropertyGroupsByLayerId,

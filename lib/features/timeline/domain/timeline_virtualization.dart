@@ -848,6 +848,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
   required Set<int> expandedTransformLayerIds,
   required Set<int> expandedEffectLayerIds,
   required Set<int> expandedMaskLayerIds,
+  Set<String> expandedEffectInstanceKeys = const {},
   Set<String> collapsedMaskSlotKeys = const {},
   required String searchQuery,
   Map<int, List<EngineAnimatedPropertyGroupSnapshot>> groupsByLayerId =
@@ -872,10 +873,7 @@ List<TimelineVisibleRow> timelineVisibleRows({
     final transformExpanded = expandedTransformLayerIds.contains(layer.id);
     final effectsExpanded = expandedEffectLayerIds.contains(layer.id);
     final masksExpanded = expandedMaskLayerIds.contains(layer.id);
-    final effectDescriptors = buildEffectAnimatedPropertyDescriptors(
-      stack: effectStacksByLayerId[layer.id],
-      packagesById: effectPackagesById,
-    );
+    final effectStack = effectStacksByLayerId[layer.id];
     final hasEffects = layer.fxCount > 0;
     rows.add(
       TimelineVisibleRow(
@@ -915,20 +913,45 @@ List<TimelineVisibleRow> timelineVisibleRows({
         ),
       );
       if (effectsExpanded) {
-        for (final descriptor in effectDescriptors) {
+        for (final effect
+            in effectStack?.effects ?? const <EngineLayerEffectSnapshot>[]) {
+          final effectExpanded = expandedEffectInstanceKeys.contains(
+            '${layer.id}:${effect.effectInstanceId}',
+          );
           rows.add(
             TimelineVisibleRow(
-              kind: TimelineVisibleRowKind.property,
+              kind: TimelineVisibleRowKind.group,
               layer: layer,
               visualIndex: visualIndex,
               displayOrder: displayOrder,
-              expanded: true,
+              expanded: effectExpanded,
               targetIndexBefore: 0,
               targetIndexAfter: 0,
               height: AppDims.timelineTransformTreeRowHeight,
-              propertyId: descriptor.propertyId,
+              groupKey: 'effect_${effect.effectInstanceId}',
             ),
           );
+          if (!effectExpanded) {
+            continue;
+          }
+          for (final descriptor in buildEffectAnimatedPropertyDescriptorsForEffect(
+            effect: effect,
+            package: effectPackagesById[effect.effectId],
+          )) {
+            rows.add(
+              TimelineVisibleRow(
+                kind: TimelineVisibleRowKind.property,
+                layer: layer,
+                visualIndex: visualIndex,
+                displayOrder: displayOrder,
+                expanded: true,
+                targetIndexBefore: 0,
+                targetIndexAfter: 0,
+                height: AppDims.timelineTransformTreeRowHeight,
+                propertyId: descriptor.propertyId,
+              ),
+            );
+          }
         }
       }
     }

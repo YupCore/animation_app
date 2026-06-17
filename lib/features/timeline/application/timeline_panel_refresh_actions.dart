@@ -44,6 +44,9 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       expandedEffectLayerIds: keepCurrentRows
           ? state.expandedEffectLayerIds
           : const {},
+      expandedEffectInstanceKeys: keepCurrentRows
+          ? state.expandedEffectInstanceKeys
+          : const {},
       expandedMaskLayerIds: keepCurrentRows
           ? state.expandedMaskLayerIds
           : const {},
@@ -158,6 +161,16 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
                 if (availableLayerIds.contains(layerId)) layerId,
             }
           : <int>{},
+      expandedEffectInstanceKeys: sameComposition
+          ? {
+              for (final key in state.expandedEffectInstanceKeys)
+                if (_timelineTreeKeyLayerStillAvailable(
+                  availableLayerIds,
+                  key,
+                ))
+                  key,
+            }
+          : <String>{},
       expandedMaskLayerIds: sameComposition
           ? {
               for (final layerId in state.expandedMaskLayerIds)
@@ -465,4 +478,16 @@ extension TimelinePanelRefreshActions on TimelinePanelController {
       return false;
     }
   }
+}
+
+bool _timelineTreeKeyLayerStillAvailable(
+  Set<int> availableLayerIds,
+  String key,
+) {
+  final separator = key.indexOf(':');
+  if (separator <= 0) {
+    return false;
+  }
+  final layerId = int.tryParse(key.substring(0, separator));
+  return layerId != null && availableLayerIds.contains(layerId);
 }

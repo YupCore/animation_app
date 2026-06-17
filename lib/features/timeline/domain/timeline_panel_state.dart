@@ -59,6 +59,7 @@ class TimelinePanelState {
   final Set<int> expandedLayerIds;
   final Set<int> expandedTransformLayerIds;
   final Set<int> expandedEffectLayerIds;
+  final Set<String> expandedEffectInstanceKeys;
   final Set<int> expandedMaskLayerIds;
   final Set<String> collapsedMaskSlotKeys;
   final Set<TimelineCelSelection> selectedCels;
@@ -110,6 +111,7 @@ class TimelinePanelState {
     required this.expandedLayerIds,
     required this.expandedTransformLayerIds,
     required this.expandedEffectLayerIds,
+    required this.expandedEffectInstanceKeys,
     required this.expandedMaskLayerIds,
     required this.collapsedMaskSlotKeys,
     required this.selectedCels,
@@ -157,6 +159,7 @@ class TimelinePanelState {
     expandedLayerIds: {},
     expandedTransformLayerIds: {},
     expandedEffectLayerIds: {},
+    expandedEffectInstanceKeys: {},
     expandedMaskLayerIds: {},
     collapsedMaskSlotKeys: {},
     selectedCels: {},
@@ -204,6 +207,7 @@ class TimelinePanelState {
     Set<int>? expandedLayerIds,
     Set<int>? expandedTransformLayerIds,
     Set<int>? expandedEffectLayerIds,
+    Set<String>? expandedEffectInstanceKeys,
     Set<int>? expandedMaskLayerIds,
     Set<String>? collapsedMaskSlotKeys,
     Set<TimelineCelSelection>? selectedCels,
@@ -255,6 +259,8 @@ class TimelinePanelState {
           expandedTransformLayerIds ?? this.expandedTransformLayerIds,
       expandedEffectLayerIds:
           expandedEffectLayerIds ?? this.expandedEffectLayerIds,
+      expandedEffectInstanceKeys:
+          expandedEffectInstanceKeys ?? this.expandedEffectInstanceKeys,
       expandedMaskLayerIds: expandedMaskLayerIds ?? this.expandedMaskLayerIds,
       collapsedMaskSlotKeys:
           collapsedMaskSlotKeys ?? this.collapsedMaskSlotKeys,

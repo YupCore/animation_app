@@ -144,12 +144,34 @@ void main() {
       find.byKey(const ValueKey('timeline-layer-effects-panel-21')),
       findsOneWidget,
     );
-    expect(find.text('Test Effect > Center'), findsOneWidget);
-    expect(find.text('Test Effect > Tint'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-header-21-401'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Test Effect'), findsOneWidget);
+    expect(find.text('Center'), findsNothing);
+    expect(find.text('Tint'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('timeline-layer-effect-reset-21-401')),
+      findsOneWidget,
+    );
 
     final centerRow = find.byKey(
       const ValueKey('timeline-layer-effect-property-21-401-center'),
     );
+    expect(centerRow, findsNothing);
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-instance-expand-21-401'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Center'), findsOneWidget);
+    expect(find.text('Tint'), findsOneWidget);
     expect(centerRow, findsOneWidget);
     expect(
       find.descendant(of: centerRow, matching: find.byType(DragInputField)),
@@ -166,6 +188,108 @@ void main() {
         matching: find.byType(EffectParameterColorControl),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('timeline effect rows use per-effect chevron and reset defaults', (
+    tester,
+  ) async {
+    final layer = _layer(id: 21, name: 'Paint 21', fxCount: 1);
+    final fakeEngine = _TimelineEffectWidgetTestEngine(
+      layerId: layer.id,
+      effectStack: EngineLayerEffectStackSnapshot(
+        compositionId: 1,
+        layerId: 21,
+        effects: const [
+          EngineLayerEffectSnapshot(
+            compositionId: 1,
+            layerId: 21,
+            effectInstanceId: 503,
+            orderIndex: 0,
+            effectId: 'app.effects.fast_blur',
+            effectVersion: '1.0.0',
+            enabled: true,
+            parameters: {
+              'radiusX': 12.5,
+              'radiusY': 8.0,
+              'repeatEdgePixels': false,
+              'blendOpacity': 0.6,
+            },
+          ),
+        ],
+      ),
+    );
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .applyActiveCompositionLayers(
+          EngineCompositionLayerList(
+            compositionId: 1,
+            activeLayerId: 21,
+            layers: [layer],
+          ),
+          timeline: _timeline(activeLayerId: 21),
+          effectStacksByLayerId: {21: fakeEngine.effectStack},
+          effectPackagesById: {
+            _fastBlurPackage.id: _fastBlurPackage,
+          },
+        );
+    container.read(timelinePanelControllerProvider.notifier).toggleLayerExpanded(
+      21,
+    );
+    container
+        .read(timelinePanelControllerProvider.notifier)
+        .toggleLayerEffectExpanded(21);
+
+    await tester.pumpWidget(_wrappedTimeline(container));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-instance-expand-21-503'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(
+      const ValueKey('timeline-layer-effect-header-21-503'),
+    );
+    final toggle = find.byKey(
+      const ValueKey('timeline-layer-effect-instance-expand-21-503'),
+    );
+    final reset = find.byKey(
+      const ValueKey('timeline-layer-effect-reset-21-503'),
+    );
+    final radiusRow = find.byKey(
+      const ValueKey('timeline-layer-effect-property-21-503-radiusX'),
+    );
+
+    expect(header, findsOneWidget);
+    expect(reset, findsOneWidget);
+    expect(radiusRow, findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(radiusRow, findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(radiusRow, findsOneWidget);
+
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+
+    expect(fakeEngine.updateCalls, hasLength(1));
+    expect(
+      fakeEngine.updateCalls.single.parameters,
+      _fastBlurPackage.defaultParameterMap(),
+    );
+    expect(
+      fakeEngine.effectStack.effects.single.parameters,
+      _fastBlurPackage.defaultParameterMap(),
     );
   });
 
@@ -223,6 +347,13 @@ void main() {
         .toggleLayerEffectExpanded(21);
 
     await tester.pumpWidget(_wrappedTimeline(container));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-instance-expand-21-501'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final radiusRow = find.byKey(
@@ -313,6 +444,13 @@ void main() {
         .toggleLayerEffectExpanded(21);
 
     await tester.pumpWidget(_wrappedTimeline(container));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey('timeline-layer-effect-instance-expand-21-502'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final boolRow = find.byKey(

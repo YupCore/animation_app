@@ -565,6 +565,11 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
         (state) => state.expandedMaskLayerIds,
       ),
     );
+    final expandedEffectInstanceKeys = ref.watch(
+      timelinePanelControllerProvider.select(
+        (state) => state.expandedEffectInstanceKeys,
+      ),
+    );
     final collapsedMaskSlotKeys = ref.watch(
       timelinePanelControllerProvider.select(
         (state) => state.collapsedMaskSlotKeys,
@@ -596,6 +601,7 @@ class _TimelineLayerTableState extends ConsumerState<_TimelineLayerTable> {
       expandedTransformLayerIds: expandedTransformLayerIds,
       expandedEffectLayerIds: expandedEffectLayerIds,
       expandedMaskLayerIds: expandedMaskLayerIds,
+      expandedEffectInstanceKeys: expandedEffectInstanceKeys,
       collapsedMaskSlotKeys: collapsedMaskSlotKeys,
       searchQuery: widget.searchQuery,
       groupsByLayerId: animatedPropertyGroupsByLayerId,
@@ -2335,15 +2341,25 @@ class _TimelineLayerTableRowState
         final groups =
             state.animatedPropertyGroupsByLayerId[widget.layer.id] ?? const [];
         final stack = state.effectStacksByLayerId[widget.layer.id];
-        final descriptors = buildEffectAnimatedPropertyDescriptors(
-          stack: stack,
-          packagesById: state.effectPackagesById,
-        );
+        final descriptorsByEffectInstanceId =
+            <int, List<EngineEffectAnimatedPropertyDescriptor>>{
+              for (final effect
+                  in stack?.effects ?? const <EngineLayerEffectSnapshot>[])
+                effect.effectInstanceId:
+                    buildEffectAnimatedPropertyDescriptorsForEffect(
+                      effect: effect,
+                      package: state.effectPackagesById[effect.effectId],
+                    ),
+            };
+        final descriptors = [
+          for (final effectDescriptors in descriptorsByEffectInstanceId.values)
+            ...effectDescriptors,
+        ];
         return (
           timelineLayerIsEditLocked(state, widget.layer),
           stack,
           state.effectPackagesById,
-          descriptors,
+          descriptorsByEffectInstanceId,
           {
             for (final descriptor in descriptors)
               descriptor.propertyId: timelineDerivedPropertyState(
@@ -2358,14 +2374,16 @@ class _TimelineLayerTableRowState
                 ),
               ),
           },
+          state.expandedEffectInstanceKeys,
         );
       }),
     );
     final editLocked = effectUi.$1;
     final stack = effectUi.$2;
     final effectPackagesById = effectUi.$3;
-    final descriptors = effectUi.$4;
+    final descriptorsByEffectInstanceId = effectUi.$4;
     final propertyStates = effectUi.$5;
+    final expandedEffectInstanceKeys = effectUi.$6;
     return SizedBox(
       width: widget.tableWidth,
       child: ColoredBox(
@@ -2387,27 +2405,99 @@ class _TimelineLayerTableRowState
                 .toggleLayerEffectExpanded(widget.layer.id);
           },
           children: [
-            for (final descriptor in descriptors)
-              _buildEffectPropertyRow(
-                descriptor: descriptor,
-                effect: _effectSnapshotForDescriptor(
-                  stack,
-                  descriptor.effectInstanceId,
-                ),
-                parameter: _effectParameterForDescriptor(
-                  effectPackagesById[descriptor.effectId],
-                  descriptor.parameterId,
+            for (final effect
+                in stack?.effects ?? const <EngineLayerEffectSnapshot>[])
+              ..._buildEffectRows(
+                effect: effect,
+                package: effectPackagesById[effect.effectId],
+                descriptors:
+                    descriptorsByEffectInstanceId[effect.effectInstanceId] ??
+                    const <EngineEffectAnimatedPropertyDescriptor>[],
+                effectExpanded: expandedEffectInstanceKeys.contains(
+                  _timelineEffectInstanceTreeKey(
+                    widget.layer.id,
+                    effect.effectInstanceId,
+                  ),
                 ),
                 editLocked: editLocked,
                 viewMode: viewMode,
-                propertyState:
-                    propertyStates[descriptor.propertyId] ??
-                    TimelineDerivedPropertyState.empty,
+                propertyStates: propertyStates,
               ),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _buildEffectRows({
+    required EngineLayerEffectSnapshot effect,
+    required EngineEffectPackageInfo? package,
+    required List<EngineEffectAnimatedPropertyDescriptor> descriptors,
+    required bool effectExpanded,
+    required bool editLocked,
+    required TimelineViewMode viewMode,
+    required Map<TimelineAnimatedPropertyId, TimelineDerivedPropertyState>
+    propertyStates,
+  }) {
+    final defaultParameters = package?.defaultParameterMap();
+    final canReset =
+        defaultParameters != null &&
+        !effectParameterMapsEqual(effect.parameters, defaultParameters);
+    return [
+      _TimelineEffectHeaderRow(
+        key: ValueKey(
+          'timeline-layer-effect-header-${widget.layer.id}-${effect.effectInstanceId}',
+        ),
+        leadingWidth: _timelineTransformTreeLeadingWidth(widget.widths),
+        label: package?.name ?? effect.effectId,
+        expanded: effectExpanded,
+        canReset: canReset,
+        canMutate: !editLocked,
+        toggleKey: ValueKey(
+          'timeline-layer-effect-instance-expand-${widget.layer.id}-${effect.effectInstanceId}',
+        ),
+        resetKey: ValueKey(
+          'timeline-layer-effect-reset-${widget.layer.id}-${effect.effectInstanceId}',
+        ),
+        onToggleExpanded: () {
+          ref
+              .read(timelinePanelControllerProvider.notifier)
+              .toggleLayerEffectInstanceExpanded(
+                layerId: widget.layer.id,
+                effectInstanceId: effect.effectInstanceId,
+              );
+        },
+        onReset: defaultParameters == null
+            ? null
+            : () {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .setLayerEffectParameters(
+                        layer: widget.layer,
+                        effectInstanceId: effect.effectInstanceId,
+                        parameters:
+                            Map<String, Object?>.unmodifiable(defaultParameters),
+                      ),
+                );
+              },
+      ),
+      if (effectExpanded)
+        for (final descriptor in descriptors)
+          _buildEffectPropertyRow(
+            descriptor: descriptor,
+            effect: effect,
+            parameter: _effectParameterForDescriptor(
+              package,
+              descriptor.parameterId,
+            ),
+            editLocked: editLocked,
+            viewMode: viewMode,
+            propertyState:
+                propertyStates[descriptor.propertyId] ??
+                TimelineDerivedPropertyState.empty,
+          ),
+    ];
   }
 
   Widget _buildEffectPropertyRow({
@@ -2428,8 +2518,8 @@ class _TimelineLayerTableRowState
       ),
       layout: AnimatedPropertyGroupLayout.timelineTree,
       timelineLeadingWidth:
-          _timelineTransformTreeLeadingWidth(widget.widths) + 16,
-      label: propertyId.label,
+          _timelineTransformTreeLeadingWidth(widget.widths) + 32,
+      label: descriptor.parameterLabel,
       showStopwatch: true,
       propertyState: _animatedPropertyStateFromDerived(propertyState),
       animationActionEnabled: !editLocked,
@@ -3192,6 +3282,79 @@ class _TimelineMaskAssignTreeRow extends StatelessWidget {
   }
 }
 
+class _TimelineEffectHeaderRow extends StatelessWidget {
+  const _TimelineEffectHeaderRow({
+    required this.leadingWidth,
+    required this.label,
+    required this.expanded,
+    required this.canReset,
+    required this.canMutate,
+    required this.toggleKey,
+    required this.resetKey,
+    required this.onToggleExpanded,
+    required this.onReset,
+    super.key,
+  });
+
+  final double leadingWidth;
+  final String label;
+  final bool expanded;
+  final bool canReset;
+  final bool canMutate;
+  final Key toggleKey;
+  final Key resetKey;
+  final VoidCallback onToggleExpanded;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    return SizedBox(
+      height: AppDims.timelineTransformTreeRowHeight,
+      child: Row(
+        children: [
+          SizedBox(width: leadingWidth + 16),
+          KeyedSubtree(
+            key: toggleKey,
+            child: AnimatedPropertyIconAction(
+              width: 16,
+              enabled: true,
+              onPressed: onToggleExpanded,
+              child: Icon(
+                expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggleExpanded,
+              child: Text(label).xSmall.singleLine.ellipsis.foreground,
+            ),
+          ),
+          const SizedBox(width: 6),
+          AnimatedPropertyTextAction(
+            key: resetKey,
+            label: 'Reset',
+            enabled: canMutate && canReset,
+            onPressed: onReset ?? () {},
+          ),
+          const SizedBox(width: 2),
+          SizedBox(
+            width: 1,
+            height: 12,
+            child: ColoredBox(
+              color: colors.border.withValues(alpha: 0.6),
+            ),
+          ),
+          const SizedBox(width: 2),
+        ],
+      ),
+    );
+  }
+}
+
 class _TimelineMaskSlotHeaderRow extends StatelessWidget {
   const _TimelineMaskSlotHeaderRow({
     required this.leadingWidth,
@@ -3600,20 +3763,8 @@ EngineEffectParameter? _effectParameterForDescriptor(
   return null;
 }
 
-EngineLayerEffectSnapshot? _effectSnapshotForDescriptor(
-  EngineLayerEffectStackSnapshot? stack,
-  int effectInstanceId,
-) {
-  if (stack == null) {
-    return null;
-  }
-  for (final effect in stack.effects) {
-    if (effect.effectInstanceId == effectInstanceId) {
-      return effect;
-    }
-  }
-  return null;
-}
+String _timelineEffectInstanceTreeKey(int layerId, int effectInstanceId) =>
+    '$layerId:$effectInstanceId';
 
 AnimatedPropertyState _animatedPropertyStateFromDerived(
   TimelineDerivedPropertyState value,
