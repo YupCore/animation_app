@@ -6,6 +6,7 @@
 #include "effect_test_packages.h"
 #include "brush_engine/brush.h"
 #include "brush_engine/stamp_packing.h"
+#include "common/undo_transport.h"
 #include "common/constants.h"
 #include "common/linear_rgba_image.h"
 #include "common/utilities.h"
@@ -55,6 +56,9 @@
 #include <vector>
 
 namespace {
+
+constexpr std::uint32_t kUndoEntryTokenMagicForTest = 0x4f444e55u; // UNDO
+constexpr std::uint32_t kUndoEntryTokenVersionForTest = 1u;
 
 using AnimationAPP::ImageRgba8;
 using AnimationAPP::linear_rgba16_image_layout_valid;
@@ -9925,24 +9929,38 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
 
   AnimationAPP::debugPaintLayerGpuReadbackCountReset();
 
-  auto pointer = engine_pointer_event_v2_defaults();
-  pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
-  pointer.coordinate_space =
-      static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
-  pointer.pressure = 1.0f;
-  pointer.y = 128.0f;
-  pointer.x = 244.0f;
-  pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
-  ASSERT_TRUE(renderer.handlePointer(pointer));
-  pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
-  pointer.x = 268.0f;
-  ASSERT_TRUE(renderer.handlePointer(pointer));
-  pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
-  ASSERT_TRUE(renderer.handlePointer(pointer));
+  auto paint_stroke = [&](float start_x, float end_x, float y) {
+    auto pointer = engine_pointer_event_v2_defaults();
+    pointer.kind = static_cast<std::uint16_t>(ENGINE_POINTER_KIND_STYLUS);
+    pointer.coordinate_space =
+        static_cast<std::uint16_t>(ENGINE_POINTER_SPACE_LAYER_LOCAL_PIXELS);
+    pointer.pressure = 1.0f;
+    pointer.y = y;
+    pointer.x = start_x;
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_DOWN);
+    EXPECT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_MOVE);
+    pointer.x = end_x;
+    EXPECT_TRUE(renderer.handlePointer(pointer));
+    pointer.phase = static_cast<std::uint16_t>(ENGINE_POINTER_UP);
+    EXPECT_TRUE(renderer.handlePointer(pointer));
+  };
+
+  paint_stroke(244.0f, 268.0f, 128.0f);
 
   std::vector<std::uint8_t> snapshot;
   ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&snapshot));
-  ASSERT_EQ(snapshot.size(), 24u);
+  ASSERT_EQ(snapshot.size(), AnimationAPP::kUndoTokenWithKindSize);
+  std::uint32_t raw_kind = 0u;
+  std::uint64_t token_id = 0u;
+  std::uint64_t token_generation = 0u;
+  ASSERT_TRUE(AnimationAPP::decode_undo_token_with_kind(
+      snapshot, kUndoEntryTokenMagicForTest, kUndoEntryTokenVersionForTest,
+      &raw_kind, &token_id, &token_generation));
+  EXPECT_EQ(static_cast<AnimationAPP::NativeUndoEntryKind>(raw_kind),
+            AnimationAPP::NativeUndoEntryKind::BrushStroke);
+  EXPECT_NE(token_id, 0u);
+  EXPECT_NE(token_generation, 0u);
   EXPECT_EQ(AnimationAPP::debugPaintLayerGpuReadbackCount(), 0u);
   std::vector<std::uint8_t> consumed_again;
   ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&consumed_again));
@@ -9960,25 +9978,69 @@ TEST_F(WglOpenGLFixture, BrushStrokeUndoRedoRestoresTiledPixels) {
   EXPECT_GT(alpha_at(painted_pixels, 252, 128), 180u);
   EXPECT_GT(alpha_at(painted_pixels, 260, 128), 180u);
 
+  paint_stroke(56.0f, 80.0f, 64.0f);
+  std::vector<std::uint8_t> second_snapshot;
+  ASSERT_TRUE(renderer.consumeBrushStrokeUndoSnapshot(&second_snapshot));
+  ASSERT_EQ(second_snapshot.size(), AnimationAPP::kUndoTokenWithKindSize);
+  std::uint32_t second_raw_kind = 0u;
+  std::uint64_t second_token_id = 0u;
+  std::uint64_t second_token_generation = 0u;
+  ASSERT_TRUE(AnimationAPP::decode_undo_token_with_kind(
+      second_snapshot, kUndoEntryTokenMagicForTest,
+      kUndoEntryTokenVersionForTest, &second_raw_kind, &second_token_id,
+      &second_token_generation));
+  EXPECT_EQ(static_cast<AnimationAPP::NativeUndoEntryKind>(second_raw_kind),
+            AnimationAPP::NativeUndoEntryKind::BrushStroke);
+  EXPECT_NE(second_token_id, token_id);
+  EXPECT_NE(second_token_generation, token_generation);
+
+  runtime = renderer.getActivePaintLayerRuntime();
+  ASSERT_NE(runtime, nullptr);
+  std::vector<std::uint8_t> twice_painted_pixels;
+  ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(
+      *runtime, &twice_painted_pixels));
+  EXPECT_GT(alpha_at(twice_painted_pixels, 64, 64), 180u);
+
+  ASSERT_TRUE(renderer.undoBrushStroke(second_snapshot));
+  runtime = renderer.getActivePaintLayerRuntime();
+  ASSERT_NE(runtime, nullptr);
+  std::vector<std::uint8_t> second_undone_pixels;
+  ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(
+      *runtime, &second_undone_pixels));
+  EXPECT_GT(alpha_at(second_undone_pixels, 252, 128), 180u);
+  EXPECT_GT(alpha_at(second_undone_pixels, 260, 128), 180u);
+  EXPECT_LT(alpha_at(second_undone_pixels, 64, 64), 8u);
+
   ASSERT_TRUE(renderer.undoBrushStroke(snapshot));
   runtime = renderer.getActivePaintLayerRuntime();
   ASSERT_NE(runtime, nullptr);
-  std::vector<std::uint8_t> undone_pixels;
+  std::vector<std::uint8_t> both_undone_pixels;
   ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(*runtime,
-                                                              &undone_pixels));
-  EXPECT_LT(alpha_at(undone_pixels, 252, 128), 8u);
-  EXPECT_LT(alpha_at(undone_pixels, 260, 128), 8u);
+                                                              &both_undone_pixels));
+  EXPECT_LT(alpha_at(both_undone_pixels, 252, 128), 8u);
+  EXPECT_LT(alpha_at(both_undone_pixels, 260, 128), 8u);
+  EXPECT_LT(alpha_at(both_undone_pixels, 64, 64), 8u);
 
   ASSERT_TRUE(renderer.redoBrushStroke(snapshot));
   runtime = renderer.getActivePaintLayerRuntime();
   ASSERT_NE(runtime, nullptr);
-  std::vector<std::uint8_t> redone_pixels;
+  std::vector<std::uint8_t> first_redone_pixels;
   ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(*runtime,
-                                                              &redone_pixels));
-  EXPECT_EQ(redone_pixels, painted_pixels);
+                                                              &first_redone_pixels));
+  EXPECT_EQ(first_redone_pixels, painted_pixels);
+
+  ASSERT_TRUE(renderer.redoBrushStroke(second_snapshot));
+  runtime = renderer.getActivePaintLayerRuntime();
+  ASSERT_NE(runtime, nullptr);
+  std::vector<std::uint8_t> both_redone_pixels;
+  ASSERT_TRUE(AnimationAPP::export_paint_layer_rgba8_for_test(
+      *runtime, &both_redone_pixels));
+  EXPECT_EQ(both_redone_pixels, twice_painted_pixels);
 
   ASSERT_TRUE(renderer.releaseBrushStrokeUndoSnapshot(snapshot));
   EXPECT_FALSE(renderer.undoBrushStroke(snapshot));
+  ASSERT_TRUE(renderer.releaseBrushStrokeUndoSnapshot(second_snapshot));
+  EXPECT_FALSE(renderer.undoBrushStroke(second_snapshot));
 }
 
 TEST_F(WglOpenGLFixture,

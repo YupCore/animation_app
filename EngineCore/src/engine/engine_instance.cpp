@@ -1420,28 +1420,38 @@ bool EngineInstance::consumeBrushStrokeUndoSnapshot(
 
 bool EngineInstance::undoBrushStroke(
     const std::vector<std::uint8_t> &snapshot) {
-  return m_projectSession.undoBrushStroke(*m_renderer, snapshot);
+  return applyUndoEntry(snapshot, true);
 }
 
 bool EngineInstance::redoBrushStroke(
     const std::vector<std::uint8_t> &snapshot) {
-  return m_projectSession.redoBrushStroke(*m_renderer, snapshot);
+  return applyUndoEntry(snapshot, false);
 }
 
 bool EngineInstance::releaseBrushStrokeUndoSnapshot(
     const std::vector<std::uint8_t> &snapshot) {
-  return m_projectSession.releaseBrushStrokeUndoSnapshot(snapshot);
+  return releaseUndoEntry(snapshot);
+}
+
+bool EngineInstance::applyUndoEntry(
+    const std::vector<std::uint8_t> &token_payload, bool restore_before_state) {
+  return m_projectSession.applyUndoEntry(*m_renderer, token_payload,
+                                         restore_before_state);
+}
+
+bool EngineInstance::releaseUndoEntry(
+    const std::vector<std::uint8_t> &token_payload) {
+  return m_projectSession.releaseUndoEntry(token_payload);
 }
 
 bool EngineInstance::applyNativeUndoToken(
     const std::vector<std::uint8_t> &token_payload, bool restore_before_state) {
-  return m_projectSession.applyNativeUndoToken(*m_renderer, token_payload,
-                                               restore_before_state);
+  return applyUndoEntry(token_payload, restore_before_state);
 }
 
 bool EngineInstance::releaseNativeUndoToken(
     const std::vector<std::uint8_t> &token_payload) {
-  return m_projectSession.releaseNativeUndoToken(token_payload);
+  return releaseUndoEntry(token_payload);
 }
 
 bool EngineInstance::captureStructuralUndoToken(

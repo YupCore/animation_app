@@ -877,8 +877,7 @@ bool RendererProjectSession::createProject(
 
   m_projectDocument = std::move(document);
   m_rasterLayerRuntimes = std::move(runtimes);
-  clearBrushStrokeHistory();
-  clearNativeUndoStore();
+  clearUndoStore();
   renderer.resetEditPreviewState();
   renderer.requestCompositionRender();
   m_hasActiveProject = true;

@@ -12,8 +12,8 @@ namespace AnimationAPP
 {
     namespace {
 
-    constexpr std::uint32_t kNativeUndoTokenMagic = 0x4f444e55u; // UNDO
-    constexpr std::uint32_t kNativeUndoTokenVersion = 1u;
+    constexpr std::uint32_t kUndoEntryTokenMagic = 0x4f444e55u; // UNDO
+    constexpr std::uint32_t kUndoEntryTokenVersion = 1u;
     struct UndoSnapshotCaptureMetrics {
         std::uint64_t descriptor_count = 0u;
         std::uint64_t exported_payload_count = 0u;
@@ -66,21 +66,21 @@ namespace AnimationAPP
             after_bytes);
     }
 
-    bool encode_native_undo_token(
+    bool encode_undo_entry_token(
         NativeUndoEntryKind kind,
         std::uint64_t id,
         std::uint64_t generation,
         std::vector<std::uint8_t>* out_payload) {
         return encode_undo_token_with_kind(
-            kNativeUndoTokenMagic,
-            kNativeUndoTokenVersion,
+            kUndoEntryTokenMagic,
+            kUndoEntryTokenVersion,
             static_cast<std::uint32_t>(kind),
             id,
             generation,
             out_payload);
     }
 
-    bool decode_native_undo_token(
+    bool decode_undo_entry_token(
         const std::vector<std::uint8_t>& payload,
         NativeUndoEntryKind* out_kind,
         std::uint64_t* out_id,
@@ -91,8 +91,8 @@ namespace AnimationAPP
         std::uint32_t raw_kind = 0u;
         if (!decode_undo_token_with_kind(
                 payload,
-                kNativeUndoTokenMagic,
-                kNativeUndoTokenVersion,
+                kUndoEntryTokenMagic,
+                kUndoEntryTokenVersion,
                 &raw_kind,
                 out_id,
                 out_generation)) {
@@ -104,6 +104,9 @@ namespace AnimationAPP
                 return true;
             case NativeUndoEntryKind::PixelRuntime:
                 *out_kind = NativeUndoEntryKind::PixelRuntime;
+                return true;
+            case NativeUndoEntryKind::BrushStroke:
+                *out_kind = NativeUndoEntryKind::BrushStroke;
                 return true;
             default:
                 return false;
@@ -177,18 +180,8 @@ namespace AnimationAPP
     }
 
 
-
-
-
-
-
     }  // namespace
 
-
-    void RendererProjectSession::clearNativeUndoStore()
-    {
-        m_nativeUndoEntries.clear();
-    }
     bool RendererProjectSession::captureStructuralTimelineUndoToken(
         const char* debug_label,
         const ProjectDocument& before_document,
@@ -197,26 +190,31 @@ namespace AnimationAPP
         if (!out_token) {
             return false;
         }
-        NativeUndoEntry entry;
-        const std::uint64_t entry_id = m_nextNativeUndoEntryId++;
-        if (m_nextNativeUndoEntryId == 0u) {
-            m_nextNativeUndoEntryId = 1u;
+        RendererUndoEntry undo_entry;
+        undo_entry.id = m_nextUndoEntryId++;
+        if (m_nextUndoEntryId == 0u) {
+            m_nextUndoEntryId = 1u;
         }
-        entry.generation = m_nextNativeUndoEntryGeneration++;
-        if (m_nextNativeUndoEntryGeneration == 0u) {
-            m_nextNativeUndoEntryGeneration = 1u;
+        undo_entry.generation = m_nextUndoEntryGeneration++;
+        if (m_nextUndoEntryGeneration == 0u) {
+            m_nextUndoEntryGeneration = 1u;
         }
-        entry.kind = NativeUndoEntryKind::StructuralTimeline;
-        entry.before_document = before_document;
-        entry.after_document = m_projectDocument;
-        if (!encode_native_undo_token(
-                entry.kind,
-                entry_id,
-                entry.generation,
+        undo_entry.kind = NativeUndoEntryKind::StructuralTimeline;
+        undo_entry.label = debug_label ? debug_label : "";
+        undo_entry.document = NativeUndoEntry{
+            before_document,
+            m_projectDocument,
+            {},
+            {},
+        };
+        if (!encode_undo_entry_token(
+                undo_entry.kind,
+                undo_entry.id,
+                undo_entry.generation,
                 out_token)) {
             return false;
         }
-        m_nativeUndoEntries[entry_id] = std::move(entry);
+        m_undoEntries[undo_entry.id] = std::move(undo_entry);
         const UndoSnapshotCaptureMetrics no_export_metrics{};
         log_undo_token_metrics(
             debug_label,
@@ -234,35 +232,41 @@ namespace AnimationAPP
         if (!out_token) {
             return false;
         }
-        NativeUndoEntry entry;
-        const std::uint64_t entry_id = m_nextNativeUndoEntryId++;
-        if (m_nextNativeUndoEntryId == 0u) {
-            m_nextNativeUndoEntryId = 1u;
+        RendererUndoEntry undo_entry;
+        undo_entry.id = m_nextUndoEntryId++;
+        if (m_nextUndoEntryId == 0u) {
+            m_nextUndoEntryId = 1u;
         }
-        entry.generation = m_nextNativeUndoEntryGeneration++;
-        if (m_nextNativeUndoEntryGeneration == 0u) {
-            m_nextNativeUndoEntryGeneration = 1u;
+        undo_entry.generation = m_nextUndoEntryGeneration++;
+        if (m_nextUndoEntryGeneration == 0u) {
+            m_nextUndoEntryGeneration = 1u;
         }
-        entry.kind = NativeUndoEntryKind::PixelRuntime;
-        entry.before_document = before_document;
-        entry.after_document = m_projectDocument;
-        entry.after_payloads = std::move(after_payloads);
-        if (!encode_native_undo_token(
-                entry.kind,
-                entry_id,
-                entry.generation,
+        undo_entry.kind = NativeUndoEntryKind::PixelRuntime;
+        undo_entry.label = debug_label ? debug_label : "";
+        undo_entry.document = NativeUndoEntry{
+            before_document,
+            m_projectDocument,
+            {},
+            std::move(after_payloads),
+        };
+        if (!encode_undo_entry_token(
+                undo_entry.kind,
+                undo_entry.id,
+                undo_entry.generation,
                 out_token)) {
             return false;
         }
         UndoSnapshotCaptureMetrics after_metrics;
         after_metrics.descriptor_count =
-            static_cast<std::uint64_t>(entry.after_payloads.size());
+            static_cast<std::uint64_t>(
+                undo_entry.document->after_payloads.size());
         after_metrics.exported_payload_count = after_metrics.descriptor_count;
-        for (const NativeUndoPayloadPixels& payload : entry.after_payloads) {
+        for (const NativeUndoPayloadPixels& payload :
+             undo_entry.document->after_payloads) {
             after_metrics.exported_bytes +=
                 static_cast<std::uint64_t>(payload.pixels.size());
         }
-        m_nativeUndoEntries[entry_id] = std::move(entry);
+        m_undoEntries[undo_entry.id] = std::move(undo_entry);
         const UndoSnapshotCaptureMetrics before_metrics{};
         log_undo_token_metrics(
             debug_label,
@@ -396,7 +400,7 @@ namespace AnimationAPP
         }
         return true;
     }
-    bool RendererProjectSession::applyNativeUndoToken(Renderer& renderer, 
+    bool RendererProjectSession::applyUndoEntry(Renderer& renderer, 
         const std::vector<std::uint8_t>& token_payload,
         bool restore_before_state)
     {
@@ -406,59 +410,81 @@ namespace AnimationAPP
         NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
         std::uint64_t id = 0u;
         std::uint64_t generation = 0u;
-        if (!decode_native_undo_token(
+        if (!decode_undo_entry_token(
                 token_payload,
                 &kind,
                 &id,
                 &generation)) {
             return false;
         }
-        const auto entry_it = m_nativeUndoEntries.find(id);
-        if (entry_it == m_nativeUndoEntries.end() ||
+        if (kind == NativeUndoEntryKind::BrushStroke) {
+            return restore_before_state
+                ? undoBrushStroke(renderer, token_payload)
+                : redoBrushStroke(renderer, token_payload);
+        }
+        const auto entry_it = m_undoEntries.find(id);
+        if (entry_it == m_undoEntries.end() ||
             entry_it->second.generation != generation ||
-            entry_it->second.kind != kind) {
+            entry_it->second.kind != kind ||
+            !entry_it->second.document) {
             return false;
         }
+        const NativeUndoEntry& entry = *entry_it->second.document;
         switch (kind) {
             case NativeUndoEntryKind::StructuralTimeline:
                 return applyProjectDocumentForUndo(renderer, 
                     restore_before_state
-                        ? entry_it->second.before_document
-                        : entry_it->second.after_document,
+                        ? entry.before_document
+                        : entry.after_document,
                     nullptr);
             case NativeUndoEntryKind::PixelRuntime:
                 return applyProjectDocumentForUndo(renderer, 
                     restore_before_state
-                        ? entry_it->second.before_document
-                        : entry_it->second.after_document,
+                        ? entry.before_document
+                        : entry.after_document,
                     restore_before_state
-                        ? &entry_it->second.before_payloads
-                        : &entry_it->second.after_payloads);
+                        ? &entry.before_payloads
+                        : &entry.after_payloads);
+            case NativeUndoEntryKind::BrushStroke:
+                return false;
             default:
                 return false;
         }
     }
-    bool RendererProjectSession::releaseNativeUndoToken(
+    bool RendererProjectSession::releaseUndoEntry(
         const std::vector<std::uint8_t>& token_payload)
     {
         NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
         std::uint64_t id = 0u;
         std::uint64_t generation = 0u;
-        if (!decode_native_undo_token(
+        if (!decode_undo_entry_token(
                 token_payload,
                 &kind,
                 &id,
                 &generation)) {
-            // Not a native undo token in the current format.
-            return true;
+            return false;
         }
-        const auto entry_it = m_nativeUndoEntries.find(id);
-        if (entry_it != m_nativeUndoEntries.end() &&
+        if (kind == NativeUndoEntryKind::BrushStroke) {
+            return releaseBrushStrokeUndoSnapshot(token_payload);
+        }
+        const auto entry_it = m_undoEntries.find(id);
+        if (entry_it != m_undoEntries.end() &&
             entry_it->second.generation == generation &&
             entry_it->second.kind == kind) {
-            m_nativeUndoEntries.erase(entry_it);
+            m_undoEntries.erase(entry_it);
         }
         return true;
+    }
+    bool RendererProjectSession::applyNativeUndoToken(Renderer& renderer, 
+        const std::vector<std::uint8_t>& token_payload,
+        bool restore_before_state)
+    {
+        return applyUndoEntry(renderer, token_payload, restore_before_state);
+    }
+    bool RendererProjectSession::releaseNativeUndoToken(
+        const std::vector<std::uint8_t>& token_payload)
+    {
+        return releaseUndoEntry(token_payload);
     }
     bool RendererProjectSession::captureStructuralUndoToken(
         std::vector<std::uint8_t>* out_token)

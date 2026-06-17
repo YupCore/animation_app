@@ -62,15 +62,15 @@ The data shapes (`BrushStrokeHistoryEntry` vs `NativeUndoEntry`) stay separate �
 **2a. Single undo store in `RendererProjectSession`.**
 
 In `EngineCore/include/project/renderer_project_session.h`:
-- Replace `m_brushStrokeHistory` + `m_nativeUndoEntries` + `m_pendingBrushStrokeUndoToken` with one `m_undoEntries: unordered_map<uint64_t, RendererUndoEntry>`.
+- Replace `m_brushStrokeHistory` + `m_nativeUndoEntries` with one `m_undoEntries: unordered_map<uint64_t, RendererUndoEntry>`.
+- Keep `m_pendingBrushStrokeUndoToken` (rename to `m_lastBrushStrokeToken` for clarity) as a brush-stroke-specific cache — see §2c.
 - Replace the two id+gen counter pairs with one `m_nextUndoEntryId` + `m_nextUndoEntryGeneration`.
 - Define `RendererUndoEntry`:
   ```cpp
   struct RendererUndoEntry {
       std::uint64_t id = 0u;
       std::uint64_t generation = 0u;
-      NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;  // extend with BrushStroke variant
-      std::string label;
+      NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;  // extended with BrushStroke = 3
       std::optional<BrushStrokeHistoryEntry> stroke;       // populated for kind == BrushStroke
       std::optional<NativeUndoEntry> document;             // populated for kind == StructuralTimeline / PixelRuntime
   };
@@ -85,29 +85,32 @@ In `EngineCore/include/project/renderer_project_session.h`:
 - All tokens now carry `kind`. The brush stroke producer writes `kind = BrushStroke`; the document producer writes `kind = StructuralTimeline` or `PixelRuntime`.
 - Bump `kUndoTokenWithKindSize` callers in `renderer_project_session_brush_history.cpp` and `renderer_project_session_commands.cpp` to use the unified encoder. Drop the `kUndoTokenSize` constant.
 
-**2c. Drop the single-slot pending pattern.**
+**2c. Keep the pending-slot pattern, scoped to brush strokes.**
 
-- Remove `m_pendingBrushStrokeUndoToken` and the `release_pending_brush_stroke_entry` helper.
-- The brush stroke producer (`captureCommittedBrushStrokeUndo`) writes its entry into `m_undoEntries` like every other producer.
-- The pending consumer (`consumeBrushStrokeUndoSnapshot`) becomes a query: return the most recently inserted `kind == BrushStroke` entry's token, and remove it from the map. The "auto-replace prior pending" behavior falls out naturally because every new stroke overwrites the prior stroke entry by id (use the same id when committing consecutive strokes on the same drawing — change id allocation policy from "monotonic per stroke" to "per drawing slot id, increment generation per stroke"). One id slot per drawing replaces the single-slot vector; multiple draws still get distinct entries.
-- Update `validate_brush_stroke_target` callsite to use the unified entry.
+Verified semantics by reading `consumeBrushStrokeUndoSnapshot` (`renderer_project_session_brush_history.cpp:113-122`): consume *moves the cached token out of the pending slot* but **the entry stays in the map** keyed by id. Flutter receives the token, records it on its undo stack, and later replays it via `undo`/`redo`/`release`, all of which decode the token back to the id and look up the entry by id. The pending slot exists because Flutter does not know the id after a stroke commit — native pushes the token into the slot so Flutter can `consume` it. Document undo entries are returned synchronously to the producer command (e.g. `deleteLayerForUndo` returns the token in its response payload), so they do not need a pending slot.
+
+Conclusion: the pending slot is a **brush-stroke-specific optimization**, not a duplicate to collapse. Keep it as `m_lastBrushStrokeToken: vector<uint8_t>` next to the unified map.
+
+- Remove `release_pending_brush_stroke_entry`'s use of magic/version constants (now handled by `decode_undo_token_with_kind` with `kind = BrushStroke`).
+- `consumeBrushStrokeUndoSnapshot` continues to move the token out of `m_lastBrushStrokeToken`; the entry remains in `m_undoEntries` until release.
+- `captureCommittedBrushStrokeUndo` continues to evict the prior pending entry from `m_undoEntries` (no behavior change — Flutter never consumed/released it).
 
 **2d. Collapse release paths.**
 
-- One public `releaseUndoEntry(token_payload)`. Replaces both `releaseNativeUndoToken` and `releaseBrushStrokeUndoSnapshot` on the `EngineInstance`.
-- `applyProjectDocumentForUndo` stays as a public helper (still the deep-restore path used by `applyNativeUndoToken` and by `duplicateDrawingForUndo`'s rollback). Rename to `restoreProjectDocument` if the call sites look cleaner; not required.
-- `shutdown()` calls one `m_undoEntries.clear()` instead of two.
-- `renderer_project_session_project.cpp:880-881` and `renderer_project_session_io_payloads.cpp:251-252` collapse to one `clearUndoStore()` call.
+- One public `releaseUndoEntry(token_payload)` on `RendererProjectSession`. The two `EngineInstance` pass-throughs (`releaseNativeUndoToken`, `releaseBrushStrokeUndoSnapshot`) decode the token's kind and dispatch into the same release method. Their public signatures stay so `EngineCommandHandler` call sites don't change.
+- `applyProjectDocumentForUndo` stays as a public helper (still the deep-restore path used by `applyNativeUndoToken` and by `duplicateDrawingForUndo`'s rollback).
+- `shutdown()` calls one `m_undoEntries.clear()` instead of two maps (still clears `m_lastBrushStrokeToken` separately).
+- `renderer_project_session_project.cpp:880-881` and `renderer_project_session_io_payloads.cpp:251-252` collapse to one `clearUndoStore()` call (still resets `m_lastBrushStrokeToken`).
 
 **2e. EngineInstance pass-throughs collapse.**
 
-- One `bool applyUndoEntry(token_payload, restore_before_state)` and one `bool releaseUndoEntry(token_payload)`. Replaces the two pair-of methods.
-- Stroke-specific pass-throughs (`undoBrushStroke`, `redoBrushStroke`, `consumeBrushStrokeUndoSnapshot`, `releaseBrushStrokeUndoSnapshot`) become thin shims that decode the kind and dispatch into the same `applyUndoEntry` path. Keep their signatures so `EngineCommandHandler` doesn't need to change its call sites — internal cleanup, not a method explosion.
+- One `bool applyUndoEntry(token_payload, restore_before_state)` and one `bool releaseUndoEntry(token_payload)` on `RendererProjectSession`. The two `EngineInstance` pass-throughs (`applyNativeUndoToken`, `releaseNativeUndoToken`) become thin shims that decode the token's kind and dispatch into the same apply/release methods.
+- Stroke-specific `EngineInstance` pass-throughs (`undoBrushStroke`, `redoBrushStroke`, `consumeBrushStrokeUndoSnapshot`, `releaseBrushStrokeUndoSnapshot`) keep their signatures; internally they decode the kind and route to the same `applyUndoEntry` / `releaseUndoEntry` paths. Their public contracts are unchanged so `EngineCommandHandler` call sites don't change.
 - `captureCommittedBrushStrokeUndo` stays as an internal-only helper (already internal).
 
 **2f. EngineCommandHandler dispatch stays the same on the wire.**
 
-The 17 C ABI command numbers stay (`ENGINE_COMMAND_UNDO_BRUSH_STROKE = 32`, `ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN = 43`, etc.). Flutter-visible command surface does not change. The dispatcher's switch cases remain identical — each case calls into the appropriate `EngineInstance` pass-through, which now routes through the unified store internally.
+The 17 C ABI command numbers stay (`ENGINE_COMMAND_UNDO_BRUSH_STROKE = 32`, `ENGINE_COMMAND_RELEASE_NATIVE_UNDO_TOKEN = 43`, etc.). Flutter-visible command surface does not change. The dispatcher's switch cases remain identical — each case calls into the appropriate `EngineInstance` pass-through, which now routes through the unified store internally. (Internal cleanup, not a public API change.)
 
 **2g. `IsDocumentMutatingCommand` stays the same.**
 
@@ -147,12 +150,12 @@ Add one new test in `engine_command_test.cpp` (or extend an existing one): asser
 - `EngineCore/include/engine_api.h` — no change (enum values stable)
 
 **Native sources (collapse logic):**
-- `EngineCore/src/project/renderer_project_session_brush_history.cpp` — adopt unified store, drop single-slot pending, drop `kBrushStrokeUndoTokenMagic`/Version
-- `EngineCore/src/project/renderer_project_session_commands.cpp` — adopt unified store, drop `kNativeUndoTokenMagic`/Version (use enum kind discriminator)
-- `EngineCore/src/project/renderer_project_session.cpp` — single `m_undoEntries.clear()` in `shutdown()`
-- `EngineCore/src/project/renderer_project_session_project.cpp` — single `clearUndoStore()` (lines 880-881 collapse)
-- `EngineCore/src/project/renderer_project_session_io_payloads.cpp` — single `clearUndoStore()` (lines 251-252 collapse)
-- `EngineCore/src/engine/engine_instance.cpp` — collapse release/apply pass-throughs, keep stroke shims
+- `EngineCore/src/project/renderer_project_session_brush_history.cpp` — adopt unified store, drop `kBrushStrokeUndoTokenMagic`/`kBrushStrokeUndoTokenVersion` constants; keep `m_lastBrushStrokeToken` cache and the prior-entry eviction; use unified `decode_undo_token_with_kind` with `kind = BrushStroke`
+- `EngineCore/src/project/renderer_project_session_commands.cpp` — adopt unified store, drop `kNativeUndoTokenMagic`/`kNativeUndoTokenVersion` constants (use enum `NativeUndoEntryKind::StructuralTimeline`/`PixelRuntime` discriminator)
+- `EngineCore/src/project/renderer_project_session.cpp` — single `m_undoEntries.clear()` in `shutdown()` (still clears `m_lastBrushStrokeToken`)
+- `EngineCore/src/project/renderer_project_session_project.cpp` — single `clearUndoStore()` (lines 880-881 collapse to one call, still resets `m_lastBrushStrokeToken`)
+- `EngineCore/src/project/renderer_project_session_io_payloads.cpp` — single `clearUndoStore()` (lines 251-252 collapse, still resets `m_lastBrushStrokeToken`)
+- `EngineCore/src/engine/engine_instance.cpp` — collapse release/apply pass-throughs; brush-stroke shims stay (decode kind, route to unified path)
 - `EngineCore/src/engine/engine_command_handler.cpp` — no change to dispatch table; `IsDocumentMutatingCommand` unchanged
 
 **Tests (update + delete):**
@@ -203,6 +206,6 @@ Add one new test in `engine_command_test.cpp` (or extend an existing one): asser
 
 6. **Grep verification at the end:**
    ```bash
-   rg -n 'm_brushStrokeHistory|m_nativeUndoEntries|m_pendingBrushStrokeUndoToken|m_nextBrushStrokeHistory|m_nextNativeUndoEntry|kBrushStrokeUndoTokenMagic|kNativeUndoTokenMagic|kUndoTokenSize\b|encode_undo_token\b|decode_undo_token\b|_releaseNativeUndoTokenBestEffort' lib EngineCore
+   rg -n 'm_brushStrokeHistory|m_nativeUndoEntries|m_nextBrushStrokeHistory|m_nextNativeUndoEntry|kBrushStrokeUndoTokenMagic|kNativeUndoTokenMagic|kUndoTokenSize\b|encode_undo_token\b|decode_undo_token\b|_releaseNativeUndoTokenBestEffort|timeline_native_undo_token_history' lib EngineCore
    ```
-   Should return zero matches outside of comments and the unified headers.
+   Should return zero matches. (`m_pendingBrushStrokeUndoToken` is intentionally renamed to `m_lastBrushStrokeToken`; either name is acceptable as long as only one of them exists.)

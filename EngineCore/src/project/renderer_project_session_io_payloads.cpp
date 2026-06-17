@@ -248,8 +248,7 @@ namespace AnimationAPP
             return false;
         }
 
-        clearBrushStrokeHistory();
-        clearNativeUndoStore();
+        clearUndoStore();
         renderer.m_frameCache.invalidateAll();
         renderer.requestCompositionRender();
         m_hasActiveProject = true;

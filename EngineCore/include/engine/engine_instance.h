@@ -320,6 +320,9 @@ public:
   bool redoBrushStroke(const std::vector<std::uint8_t> &snapshot);
   bool
   releaseBrushStrokeUndoSnapshot(const std::vector<std::uint8_t> &snapshot);
+  bool applyUndoEntry(const std::vector<std::uint8_t> &token_payload,
+                      bool restore_before_state);
+  bool releaseUndoEntry(const std::vector<std::uint8_t> &token_payload);
   bool applyNativeUndoToken(const std::vector<std::uint8_t> &token_payload,
                             bool restore_before_state);
   bool releaseNativeUndoToken(const std::vector<std::uint8_t> &token_payload);

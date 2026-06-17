@@ -10,6 +10,7 @@
 #include "rendering/visual_transform.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -37,6 +38,7 @@ struct BrushStrokeHistoryEntry {
 enum class NativeUndoEntryKind : std::uint32_t {
   StructuralTimeline = 1u,
   PixelRuntime = 2u,
+  BrushStroke = 3u,
 };
 
 struct NativeUndoPayloadPixels {
@@ -45,12 +47,20 @@ struct NativeUndoPayloadPixels {
 };
 
 struct NativeUndoEntry {
-  std::uint64_t generation = 0u;
-  NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
   ProjectDocument before_document;
   ProjectDocument after_document;
   std::vector<NativeUndoPayloadPixels> before_payloads;
   std::vector<NativeUndoPayloadPixels> after_payloads;
+};
+
+struct RendererUndoEntry {
+  std::uint64_t id = 0u;
+  std::uint64_t generation = 0u;
+  NativeUndoEntryKind kind = NativeUndoEntryKind::StructuralTimeline;
+  std::string label;
+  bool pending_consume = false;
+  std::optional<BrushStrokeHistoryEntry> stroke;
+  std::optional<NativeUndoEntry> document;
 };
 
 struct MissingMediaLayerSummary {
@@ -99,8 +109,7 @@ private:
     void restore(RendererProjectSession &session, Renderer &renderer) &&;
   };
 
-  void clearBrushStrokeHistory();
-  void clearNativeUndoStore();
+  void clearUndoStore();
   bool rebuildRuntimeViewForDocument(
       Renderer &renderer, RasterLayerRuntimeTable *transfer_source = nullptr);
   bool finalizeCommittedBrushStroke(Renderer &renderer,
@@ -324,6 +333,10 @@ private:
                        const std::vector<std::uint8_t> &snapshot);
   bool
   releaseBrushStrokeUndoSnapshot(const std::vector<std::uint8_t> &snapshot);
+  bool applyUndoEntry(Renderer &renderer,
+                      const std::vector<std::uint8_t> &token_payload,
+                      bool restore_before_state);
+  bool releaseUndoEntry(const std::vector<std::uint8_t> &token_payload);
   bool applyNativeUndoToken(Renderer &renderer,
                             const std::vector<std::uint8_t> &token_payload,
                             bool restore_before_state);
@@ -414,14 +427,9 @@ private:
   ProjectDocument m_projectDocument;
   BrushToolState m_brushToolState;
   bool m_hasActiveProject = false;
-  std::vector<std::uint8_t> m_pendingBrushStrokeUndoToken;
-  std::unordered_map<std::uint64_t, BrushStrokeHistoryEntry>
-      m_brushStrokeHistory;
-  std::uint64_t m_nextBrushStrokeHistoryId = 1u;
-  std::uint64_t m_nextBrushStrokeHistoryGeneration = 1u;
-  std::unordered_map<std::uint64_t, NativeUndoEntry> m_nativeUndoEntries;
-  std::uint64_t m_nextNativeUndoEntryId = 1u;
-  std::uint64_t m_nextNativeUndoEntryGeneration = 1u;
+  std::unordered_map<std::uint64_t, RendererUndoEntry> m_undoEntries;
+  std::uint64_t m_nextUndoEntryId = 1u;
+  std::uint64_t m_nextUndoEntryGeneration = 1u;
 };
 
 } // namespace AnimationAPP

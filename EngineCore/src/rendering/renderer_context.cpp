@@ -26,8 +26,7 @@ bool Renderer::initializeGLFunctions()
 void Renderer::shutdown()
 {
     m_transformOverlayController.shutdown();
-    m_projectSession.clearBrushStrokeHistory();
-    m_projectSession.clearNativeUndoStore();
+    m_projectSession.clearUndoStore();
     m_projectSession.m_rasterLayerRuntimes.shutdown();
     m_brushInput.shutdown();
     m_viewportOverlay.shutdown();
@@ -56,8 +55,7 @@ bool Renderer::initializeOverlay()
 
 void Renderer::onContextLost()
 {
-    m_projectSession.clearBrushStrokeHistory();
-    m_projectSession.clearNativeUndoStore();
+    m_projectSession.clearUndoStore();
 
 #ifdef PLATFORM_ANDROID
     if (render_debug_enabled()) {
