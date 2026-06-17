@@ -286,6 +286,9 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
     final highlighted = propertyState.selected;
     final resolvedLabelWidth = labelWidth ?? (_isTimelineTree ? 134.0 : 162.0);
     final renderKeyframeButton = showKeyframeButton || onToggleKeyframe != null;
+    final renderTimelineKeyframeCluster =
+        propertyState.animated &&
+        (renderKeyframeButton || onPreviousKey != null || onNextKey != null);
     return Container(
       key: rowKey,
       decoration: highlighted
@@ -300,6 +303,41 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
           padding: padding,
           child: Row(
             children: [
+              if (renderTimelineKeyframeCluster) ...[
+                if (onPreviousKey != null)
+                  AnimatedPropertyIconAction(
+                    key: previousButtonKey,
+                    tooltip: 'Previous key',
+                    enabled:
+                        propertyState.canJumpToPreviousKey &&
+                        onPreviousKey != null,
+                    onPressed: onPreviousKey,
+                    child: const Icon(LucideIcons.chevronLeft, size: 11),
+                  ),
+                if (renderKeyframeButton)
+                  AnimatedPropertyIconAction(
+                    key: keyframeButtonKey,
+                    tooltip: propertyState.keyAtCurrentFrame
+                        ? 'Remove key at current frame'
+                        : 'Add key at current frame',
+                    enabled:
+                        propertyState.animated &&
+                        keyframeActionEnabled &&
+                        onToggleKeyframe != null,
+                    selected: propertyState.keyAtCurrentFrame,
+                    onPressed: onToggleKeyframe,
+                    child: keyframeIcon ?? const _AnimatedPropertyDiamondIcon(),
+                  ),
+                if (onNextKey != null)
+                  AnimatedPropertyIconAction(
+                    key: nextButtonKey,
+                    tooltip: 'Next key',
+                    enabled:
+                        propertyState.canJumpToNextKey && onNextKey != null,
+                    onPressed: onNextKey,
+                    child: const Icon(LucideIcons.chevronRight, size: 11),
+                  ),
+              ],
               if (_isTimelineTree) SizedBox(width: timelineLeadingWidth + 16),
               SizedBox(
                 width: resolvedLabelWidth,
@@ -326,47 +364,6 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                         ).xSmall.singleLine.ellipsis.foreground,
                       ),
                     ),
-                    if (onPreviousKey != null)
-                      AnimatedPropertyIconAction(
-                        key: previousButtonKey,
-                        tooltip: 'Previous key',
-                        enabled:
-                            propertyState.canJumpToPreviousKey &&
-                            onPreviousKey != null,
-                        onPressed: onPreviousKey,
-                        child: const Icon(LucideIcons.chevronLeft, size: 11),
-                      ),
-                    if (onNextKey != null)
-                      AnimatedPropertyIconAction(
-                        key: nextButtonKey,
-                        tooltip: 'Next key',
-                        enabled:
-                            propertyState.canJumpToNextKey && onNextKey != null,
-                        onPressed: onNextKey,
-                        child: const Icon(LucideIcons.chevronRight, size: 11),
-                      ),
-                    if (renderKeyframeButton)
-                      Visibility(
-                        key: keyframeButtonKey,
-                        visible: propertyState.animated,
-                        maintainState: true,
-                        maintainAnimation: true,
-                        maintainSize: true,
-                        child: AnimatedPropertyIconAction(
-                          tooltip: propertyState.keyAtCurrentFrame
-                              ? 'Remove key at current frame'
-                              : 'Add key at current frame',
-                          enabled:
-                              propertyState.animated &&
-                              keyframeActionEnabled &&
-                              onToggleKeyframe != null,
-                          selected: propertyState.keyAtCurrentFrame,
-                          onPressed: onToggleKeyframe,
-                          child:
-                              keyframeIcon ??
-                              const _AnimatedPropertyDiamondIcon(),
-                        ),
-                      ),
                   ],
                 ),
               ),

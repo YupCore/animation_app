@@ -12,10 +12,11 @@ import 'package:shadcn_flutter/shadcn_flutter.dart' hide Expanded, Row;
 
 double effectParameterControlWidth(EngineEffectParameter parameter) {
   return switch (parameter.type) {
-    'bool' => 44,
-    'vec2' => 132,
+    'bool' => 28,
+    'vec2' => 120,
     'color' => 64,
-    _ => 88,
+    'enum' => 124,
+    _ => 72,
   };
 }
 
@@ -41,37 +42,50 @@ class EffectParameterValueEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     if (parameter.type == 'bool') {
       return Align(
-        alignment: Alignment.centerRight,
-        child: EditorSwitch(
-          value: value == true,
-          enabled: enabled,
-          onChanged: (next) => onChanged(next),
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: 28,
+          child: EditorSwitch(
+            value: value == true,
+            enabled: enabled,
+            onChanged: (next) => onChanged(next),
+          ),
         ),
       );
     }
     if (parameter.type == 'enum' && parameter.choices.isNotEmpty) {
-      return Select<Object?>(
-        value: value,
-        enabled: enabled,
-        itemBuilder: (context, value) {
-          final index = value is int ? value : -1;
-          final label = index >= 0 && index < parameter.choices.length
-              ? parameter.choices[index].label
-              : '$value';
-          return Text(label).small;
-        },
-        onChanged: onChanged,
-        popup: SelectPopup(
-          items: SelectItemList(
-            children: [
-              for (var index = 0; index < parameter.choices.length; index += 1)
-                SelectItemButton<Object?>(
-                  value: index,
-                  child: Text(parameter.choices[index].label).small,
-                ),
-            ],
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: 124,
+          child: Select<Object?>(
+            value: value,
+            enabled: enabled,
+            itemBuilder: (context, value) {
+              final index = value is int ? value : -1;
+              final label = index >= 0 && index < parameter.choices.length
+                  ? parameter.choices[index].label
+                  : '$value';
+              return Text(label).small;
+            },
+            onChanged: onChanged,
+            popup: SelectPopup(
+              items: SelectItemList(
+                children: [
+                  for (
+                    var index = 0;
+                    index < parameter.choices.length;
+                    index += 1
+                  )
+                    SelectItemButton<Object?>(
+                      value: index,
+                      child: Text(parameter.choices[index].label).small,
+                    ),
+                ],
+              ),
+            ).call,
           ),
-        ).call,
+        ),
       );
     }
     if (parameter.type == 'color') {
@@ -85,8 +99,10 @@ class EffectParameterValueEditor extends StatelessWidget {
     if (parameter.type == 'vec2') {
       final values = effectParameterDoubleList(value, 2);
       return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
+          SizedBox(
+            width: 56,
             child: _EffectParameterNumericValueField(
               parameter: parameter,
               value: _displayNumber(parameter, values[0]),
@@ -99,7 +115,8 @@ class EffectParameterValueEditor extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppDims.gapSm),
-          Expanded(
+          SizedBox(
+            width: 56,
             child: _EffectParameterNumericValueField(
               parameter: parameter,
               value: _displayNumber(parameter, values[1]),
@@ -117,8 +134,10 @@ class EffectParameterValueEditor extends StatelessWidget {
     final type = parameter.type;
     if (type == 'float' || type == 'int' || type == 'angle' || type == 'percent') {
       return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
+          SizedBox(
+            width: _scalarFieldWidth(parameter),
             child: _EffectParameterNumericValueField(
               parameter: parameter,
               value: _displayNumber(parameter, effectParameterNumberValue(value)),
@@ -202,7 +221,7 @@ class _EffectParameterNumericValueFieldState
       ),
       min: _displayLimit(widget.parameter, widget.parameter.min),
       max: _displayLimit(widget.parameter, widget.parameter.max),
-      textAlign: TextAlign.right,
+      textAlign: TextAlign.left,
       inlineEditing: true,
       trimTrailingZeros: true,
       style: TextStyle(color: colors.editorValueText, fontSize: 11),
@@ -275,7 +294,7 @@ class _EffectParameterTextValueFieldState
             : ColorScheme.of(context).mutedForeground.withValues(alpha: 0.55),
         fontSize: 11,
       ),
-      textAlign: TextAlign.right,
+      textAlign: TextAlign.left,
       onSubmitted: widget.onSubmitted,
     );
   }
@@ -418,6 +437,15 @@ double _displayStep(
 }) {
   final baseStep = value ?? (isInt ? 1.0 : 0.01);
   return parameter.type == 'percent' ? baseStep * 100.0 : baseStep;
+}
+
+double _scalarFieldWidth(EngineEffectParameter parameter) {
+  return switch (parameter.type) {
+    'percent' => 36,
+    'angle' => 40,
+    'int' => 40,
+    _ => 44,
+  };
 }
 
 ColorDerivative _colorDerivativeFromLinear(List<double> value) {
