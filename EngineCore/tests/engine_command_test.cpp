@@ -526,6 +526,32 @@ struct PropertyAnimationAddressCommandPayloadV1ForTest {
     }
 };
 
+struct PropertyAnimationAddressCommandPayloadV2ForTest {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = 2u;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::uint32_t domain = 0u;
+    std::uint32_t slot_index = 0u;
+    std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(
+            self.version,
+            self.composition_id,
+            self.layer_id,
+            self.domain,
+            self.slot_index,
+            self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id);
+    }
+};
+
 struct SetPropertyKeyframeCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
@@ -4900,6 +4926,132 @@ TEST_F(EngineCommandFixture, PropertyAnimationCommandsUpdateTimelineSnapshot) {
     EXPECT_EQ(timeline.animated_property_group_count, 0u);
     EXPECT_EQ(timeline.animated_property_channel_count, 0u);
     EXPECT_EQ(timeline.keyframe_count, 0u);
+}
+
+TEST_F(EngineCommandFixture, LayerEffectAnimationToggleUpdatesTimelineSnapshot) {
+    create_engine();
+
+    EngineCompositionSettingsParams create_params =
+        engine_composition_settings_params_defaults_v1();
+    create_params.width = 64u;
+    create_params.height = 48u;
+    create_params.duration_frames = 24u;
+    ASSERT_EQ(engine_create_project(m_handle, &create_params), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineLayerCreateParams layer_params =
+        engine_layer_create_params_defaults_v1();
+    layer_params.composition_id = 1u;
+    std::uint32_t layer_id = 0u;
+    ASSERT_EQ(
+        engine_create_raster_layer(m_handle, &layer_params, &layer_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 4), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineAddLayerEffectParams add_effect_params =
+        engine_add_layer_effect_params_defaults_v1();
+    add_effect_params.composition_id = 1u;
+    add_effect_params.layer_id = layer_id;
+    add_effect_params.package_id = "app.effects.fast_blur";
+    std::uint64_t effect_instance_id = 0u;
+    ASSERT_EQ(
+        engine_add_layer_effect(m_handle, &add_effect_params, &effect_instance_id),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_NE(effect_instance_id, 0u);
+
+    ASSERT_EQ(
+        post_test_status_command(
+            m_handle,
+            ENGINE_COMMAND_TOGGLE_PROPERTY_ANIMATION,
+            PropertyAnimationAddressCommandPayloadV2ForTest{
+                2u,
+                1u,
+                layer_id,
+                static_cast<std::uint32_t>(
+                    AnimationAPP::PropertyDomain::LayerEffect),
+                0u,
+                0u,
+                effect_instance_id,
+                "radiusX"}),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EngineCompositionTimeline timeline =
+        engine_composition_timeline_defaults_v1();
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            nullptr,
+            0u),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    ASSERT_EQ(timeline.animated_property_group_count, 1u);
+    ASSERT_EQ(timeline.animated_property_channel_count, 1u);
+    ASSERT_EQ(timeline.keyframe_count, 1u);
+
+    std::vector<EngineAnimatedPropertyGroup> groups(
+        timeline.animated_property_group_count,
+        engine_animated_property_group_defaults_v1());
+    std::vector<EngineAnimatedPropertyChannel> channels(
+        timeline.animated_property_channel_count,
+        engine_animated_property_channel_defaults_v1());
+    std::vector<EngineAnimationKeyframeSummary> keyframes(
+        timeline.keyframe_count,
+        engine_animation_keyframe_summary_defaults_v1());
+    ASSERT_EQ(
+        engine_get_composition_timeline(
+            m_handle,
+            1u,
+            &timeline,
+            nullptr,
+            0u,
+            nullptr,
+            0u,
+            groups.data(),
+            static_cast<std::uint32_t>(groups.size()),
+            channels.data(),
+            static_cast<std::uint32_t>(channels.size()),
+            keyframes.data(),
+            static_cast<std::uint32_t>(keyframes.size())),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_EQ(
+        groups[0].domain,
+        static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffect));
+    EXPECT_EQ(groups[0].layer_id, layer_id);
+    EXPECT_EQ(groups[0].slot_index, 0u);
+    EXPECT_EQ(groups[0].channel_count, 1u);
+    EXPECT_EQ(groups[0].reserved0, effect_instance_id);
+
+    ASSERT_EQ(channels.size(), 1u);
+    EXPECT_EQ(
+        channels[0].domain,
+        static_cast<std::uint32_t>(AnimationAPP::PropertyDomain::LayerEffect));
+    EXPECT_EQ(channels[0].component_index, 0u);
+    EXPECT_EQ(channels[0].keyframe_count, 1u);
+    EXPECT_EQ(
+        static_cast<std::uint64_t>(channels[0].reserved0),
+        effect_instance_id & 0xffffffffu);
+
+    ASSERT_EQ(keyframes.size(), 1u);
+    EXPECT_EQ(keyframes[0].frame_index, 4);
+    EXPECT_FLOAT_EQ(keyframes[0].value, 1.0f);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {

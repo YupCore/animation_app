@@ -14,6 +14,17 @@ enum AnimatedPropertyGroupLayout { inspector, timelineTree }
 
 const double _timelineKeyframeClusterWidth = 46;
 
+enum AnimatedPropertyIconActionTone { accent, neutral }
+
+Color _animatedPropertyHoverSurface(ColorScheme colors) =>
+    colors.editorControlSurfaceRaised.withValues(alpha: 0.95);
+
+Color _animatedPropertyDisabledForeground(ColorScheme colors) =>
+    colors.mutedForeground.withValues(alpha: 0.45);
+
+Color _animatedPropertyNeutralForeground(ColorScheme colors) =>
+    colors.foreground.withValues(alpha: 0.88);
+
 class AnimatedPropertyState {
   const AnimatedPropertyState({
     this.animated = false,
@@ -370,6 +381,7 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                                   enabled:
                                       propertyState.canJumpToPreviousKey &&
                                       onPreviousKey != null,
+                                  tone: AnimatedPropertyIconActionTone.neutral,
                                   onPressed: onPreviousKey,
                                   child: const Icon(
                                     LucideIcons.chevronLeft,
@@ -386,10 +398,13 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                                       propertyState.animated &&
                                       keyframeActionEnabled &&
                                       onToggleKeyframe != null,
-                                  selected: propertyState.keyAtCurrentFrame,
+                                  tone: AnimatedPropertyIconActionTone.neutral,
                                   onPressed: onToggleKeyframe,
                                   child: keyframeIcon ??
-                                      const _AnimatedPropertyDiamondIcon(),
+                                      _AnimatedPropertyDiamondIcon(
+                                        filled:
+                                            propertyState.keyAtCurrentFrame,
+                                      ),
                                 ),
                               if (onNextKey != null)
                                 AnimatedPropertyIconAction(
@@ -398,6 +413,7 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                                   enabled:
                                       propertyState.canJumpToNextKey &&
                                       onNextKey != null,
+                                  tone: AnimatedPropertyIconActionTone.neutral,
                                   onPressed: onNextKey,
                                   child: const Icon(
                                     LucideIcons.chevronRight,
@@ -466,7 +482,7 @@ class _AnimatedPropertyTextActionState
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
           decoration: BoxDecoration(
             color: _hovered && enabled
-                ? colors.editorValueText.withValues(alpha: 0.12)
+                ? _animatedPropertyHoverSurface(colors)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(AppDims.radiusSm),
           ),
@@ -510,8 +526,8 @@ class _AnimatedPropertyStopwatchActionState
     final iconColor = widget.animated
         ? colors.editorValueText
         : enabled
-        ? colors.foreground.withValues(alpha: 0.88)
-        : colors.mutedForeground.withValues(alpha: 0.45);
+        ? _animatedPropertyNeutralForeground(colors)
+        : _animatedPropertyDisabledForeground(colors);
     final body = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) {
@@ -534,7 +550,7 @@ class _AnimatedPropertyStopwatchActionState
           height: 16,
           decoration: BoxDecoration(
             color: _hovered && enabled
-                ? colors.editorControlSurfaceRaised.withValues(alpha: 0.95)
+                ? _animatedPropertyHoverSurface(colors)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(AppDims.radiusSm),
           ),
@@ -566,6 +582,7 @@ class AnimatedPropertyIconAction extends StatefulWidget {
     required this.child,
     this.tooltip,
     this.selected = false,
+    this.tone = AnimatedPropertyIconActionTone.accent,
     this.width = 14,
     super.key,
   });
@@ -575,6 +592,7 @@ class AnimatedPropertyIconAction extends StatefulWidget {
   final Widget child;
   final String? tooltip;
   final bool selected;
+  final AnimatedPropertyIconActionTone tone;
   final double width;
 
   @override
@@ -593,8 +611,15 @@ class _AnimatedPropertyIconActionState
     final background = widget.selected
         ? Color.lerp(colors.editorControlSurfaceRaised, colors.primary, 0.5)!
         : _hovered && enabled
-        ? colors.editorValueText.withValues(alpha: 0.12)
+        ? _animatedPropertyHoverSurface(colors)
         : Colors.transparent;
+    final enabledColor = switch (widget.tone) {
+      AnimatedPropertyIconActionTone.accent => _hovered
+          ? colors.primary
+          : colors.editorValueText,
+      AnimatedPropertyIconActionTone.neutral =>
+        _animatedPropertyNeutralForeground(colors),
+    };
     final body = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) {
@@ -624,8 +649,8 @@ class _AnimatedPropertyIconActionState
               color: widget.selected
                   ? colors.foreground
                   : enabled
-                  ? (_hovered ? colors.primary : colors.editorValueText)
-                  : colors.mutedForeground.withValues(alpha: 0.45),
+                  ? enabledColor
+                  : _animatedPropertyDisabledForeground(colors),
               size: 11,
             ),
             child: Center(child: widget.child),
@@ -752,19 +777,22 @@ class _AnimatedPropertyNumericFieldState
 }
 
 class _AnimatedPropertyDiamondIcon extends StatelessWidget {
-  const _AnimatedPropertyDiamondIcon();
+  const _AnimatedPropertyDiamondIcon({this.filled = false});
+
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final strokeColor = filled ? colors.editorValueText : colors.foreground;
     return Transform.rotate(
       angle: 0.7853981633974483,
       child: Container(
         width: 7,
         height: 7,
         decoration: BoxDecoration(
-          color: Colors.transparent,
-          border: Border.all(color: colors.foreground, width: 1),
+          color: filled ? colors.editorValueText : Colors.transparent,
+          border: Border.all(color: strokeColor, width: 1),
         ),
       ),
     );
