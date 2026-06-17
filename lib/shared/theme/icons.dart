@@ -29,4 +29,5 @@ class CustomIcon {
   static const String lock = '$_iconPath/ic_lock.svg';
   static const String eyeHalfObscured = '$_iconPath/ic_eye_half_obscured.svg';
   static const String stopwatch = '$_iconPath/ic_stopwatch.svg';
+  static const String stopwatchNoHand = '$_iconPath/ic_stopwatch_no_hand.svg';
 }

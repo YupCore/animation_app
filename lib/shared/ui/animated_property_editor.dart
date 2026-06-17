@@ -306,24 +306,15 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                 child: Row(
                   children: [
                     if (showStopwatch)
-                      AnimatedPropertyIconAction(
+                      AnimatedPropertyStopwatchAction(
                         key: animationButtonKey,
                         tooltip: propertyState.animated
                             ? 'Disable animation'
                             : 'Enable animation',
                         enabled:
                             animationActionEnabled && onToggleAnimation != null,
-                        selected: propertyState.animated,
+                        animated: propertyState.animated,
                         onPressed: onToggleAnimation,
-                        child: SvgPicture.asset(
-                          CustomIcon.stopwatch,
-                          width: 12,
-                          height: 12,
-                          colorFilter: const ColorFilter.mode(
-                            Color(0xFFFFFFFF),
-                            BlendMode.srcIn,
-                          ),
-                        ),
                       ),
                     if (showStopwatch) const SizedBox(width: 2),
                     Expanded(
@@ -452,6 +443,85 @@ class _AnimatedPropertyTextActionState
         ),
       ),
     );
+  }
+}
+
+class AnimatedPropertyStopwatchAction extends StatefulWidget {
+  const AnimatedPropertyStopwatchAction({
+    super.key,
+    required this.enabled,
+    required this.animated,
+    required this.onPressed,
+    this.tooltip,
+  });
+
+  final bool enabled;
+  final bool animated;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+
+  @override
+  State<AnimatedPropertyStopwatchAction> createState() =>
+      _AnimatedPropertyStopwatchActionState();
+}
+
+class _AnimatedPropertyStopwatchActionState
+    extends State<AnimatedPropertyStopwatchAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
+    final enabled = widget.enabled && widget.onPressed != null;
+    final iconColor = widget.animated
+        ? colors.editorValueText
+        : enabled
+        ? colors.foreground.withValues(alpha: 0.88)
+        : colors.mutedForeground.withValues(alpha: 0.45);
+    final body = MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) {
+        if (enabled) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 80),
+          curve: Curves.easeOut,
+          width: 14,
+          height: 16,
+          decoration: BoxDecoration(
+            color: _hovered && enabled
+                ? colors.editorControlSurfaceRaised.withValues(alpha: 0.95)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDims.radiusSm),
+          ),
+          child: Center(
+            child: SvgPicture.asset(
+              widget.animated
+                  ? CustomIcon.stopwatch
+                  : CustomIcon.stopwatchNoHand,
+              width: 12,
+              height: 12,
+              colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tooltip = widget.tooltip;
+    if (tooltip == null || tooltip.isEmpty) {
+      return body;
+    }
+    return AppTooltip(message: tooltip, child: body);
   }
 }
 

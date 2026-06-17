@@ -76,7 +76,7 @@ class _ParameterRowState extends State<_ParameterRow> {
   void initState() {
     super.initState();
     _controller = TextEditingController(text: _stringValue(widget.value));
-    _sliderExpanded = _supportsExpandedSlider;
+    _sliderExpanded = false;
   }
 
   @override
@@ -88,8 +88,6 @@ class _ParameterRowState extends State<_ParameterRow> {
     }
     if (!_supportsExpandedSlider) {
       _sliderExpanded = false;
-    } else if (!oldWidget.enabled && widget.enabled && !_sliderExpanded) {
-      _sliderExpanded = true;
     }
     if (!widget.enabled || !widget.parameter.animatable) {
       _animationEnabled = false;
@@ -160,53 +158,50 @@ class _ParameterRowState extends State<_ParameterRow> {
           if (showSlider)
             Padding(
               padding: const EdgeInsets.only(left: 24, top: 4),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: 34,
-                    child: Text(
-                      minLabel,
-                      textAlign: TextAlign.left,
-                      style: TextStyle(
-                        color: colors.mutedForeground,
-                        fontSize: 10,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppDims.gapSm),
-                  Expanded(
-                    child: SizedBox(
-                      height: 14,
-                      child: _EffectMiniSlider(
-                        value: _displayNumber(_numberValue(widget.value)),
-                        min:
-                            _displayLimit(widget.parameter.min) ??
-                            widget.parameter.min!,
-                        max:
-                            _displayLimit(widget.parameter.max) ??
-                            widget.parameter.max!,
-                        step: _displayStep(
-                          widget.parameter.step,
-                          isInt: widget.parameter.type == 'int',
+                  Row(
+                    children: [
+                      Text(
+                        minLabel,
+                        textAlign: TextAlign.left,
+                        style: TextStyle(
+                          color: colors.foreground.withValues(alpha: 0.92),
+                          fontSize: 10,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        enabled: widget.enabled,
-                        onChanged: _previewNumber,
-                        onChangeEnd: _commitScalarNumber,
                       ),
-                    ),
+                      const Spacer(),
+                      Text(
+                        maxLabel,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: colors.foreground.withValues(alpha: 0.92),
+                          fontSize: 10,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AppDims.gapSm),
+                  const SizedBox(height: 2),
                   SizedBox(
-                    width: 34,
-                    child: Text(
-                      maxLabel,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        color: colors.mutedForeground,
-                        fontSize: 10,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 14,
+                    child: _EffectMiniSlider(
+                      value: _displayNumber(_numberValue(widget.value)),
+                      min:
+                          _displayLimit(widget.parameter.min) ??
+                          widget.parameter.min!,
+                      max:
+                          _displayLimit(widget.parameter.max) ??
+                          widget.parameter.max!,
+                      step: _displayStep(
+                        widget.parameter.step,
+                        isInt: widget.parameter.type == 'int',
                       ),
+                      enabled: widget.enabled,
+                      onChanged: _previewNumber,
+                      onChangeEnd: _commitScalarNumber,
                     ),
                   ),
                 ],
@@ -459,19 +454,13 @@ class _ParameterRowState extends State<_ParameterRow> {
   }
 
   Widget _buildAnimationButton(BuildContext context) {
-    return AnimatedPropertyIconAction(
+    return AnimatedPropertyStopwatchAction(
       tooltip: _animationEnabled ? 'Disable animation' : 'Enable animation',
       enabled: widget.enabled && widget.parameter.animatable,
-      selected: _animationEnabled,
+      animated: _animationEnabled,
       onPressed: widget.enabled && widget.parameter.animatable
           ? () => setState(() => _animationEnabled = !_animationEnabled)
           : null,
-      child: SvgPicture.asset(
-        CustomIcon.stopwatch,
-        width: 12,
-        height: 12,
-        colorFilter: const ColorFilter.mode(Color(0xFFFFFFFF), BlendMode.srcIn),
-      ),
     );
   }
 }
