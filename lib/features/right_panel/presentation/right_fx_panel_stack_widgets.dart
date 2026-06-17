@@ -80,6 +80,10 @@ class _EffectCardState extends State<_EffectCard> {
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
     final package = widget.package;
+    final defaultParameters = package?.defaultParameterMap();
+    final canResetAll =
+        defaultParameters != null &&
+        !_parameterMapsEqual(widget.effect.parameters, defaultParameters);
     return Container(
       decoration: BoxDecoration(
         color: widget.dragging
@@ -172,6 +176,14 @@ class _EffectCardState extends State<_EffectCard> {
                       ).small.semiBold(),
                     ),
                   ),
+                  if (package != null) ...[
+                    AnimatedPropertyTextAction(
+                      label: 'Reset',
+                      enabled: !widget.readOnly && canResetAll,
+                      onPressed: () => widget.onChanged(defaultParameters!),
+                    ),
+                    const SizedBox(width: AppDims.gapMd),
+                  ],
                   if (package != null) ...[
                     _EffectCategoryTag(label: _effectTagLabel(package)),
                     const SizedBox(width: AppDims.gapLg),

@@ -69,11 +69,14 @@ class _ParameterRow extends StatefulWidget {
 
 class _ParameterRowState extends State<_ParameterRow> {
   late final TextEditingController _controller;
+  late bool _sliderExpanded;
+  bool _animationEnabled = false;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: _stringValue(widget.value));
+    _sliderExpanded = _supportsExpandedSlider;
   }
 
   @override
@@ -82,6 +85,14 @@ class _ParameterRowState extends State<_ParameterRow> {
     final text = _stringValue(widget.value);
     if (_controller.text != text) {
       _controller.text = text;
+    }
+    if (!_supportsExpandedSlider) {
+      _sliderExpanded = false;
+    } else if (!oldWidget.enabled && widget.enabled && !_sliderExpanded) {
+      _sliderExpanded = true;
+    }
+    if (!widget.enabled || !widget.parameter.animatable) {
+      _animationEnabled = false;
     }
   }
 
@@ -94,34 +105,136 @@ class _ParameterRowState extends State<_ParameterRow> {
   @override
   Widget build(BuildContext context) {
     final colors = ColorScheme.of(context);
+    final showSlider = _sliderExpanded && _supportsExpandedSlider;
+    final minLabel = _sliderLabel(widget.parameter.min);
+    final maxLabel = _sliderLabel(widget.parameter.max);
     return Padding(
       padding: const EdgeInsets.only(top: AppDims.gapSm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              widget.parameter.label,
-              style: TextStyle(
-                color: widget.enabled
-                    ? colors.foreground
-                    : colors.mutedForeground.withValues(alpha: 0.7),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 14,
+                child: _supportsExpandedSlider
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            setState(() => _sliderExpanded = !_sliderExpanded),
+                        child: Icon(
+                          _sliderExpanded
+                              ? LucideIcons.chevronDown
+                              : LucideIcons.chevronRight,
+                          size: 12,
+                          color: widget.enabled
+                              ? colors.mutedForeground
+                              : colors.mutedForeground.withValues(alpha: 0.45),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
-            ).small,
+              const SizedBox(width: 2),
+              _buildAnimationButton(context),
+              const SizedBox(width: AppDims.gapSm),
+              Expanded(
+                child: Text(
+                  widget.parameter.label,
+                  style: TextStyle(
+                    color: widget.enabled
+                        ? colors.foreground
+                        : colors.mutedForeground.withValues(alpha: 0.7),
+                  ),
+                ).small,
+              ),
+              SizedBox(width: _controlWidth, child: _control(context)),
+              const SizedBox(width: AppDims.gapSm),
+              AnimatedPropertyTextAction(
+                label: 'Reset',
+                enabled: widget.enabled && !_valueEqualsDefault(),
+                onPressed: () => _commit(widget.parameter.defaultValue),
+              ),
+            ],
           ),
-          SizedBox(width: _controlWidth, child: _control(context)),
-          const SizedBox(width: AppDims.gapSm),
-          Button.ghost(
-            enabled: widget.enabled && !_valueEqualsDefault(),
-            onPressed: () => _commit(widget.parameter.defaultValue),
-            child: const Text('Reset').xSmall,
-          ),
+          if (showSlider)
+            Padding(
+              padding: const EdgeInsets.only(left: 24, top: 4),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 34,
+                    child: Text(
+                      minLabel,
+                      textAlign: TextAlign.left,
+                      style: TextStyle(
+                        color: colors.mutedForeground,
+                        fontSize: 10,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppDims.gapSm),
+                  Expanded(
+                    child: SizedBox(
+                      height: 14,
+                      child: _EffectMiniSlider(
+                        value: _displayNumber(_numberValue(widget.value)),
+                        min:
+                            _displayLimit(widget.parameter.min) ??
+                            widget.parameter.min!,
+                        max:
+                            _displayLimit(widget.parameter.max) ??
+                            widget.parameter.max!,
+                        step: _displayStep(
+                          widget.parameter.step,
+                          isInt: widget.parameter.type == 'int',
+                        ),
+                        enabled: widget.enabled,
+                        onChanged: _previewNumber,
+                        onChangeEnd: _commitScalarNumber,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppDims.gapSm),
+                  SizedBox(
+                    width: 34,
+                    child: Text(
+                      maxLabel,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: colors.mutedForeground,
+                        fontSize: 10,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  double get _controlWidth => widget.parameter.type == 'vec2' ? 168 : 132;
+  double get _controlWidth => switch (widget.parameter.type) {
+    'bool' => 44,
+    'vec2' => 132,
+    'color' => 64,
+    _ => 88,
+  };
+
+  bool get _supportsExpandedSlider {
+    final type = widget.parameter.type;
+    final min = widget.parameter.min;
+    final max = widget.parameter.max;
+    final isScalarNumeric =
+        type == 'float' ||
+        type == 'int' ||
+        type == 'angle' ||
+        type == 'percent';
+    return isScalarNumeric && min != null && max != null && min < max;
+  }
 
   Widget _control(BuildContext context) {
     if (widget.parameter.type == 'bool') {
@@ -199,6 +312,13 @@ class _ParameterRowState extends State<_ParameterRow> {
     return TextField(
       controller: _controller,
       enabled: widget.enabled,
+      style: TextStyle(
+        color: widget.enabled
+            ? ColorScheme.of(context).editorValueText
+            : ColorScheme.of(context).mutedForeground.withValues(alpha: 0.55),
+        fontSize: 11,
+      ),
+      textAlign: TextAlign.right,
       onSubmitted: (value) => _commit(_parse(value)),
     );
   }
@@ -219,7 +339,7 @@ class _ParameterRowState extends State<_ParameterRow> {
       _commit(List<double>.unmodifiable(values));
     }
 
-    final field = Row(
+    return Row(
       children: [
         Expanded(
           child: _EffectNumericField(
@@ -237,30 +357,6 @@ class _ParameterRowState extends State<_ParameterRow> {
           const SizedBox(width: 4),
           Text(suffix).xSmall.muted,
         ],
-      ],
-    );
-    final min = parameter.min;
-    final max = parameter.max;
-    if (index != null || isInt || min == null || max == null || min >= max) {
-      return field;
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        field,
-        const SizedBox(height: 4),
-        SizedBox(
-          height: 14,
-          child: _EffectMiniSlider(
-            value: value,
-            min: _displayLimit(min) ?? min,
-            max: _displayLimit(max) ?? max,
-            step: _displayStep(parameter.step, isInt: isInt),
-            enabled: widget.enabled,
-            onChanged: (next) => _previewNumber(next, index: index),
-            onChangeEnd: commit,
-          ),
-        ),
       ],
     );
   }
@@ -305,6 +401,13 @@ class _ParameterRowState extends State<_ParameterRow> {
     _preview(List<double>.unmodifiable(values));
   }
 
+  void _commitScalarNumber(double parsed) {
+    final storageValue = _storageNumber(parsed);
+    _commit(
+      widget.parameter.type == 'int' ? storageValue.round() : storageValue,
+    );
+  }
+
   String _stringValue(Object? value) {
     if (value is double) {
       return _formatNumber(_displayNumber(value));
@@ -343,6 +446,33 @@ class _ParameterRowState extends State<_ParameterRow> {
   double _displayStep(double? value, {required bool isInt}) {
     final baseStep = value ?? (isInt ? 1.0 : 0.01);
     return widget.parameter.type == 'percent' ? baseStep * 100.0 : baseStep;
+  }
+
+  String _sliderLabel(double? value) {
+    final displayed = _displayLimit(value);
+    if (displayed == null) {
+      return '';
+    }
+    return displayed
+        .toStringAsFixed(widget.parameter.type == 'int' ? 0 : 1)
+        .replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Widget _buildAnimationButton(BuildContext context) {
+    return AnimatedPropertyIconAction(
+      tooltip: _animationEnabled ? 'Disable animation' : 'Enable animation',
+      enabled: widget.enabled && widget.parameter.animatable,
+      selected: _animationEnabled,
+      onPressed: widget.enabled && widget.parameter.animatable
+          ? () => setState(() => _animationEnabled = !_animationEnabled)
+          : null,
+      child: SvgPicture.asset(
+        CustomIcon.stopwatch,
+        width: 12,
+        height: 12,
+        colorFilter: const ColorFilter.mode(Color(0xFFFFFFFF), BlendMode.srcIn),
+      ),
+    );
   }
 }
 
@@ -397,6 +527,7 @@ class _EffectNumericFieldState extends State<_EffectNumericField> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.of(context);
     return DragInputField(
       controller: _controller,
       enabled: widget.enabled,
@@ -407,6 +538,9 @@ class _EffectNumericFieldState extends State<_EffectNumericField> {
       max: widget.max,
       textAlign: TextAlign.right,
       inlineEditing: true,
+      trimTrailingZeros: true,
+      style: TextStyle(color: colors.editorValueText, fontSize: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
       onChanged: (_) {},
       onSubmitted: (text) {
         final parsed = double.tryParse(text.trim());

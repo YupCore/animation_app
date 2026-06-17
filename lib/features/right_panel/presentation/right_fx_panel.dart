@@ -10,11 +10,14 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
 import 'package:animation_app/shared/theme/app_dimensions.dart';
+import 'package:animation_app/shared/theme/icons.dart';
+import 'package:animation_app/shared/ui/animated_property_editor.dart';
 import 'package:animation_app/shared/ui/color_picker/color_picker_panel.dart';
 import 'package:animation_app/shared/ui/drag_input_field.dart';
 import 'package:animation_app/shared/ui/editor_switch.dart';
 import 'package:flutter/material.dart' as m;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 part 'right_fx_panel_stack_widgets.dart';
@@ -58,6 +61,7 @@ class RightFxPanel extends ConsumerStatefulWidget {
 }
 
 class _RightFxPanelState extends ConsumerState<RightFxPanel> {
+  late final EngineService _engine;
   List<EngineEffectPackageInfo> _packages = const [];
   EngineLayerEffectStackSnapshot? _stack;
   String? _error;
@@ -73,6 +77,7 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
   @override
   void initState() {
     super.initState();
+    _engine = ref.read(engineServiceProvider.notifier);
     ref.listenManual(
       timelinePanelControllerProvider.select(
         (state) => (state.activeCompositionId, state.activeLayerId),
@@ -147,10 +152,10 @@ class _RightFxPanelState extends ConsumerState<RightFxPanel> {
 
   @override
   void dispose() {
-    releaseNativeUndoTokenBestEffort(
-      ref.read(engineServiceProvider.notifier),
-      _pendingEffectDraft?.beforeToken,
-    );
+    final beforeToken = _pendingEffectDraft?.beforeToken;
+    if (beforeToken != null) {
+      releaseNativeUndoTokenBestEffort(_engine, beforeToken);
+    }
     _pendingEffectDraft = null;
     super.dispose();
   }
