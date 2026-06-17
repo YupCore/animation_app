@@ -1612,7 +1612,20 @@ namespace AnimationAPP {
 
             GlHelpers::bindDefaultFramebuffer();
             render_debug_log_gl_errors("PaintLayerRuntime::update paint/composite");
+            const bool needs_size_fade_rerender =
+                m_brushToolState->settings().sizeFade.forceFadeOut &&
+                std::abs(m_brushToolState->settings().sizeFade.end - 1.0f) > 0.001f;
+            const bool needs_opacity_fade_rerender =
+                m_brushToolState->settings().opacityFade.forceFadeOut &&
+                std::abs(m_brushToolState->settings().opacityFade.end - 1.0f) > 0.001f;
+            const bool defer_bounded_flush_for_end_fade =
+                usesBoundedWorkspace() &&
+                m_strokeState.finishingStroke &&
+                m_strokeState.needsFadeOut &&
+                !m_strokeState.strokeStamps.empty() &&
+                (needs_size_fade_rerender || needs_opacity_fade_rerender);
             if (usesBoundedWorkspace() &&
+                !defer_bounded_flush_for_end_fade &&
                 !m_workspaceWindow.flushDirtyRect(layer_dirty, &m_strokeTileHistory, &result)) {
                 ENGINE_LOG("PaintLayerRuntime::update - failed to flush bounded workspace");
                 return result;
