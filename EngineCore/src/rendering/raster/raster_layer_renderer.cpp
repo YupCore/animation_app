@@ -2,6 +2,7 @@
 
 #include "common/numeric_utils.h"
 #include "common/log.h"
+#include "project/composition.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/layer_mask_source_resolver.h"
@@ -178,6 +179,9 @@ bool RasterLayerRenderer::renderLayer(
                     request.cache,
                     &post_effect_key,
                     mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
+                    nullptr,
+                    request.composition ? request.composition->fps_num : 0u,
+                    request.composition ? request.composition->fps_den : 0u,
                 },
                 source.render_transform,
                 out_items)) {

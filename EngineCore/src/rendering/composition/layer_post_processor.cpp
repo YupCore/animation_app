@@ -518,6 +518,8 @@ bool LayerPostProcessor::executeEffectStage(
   if (!executeEffectChain(
           *request.layer,
           request.frame,
+          request.composition_fps_num,
+          request.composition_fps_den,
           *input_framebuffer,
           backdrop_framebuffer,
           mask_framebuffer,
@@ -755,6 +757,8 @@ bool LayerPostProcessor::updatePreviousFrameHistory(
 bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
     FrameTime frame,
+    std::uint32_t composition_fps_num,
+    std::uint32_t composition_fps_den,
     const Framebuffer& layer_source,
     const Framebuffer* backdrop_framebuffer,
     const Framebuffer* mask_framebuffer,
@@ -886,10 +890,15 @@ bool LayerPostProcessor::executeEffectChain(
       execute_request.images.previous = previous_input;
       execute_request.images.scratch_buffers = &instance.scratch_buffers;
       execute_request.time.time_seconds =
-          static_cast<float>(frame.to_seconds(60u, 1u));
+          static_cast<float>(
+              frame.to_seconds(composition_fps_num, composition_fps_den));
       execute_request.time.frame_index =
           static_cast<std::int32_t>(frame.frame_index);
-      execute_request.time.frame_rate = 60.0f;
+      execute_request.time.frame_rate =
+          composition_fps_num > 0u && composition_fps_den > 0u
+              ? static_cast<float>(composition_fps_num) /
+                    static_cast<float>(composition_fps_den)
+              : 0.0f;
       execute_request.output = operation_output;
       if (!m_effect_executor->execute(execute_request)) {
         return false;

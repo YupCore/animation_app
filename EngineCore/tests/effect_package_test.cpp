@@ -146,7 +146,7 @@ TEST(EffectPackageTest, LoadBadSchemaVersionFails) {
       minimal_manifest_with_operations(
           "[{"
           "\"id\":\"main\","
-          "\"op\":\"shader\","
+          "\"op\":\"draw\","
           "\"program\":\"main\","
           "\"samples\":{\"source\":\"input\"},"
           "\"output\":\"output\""
@@ -181,7 +181,7 @@ TEST(EffectPackageTest, LoadDuplicateParameterIdFails) {
       "  ],\n"
       "  \"programs\": {\"main\": {\"fragment\": \"shaders/main.frag\"}},\n"
       "  \"implementation\": {\"operations\": [\n"
-      "    {\"id\":\"main\",\"op\":\"shader\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
+      "    {\"id\":\"main\",\"op\":\"draw\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
       "  ]}\n"
       "}\n");
   const auto diagnostics =
@@ -201,7 +201,7 @@ TEST(EffectPackageTest, LoadPathEscapeFails) {
       "  \"parameterGroups\": [],\n"
       "  \"programs\": {\"main\": {\"fragment\": \"../escape.frag\"}},\n"
       "  \"implementation\": {\"operations\": [\n"
-      "    {\"id\":\"main\",\"op\":\"shader\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
+      "    {\"id\":\"main\",\"op\":\"draw\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
       "  ]}\n"
       "}\n");
   const auto diagnostics =
@@ -217,7 +217,7 @@ TEST(EffectPackageTest, LoadIncludeCycleFails) {
       minimal_manifest_with_operations(
           "[{"
           "\"id\":\"main\","
-          "\"op\":\"shader\","
+          "\"op\":\"draw\","
           "\"program\":\"main\","
           "\"samples\":{\"source\":\"input\"},"
           "\"output\":\"output\""
@@ -237,7 +237,7 @@ TEST(EffectPackageTest, LoadMissingShaderFileFails) {
       minimal_manifest_with_operations(
           "[{"
           "\"id\":\"main\","
-          "\"op\":\"shader\","
+          "\"op\":\"draw\","
           "\"program\":\"main\","
           "\"samples\":{\"source\":\"input\"},"
           "\"output\":\"output\""
@@ -272,7 +272,7 @@ TEST(EffectPackageTest, LoadEnumDefaultMismatchFails) {
       "  ],\n"
       "  \"programs\": {\"main\": {\"fragment\": \"shaders/main.frag\"}},\n"
       "  \"implementation\": {\"operations\": [\n"
-      "    {\"id\":\"main\",\"op\":\"shader\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
+      "    {\"id\":\"main\",\"op\":\"draw\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
       "  ]}\n"
       "}\n");
   const auto diagnostics =
@@ -289,7 +289,7 @@ TEST(EffectPackageTest, LoadUnknownParamRefFails) {
           "["
           "  {"
           "    \"id\":\"blur\","
-          "    \"op\":\"shader\","
+          "    \"op\":\"draw\","
           "    \"program\":\"main\","
           "    \"samples\":{\"source\":\"input\"},"
           "    \"settings\":{\"radius\":\"$missing\"},"
@@ -309,7 +309,7 @@ TEST(EffectPackageTest, LoadUnknownAssetRefFails) {
       minimal_manifest_with_operations(
           "[{"
           "\"id\":\"main\","
-          "\"op\":\"shader\","
+          "\"op\":\"draw\","
           "\"program\":\"main\","
           "\"samples\":{\"source\":\"input\",\"grunge\":\"asset.nope\"},"
           "\"output\":\"output\""
@@ -326,7 +326,7 @@ TEST(EffectPackageTest, LoadUnknownScratchRefFails) {
       minimal_manifest_with_operations(
           "[{"
           "\"id\":\"main\","
-          "\"op\":\"shader\","
+          "\"op\":\"draw\","
           "\"program\":\"main\","
           "\"samples\":{\"source\":\"scratch.nope\"},"
           "\"output\":\"output\""
@@ -372,7 +372,7 @@ TEST(EffectPackageTest, LoadUniformNameCollisionFails) {
       "  ],\n"
       "  \"programs\": {\"main\": {\"fragment\": \"shaders/main.frag\"}},\n"
       "  \"implementation\": {\"operations\": [\n"
-      "    {\"id\":\"main\",\"op\":\"shader\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
+      "    {\"id\":\"main\",\"op\":\"draw\",\"program\":\"main\",\"samples\":{\"source\":\"input\"},\"output\":\"output\"}\n"
       "  ]}\n"
       "}\n");
   const auto diagnostics =

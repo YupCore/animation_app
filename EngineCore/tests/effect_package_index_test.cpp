@@ -180,6 +180,34 @@ TEST(EffectPackageIndexTest, PackageHashChangesOnEdit) {
   EXPECT_NE(before_hash, after_package->last_known_package_hash);
 }
 
+TEST(EffectPackageIndexTest, PackageHashChangesOnMeshEdit) {
+  const animationapp_test::ScopedSourceAssetsPath assets_path;
+  TempRoot temp("mesh_hash_changes");
+  const fs::path package_dir = temp.root / "bundled" / "mesh_warp";
+  copy_package(fixture_root("app.effects.mesh_warp"), package_dir);
+
+  AnimationAPP::EffectPackageIndex before;
+  before.rebuild(temp.root / "bundled", temp.root / "user");
+  const AnimationAPP::EffectPackage* before_package =
+      before.find_by_id("app.effects.mesh_warp");
+  ASSERT_NE(before_package, nullptr);
+  ASSERT_EQ(before_package->meshes.size(), 1u);
+  const std::string before_hash = before_package->last_known_package_hash;
+
+  std::string mesh_json = read_text(package_dir / "meshes" / "grid.json");
+  const std::size_t center_pos = mesh_json.find("[0.5, 0.15]");
+  ASSERT_NE(center_pos, std::string::npos);
+  mesh_json.replace(center_pos, std::string("[0.5, 0.15]").size(), "[0.5, 0.2]");
+  write_text(package_dir / "meshes" / "grid.json", mesh_json);
+
+  AnimationAPP::EffectPackageIndex after;
+  after.rebuild(temp.root / "bundled", temp.root / "user");
+  const AnimationAPP::EffectPackage* after_package =
+      after.find_by_id("app.effects.mesh_warp");
+  ASSERT_NE(after_package, nullptr);
+  EXPECT_NE(before_hash, after_package->last_known_package_hash);
+}
+
 TEST(EffectPackageIndexTest, EmptyDirsIgnored) {
   const animationapp_test::ScopedSourceAssetsPath assets_path;
   TempRoot temp("empty_dirs");

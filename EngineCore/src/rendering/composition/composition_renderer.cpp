@@ -604,6 +604,8 @@ bool CompositionRenderer::renderCompositionToTarget(
                         nullptr,
                         mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
                         &adjustment_transform,
+                        composition.fps_num,
+                        composition.fps_den,
                     },
                     &adjusted_output,
                     &steps)) {

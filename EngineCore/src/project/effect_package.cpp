@@ -699,6 +699,24 @@ void from_json(const nlohmann::json& json, EffectAsset& asset) {
   asset.mipmaps = optional_bool_field(json, "mipmaps", false);
 }
 
+void to_json(nlohmann::json& json, const EffectMesh& mesh) {
+  json = nlohmann::json{
+      {"id", mesh.id},
+      {"file", mesh.file.generic_string()},
+  };
+}
+
+void from_json(const nlohmann::json& json, EffectMesh& mesh) {
+  if (!json.is_object()) {
+    throw_field_error("mesh", "must be an object");
+  }
+  mesh.id = required_string_field(json, "id");
+  mesh.file = required_string_field(json, "file");
+  mesh.positions.clear();
+  mesh.uv0.clear();
+  mesh.indices.clear();
+}
+
 void to_json(nlohmann::json& json, const EffectScratchBuffer& scratch) {
   json = nlohmann::json{
       {"id", scratch.id},
@@ -744,7 +762,10 @@ void to_json(nlohmann::json& json, const EffectOperation& operation) {
   json = nlohmann::json::object();
   json["id"] = operation.id;
   json["op"] = operation.op;
+  json["geometry"] = operation.geometry;
   json["samples"] = operation.samples;
+  json["blend"] = operation.blend;
+  json["clear"] = operation.clear;
   json["output"] = operation.output;
   if (operation.program.has_value()) {
     json["program"] = *operation.program;
@@ -778,6 +799,11 @@ void from_json(const nlohmann::json& json, EffectOperation& operation) {
   operation.id = required_string_field(json, "id");
   operation.op = required_string_field(json, "op");
   operation.program = optional_string_field(json, "program");
+  operation.geometry =
+      optional_string_field(json, "geometry").value_or("builtin.fullscreen");
+  operation.blend =
+      optional_string_field(json, "blend").value_or("overwrite");
+  operation.clear = optional_string_field(json, "clear").value_or("none");
   operation.output = required_string_field(json, "output");
 
   if (const auto it = json.find("samples"); it != json.end()) {
@@ -931,6 +957,13 @@ EffectPackage EffectPackage::from_json(const nlohmann::json& json) {
       package.assets = entry.value().get<std::vector<EffectAsset>>();
       continue;
     }
+    if (key == "meshes") {
+      if (!entry.value().is_array()) {
+        throw_field_error("meshes", "must be an array");
+      }
+      package.meshes = entry.value().get<std::vector<EffectMesh>>();
+      continue;
+    }
     if (key == "scratch") {
       if (!entry.value().is_array()) {
         throw_field_error("scratch", "must be an array");
@@ -992,6 +1025,7 @@ void to_json(nlohmann::json& json, const EffectPackage& package) {
       {"timeDependent", package.time_dependent},
       {"parameterGroups", package.parameter_groups},
       {"assets", package.assets},
+      {"meshes", package.meshes},
       {"scratch", package.scratch_buffers},
       {"programs", package.programs},
       {"implementation", package.implementation},

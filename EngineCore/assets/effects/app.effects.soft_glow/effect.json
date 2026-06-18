@@ -59,7 +59,7 @@
     "operations": [
       {
         "id": "blurX",
-        "op": "shader",
+        "op": "draw",
         "program": "blur",
         "samples": {
           "source": "input",
@@ -76,7 +76,7 @@
       },
       {
         "id": "blurY",
-        "op": "shader",
+        "op": "draw",
         "program": "blur",
         "samples": {
           "source": "scratch.blurX",
@@ -93,7 +93,7 @@
       },
       {
         "id": "composite",
-        "op": "shader",
+        "op": "draw",
         "program": "composite",
         "samples": {
           "source": "input",

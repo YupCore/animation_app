@@ -2,6 +2,7 @@
 
 #include "common/log.h"
 #include "common/numeric_utils.h"
+#include "project/composition.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache_key_builders.h"
@@ -154,6 +155,9 @@ bool CompositionLayerRenderer::renderLayer(
                 request.cache,
                 &post_effect_key,
                 mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
+                nullptr,
+                request.parent_composition ? request.parent_composition->fps_num : 0u,
+                request.parent_composition ? request.parent_composition->fps_den : 0u,
             },
             source.render_transform,
             out_items)) {

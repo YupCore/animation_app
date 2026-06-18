@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.mesh_warp",
+  "version": "1.0.0",
+  "name": "Mesh Warp",
+  "parameterGroups": [],
+  "meshes": [
+    {
+      "id": "grid",
+      "file": "meshes/grid.json"
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "warp",
+        "op": "draw",
+        "program": "main",
+        "geometry": "mesh.grid",
+        "samples": {
+          "source": "input"
+        },
+        "output": "output"
+      }
+    ]
+  }
+}

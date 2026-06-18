@@ -209,6 +209,34 @@ bool is_known_sample_reference(
   return false;
 }
 
+bool is_known_geometry_reference(
+    const EffectPackage& package,
+    std::string_view ref) {
+  if (ref == "builtin.fullscreen") {
+    return true;
+  }
+  constexpr std::string_view kMeshPrefix = "mesh.";
+  if (ref.rfind(kMeshPrefix, 0u) != 0u) {
+    return false;
+  }
+  const std::string mesh_id(ref.substr(kMeshPrefix.size()));
+  return std::any_of(
+      package.meshes.begin(),
+      package.meshes.end(),
+      [&](const EffectMesh& mesh) { return mesh.id == mesh_id; });
+}
+
+bool is_known_blend_mode(std::string_view blend) {
+  return blend == "overwrite" || blend == "alphaOver" ||
+         blend == "premultipliedAlphaOver" || blend == "additive" ||
+         blend == "max";
+}
+
+bool is_known_clear_mode(std::string_view clear) {
+  return clear == "none" || clear == "transparent" || clear == "black" ||
+         clear == "white";
+}
+
 bool is_known_output_reference(
     const EffectPackage& package,
     std::string_view ref) {
@@ -236,27 +264,48 @@ void validate_operations(
           "duplicate operation id '" + operation.id + "'");
     }
 
-    const bool is_shader = operation.op == "shader";
-    if (!is_shader) {
+    const bool is_draw = operation.op == "draw";
+    if (!is_draw) {
       add_diagnostic(
           context,
           "validation",
           op_field + ".op",
           "unsupported operation '" + operation.op + "'");
     }
-    if (is_shader) {
+    if (is_draw) {
       if (!operation.program.has_value()) {
         add_diagnostic(
             context,
             "validation",
             op_field + ".program",
-            "shader operation requires a program");
+            "draw operation requires a program");
       } else if (package.programs.find(*operation.program) == package.programs.end()) {
         add_diagnostic(
             context,
             "validation",
             op_field + ".program",
             "references unknown program '" + *operation.program + "'");
+      }
+      if (!is_known_geometry_reference(package, operation.geometry)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".geometry",
+            "references unknown geometry '" + operation.geometry + "'");
+      }
+      if (!is_known_blend_mode(operation.blend)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".blend",
+            "unsupported blend mode '" + operation.blend + "'");
+      }
+      if (!is_known_clear_mode(operation.clear)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".clear",
+            "unsupported clear mode '" + operation.clear + "'");
       }
     }
     for (const auto& sample_entry : operation.samples) {
@@ -280,13 +329,13 @@ void validate_operations(
       }
     }
     for (const auto& setting_entry : operation.settings) {
-      if (is_shader &&
+      if (is_draw &&
           std::holds_alternative<std::string>(setting_entry.second)) {
         add_diagnostic(
             context,
             "validation",
             op_field + ".settings." + setting_entry.first,
-            "shader operation setting must be a uniform-compatible value");
+            "draw operation setting must be a uniform-compatible value");
       }
       const std::string setting_uniform_name =
           make_effect_setting_uniform_name(setting_entry.first);
@@ -323,6 +372,150 @@ void validate_operations(
         "implementation.operations",
         "final operation must write to output");
   }
+}
+
+bool load_mesh_geometry(
+    ValidationContext& context,
+    const std::string& field_base,
+    EffectMesh* mesh) {
+  if (mesh == nullptr) {
+    return false;
+  }
+  const std::filesystem::path absolute_path = context.package_root / mesh->file;
+  nlohmann::json mesh_json;
+  try {
+    std::ifstream input(absolute_path);
+    input >> mesh_json;
+  } catch (const std::exception& ex) {
+    add_diagnostic(
+        context,
+        "io",
+        field_base + ".file",
+        std::string("failed to parse mesh JSON: ") + ex.what());
+    return false;
+  }
+
+  if (!mesh_json.is_object()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh file must be a JSON object");
+    return false;
+  }
+
+  const auto positions_it = mesh_json.find("positions");
+  const auto uv0_it = mesh_json.find("uv0");
+  const auto indices_it = mesh_json.find("indices");
+  if (positions_it == mesh_json.end() || !positions_it->is_array()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh file must contain positions array");
+    return false;
+  }
+  if (uv0_it == mesh_json.end() || !uv0_it->is_array()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh file must contain uv0 array");
+    return false;
+  }
+  if (indices_it == mesh_json.end() || !indices_it->is_array()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh file must contain indices array");
+    return false;
+  }
+
+  mesh->positions.clear();
+  mesh->uv0.clear();
+  mesh->indices.clear();
+  mesh->positions.reserve(positions_it->size());
+  mesh->uv0.reserve(uv0_it->size());
+  mesh->indices.reserve(indices_it->size());
+
+  const auto load_vec2_array =
+      [&context, &field_base](const nlohmann::json& json,
+                              const char* key,
+                              std::vector<glm::vec2>* out_values) -> bool {
+    if (out_values == nullptr) {
+      return false;
+    }
+    for (std::size_t index = 0; index < json.size(); ++index) {
+      const nlohmann::json& entry = json[index];
+      if (!entry.is_array() || entry.size() != 2u || !entry[0].is_number() ||
+          !entry[1].is_number()) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_base + ".file",
+            std::string("mesh ") + key +
+                " entries must be 2-number arrays");
+        return false;
+      }
+      out_values->push_back(
+          glm::vec2(entry[0].get<float>(), entry[1].get<float>()));
+    }
+    return true;
+  };
+
+  if (!load_vec2_array(*positions_it, "positions", &mesh->positions) ||
+      !load_vec2_array(*uv0_it, "uv0", &mesh->uv0)) {
+    return false;
+  }
+  if (mesh->positions.empty()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh must contain at least one vertex");
+    return false;
+  }
+  if (mesh->positions.size() != mesh->uv0.size()) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh positions and uv0 arrays must have the same size");
+    return false;
+  }
+
+  for (std::size_t index = 0; index < indices_it->size(); ++index) {
+    const nlohmann::json& entry = (*indices_it)[index];
+    if (!entry.is_number_integer()) {
+      add_diagnostic(
+          context,
+          "validation",
+          field_base + ".file",
+          "mesh indices must be integers");
+      return false;
+    }
+    const std::int64_t raw_index = entry.get<std::int64_t>();
+    if (raw_index < 0 ||
+        raw_index >= static_cast<std::int64_t>(mesh->positions.size())) {
+      add_diagnostic(
+          context,
+          "validation",
+          field_base + ".file",
+          "mesh index is out of bounds");
+      return false;
+    }
+    mesh->indices.push_back(static_cast<std::uint32_t>(raw_index));
+  }
+  if (mesh->indices.empty() || (mesh->indices.size() % 3u) != 0u) {
+    add_diagnostic(
+        context,
+        "validation",
+        field_base + ".file",
+        "mesh indices must contain indexed triangles");
+    return false;
+  }
+  return true;
 }
 
 void validate_parameter_defaults(
@@ -411,10 +604,13 @@ void validate_parameter_defaults(
 
 void validate_assets_and_programs(
     ValidationContext& context,
-    const EffectPackage& package) {
+    EffectPackage* package) {
+  if (package == nullptr) {
+    return;
+  }
   std::set<std::string, std::less<>> asset_ids;
-  for (std::size_t index = 0; index < package.assets.size(); ++index) {
-    const EffectAsset& asset = package.assets[index];
+  for (std::size_t index = 0; index < package->assets.size(); ++index) {
+    const EffectAsset& asset = package->assets[index];
     if (!asset_ids.insert(asset.id).second) {
       add_diagnostic(
           context,
@@ -429,9 +625,26 @@ void validate_assets_and_programs(
         true);
   }
 
+  std::set<std::string, std::less<>> mesh_ids;
+  for (std::size_t index = 0; index < package->meshes.size(); ++index) {
+    EffectMesh& mesh = package->meshes[index];
+    const std::string field_base = "meshes[" + std::to_string(index) + "]";
+    if (!mesh_ids.insert(mesh.id).second) {
+      add_diagnostic(
+          context,
+          "validation",
+          field_base + ".id",
+          "duplicate mesh id '" + mesh.id + "'");
+    }
+    if (!validate_relative_path(context, mesh.file, field_base + ".file", true)) {
+      continue;
+    }
+    load_mesh_geometry(context, field_base, &mesh);
+  }
+
   std::set<std::string, std::less<>> scratch_ids;
-  for (std::size_t index = 0; index < package.scratch_buffers.size(); ++index) {
-    const EffectScratchBuffer& scratch = package.scratch_buffers[index];
+  for (std::size_t index = 0; index < package->scratch_buffers.size(); ++index) {
+    const EffectScratchBuffer& scratch = package->scratch_buffers[index];
     if (!scratch_ids.insert(scratch.id).second) {
       add_diagnostic(
           context,
@@ -448,7 +661,7 @@ void validate_assets_and_programs(
     }
   }
 
-  for (const auto& program_entry : package.programs) {
+  for (const auto& program_entry : package->programs) {
     const std::string field_base = "programs." + program_entry.first;
     const EffectProgram& program = program_entry.second;
     if (program.vertex.has_value()) {
@@ -458,8 +671,8 @@ void validate_assets_and_programs(
     validate_relative_path(context, program.fragment, field_base + ".fragment", true);
   }
 
-  if (!package.thumbnail.empty()) {
-    validate_relative_path(context, package.thumbnail, "thumbnail", false);
+  if (!package->thumbnail.empty()) {
+    validate_relative_path(context, package->thumbnail, "thumbnail", false);
   }
 }
 
@@ -671,7 +884,7 @@ load_package_from_directory(const std::filesystem::path& package_root) {
 
   std::map<std::string, const EffectParameter*, std::less<>> parameters;
   validate_parameter_defaults(context, package, parameters);
-  validate_assets_and_programs(context, package);
+  validate_assets_and_programs(context, &package);
   validate_operations(context, package, parameters);
   validate_include_graph(context, package);
 

@@ -56,6 +56,7 @@ AnimationAPP::EffectShaderCompileRequest make_request(
     AnimationAPP::EffectShaderCompileRequest request;
     request.package_root = package_root;
     request.fragment_path = fragment_path;
+    request.geometry_kind = AnimationAPP::EffectShaderGeometryKind::Fullscreen;
     request.sampler_keys = {"source"};
     request.time_dependent = time_dependent;
     request.debug_name = "effect_shader_compiler_test";
@@ -257,6 +258,70 @@ TEST_F(EffectShaderCompilerTest, PreservesLineNumbers) {
     }
     EXPECT_TRUE(found_main);
     EXPECT_TRUE(found_include);
+}
+
+TEST_F(EffectShaderCompilerTest, CompilesDefaultMeshVertexShader) {
+    if (!shader_api_available()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    TempPackageDir package("mesh_default_vertex");
+    write_text(
+        package.root / "shaders" / "main.frag",
+        "#include <app/common.glsl>\n"
+        "void app_main() {\n"
+        "    app_outColor = texture(u_source, app_uv);\n"
+        "}\n");
+
+    AnimationAPP::EffectShaderCompileRequest request =
+        make_request(package.root, "shaders/main.frag");
+    request.geometry_kind = AnimationAPP::EffectShaderGeometryKind::Mesh2d;
+
+    auto result = AnimationAPP::compile_effect_program(request);
+    ASSERT_TRUE(std::holds_alternative<AnimationAPP::CompiledEffectProgram>(result));
+
+    const AnimationAPP::CompiledEffectProgram& program =
+        std::get<AnimationAPP::CompiledEffectProgram>(result);
+    EXPECT_TRUE(program.shader.isValid());
+    EXPECT_NE(program.vertex_source.find("layout(location = 1) in vec2 a_uv0;"),
+              std::string::npos);
+}
+
+TEST_F(EffectShaderCompilerTest, CompilesCustomMeshVertexShader) {
+    if (!shader_api_available()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    TempPackageDir package("mesh_custom_vertex");
+    write_text(
+        package.root / "shaders" / "main.frag",
+        "#include <app/common.glsl>\n"
+        "void app_main() {\n"
+        "    app_outColor = texture(u_source, app_uv);\n"
+        "}\n");
+    write_text(
+        package.root / "shaders" / "warp.vert",
+        "layout(location = 0) in vec2 a_positionUv;\n"
+        "layout(location = 1) in vec2 a_uv0;\n"
+        "out vec2 fragmentUv;\n"
+        "void main() {\n"
+        "    fragmentUv = a_uv0;\n"
+        "    gl_Position = vec4(a_positionUv * 2.0 - 1.0, 0.0, 1.0);\n"
+        "}\n");
+
+    AnimationAPP::EffectShaderCompileRequest request =
+        make_request(package.root, "shaders/main.frag");
+    request.geometry_kind = AnimationAPP::EffectShaderGeometryKind::Mesh2d;
+    request.vertex_path = "shaders/warp.vert";
+
+    auto result = AnimationAPP::compile_effect_program(request);
+    ASSERT_TRUE(std::holds_alternative<AnimationAPP::CompiledEffectProgram>(result));
+
+    const AnimationAPP::CompiledEffectProgram& program =
+        std::get<AnimationAPP::CompiledEffectProgram>(result);
+    EXPECT_TRUE(program.shader.isValid());
+    EXPECT_NE(program.vertex_source.find("layout(location = 0) in vec2 a_positionUv;"),
+              std::string::npos);
 }
 
 #endif  // _WIN32

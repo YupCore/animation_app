@@ -55,7 +55,7 @@
     "operations": [
       {
         "id": "main",
-        "op": "shader",
+        "op": "draw",
         "program": "main",
         "samples": {
           "source": "input"

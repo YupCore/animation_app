@@ -147,6 +147,15 @@ AnimationAPP::Effect make_fast_blur_effect(float radius_x,
   return effect;
 }
 
+AnimationAPP::Effect make_mesh_warp_effect() {
+  AnimationAPP::Effect effect;
+  static std::uint64_t next_effect_instance_id = 200000u;
+  effect.instance_id = next_effect_instance_id++;
+  effect.effect_id = "app.effects.mesh_warp";
+  effect.enabled = true;
+  return effect;
+}
+
 void append_be32(std::vector<std::uint8_t> *out, std::uint32_t value) {
   out->push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
   out->push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
@@ -309,6 +318,34 @@ readTexturePixelTopLeft(GLuint textureId, int textureHeight, int x, int y) {
       animationapp_test::readTexturePixelTopLeft(textureId, textureHeight, x,
                                                  y);
   return std::vector<unsigned char>(pixel.begin(), pixel.end());
+}
+
+void uploadFramebufferTopToBottomRgba8(
+    AnimationAPP::Framebuffer* framebuffer,
+    const std::vector<std::uint8_t>& top_to_bottom_pixels) {
+  ASSERT_NE(framebuffer, nullptr);
+  ASSERT_TRUE(framebuffer->isValid());
+  AnimationAPP::Texture* texture = framebuffer->getColorTexture();
+  ASSERT_NE(texture, nullptr);
+
+  const int width = framebuffer->getWidth();
+  const int height = framebuffer->getHeight();
+  ASSERT_EQ(
+      top_to_bottom_pixels.size(),
+      static_cast<std::size_t>(width * height * 4));
+
+  std::vector<std::uint8_t> bottom_to_top(top_to_bottom_pixels.size(), 0u);
+  const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+  for (int y = 0; y < height; ++y) {
+    const std::size_t src_offset = static_cast<std::size_t>(y) * row_bytes;
+    const std::size_t dst_offset =
+        static_cast<std::size_t>(height - 1 - y) * row_bytes;
+    std::copy_n(
+        top_to_bottom_pixels.data() + src_offset,
+        static_cast<std::ptrdiff_t>(row_bytes),
+        bottom_to_top.data() + dst_offset);
+  }
+  texture->update(bottom_to_top.data(), 0, 0, width, height);
 }
 
 bool image_layout_is_valid(const AnimationAPP::ImageRgba8 &image) {
@@ -10283,6 +10320,69 @@ TEST_F(WglOpenGLFixture, LayerEffectColorMultiplyVisibleInComposedOutput) {
   EXPECT_NEAR(pixel[0], 128, 4);
   EXPECT_LT(pixel[1], 8u);
   EXPECT_LT(pixel[2], 8u);
+}
+
+TEST_F(WglOpenGLFixture, MeshEffectWarpsInputSampling) {
+  animationapp_test::ScopedSourceAssetsPath assets_scope;
+  AnimationAPP::EffectPackageIndex effect_package_index =
+      animationapp_test::make_effect_package_index();
+  const AnimationAPP::EffectPackage* mesh_package =
+      effect_package_index.find_by_id("app.effects.mesh_warp");
+  ASSERT_NE(mesh_package, nullptr);
+  ASSERT_EQ(mesh_package->implementation.operations.size(), 1u);
+
+  AnimationAPP::Framebuffer input;
+  ASSERT_TRUE(input.create(
+      "mesh_warp_input",
+      AnimationAPP::make_output_rgba8_desc(9, 9)));
+  std::vector<std::uint8_t> input_pixels(9u * 9u * 4u, 0u);
+  for (std::uint32_t y = 0u; y < 9u; ++y) {
+    for (std::uint32_t x = 0u; x < 9u; ++x) {
+      const std::size_t pixel_index = ((y * 9u) + x) * 4u;
+      input_pixels[pixel_index + 0u] = static_cast<std::uint8_t>(x * 24u);
+      input_pixels[pixel_index + 1u] = static_cast<std::uint8_t>(y * 24u);
+      input_pixels[pixel_index + 3u] = 255u;
+    }
+  }
+  uploadFramebufferTopToBottomRgba8(&input, input_pixels);
+
+  AnimationAPP::Framebuffer output;
+  ASSERT_TRUE(output.create(
+      "mesh_warp_output",
+      AnimationAPP::make_output_rgba8_desc(9, 9)));
+
+  AnimationAPP::EffectExecutor executor;
+  ASSERT_TRUE(executor.initialize());
+  AnimationAPP::EffectPackageRuntime runtime;
+  ASSERT_TRUE(executor.prepareRuntime(*mesh_package, &runtime));
+
+  AnimationAPP::Effect effect = make_mesh_warp_effect();
+  AnimationAPP::EffectExecutionRequest request;
+  request.package = mesh_package;
+  request.effect = &effect;
+  request.operation = &mesh_package->implementation.operations.front();
+  request.runtime = &runtime;
+  request.images.input = &input;
+  request.output = &output;
+  ASSERT_TRUE(executor.execute(request));
+
+  const std::vector<unsigned char> input_readback =
+      input.getColorTexture()->read(0, 0, 9, 9);
+  const std::vector<unsigned char> output_readback =
+      output.getColorTexture()->read(0, 0, 9, 9);
+  ASSERT_EQ(input_readback.size(), output_readback.size());
+  EXPECT_NE(output_readback, input_readback);
+
+  bool has_nonzero_rgb = false;
+  for (std::size_t index = 0u; index + 3u < output_readback.size(); index += 4u) {
+    if (output_readback[index + 0u] > 0u ||
+        output_readback[index + 1u] > 0u ||
+        output_readback[index + 2u] > 0u) {
+      has_nonzero_rgb = true;
+      break;
+    }
+  }
+  EXPECT_TRUE(has_nonzero_rgb);
 }
 
 TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {

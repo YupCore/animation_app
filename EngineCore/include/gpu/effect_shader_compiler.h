@@ -12,6 +12,11 @@
 
 namespace AnimationAPP {
 
+enum class EffectShaderGeometryKind : std::uint8_t {
+    Fullscreen = 0u,
+    Mesh2d = 1u,
+};
+
 struct EffectShaderParameterBinding {
     std::string uniform_name;
     EffectParameterType type = EffectParameterType::Float;
@@ -29,6 +34,7 @@ struct EffectShaderCompileRequest {
     std::vector<std::string> sampler_keys;
     std::vector<EffectShaderParameterBinding> parameter_bindings;
     std::vector<EffectShaderSettingBinding> setting_bindings;
+    EffectShaderGeometryKind geometry_kind = EffectShaderGeometryKind::Fullscreen;
     bool time_dependent = false;
     std::string debug_name;
 };
@@ -42,6 +48,10 @@ struct EffectShaderUniformTable {
     std::unordered_map<std::string, GLint> sampler_uniforms;
     std::unordered_map<std::string, GLint> parameter_uniforms;
     std::unordered_map<std::string, GLint> setting_uniforms;
+    GLint input_resolution = -1;
+    GLint input_texel_size = -1;
+    GLint output_resolution = -1;
+    GLint output_texel_size = -1;
     GLint time_seconds = -1;
     GLint frame_index = -1;
     GLint frame_rate = -1;

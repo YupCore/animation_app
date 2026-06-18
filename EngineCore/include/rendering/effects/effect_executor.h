@@ -2,6 +2,7 @@
 
 #include "gpu/framebuffer.h"
 #include "gpu/fullscreen_triangle.h"
+#include "gpu/mesh.h"
 #include "gpu/shader.h"
 #include "gpu/effect_shader_compiler.h"
 #include "project/effect.h"
@@ -21,8 +22,9 @@ struct EffectTimeState {
 struct EffectPackageRuntime {
   const EffectPackage* package = nullptr;
   std::string package_hash;
-  std::unordered_map<std::string, CompiledEffectProgram> programs;
+  std::unordered_map<std::string, CompiledEffectProgram> operation_programs;
   std::unordered_map<std::string, std::shared_ptr<Texture>> assets;
+  std::unordered_map<std::string, std::unique_ptr<Mesh>> meshes;
 
   void shutdown();
 };
@@ -55,13 +57,13 @@ class EffectExecutor {
       const EffectPackage& package,
       EffectPackageRuntime* runtime);
 
-  [[nodiscard]] bool execute(const EffectExecutionRequest& request);
+ [[nodiscard]] bool execute(const EffectExecutionRequest& request);
   GLuint debugTriangleVaoForTest() const { return m_triangle.id(); }
 
  private:
   [[nodiscard]] bool ensureSharedResources();
   [[nodiscard]] bool ensureFallbackTextures();
-  [[nodiscard]] bool executeShaderOp(const EffectExecutionRequest& request);
+  [[nodiscard]] bool executeDrawOp(const EffectExecutionRequest& request);
 
   FullscreenTriangle m_triangle;
   Framebuffer m_fallback_transparent_black;

@@ -14,9 +14,14 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kDefaultVertexPath[] = "assets/shaders/composite.vert";
+constexpr char kDefaultMeshVertexPath[] = "assets/shaders/effect_mesh.vert";
 constexpr char kAppTimeSeconds[] = "app_timeSeconds";
 constexpr char kAppFrameIndex[] = "app_frameIndex";
 constexpr char kAppFrameRate[] = "app_frameRate";
+constexpr char kAppInputResolution[] = "app_inputResolution";
+constexpr char kAppInputTexelSize[] = "app_inputTexelSize";
+constexpr char kAppOutputResolution[] = "app_outputResolution";
+constexpr char kAppOutputTexelSize[] = "app_outputTexelSize";
 
 struct PreprocessState {
     std::filesystem::path package_root;
@@ -450,11 +455,18 @@ build_vertex_shader_source(
     }
 
     if (!request.vertex_path.has_value()) {
+        const char* default_vertex_relative_path =
+            request.geometry_kind == EffectShaderGeometryKind::Mesh2d
+                ? "effect_mesh.vert"
+                : "composite.vert";
         const std::optional<std::string> vertex_source =
-            load_engine_shader_source(shader_root, "composite.vert");
+            load_engine_shader_source(shader_root, default_vertex_relative_path);
         if (!vertex_source.has_value()) {
             return make_compile_error(
-                std::filesystem::path(kDefaultVertexPath),
+                std::filesystem::path(
+                    request.geometry_kind == EffectShaderGeometryKind::Mesh2d
+                        ? kDefaultMeshVertexPath
+                        : kDefaultVertexPath),
                 "failed to load default vertex shader");
         }
         return *vertex_source;
@@ -513,6 +525,10 @@ build_vertex_shader_source(
     table.time_seconds = program.shader.getUniformLocation(kAppTimeSeconds);
     table.frame_index = program.shader.getUniformLocation(kAppFrameIndex);
     table.frame_rate = program.shader.getUniformLocation(kAppFrameRate);
+    table.input_resolution = program.shader.getUniformLocation(kAppInputResolution);
+    table.input_texel_size = program.shader.getUniformLocation(kAppInputTexelSize);
+    table.output_resolution = program.shader.getUniformLocation(kAppOutputResolution);
+    table.output_texel_size = program.shader.getUniformLocation(kAppOutputTexelSize);
     return table;
 }
 
@@ -620,7 +636,10 @@ compile_effect_program(const EffectShaderCompileRequest& request)
     program.shader.setSourceNames(
         request.vertex_path.has_value()
             ? request.vertex_path->generic_string()
-            : std::string(kDefaultVertexPath),
+            : std::string(
+                  request.geometry_kind == EffectShaderGeometryKind::Mesh2d
+                      ? kDefaultMeshVertexPath
+                      : kDefaultVertexPath),
         request.fragment_path.generic_string());
     if (!program.shader.loadFromSource(
             program.vertex_source,

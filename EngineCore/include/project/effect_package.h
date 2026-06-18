@@ -121,6 +121,14 @@ struct EffectAsset {
   bool mipmaps = false;
 };
 
+struct EffectMesh {
+  std::string id;
+  std::filesystem::path file;
+  std::vector<glm::vec2> positions;
+  std::vector<glm::vec2> uv0;
+  std::vector<std::uint32_t> indices;
+};
+
 struct EffectScratchBuffer {
   std::string id;
   EffectScratchFormat format = EffectScratchFormat::Rgba16f;
@@ -137,8 +145,11 @@ struct EffectOperation {
   std::string id;
   std::string op;
   std::optional<std::string> program;
+  std::string geometry = "builtin.fullscreen";
   std::map<std::string, std::string, std::less<>> samples;
   std::map<std::string, EffectSettingValue, std::less<>> settings;
+  std::string blend = "overwrite";
+  std::string clear = "none";
   std::string output;
 };
 
@@ -167,6 +178,7 @@ struct EffectPackage {
   bool time_dependent = false;
   std::vector<EffectParameterGroup> parameter_groups;
   std::vector<EffectAsset> assets;
+  std::vector<EffectMesh> meshes;
   std::vector<EffectScratchBuffer> scratch_buffers;
   std::map<std::string, EffectProgram, std::less<>> programs;
   EffectImplementation implementation;
@@ -211,6 +223,8 @@ void to_json(nlohmann::json& json, const EffectParameterGroup& group);
 void from_json(const nlohmann::json& json, EffectParameterGroup& group);
 void to_json(nlohmann::json& json, const EffectAsset& asset);
 void from_json(const nlohmann::json& json, EffectAsset& asset);
+void to_json(nlohmann::json& json, const EffectMesh& mesh);
+void from_json(const nlohmann::json& json, EffectMesh& mesh);
 void to_json(nlohmann::json& json, const EffectScratchBuffer& scratch);
 void from_json(const nlohmann::json& json, EffectScratchBuffer& scratch);
 void to_json(nlohmann::json& json, const EffectProgram& program);

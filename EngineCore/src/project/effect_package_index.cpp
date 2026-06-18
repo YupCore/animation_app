@@ -89,9 +89,10 @@ bool append_files_in_directory(const std::filesystem::path& package_root,
 }
 
 std::optional<std::string>
-compute_package_hash(const std::filesystem::path& package_root,
+compute_package_hash(const EffectPackage& package,
                      std::vector<EffectDiagnostic>* diagnostics,
                      const std::string& effect_id) {
+  const std::filesystem::path& package_root = package.package_root;
   std::vector<std::filesystem::path> files = {std::filesystem::path("effect.json")};
   if (!append_files_in_directory(package_root, package_root / "shaders", files) ||
       !append_files_in_directory(package_root, package_root / "include", files)) {
@@ -101,12 +102,22 @@ compute_package_hash(const std::filesystem::path& package_root,
     }
     return std::nullopt;
   }
+  for (const EffectAsset& asset : package.assets) {
+    files.push_back(asset.file);
+  }
+  for (const EffectMesh& mesh : package.meshes) {
+    files.push_back(mesh.file);
+  }
+  if (!package.thumbnail.empty()) {
+    files.push_back(package.thumbnail);
+  }
 
   std::sort(files.begin(), files.end(),
             [](const std::filesystem::path& left,
                const std::filesystem::path& right) {
               return left.generic_string() < right.generic_string();
             });
+  files.erase(std::unique(files.begin(), files.end()), files.end());
 
   std::uint64_t hash = kHashSeed64;
   for (const std::filesystem::path& relative_path : files) {
@@ -176,7 +187,7 @@ void EffectPackageIndex::rebuild(const std::filesystem::path& bundled_root,
       EffectPackage package = std::get<EffectPackage>(std::move(load_result));
       package.package_root = package_root;
       const std::optional<std::string> package_hash =
-          compute_package_hash(package_root, &m_diagnostics, package.id);
+          compute_package_hash(package, &m_diagnostics, package.id);
       if (!package_hash.has_value()) {
         continue;
       }
@@ -226,6 +237,7 @@ std::optional<std::string> EffectPackageIndex::package_list_json() const {
         {"parameterGroups", package.parameter_groups},
         {"parameterGroupCount",
          static_cast<std::uint32_t>(package.parameter_groups.size())},
+        {"meshCount", static_cast<std::uint32_t>(package.meshes.size())},
         {"programCount", static_cast<std::uint32_t>(package.programs.size())},
         {"operationCount",
          static_cast<std::uint32_t>(package.implementation.operations.size())},

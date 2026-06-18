@@ -1,6 +1,7 @@
 #include "rendering/composition/layer_mask_source_resolver.h"
 
 #include "common/numeric_utils.h"
+#include "project/composition.h"
 #include "project/layer.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/frame_cache_key_builders.h"
@@ -132,6 +133,9 @@ bool resolve_layer_mask_source_inputs(
                     cache,
                     &post_effect_key,
                     nullptr,
+                    nullptr,
+                    composition.fps_num,
+                    composition.fps_den,
                 },
                 &processed_mask_framebuffer,
                 nullptr)) {

@@ -122,6 +122,8 @@ AnimationAPP::LayerPostProcessRequest make_post_process_request(
     request.source_framebuffer = source_framebuffer;
     request.cache = cache;
     request.cache_key = cache_key;
+    request.composition_fps_num = 24u;
+    request.composition_fps_den = 1u;
     return request;
 }
 

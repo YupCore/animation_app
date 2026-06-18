@@ -33,6 +33,8 @@ struct LayerPostProcessRequest {
     const FrameCacheKey* cache_key = nullptr;
     const std::vector<LayerMaskSourceInput>* mask_sources = nullptr;
     const LayerRenderTransform* render_transform = nullptr;
+    std::uint32_t composition_fps_num = 0u;
+    std::uint32_t composition_fps_den = 0u;
 };
 
 struct LayerPostProcessStageResult {
@@ -106,6 +108,8 @@ private:
     bool executeEffectChain(
         const Layer& layer,
         FrameTime frame,
+        std::uint32_t composition_fps_num,
+        std::uint32_t composition_fps_den,
         const Framebuffer& layer_source,
         const Framebuffer* backdrop_framebuffer,
         const Framebuffer* mask_framebuffer,
