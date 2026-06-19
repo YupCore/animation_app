@@ -27,6 +27,41 @@ struct EffectMeshVertex {
   glm::vec2 uv0;
 };
 
+struct EffectContextUniformData {
+  glm::vec2 input_resolution = glm::vec2(0.0f);
+  glm::vec2 input_texel_size = glm::vec2(0.0f);
+  glm::vec2 output_resolution = glm::vec2(0.0f);
+  glm::vec2 output_texel_size = glm::vec2(0.0f);
+  glm::vec2 composition_resolution = glm::vec2(0.0f);
+  glm::vec2 composition_texel_size = glm::vec2(0.0f);
+  glm::vec2 layer_resolution = glm::vec2(0.0f);
+  glm::vec2 layer_texel_size = glm::vec2(0.0f);
+  glm::vec2 source_texture_resolution = glm::vec2(0.0f);
+  glm::vec2 source_texture_texel_size = glm::vec2(0.0f);
+  glm::vec2 source_origin = glm::vec2(0.0f);
+  glm::vec4 source_full_rect = glm::vec4(0.0f);
+  glm::vec4 source_visible_rect = glm::vec4(0.0f);
+  glm::vec4 source_sample_rect = glm::vec4(0.0f);
+  glm::vec4 source_clip_rect = glm::vec4(0.0f);
+};
+
+constexpr char kCopyVertexSource[] =
+    "#version 330 core\n"
+    "out vec2 fragmentUv;\n"
+    "void main() {\n"
+    "  fragmentUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+    "  gl_Position = vec4(fragmentUv * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+
+constexpr char kCopyFragmentSource[] =
+    "#version 330 core\n"
+    "in vec2 fragmentUv;\n"
+    "layout(location = 0) out vec4 FragColor;\n"
+    "uniform sampler2D uSource;\n"
+    "void main() {\n"
+    "  FragColor = texture(uSource, fragmentUv);\n"
+    "}\n";
+
 [[nodiscard]] std::vector<const EffectParameter*> flatten_parameters(
     const EffectPackage& package) {
   std::vector<const EffectParameter*> parameters;
@@ -246,6 +281,89 @@ void set_parameter_uniform(
       value);
 }
 
+[[nodiscard]] glm::vec2 make_texel_size(glm::vec2 resolution) {
+  return glm::vec2(
+      resolution.x > 0.0f ? 1.0f / resolution.x : 0.0f,
+      resolution.y > 0.0f ? 1.0f / resolution.y : 0.0f);
+}
+
+[[nodiscard]] glm::vec4 rect_to_vec4(const RasterIntRect& rect) {
+  return glm::vec4(
+      static_cast<float>(rect.x),
+      static_cast<float>(rect.y),
+      static_cast<float>(rect.width),
+      static_cast<float>(rect.height));
+}
+
+[[nodiscard]] EffectContextUniformData build_effect_context_uniform_data(
+    const EffectExecutionRequest& request) {
+  EffectContextUniformData data;
+  data.input_resolution = glm::vec2(
+      request.images.input && request.images.input->isValid()
+          ? static_cast<float>(request.images.input->getWidth())
+          : 0.0f,
+      request.images.input && request.images.input->isValid()
+          ? static_cast<float>(request.images.input->getHeight())
+          : 0.0f);
+  data.output_resolution = glm::vec2(
+      request.output && request.output->isValid()
+          ? static_cast<float>(request.output->getWidth())
+          : 0.0f,
+      request.output && request.output->isValid()
+          ? static_cast<float>(request.output->getHeight())
+          : 0.0f);
+  data.input_texel_size = make_texel_size(data.input_resolution);
+  data.output_texel_size = make_texel_size(data.output_resolution);
+  data.composition_resolution = glm::vec2(
+      static_cast<float>(request.composition_width),
+      static_cast<float>(request.composition_height));
+  if (data.composition_resolution.x <= 0.0f || data.composition_resolution.y <= 0.0f) {
+    data.composition_resolution = data.output_resolution;
+  }
+  data.composition_texel_size = make_texel_size(data.composition_resolution);
+
+  RasterIntRect full_rect{
+      0,
+      0,
+      static_cast<int>(data.input_resolution.x),
+      static_cast<int>(data.input_resolution.y),
+  };
+  RasterIntRect visible_rect = full_rect;
+  RasterIntRect sample_rect = full_rect;
+  RasterIntRect clip_rect{0, 0, 0, 0};
+  glm::vec2 source_origin(0.0f);
+  glm::vec2 layer_resolution = data.input_resolution;
+  glm::vec2 source_texture_resolution = data.input_resolution;
+
+  if (request.render_transform != nullptr) {
+    const ResolvedSourceGeometry& geometry = request.render_transform->source_geometry;
+    full_rect = geometry.full_local_rect;
+    visible_rect = resolved_geometry_visible_rect(geometry);
+    sample_rect = resolved_geometry_sample_rect(geometry);
+    clip_rect = geometry.clip_local_rect;
+    source_origin = glm::vec2(
+        static_cast<float>(sample_rect.x),
+        static_cast<float>(sample_rect.y));
+    layer_resolution = glm::vec2(
+        static_cast<float>(resolved_geometry_full_width(geometry)),
+        static_cast<float>(resolved_geometry_full_height(geometry)));
+    source_texture_resolution = glm::vec2(
+        static_cast<float>(resolved_geometry_texture_width(geometry)),
+        static_cast<float>(resolved_geometry_texture_height(geometry)));
+  }
+
+  data.layer_resolution = layer_resolution;
+  data.layer_texel_size = make_texel_size(layer_resolution);
+  data.source_texture_resolution = source_texture_resolution;
+  data.source_texture_texel_size = make_texel_size(source_texture_resolution);
+  data.source_origin = source_origin;
+  data.source_full_rect = rect_to_vec4(full_rect);
+  data.source_visible_rect = rect_to_vec4(visible_rect);
+  data.source_sample_rect = rect_to_vec4(sample_rect);
+  data.source_clip_rect = rect_to_vec4(clip_rect);
+  return data;
+}
+
 [[nodiscard]] std::vector<VertexAttribute> effect_mesh_layout() {
   return {
       VertexAttribute{
@@ -272,8 +390,13 @@ void set_parameter_uniform(
 [[nodiscard]] EffectShaderGeometryKind resolve_operation_geometry_kind(
     const EffectOperation& operation) {
   return operation.geometry == "builtin.fullscreen"
-             ? EffectShaderGeometryKind::Fullscreen
-             : EffectShaderGeometryKind::Mesh2d;
+              ? EffectShaderGeometryKind::Fullscreen
+              : EffectShaderGeometryKind::Mesh2d;
+}
+
+[[nodiscard]] std::string generated_mesh_id_for_operation(
+    const EffectOperation& operation) {
+  return operation.id + "@generated";
 }
 
 [[nodiscard]] std::string_view mesh_id_from_geometry(
@@ -283,6 +406,10 @@ void set_parameter_uniform(
     return {};
   }
   return geometry.substr(kMeshPrefix.size());
+}
+
+[[nodiscard]] bool geometry_is_builtin_grid(std::string_view geometry) {
+  return geometry == "builtin.grid";
 }
 
 [[nodiscard]] GlHelpers::BlendMode blend_mode_from_string(
@@ -314,6 +441,31 @@ void clear_bound_effect_target(std::string_view clear_mode, bool clear_depth) {
   if (clear_mode == "white") {
     GlHelpers::clearBoundBuffers(1.0f, 1.0f, 1.0f, 1.0f, clear_depth);
   }
+}
+
+[[nodiscard]] std::map<std::string, std::string, std::less<>> resolve_specialization_defines(
+    const EffectPackage& package,
+    const Effect& effect,
+    const EffectOperation& operation) {
+  std::map<std::string, std::string, std::less<>> defines;
+  for (const auto& entry : operation.specialization) {
+    const std::optional<std::string> value =
+        resolve_effect_specialization_value(package, effect, entry.second);
+    if (value.has_value()) {
+      defines.emplace(entry.first, *value);
+    }
+  }
+  return defines;
+}
+
+[[nodiscard]] std::uint64_t hash_specialization_defines(
+    const std::map<std::string, std::string, std::less<>>& defines) {
+  std::uint64_t hash = kHashSeed64;
+  for (const auto& entry : defines) {
+    hash = hash_combine_string(hash, entry.first);
+    hash = hash_combine_string(hash, entry.second);
+  }
+  return hash;
 }
 
 [[nodiscard]] bool upload_runtime_mesh(
@@ -357,61 +509,365 @@ void clear_bound_effect_target(std::string_view clear_mode, bool clear_depth) {
   return true;
 }
 
-void set_resolution_uniforms(
+[[nodiscard]] int geometry_setting_integer(
+    const EffectOperation& operation,
+    std::string_view key,
+    int fallback) {
+  const auto it = operation.geometry_settings.find(std::string(key));
+  if (it == operation.geometry_settings.end()) {
+    return fallback;
+  }
+  if (const auto* integer = std::get_if<std::int32_t>(&it->second)) {
+    return *integer;
+  }
+  return fallback;
+}
+
+[[nodiscard]] bool upload_builtin_grid_mesh(
+    const EffectPackage& package,
+    const EffectOperation& operation,
+    std::unique_ptr<Mesh>* out_mesh) {
+  if (out_mesh == nullptr) {
+    return false;
+  }
+  const int columns = std::max(1, geometry_setting_integer(operation, "columns", 1));
+  const int rows = std::max(1, geometry_setting_integer(operation, "rows", 1));
+
+  std::vector<EffectMeshVertex> vertices;
+  vertices.reserve(static_cast<std::size_t>((columns + 1) * (rows + 1)));
+  for (int row = 0; row <= rows; ++row) {
+    const float v = rows > 0 ? static_cast<float>(row) / static_cast<float>(rows)
+                             : 0.0f;
+    for (int column = 0; column <= columns; ++column) {
+      const float u = columns > 0
+                          ? static_cast<float>(column) / static_cast<float>(columns)
+                          : 0.0f;
+      vertices.push_back(EffectMeshVertex{
+          glm::vec2(u, v),
+          glm::vec2(u, v),
+      });
+    }
+  }
+
+  std::vector<std::uint32_t> indices;
+  indices.reserve(static_cast<std::size_t>(columns * rows * 6));
+  const auto vertex_index = [columns](int column, int row) {
+    return static_cast<std::uint32_t>(row * (columns + 1) + column);
+  };
+  for (int row = 0; row < rows; ++row) {
+    for (int column = 0; column < columns; ++column) {
+      const std::uint32_t top_left = vertex_index(column, row);
+      const std::uint32_t top_right = vertex_index(column + 1, row);
+      const std::uint32_t bottom_left = vertex_index(column, row + 1);
+      const std::uint32_t bottom_right = vertex_index(column + 1, row + 1);
+      indices.push_back(top_left);
+      indices.push_back(bottom_left);
+      indices.push_back(top_right);
+      indices.push_back(top_right);
+      indices.push_back(bottom_left);
+      indices.push_back(bottom_right);
+    }
+  }
+
+  auto mesh = std::make_unique<Mesh>();
+  if (!mesh->isValid()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::prepareRuntime - failed to create builtin grid mesh for %s operation=%s",
+        package.id.c_str(),
+        operation.id.c_str());
+    return false;
+  }
+  mesh->setName(package.id + ":" + operation.id + ":builtin.grid");
+  mesh->setRestorePolicy(GpuResourceRestorePolicy::CpuPayload);
+  mesh->setVertexData(
+      vertices.data(),
+      vertices.size() * sizeof(EffectMeshVertex),
+      effect_mesh_layout(),
+      GL_STATIC_DRAW);
+  mesh->setIndexData(
+      indices.data(),
+      static_cast<GLsizei>(indices.size()),
+      GL_UNSIGNED_INT,
+      GL_STATIC_DRAW);
+  *out_mesh = std::move(mesh);
+  return true;
+}
+
+class ScopedTextureSamplingOverride {
+ public:
+  ScopedTextureSamplingOverride(const Texture* texture, GLenum filter)
+      : m_texture(const_cast<Texture*>(texture)) {
+    if (m_texture == nullptr || !m_texture->isValid()) {
+      m_texture = nullptr;
+      return;
+    }
+    const TextureDesc& desc = m_texture->getDesc();
+    m_prev_min_filter = desc.sampler.min_filter;
+    m_prev_mag_filter = desc.sampler.mag_filter;
+    m_prev_wrap_s = desc.sampler.wrap_s;
+    m_prev_wrap_t = desc.sampler.wrap_t;
+    m_active = (m_prev_min_filter != filter || m_prev_mag_filter != filter);
+    if (m_active) {
+      m_texture->setParameters(filter, filter, m_prev_wrap_s, m_prev_wrap_t);
+    }
+  }
+
+  ~ScopedTextureSamplingOverride() {
+    if (m_active && m_texture != nullptr) {
+      m_texture->setParameters(
+          m_prev_min_filter,
+          m_prev_mag_filter,
+          m_prev_wrap_s,
+          m_prev_wrap_t);
+    }
+  }
+
+  ScopedTextureSamplingOverride(const ScopedTextureSamplingOverride&) = delete;
+  ScopedTextureSamplingOverride& operator=(const ScopedTextureSamplingOverride&) = delete;
+
+ private:
+  Texture* m_texture = nullptr;
+  GLenum m_prev_min_filter = GL_LINEAR;
+  GLenum m_prev_mag_filter = GL_LINEAR;
+  GLenum m_prev_wrap_s = GL_CLAMP_TO_EDGE;
+  GLenum m_prev_wrap_t = GL_CLAMP_TO_EDGE;
+  bool m_active = false;
+};
+
+void set_standard_uniforms(
     CompiledEffectProgram& program,
     const EffectExecutionRequest& request) {
-  const float input_width =
-      request.images.input && request.images.input->isValid()
-          ? static_cast<float>(request.images.input->getWidth())
-          : 0.0f;
-  const float input_height =
-      request.images.input && request.images.input->isValid()
-          ? static_cast<float>(request.images.input->getHeight())
-          : 0.0f;
-  const float output_width =
-      request.output && request.output->isValid()
-          ? static_cast<float>(request.output->getWidth())
-          : 0.0f;
-  const float output_height =
-      request.output && request.output->isValid()
-          ? static_cast<float>(request.output->getHeight())
-          : 0.0f;
-
+  const EffectContextUniformData data = build_effect_context_uniform_data(request);
   if (program.uniforms.input_resolution >= 0) {
     program.shader.setVec2(
         program.uniforms.input_resolution,
-        input_width,
-        input_height);
+        data.input_resolution.x,
+        data.input_resolution.y);
   }
   if (program.uniforms.input_texel_size >= 0) {
     program.shader.setVec2(
         program.uniforms.input_texel_size,
-        input_width > 0.0f ? 1.0f / input_width : 0.0f,
-        input_height > 0.0f ? 1.0f / input_height : 0.0f);
+        data.input_texel_size.x,
+        data.input_texel_size.y);
   }
   if (program.uniforms.output_resolution >= 0) {
     program.shader.setVec2(
         program.uniforms.output_resolution,
-        output_width,
-        output_height);
+        data.output_resolution.x,
+        data.output_resolution.y);
   }
   if (program.uniforms.output_texel_size >= 0) {
     program.shader.setVec2(
         program.uniforms.output_texel_size,
-        output_width > 0.0f ? 1.0f / output_width : 0.0f,
-        output_height > 0.0f ? 1.0f / output_height : 0.0f);
+        data.output_texel_size.x,
+        data.output_texel_size.y);
   }
+  if (program.uniforms.composition_resolution >= 0) {
+    program.shader.setVec2(
+        program.uniforms.composition_resolution,
+        data.composition_resolution.x,
+        data.composition_resolution.y);
+  }
+  if (program.uniforms.composition_texel_size >= 0) {
+    program.shader.setVec2(
+        program.uniforms.composition_texel_size,
+        data.composition_texel_size.x,
+        data.composition_texel_size.y);
+  }
+  if (program.uniforms.layer_resolution >= 0) {
+    program.shader.setVec2(
+        program.uniforms.layer_resolution,
+        data.layer_resolution.x,
+        data.layer_resolution.y);
+  }
+  if (program.uniforms.layer_texel_size >= 0) {
+    program.shader.setVec2(
+        program.uniforms.layer_texel_size,
+        data.layer_texel_size.x,
+        data.layer_texel_size.y);
+  }
+  if (program.uniforms.source_texture_resolution >= 0) {
+    program.shader.setVec2(
+        program.uniforms.source_texture_resolution,
+        data.source_texture_resolution.x,
+        data.source_texture_resolution.y);
+  }
+  if (program.uniforms.source_texture_texel_size >= 0) {
+    program.shader.setVec2(
+        program.uniforms.source_texture_texel_size,
+        data.source_texture_texel_size.x,
+        data.source_texture_texel_size.y);
+  }
+  if (program.uniforms.source_origin >= 0) {
+    program.shader.setVec2(
+        program.uniforms.source_origin,
+        data.source_origin.x,
+        data.source_origin.y);
+  }
+  if (program.uniforms.source_full_rect >= 0) {
+    program.shader.setVec4(
+        program.uniforms.source_full_rect,
+        data.source_full_rect.x,
+        data.source_full_rect.y,
+        data.source_full_rect.z,
+        data.source_full_rect.w);
+  }
+  if (program.uniforms.source_visible_rect >= 0) {
+    program.shader.setVec4(
+        program.uniforms.source_visible_rect,
+        data.source_visible_rect.x,
+        data.source_visible_rect.y,
+        data.source_visible_rect.z,
+        data.source_visible_rect.w);
+  }
+  if (program.uniforms.source_sample_rect >= 0) {
+    program.shader.setVec4(
+        program.uniforms.source_sample_rect,
+        data.source_sample_rect.x,
+        data.source_sample_rect.y,
+        data.source_sample_rect.z,
+        data.source_sample_rect.w);
+  }
+  if (program.uniforms.source_clip_rect >= 0) {
+    program.shader.setVec4(
+        program.uniforms.source_clip_rect,
+        data.source_clip_rect.x,
+        data.source_clip_rect.y,
+        data.source_clip_rect.z,
+        data.source_clip_rect.w);
+  }
+}
+
+[[nodiscard]] const Texture* effect_sample_fallback_texture(
+    const EffectExecutionRequest& request,
+    const Framebuffer& fallback_transparent_black,
+    const Framebuffer& fallback_white,
+    std::string_view sample_ref) {
+  const Texture* sample_texture = nullptr;
+  if (resolve_sample_texture(request, sample_ref, &sample_texture)) {
+    return sample_texture;
+  }
+  if (sample_ref == "mask") {
+    return fallback_white.getColorTexture();
+  }
+  if (sample_ref == "backdrop" || sample_ref == "previous") {
+    return fallback_transparent_black.getColorTexture();
+  }
+  return nullptr;
+}
+
+[[nodiscard]] EffectPackageRuntime::ProgramVariant* find_program_variant(
+    EffectPackageRuntime* runtime,
+    const EffectOperation& operation,
+    const std::map<std::string, std::string, std::less<>>& resolved_defines,
+    std::uint64_t specialization_hash) {
+  if (runtime == nullptr) {
+    return nullptr;
+  }
+  auto runtime_it = runtime->operation_programs.find(operation.id);
+  if (runtime_it == runtime->operation_programs.end()) {
+    return nullptr;
+  }
+  for (auto& variant : runtime_it->second) {
+    if (variant.specialization_hash == specialization_hash &&
+        variant.resolved_defines == resolved_defines) {
+      return &variant;
+    }
+  }
+  return nullptr;
+}
+
+[[nodiscard]] bool compile_program_variant(
+    const EffectPackage& package,
+    const EffectOperation& operation,
+    const std::map<std::string, std::string, std::less<>>& resolved_defines,
+    EffectPackageRuntime::ProgramVariant* out_variant) {
+  if (out_variant == nullptr || !operation.program.has_value()) {
+    return false;
+  }
+  const auto package_program_it = package.programs.find(*operation.program);
+  if (package_program_it == package.programs.end()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeDrawOp - missing program %s for %s operation=%s",
+        operation.program->c_str(),
+        package.id.c_str(),
+        operation.id.c_str());
+    return false;
+  }
+
+  const std::vector<const EffectParameter*> parameters = flatten_parameters(package);
+  std::vector<EffectShaderParameterBinding> parameter_bindings;
+  parameter_bindings.reserve(parameters.size());
+  for (const EffectParameter* parameter : parameters) {
+    parameter_bindings.push_back(make_parameter_binding(*parameter));
+  }
+
+  std::vector<std::string> sampler_keys;
+  sampler_keys.reserve(operation.samples.size());
+  for (const auto& sample : operation.samples) {
+    sampler_keys.push_back(sample.first);
+  }
+
+  std::vector<EffectShaderSettingBinding> setting_bindings;
+  setting_bindings.reserve(operation.settings.size());
+  for (const auto& setting : operation.settings) {
+    const std::optional<EffectParameterType> type =
+        setting_uniform_type(setting.second, package);
+    if (!type.has_value()) {
+      continue;
+    }
+    EffectShaderSettingBinding binding;
+    binding.uniform_name = make_effect_setting_uniform_name(setting.first);
+    binding.type = *type;
+    setting_bindings.push_back(std::move(binding));
+  }
+
+  EffectShaderCompileRequest compile_request;
+  compile_request.package_root = package.package_root;
+  compile_request.vertex_path = package_program_it->second.vertex;
+  compile_request.fragment_path = package_program_it->second.fragment;
+  compile_request.geometry_kind = resolve_operation_geometry_kind(operation);
+  compile_request.sampler_keys = std::move(sampler_keys);
+  for (const auto& define : resolved_defines) {
+    compile_request.preprocessor_defines.push_back({define.first, define.second});
+  }
+  compile_request.parameter_bindings = std::move(parameter_bindings);
+  compile_request.setting_bindings = std::move(setting_bindings);
+  compile_request.time_dependent = package.time_dependent;
+  compile_request.debug_name = package.id + ":" + operation.id;
+
+  auto compiled_result = compile_effect_program(compile_request);
+  if (std::holds_alternative<EffectShaderCompileError>(compiled_result)) {
+    const EffectShaderCompileError& error =
+        std::get<EffectShaderCompileError>(compiled_result);
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeDrawOp - failed to compile %s operation=%s file=%s message=%s",
+        package.id.c_str(),
+        operation.id.c_str(),
+        error.source_path.string().c_str(),
+        error.message.c_str());
+    return false;
+  }
+
+  out_variant->specialization_hash = hash_specialization_defines(resolved_defines);
+  out_variant->resolved_defines = resolved_defines;
+  out_variant->program =
+      std::get<CompiledEffectProgram>(std::move(compiled_result));
+  return true;
 }
 
 }  // namespace
 
 void EffectPackageRuntime::shutdown() {
   for (auto& entry : operation_programs) {
-    entry.second.shader.destroy();
+    for (auto& variant : entry.second) {
+      variant.program.shader.destroy();
+    }
   }
   operation_programs.clear();
   assets.clear();
   meshes.clear();
+  generated_meshes.clear();
   package = nullptr;
   package_hash.clear();
 }
@@ -421,6 +877,8 @@ bool EffectExecutor::initialize() {
 }
 
 void EffectExecutor::shutdown() {
+  m_copy_program.shader.destroy();
+  m_copy_program.source_sampler = -1;
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
   m_triangle.shutdown();
@@ -430,6 +888,13 @@ bool EffectExecutor::recreate() {
   if (!m_triangle.recreate()) {
     return false;
   }
+  if (m_copy_program.shader.isValid() && !m_copy_program.shader.recreate()) {
+    return false;
+  }
+  m_copy_program.source_sampler =
+      m_copy_program.shader.isValid()
+          ? m_copy_program.shader.getUniformLocation("uSource")
+          : -1;
   m_fallback_transparent_black.destroy();
   m_fallback_white.destroy();
   return ensureSharedResources();
@@ -451,78 +916,20 @@ bool EffectExecutor::prepareRuntime(
 
   runtime->shutdown();
 
-  const std::vector<const EffectParameter*> parameters =
-      flatten_parameters(package);
-  std::vector<EffectShaderParameterBinding> parameter_bindings;
-  parameter_bindings.reserve(parameters.size());
-  for (const EffectParameter* parameter : parameters) {
-    parameter_bindings.push_back(make_parameter_binding(*parameter));
-  }
-
   for (const EffectOperation& operation : package.implementation.operations) {
-    if (operation.op != "draw" || !operation.program.has_value()) {
+    if (operation.op != "draw") {
       continue;
     }
-
-    const auto package_program_it = package.programs.find(*operation.program);
-    if (package_program_it == package.programs.end()) {
-      ENGINE_LOG_ERROR(
-          "EffectExecutor::prepareRuntime - missing program %s for %s operation=%s",
-          operation.program->c_str(),
-          package.id.c_str(),
-          operation.id.c_str());
-      runtime->shutdown();
-      return false;
-    }
-
-    std::vector<std::string> sampler_keys;
-    sampler_keys.reserve(operation.samples.size());
-    for (const auto& sample : operation.samples) {
-      sampler_keys.push_back(sample.first);
-    }
-
-    std::vector<EffectShaderSettingBinding> setting_bindings;
-    setting_bindings.reserve(operation.settings.size());
-    for (const auto& setting : operation.settings) {
-      const std::optional<EffectParameterType> type =
-          setting_uniform_type(setting.second, package);
-      if (!type.has_value()) {
-        continue;
+    if (geometry_is_builtin_grid(operation.geometry)) {
+      std::unique_ptr<Mesh> runtime_mesh;
+      if (!upload_builtin_grid_mesh(package, operation, &runtime_mesh)) {
+        runtime->shutdown();
+        return false;
       }
-      EffectShaderSettingBinding binding;
-      binding.uniform_name = make_effect_setting_uniform_name(setting.first);
-      binding.type = *type;
-      setting_bindings.push_back(std::move(binding));
+      runtime->generated_meshes.emplace(
+          generated_mesh_id_for_operation(operation),
+          std::move(runtime_mesh));
     }
-
-    EffectShaderCompileRequest compile_request;
-    compile_request.package_root = package.package_root;
-    compile_request.vertex_path = package_program_it->second.vertex;
-    compile_request.fragment_path = package_program_it->second.fragment;
-    compile_request.geometry_kind = resolve_operation_geometry_kind(operation);
-    compile_request.sampler_keys = std::move(sampler_keys);
-    compile_request.parameter_bindings = parameter_bindings;
-    compile_request.setting_bindings = std::move(setting_bindings);
-    compile_request.time_dependent = package.time_dependent;
-    compile_request.debug_name = package.id + ":" + operation.id;
-
-    auto compiled_result = compile_effect_program(compile_request);
-    if (std::holds_alternative<EffectShaderCompileError>(compiled_result)) {
-      const EffectShaderCompileError& error =
-          std::get<EffectShaderCompileError>(compiled_result);
-      ENGINE_LOG_ERROR(
-          "EffectExecutor::prepareRuntime - failed to compile %s operation=%s file=%s message=%s",
-          package.id.c_str(),
-          operation.id.c_str(),
-          error.source_path.string().c_str(),
-          error.message.c_str());
-      runtime->shutdown();
-      return false;
-    }
-
-    runtime->operation_programs.emplace(
-        operation.id,
-        std::get<CompiledEffectProgram>(std::move(compiled_result)));
   }
 
   for (const EffectAsset& asset : package.assets) {
@@ -607,6 +1014,13 @@ bool EffectExecutor::execute(const EffectExecutionRequest& request) {
     return false;
   }
 
+  if (request.operation->op == "clear") {
+    return executeClearOp(request);
+  }
+  if (request.operation->op == "copy" || request.operation->op == "downsample" ||
+      request.operation->op == "upsample") {
+    return executeCopyOp(request);
+  }
   if (request.operation->op == "draw") {
     return executeDrawOp(request);
   }
@@ -618,11 +1032,59 @@ bool EffectExecutor::execute(const EffectExecutionRequest& request) {
   return false;
 }
 
+bool EffectExecutor::executeClearOp(const EffectExecutionRequest& request) {
+  GlHelpers::bindFramebuffer(*request.output, true);
+  clear_bound_effect_target(
+      request.operation->clear,
+      request.output->getDesc().with_depth);
+  return true;
+}
+
+bool EffectExecutor::executeCopyOp(const EffectExecutionRequest& request) {
+  if (!ensureFallbackTextures() || !ensureCopyProgram()) {
+    return false;
+  }
+  const auto source_it = request.operation->samples.find("source");
+  if (source_it == request.operation->samples.end()) {
+    return false;
+  }
+  const Texture* source_texture = effect_sample_fallback_texture(
+      request,
+      m_fallback_transparent_black,
+      m_fallback_white,
+      source_it->second);
+  if (source_texture == nullptr || !source_texture->isValid()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeCopyOp - unresolved sample %s for %s",
+        source_it->second.c_str(),
+        request.package->id.c_str());
+    return false;
+  }
+
+  GlHelpers::bindFramebuffer(*request.output, true);
+  if (request.operation->clear != "none") {
+    clear_bound_effect_target(
+        request.operation->clear,
+        request.output->getDesc().with_depth);
+  }
+
+  const ScopedBlendState blend_state(
+      blend_mode_from_string(request.operation->blend));
+  const GLenum filter = request.operation->op == "copy" ? GL_NEAREST : GL_LINEAR;
+  const ScopedTextureSamplingOverride sampling_override(source_texture, filter);
+
+  GlHelpers::bindTexture2D(0u, source_texture->getID());
+  m_copy_program.shader.use();
+  m_copy_program.shader.setInt(m_copy_program.source_sampler, 0);
+  m_triangle.draw();
+  return true;
+}
+
 bool EffectExecutor::ensureSharedResources() {
   if (!m_triangle.isValid() && !m_triangle.initialize()) {
     return false;
   }
-  return ensureFallbackTextures();
+  return ensureFallbackTextures() && ensureCopyProgram();
 }
 
 bool EffectExecutor::ensureFallbackTextures() {
@@ -652,22 +1114,58 @@ bool EffectExecutor::ensureFallbackTextures() {
   return true;
 }
 
-bool EffectExecutor::executeDrawOp(const EffectExecutionRequest& request) {
-  const auto program_it =
-      request.runtime->operation_programs.find(request.operation->id);
-  if (program_it == request.runtime->operation_programs.end()) {
-    ENGINE_LOG_ERROR(
-        "EffectExecutor::executeDrawOp - missing compiled program for %s operation=%s",
-        request.package->id.c_str(),
-        request.operation->id.c_str());
-    return false;
+bool EffectExecutor::ensureCopyProgram() {
+  if (!m_copy_program.shader.isValid()) {
+    m_copy_program.shader.setName("EffectBuiltinCopy");
+    if (!m_copy_program.shader.loadFromSource(
+            kCopyVertexSource,
+            kCopyFragmentSource)) {
+      return false;
+    }
   }
+  m_copy_program.source_sampler = m_copy_program.shader.getUniformLocation("uSource");
+  return m_copy_program.source_sampler >= 0;
+}
+
+bool EffectExecutor::executeDrawOp(const EffectExecutionRequest& request) {
   if (!ensureFallbackTextures()) {
     return false;
   }
 
-  CompiledEffectProgram& program =
-      const_cast<CompiledEffectProgram&>(program_it->second);
+  const std::map<std::string, std::string, std::less<>> resolved_defines =
+      resolve_specialization_defines(
+          *request.package,
+          *request.effect,
+          *request.operation);
+  if (resolved_defines.size() != request.operation->specialization.size()) {
+    ENGINE_LOG_ERROR(
+        "EffectExecutor::executeDrawOp - failed to resolve specialization for %s operation=%s",
+        request.package->id.c_str(),
+        request.operation->id.c_str());
+    return false;
+  }
+  const std::uint64_t specialization_hash =
+      hash_specialization_defines(resolved_defines);
+  EffectPackageRuntime::ProgramVariant* variant = find_program_variant(
+      request.runtime,
+      *request.operation,
+      resolved_defines,
+      specialization_hash);
+  if (variant == nullptr) {
+    EffectPackageRuntime::ProgramVariant compiled_variant;
+    if (!compile_program_variant(
+            *request.package,
+            *request.operation,
+            resolved_defines,
+            &compiled_variant)) {
+      return false;
+    }
+    auto& variants = request.runtime->operation_programs[request.operation->id];
+    variants.push_back(std::move(compiled_variant));
+    variant = &variants.back();
+  }
+
+  CompiledEffectProgram& program = variant->program;
   std::vector<std::pair<GLuint, const Texture*>> bindings;
   bindings.reserve(request.operation->samples.size());
 
@@ -675,20 +1173,18 @@ bool EffectExecutor::executeDrawOp(const EffectExecutionRequest& request) {
   sampler_locations.reserve(request.operation->samples.size());
   GLuint texture_unit = 0u;
   for (const auto& sample : request.operation->samples) {
-    const Texture* sample_texture = nullptr;
-    if (!resolve_sample_texture(request, sample.second, &sample_texture)) {
-      if (sample.second == "mask") {
-        sample_texture = m_fallback_white.getColorTexture();
-      } else if (sample.second == "backdrop" || sample.second == "previous") {
-        sample_texture = m_fallback_transparent_black.getColorTexture();
-      } else {
-        ENGINE_LOG_ERROR(
-            "EffectExecutor::executeDrawOp - unresolved sample %s -> %s for %s",
-            sample.first.c_str(),
-            sample.second.c_str(),
-            request.package->id.c_str());
-        return false;
-      }
+    const Texture* sample_texture = effect_sample_fallback_texture(
+        request,
+        m_fallback_transparent_black,
+        m_fallback_white,
+        sample.second);
+    if (sample_texture == nullptr || !sample_texture->isValid()) {
+      ENGINE_LOG_ERROR(
+          "EffectExecutor::executeDrawOp - unresolved sample %s -> %s for %s",
+          sample.first.c_str(),
+          sample.second.c_str(),
+          request.package->id.c_str());
+      return false;
     }
     const std::string uniform_name = make_effect_uniform_name(sample.first);
     const auto uniform_it =
@@ -764,7 +1260,7 @@ bool EffectExecutor::executeDrawOp(const EffectExecutionRequest& request) {
     set_parameter_uniform(program.shader, uniform_it->second, *resolved_value);
   }
 
-  set_resolution_uniforms(program, request);
+  set_standard_uniforms(program, request);
 
   if (program.uniforms.time_seconds >= 0) {
     program.shader.setFloat(
@@ -780,6 +1276,18 @@ bool EffectExecutor::executeDrawOp(const EffectExecutionRequest& request) {
 
   if (request.operation->geometry == "builtin.fullscreen") {
     m_triangle.draw();
+  } else if (geometry_is_builtin_grid(request.operation->geometry)) {
+    const auto mesh_it = request.runtime->generated_meshes.find(
+        generated_mesh_id_for_operation(*request.operation));
+    if (mesh_it == request.runtime->generated_meshes.end() || !mesh_it->second ||
+        !mesh_it->second->isValid()) {
+      ENGINE_LOG_ERROR(
+          "EffectExecutor::executeDrawOp - missing generated mesh for %s geometry=%s",
+          request.package->id.c_str(),
+          request.operation->geometry.c_str());
+      return false;
+    }
+    mesh_it->second->draw(GL_TRIANGLES);
   } else {
     const std::string_view mesh_id =
         mesh_id_from_geometry(request.operation->geometry);

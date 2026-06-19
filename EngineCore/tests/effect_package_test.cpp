@@ -379,3 +379,100 @@ TEST(EffectPackageTest, LoadUniformNameCollisionFails) {
       expect_failure(AnimationAPP::load_package_from_directory(package.root));
   EXPECT_TRUE(has_diagnostic(diagnostics, ".uniform", "uniform name collision"));
 }
+
+TEST(EffectPackageTest, LoadOperationConditionSpecializationAndBuiltinGrid) {
+  TempPackageDir package("operation_features");
+  write_minimal_shader_package(
+      package.root,
+      "{\n"
+      "  \"schemaVersion\": 1,\n"
+      "  \"id\": \"app.effects.test\",\n"
+      "  \"version\": \"1.0.0\",\n"
+      "  \"name\": \"Test\",\n"
+      "  \"parameterGroups\": [\n"
+      "    {\n"
+      "      \"label\": \"Main\",\n"
+      "      \"parameters\": [\n"
+      "        {\"id\":\"enabled\",\"type\":\"bool\",\"label\":\"Enabled\",\"default\":true},\n"
+      "        {\"id\":\"taps\",\"type\":\"int\",\"label\":\"Taps\",\"default\":8}\n"
+      "      ]\n"
+      "    }\n"
+      "  ],\n"
+      "  \"programs\": {\"main\": {\"fragment\": \"shaders/main.frag\"}},\n"
+      "  \"implementation\": {\"operations\": [\n"
+      "    {\n"
+      "      \"id\":\"main\",\n"
+      "      \"op\":\"draw\",\n"
+      "      \"program\":\"main\",\n"
+      "      \"enabledWhen\":{\"param\":\"enabled\",\"eq\":true},\n"
+      "      \"geometry\":\"builtin.grid\",\n"
+      "      \"geometrySettings\":{\"columns\":4,\"rows\":3},\n"
+      "      \"specialization\":{\"APP_TAPS\":\"$taps\"},\n"
+      "      \"samples\":{\"source\":\"input\"},\n"
+      "      \"output\":\"output\"\n"
+      "    }\n"
+      "  ]}\n"
+      "}\n");
+
+  const auto result = AnimationAPP::load_package_from_directory(package.root);
+  ASSERT_TRUE(std::holds_alternative<AnimationAPP::EffectPackage>(result));
+  const AnimationAPP::EffectPackage& loaded =
+      std::get<AnimationAPP::EffectPackage>(result);
+  ASSERT_EQ(loaded.implementation.operations.size(), 1u);
+  const AnimationAPP::EffectOperation& operation =
+      loaded.implementation.operations.front();
+  ASSERT_TRUE(operation.enabled_when.has_value());
+  EXPECT_EQ(operation.geometry, "builtin.grid");
+  EXPECT_EQ(
+      std::get<std::int32_t>(operation.geometry_settings.at("columns")),
+      4);
+  EXPECT_EQ(std::get<std::int32_t>(operation.geometry_settings.at("rows")), 3);
+  ASSERT_EQ(operation.specialization.size(), 1u);
+  const auto* parameter_ref = std::get_if<AnimationAPP::EffectParameterReference>(
+      &operation.specialization.at("APP_TAPS"));
+  ASSERT_NE(parameter_ref, nullptr);
+  EXPECT_EQ(parameter_ref->parameter_id, "taps");
+}
+
+TEST(EffectPackageTest, LoadBuiltinGridRejectsNonIntegerGeometrySetting) {
+  TempPackageDir package("grid_bad_setting");
+  write_minimal_shader_package(
+      package.root,
+      minimal_manifest_with_operations(
+          "[{"
+          "\"id\":\"main\","
+          "\"op\":\"draw\","
+          "\"program\":\"main\","
+          "\"geometry\":\"builtin.grid\","
+          "\"geometrySettings\":{\"columns\":1.5},"
+          "\"samples\":{\"source\":\"input\"},"
+          "\"output\":\"output\""
+          "}]"));
+
+  const auto diagnostics =
+      expect_failure(AnimationAPP::load_package_from_directory(package.root));
+  EXPECT_TRUE(has_diagnostic(
+      diagnostics,
+      ".geometrySettings.columns",
+      "positive integers"));
+}
+
+TEST(EffectPackageTest, LoadCopyOperationWithoutSourceSampleFails) {
+  TempPackageDir package("copy_missing_source");
+  write_minimal_shader_package(
+      package.root,
+      minimal_manifest_with_operations(
+          "[{"
+          "\"id\":\"copy\","
+          "\"op\":\"copy\","
+          "\"samples\":{\"mask\":\"input\"},"
+          "\"output\":\"output\""
+          "}]"));
+
+  const auto diagnostics =
+      expect_failure(AnimationAPP::load_package_from_directory(package.root));
+  EXPECT_TRUE(has_diagnostic(
+      diagnostics,
+      ".samples",
+      "require samples.source"));
+}

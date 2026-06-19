@@ -157,8 +157,39 @@ TEST_F(EffectShaderCompilerTest, InjectsUniformPerSampleKey) {
     const AnimationAPP::CompiledEffectProgram& program =
         std::get<AnimationAPP::CompiledEffectProgram>(result);
     const auto sampler_it = program.uniforms.sampler_uniforms.find("u_source");
-    ASSERT_NE(sampler_it, program.uniforms.sampler_uniforms.end());
-    EXPECT_GE(sampler_it->second, 0);
+  ASSERT_NE(sampler_it, program.uniforms.sampler_uniforms.end());
+  EXPECT_GE(sampler_it->second, 0);
+}
+
+TEST_F(EffectShaderCompilerTest, InjectsSpecializationDefinesAndExpandedContextUniforms) {
+    if (!shader_api_available()) {
+        GTEST_SKIP() << "Shader API unavailable on this OpenGL implementation";
+    }
+
+    TempPackageDir package("specialization_context");
+    write_text(
+        package.root / "shaders" / "main.frag",
+        "#include <app/common.glsl>\n"
+        "void app_main() {\n"
+        "    app_outColor = vec4(float(APP_TAPS) / app_layerResolution.x);\n"
+        "}\n");
+
+    AnimationAPP::EffectShaderCompileRequest request =
+        make_request(package.root, "shaders/main.frag");
+    request.preprocessor_defines.push_back({"APP_TAPS", "8"});
+
+    auto result = AnimationAPP::compile_effect_program(request);
+    ASSERT_TRUE(std::holds_alternative<AnimationAPP::CompiledEffectProgram>(result));
+
+    const AnimationAPP::CompiledEffectProgram& program =
+        std::get<AnimationAPP::CompiledEffectProgram>(result);
+    EXPECT_NE(program.fragment_source.find("#define APP_TAPS 8"), std::string::npos);
+    EXPECT_NE(
+        program.fragment_source.find("uniform vec2 app_compositionResolution;"),
+        std::string::npos);
+    EXPECT_NE(
+        program.fragment_source.find("uniform vec4 app_sourceSampleRect;"),
+        std::string::npos);
 }
 
 TEST_F(EffectShaderCompilerTest, DetectsIncludeCycle) {

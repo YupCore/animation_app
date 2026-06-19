@@ -143,6 +143,52 @@ EffectSettingValue parse_setting_value(
   throw_field_error(field_path, "has unsupported setting value");
 }
 
+EffectSpecializationValue parse_specialization_value(
+    const nlohmann::json& json,
+    std::string_view field_path) {
+  if (json.is_boolean()) {
+    return json.get<bool>();
+  }
+  if (json.is_number_integer()) {
+    return static_cast<std::int32_t>(json.get<std::int32_t>());
+  }
+  if (json.is_number()) {
+    return json.get<float>();
+  }
+  if (json.is_string()) {
+    const std::string value = json.get<std::string>();
+    if (!value.empty() && value.front() == '$') {
+      return EffectParameterReference{value.substr(1u)};
+    }
+  }
+  throw_field_error(
+      field_path,
+      "specialization values must be bool, number, or parameter reference");
+}
+
+void write_setting_json_value(
+    nlohmann::json* json,
+    std::string_view key,
+    const EffectSettingValue& value) {
+  if (json == nullptr) {
+    return;
+  }
+  std::visit(
+      [&](const auto& typed_value) {
+        using T = std::decay_t<decltype(typed_value)>;
+        if constexpr (std::is_same_v<T, glm::vec2>) {
+          (*json)[std::string(key)] =
+              nlohmann::json::array({typed_value.x, typed_value.y});
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          (*json)[std::string(key)] = nlohmann::json::array(
+              {typed_value.x, typed_value.y, typed_value.z, typed_value.w});
+        } else {
+          (*json)[std::string(key)] = typed_value;
+        }
+      },
+      value);
+}
+
 EffectParameterValue parse_parameter_value(
     EffectParameterType type,
     const nlohmann::json& json,
@@ -770,22 +816,33 @@ void to_json(nlohmann::json& json, const EffectOperation& operation) {
   if (operation.program.has_value()) {
     json["program"] = *operation.program;
   }
-  nlohmann::json settings = nlohmann::json::object();
-  for (const auto& setting_entry : operation.settings) {
+  if (operation.enabled_when.has_value()) {
+    json["enabledWhen"] = *operation.enabled_when;
+  }
+  nlohmann::json geometry_settings = nlohmann::json::object();
+  for (const auto& setting_entry : operation.geometry_settings) {
+    write_setting_json_value(
+        &geometry_settings,
+        setting_entry.first,
+        setting_entry.second);
+  }
+  if (!geometry_settings.empty()) {
+    json["geometrySettings"] = std::move(geometry_settings);
+  }
+  nlohmann::json specialization = nlohmann::json::object();
+  for (const auto& specialization_entry : operation.specialization) {
     std::visit(
         [&](const auto& value) {
-          if constexpr (std::is_same_v<std::decay_t<decltype(value)>, glm::vec2>) {
-            settings[setting_entry.first] =
-                nlohmann::json::array({value.x, value.y});
-          } else if constexpr (std::is_same_v<
-                                   std::decay_t<decltype(value)>, glm::vec4>) {
-            settings[setting_entry.first] =
-                nlohmann::json::array({value.x, value.y, value.z, value.w});
-          } else {
-            settings[setting_entry.first] = value;
-          }
+          specialization[specialization_entry.first] = value;
         },
-        setting_entry.second);
+        specialization_entry.second);
+  }
+  if (!specialization.empty()) {
+    json["specialization"] = std::move(specialization);
+  }
+  nlohmann::json settings = nlohmann::json::object();
+  for (const auto& setting_entry : operation.settings) {
+    write_setting_json_value(&settings, setting_entry.first, setting_entry.second);
   }
   if (!settings.empty()) {
     json["settings"] = std::move(settings);
@@ -799,12 +856,32 @@ void from_json(const nlohmann::json& json, EffectOperation& operation) {
   operation.id = required_string_field(json, "id");
   operation.op = required_string_field(json, "op");
   operation.program = optional_string_field(json, "program");
+  operation.enabled_when.reset();
   operation.geometry =
       optional_string_field(json, "geometry").value_or("builtin.fullscreen");
   operation.blend =
       optional_string_field(json, "blend").value_or("overwrite");
   operation.clear = optional_string_field(json, "clear").value_or("none");
   operation.output = required_string_field(json, "output");
+  operation.geometry_settings.clear();
+  operation.samples.clear();
+  operation.specialization.clear();
+  operation.settings.clear();
+
+  if (const auto it = json.find("enabledWhen"); it != json.end() && !it->is_null()) {
+    operation.enabled_when = it->get<EffectCondition>();
+  }
+
+  if (const auto it = json.find("geometrySettings"); it != json.end()) {
+    if (!it->is_object()) {
+      throw_field_error("geometrySettings", "must be an object");
+    }
+    for (const auto& setting_entry : it->items()) {
+      operation.geometry_settings.emplace(
+          setting_entry.key(),
+          parse_setting_value(setting_entry.value(), "geometrySettings"));
+    }
+  }
 
   if (const auto it = json.find("samples"); it != json.end()) {
     if (!it->is_object()) {
@@ -816,6 +893,19 @@ void from_json(const nlohmann::json& json, EffectOperation& operation) {
       }
       operation.samples.emplace(
           sample_entry.key(), sample_entry.value().get<std::string>());
+    }
+  }
+
+  if (const auto it = json.find("specialization"); it != json.end()) {
+    if (!it->is_object()) {
+      throw_field_error("specialization", "must be an object");
+    }
+    for (const auto& specialization_entry : it->items()) {
+      operation.specialization.emplace(
+          specialization_entry.key(),
+          parse_specialization_value(
+              specialization_entry.value(),
+              "specialization"));
     }
   }
 

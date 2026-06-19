@@ -180,6 +180,8 @@ bool RasterLayerRenderer::renderLayer(
                     &post_effect_key,
                     mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
                     nullptr,
+                    request.composition ? request.composition->width : 0u,
+                    request.composition ? request.composition->height : 0u,
                     request.composition ? request.composition->fps_num : 0u,
                     request.composition ? request.composition->fps_den : 0u,
                 },

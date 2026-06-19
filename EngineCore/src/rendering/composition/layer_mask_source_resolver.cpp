@@ -134,6 +134,8 @@ bool resolve_layer_mask_source_inputs(
                     &post_effect_key,
                     nullptr,
                     nullptr,
+                    composition.width,
+                    composition.height,
                     composition.fps_num,
                     composition.fps_den,
                 },

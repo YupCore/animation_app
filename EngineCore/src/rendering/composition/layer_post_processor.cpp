@@ -518,6 +518,9 @@ bool LayerPostProcessor::executeEffectStage(
   if (!executeEffectChain(
           *request.layer,
           request.frame,
+          request.render_transform,
+          request.composition_width,
+          request.composition_height,
           request.composition_fps_num,
           request.composition_fps_den,
           *input_framebuffer,
@@ -757,6 +760,9 @@ bool LayerPostProcessor::updatePreviousFrameHistory(
 bool LayerPostProcessor::executeEffectChain(
     const Layer& layer,
     FrameTime frame,
+    const LayerRenderTransform* render_transform,
+    std::uint32_t composition_width,
+    std::uint32_t composition_height,
     std::uint32_t composition_fps_num,
     std::uint32_t composition_fps_den,
     const Framebuffer& layer_source,
@@ -869,8 +875,12 @@ bool LayerPostProcessor::executeEffectChain(
     const Framebuffer* previous_input = has_previous ? &instance.previous_output : nullptr;
 
     Framebuffer* current_output_target = &instance.output_a;
-    const Framebuffer* effect_output = nullptr;
+    const Framebuffer* effect_output = &layer_source;
+    bool executed_output_operation = false;
     for (const EffectOperation& operation : package->implementation.operations) {
+      if (!effect_operation_is_enabled(*package, effect, operation)) {
+        continue;
+      }
       Framebuffer* operation_output = resolveOperationOutputTarget(
           instance,
           operation,
@@ -889,6 +899,9 @@ bool LayerPostProcessor::executeEffectChain(
       execute_request.images.mask = mask_framebuffer;
       execute_request.images.previous = previous_input;
       execute_request.images.scratch_buffers = &instance.scratch_buffers;
+      execute_request.render_transform = render_transform;
+      execute_request.composition_width = composition_width;
+      execute_request.composition_height = composition_height;
       execute_request.time.time_seconds =
           static_cast<float>(
               frame.to_seconds(composition_fps_num, composition_fps_den));
@@ -905,13 +918,14 @@ bool LayerPostProcessor::executeEffectChain(
       }
       if (operation.output == "output") {
         effect_output = operation_output;
+        executed_output_operation = true;
       }
     }
 
-    if (!effect_output || !effect_output->isValid()) {
+    if (!executed_output_operation || !effect_output || !effect_output->isValid()) {
       if (render_debug_enabled()) {
         ENGINE_LOG_WARN(
-            "[render.debug] LayerPostProcessor::executeEffectChain no effect output layer=%u effect_index=%zu effect_id=%s",
+            "[render.debug] LayerPostProcessor::executeEffectChain no enabled output op layer=%u effect_index=%zu effect_id=%s",
             layer.id,
             effect_index,
             effect.effect_id.c_str());

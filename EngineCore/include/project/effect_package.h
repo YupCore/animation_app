@@ -76,6 +76,12 @@ using EffectSettingValue = std::variant<
     glm::vec4,
     EffectParameterReference>;
 
+using EffectSpecializationValue = std::variant<
+    bool,
+    std::int32_t,
+    float,
+    EffectParameterReference>;
+
 using EffectConditionValue =
     std::variant<bool, std::int32_t, float, std::string>;
 
@@ -145,8 +151,11 @@ struct EffectOperation {
   std::string id;
   std::string op;
   std::optional<std::string> program;
+  std::optional<EffectCondition> enabled_when;
   std::string geometry = "builtin.fullscreen";
+  std::map<std::string, EffectSettingValue, std::less<>> geometry_settings;
   std::map<std::string, std::string, std::less<>> samples;
+  std::map<std::string, EffectSpecializationValue, std::less<>> specialization;
   std::map<std::string, EffectSettingValue, std::less<>> settings;
   std::string blend = "overwrite";
   std::string clear = "none";

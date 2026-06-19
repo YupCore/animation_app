@@ -212,7 +212,7 @@ bool is_known_sample_reference(
 bool is_known_geometry_reference(
     const EffectPackage& package,
     std::string_view ref) {
-  if (ref == "builtin.fullscreen") {
+  if (ref == "builtin.fullscreen" || ref == "builtin.grid") {
     return true;
   }
   constexpr std::string_view kMeshPrefix = "mesh.";
@@ -247,6 +247,112 @@ bool is_known_output_reference(
          ref.size() > 8u && ref.substr(0u, 8u) == "scratch.";
 }
 
+bool operation_is_copy_family(std::string_view op) {
+  return op == "copy" || op == "downsample" || op == "upsample";
+}
+
+bool operation_uses_program(std::string_view op) {
+  return op == "draw";
+}
+
+bool operation_supports_specialization(std::string_view op) {
+  return op == "draw";
+}
+
+bool specialization_supports_parameter_type(EffectParameterType type) {
+  return type == EffectParameterType::Bool || type == EffectParameterType::Int ||
+         type == EffectParameterType::Float || type == EffectParameterType::Angle ||
+         type == EffectParameterType::Percent || type == EffectParameterType::Enum;
+}
+
+bool geometry_setting_is_positive_integer(const EffectSettingValue& value) {
+  if (const auto* integer = std::get_if<std::int32_t>(&value)) {
+    return *integer > 0;
+  }
+  return false;
+}
+
+void validate_geometry_settings(
+    ValidationContext& context,
+    const EffectOperation& operation,
+    std::string_view field_base) {
+  if (operation.geometry_settings.empty()) {
+    return;
+  }
+  if (operation.geometry == "builtin.fullscreen") {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_base) + ".geometrySettings",
+        "builtin.fullscreen does not accept geometrySettings");
+    return;
+  }
+  if (operation.geometry == "builtin.grid") {
+    for (const auto& setting : operation.geometry_settings) {
+      const std::string field_path =
+          std::string(field_base) + ".geometrySettings." + setting.first;
+      if (setting.first != "columns" && setting.first != "rows") {
+        add_diagnostic(
+            context,
+            "validation",
+            field_path,
+            "unsupported builtin.grid geometry setting");
+        continue;
+      }
+      if (!geometry_setting_is_positive_integer(setting.second)) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_path,
+            "builtin.grid geometry settings must be positive integers");
+      }
+    }
+    return;
+  }
+  if (operation.geometry.rfind("mesh.", 0u) == 0u) {
+    add_diagnostic(
+        context,
+        "validation",
+        std::string(field_base) + ".geometrySettings",
+        "mesh geometry does not accept geometrySettings");
+  }
+}
+
+void validate_specialization(
+    ValidationContext& context,
+    const EffectOperation& operation,
+    const std::map<std::string, const EffectParameter*, std::less<>>& parameters,
+    std::string_view field_base) {
+  for (const auto& entry : operation.specialization) {
+    const std::string field_path =
+        std::string(field_base) + ".specialization." + entry.first;
+    if (!is_valid_glsl_identifier(entry.first)) {
+      add_diagnostic(
+          context,
+          "validation",
+          field_path,
+          "specialization key must be a valid GLSL identifier");
+    }
+    if (const auto* ref = std::get_if<EffectParameterReference>(&entry.second);
+        ref != nullptr) {
+      const EffectParameter* parameter = find_parameter(parameters, ref->parameter_id);
+      if (parameter == nullptr) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_path,
+            "references unknown parameter '" + ref->parameter_id + "'");
+      } else if (!specialization_supports_parameter_type(parameter->type)) {
+        add_diagnostic(
+            context,
+            "validation",
+            field_path,
+            "parameter type is not valid for specialization");
+      }
+    }
+  }
+}
+
 void validate_operations(
     ValidationContext& context,
     const EffectPackage& package,
@@ -265,14 +371,23 @@ void validate_operations(
     }
 
     const bool is_draw = operation.op == "draw";
-    if (!is_draw) {
+    const bool is_clear = operation.op == "clear";
+    const bool is_copy_family = operation_is_copy_family(operation.op);
+    if (!is_draw && !is_clear && !is_copy_family) {
       add_diagnostic(
           context,
           "validation",
           op_field + ".op",
           "unsupported operation '" + operation.op + "'");
     }
-    if (is_draw) {
+    if (operation.enabled_when.has_value()) {
+      validate_condition(
+          context,
+          *operation.enabled_when,
+          parameters,
+          op_field + ".enabledWhen");
+    }
+    if (operation_uses_program(operation.op)) {
       if (!operation.program.has_value()) {
         add_diagnostic(
             context,
@@ -286,12 +401,31 @@ void validate_operations(
             op_field + ".program",
             "references unknown program '" + *operation.program + "'");
       }
+    } else if (operation.program.has_value()) {
+      add_diagnostic(
+          context,
+          "validation",
+          op_field + ".program",
+          "program is only valid for draw operations");
+    }
+    if (is_draw) {
       if (!is_known_geometry_reference(package, operation.geometry)) {
         add_diagnostic(
             context,
             "validation",
             op_field + ".geometry",
             "references unknown geometry '" + operation.geometry + "'");
+      }
+      validate_geometry_settings(context, operation, op_field);
+      if (!operation_supports_specialization(operation.op) &&
+          !operation.specialization.empty()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".specialization",
+            "specialization is not supported for this operation");
+      } else {
+        validate_specialization(context, operation, parameters, op_field);
       }
       if (!is_known_blend_mode(operation.blend)) {
         add_diagnostic(
@@ -307,8 +441,84 @@ void validate_operations(
             op_field + ".clear",
             "unsupported clear mode '" + operation.clear + "'");
       }
+    } else {
+      if (!operation.geometry_settings.empty()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".geometrySettings",
+            "geometrySettings are only valid for draw operations");
+      }
+      if (!operation.specialization.empty()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".specialization",
+            "specialization is only valid for draw operations");
+      }
+      if (!operation.settings.empty()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".settings",
+            "settings are only valid for draw operations");
+      }
+      if (!is_known_blend_mode(operation.blend)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".blend",
+            "unsupported blend mode '" + operation.blend + "'");
+      }
+      if (!is_known_clear_mode(operation.clear)) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".clear",
+            "unsupported clear mode '" + operation.clear + "'");
+      }
+      if (is_clear && operation.clear == "none") {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".clear",
+            "clear operation requires a non-'none' clear mode");
+      }
+      if (is_clear && !operation.samples.empty()) {
+        add_diagnostic(
+            context,
+            "validation",
+            op_field + ".samples",
+            "clear operation does not accept samples");
+      }
+      if (is_copy_family) {
+        const auto source_it = operation.samples.find("source");
+        if (source_it == operation.samples.end()) {
+          add_diagnostic(
+              context,
+              "validation",
+              op_field + ".samples",
+              "copy-style operations require samples.source");
+        } else if (!is_known_sample_reference(package, source_it->second)) {
+          add_diagnostic(
+              context,
+              "validation",
+              op_field + ".samples.source",
+              "references unknown image '" + source_it->second + "'");
+        }
+        if (operation.samples.size() != 1u) {
+          add_diagnostic(
+              context,
+              "validation",
+              op_field + ".samples",
+              "copy-style operations only support samples.source");
+        }
+      }
     }
     for (const auto& sample_entry : operation.samples) {
+      if (!is_draw && is_copy_family && sample_entry.first == "source") {
+        continue;
+      }
       const std::string sample_field =
           op_field + ".samples." + sample_entry.first;
       if (!is_known_sample_reference(package, sample_entry.second)) {

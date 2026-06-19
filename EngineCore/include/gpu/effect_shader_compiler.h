@@ -32,6 +32,7 @@ struct EffectShaderCompileRequest {
     std::optional<std::filesystem::path> vertex_path;
     std::filesystem::path fragment_path;
     std::vector<std::string> sampler_keys;
+    std::vector<std::pair<std::string, std::string>> preprocessor_defines;
     std::vector<EffectShaderParameterBinding> parameter_bindings;
     std::vector<EffectShaderSettingBinding> setting_bindings;
     EffectShaderGeometryKind geometry_kind = EffectShaderGeometryKind::Fullscreen;
@@ -52,6 +53,17 @@ struct EffectShaderUniformTable {
     GLint input_texel_size = -1;
     GLint output_resolution = -1;
     GLint output_texel_size = -1;
+    GLint composition_resolution = -1;
+    GLint composition_texel_size = -1;
+    GLint layer_resolution = -1;
+    GLint layer_texel_size = -1;
+    GLint source_texture_resolution = -1;
+    GLint source_texture_texel_size = -1;
+    GLint source_origin = -1;
+    GLint source_full_rect = -1;
+    GLint source_visible_rect = -1;
+    GLint source_sample_rect = -1;
+    GLint source_clip_rect = -1;
     GLint time_seconds = -1;
     GLint frame_index = -1;
     GLint frame_rate = -1;

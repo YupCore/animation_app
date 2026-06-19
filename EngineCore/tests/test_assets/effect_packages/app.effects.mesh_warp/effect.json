@@ -4,14 +4,9 @@
   "version": "1.0.0",
   "name": "Mesh Warp",
   "parameterGroups": [],
-  "meshes": [
-    {
-      "id": "grid",
-      "file": "meshes/grid.json"
-    }
-  ],
   "programs": {
     "main": {
+      "vertex": "shaders/warp.vert",
       "fragment": "shaders/main.frag"
     }
   },
@@ -21,7 +16,11 @@
         "id": "warp",
         "op": "draw",
         "program": "main",
-        "geometry": "mesh.grid",
+        "geometry": "builtin.grid",
+        "geometrySettings": {
+          "columns": 8,
+          "rows": 8
+        },
         "samples": {
           "source": "input"
         },

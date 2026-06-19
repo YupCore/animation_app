@@ -10385,6 +10385,67 @@ TEST_F(WglOpenGLFixture, MeshEffectWarpsInputSampling) {
   EXPECT_TRUE(has_nonzero_rgb);
 }
 
+TEST_F(WglOpenGLFixture, CopyOperationCanBlendWithoutUserShaderProgram) {
+  AnimationAPP::Framebuffer input;
+  ASSERT_TRUE(input.create(
+      "copy_op_input",
+      AnimationAPP::make_output_rgba8_desc(4, 4)));
+  std::vector<std::uint8_t> input_pixels(4u * 4u * 4u, 0u);
+  for (std::size_t index = 0u; index < input_pixels.size(); index += 4u) {
+    input_pixels[index + 0u] = 255u;
+    input_pixels[index + 3u] = 128u;
+  }
+  uploadFramebufferTopToBottomRgba8(&input, input_pixels);
+
+  AnimationAPP::Framebuffer output;
+  ASSERT_TRUE(output.create(
+      "copy_op_output",
+      AnimationAPP::make_output_rgba8_desc(4, 4)));
+  std::vector<std::uint8_t> output_pixels(4u * 4u * 4u, 0u);
+  for (std::size_t index = 0u; index < output_pixels.size(); index += 4u) {
+    output_pixels[index + 1u] = 255u;
+    output_pixels[index + 3u] = 255u;
+  }
+  uploadFramebufferTopToBottomRgba8(&output, output_pixels);
+
+  AnimationAPP::EffectPackage package;
+  package.id = "app.effects.copy_test";
+  package.version = "1.0.0";
+  AnimationAPP::EffectOperation operation;
+  operation.id = "copy";
+  operation.op = "copy";
+  operation.samples.emplace("source", "input");
+  operation.blend = "alphaOver";
+  operation.output = "output";
+  package.implementation.operations.push_back(operation);
+
+  AnimationAPP::Effect effect;
+  effect.effect_id = package.id;
+  effect.version = package.version;
+  effect.package_hash = package.last_known_package_hash;
+  AnimationAPP::EffectExecutor executor;
+  ASSERT_TRUE(executor.initialize());
+  AnimationAPP::EffectPackageRuntime runtime;
+  ASSERT_TRUE(executor.prepareRuntime(package, &runtime));
+
+  AnimationAPP::EffectExecutionRequest request;
+  request.package = &package;
+  request.effect = &effect;
+  request.operation = &package.implementation.operations.front();
+  request.runtime = &runtime;
+  request.images.input = &input;
+  request.output = &output;
+  ASSERT_TRUE(executor.execute(request));
+
+  const std::vector<unsigned char> pixel =
+      readTexturePixel(output.getColorTexture()->getID(), 2, 2);
+  ASSERT_EQ(pixel.size(), 4u);
+  EXPECT_NEAR(pixel[0], 128, 8);
+  EXPECT_NEAR(pixel[1], 127, 8);
+  EXPECT_LT(pixel[2], 8u);
+  EXPECT_EQ(pixel[3], 255u);
+}
+
 TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {
   AnimationAPP::ProjectDocument document =
       AnimationAPP::make_default_project_document();

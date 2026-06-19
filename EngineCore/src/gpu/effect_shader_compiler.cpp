@@ -22,6 +22,17 @@ constexpr char kAppInputResolution[] = "app_inputResolution";
 constexpr char kAppInputTexelSize[] = "app_inputTexelSize";
 constexpr char kAppOutputResolution[] = "app_outputResolution";
 constexpr char kAppOutputTexelSize[] = "app_outputTexelSize";
+constexpr char kAppCompositionResolution[] = "app_compositionResolution";
+constexpr char kAppCompositionTexelSize[] = "app_compositionTexelSize";
+constexpr char kAppLayerResolution[] = "app_layerResolution";
+constexpr char kAppLayerTexelSize[] = "app_layerTexelSize";
+constexpr char kAppSourceTextureResolution[] = "app_sourceTextureResolution";
+constexpr char kAppSourceTextureTexelSize[] = "app_sourceTextureTexelSize";
+constexpr char kAppSourceOrigin[] = "app_sourceOrigin";
+constexpr char kAppSourceFullRect[] = "app_sourceFullRect";
+constexpr char kAppSourceVisibleRect[] = "app_sourceVisibleRect";
+constexpr char kAppSourceSampleRect[] = "app_sourceSampleRect";
+constexpr char kAppSourceClipRect[] = "app_sourceClipRect";
 
 struct PreprocessState {
     std::filesystem::path package_root;
@@ -186,6 +197,40 @@ struct PreprocessResult {
             return "vec2";
     }
     return "float";
+}
+
+[[nodiscard]] std::string build_preprocessor_define_block(
+    const EffectShaderCompileRequest& request)
+{
+    std::ostringstream output;
+    for (const auto& entry : request.preprocessor_defines) {
+        output << "#define " << entry.first << ' ' << entry.second << '\n';
+    }
+    return output.str();
+}
+
+[[nodiscard]] std::variant<std::string, EffectShaderCompileError>
+inject_defines_after_version(
+    std::string source,
+    const EffectShaderCompileRequest& request,
+    const std::filesystem::path& source_path)
+{
+    if (request.preprocessor_defines.empty()) {
+        return source;
+    }
+    const std::size_t line_end = source.find('\n');
+    const std::string version_line =
+        line_end == std::string::npos ? source : source.substr(0u, line_end);
+    if (!line_has_version_directive(version_line)) {
+        return make_compile_error(
+            source_path,
+            "shader source is missing a leading #version line");
+    }
+    std::string output = version_line + '\n' + build_preprocessor_define_block(request);
+    if (line_end != std::string::npos && line_end + 1u < source.size()) {
+        output += source.substr(line_end + 1u);
+    }
+    return output;
 }
 
 [[nodiscard]] bool parse_include_directive(
@@ -399,6 +444,7 @@ preprocess_package_shader(
 {
     std::ostringstream output;
     output << "#version 330 core\n";
+    output << build_preprocessor_define_block(request);
     output << "in vec2 fragmentUv;\n";
     output << "layout(location = 0) out vec4 FragColor;\n";
 
@@ -469,7 +515,13 @@ build_vertex_shader_source(
                         : kDefaultVertexPath),
                 "failed to load default vertex shader");
         }
-        return *vertex_source;
+        return inject_defines_after_version(
+            *vertex_source,
+            request,
+            std::filesystem::path(
+                request.geometry_kind == EffectShaderGeometryKind::Mesh2d
+                    ? kDefaultMeshVertexPath
+                    : kDefaultVertexPath));
     }
 
     const auto preprocessed_vertex = preprocess_package_shader(
@@ -484,7 +536,8 @@ build_vertex_shader_source(
     if (out_source_map != nullptr) {
         *out_source_map = result.source_map;
     }
-    return std::string("#version 330 core\n") + result.source;
+    return std::string("#version 330 core\n") +
+           build_preprocessor_define_block(request) + result.source;
 }
 
 [[nodiscard]] EffectShaderUniformTable collect_uniform_locations(
@@ -529,6 +582,22 @@ build_vertex_shader_source(
     table.input_texel_size = program.shader.getUniformLocation(kAppInputTexelSize);
     table.output_resolution = program.shader.getUniformLocation(kAppOutputResolution);
     table.output_texel_size = program.shader.getUniformLocation(kAppOutputTexelSize);
+    table.composition_resolution =
+        program.shader.getUniformLocation(kAppCompositionResolution);
+    table.composition_texel_size =
+        program.shader.getUniformLocation(kAppCompositionTexelSize);
+    table.layer_resolution = program.shader.getUniformLocation(kAppLayerResolution);
+    table.layer_texel_size = program.shader.getUniformLocation(kAppLayerTexelSize);
+    table.source_texture_resolution =
+        program.shader.getUniformLocation(kAppSourceTextureResolution);
+    table.source_texture_texel_size =
+        program.shader.getUniformLocation(kAppSourceTextureTexelSize);
+    table.source_origin = program.shader.getUniformLocation(kAppSourceOrigin);
+    table.source_full_rect = program.shader.getUniformLocation(kAppSourceFullRect);
+    table.source_visible_rect =
+        program.shader.getUniformLocation(kAppSourceVisibleRect);
+    table.source_sample_rect = program.shader.getUniformLocation(kAppSourceSampleRect);
+    table.source_clip_rect = program.shader.getUniformLocation(kAppSourceClipRect);
     return table;
 }
 
@@ -565,6 +634,25 @@ build_vertex_shader_source(
                 *out_error = make_compile_error(
                     request.fragment_path,
                     "setting uniform name is not a valid GLSL identifier");
+            }
+            return false;
+        }
+    }
+
+    for (const auto& define : request.preprocessor_defines) {
+        if (!is_valid_glsl_identifier(define.first)) {
+            if (out_error != nullptr) {
+                *out_error = make_compile_error(
+                    request.fragment_path,
+                    "specialization define name is not a valid GLSL identifier");
+            }
+            return false;
+        }
+        if (define.second.find_first_of("\r\n") != std::string::npos) {
+            if (out_error != nullptr) {
+                *out_error = make_compile_error(
+                    request.fragment_path,
+                    "specialization define value must be single-line");
             }
             return false;
         }

@@ -156,6 +156,8 @@ bool CompositionLayerRenderer::renderLayer(
                 &post_effect_key,
                 mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
                 nullptr,
+                request.parent_composition ? request.parent_composition->width : 0u,
+                request.parent_composition ? request.parent_composition->height : 0u,
                 request.parent_composition ? request.parent_composition->fps_num : 0u,
                 request.parent_composition ? request.parent_composition->fps_den : 0u,
             },
