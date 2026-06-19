@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include <gtc/type_ptr.hpp>
+
 namespace AnimationAPP {
 namespace {
 
@@ -43,6 +45,10 @@ struct EffectContextUniformData {
   glm::vec4 source_visible_rect = glm::vec4(0.0f);
   glm::vec4 source_sample_rect = glm::vec4(0.0f);
   glm::vec4 source_clip_rect = glm::vec4(0.0f);
+  glm::mat3 layer_to_composition = glm::mat3(1.0f);
+  glm::mat3 composition_to_layer = glm::mat3(1.0f);
+  glm::mat3 layer_to_source = glm::mat3(1.0f);
+  glm::mat3 source_to_layer = glm::mat3(1.0f);
 };
 
 constexpr char kCopyVertexSource[] =
@@ -295,6 +301,13 @@ void set_parameter_uniform(
       static_cast<float>(rect.height));
 }
 
+[[nodiscard]] glm::mat3 make_translation_matrix(float x, float y) {
+  glm::mat3 matrix(1.0f);
+  matrix[2][0] = x;
+  matrix[2][1] = y;
+  return matrix;
+}
+
 [[nodiscard]] EffectContextUniformData build_effect_context_uniform_data(
     const EffectExecutionRequest& request) {
   EffectContextUniformData data;
@@ -350,6 +363,12 @@ void set_parameter_uniform(
     source_texture_resolution = glm::vec2(
         static_cast<float>(resolved_geometry_texture_width(geometry)),
         static_cast<float>(resolved_geometry_texture_height(geometry)));
+    data.layer_to_composition = request.render_transform->local_to_composition;
+    data.composition_to_layer = request.render_transform->composition_to_local;
+    data.layer_to_source =
+        make_translation_matrix(-source_origin.x, -source_origin.y);
+    data.source_to_layer =
+        make_translation_matrix(source_origin.x, source_origin.y);
   }
 
   data.layer_resolution = layer_resolution;
@@ -735,6 +754,26 @@ void set_standard_uniforms(
         data.source_clip_rect.y,
         data.source_clip_rect.z,
         data.source_clip_rect.w);
+  }
+  if (program.uniforms.layer_to_composition >= 0) {
+    program.shader.setMat3(
+        program.uniforms.layer_to_composition,
+        glm::value_ptr(data.layer_to_composition));
+  }
+  if (program.uniforms.composition_to_layer >= 0) {
+    program.shader.setMat3(
+        program.uniforms.composition_to_layer,
+        glm::value_ptr(data.composition_to_layer));
+  }
+  if (program.uniforms.layer_to_source >= 0) {
+    program.shader.setMat3(
+        program.uniforms.layer_to_source,
+        glm::value_ptr(data.layer_to_source));
+  }
+  if (program.uniforms.source_to_layer >= 0) {
+    program.shader.setMat3(
+        program.uniforms.source_to_layer,
+        glm::value_ptr(data.source_to_layer));
   }
 }
 

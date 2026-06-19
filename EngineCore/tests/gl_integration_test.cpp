@@ -100,6 +100,12 @@ std::string readTextFile(const std::filesystem::path &path) {
   return buffer.str();
 }
 
+void writeTextFile(const std::filesystem::path &path, const std::string &text) {
+  std::filesystem::create_directories(path.parent_path());
+  std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+  stream << text;
+}
+
 std::filesystem::path engineCoreRoot() {
   return std::filesystem::path(__FILE__).parent_path().parent_path();
 }
@@ -10444,6 +10450,92 @@ TEST_F(WglOpenGLFixture, CopyOperationCanBlendWithoutUserShaderProgram) {
   EXPECT_NEAR(pixel[1], 127, 8);
   EXPECT_LT(pixel[2], 8u);
   EXPECT_EQ(pixel[3], 255u);
+}
+
+TEST_F(WglOpenGLFixture, EffectContextTransformMatricesAvailableInShader) {
+  const std::filesystem::path package_root =
+      uniquePath("effect_transform_probe", "");
+  const std::filesystem::path fragment_path =
+      package_root / "shaders" / "main.frag";
+  writeTextFile(
+      fragment_path,
+      "#include <app/common.glsl>\n"
+      "void app_main() {\n"
+      "    app_outColor = vec4(\n"
+      "        (app_layerToComposition[2][0] + 16.0) / 32.0,\n"
+      "        (app_compositionToLayer[2][1] + 16.0) / 32.0,\n"
+      "        (app_layerToSource[2][0] + 16.0) / 32.0,\n"
+      "        (app_sourceToLayer[2][1] + 16.0) / 32.0);\n"
+      "}\n");
+
+  AnimationAPP::EffectPackage package;
+  package.id = "app.effects.transform_probe";
+  package.version = "1.0.0";
+  package.package_root = package_root;
+  package.last_known_package_hash = "transform_probe_hash";
+  package.programs.emplace(
+      "main",
+      AnimationAPP::EffectProgram{
+          std::nullopt,
+          std::filesystem::path("shaders/main.frag"),
+      });
+  AnimationAPP::EffectOperation operation;
+  operation.id = "probe";
+  operation.op = "draw";
+  operation.program = "main";
+  operation.output = "output";
+  package.implementation.operations.push_back(operation);
+
+  AnimationAPP::Effect effect;
+  effect.effect_id = package.id;
+  effect.version = package.version;
+  effect.package_hash = package.last_known_package_hash;
+
+  AnimationAPP::Framebuffer output;
+  ASSERT_TRUE(output.create(
+      "transform_probe_output",
+      AnimationAPP::make_output_rgba8_desc(2, 2)));
+
+  AnimationAPP::LayerRenderTransform render_transform;
+  render_transform.local_to_composition = glm::mat3(1.0f);
+  render_transform.local_to_composition[2][0] = 3.0f;
+  render_transform.local_to_composition[2][1] = 5.0f;
+  render_transform.composition_to_local = glm::mat3(1.0f);
+  render_transform.composition_to_local[2][0] = -3.0f;
+  render_transform.composition_to_local[2][1] = -5.0f;
+  render_transform.source_geometry.full_local_rect = {0, 0, 8, 8};
+  render_transform.source_geometry.visible_local_rect = {0, 0, 8, 8};
+  render_transform.source_geometry.sample_local_rect = {2, 1, 6, 7};
+  render_transform.source_geometry.clip_local_rect = {0, 0, 0, 0};
+  render_transform.source_geometry.texture_width = 6u;
+  render_transform.source_geometry.texture_height = 7u;
+
+  AnimationAPP::EffectExecutor executor;
+  ASSERT_TRUE(executor.initialize());
+  AnimationAPP::EffectPackageRuntime runtime;
+  ASSERT_TRUE(executor.prepareRuntime(package, &runtime));
+
+  AnimationAPP::EffectExecutionRequest request;
+  request.package = &package;
+  request.effect = &effect;
+  request.operation = &package.implementation.operations.front();
+  request.runtime = &runtime;
+  request.output = &output;
+  request.render_transform = &render_transform;
+  request.composition_width = 64u;
+  request.composition_height = 32u;
+  ASSERT_TRUE(executor.execute(request));
+
+  const std::vector<unsigned char> pixel =
+      readTexturePixel(output.getColorTexture()->getID(), 0, 0);
+  ASSERT_EQ(pixel.size(), 4u);
+  EXPECT_NEAR(pixel[0], 151, 2);
+  EXPECT_NEAR(pixel[1], 88, 2);
+  EXPECT_NEAR(pixel[2], 112, 2);
+  EXPECT_NEAR(pixel[3], 135, 2);
+
+  std::error_code remove_ec;
+  std::filesystem::remove_all(package_root, remove_ec);
 }
 
 TEST_F(WglOpenGLFixture, EffectEditInvalidatesFrameCacheRenderKey) {

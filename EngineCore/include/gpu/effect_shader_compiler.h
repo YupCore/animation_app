@@ -64,6 +64,10 @@ struct EffectShaderUniformTable {
     GLint source_visible_rect = -1;
     GLint source_sample_rect = -1;
     GLint source_clip_rect = -1;
+    GLint layer_to_composition = -1;
+    GLint composition_to_layer = -1;
+    GLint layer_to_source = -1;
+    GLint source_to_layer = -1;
     GLint time_seconds = -1;
     GLint frame_index = -1;
     GLint frame_rate = -1;

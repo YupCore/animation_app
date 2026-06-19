@@ -171,7 +171,13 @@ TEST_F(EffectShaderCompilerTest, InjectsSpecializationDefinesAndExpandedContextU
         package.root / "shaders" / "main.frag",
         "#include <app/common.glsl>\n"
         "void app_main() {\n"
-        "    app_outColor = vec4(float(APP_TAPS) / app_layerResolution.x);\n"
+        "    vec2 composition_pixel = app_layer_to_composition_pixel(vec2(1.0, 2.0));\n"
+        "    vec2 source_pixel = app_layer_to_source_pixel(vec2(3.0, 4.0));\n"
+        "    app_outColor = vec4(\n"
+        "        float(APP_TAPS) / app_layerResolution.x,\n"
+        "        composition_pixel.x,\n"
+        "        source_pixel.y,\n"
+        "        1.0);\n"
         "}\n");
 
     AnimationAPP::EffectShaderCompileRequest request =
@@ -190,6 +196,14 @@ TEST_F(EffectShaderCompilerTest, InjectsSpecializationDefinesAndExpandedContextU
     EXPECT_NE(
         program.fragment_source.find("uniform vec4 app_sourceSampleRect;"),
         std::string::npos);
+    EXPECT_NE(
+        program.fragment_source.find("uniform mat3 app_layerToComposition;"),
+        std::string::npos);
+    EXPECT_NE(
+        program.fragment_source.find("uniform mat3 app_sourceToLayer;"),
+        std::string::npos);
+    EXPECT_GE(program.uniforms.layer_to_composition, 0);
+    EXPECT_GE(program.uniforms.layer_to_source, 0);
 }
 
 TEST_F(EffectShaderCompilerTest, DetectsIncludeCycle) {

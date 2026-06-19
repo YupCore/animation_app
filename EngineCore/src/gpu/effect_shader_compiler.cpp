@@ -33,6 +33,10 @@ constexpr char kAppSourceFullRect[] = "app_sourceFullRect";
 constexpr char kAppSourceVisibleRect[] = "app_sourceVisibleRect";
 constexpr char kAppSourceSampleRect[] = "app_sourceSampleRect";
 constexpr char kAppSourceClipRect[] = "app_sourceClipRect";
+constexpr char kAppLayerToComposition[] = "app_layerToComposition";
+constexpr char kAppCompositionToLayer[] = "app_compositionToLayer";
+constexpr char kAppLayerToSource[] = "app_layerToSource";
+constexpr char kAppSourceToLayer[] = "app_sourceToLayer";
 
 struct PreprocessState {
     std::filesystem::path package_root;
@@ -598,6 +602,12 @@ build_vertex_shader_source(
         program.shader.getUniformLocation(kAppSourceVisibleRect);
     table.source_sample_rect = program.shader.getUniformLocation(kAppSourceSampleRect);
     table.source_clip_rect = program.shader.getUniformLocation(kAppSourceClipRect);
+    table.layer_to_composition =
+        program.shader.getUniformLocation(kAppLayerToComposition);
+    table.composition_to_layer =
+        program.shader.getUniformLocation(kAppCompositionToLayer);
+    table.layer_to_source = program.shader.getUniformLocation(kAppLayerToSource);
+    table.source_to_layer = program.shader.getUniformLocation(kAppSourceToLayer);
     return table;
 }
 
