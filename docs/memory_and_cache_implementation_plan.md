@@ -24,7 +24,8 @@ Status note:
   - top-to-bottom storage row order;
   - tile-native payload manifests and tile records;
   - per-tile `Empty` / `Solid` / `RawShuffled` / `Lz4Shuffled` encodings;
-  - byte-shuffled `RGBA16F` tile payload bytes for real LZ4 gains, not interleaved `RGBARGBA...` dumps.
+  - byte-shuffled tile payload bytes for real LZ4 gains, not interleaved `RGBARGBA...` dumps.
+- The tile-aware branch did not settle the long-term precision split. This plan now locks it: active editing/intermediate math may stay `RGBA16F`, while canonical payload persistence, proxies, and caches target `RGBA8` unless a later product direction change explicitly revisits that.
 
 ## Non-Negotiable Rewrite Rules
 
@@ -35,6 +36,7 @@ These rules apply to every phase.
 - Do not keep the current project-file reader once the new raster payload format lands. Bump the version and delete the old reader path in the same phase.
 - Do not add compat helpers that translate old cache keys, old payload blobs, or old residency semantics at runtime.
 - Do not preserve the current rolling preview bypass as a general preview path once keyed proxy-aware preview caching exists. Keep at most one explicit live-edit fast path.
+- Do not silently let every system inherit `RGBA16F` just because the active paint workspace needs it. Precision must be chosen per owner.
 
 ## Current Findings
 
@@ -60,16 +62,25 @@ After this plan, the intended contract should be:
 - `RasterPayloadStore` payload truth is already tile-aware:
   - canonical storage unit is one raster tile using the renderer tile contract;
   - storage row order is top-to-bottom;
-  - non-trivial stored tile bytes are byte-shuffled `RGBA16F`, not interleaved pixels;
+  - non-trivial stored tile bytes are byte-shuffled channel-major tile payloads, not interleaved pixels;
   - LZ4 works on those shuffled tile payload bytes, not on old full-frame interleaved dumps.
 - `RasterPayloadStore` has two concrete roots:
   - project store: durable payload data saved with the project file format;
   - session store: writable temp/app-support payload data for unsaved or dirty sessions.
 
+### Precision contract
+
+- `RGBA16F` is for active edit math and any transient intermediates that truly need high-precision repeated filtering or blending.
+- `RGBA8` is the default target for disposable preview/cache/proxy outputs unless a specific stage proves it needs higher precision.
+- Canonical full-resolution payload persistence is `RGBA8`.
+- Workspace flush from active `RGBA16F` editing into canonical stored tiles is the deliberate quantization boundary.
+- Do not reopen this decision in later proxy/cache phases unless the product direction changes materially.
+
 ### Runtime ownership
 
 - `TiledRasterRuntime` is the canonical in-process payload owner.
 - `PaintLayerRuntime` is not canonical payload truth. It is only an active edit workspace lease.
+- `PaintLayerRuntime` may remain `RGBA16F` even if payload-store truth later becomes `RGBA8`.
 - Inactive payloads may have:
   - no `PaintLayerRuntime`;
   - a partial `TiledRasterRuntime`;
@@ -89,6 +100,7 @@ After this plan, the intended contract should be:
 - Temporal effects, live strokes, and dirty active edit workspaces are not admitted to persistent preview/effect caches.
 - Disk-backed cache/store entries are compressed with LZ4.
 - Cache namespaces are scoped to the current project/session identity, not global hash-only buckets.
+- Preview cache, proxy cache, and effect-result cache should default to `RGBA8` unless a specific cache tier demonstrates visible quality loss that justifies a higher-precision variant.
 
 ## Phase 1 — Raster Backing Store Contract
 
@@ -190,6 +202,55 @@ Stop allocating full edit workspaces for payloads that are not actively being ed
 - Memory snapshots show payload RAM scaling with active/hot residency, not total project payload count.
 - Old "full-frame payload truth lives in `PaintLayerRuntime`" code path is deleted.
 
+## Phase 2A — Precision Split And Quantization Boundary
+
+### Objective
+
+Implement the fixed bit-depth contract before proxies and caches build on the wrong storage assumption.
+
+### Scope
+
+- Audit every owner that currently assumes `RGBA16F`:
+  - active `PaintLayerRuntime`;
+  - full-resolution payload persistence;
+  - `TiledRasterRuntime` cold/hot resident tiles;
+  - proxy payloads;
+  - preview cache;
+  - effect-result store.
+- Keep `RGBA16F` where repeated edit/filter math genuinely benefits:
+  - active paint workspace;
+  - transient blur/smudge/liquify or other high-precision intermediates.
+- Default disposable derived outputs to `RGBA8`:
+  - proxies;
+  - preview cache entries;
+  - effect-result store entries;
+  - any viewport-oriented persisted preview payloads.
+- Canonical full-resolution payload persistence is `RGBA8`.
+- Rewrite the tile-aware payload store contract here around `RGBA8` tile truth rather than carrying mixed precision assumptions into later phases.
+- Treat workspace flush from active `RGBA16F` editing into stored `RGBA8` tiles as the one intentional quantization boundary.
+
+### Required Code Changes
+
+- Add one explicit native precision enum/metadata contract where needed instead of hard-wiring "everything is 16F" by convention.
+- Update raster payload/container comments so they describe the chosen canonical stored pixel format, not a temporary implementation detail.
+- Rewrite the tile payload codec and tests in one pass around `RGBA8` canonical storage and bump the file format version again rather than keeping dual precision readers.
+- Add focused visual/behavior tests for the chosen boundary:
+  - repeated workspace flush/reload behaves consistently across the deliberate `16F` -> `RGBA8` boundary;
+  - proxies and caches preserve expected SDR preview quality in `RGBA8`;
+  - blur/smudge/liquify still use high-precision intermediates where intended.
+
+### Exit Criteria
+
+- There is one explicit precision contract for:
+  - active workspace;
+  - canonical payload persistence;
+  - proxies;
+  - preview cache;
+  - effect-result store.
+- No later phase depends on an implicit "16F everywhere" assumption.
+- Canonical payload truth is `RGBA8`.
+- Quantization happens at one deliberate boundary only: active workspace flush into stored payload tiles.
+
 ## Phase 3 — Proxy Pyramid
 
 ### Objective
@@ -211,7 +272,7 @@ Implement real half/third/quarter proxies as first-class runtime and persistence
   - same container namespace;
   - same top-to-bottom row order;
   - same tile-native addressing;
-  - same byte-shuffled `RGBA16F` + LZ4-aware encoding rules where proxy payloads stay `RGBA16F`.
+  - same byte-shuffled + LZ4-aware encoding discipline, using `RGBA8`.
 - Add proxy residency to runtime:
   - proxy tile sets or full proxy images;
   - dirty propagation from full-res payload changes.
@@ -225,6 +286,7 @@ Implement real half/third/quarter proxies as first-class runtime and persistence
 - Composition render requests must carry selected proxy level explicitly.
 - `RasterLayerSourceResolver` and any source renderers touching raster payloads must resolve the requested proxy contract directly.
 - Proxy payload sections must reuse the existing raster payload container extension seam rather than adding a parallel proxy blob format.
+- Proxy payload implementation should use `RGBA8`.
 
 ### Exit Criteria
 
@@ -264,6 +326,7 @@ Replace the current fragmented preview-cache behavior with one cost-aware previe
   - output dimensions;
   - structural/content/effect revisions.
 - Any disk-backed preview payloads introduced later must not regress to raw interleaved frame dumps; they should reuse the established LZ4-aware storage conventions where persistence is needed.
+- Preview cache entries should default to `RGBA8`; do not promote them to high precision unless a measured artifact forces it.
 
 ### Required Code Changes
 
@@ -294,6 +357,7 @@ Replace the current raw, synchronous, global disk frame cache with a compressed,
   - async read/write worker;
   - explicit result metadata including proxy/fidelity and render revisions.
 - If effect-result storage persists raster-like image payloads, prefer the same preconditioned byte layout discipline as raster payload storage rather than compressing interleaved `RGBA` blindly.
+- Effect-result storage should default to `RGBA8`; high precision needs a stage-specific justification, not a blanket carry-over from paint workspace math.
 - Keep effect-result storage scoped to stable cacheable stages only.
 - No global hash-only cross-project cache directory.
 - Reads/writes must not block the interactive render path on file IO.
@@ -326,6 +390,7 @@ Finish the rewrite by deleting obsolete contracts and locking the new one.
   - old full-frame backup assumptions;
   - old helper comments implying RAM-owned payload truth.
 - Remove stale wording that still describes payload persistence as generic compressed blobs or interleaved full-frame dumps; the surviving contract should describe tile-aware shuffled payload storage consistently.
+- Remove stale wording that still implies `RGBA16F` is required for payload store, proxies, or caches when it is only required for active editing/intermediate math.
 - Add hard memory budgets:
   - active workspace budget;
   - full-res tile residency budget;
@@ -360,15 +425,17 @@ Overall phase order remains:
 
 1. Phase 1 — backing store contract
 2. Phase 2 — residency rewrite
-3. Phase 3 — proxies
-4. Phase 4 — preview cache rewrite
-5. Phase 5 — effect-result store rewrite
-6. Phase 6 — cleanup
+3. Phase 2A — precision split
+4. Phase 3 — proxies
+5. Phase 4 — preview cache rewrite
+6. Phase 5 — effect-result store rewrite
+7. Phase 6 — cleanup
 
 Reason:
 
 - backing store first gives streaming a real truth source;
 - residency rewrite converts RAM behavior to match that truth;
+- precision split must happen before proxies/caches, otherwise they inherit accidental high-precision costs;
 - proxies become cheap once sparse payload ownership exists;
 - preview cache policy only makes sense once preview quality is explicit;
 - effect-result store rewrite can then reuse the same compression/job foundations.
