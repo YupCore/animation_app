@@ -1,15 +1,14 @@
 #include "io/project/project_io.h"
 #include "io/project/raster_payload_store.h"
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "io/media/media_importer.h"
 
-#include "common/linear_rgba_image.h"
-#include "rendering/color_space.h"
+#include "common/raster_pixel_conversion.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -21,7 +20,6 @@
 #include <utility>
 #include <vector>
 
-#include <gtc/packing.hpp>
 #include <serializer.h>
 
 namespace {
@@ -35,141 +33,6 @@ std::size_t CountRasterLayers(const AnimationAPP::Composition& composition) {
         }));
 }
 
-bool image_layout_is_valid(const AnimationAPP::ImageRgba8& image) {
-    if (image.width <= 0 || image.height <= 0) {
-        return false;
-    }
-    const std::size_t width = static_cast<std::size_t>(image.width);
-    const std::size_t height = static_cast<std::size_t>(image.height);
-    if (width > (std::numeric_limits<std::size_t>::max() / 4u)) {
-        return false;
-    }
-    const std::size_t row_bytes = width * 4u;
-    if (height > (std::numeric_limits<std::size_t>::max() / row_bytes)) {
-        return false;
-    }
-    return image.pixels.size() == row_bytes * height;
-}
-
-std::vector<std::uint16_t> srgb_rgba8_to_linear_rgba16_gl_words(
-    const std::uint8_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    if (!pixels || width <= 0 || height <= 0) {
-        return {};
-    }
-    std::vector<std::uint16_t> output(
-        static_cast<std::size_t>(width) *
-            static_cast<std::size_t>(height) * 4u,
-        0u);
-    for (int y = 0; y < height; ++y) {
-        const int src_y = pixels_top_to_bottom ? y : height - 1 - y;
-        const int dst_y = height - 1 - y;
-        for (int x = 0; x < width; ++x) {
-            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
-            const std::size_t dst = static_cast<std::size_t>((dst_y * width + x) * 4);
-            const float r =
-                AnimationAPP::color_space::srgb_to_linear_channel(
-                    static_cast<float>(pixels[src + 0u]) / 255.0f);
-            const float g =
-                AnimationAPP::color_space::srgb_to_linear_channel(
-                    static_cast<float>(pixels[src + 1u]) / 255.0f);
-            const float b =
-                AnimationAPP::color_space::srgb_to_linear_channel(
-                    static_cast<float>(pixels[src + 2u]) / 255.0f);
-            const float a = static_cast<float>(pixels[src + 3u]) / 255.0f;
-            output[dst + 0u] = glm::packHalf1x16(r);
-            output[dst + 1u] = glm::packHalf1x16(g);
-            output[dst + 2u] = glm::packHalf1x16(b);
-            output[dst + 3u] = glm::packHalf1x16(a);
-        }
-    }
-    return output;
-}
-
-bool linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
-    const std::vector<std::uint16_t>& pixels,
-    int width,
-    int height,
-    std::vector<std::uint8_t>* out_pixels) {
-    if (!out_pixels || width <= 0 || height <= 0 ||
-        pixels.size() !=
-            static_cast<std::size_t>(width) *
-                static_cast<std::size_t>(height) * 4u) {
-        return false;
-    }
-    out_pixels->assign(pixels.size(), 0u);
-    for (int y = 0; y < height; ++y) {
-        const int src_y = height - 1 - y;
-        for (int x = 0; x < width; ++x) {
-            const std::size_t src = static_cast<std::size_t>((src_y * width + x) * 4);
-            const std::size_t dst = static_cast<std::size_t>((y * width + x) * 4);
-            (*out_pixels)[dst + 0u] =
-                static_cast<std::uint8_t>(std::lround(
-                    std::clamp(
-                        AnimationAPP::color_space::linear_to_srgb_channel(
-                            glm::unpackHalf1x16(pixels[src + 0u])),
-                        0.0f,
-                        1.0f) *
-                    255.0f));
-            (*out_pixels)[dst + 1u] =
-                static_cast<std::uint8_t>(std::lround(
-                    std::clamp(
-                        AnimationAPP::color_space::linear_to_srgb_channel(
-                            glm::unpackHalf1x16(pixels[src + 1u])),
-                        0.0f,
-                        1.0f) *
-                    255.0f));
-            (*out_pixels)[dst + 2u] =
-                static_cast<std::uint8_t>(std::lround(
-                    std::clamp(
-                        AnimationAPP::color_space::linear_to_srgb_channel(
-                            glm::unpackHalf1x16(pixels[src + 2u])),
-                        0.0f,
-                        1.0f) *
-                    255.0f));
-            (*out_pixels)[dst + 3u] =
-                static_cast<std::uint8_t>(std::lround(
-                    std::clamp(glm::unpackHalf1x16(pixels[src + 3u]), 0.0f, 1.0f) *
-                    255.0f));
-        }
-    }
-    return true;
-}
-
-bool image_rgba8_to_linear_rgba16_for_test(
-    const AnimationAPP::ImageRgba8& image,
-    AnimationAPP::LinearRgba16Image* out_image,
-    bool pixels_top_to_bottom) {
-    if (!out_image || !image_layout_is_valid(image)) {
-        return false;
-    }
-    out_image->width = image.width;
-    out_image->height = image.height;
-    out_image->pixels = srgb_rgba8_to_linear_rgba16_gl_words(
-        image.pixels.data(),
-        image.width,
-        image.height,
-        pixels_top_to_bottom);
-    return AnimationAPP::linear_rgba16_image_layout_valid(*out_image);
-}
-
-bool linear_rgba16_to_image_rgba8_for_test(
-    const AnimationAPP::LinearRgba16Image& image,
-    AnimationAPP::ImageRgba8* out_image) {
-    if (!out_image || !AnimationAPP::linear_rgba16_image_layout_valid(image)) {
-        return false;
-    }
-    out_image->width = image.width;
-    out_image->height = image.height;
-    return linear_rgba16_gl_words_to_srgb_rgba8_top_to_bottom(
-        image.pixels,
-        image.width,
-        image.height,
-        &out_image->pixels);
-}
-
 struct SourceContext {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
@@ -181,29 +44,15 @@ struct SinkContext {
     std::vector<std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>> payloads;
 };
 
-struct RawSourceContext {
-    std::uint32_t composition_id = 0u;
-    std::uint32_t layer_id = 0u;
-    std::vector<std::pair<AnimationAPP::DrawingId, AnimationAPP::LinearRgba16Image>> payload_images;
-    int calls = 0;
-};
-
-struct RawSinkContext {
-    std::vector<std::tuple<
-        std::uint32_t,
-        std::uint32_t,
-        AnimationAPP::DrawingId,
-        AnimationAPP::LinearRgba16Image>> payloads;
-};
-
 bool read_single_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     AnimationAPP::DrawingId payload_id,
-    AnimationAPP::LinearRgba16Image* out_image) {
+    AnimationAPP::RasterPayloadManifest* out_manifest,
+    std::vector<AnimationAPP::RasterPayloadTilePixels>* out_tiles) {
     auto* context = static_cast<SourceContext*>(user_context);
-    if (!context || !out_image) {
+    if (!context || !out_manifest || !out_tiles) {
         return false;
     }
     if (context->composition_id != composition_id ||
@@ -212,38 +61,15 @@ bool read_single_layer(
     }
     for (const auto& payload_image : context->payload_images) {
         if (payload_image.first == payload_id) {
-            if (!image_rgba8_to_linear_rgba16_for_test(
-                    payload_image.second,
-                    out_image,
-                    true)) {
-                return false;
+            const bool ok = AnimationAPP::build_raster_payload_tiles_from_image(
+                payload_id,
+                payload_image.second,
+                out_manifest,
+                out_tiles);
+            if (ok) {
+                ++context->calls;
             }
-            ++context->calls;
-            return true;
-        }
-    }
-    return false;
-}
-
-bool read_single_linear_layer(
-    void* user_context,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    AnimationAPP::DrawingId payload_id,
-    AnimationAPP::LinearRgba16Image* out_image) {
-    auto* context = static_cast<RawSourceContext*>(user_context);
-    if (!context || !out_image) {
-        return false;
-    }
-    if (context->composition_id != composition_id ||
-        context->layer_id != layer_id) {
-        return false;
-    }
-    for (const auto& payload_image : context->payload_images) {
-        if (payload_image.first == payload_id) {
-            *out_image = payload_image.second;
-            ++context->calls;
-            return true;
+            return ok;
         }
     }
     return false;
@@ -265,49 +91,19 @@ const AnimationAPP::ImageRgba8* find_payload_image(
     return nullptr;
 }
 
-const AnimationAPP::LinearRgba16Image* find_linear_payload_image(
-    const RawSinkContext& sink,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    AnimationAPP::DrawingId payload_id) {
-    for (const auto& payload : sink.payloads) {
-        if (std::get<0>(payload) != composition_id ||
-            std::get<1>(payload) != layer_id ||
-            std::get<2>(payload) != payload_id) {
-            continue;
-        }
-        return &std::get<3>(payload);
-    }
-    return nullptr;
-}
-
 bool write_collect_layer(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     AnimationAPP::DrawingId payload_id,
-    const AnimationAPP::LinearRgba16Image& image) {
+    const AnimationAPP::RasterPayloadManifest& manifest,
+    const std::vector<AnimationAPP::RasterPayloadTilePixels>& tiles) {
     auto* context = static_cast<SinkContext*>(user_context);
     if (!context) {
         return false;
     }
-    AnimationAPP::ImageRgba8 decoded;
-    if (!linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
-        return false;
-    }
-    context->payloads.push_back(
-        {composition_id, layer_id, payload_id, std::move(decoded)});
-    return true;
-}
-
-bool write_collect_linear_layer(
-    void* user_context,
-    std::uint32_t composition_id,
-    std::uint32_t layer_id,
-    AnimationAPP::DrawingId payload_id,
-    const AnimationAPP::LinearRgba16Image& image) {
-    auto* context = static_cast<RawSinkContext*>(user_context);
-    if (!context) {
+    AnimationAPP::ImageRgba8 image;
+    if (!AnimationAPP::compose_raster_payload_image(manifest, tiles, &image)) {
         return false;
     }
     context->payloads.push_back(
@@ -320,7 +116,8 @@ bool read_unexpected_layer(
     std::uint32_t,
     std::uint32_t,
     AnimationAPP::DrawingId,
-    AnimationAPP::LinearRgba16Image*) {
+    AnimationAPP::RasterPayloadManifest*,
+    std::vector<AnimationAPP::RasterPayloadTilePixels>*) {
     return false;
 }
 
@@ -489,11 +286,11 @@ AnimationAPP::ImageRgba8 make_test_image(int width, int height) {
     return image;
 }
 
-AnimationAPP::LinearRgba16Image make_test_linear_image(int width, int height) {
-    AnimationAPP::LinearRgba16Image image;
-    image.width = width;
-    image.height = height;
-    image.pixels.resize(static_cast<std::size_t>(width * height * 4));
+AnimationAPP::ImageRgba8 make_test_quantized_image_from_linear(int width, int height) {
+    AnimationAPP::LinearRgba16Image linear_image;
+    linear_image.width = width;
+    linear_image.height = height;
+    linear_image.pixels.resize(static_cast<std::size_t>(width * height * 4));
 
     static constexpr std::uint16_t kChannels[] = {
         0x0000u,
@@ -507,14 +304,19 @@ AnimationAPP::LinearRgba16Image make_test_linear_image(int width, int height) {
         for (int x = 0; x < width; ++x) {
             const std::size_t index =
                 static_cast<std::size_t>((y * width + x) * 4);
-            image.pixels[index + 0u] =
+            linear_image.pixels[index + 0u] =
                 kChannels[(x + y) % std::size(kChannels)];
-            image.pixels[index + 1u] =
+            linear_image.pixels[index + 1u] =
                 kChannels[(x * 2 + y + 1) % std::size(kChannels)];
-            image.pixels[index + 2u] =
+            linear_image.pixels[index + 2u] =
                 kChannels[(x + y * 3 + 2) % std::size(kChannels)];
-            image.pixels[index + 3u] = 0x3C00u;
+            linear_image.pixels[index + 3u] = 0x3C00u;
         }
+    }
+
+    AnimationAPP::ImageRgba8 image;
+    if (!AnimationAPP::linear_rgba16_to_image_rgba8(linear_image, &image)) {
+        image = {};
     }
     return image;
 }
@@ -565,7 +367,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_roundtrip");
     ASSERT_TRUE(
@@ -576,7 +378,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesProjectAndRasterPayload) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -630,7 +432,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_empty_root_roundtrip");
@@ -643,7 +445,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesEmptyRootComposition) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -720,7 +522,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_multi_payload_roundtrip");
     ASSERT_TRUE(
@@ -731,7 +533,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -786,7 +588,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTileAwareCompressedBlobChunk) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesCanonicalRgba8PayloadThroughTileAwareCompressedBlobChunk) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -814,19 +616,19 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTil
         composition->active_frame,
         &payload_id));
 
-    RawSourceContext source_context;
+    SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
-    const AnimationAPP::LinearRgba16Image source_image =
-        make_test_linear_image(3, 2);
+    const AnimationAPP::ImageRgba8 source_image =
+        make_test_quantized_image_from_linear(3, 2);
     source_context.payload_images.push_back({payload_id, source_image});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_linear_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path =
-        unique_test_path("project_linear_rgba16_roundtrip");
+        unique_test_path("project_rgba8_roundtrip");
     ASSERT_TRUE(AnimationAPP::save_project(
         source_document,
         source,
@@ -879,29 +681,36 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTil
         file_bytes.begin() + static_cast<std::ptrdiff_t>(cursor),
         file_bytes.begin() + static_cast<std::ptrdiff_t>(
             cursor + static_cast<std::size_t>(chunk_payload_blob_bytes)));
-    AnimationAPP::LinearRgba16Image decoded_chunk_image;
+    AnimationAPP::RasterPayloadManifest decoded_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> decoded_tiles;
+    AnimationAPP::ImageRgba8 decoded_chunk_image;
     const AnimationAPP::RasterPayloadStore payload_store;
     ASSERT_TRUE(payload_store.parseTilePayloadBlob(
         payload_blob_bytes.data(),
         payload_blob_bytes.size(),
+        &decoded_manifest,
+        &decoded_tiles));
+    ASSERT_TRUE(AnimationAPP::compose_raster_payload_image(
+        decoded_manifest,
+        decoded_tiles,
         &decoded_chunk_image));
     EXPECT_EQ(decoded_chunk_image.width, source_image.width);
     EXPECT_EQ(decoded_chunk_image.height, source_image.height);
     EXPECT_EQ(decoded_chunk_image.pixels, source_image.pixels);
 
     AnimationAPP::ProjectDocument loaded_document;
-    RawSinkContext sink_context;
+    SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_linear_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
         file_path.string().c_str()));
 
     ASSERT_EQ(sink_context.payloads.size(), 1u);
-    const AnimationAPP::LinearRgba16Image* restored =
-        find_linear_payload_image(
+    const AnimationAPP::ImageRgba8* restored =
+        find_payload_image(
             sink_context,
             composition->id,
             layer->id,
@@ -915,7 +724,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTil
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveRejectsLinearRgba16PayloadWithMismatchedDimensions) {
+TEST(ProjectIoTest, SaveRejectsRgba8PayloadWithMismatchedDimensions) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -943,18 +752,18 @@ TEST(ProjectIoTest, SaveRejectsLinearRgba16PayloadWithMismatchedDimensions) {
         composition->active_frame,
         &payload_id));
 
-    RawSourceContext source_context;
+    SourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
     source_context.payload_images.push_back(
-        {payload_id, make_test_linear_image(3, 2)});
+        {payload_id, make_test_image(3, 2)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_linear_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path =
-        unique_test_path("project_linear_rgba16_mismatch");
+        unique_test_path("project_rgba8_mismatch");
     EXPECT_FALSE(AnimationAPP::save_project(
         source_document,
         source,
@@ -989,7 +798,7 @@ TEST(ProjectIoTest, SaveRejectsInvalidRasterLayerContent) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_orphan_raster_metadata");
@@ -1016,7 +825,7 @@ TEST(ProjectIoTest, LoadRejectsInvalidHeaderOrVersion) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     EXPECT_FALSE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -1029,7 +838,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
         AnimationAPP::make_default_project_document();
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_audio_version");
@@ -1042,7 +851,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 19u);
+    EXPECT_EQ(version, 21u);
 
     bytes[4] = 15u;
     bytes[5] = 0u;
@@ -1054,7 +863,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1106,7 +915,7 @@ TEST(ProjectIoTest, SaveLoadPreservesEffectInstanceIdsAndAllocatorState) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_effect_ids_roundtrip");
@@ -1119,7 +928,7 @@ TEST(ProjectIoTest, SaveLoadPreservesEffectInstanceIdsAndAllocatorState) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1200,7 +1009,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_audio_roundtrip");
@@ -1213,7 +1022,7 @@ TEST(ProjectIoTest, SaveLoadPreservesAudioLayersAndImportedAudioSources) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1277,7 +1086,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path = unique_test_path("project_chunk_bounds");
     ASSERT_TRUE(
@@ -1292,7 +1101,7 @@ TEST(ProjectIoTest, LoadRejectsMalformedChunkBounds) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     EXPECT_FALSE(
         AnimationAPP::load_project(&loaded_document, sink, file_path.string().c_str()));
 
@@ -1334,7 +1143,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_corrupt_overlap");
@@ -1388,7 +1197,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptOverlappingExposureSpans) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1445,7 +1254,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_single_layer;
+    source.read_layer_tiles = read_single_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_detached_comp_roundtrip");
@@ -1458,7 +1267,7 @@ TEST(ProjectIoTest, SaveLoadPreservesDefaultDetachedCompositionAndCompositionLay
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1532,7 +1341,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_media_roundtrip");
@@ -1545,7 +1354,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripsMediaLayerMetadata) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     ASSERT_TRUE(AnimationAPP::load_project(
         &loaded_document,
         sink,
@@ -1616,7 +1425,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_layer;
+    source.read_layer_tiles = read_unexpected_layer;
 
     const std::filesystem::path file_path =
         unique_test_path("project_corrupt_cycle");
@@ -1736,7 +1545,7 @@ TEST(ProjectIoTest, LoadRejectsCorruptCompositionCycleInDocumentChunk) {
     SinkContext sink_context;
     AnimationAPP::ProjectRuntimeRasterSink sink;
     sink.user_context = &sink_context;
-    sink.write_layer_linear_rgba16f = write_collect_layer;
+    sink.write_layer_tiles = write_collect_layer;
     EXPECT_FALSE(AnimationAPP::load_project(
         &loaded_document,
         sink,

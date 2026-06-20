@@ -162,15 +162,6 @@ bool resolve_active_raster_drawing_id(
 
 std::size_t count_raster_runtime_entries(const ProjectDocument& document);
 
-bool export_raster_runtime_linear_rgba16f(
-    const RasterLayerRuntimeState& runtime,
-    std::vector<std::uint16_t>* out_pixels);
-bool import_raster_runtime_linear_rgba16f(
-    RasterLayerRuntimeState& runtime,
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom);
 bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime);
 bool flush_paint_workspace_to_tiled_runtime(RasterLayerRuntimeState& runtime);
 

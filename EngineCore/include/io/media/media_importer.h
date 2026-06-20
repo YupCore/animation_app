@@ -1,16 +1,11 @@
 #pragma once
 
+#include "common/image_rgba8.h"
+
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 namespace AnimationAPP {
-
-struct ImageRgba8 {
-    int width = 0;
-    int height = 0;
-    std::vector<std::uint8_t> pixels;
-};
 
 // Read a single still image (PNG / JPEG / BMP / TGA / WebP / PSD / HDR / PIC / PNM
 // or any other image format ffmpeg's image2 demuxer family supports) from disk

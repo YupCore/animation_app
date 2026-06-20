@@ -4,10 +4,13 @@
 #include "gl_test_fixture.h"
 
 #include "brush_engine/brush.h"
+#include "common/linear_rgba_image.h"
+#include "common/raster_pixel_conversion.h"
 #include "engine/engine_instance.h"
 #include "engine_api.h"
 #include "io/media/media_importer.h"
 #include "io/project/project_io.h"
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "io/project/project_runtime_payload_io.h"
 #include "rendering/renderer.h"
 #include "rendering/raster/raster_layer_runtime.h"
@@ -116,11 +119,11 @@ RuntimeResidencySnapshot snapshot_runtime_residency(
     return snapshot;
 }
 
-AnimationAPP::LinearRgba16Image make_linear_payload_image(
+AnimationAPP::ImageRgba8 make_payload_image(
     int width,
     int height,
-    std::uint16_t seed) {
-    AnimationAPP::LinearRgba16Image image;
+    std::uint8_t seed) {
+    AnimationAPP::ImageRgba8 image;
     image.width = width;
     image.height = height;
     image.pixels.assign(
@@ -128,51 +131,90 @@ AnimationAPP::LinearRgba16Image make_linear_payload_image(
             static_cast<std::size_t>(height) * 4u,
         0u);
     for (int y = 0; y < height; ++y) {
-        const int gl_y = height - 1 - y;
         for (int x = 0; x < width; ++x) {
             const std::size_t index =
-                (static_cast<std::size_t>(gl_y) *
+                (static_cast<std::size_t>(y) *
                      static_cast<std::size_t>(width) +
                  static_cast<std::size_t>(x)) *
                 4u;
             image.pixels[index + 0u] =
-                static_cast<std::uint16_t>(seed + x + y * 3);
+                static_cast<std::uint8_t>(seed + x + y * 3);
             image.pixels[index + 1u] =
-                static_cast<std::uint16_t>(seed + 0x0100u + x * 5 + y);
+                static_cast<std::uint8_t>(seed + 0x10u + x * 5 + y);
             image.pixels[index + 2u] =
-                static_cast<std::uint16_t>(seed + 0x0200u + x * 7 + y * 11);
-            image.pixels[index + 3u] = 0x3C00u;
+                static_cast<std::uint8_t>(seed + 0x20u + x * 7 + y * 11);
+            image.pixels[index + 3u] = 255u;
         }
     }
     return image;
 }
 
-struct RawRasterSourceContext {
+struct RasterSourceContext {
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
-    std::vector<std::pair<AnimationAPP::DrawingId, AnimationAPP::LinearRgba16Image>>
+    std::vector<std::pair<AnimationAPP::DrawingId, AnimationAPP::ImageRgba8>>
         payload_images;
 };
 
-bool read_linear_raster_payload(
+bool read_raster_payload(
     void* user_context,
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     AnimationAPP::DrawingId drawing_id,
-    AnimationAPP::LinearRgba16Image* out_image) {
-    auto* context = static_cast<RawRasterSourceContext*>(user_context);
-    if (!context || !out_image ||
+    AnimationAPP::RasterPayloadManifest* out_manifest,
+    std::vector<AnimationAPP::RasterPayloadTilePixels>* out_tiles) {
+    auto* context = static_cast<RasterSourceContext*>(user_context);
+    if (!context || !out_manifest || !out_tiles ||
         context->composition_id != composition_id ||
         context->layer_id != layer_id) {
         return false;
     }
     for (const auto& payload : context->payload_images) {
         if (payload.first == drawing_id) {
-            *out_image = payload.second;
-            return true;
+            return AnimationAPP::build_raster_payload_tiles_from_image(
+                drawing_id,
+                payload.second,
+                out_manifest,
+                out_tiles);
         }
     }
     return false;
+}
+
+bool import_runtime_linear_rgba16_for_test(
+    AnimationAPP::RasterLayerRuntimeState& runtime,
+    const std::uint16_t* pixels,
+    int width,
+    int height,
+    bool pixels_top_to_bottom) {
+    AnimationAPP::LinearRgba16Image linear_image;
+    linear_image.width = width;
+    linear_image.height = height;
+    linear_image.pixels.assign(
+        pixels,
+        pixels + static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) * 4u);
+
+    AnimationAPP::ImageRgba8 image;
+    if (!AnimationAPP::linear_rgba16_to_image_rgba8(linear_image, &image)) {
+        return false;
+    }
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    if (!AnimationAPP::build_raster_payload_tiles_from_image(
+            runtime.drawing_id,
+            image,
+            &manifest,
+            &tiles)) {
+        return false;
+    }
+
+    return AnimationAPP::import_raster_runtime_payload_tiles_rgba8(
+        runtime,
+        manifest,
+        tiles,
+        /*sync_workspace=*/true);
 }
 
 AnimationAPP::ImageRgba8 make_solid_image(
@@ -280,7 +322,8 @@ bool read_unexpected_raster_layer(
     std::uint32_t,
     std::uint32_t,
     AnimationAPP::DrawingId,
-    AnimationAPP::LinearRgba16Image*) {
+    AnimationAPP::RasterPayloadManifest*,
+    std::vector<AnimationAPP::RasterPayloadTilePixels>*) {
     return false;
 }
 
@@ -1778,17 +1821,17 @@ TEST_F(EngineCommandFixture, LoadProjectKeepsNonVisibleRasterPayloadsColdUntilDe
     source_document.raster_payloads.push_back({101u, raster->width, raster->height});
     source_document.raster_payloads.push_back({202u, raster->width, raster->height});
 
-    RawRasterSourceContext source_context;
+    RasterSourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
     source_context.payload_images.push_back(
-        {101u, make_linear_payload_image(16, 16, 0x1100u)});
+        {101u, make_payload_image(16, 16, 0x11u)});
     source_context.payload_images.push_back(
-        {202u, make_linear_payload_image(16, 16, 0x2200u)});
+        {202u, make_payload_image(16, 16, 0x22u)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_linear_raster_payload;
+    source.read_layer_tiles = read_raster_payload;
 
     const std::filesystem::path save_path =
         std::filesystem::path(m_docs_path) / "lazy_payload_load.aapp";
@@ -1877,19 +1920,19 @@ TEST_F(EngineCommandFixture, ResidencySnapshotTracksHotWorkspaceNotPayloadCount)
     source_document.raster_payloads.push_back({202u, raster->width, raster->height});
     source_document.raster_payloads.push_back({303u, raster->width, raster->height});
 
-    RawRasterSourceContext source_context;
+    RasterSourceContext source_context;
     source_context.composition_id = composition->id;
     source_context.layer_id = layer->id;
     source_context.payload_images.push_back(
-        {101u, make_linear_payload_image(16, 16, 0x1100u)});
+        {101u, make_payload_image(16, 16, 0x11u)});
     source_context.payload_images.push_back(
-        {202u, make_linear_payload_image(16, 16, 0x2200u)});
+        {202u, make_payload_image(16, 16, 0x22u)});
     source_context.payload_images.push_back(
-        {303u, make_linear_payload_image(16, 16, 0x3300u)});
+        {303u, make_payload_image(16, 16, 0x33u)});
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = &source_context;
-    source.read_layer_linear_rgba16f = read_linear_raster_payload;
+    source.read_layer_tiles = read_raster_payload;
 
     const std::filesystem::path save_path =
         std::filesystem::path(m_docs_path) / "residency_snapshot_load.aapp";
@@ -3707,7 +3750,7 @@ TEST_F(EngineCommandFixture, LoadedMediaLayerSummaryIncludesMediaMetadata) {
 
     AnimationAPP::ProjectRuntimeRasterSource source;
     source.user_context = nullptr;
-    source.read_layer_linear_rgba16f = read_unexpected_raster_layer;
+    source.read_layer_tiles = read_unexpected_raster_layer;
 
     const std::filesystem::path save_path =
         std::filesystem::path(m_docs_path) / "media_summary_roundtrip.aapp";
@@ -7281,7 +7324,7 @@ TEST_F(EngineCommandFixture, TransformOverlayContentBoundsFollowImportedRuntimeO
             source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+    ASSERT_TRUE(import_runtime_linear_rgba16_for_test(
         *runtime,
         source_linear.data(),
         64,
@@ -7448,7 +7491,7 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersRasterArtworkBeforeFram
             source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+    ASSERT_TRUE(import_runtime_linear_rgba16_for_test(
         *runtime,
         source_linear.data(),
         64,
@@ -7557,7 +7600,7 @@ TEST_F(EngineCommandFixture, ViewportTransformPickKeepsArtworkTargetOnArtworkReg
             source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+    ASSERT_TRUE(import_runtime_linear_rgba16_for_test(
         *runtime,
         source_linear.data(),
         64,
@@ -7679,7 +7722,7 @@ TEST_F(EngineCommandFixture, TransformOverlayRectMoveDragUpdatesArtworkTransform
             source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+    ASSERT_TRUE(import_runtime_linear_rgba16_for_test(
         *runtime,
         source_linear.data(),
         64,
@@ -7795,7 +7838,7 @@ TEST_F(EngineCommandFixture, ViewportTransformPickPrefersArtworkRegionOverFrameR
             source_linear[index + 3u] = 0x3C00u;
         }
     }
-    ASSERT_TRUE(AnimationAPP::import_raster_runtime_linear_rgba16f(
+    ASSERT_TRUE(import_runtime_linear_rgba16_for_test(
         *runtime,
         source_linear.data(),
         64,

@@ -1,5 +1,6 @@
 #include "project/renderer_project_session.h"
 
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "common/undo_transport.h"
 #include "common/log.h"
 #include "rendering/renderer.h"
@@ -140,10 +141,10 @@ namespace AnimationAPP
         return true;
     }
 
-    bool capture_runtime_payload_pixels(
+    bool capture_runtime_payload_tiles(
         const RasterLayerRuntimeTable& runtimes,
         const std::vector<RasterPayloadDescriptor>& descriptors,
-        std::vector<NativeUndoPayloadPixels>* out_payloads,
+        std::vector<NativeUndoPayloadTiles>* out_payloads,
         UndoSnapshotCaptureMetrics* out_metrics) {
         if (!out_payloads) {
             return false;
@@ -163,14 +164,20 @@ namespace AnimationAPP
             if (!runtime) {
                 return false;
             }
-            NativeUndoPayloadPixels payload;
-            payload.descriptor = descriptor;
-            if (!export_raster_runtime_linear_rgba16f(*runtime, &payload.pixels)) {
+            NativeUndoPayloadTiles payload;
+            if (!make_raster_payload_manifest(
+                    descriptor.drawing_id,
+                    descriptor.width,
+                    descriptor.height,
+                    &payload.manifest) ||
+                !export_all_raster_runtime_payload_tiles_rgba8(*runtime, &payload.tiles)) {
                 return false;
             }
             metrics.exported_payload_count += 1u;
-            metrics.exported_bytes +=
-                static_cast<std::uint64_t>(payload.pixels.size());
+            for (const RasterPayloadTilePixels& tile : payload.tiles) {
+                metrics.exported_bytes +=
+                    static_cast<std::uint64_t>(tile.pixels_top_to_bottom.size());
+            }
             out_payloads->push_back(std::move(payload));
         }
         if (out_metrics) {
@@ -226,7 +233,7 @@ namespace AnimationAPP
     bool RendererProjectSession::capturePixelRuntimeUndoToken(
         const char* debug_label,
         const ProjectDocument& before_document,
-        std::vector<NativeUndoPayloadPixels> after_payloads,
+        std::vector<NativeUndoPayloadTiles> after_payloads,
         std::vector<std::uint8_t>* out_token)
     {
         if (!out_token) {
@@ -261,10 +268,12 @@ namespace AnimationAPP
             static_cast<std::uint64_t>(
                 undo_entry.document->after_payloads.size());
         after_metrics.exported_payload_count = after_metrics.descriptor_count;
-        for (const NativeUndoPayloadPixels& payload :
+        for (const NativeUndoPayloadTiles& payload :
              undo_entry.document->after_payloads) {
-            after_metrics.exported_bytes +=
-                static_cast<std::uint64_t>(payload.pixels.size());
+            for (const RasterPayloadTilePixels& tile : payload.tiles) {
+                after_metrics.exported_bytes +=
+                    static_cast<std::uint64_t>(tile.pixels_top_to_bottom.size());
+            }
         }
         m_undoEntries[undo_entry.id] = std::move(undo_entry);
         const UndoSnapshotCaptureMetrics before_metrics{};
@@ -277,7 +286,7 @@ namespace AnimationAPP
     }
     bool RendererProjectSession::applyProjectDocumentForUndo(Renderer& renderer, 
         const ProjectDocument& document,
-        const std::vector<NativeUndoPayloadPixels>* payloads)
+        const std::vector<NativeUndoPayloadTiles>* payloads)
     {
         SessionRestorePoint restore_point{
             m_projectDocument,
@@ -318,23 +327,31 @@ namespace AnimationAPP
             }
         }
         if (payloads) {
-            for (const NativeUndoPayloadPixels& payload : *payloads) {
-                if (payload.descriptor.drawing_id == kInvalidDrawingId ||
-                    payload.descriptor.width == 0u ||
-                    payload.descriptor.height == 0u ||
-                    payload.pixels.empty()) {
+            for (const NativeUndoPayloadTiles& payload : *payloads) {
+                if (payload.manifest.drawing_id == kInvalidDrawingId ||
+                    payload.manifest.width == 0u ||
+                    payload.manifest.height == 0u) {
                     std::move(restore_point).restore(*this, renderer);
                     return false;
                 }
                 RasterLayerRuntimeState* runtime =
-                    m_rasterLayerRuntimes.findByDrawingId(payload.descriptor.drawing_id);
+                    m_rasterLayerRuntimes.findByDrawingId(payload.manifest.drawing_id);
                 if (!runtime ||
-                    !import_raster_runtime_linear_rgba16f(
+                    !runtime->tiled_runtime) {
+                    std::move(restore_point).restore(*this, renderer);
+                    return false;
+                }
+                runtime->tiled_runtime->clear();
+                if (
+                    !import_raster_runtime_payload_tiles_rgba8(
                         *runtime,
-                        payload.pixels.data(),
-                        static_cast<int>(payload.descriptor.width),
-                        static_cast<int>(payload.descriptor.height),
-                        false)) {
+                        payload.manifest,
+                        payload.tiles,
+                        /*sync_workspace=*/true) ||
+                    !this->m_payloadSessionStore.writePayloadTiles(
+                        payload.manifest.drawing_id,
+                        payload.manifest,
+                        payload.tiles)) {
                     std::move(restore_point).restore(*this, renderer);
                     return false;
                 }
@@ -349,7 +366,7 @@ namespace AnimationAPP
                 continue;
             }
             retained_drawing_ids.insert(descriptor.drawing_id);
-            if (payloads != nullptr &&
+            if (payloads == nullptr &&
                 !this->syncRuntimePayloadToSessionStore(
                     descriptor.drawing_id,
                     descriptor.width,
@@ -681,8 +698,8 @@ namespace AnimationAPP
         }
         UndoSnapshotCaptureMetrics after_capture_metrics;
         const auto capture_started_at = std::chrono::steady_clock::now();
-        std::vector<NativeUndoPayloadPixels> after_payloads;
-        if (!capture_runtime_payload_pixels(
+        std::vector<NativeUndoPayloadTiles> after_payloads;
+        if (!capture_runtime_payload_tiles(
                 m_rasterLayerRuntimes,
                 added_descriptors,
                 &after_payloads,

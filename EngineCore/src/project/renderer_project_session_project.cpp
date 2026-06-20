@@ -900,7 +900,7 @@ bool RendererProjectSession::createProject(
   if (!prepareFreshPayloadSessionStore(
           &payload_store,
           &payload_session_identity) ||
-      !seed_project_runtime_payload_store(
+      !initialize_project_runtime_payload_store(
           document,
           runtimes,
           payload_store)) {

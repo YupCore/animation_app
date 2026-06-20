@@ -1,5 +1,6 @@
 #include "project/renderer_project_session.h"
 
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "common/utilities.h"
 #include "rendering/render_debug.h"
 
@@ -35,25 +36,6 @@ std::string payload_sessions_root_path() {
         std::filesystem::path(Utilities::getTempPath()) /
         "AnimationAPP" /
         "sessions");
-}
-
-RasterPayloadManifest make_payload_manifest(
-    DrawingId drawing_id,
-    std::uint32_t width,
-    std::uint32_t height) {
-    return RasterPayloadManifest{
-        drawing_id,
-        width,
-        height,
-        static_cast<std::uint32_t>(kRasterTileSize),
-        width == 0u ? 0u
-            : (width + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
-                static_cast<std::uint32_t>(kRasterTileSize),
-        height == 0u ? 0u
-            : (height + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
-                static_cast<std::uint32_t>(kRasterTileSize),
-        0u,
-    };
 }
 
 std::vector<RasterTileCoord> unique_tile_coords(const std::vector<RasterTileCoord>& coords) {
@@ -241,24 +223,11 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
     if (!runtime) {
         return false;
     }
-    const RasterPayloadManifest manifest = make_payload_manifest(drawing_id, width, height);
-    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
-    if (!runtime->tiled_runtime ||
-        !runtime->tiled_runtime->exportTilesLinearRgba16(
-            runtime->tiled_runtime->exportTileCoords(),
-            /*pixels_top_to_bottom=*/true,
-            &runtime_tiles)) {
-        return false;
-    }
+    RasterPayloadManifest manifest;
     std::vector<RasterPayloadTilePixels> tiles;
-    tiles.reserve(runtime_tiles.size());
-    for (RasterTileLinearRgba16Payload& runtime_tile : runtime_tiles) {
-        tiles.push_back(RasterPayloadTilePixels{
-            runtime_tile.coord,
-            runtime_tile.width,
-            runtime_tile.height,
-            std::move(runtime_tile.pixels),
-        });
+    if (!make_raster_payload_manifest(drawing_id, width, height, &manifest) ||
+        !export_all_raster_runtime_payload_tiles_rgba8(*runtime, &tiles)) {
+        return false;
     }
     const bool wrote =
         m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, tiles);
@@ -292,28 +261,17 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
     if (!runtime) {
         return false;
     }
-    const RasterPayloadManifest manifest = make_payload_manifest(drawing_id, width, height);
+    RasterPayloadManifest manifest;
+    if (!make_raster_payload_manifest(drawing_id, width, height, &manifest)) {
+        return false;
+    }
     const std::vector<RasterTileCoord> unique_tiles = unique_tile_coords(changed_tiles);
     if (unique_tiles.empty()) {
         return m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, {});
     }
-    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
-    if (!runtime->tiled_runtime ||
-        !runtime->tiled_runtime->exportTilesLinearRgba16(
-            unique_tiles,
-            /*pixels_top_to_bottom=*/true,
-            &runtime_tiles)) {
-        return false;
-    }
     std::vector<RasterPayloadTilePixels> tiles;
-    tiles.reserve(runtime_tiles.size());
-    for (RasterTileLinearRgba16Payload& runtime_tile : runtime_tiles) {
-        tiles.push_back(RasterPayloadTilePixels{
-            runtime_tile.coord,
-            runtime_tile.width,
-            runtime_tile.height,
-            std::move(runtime_tile.pixels),
-        });
+    if (!export_raster_runtime_payload_tiles_rgba8(*runtime, unique_tiles, &tiles)) {
+        return false;
     }
     const bool wrote =
         m_payloadSessionStore.patchPayloadTiles(drawing_id, manifest, tiles);
@@ -358,22 +316,11 @@ bool RendererProjectSession::ensureRuntimePayloadHydratedFromSessionStore(
     if (runtime->tiled_runtime) {
         runtime->tiled_runtime->clear();
     }
-    if (!runtime->tiled_runtime ||
-        !runtime->tiled_runtime->importTilesLinearRgba16(
-            [&tiles]() {
-                std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
-                runtime_tiles.reserve(tiles.size());
-                for (const RasterPayloadTilePixels& tile : tiles) {
-                    runtime_tiles.push_back(RasterTileLinearRgba16Payload{
-                        tile.coord,
-                        tile.width,
-                        tile.height,
-                        tile.pixels_top_to_bottom,
-                    });
-                }
-                return runtime_tiles;
-            }(),
-            /*pixels_top_to_bottom=*/true)) {
+    if (!import_raster_runtime_payload_tiles_rgba8(
+            *runtime,
+            manifest,
+            tiles,
+            /*sync_workspace=*/false)) {
         return false;
     }
     runtime->payload_fully_hydrated = true;
@@ -424,26 +371,22 @@ bool RendererProjectSession::ensureRuntimePayloadRectHydratedFromSessionStore(
         return false;
     }
 
-    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
-    runtime_tiles.reserve(tiles.size());
+    std::vector<RasterPayloadTilePixels> missing_tiles;
+    missing_tiles.reserve(tiles.size());
     for (const RasterPayloadTilePixels& tile : tiles) {
         if (runtime->tiled_runtime && runtime->tiled_runtime->findTile(tile.coord)) {
             continue;
         }
-        runtime_tiles.push_back(RasterTileLinearRgba16Payload{
-            tile.coord,
-            tile.width,
-            tile.height,
-            tile.pixels_top_to_bottom,
-        });
+        missing_tiles.push_back(tile);
     }
-    if (runtime_tiles.empty()) {
+    if (missing_tiles.empty()) {
         return true;
     }
-    return runtime->tiled_runtime &&
-        runtime->tiled_runtime->importTilesLinearRgba16(
-            runtime_tiles,
-            /*pixels_top_to_bottom=*/true);
+    return import_raster_runtime_payload_tiles_rgba8(
+        *runtime,
+        manifest,
+        missing_tiles,
+        /*sync_workspace=*/false);
 }
 
 bool RendererProjectSession::hydrateCompositionFramePayloads(

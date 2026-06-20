@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/linear_rgba_image.h"
+#include "common/image_rgba8.h"
 #include "project/project_document.h"
 #include "rendering/raster/raster_tile.h"
 
@@ -20,6 +20,10 @@ enum class RasterPayloadBlobSectionKind : std::uint32_t {
     ProxyPayloads = 2u,
 };
 
+enum class RasterPayloadPixelFormat : std::uint32_t {
+    Rgba8Srgb = 1u,
+};
+
 struct RasterPayloadStorageDiagnostics {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t payload_tile_count = 0u;
@@ -37,6 +41,7 @@ struct RasterPayloadManifest {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
+    RasterPayloadPixelFormat pixel_format = RasterPayloadPixelFormat::Rgba8Srgb;
     std::uint32_t tile_size = 0u;
     std::uint32_t tile_grid_width = 0u;
     std::uint32_t tile_grid_height = 0u;
@@ -47,7 +52,7 @@ struct RasterPayloadTilePixels {
     RasterTileCoord coord;
     std::uint32_t width = 0u;
     std::uint32_t height = 0u;
-    std::vector<std::uint16_t> pixels_top_to_bottom;
+    std::vector<std::uint8_t> pixels_top_to_bottom;
 };
 
 class RasterPayloadStore {
@@ -62,14 +67,14 @@ public:
     bool clear() const;
 
     bool buildTilePayloadBlob(
-        const LinearRgba16Image& image,
+        const RasterPayloadManifest& manifest,
+        const std::vector<RasterPayloadTilePixels>& tiles,
         std::vector<std::uint8_t>* out_bytes) const;
     bool parseTilePayloadBlob(
         const std::uint8_t* bytes,
         std::size_t size,
-        LinearRgba16Image* out_image) const;
-    bool writePayload(DrawingId drawing_id, const LinearRgba16Image& image) const;
-    bool readPayload(DrawingId drawing_id, LinearRgba16Image* out_image) const;
+        RasterPayloadManifest* out_manifest,
+        std::vector<RasterPayloadTilePixels>* out_tiles) const;
     bool writePayloadTiles(
         DrawingId drawing_id,
         const RasterPayloadManifest& manifest,

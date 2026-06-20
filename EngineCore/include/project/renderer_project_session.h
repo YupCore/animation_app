@@ -1,7 +1,6 @@
 #pragma once
 
 #include "audio/audio_mixer.h"
-#include "common/linear_rgba_image.h"
 #include "engine_api.h"
 #include "io/project/raster_payload_store.h"
 #include "project/project_document.h"
@@ -42,16 +41,16 @@ enum class NativeUndoEntryKind : std::uint32_t {
   BrushStroke = 3u,
 };
 
-struct NativeUndoPayloadPixels {
-  RasterPayloadDescriptor descriptor;
-  std::vector<std::uint16_t> pixels;
+struct NativeUndoPayloadTiles {
+  RasterPayloadManifest manifest;
+  std::vector<RasterPayloadTilePixels> tiles;
 };
 
 struct NativeUndoEntry {
   ProjectDocument before_document;
   ProjectDocument after_document;
-  std::vector<NativeUndoPayloadPixels> before_payloads;
-  std::vector<NativeUndoPayloadPixels> after_payloads;
+  std::vector<NativeUndoPayloadTiles> before_payloads;
+  std::vector<NativeUndoPayloadTiles> after_payloads;
 };
 
 struct RendererUndoEntry {
@@ -460,13 +459,13 @@ private:
                                      std::vector<std::uint8_t> *out_token);
   bool capturePixelRuntimeUndoToken(
       const char *debug_label, const ProjectDocument &before_document,
-      std::vector<NativeUndoPayloadPixels> after_payloads,
+      std::vector<NativeUndoPayloadTiles> after_payloads,
       std::vector<std::uint8_t> *out_token);
 
 public:
   bool applyProjectDocumentForUndo(
       Renderer &renderer, const ProjectDocument &document,
-      const std::vector<NativeUndoPayloadPixels> *payloads = nullptr);
+      const std::vector<NativeUndoPayloadTiles> *payloads = nullptr);
 
 private:
   RasterLayerRuntimeTable m_rasterLayerRuntimes;

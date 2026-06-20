@@ -1,5 +1,6 @@
 #include "project/renderer_project_session.h"
 
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "common/undo_transport.h"
 #include "common/log.h"
 #include "rendering/media/media_source_resolver.h"
@@ -37,25 +38,19 @@ bool import_payload_tiles_to_runtime(
     RasterLayerRuntimeState& runtime,
     const std::vector<RasterPayloadTilePixels>& tiles)
 {
-    if (!runtime.tiled_runtime || !runtime.tiled_runtime->isInitialized()) {
+    RasterPayloadManifest manifest;
+    if (!runtime.tiled_runtime || !runtime.tiled_runtime->isInitialized() ||
+        !make_raster_payload_manifest(
+            runtime.drawing_id,
+            runtime.width,
+            runtime.height,
+            &manifest)) {
         return false;
     }
-    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
-    runtime_tiles.reserve(tiles.size());
-    for (const RasterPayloadTilePixels& tile : tiles) {
-        runtime_tiles.push_back(RasterTileLinearRgba16Payload{
-            tile.coord,
-            tile.width,
-            tile.height,
-            tile.pixels_top_to_bottom,
-        });
-    }
-    if (!runtime.tiled_runtime->importTilesLinearRgba16(
-            runtime_tiles,
-            /*pixels_top_to_bottom=*/true)) {
-        return false;
-    }
-    return sync_paint_workspace_from_tiled_runtime(runtime);
+    return import_raster_runtime_payload_tiles_rgba8(
+        runtime,
+        manifest,
+        tiles);
 }
 
 bool onion_skin_settings_equal(

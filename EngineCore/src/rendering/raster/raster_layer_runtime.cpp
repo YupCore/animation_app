@@ -725,64 +725,6 @@ RasterLayerRuntimeLookup RasterLayerRuntimeTable::lookup() const {
     return result;
 }
 
-bool export_raster_runtime_linear_rgba16f(
-    const RasterLayerRuntimeState& runtime,
-    std::vector<std::uint16_t>* out_pixels) {
-    if (!out_pixels) {
-        return false;
-    }
-    if (runtime.tiled_runtime && runtime.tiled_runtime->isInitialized()) {
-        return runtime.tiled_runtime->exportLinearRgba16(out_pixels);
-    }
-    if (runtime.paint_workspace) {
-        return runtime.paint_workspace->exportLinearRgba16(out_pixels);
-    }
-    return false;
-}
-
-bool import_raster_runtime_linear_rgba16f(
-    RasterLayerRuntimeState& runtime,
-    const std::uint16_t* pixels,
-    int width,
-    int height,
-    bool pixels_top_to_bottom) {
-    if (!pixels || width <= 0 || height <= 0) {
-        return false;
-    }
-    if (!runtime.tiled_runtime) {
-        runtime.tiled_runtime = std::make_unique<TiledRasterRuntime>();
-    }
-    if (!runtime.tiled_runtime->importLinearRgba16(
-            pixels,
-            width,
-            height,
-            pixels_top_to_bottom)) {
-        return false;
-    }
-    if (runtime.paint_workspace) {
-        runtime.paint_workspace->setCanonicalRuntime(runtime.tiled_runtime.get());
-    }
-    if (runtime.paint_workspace && runtime.paint_workspace->usesBoundedWorkspace()) {
-        if (!runtime.paint_workspace->initializeLayerWorkspace(width, height)) {
-            return false;
-        }
-        runtime.paint_workspace->setCanonicalRuntime(runtime.tiled_runtime.get());
-    }
-    if (runtime.paint_workspace &&
-        !runtime.paint_workspace->usesBoundedWorkspace() &&
-        !runtime.paint_workspace->importLinearRgba16(
-            pixels,
-            width,
-            height,
-            pixels_top_to_bottom)) {
-        return false;
-    }
-    runtime.width = static_cast<std::uint32_t>(width);
-    runtime.height = static_cast<std::uint32_t>(height);
-    refresh_runtime_metadata(&runtime);
-    return true;
-}
-
 bool sync_paint_workspace_from_tiled_runtime(RasterLayerRuntimeState& runtime) {
     if (!runtime.tiled_runtime || !runtime.tiled_runtime->isInitialized() ||
         !runtime.paint_workspace) {

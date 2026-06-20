@@ -17,7 +17,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint32_t kProjectFileMagic = 0x4A525041u; // "APRJ"
-constexpr std::uint32_t kProjectFileVersion = 19u;
+constexpr std::uint32_t kProjectFileVersion = 21u;
 
 struct RasterChunkHeader {
     std::uint32_t composition_id = 0u;
@@ -486,7 +486,7 @@ bool save_project(
     if (!path || !*path) {
         return false;
     }
-    if (!raster_source.read_layer_linear_rgba16f) {
+    if (!raster_source.read_layer_tiles) {
         return false;
     }
     if (!document_raster_topology_valid(document)) {
@@ -532,27 +532,33 @@ bool save_project(
 
     const RasterPayloadStore payload_store;
     for (const RasterPayloadRef& payload_ref : payload_refs) {
-        LinearRgba16Image image;
-        if (!raster_source.read_layer_linear_rgba16f(
+        RasterPayloadManifest manifest;
+        std::vector<RasterPayloadTilePixels> tiles;
+        if (!raster_source.read_layer_tiles(
                 raster_source.user_context,
                 payload_ref.composition_id,
                 payload_ref.layer_id,
                 payload_ref.drawing_id,
-                &image)) {
+                &manifest,
+                &tiles)) {
             return false;
         }
-        if (!linear_rgba16_image_layout_valid(image) ||
-            image.width != static_cast<int>(payload_ref.width) ||
-            image.height != static_cast<int>(payload_ref.height)) {
-            return false;
-        }
-        if (image.pixels.size() >
-            static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
+        if (manifest.drawing_id != payload_ref.drawing_id ||
+            manifest.width != payload_ref.width ||
+            manifest.height != payload_ref.height ||
+            manifest.pixel_format != RasterPayloadPixelFormat::Rgba8Srgb ||
+            manifest.tile_size != static_cast<std::uint32_t>(kRasterTileSize) ||
+            manifest.tile_grid_width !=
+                (payload_ref.width + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
+                    static_cast<std::uint32_t>(kRasterTileSize) ||
+            manifest.tile_grid_height !=
+                (payload_ref.height + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
+                    static_cast<std::uint32_t>(kRasterTileSize)) {
             return false;
         }
 
         std::vector<std::uint8_t> payload_blob;
-        if (!payload_store.buildTilePayloadBlob(image, &payload_blob) ||
+        if (!payload_store.buildTilePayloadBlob(manifest, tiles, &payload_blob) ||
             payload_blob.size() >
                 static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
@@ -588,7 +594,7 @@ bool load_project(
     if (!document || !path || !*path) {
         return false;
     }
-    if (!raster_sink.write_layer_linear_rgba16f) {
+    if (!raster_sink.write_layer_tiles) {
         return false;
     }
 
@@ -683,25 +689,28 @@ bool load_project(
             bytes.size() - cursor < static_cast<std::size_t>(chunk.payload_blob_bytes)) {
             return false;
         }
-        LinearRgba16Image image;
+        RasterPayloadManifest manifest;
+        std::vector<RasterPayloadTilePixels> tiles;
         if (!payload_store.parseTilePayloadBlob(
                 bytes.data() + cursor,
                 static_cast<std::size_t>(chunk.payload_blob_bytes),
-                &image)) {
+                &manifest,
+                &tiles)) {
             return false;
         }
         cursor += static_cast<std::size_t>(chunk.payload_blob_bytes);
-        if (image.width != static_cast<int>(expected_width) ||
-            image.height != static_cast<int>(expected_height)) {
+        manifest.drawing_id = chunk.drawing_id;
+        if (manifest.width != expected_width ||
+            manifest.height != expected_height) {
             return false;
         }
-
-        if (!raster_sink.write_layer_linear_rgba16f(
+        if (!raster_sink.write_layer_tiles(
                 raster_sink.user_context,
                 chunk.composition_id,
                 chunk.layer_id,
                 chunk.drawing_id,
-                image)) {
+                manifest,
+                tiles)) {
             return false;
         }
     }

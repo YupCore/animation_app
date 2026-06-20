@@ -1,8 +1,8 @@
 #include "io/project/project_runtime_payload_io.h"
 
 #include "io/project/project_io.h"
+#include "io/project/raster_payload_runtime_bridge.h"
 
-#include <utility>
 #include <vector>
 
 namespace AnimationAPP {
@@ -33,95 +33,41 @@ bool find_raster_payload(
     }
     Layer* layer = find_layer_by_id(*composition, layer_id);
     RasterLayer* raster = layer ? raster_content(*layer) : nullptr;
-    if (!layer || !raster) {
+    if (!layer || !raster || raster->width == 0u || raster->height == 0u) {
         return false;
     }
-    if (raster->width == 0u || raster->height == 0u) {
-        return false;
-    }
-    bool payload_found = false;
     for (const ExposureSpan& exposure : raster->exposures) {
-        if (exposure.drawing_id == drawing_id) {
-            payload_found = true;
-            break;
+        if (exposure.drawing_id != drawing_id) {
+            continue;
         }
+        if (out_composition) {
+            *out_composition = composition;
+        }
+        if (out_layer) {
+            *out_layer = layer;
+        }
+        if (out_raster) {
+            *out_raster = raster;
+        }
+        return true;
     }
-    if (!payload_found) {
-        return false;
-    }
-    if (out_composition) {
-        *out_composition = composition;
-    }
-    if (out_layer) {
-        *out_layer = layer;
-    }
-    if (out_raster) {
-        *out_raster = raster;
-    }
-    return true;
+    return false;
 }
 
-bool write_all_payloads_to_store(
-    ProjectDocument& document,
-    RasterLayerRuntimeTable& runtimes,
+bool write_payload_tiles_from_runtime(
+    const RasterLayerRuntimeState& runtime,
     const RasterPayloadStore& payload_store) {
-    if (!payload_store.ensureRootExists()) {
+    RasterPayloadManifest manifest;
+    std::vector<RasterPayloadTilePixels> tiles;
+    if (!make_raster_payload_manifest(
+            runtime.drawing_id,
+            runtime.width,
+            runtime.height,
+            &manifest) ||
+        !export_all_raster_runtime_payload_tiles_rgba8(runtime, &tiles)) {
         return false;
     }
-    if (!runtimes.rebuild(document)) {
-        return false;
-    }
-
-    std::vector<RasterPayloadDescriptor> payloads;
-    if (!collect_raster_payload_descriptors(document, &payloads)) {
-        return false;
-    }
-
-    for (const RasterPayloadDescriptor& payload : payloads) {
-        if (!runtimes.ensurePayloadRuntime(
-                payload.drawing_id,
-                payload.width,
-                payload.height)) {
-            return false;
-        }
-        RasterLayerRuntimeState* runtime = runtimes.findByDrawingId(payload.drawing_id);
-        if (!runtime) {
-            return false;
-        }
-
-        LinearRgba16Image image;
-        image.width = static_cast<int>(runtime->width);
-        image.height = static_cast<int>(runtime->height);
-        if (!export_raster_runtime_linear_rgba16f(*runtime, &image.pixels) ||
-            !payload_store.writePayload(payload.drawing_id, image)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-bool import_payload_tiles_to_runtime(
-    RasterLayerRuntimeState& runtime,
-    const RasterPayloadManifest& manifest,
-    const std::vector<RasterPayloadTilePixels>& tiles) {
-    if (!runtime.tiled_runtime ||
-        !runtime.tiled_runtime->isInitialized() ||
-        runtime.width != manifest.width ||
-        runtime.height != manifest.height) {
-        return false;
-    }
-    for (const RasterPayloadTilePixels& tile : tiles) {
-        if (!runtime.tiled_runtime->importTileLinearRgba16(
-                tile.coord,
-                tile.pixels_top_to_bottom.data(),
-                static_cast<int>(tile.width),
-                static_cast<int>(tile.height),
-                /*pixels_top_to_bottom=*/true)) {
-            return false;
-        }
-    }
-    return true;
+    return payload_store.writePayloadTiles(runtime.drawing_id, manifest, tiles);
 }
 
 } // namespace
@@ -131,33 +77,35 @@ bool save_project_runtime_payloads(
     RasterLayerRuntimeTable& runtimes,
     const std::string& path,
     RasterPayloadStore* session_store) {
-    if (path.empty()) {
-        return false;
-    }
-    if (!runtimes.rebuild(document)) {
+    if (path.empty() || !runtimes.rebuild(document)) {
         return false;
     }
     if (session_store && !session_store->ensureRootExists()) {
         return false;
     }
 
+    struct SaveContext {
+        ProjectDocument* document = nullptr;
+        RasterLayerRuntimeTable* runtimes = nullptr;
+        RasterPayloadStore* session_store = nullptr;
+    };
+
     const auto read_layer = [](void* user_context,
                                std::uint32_t composition_id,
                                std::uint32_t layer_id,
                                DrawingId drawing_id,
-                               LinearRgba16Image* out_image) -> bool {
-        if (!user_context || !out_image) {
+                               RasterPayloadManifest* out_manifest,
+                               std::vector<RasterPayloadTilePixels>* out_tiles) -> bool {
+        if (!user_context || !out_manifest || !out_tiles) {
             return false;
         }
-        auto* context = static_cast<
-            std::pair<std::pair<ProjectDocument*, RasterLayerRuntimeTable*>, RasterPayloadStore*>*>(
-            user_context);
+        auto* context = static_cast<SaveContext*>(user_context);
 
         Composition* composition = nullptr;
         Layer* layer = nullptr;
         RasterLayer* raster = nullptr;
         if (!find_raster_payload(
-                *context->first.first,
+                *context->document,
                 composition_id,
                 layer_id,
                 drawing_id,
@@ -174,18 +122,18 @@ bool save_project_runtime_payloads(
                 layer->id,
                 drawing_id,
             };
-            if (!context->first.second->ensureDrawingRuntime(
+            if (!context->runtimes->ensureDrawingRuntime(
                     key,
                     raster->width,
                     raster->height)) {
                 return false;
             }
-            runtime = context->first.second->find(key);
+            runtime = context->runtimes->find(key);
         } else {
             std::uint32_t payload_width = 0u;
             std::uint32_t payload_height = 0u;
             for (const RasterPayloadDescriptor& descriptor :
-                 context->first.first->raster_payloads) {
+                 context->document->raster_payloads) {
                 if (descriptor.drawing_id != drawing_id) {
                     continue;
                 }
@@ -195,48 +143,50 @@ bool save_project_runtime_payloads(
             }
             if (payload_width == 0u ||
                 payload_height == 0u ||
-                !context->first.second->ensurePayloadRuntime(
+                !context->runtimes->ensurePayloadRuntime(
                     drawing_id,
                     payload_width,
                     payload_height)) {
                 return false;
             }
-            runtime = context->first.second->findByDrawingId(drawing_id);
+            runtime = context->runtimes->findByDrawingId(drawing_id);
         }
         if (!runtime) {
             return false;
         }
 
-        if (context->second) {
-            RasterPayloadManifest manifest;
-            if (context->second->readPayloadManifest(drawing_id, &manifest) &&
-                manifest.width == runtime->width &&
-                manifest.height == runtime->height &&
-                context->second->readPayload(drawing_id, out_image)) {
-                return out_image->width == static_cast<int>(runtime->width) &&
-                    out_image->height == static_cast<int>(runtime->height);
-            }
+        if (context->session_store &&
+            context->session_store->readPayloadTiles(
+                drawing_id,
+                out_manifest,
+                out_tiles) &&
+            out_manifest->drawing_id == drawing_id &&
+            out_manifest->width == runtime->width &&
+            out_manifest->height == runtime->height) {
+            return true;
         }
 
-        out_image->width = static_cast<int>(runtime->width);
-        out_image->height = static_cast<int>(runtime->height);
-        if (!export_raster_runtime_linear_rgba16f(*runtime, &out_image->pixels)) {
+        if (!make_raster_payload_manifest(
+                drawing_id,
+                runtime->width,
+                runtime->height,
+                out_manifest) ||
+            !export_all_raster_runtime_payload_tiles_rgba8(*runtime, out_tiles)) {
             return false;
         }
-        if (context->second &&
-            !context->second->writePayload(drawing_id, *out_image)) {
-            return false;
-        }
-        return true;
+
+        return !context->session_store ||
+            context->session_store->writePayloadTiles(drawing_id, *out_manifest, *out_tiles);
     };
 
-    std::pair<std::pair<ProjectDocument*, RasterLayerRuntimeTable*>, RasterPayloadStore*> context{
-        {&document, &runtimes},
+    SaveContext context{
+        &document,
+        &runtimes,
         session_store,
     };
     ProjectRuntimeRasterSource source;
     source.user_context = &context;
-    source.read_layer_linear_rgba16f = read_layer;
+    source.read_layer_tiles = read_layer;
     return save_project(document, source, path.c_str());
 }
 
@@ -255,25 +205,26 @@ bool load_project_runtime_payloads(
                                 std::uint32_t,
                                 std::uint32_t,
                                 DrawingId drawing_id,
-                                const LinearRgba16Image& image) -> bool {
+                                const RasterPayloadManifest& manifest,
+                                const std::vector<RasterPayloadTilePixels>& tiles) -> bool {
         auto* payload_store = static_cast<RasterPayloadStore*>(user_context);
         if (!payload_store) {
             return true;
         }
-        return payload_store->writePayload(drawing_id, image);
+        return payload_store->writePayloadTiles(drawing_id, manifest, tiles);
     };
 
     ProjectRuntimeRasterSink sink;
     sink.user_context = session_store;
-    sink.write_layer_linear_rgba16f = write_layer;
+    sink.write_layer_tiles = write_layer;
     return load_project(out_document, sink, path.c_str());
 }
 
-bool hydrate_all_project_runtime_payloads(
-    ProjectDocument& document,
-    RasterLayerRuntimeTable& runtimes,
+bool initialize_project_runtime_payload_store(
+    const ProjectDocument& document,
+    const RasterLayerRuntimeTable& runtimes,
     const RasterPayloadStore& payload_store) {
-    if (!runtimes.rebuild(document)) {
+    if (!payload_store.ensureRootExists()) {
         return false;
     }
 
@@ -284,36 +235,28 @@ bool hydrate_all_project_runtime_payloads(
 
     for (const RasterPayloadDescriptor& payload : payloads) {
         RasterPayloadManifest manifest;
-        std::vector<RasterPayloadTilePixels> tiles;
-        if (!payload_store.readPayloadTiles(payload.drawing_id, &manifest, &tiles) ||
-            manifest.width != payload.width ||
-            manifest.height != payload.height) {
-            return false;
-        }
-        if (!runtimes.ensurePayloadRuntime(
+        if (!make_raster_payload_manifest(
                 payload.drawing_id,
                 payload.width,
-                payload.height)) {
+                payload.height,
+                &manifest)) {
             return false;
         }
-        RasterLayerRuntimeState* runtime = runtimes.findByDrawingId(payload.drawing_id);
-        if (!runtime) {
-            return false;
+
+        const RasterLayerRuntimeState* runtime =
+            runtimes.findByDrawingId(payload.drawing_id);
+        if (!runtime || !runtime->tiled_runtime || !runtime->tiled_runtime->isInitialized()) {
+            if (!payload_store.writePayloadTiles(payload.drawing_id, manifest, {})) {
+                return false;
+            }
+            continue;
         }
-        if (!import_payload_tiles_to_runtime(*runtime, manifest, tiles) ||
-            !sync_paint_workspace_from_tiled_runtime(*runtime)) {
+        if (!write_payload_tiles_from_runtime(*runtime, payload_store)) {
             return false;
         }
     }
 
     return true;
-}
-
-bool seed_project_runtime_payload_store(
-    ProjectDocument& document,
-    RasterLayerRuntimeTable& runtimes,
-    const RasterPayloadStore& payload_store) {
-    return write_all_payloads_to_store(document, runtimes, payload_store);
 }
 
 } // namespace AnimationAPP

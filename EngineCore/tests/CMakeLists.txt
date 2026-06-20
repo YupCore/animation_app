@@ -24,6 +24,7 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_decode_session.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_importer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_probe.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/project/raster_payload_runtime_bridge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/project/raster_payload_store.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/utilities.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/lz4_compression.cpp

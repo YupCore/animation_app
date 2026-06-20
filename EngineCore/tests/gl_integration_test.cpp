@@ -18,6 +18,7 @@
 #include "gpu/texture.h"
 #include "io/media/media_importer.h"
 #include "io/project/project_io.h"
+#include "io/project/raster_payload_runtime_bridge.h"
 #include "rendering/color_space.h"
 #include "rendering/composition/composition_renderer.h"
 #include "rendering/composition/frame_cache.h"
@@ -8245,8 +8246,9 @@ TEST_F(WglOpenGLFixture,
   const auto read_layer =
       [](void *user_context, std::uint32_t composition_id,
          std::uint32_t layer_id, AnimationAPP::DrawingId payload_id,
-         AnimationAPP::LinearRgba16Image *out_image) -> bool {
-    if (!user_context || !out_image) {
+         AnimationAPP::RasterPayloadManifest *out_manifest,
+         std::vector<AnimationAPP::RasterPayloadTilePixels> *out_tiles) -> bool {
+    if (!user_context || !out_manifest || !out_tiles) {
       return false;
     }
     const auto *context = static_cast<const SourceIoContext *>(user_context);
@@ -8263,17 +8265,24 @@ TEST_F(WglOpenGLFixture,
       }
       const AnimationAPP::RasterLayerRuntimeState &runtime =
           (*context->runtime_states)[binding.runtime_index];
-      out_image->width = static_cast<int>(runtime.width);
-      out_image->height = static_cast<int>(runtime.height);
-      return AnimationAPP::export_raster_runtime_linear_rgba16f(
-          runtime, &out_image->pixels);
+      if (!AnimationAPP::make_raster_payload_manifest(
+              payload_id,
+              runtime.width,
+              runtime.height,
+              out_manifest) ||
+          !AnimationAPP::export_all_raster_runtime_payload_tiles_rgba8(
+              runtime,
+              out_tiles)) {
+        return false;
+      }
+      return true;
     }
     return false;
   };
 
   AnimationAPP::ProjectRuntimeRasterSource source_io;
   source_io.user_context = &source_io_context;
-  source_io.read_layer_linear_rgba16f = read_layer;
+  source_io.read_layer_tiles = read_layer;
 
   const std::filesystem::path project_path =
       std::filesystem::temp_directory_path() /
@@ -8291,25 +8300,26 @@ TEST_F(WglOpenGLFixture,
   const auto write_layer =
       [](void *user_context, std::uint32_t composition_id,
          std::uint32_t layer_id, AnimationAPP::DrawingId payload_id,
-         const AnimationAPP::LinearRgba16Image &image) -> bool {
+         const AnimationAPP::RasterPayloadManifest &manifest,
+         const std::vector<AnimationAPP::RasterPayloadTilePixels> &tiles) -> bool {
     if (!user_context) {
       return false;
     }
-    AnimationAPP::ImageRgba8 decoded;
-    if (!AnimationAPP::linear_rgba16_to_image_rgba8_for_test(image, &decoded)) {
+    AnimationAPP::ImageRgba8 image;
+    if (!AnimationAPP::compose_raster_payload_image(manifest, tiles, &image)) {
       return false;
     }
     auto *payloads = static_cast<std::vector<
         std::tuple<std::uint32_t, std::uint32_t, AnimationAPP::DrawingId,
                    AnimationAPP::ImageRgba8>> *>(user_context);
     payloads->push_back(
-        {composition_id, layer_id, payload_id, std::move(decoded)});
+        {composition_id, layer_id, payload_id, image});
     return true;
   };
 
   AnimationAPP::ProjectRuntimeRasterSink sink_io;
   sink_io.user_context = &loaded_payloads;
-  sink_io.write_layer_linear_rgba16f = write_layer;
+  sink_io.write_layer_tiles = write_layer;
   ASSERT_TRUE(AnimationAPP::load_project(&loaded_document, sink_io,
                                          project_path.string().c_str()));
 
@@ -9167,12 +9177,19 @@ TEST_F(WglOpenGLFixture,
         break;
       }
     }
-    EXPECT_FALSE(operation_result);
+    const bool should_fail_without_context =
+        failure_case == FailureCase::DuplicateDrawing;
+    EXPECT_EQ(operation_result, !should_fail_without_context);
     ASSERT_TRUE(GlTestFixture::sharedContext()->makeCurrent());
 
     ASSERT_TRUE(renderer.setActiveFrame(1u, AnimationAPP::FrameTime{0}));
     const TimelineSnapshot after_failed_operation_timeline = capture_timeline();
-    expect_timeline_equal(after_failed_operation_timeline, before_timeline);
+    if (should_fail_without_context) {
+      expect_timeline_equal(after_failed_operation_timeline, before_timeline);
+    } else {
+      EXPECT_EQ(after_failed_operation_timeline.timeline.exposure_count,
+                before_timeline.timeline.exposure_count + 1u);
+    }
     EXPECT_GT(render_alpha_at(26, 32), 180u);
 
     paint_segment(42.0f, 52.0f, 18.0f);
