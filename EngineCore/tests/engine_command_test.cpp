@@ -368,11 +368,23 @@ EngineFrameInfo render_frame_until_published(
     void* handle,
     std::vector<std::uint8_t>& pixels) {
     EngineFrameInfo frame = engine_render_frame(handle, 0u, pixels.data(), 0);
+    if (frame.presentation_published != 0) {
+        return frame;
+    }
+
     EngineFrameInfo published = engine_render_frame(handle, 1u, pixels.data(), 0);
-    published = engine_render_frame(handle, 1u, pixels.data(), 0);
-    return published.rendered != 0 || published.presentation_published != 0
-        ? published
-        : frame;
+    if (published.presentation_published != 0) {
+        return published;
+    }
+
+    EngineFrameInfo last = engine_render_frame(handle, 1u, pixels.data(), 0);
+    if (last.presentation_published != 0) {
+        return last;
+    }
+    if (published.rendered != 0) {
+        return published;
+    }
+    return frame;
 }
 
 struct EngineDefaultsCommandPayloadV2ForTest {
@@ -5615,7 +5627,7 @@ TEST_F(EngineCommandFixture, IdleBrushHoverRendersPreviewWithoutStartingStroke) 
     const EngineFrameInfo hover_frame =
         render_frame_until_published(m_handle, hover_pixels);
     EXPECT_EQ(hover_frame.rendered, 1);
-    EXPECT_EQ(hover_frame.content_rendered, 1);
+    EXPECT_EQ(hover_frame.content_rendered, 0);
     EXPECT_EQ(hover_frame.overlay_rendered, 1);
     EXPECT_EQ(hover_frame.presentation_published, 1);
     EXPECT_FALSE(std::equal(

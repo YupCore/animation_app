@@ -74,6 +74,18 @@ inline FramebufferDesc make_composition_output_desc(int width, int height) {
         ResourceUsageIntent::TransientRenderTarget));
 }
 
+inline FramebufferDesc make_preview_cache_rgba8_desc(int width, int height) {
+    return make_framebuffer_desc(make_texture_desc(
+        width,
+        height,
+        GL_RGBA8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        GL_LINEAR,
+        GL_CLAMP_TO_EDGE,
+        ResourceUsageIntent::TransientRenderTarget));
+}
+
 inline FramebufferDesc make_linear_canvas_desc(int width, int height) {
     return make_framebuffer_desc(make_texture_desc(
         width,

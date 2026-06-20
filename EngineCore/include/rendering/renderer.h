@@ -141,6 +141,7 @@ public:
     bool hasPendingPresentationReadback() const {
         return m_presentation.pboRingHasPendingValidReadback();
     }
+    const FrameCacheStats& frameCacheStats() const { return m_frameCache.stats(); }
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -198,7 +199,8 @@ private:
     EffectExecutor m_effectExecutor;
     CompositionRenderer m_compositionRenderer;
     FrameCache m_frameCache;
-    FrameCacheConfig m_frameCacheConfig{8u, 64u};
+    FrameCacheConfig m_frameCacheConfig;
+    FrameCacheStats m_lastLoggedFrameCacheStats;
     ThumbnailRenderer m_thumbnailRenderer;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;
@@ -238,6 +240,7 @@ private:
         const ReadbackPboMetadata& queued_metadata = ReadbackPboMetadata{},
         ReadbackPboMetadata* out_published_metadata = nullptr,
         bool allow_frame_drop = false);
+    void logFrameCacheDiagnosticsIfNeeded();
     bool renderViewportOverlayFrame();
     bool initializeOverlay();
     bool routePointerToViewportOverlay(const EnginePointerEvent& event);

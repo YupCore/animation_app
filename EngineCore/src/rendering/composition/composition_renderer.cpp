@@ -1,13 +1,14 @@
 #include "rendering/composition/composition_renderer.h"
 
 #include "common/log.h"
+#include "common/time.h"
+#include "project/effect_instance_utils.h"
 #include "project/layer.h"
 #include "rendering/color_space.h"
 #include "rendering/composition/frame_cache_key_builders.h"
 #include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"
-#include "rendering/render_target_utils.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -118,6 +119,73 @@ private:
     std::vector<std::uint32_t>& m_stack;
     bool m_pushed = false;
 };
+
+bool layer_uses_temporal_effects(
+    const Layer& layer,
+    FrameTime frame,
+    const EffectPackageIndex* effect_package_index,
+    EvaluatedEffectsCache& evaluated_effects_cache) {
+    if (effect_package_index == nullptr ||
+        !layer.effect_stack.has_enabled_effects()) {
+        return false;
+    }
+    const std::vector<Effect>& evaluated_effects =
+        evaluate_layer_effects_cached(evaluated_effects_cache, layer, frame);
+    for (const Effect& effect : evaluated_effects) {
+        if (!effect.enabled || effect.effect_id.empty()) {
+            continue;
+        }
+        const EffectPackage* package =
+            effect_package_index->find_by_id(effect.effect_id);
+        if (package != nullptr &&
+            (package->time_dependent ||
+             effect_package_uses_previous_frame(*package))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool composition_uses_temporal_effects(
+    const ProjectDocument& document,
+    const Composition& composition,
+    FrameTime frame,
+    const EffectPackageIndex* effect_package_index,
+    EvaluatedEffectsCache& evaluated_effects_cache,
+    std::vector<std::uint32_t>& recursion_stack) {
+    RecursionStackScope recursion_scope(recursion_stack, composition.id);
+    if (!recursion_scope.pushed()) {
+        return false;
+    }
+    for (const Layer& layer : composition.layers) {
+        if (layer_uses_temporal_effects(
+                layer,
+                frame,
+                effect_package_index,
+                evaluated_effects_cache)) {
+            return true;
+        }
+        const CompositionLayerContent* content = composition_content(layer);
+        if (!content) {
+            continue;
+        }
+        const Composition* child =
+            find_composition_by_id(document, content->source_composition_id);
+        if (child == nullptr) {
+            continue;
+        }
+        if (composition_uses_temporal_effects(
+                document,
+                *child,
+                frame,
+                effect_package_index,
+                evaluated_effects_cache,
+                recursion_stack)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 const char* layer_step_kind_name(LayerStepKind kind) {
     switch (kind) {
@@ -245,7 +313,8 @@ CompositionRenderer::CompositionRenderer(
       m_media_layer_renderer(
           &m_media_source_resolver,
           &m_raster_source_resolver,
-          &m_layer_post_processor) {}
+          &m_layer_post_processor),
+      m_effect_package_index(effect_package_index) {}
 
 bool CompositionRenderer::initialize() {
     if (!m_layer_composite_pass) {
@@ -261,7 +330,6 @@ void CompositionRenderer::shutdown() {
     m_raster_source_resolver.shutdown();
     m_composition_source_resolver.shutdown();
     m_media_source_resolver.shutdown();
-    m_rolling_preview_slot.destroy();
 }
 
 void CompositionRenderer::discardMediaSource(const MediaLayerContent& content) {
@@ -357,9 +425,9 @@ bool CompositionRenderer::renderWithCache(
         return false;
     }
 
-    // Output target and target_to_composition. The preview-pump bypass
-    // reuses a private rolling FBO; the cache path goes through
-    // acquireWriteTarget. A cache hit short-circuits before any GL work.
+    // Cache hit short-circuits before any GL work. On miss, render directly
+    // into the reserved cache target and let FrameCache decide whether the
+    // measured render cost justifies keeping the preview entry resident.
     const RenderTargetSelection target_selection =
         select_render_target(*composition, request);
     Framebuffer* target = nullptr;
@@ -367,28 +435,23 @@ bool CompositionRenderer::renderWithCache(
     bool preserve_output_target = true;
     glm::mat3 target_to_composition = target_selection.target_to_composition;
     FrameCacheKey key{};
-    bool is_bypass = false;
     FrameCache* layer_cache = cache;
     std::uint32_t layer_cache_quality_tier = request.quality_tier;
 
-    if (request.preview_pump_bypass) {
-        const int slot_w = target_selection.width;
-        const int slot_h = target_selection.height;
-        if (request.responsive_preview && playback_trace_enabled()) {
-            if (slot_w != static_cast<int>(composition->width) ||
-                slot_h != static_cast<int>(composition->height)) {
-                ENGINE_LOG(
-                    "[playback.trace] responsive_preview comp=%u frame=%lld target=%dx%d full=%ux%u scale=%.4f",
-                    composition->id,
-                    static_cast<long long>(request.frame.frame_index),
-                    slot_w,
-                    slot_h,
-                    composition->width,
-                    composition->height,
-                    static_cast<double>(slot_w) /
-                        static_cast<double>(composition->width));
-            }
-        } else if (request.responsive_preview && playback_trace_enabled()) {
+    if (request.responsive_preview && playback_trace_enabled()) {
+        if (target_selection.width != static_cast<int>(composition->width) ||
+            target_selection.height != static_cast<int>(composition->height)) {
+            ENGINE_LOG(
+                "[playback.trace] responsive_preview comp=%u frame=%lld target=%dx%d full=%ux%u scale=%.4f",
+                composition->id,
+                static_cast<long long>(request.frame.frame_index),
+                target_selection.width,
+                target_selection.height,
+                composition->width,
+                composition->height,
+                static_cast<double>(target_selection.width) /
+                    static_cast<double>(composition->width));
+        } else {
             ENGINE_LOG(
                 "[playback.trace] responsive_preview fallback=full_res reason=invalid_request comp=%u frame=%lld requested=%ux%u full=%ux%u",
                 composition->id,
@@ -398,55 +461,57 @@ bool CompositionRenderer::renderWithCache(
                 composition->width,
                 composition->height);
         }
-        if (!m_rolling_preview_slot.isValid() ||
-            m_rolling_preview_slot.getWidth() != slot_w ||
-            m_rolling_preview_slot.getHeight() != slot_h) {
-            if (!ensure_framebuffer_target(
-                    m_rolling_preview_slot,
-                    "RollingPreviewSlot",
-                    make_composition_output_desc(slot_w, slot_h))) {
-                ENGINE_LOG_ERROR(
-                    "CompositionRenderer::renderWithCache - failed to allocate rolling preview slot");
-                return false;
-            }
-        }
-        target = &m_rolling_preview_slot;
-        include_onion_skin = true;
-        preserve_output_target = true;
-        is_bypass = true;
-        layer_cache = nullptr;
-        layer_cache_quality_tier = 0u;
-    } else {
-        key.tier = request.cache_tier;
-        key.composition_id = composition->id;
-        key.frame_index = request.frame.to_frame_units();
-        key.output_width = static_cast<std::uint32_t>(target_selection.width);
-        key.output_height = static_cast<std::uint32_t>(target_selection.height);
-        key.quality_tier = request.quality_tier;
-        key.composition_revision = composition->render_revision;
-        key.settings_revision = build_composition_settings_revision(*composition);
-        m_revision_stack.clear();
-        m_evaluated_effects_cache.clear();
-        key.layer_stack_revision = build_layer_stack_revision(
+    }
+
+    key.tier = request.cache_tier;
+    key.composition_id = composition->id;
+    key.frame_index = request.frame.to_frame_units();
+    key.output_width = static_cast<std::uint32_t>(target_selection.width);
+    key.output_height = static_cast<std::uint32_t>(target_selection.height);
+    key.quality_tier = request.quality_tier;
+    key.composition_revision = composition->render_revision;
+    key.settings_revision = build_composition_settings_revision(*composition);
+    m_revision_stack.clear();
+    m_evaluated_effects_cache.clear();
+    key.layer_stack_revision = build_layer_stack_revision(
+        *request.document,
+        *composition,
+        request.frame,
+        m_revision_stack,
+        m_evaluated_effects_cache);
+    key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
+
+    std::vector<std::uint32_t> temporal_recursion_stack;
+    const bool disable_preview_store =
+        request.cache_tier == FrameCacheTier::CompositionPreview &&
+        composition_uses_temporal_effects(
             *request.document,
             *composition,
             request.frame,
-            m_revision_stack,
-            m_evaluated_effects_cache);
-        key.onion_skin_revision = build_onion_skin_revision(composition->onion_skin);
+            m_effect_package_index,
+            m_evaluated_effects_cache,
+            temporal_recursion_stack);
+    if (disable_preview_store) {
+        return renderDirect(request);
+    }
+    if (request.cache_tier == FrameCacheTier::CompositionPreview) {
+        // Phase 4 policy: preview-level reuse should come from the top-level
+        // composition entry, not nested composition or post-effect sub-caches.
+        layer_cache = nullptr;
+        layer_cache_quality_tier = 0u;
+    }
 
-        m_media_source_resolver.beginFrameResolve();
-        if (Framebuffer* cached = cache->find(key)) {
-            m_compositor.setCurrentOutput(cached);
-            return true;
-        }
-        target = cache->acquireWriteTarget(
-            key,
-            target_selection.width,
-            target_selection.height);
-        if (!target) {
-            return renderDirect(request);
-        }
+    m_media_source_resolver.beginFrameResolve();
+    if (Framebuffer* cached = cache->find(key)) {
+        m_compositor.setCurrentOutput(cached);
+        return true;
+    }
+    target = cache->acquireWriteTarget(
+        key,
+        target_selection.width,
+        target_selection.height);
+    if (!target) {
+        return renderDirect(request);
     }
 
     const std::size_t scratch_depth_count =
@@ -458,6 +523,7 @@ bool CompositionRenderer::renderWithCache(
     m_revision_stack.clear();
     m_evaluated_effects_cache.clear();
     m_media_source_resolver.beginFrameResolve();
+    const auto render_started_at = Time::now();
     if (!renderCompositionToTarget(
             *request.document,
             *composition,
@@ -474,11 +540,19 @@ bool CompositionRenderer::renderWithCache(
             m_recursion_stack)) {
         return false;
     }
-
-    if (is_bypass) {
-        m_compositor.setCurrentOutput(&m_rolling_preview_slot);
-    } else {
-        cache->markFilled(key);
+    const auto render_finished_at = Time::now();
+    const std::uint64_t render_cost_us =
+        static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                render_finished_at - render_started_at)
+                .count());
+    const bool stored = cache->markFilled(
+        key,
+        request.cache_admission,
+        render_cost_us,
+        request.frame_budget_us);
+    if (!stored && request.cache_tier == FrameCacheTier::CompositionPreview) {
+        return renderDirect(request);
     }
     return true;
 }

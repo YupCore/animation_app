@@ -201,7 +201,11 @@ bool RendererBrushInput::routePointerToActiveRasterLayer(
         m_overlayDirty = true;
     }
 
-    if (event_phase == ENGINE_POINTER_DOWN &&
+    const bool needs_active_workspace =
+        event_phase == ENGINE_POINTER_DOWN ||
+        event_phase == ENGINE_POINTER_MOVE ||
+        event_phase == ENGINE_POINTER_HOVER;
+    if (needs_active_workspace &&
         !deps.renderer->ensureActivePaintLayerRuntimeForEdit()) {
         ENGINE_LOG_ERROR(
             "RendererBrushInput::routePointerToActiveRasterLayer - failed to prepare active edit runtime");

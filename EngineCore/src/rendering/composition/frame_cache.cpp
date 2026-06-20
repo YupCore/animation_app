@@ -1,7 +1,9 @@
 #include "rendering/composition/frame_cache.h"
 
+#include "common/log.h"
 #include "common/numeric_utils.h"
 #include "rendering/render_target_desc.h"
+#include "rendering/render_debug.h"
 #include "rendering/render_target_utils.h"
 
 #include <algorithm>
@@ -13,6 +15,8 @@ namespace AnimationAPP {
 namespace {
 
 constexpr std::uint64_t kMegapixel = 1000000ull;
+constexpr std::uint64_t kHistoryTickRetainWindow = 240u;
+constexpr std::size_t kHistoryEntryMultiplier = 8u;
 
 bool exceeds_pixel_budget(
     std::uint32_t max_megapixels_per_entry,
@@ -55,12 +59,22 @@ bool allows_persistent_cache_tier(
     return false;
 }
 
-std::uint64_t frame_byte_size(int width, int height) {
+FramebufferDesc cache_target_desc(const FrameCacheKey& key, int width, int height) {
+    if (key.tier == FrameCacheTier::CompositionPreview) {
+        return make_preview_cache_rgba8_desc(width, height);
+    }
+    return make_composition_output_desc(width, height);
+}
+
+std::uint64_t frame_cache_byte_size(
+    const FrameCacheKey& key,
+    int width,
+    int height) {
     if (width <= 0 || height <= 0) {
         return 0u;
     }
     return texture_desc_storage_byte_size(
-        make_composition_output_desc(width, height).color);
+        cache_target_desc(key, width, height).color);
 }
 
 void release_entry_storage(
@@ -91,6 +105,71 @@ void hash_key_field(std::uint64_t* hash, std::uint64_t value) {
         return;
     }
     *hash = hash_combine(*hash, value);
+}
+
+std::uint64_t update_cost_ewma(
+    std::uint64_t current_us,
+    std::uint64_t sample_us) {
+    if (sample_us == 0u) {
+        return current_us;
+    }
+    if (current_us == 0u) {
+        return sample_us;
+    }
+    return ((current_us * 3u) + sample_us + 2u) / 4u;
+}
+
+bool should_apply_preview_admission_policy(
+    const FrameCacheKey& key,
+    std::uint64_t render_cost_us) {
+    return key.tier == FrameCacheTier::CompositionPreview &&
+           render_cost_us > 0u;
+}
+
+const char* frame_cache_tier_name(FrameCacheTier tier) {
+    switch (tier) {
+    case FrameCacheTier::LayerSource:
+        return "LayerSource";
+    case FrameCacheTier::PostEffectLayer:
+        return "PostEffectLayer";
+    case FrameCacheTier::CompositionPreview:
+        return "CompositionPreview";
+    case FrameCacheTier::CompositionExport:
+        return "CompositionExport";
+    }
+    return "Unknown";
+}
+
+void log_admission_decision(
+    const char* decision,
+    const FrameCacheKey& key,
+    const FrameCacheEntry& entry,
+    std::uint64_t request_count,
+    std::uint64_t hit_count,
+    std::uint64_t render_cost_ewma_us,
+    std::uint64_t frame_budget_us,
+    bool repeated_enough,
+    bool expensive_enough,
+    bool oversized_entry) {
+    if (!render_debug_enabled()) {
+        return;
+    }
+    ENGINE_LOG(
+        "[render.debug] frame_cache_admission decision=%s key=%s tier=%s quality=%u "
+        "bytes=%llu requests=%llu hits=%llu render_cost_ewma_us=%llu frame_budget_us=%llu "
+        "repeated_enough=%u expensive_enough=%u oversized_entry=%u",
+        decision ? decision : "unknown",
+        frame_cache_key_hash_hex(key).c_str(),
+        frame_cache_tier_name(key.tier),
+        static_cast<unsigned>(key.quality_tier),
+        static_cast<unsigned long long>(entry.byte_size),
+        static_cast<unsigned long long>(request_count),
+        static_cast<unsigned long long>(hit_count),
+        static_cast<unsigned long long>(render_cost_ewma_us),
+        static_cast<unsigned long long>(frame_budget_us),
+        repeated_enough ? 1u : 0u,
+        expensive_enough ? 1u : 0u,
+        oversized_entry ? 1u : 0u);
 }
 
 } // namespace
@@ -137,6 +216,7 @@ bool FrameCache::initialize(const FrameCacheConfig& config) {
 
     m_config = config;
     m_entries.resize(config.max_entries);
+    m_history.clear();
     m_current_tick = 1u;
     m_stats = FrameCacheStats{};
     m_stats.current_bytes = 0u;
@@ -150,6 +230,7 @@ void FrameCache::shutdown() {
         release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
     }
     m_entries.clear();
+    m_history.clear();
     m_config = FrameCacheConfig{};
     m_current_tick = 1u;
     m_stats = FrameCacheStats{};
@@ -163,6 +244,10 @@ Framebuffer* FrameCache::find(const FrameCacheKey& key) {
     if (!allows_persistent_cache_tier(m_config, key.tier)) {
         return nullptr;
     }
+
+    FrameCacheHistory& history = touchHistory(key);
+    history.request_count += 1u;
+    history.last_use_tick = m_current_tick;
 
     for (FrameCacheEntry& entry : m_entries) {
         if (!entry.valid || !(entry.key == key)) {
@@ -178,7 +263,9 @@ Framebuffer* FrameCache::find(const FrameCacheKey& key) {
             continue;
         }
         entry.last_use_tick = m_current_tick;
+        entry.reuse_count += 1u;
         ++m_stats.hits;
+        history.hit_count += 1u;
         return &entry.target;
     }
 
@@ -206,7 +293,8 @@ Framebuffer* FrameCache::acquireWriteTarget(
     if (exceeds_pixel_budget(m_config.max_megapixels_per_entry, width, height)) {
         return nullptr;
     }
-    const std::uint64_t requested_bytes = frame_byte_size(width, height);
+    const std::uint64_t requested_bytes =
+        frame_cache_byte_size(key, width, height);
     if (requested_bytes == 0u) {
         return nullptr;
     }
@@ -320,10 +408,19 @@ Framebuffer* FrameCache::acquireWriteTarget(
     return &selected->target;
 }
 
-void FrameCache::markFilled(const FrameCacheKey& key) {
+bool FrameCache::markFilled(
+    const FrameCacheKey& key,
+    const FrameCacheAdmission& admission,
+    std::uint64_t render_cost_us,
+    std::uint64_t frame_budget_us) {
     if (!m_initialized) {
-        return;
+        return false;
     }
+
+    FrameCacheHistory& history = touchHistory(key);
+    history.last_use_tick = m_current_tick;
+    history.render_cost_ewma_us =
+        update_cost_ewma(history.render_cost_ewma_us, render_cost_us);
 
     for (FrameCacheEntry& entry : m_entries) {
         if (!(entry.key == key)) {
@@ -338,11 +435,98 @@ void FrameCache::markFilled(const FrameCacheKey& key) {
             entry.valid = false;
             continue;
         }
+
+        if (!admission.allow_store) {
+            ++m_stats.admission_attempts;
+            ++m_stats.admission_rejections;
+            log_admission_decision(
+                "explicit_reject",
+                key,
+                entry,
+                history.request_count,
+                history.hit_count,
+                history.render_cost_ewma_us,
+                frame_budget_us,
+                false,
+                false,
+                false);
+            release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
+            entry.reuse_count = 0u;
+            entry.render_cost_ewma_us = 0u;
+            entry.last_use_tick = m_current_tick;
+            return false;
+        }
+
+        if (should_apply_preview_admission_policy(key, render_cost_us)) {
+            ++m_stats.admission_attempts;
+
+            const std::uint64_t requested_bytes = entry.byte_size;
+            const std::uint64_t frame_budget_threshold =
+                (frame_budget_us > 0u && m_config.preview_budget_divisor > 0u)
+                    ? (frame_budget_us /
+                       static_cast<std::uint64_t>(m_config.preview_budget_divisor))
+                    : 0u;
+            const std::uint64_t render_cost_threshold =
+                m_config.preview_min_render_cost_us;
+            const bool expensive_enough =
+                history.render_cost_ewma_us >= render_cost_threshold;
+            const bool repeated_enough =
+                history.request_count >=
+                static_cast<std::uint64_t>(m_config.preview_min_repeat_requests);
+            const bool oversized_entry =
+                m_config.max_bytes != 0u &&
+                requested_bytes > (m_config.max_bytes / 2u);
+            const bool oversized_budget_worthy =
+                !oversized_entry ||
+                frame_budget_threshold == 0u ||
+                history.render_cost_ewma_us >= frame_budget_threshold;
+            const bool admit =
+                repeated_enough ||
+                (expensive_enough && oversized_budget_worthy);
+
+            if (!admit) {
+                ++m_stats.admission_rejections;
+                log_admission_decision(
+                    "reject",
+                    key,
+                    entry,
+                    history.request_count,
+                    history.hit_count,
+                    history.render_cost_ewma_us,
+                    frame_budget_us,
+                    repeated_enough,
+                    expensive_enough,
+                    oversized_entry);
+                release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
+                entry.reuse_count = 0u;
+                entry.render_cost_ewma_us = 0u;
+                entry.last_use_tick = m_current_tick;
+                return false;
+            }
+
+            ++m_stats.admission_accepts;
+            log_admission_decision(
+                "accept",
+                key,
+                entry,
+                history.request_count,
+                history.hit_count,
+                history.render_cost_ewma_us,
+                frame_budget_us,
+                repeated_enough,
+                expensive_enough,
+                oversized_entry);
+        }
+
         entry.valid = true;
         entry.last_use_tick = m_current_tick;
+        entry.render_cost_ewma_us = history.render_cost_ewma_us;
+        entry.reuse_count = history.hit_count;
+        history.byte_size = entry.byte_size;
         ++m_stats.stores;
-        return;
+        return true;
     }
+    return false;
 }
 
 void FrameCache::invalidateComposition(std::uint32_t composition_id) {
@@ -401,9 +585,11 @@ void FrameCache::beginFrameTick() {
 
     if (m_current_tick == (std::numeric_limits<std::uint64_t>::max)()) {
         m_current_tick = 1u;
+        pruneHistory();
         return;
     }
     ++m_current_tick;
+    pruneHistory();
 }
 
 void FrameCache::resetStats() {
@@ -414,16 +600,51 @@ void FrameCache::resetStats() {
 }
 
 bool FrameCache::ensureTarget(FrameCacheEntry& entry, int width, int height) {
+    const FramebufferDesc expected_desc =
+        cache_target_desc(entry.key, width, height);
     if (entry.target.isValid() &&
         entry.target.getWidth() == width &&
-        entry.target.getHeight() == height) {
+        entry.target.getHeight() == height &&
+        entry.target.getDesc().isCompatibleWith(expected_desc)) {
         return true;
     }
 
     return ensure_framebuffer_target(
         entry.target,
         "FrameCacheEntry",
-        make_composition_output_desc(width, height));
+        expected_desc);
+}
+
+FrameCache::FrameCacheHistory& FrameCache::touchHistory(const FrameCacheKey& key) {
+    const std::uint64_t key_hash = hash_frame_cache_key(key);
+    auto it = m_history.find(key_hash);
+    if (it == m_history.end() || !(it->second.key == key)) {
+        FrameCacheHistory history{};
+        history.key = key;
+        history.last_use_tick = m_current_tick;
+        it = m_history.insert_or_assign(key_hash, history).first;
+    }
+    return it->second;
+}
+
+void FrameCache::pruneHistory() {
+    const std::size_t max_history_entries =
+        std::max<std::size_t>(m_entries.size() * kHistoryEntryMultiplier, 32u);
+    if (m_history.size() <= max_history_entries) {
+        return;
+    }
+
+    for (auto it = m_history.begin(); it != m_history.end();) {
+        const std::uint64_t age =
+            (m_current_tick >= it->second.last_use_tick)
+                ? (m_current_tick - it->second.last_use_tick)
+                : 0u;
+        if (age > kHistoryTickRetainWindow) {
+            it = m_history.erase(it);
+            continue;
+        }
+        ++it;
+    }
 }
 
 } // namespace AnimationAPP

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_api.h"
+#include "gpu/framebuffer.h"
 #include "project/project_document.h"
 #include "rendering/renderer_brush_input.h"
 #include "rendering/overlays/gizmo_overlay.h"
@@ -164,6 +165,7 @@ private:
         engine_transform_overlay_settings_defaults_v1();
     RectTransformDragState m_rectTransformDragState;
     GizmoTransformDragState m_gizmoTransformDragState;
+    Framebuffer m_sourceGeometryScratch;
 };
 
 } // namespace AnimationAPP

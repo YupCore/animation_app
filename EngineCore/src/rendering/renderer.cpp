@@ -54,6 +54,23 @@ void commitDirtyFlags(
     }
 }
 
+bool frame_cache_stats_changed(
+    const FrameCacheStats& lhs,
+    const FrameCacheStats& rhs) {
+    return lhs.hits != rhs.hits ||
+           lhs.misses != rhs.misses ||
+           lhs.stores != rhs.stores ||
+           lhs.invalidations != rhs.invalidations ||
+           lhs.evictions != rhs.evictions ||
+           lhs.current_bytes != rhs.current_bytes ||
+           lhs.peak_bytes != rhs.peak_bytes ||
+           lhs.evicted_bytes != rhs.evicted_bytes ||
+           lhs.live_edit_bypasses != rhs.live_edit_bypasses ||
+           lhs.admission_attempts != rhs.admission_attempts ||
+           lhs.admission_accepts != rhs.admission_accepts ||
+           lhs.admission_rejections != rhs.admission_rejections;
+}
+
 } // namespace
 
 Renderer::Renderer(
@@ -64,7 +81,11 @@ Renderer::Renderer(
       m_compositionRenderer(
           &m_layerCompositePass,
           &m_effectExecutor,
-          effect_package_index) {}
+          effect_package_index) {
+    m_frameCacheConfig.max_entries = 8u;
+    m_frameCacheConfig.max_megapixels_per_entry = 64u;
+    m_frameCacheConfig.allow_post_effect_layer_entries = true;
+}
 
 Renderer::~Renderer()
 {
@@ -389,44 +410,43 @@ bool Renderer::renderActiveCompositionFrame()
     const std::uint32_t quality_tier =
         raster_proxy_quality_tier(
             bypass_cache_for_live_edit ? RasterProxyLevel::Full : m_viewportProxyLevel);
+    std::uint64_t frame_budget_us = 0u;
+    activeCompositionFrameIntervalUs(&frame_budget_us);
+
+    CompositionRenderRequest request;
+    request.document = &m_projectSession.m_projectDocument;
+    request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
+    request.frame = render_frame;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = quality_tier;
+    request.frame_budget_us = frame_budget_us;
+    if (!bypass_cache_for_live_edit &&
+        m_previewPlaybackActive &&
+        m_previewFrameDropAllowed) {
+        int preview_width = 0;
+        int preview_height = 0;
+        if (resolveResponsivePreviewTarget(
+                *active_composition,
+                &preview_width,
+                &preview_height)) {
+            request.responsive_preview = true;
+            request.preview_target_width =
+                static_cast<std::uint32_t>(preview_width);
+            request.preview_target_height =
+                static_cast<std::uint32_t>(preview_height);
+        }
+    }
 
     if (force_full_render || bypass_cache_for_live_edit) {
-        m_frameCache.noteLiveEditBypass();
-        if (!m_compositionRenderer.renderComposition(
-                m_projectSession.m_projectDocument,
-                m_projectSession.m_projectDocument.active_composition_id,
-                render_frame,
-                lookup)) {
+        if (bypass_cache_for_live_edit) {
+            m_frameCache.noteLiveEditBypass();
+        }
+        if (!m_compositionRenderer.renderWithCache(nullptr, request)) {
             ENGINE_LOG_ERROR(
                 "Renderer::renderActiveCompositionFrame - live composition render failed");
             return false;
         }
     } else {
-        // Preview-pump fast path: skip the per-frame cache key build and
-        // write into the renderer's rolling slot. Real content edits now
-        // publish through revisioned cache keys or explicit composition
-        // render requests; the rolling slot is always overwritten on use.
-        CompositionRenderRequest request;
-        request.document = &m_projectSession.m_projectDocument;
-        request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
-        request.frame = render_frame;
-        request.runtime_lookup = &lookup;
-        request.quality_tier = quality_tier;
-        request.preview_pump_bypass = true;
-        if (m_previewPlaybackActive && m_previewFrameDropAllowed) {
-            int preview_width = 0;
-            int preview_height = 0;
-            if (resolveResponsivePreviewTarget(
-                    *active_composition,
-                    &preview_width,
-                    &preview_height)) {
-                request.responsive_preview = true;
-                request.preview_target_width =
-                    static_cast<std::uint32_t>(preview_width);
-                request.preview_target_height =
-                    static_cast<std::uint32_t>(preview_height);
-            }
-        }
         if (!m_compositionRenderer.renderWithCache(&m_frameCache, request)) {
             ENGINE_LOG_ERROR("Renderer::renderActiveCompositionFrame - composition render failed");
             return false;
@@ -453,6 +473,7 @@ bool Renderer::renderActiveCompositionFrame()
             "Renderer::renderActiveCompositionFrame - present/overlay pass failed");
         return false;
     }
+    logFrameCacheDiagnosticsIfNeeded();
     if (render_debug_enabled()) {
         const Texture* render_texture = output_framebuffer.getColorTexture();
         render_debug_log_texture_summary(
@@ -463,6 +484,35 @@ bool Renderer::renderActiveCompositionFrame()
         render_debug_log_gl_errors("Renderer::renderActiveCompositionFrame");
     }
     return true;
+}
+
+void Renderer::logFrameCacheDiagnosticsIfNeeded()
+{
+    if (!render_debug_enabled()) {
+        return;
+    }
+    const FrameCacheStats& stats = m_frameCache.stats();
+    if (!frame_cache_stats_changed(m_lastLoggedFrameCacheStats, stats)) {
+        return;
+    }
+    ENGINE_LOG(
+        "[render.debug] frame_cache hits=%llu misses=%llu stores=%llu invalidations=%llu "
+        "evictions=%llu bytes=%llu peak_bytes=%llu evicted_bytes=%llu "
+        "live_edit_bypasses=%llu admission_attempts=%llu admission_accepts=%llu "
+        "admission_rejections=%llu",
+        static_cast<unsigned long long>(stats.hits),
+        static_cast<unsigned long long>(stats.misses),
+        static_cast<unsigned long long>(stats.stores),
+        static_cast<unsigned long long>(stats.invalidations),
+        static_cast<unsigned long long>(stats.evictions),
+        static_cast<unsigned long long>(stats.current_bytes),
+        static_cast<unsigned long long>(stats.peak_bytes),
+        static_cast<unsigned long long>(stats.evicted_bytes),
+        static_cast<unsigned long long>(stats.live_edit_bypasses),
+        static_cast<unsigned long long>(stats.admission_attempts),
+        static_cast<unsigned long long>(stats.admission_accepts),
+        static_cast<unsigned long long>(stats.admission_rejections));
+    m_lastLoggedFrameCacheStats = stats;
 }
 
 bool Renderer::resolveResponsivePreviewTarget(

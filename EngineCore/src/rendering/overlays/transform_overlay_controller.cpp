@@ -5,6 +5,8 @@
 #include "rendering/overlays/viewport_overlay.h"
 #include "rendering/presentation/thumbnail_renderer.h"
 #include "rendering/raster/raster_layer_runtime.h"
+#include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
 #include "rendering/renderer_brush_input.h"
 #include "rendering/visual_transform.h"
 #include "rendering/viewport_camera_controller.h"
@@ -163,6 +165,7 @@ bool overlay_rects_differ(
 
 bool update_visible_source_geometry_for_target(
     TransformOverlayContext& context,
+    Framebuffer& composition_source_scratch,
     const Composition& composition,
     const Layer& layer,
     DrawingId drawing_id,
@@ -250,6 +253,7 @@ bool write_visual_rect_geometry(
 
 bool build_transform_overlay_rect_geometry(
     TransformOverlayContext& context,
+    Framebuffer& composition_source_scratch,
     const Composition& composition,
     const Layer& layer,
     DrawingId drawing_id,
@@ -325,6 +329,7 @@ bool build_transform_overlay_rect_geometry(
                 &secondary_render_transform) &&
             update_visible_source_geometry_for_target(
                 context,
+                composition_source_scratch,
                 composition,
                 layer,
                 drawing_id,
@@ -360,6 +365,7 @@ bool build_transform_overlay_rect_geometry(
 
 bool update_visible_source_geometry_for_target(
     TransformOverlayContext& context,
+    Framebuffer& composition_source_scratch,
     const Composition& composition,
     const Layer& layer,
     DrawingId drawing_id,
@@ -435,14 +441,35 @@ bool update_visible_source_geometry_for_target(
             FrameTime::from_frame_units(source_frame_units);
         const RasterLayerRuntimeLookup lookup =
             context.rasterLayerRuntimes().lookup();
-        if (!context.compositionRenderer().renderComposition(
-                context.projectDocument(),
-                source->id,
-                source_frame,
-                lookup)) {
+        if (!ensure_framebuffer_target(
+                composition_source_scratch,
+                "TransformOverlaySourceGeometry",
+                make_linear_canvas_desc(
+                    static_cast<int>(source->width),
+                    static_cast<int>(source->height)))) {
             return true;
         }
-        source_framebuffer = context.compositionRenderer().currentOutput();
+        std::vector<std::uint32_t> recursion_stack;
+        recursion_stack.reserve(context.projectDocument().compositions.size() + 1u);
+        const Framebuffer* child_output = nullptr;
+        if (!context.compositionRenderer().renderChildComposition(
+                CompositionRenderer::NestedCompositionRenderRequest{
+                    &context.projectDocument(),
+                    source,
+                    &lookup,
+                    nullptr,
+                    0u,
+                    source_frame,
+                    source->layers.size(),
+                    false,
+                    true,
+                    &recursion_stack,
+                },
+                composition_source_scratch,
+                &child_output)) {
+            return true;
+        }
+        source_framebuffer = child_output;
         source_revision = source->render_revision;
     }
 
@@ -461,6 +488,7 @@ bool update_visible_source_geometry_for_target(
 
 bool build_transform_render_transform_for_scope(
     TransformOverlayContext& context,
+    Framebuffer& composition_source_scratch,
     const Composition& composition,
     const Layer& layer,
     ViewportPickScope scope,
@@ -532,6 +560,7 @@ bool build_transform_render_transform_for_scope(
 
     return update_visible_source_geometry_for_target(
         context,
+        composition_source_scratch,
         composition,
         layer,
         *out_drawing_id,
@@ -619,6 +648,7 @@ void TransformOverlayContext::requestOverlayRender() const
 
 void TransformOverlayController::releaseContextResources()
 {
+    m_sourceGeometryScratch.destroy();
 }
 
 void TransformOverlayController::shutdown()
@@ -801,6 +831,7 @@ bool TransformOverlayController::pickTransformTarget(
                     transform_target_is_source_instance(m_settings);
                 if (build_transform_overlay_rect_geometry(
                         context,
+                        m_sourceGeometryScratch,
                         *active_composition,
                         *active_layer,
                         active_drawing_id,
@@ -854,6 +885,7 @@ bool TransformOverlayController::pickTransformTarget(
             LayerRenderTransform render_transform;
             if (!build_transform_render_transform_for_scope(
                     context,
+                    m_sourceGeometryScratch,
                     *composition,
                     layer,
                     scope,
@@ -1751,6 +1783,7 @@ bool TransformOverlayController::resolveActiveTransformLayer(
     LayerRenderTransform render_transform;
     if (!build_transform_render_transform_for_scope(
             context,
+            m_sourceGeometryScratch,
             *composition,
             *layer,
             source_instance_target
@@ -1850,6 +1883,7 @@ bool TransformOverlayController::renderOverlayFrame(TransformOverlayContext& con
                     transform_target_is_source_instance(m_settings);
                 build_transform_overlay_rect_geometry(
                     context,
+                    m_sourceGeometryScratch,
                     *active_composition,
                     *active_layer,
                     active_drawing_id,

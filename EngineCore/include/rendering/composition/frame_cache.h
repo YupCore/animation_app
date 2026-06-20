@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace AnimationAPP {
@@ -62,7 +63,13 @@ struct FrameCacheEntry {
     Framebuffer target;
     std::uint64_t byte_size = 0u;
     std::uint64_t last_use_tick = 0u;
+    std::uint64_t reuse_count = 0u;
+    std::uint64_t render_cost_ewma_us = 0u;
     bool valid = false;
+};
+
+struct FrameCacheAdmission {
+    bool allow_store = true;
 };
 
 struct FrameCacheConfig {
@@ -71,8 +78,11 @@ struct FrameCacheConfig {
     std::uint64_t max_bytes = 1024ull * 1024ull * 1024ull;
     bool allow_layer_source_entries = false;
     bool allow_post_effect_layer_entries = true;
-    bool allow_composition_preview_entries = false;
+    bool allow_composition_preview_entries = true;
     bool allow_composition_export_entries = false;
+    std::uint64_t preview_min_render_cost_us = 1000u;
+    std::uint32_t preview_min_repeat_requests = 2u;
+    std::uint32_t preview_budget_divisor = 4u;
 };
 
 struct FrameCacheStats {
@@ -85,6 +95,9 @@ struct FrameCacheStats {
     std::uint64_t peak_bytes = 0u;
     std::uint64_t evicted_bytes = 0u;
     std::uint64_t live_edit_bypasses = 0u;
+    std::uint64_t admission_attempts = 0u;
+    std::uint64_t admission_accepts = 0u;
+    std::uint64_t admission_rejections = 0u;
 };
 
 std::uint64_t hash_frame_cache_key(const FrameCacheKey& key) noexcept;
@@ -97,7 +110,17 @@ public:
 
     Framebuffer* find(const FrameCacheKey& key);
     Framebuffer* acquireWriteTarget(const FrameCacheKey& key, int width, int height);
-    void markFilled(const FrameCacheKey& key);
+    bool markFilled(
+        const FrameCacheKey& key,
+        const FrameCacheAdmission& admission = {},
+        std::uint64_t render_cost_us = 0u,
+        std::uint64_t frame_budget_us = 0u);
+    bool markFilled(
+        const FrameCacheKey& key,
+        std::uint64_t render_cost_us,
+        std::uint64_t frame_budget_us) {
+        return markFilled(key, FrameCacheAdmission{}, render_cost_us, frame_budget_us);
+    }
 
     void invalidateComposition(std::uint32_t composition_id);
     void invalidateLayer(std::uint32_t composition_id, std::uint32_t layer_id);
@@ -111,10 +134,22 @@ public:
     void resetStats();
 
 private:
+    struct FrameCacheHistory {
+        FrameCacheKey key;
+        std::uint64_t request_count = 0u;
+        std::uint64_t hit_count = 0u;
+        std::uint64_t last_use_tick = 0u;
+        std::uint64_t byte_size = 0u;
+        std::uint64_t render_cost_ewma_us = 0u;
+    };
+
     bool ensureTarget(FrameCacheEntry& entry, int width, int height);
+    FrameCacheHistory& touchHistory(const FrameCacheKey& key);
+    void pruneHistory();
 
     FrameCacheConfig m_config;
     std::vector<FrameCacheEntry> m_entries;
+    std::unordered_map<std::uint64_t, FrameCacheHistory> m_history;
     std::uint64_t m_current_tick = 1u;
     FrameCacheStats m_stats;
     bool m_initialized = false;

@@ -210,7 +210,7 @@ TEST_F(FrameCacheGlFixture, ContentRevisionMismatchCausesMissForLayerTier) {
 
 TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     AnimationAPP::FrameCache cache;
-    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 1024u)));
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 512u)));
 
     const AnimationAPP::FrameCacheKey key1 = make_key(1u, 0, 10u, 20u, 30u);
     const AnimationAPP::FrameCacheKey key2 = make_key(1u, 1, 10u, 20u, 30u);
@@ -236,7 +236,7 @@ TEST_F(FrameCacheGlFixture, BoundedCapacityEvictsLeastRecentlyUsed) {
     EXPECT_EQ(cache.find(key2), nullptr);
     EXPECT_NE(cache.find(key3), nullptr);
     EXPECT_EQ(cache.stats().evictions, 1u);
-    EXPECT_EQ(cache.stats().evicted_bytes, 512u);
+    EXPECT_EQ(cache.stats().evicted_bytes, 256u);
 }
 
 TEST_F(FrameCacheGlFixture, InvalidateCompositionClearsOnlyMatchingEntries) {
@@ -317,14 +317,14 @@ TEST_F(FrameCacheGlFixture, InFlightReservationDoesNotAliasSameKeyBeforeFill) {
 
 TEST_F(FrameCacheGlFixture, InvalidateAllReleasesGpuStorageAndByteBudget) {
     AnimationAPP::FrameCache cache;
-    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 512u)));
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 256u)));
 
     const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
     cache.beginFrameTick();
     AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
     ASSERT_NE(target, nullptr);
     cache.markFilled(key);
-    ASSERT_EQ(cache.stats().current_bytes, 512u);
+    ASSERT_EQ(cache.stats().current_bytes, 256u);
 
     cache.invalidateAll();
 
@@ -334,7 +334,7 @@ TEST_F(FrameCacheGlFixture, InvalidateAllReleasesGpuStorageAndByteBudget) {
     cache.beginFrameTick();
     AnimationAPP::Framebuffer* recreated = cache.acquireWriteTarget(key, 8, 8);
     ASSERT_NE(recreated, nullptr);
-    EXPECT_EQ(cache.stats().current_bytes, 512u);
+    EXPECT_EQ(cache.stats().current_bytes, 256u);
 }
 
 TEST_F(FrameCacheGlFixture, StatsCanBeReset) {
@@ -365,6 +365,9 @@ TEST_F(FrameCacheGlFixture, StatsCanBeReset) {
     EXPECT_EQ(cache.stats().current_bytes, 0u);
     EXPECT_EQ(cache.stats().peak_bytes, 0u);
     EXPECT_EQ(cache.stats().evicted_bytes, 0u);
+    EXPECT_EQ(cache.stats().admission_attempts, 0u);
+    EXPECT_EQ(cache.stats().admission_accepts, 0u);
+    EXPECT_EQ(cache.stats().admission_rejections, 0u);
 }
 
 TEST_F(FrameCacheGlFixture, ByteBudgetTracksStoredRgbaTargets) {
@@ -383,21 +386,34 @@ TEST_F(FrameCacheGlFixture, ByteBudgetTracksStoredRgbaTargets) {
     cache.beginFrameTick();
     ASSERT_NE(cache.acquireWriteTarget(key_a, 256, 128), nullptr);
     cache.markFilled(key_a);
-    EXPECT_EQ(cache.stats().current_bytes, 256u * 128u * 8u);
-    EXPECT_EQ(cache.stats().peak_bytes, 256u * 128u * 8u);
+    EXPECT_EQ(cache.stats().current_bytes, 256u * 128u * 4u);
+    EXPECT_EQ(cache.stats().peak_bytes, 256u * 128u * 4u);
 
     cache.beginFrameTick();
     ASSERT_NE(cache.acquireWriteTarget(key_b, 64, 64), nullptr);
     cache.markFilled(key_b);
     EXPECT_EQ(
         cache.stats().current_bytes,
-        (256u * 128u * 8u) + (64u * 64u * 8u));
+        (256u * 128u * 4u) + (64u * 64u * 4u));
     EXPECT_EQ(cache.stats().peak_bytes, cache.stats().current_bytes);
+}
+
+TEST_F(FrameCacheGlFixture, CompositionPreviewTargetsUseRgba8Storage) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
+    ASSERT_NE(target, nullptr);
+    ASSERT_NE(target->getColorTexture(), nullptr);
+    EXPECT_EQ(target->getColorTexture()->getDesc().internal_format, GL_RGBA8);
+    EXPECT_EQ(target->getColorTexture()->getDesc().type, GL_UNSIGNED_BYTE);
 }
 
 TEST_F(FrameCacheGlFixture, SingleFrameOverByteBudgetIsRejectedWithoutEviction) {
     AnimationAPP::FrameCache cache;
-    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 512u)));
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 384u)));
 
     const AnimationAPP::FrameCacheKey existing_key = make_key(1u, 0, 10u, 20u, 30u);
     cache.beginFrameTick();
@@ -413,7 +429,7 @@ TEST_F(FrameCacheGlFixture, SingleFrameOverByteBudgetIsRejectedWithoutEviction) 
     EXPECT_EQ(cache.acquireWriteTarget(oversized_key, 16, 8), nullptr);
     EXPECT_NE(cache.find(existing_key), nullptr);
     EXPECT_EQ(cache.stats().evictions, 0u);
-    EXPECT_EQ(cache.stats().current_bytes, 512u);
+    EXPECT_EQ(cache.stats().current_bytes, 256u);
 }
 
 TEST_F(FrameCacheGlFixture, PostEffectLayerRevisitHitsWhenTierEnabled) {
@@ -441,6 +457,7 @@ TEST_F(FrameCacheGlFixture, CompositionPreviewTierDoesNotStoreWhenGateOff) {
     AnimationAPP::FrameCacheConfig config;
     config.max_entries = 2u;
     config.max_megapixels_per_entry = 8u;
+    config.allow_composition_preview_entries = false;
     ASSERT_TRUE(cache.initialize(config));
 
     const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
@@ -449,6 +466,80 @@ TEST_F(FrameCacheGlFixture, CompositionPreviewTierDoesNotStoreWhenGateOff) {
     EXPECT_EQ(cache.find(key), nullptr);
     EXPECT_EQ(cache.stats().stores, 0u);
     EXPECT_EQ(cache.stats().current_bytes, 0u);
+}
+
+TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionRejectsCheapFirstRender) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 1024u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+    AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
+    ASSERT_NE(target, nullptr);
+    cache.markFilled(key, 500u, 16000u);
+
+    EXPECT_EQ(cache.stats().stores, 0u);
+    EXPECT_EQ(cache.stats().admission_attempts, 1u);
+    EXPECT_EQ(cache.stats().admission_accepts, 0u);
+    EXPECT_EQ(cache.stats().admission_rejections, 1u);
+    EXPECT_EQ(cache.stats().current_bytes, 0u);
+    EXPECT_FALSE(target->isValid());
+
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+}
+
+TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionAcceptsRepeatedStableRender) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 1024u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key, 500u, 16000u);
+
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
+    cache.markFilled(key, 500u, 16000u);
+
+    EXPECT_EQ(cache.stats().stores, 1u);
+    EXPECT_EQ(cache.stats().admission_attempts, 2u);
+    EXPECT_EQ(cache.stats().admission_accepts, 1u);
+    EXPECT_EQ(cache.stats().admission_rejections, 1u);
+
+    cache.beginFrameTick();
+    EXPECT_NE(cache.find(key), nullptr);
+    EXPECT_EQ(cache.stats().hits, 1u);
+}
+
+TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionCanExplicitlyRejectStore) {
+    AnimationAPP::FrameCache cache;
+    ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 1024u)));
+
+    const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
+    AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
+    ASSERT_NE(target, nullptr);
+    cache.markFilled(
+        key,
+        AnimationAPP::FrameCacheAdmission{false},
+        4000u,
+        16000u);
+
+    EXPECT_EQ(cache.stats().stores, 0u);
+    EXPECT_EQ(cache.stats().admission_attempts, 1u);
+    EXPECT_EQ(cache.stats().admission_accepts, 0u);
+    EXPECT_EQ(cache.stats().admission_rejections, 1u);
+    EXPECT_EQ(cache.stats().current_bytes, 0u);
+    EXPECT_FALSE(target->isValid());
+
+    cache.beginFrameTick();
+    EXPECT_EQ(cache.find(key), nullptr);
 }
 
 } // namespace

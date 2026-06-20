@@ -36,11 +36,9 @@ struct CompositionRenderRequest {
     const RasterLayerRuntimeLookup* runtime_lookup = nullptr;
     std::uint32_t quality_tier = 0u;
     FrameCacheTier cache_tier = FrameCacheTier::CompositionPreview;
+    FrameCacheAdmission cache_admission = {};
+    std::uint64_t frame_budget_us = 0u;
     bool include_onion_skin = true;
-    // When true, renderWithCache skips the FrameCache key build and writes
-    // into a private rolling-slot FBO owned by the renderer. Use this for
-    // the preview pump, which always overwrites the slot.
-    bool preview_pump_bypass = false;
     bool responsive_preview = false;
     std::uint32_t preview_target_width = 0u;
     std::uint32_t preview_target_height = 0u;
@@ -136,15 +134,12 @@ private:
     CompositionLayerRenderer m_composition_layer_renderer;
     MediaLayerRenderer m_media_layer_renderer;
     LastCompositionRenderInfo m_last_render_info;
+    const EffectPackageIndex* m_effect_package_index = nullptr;
     // Reusable scratch storage for layer-stack-revision and composition
     // recursion tracking. Hoisted from per-frame locals so the underlying
     // vector capacity survives across frames.
     std::vector<std::uint32_t> m_revision_stack;
     std::vector<std::uint32_t> m_recursion_stack;
-    // Rolling preview slot used when the request opts into the
-    // preview-pump bypass. Sized once per (width,height) and reused
-    // across frames so the preview path never reallocates FBOs.
-    Framebuffer m_rolling_preview_slot;
 };
 
 } // namespace AnimationAPP
