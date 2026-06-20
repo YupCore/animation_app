@@ -786,7 +786,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughCompressedBlobChunk) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTileAwareCompressedBlobChunk) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -1041,7 +1041,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 18u);
+    EXPECT_EQ(version, 19u);
 
     bytes[4] = 15u;
     bytes[5] = 0u;
