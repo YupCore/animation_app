@@ -33,6 +33,31 @@ bool composition_render_changed(
            composition->render_revision != before_revision;
 }
 
+bool import_payload_tiles_to_runtime(
+    RasterLayerRuntimeState& runtime,
+    const std::vector<RasterPayloadTilePixels>& tiles)
+{
+    if (!runtime.tiled_runtime || !runtime.tiled_runtime->isInitialized()) {
+        return false;
+    }
+    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
+    runtime_tiles.reserve(tiles.size());
+    for (const RasterPayloadTilePixels& tile : tiles) {
+        runtime_tiles.push_back(RasterTileLinearRgba16Payload{
+            tile.coord,
+            tile.width,
+            tile.height,
+            tile.pixels_top_to_bottom,
+        });
+    }
+    if (!runtime.tiled_runtime->importTilesLinearRgba16(
+            runtime_tiles,
+            /*pixels_top_to_bottom=*/true)) {
+        return false;
+    }
+    return sync_paint_workspace_from_tiled_runtime(runtime);
+}
+
 bool onion_skin_settings_equal(
     const OnionSkinSettings& left,
     const OnionSkinSettings& right)
@@ -289,10 +314,11 @@ bool active_composition_output_changes_for_frame(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
                 raster->height, &m_brushToolState) ||
-            !syncRuntimePayloadToSessionStore(
+            !syncRuntimePayloadTilesToSessionStore(
                 drawing_id,
                 raster->width,
-                raster->height)) {
+                raster->height,
+                {})) {
             ENGINE_LOG_ERROR(
                 "RendererProjectSession::createBlankFrame - runtime bind failed compositionFound=%d rasterFound=%d drawing=%llu rasterSize=%ux%u",
                 composition ? 1 : 0,
@@ -335,13 +361,26 @@ bool active_composition_output_changes_for_frame(
             resolved.drawing_id == kInvalidDrawingId) {
             return false;
         }
-        const RasterLayerRuntimeState* source_state =
-            lookup.find(composition_id, layer_id, resolved.drawing_id);
-        if (!source_state) {
+        if (!lookup.find(composition_id, layer_id, resolved.drawing_id)) {
             return false;
         }
-        std::vector<std::uint16_t> pixels;
-        if (!export_raster_runtime_linear_rgba16f(*source_state, &pixels)) {
+        if (!ensurePayloadSessionStore()) {
+            return false;
+        }
+        RasterPayloadManifest source_manifest;
+        std::vector<RasterPayloadTilePixels> source_tiles;
+        if (!m_payloadSessionStore.readPayloadTiles(
+                resolved.drawing_id,
+                &source_manifest,
+                &source_tiles) &&
+            (!syncRuntimePayloadToSessionStore(
+                 resolved.drawing_id,
+                 raster->width,
+                 raster->height) ||
+             !m_payloadSessionStore.readPayloadTiles(
+                 resolved.drawing_id,
+                 &source_manifest,
+                 &source_tiles))) {
             return false;
         }
 
@@ -380,16 +419,17 @@ bool active_composition_output_changes_for_frame(
         RasterLayerRuntimeState* new_state = m_rasterLayerRuntimes.find(
             RasterLayerRuntimeKey{composition_id, layer_id, new_drawing_id});
         if (!new_state ||
-            !import_raster_runtime_linear_rgba16f(
-                *new_state,
-                pixels.data(),
-                static_cast<int>(updated_raster->width),
-                static_cast<int>(updated_raster->height),
-                false) ||
-            !syncRuntimePayloadToSessionStore(
+            source_manifest.width != updated_raster->width ||
+            source_manifest.height != updated_raster->height ||
+            !import_payload_tiles_to_runtime(*new_state, source_tiles)) {
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        source_manifest.drawing_id = new_drawing_id;
+        if (!m_payloadSessionStore.writePayloadTiles(
                 new_drawing_id,
-                updated_raster->width,
-                updated_raster->height)) {
+                source_manifest,
+                source_tiles)) {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }

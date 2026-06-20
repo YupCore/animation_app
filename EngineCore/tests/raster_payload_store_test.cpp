@@ -237,6 +237,171 @@ TEST(RasterPayloadStoreTest, WriteReadRoundTripsPayload) {
     std::filesystem::remove_all(root, ec);
 }
 
+TEST(RasterPayloadStoreTest, ReadPayloadManifestReturnsTileMetadata) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+
+    ASSERT_TRUE(store.writePayload(drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    ASSERT_TRUE(store.readPayloadManifest(drawing_id, &manifest));
+    EXPECT_EQ(manifest.drawing_id, drawing_id);
+    EXPECT_EQ(manifest.width, 300u);
+    EXPECT_EQ(manifest.height, 300u);
+    EXPECT_EQ(manifest.tile_size, static_cast<std::uint32_t>(AnimationAPP::kRasterTileSize));
+    EXPECT_EQ(manifest.tile_grid_width, 2u);
+    EXPECT_EQ(manifest.tile_grid_height, 2u);
+    EXPECT_EQ(manifest.tile_record_count, 2u);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(RasterPayloadStoreTest, WritePayloadTilesRoundTripsSparsePayload) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId source_drawing_id = 42u;
+    const AnimationAPP::DrawingId copied_drawing_id = 43u;
+    const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+
+    ASSERT_TRUE(store.writePayload(source_drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    ASSERT_TRUE(store.readPayloadTiles(source_drawing_id, &manifest, &tiles));
+    EXPECT_EQ(manifest.tile_record_count, 2u);
+    ASSERT_EQ(tiles.size(), 2u);
+    EXPECT_EQ(tiles[0].coord.x, 0);
+    EXPECT_EQ(tiles[0].coord.y, 0);
+    EXPECT_EQ(tiles[0].width, 256u);
+    EXPECT_EQ(tiles[0].height, 256u);
+    EXPECT_EQ(tiles[1].coord.x, 1);
+    EXPECT_EQ(tiles[1].coord.y, 0);
+    EXPECT_EQ(tiles[1].width, 44u);
+    EXPECT_EQ(tiles[1].height, 256u);
+    ASSERT_GE(tiles[1].pixels_top_to_bottom.size(), 4u);
+    EXPECT_EQ(tiles[1].pixels_top_to_bottom[0u], 0x3555u);
+    EXPECT_EQ(tiles[1].pixels_top_to_bottom[1u], 0x3666u);
+    EXPECT_EQ(tiles[1].pixels_top_to_bottom[2u], 0x3777u);
+    EXPECT_EQ(tiles[1].pixels_top_to_bottom[3u], 0x3C00u);
+
+    ASSERT_TRUE(store.writePayloadTiles(copied_drawing_id, manifest, tiles));
+
+    AnimationAPP::LinearRgba16Image copied;
+    ASSERT_TRUE(store.readPayload(copied_drawing_id, &copied));
+    EXPECT_EQ(copied.width, source.width);
+    EXPECT_EQ(copied.height, source.height);
+    EXPECT_EQ(copied.pixels, source.pixels);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(RasterPayloadStoreTest, ReadPayloadTileListAndRectReturnRequestedSubset) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+
+    ASSERT_TRUE(store.writePayload(drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    ASSERT_TRUE(store.readPayloadTileList(
+        drawing_id,
+        std::vector<AnimationAPP::RasterTileCoord>{
+            AnimationAPP::RasterTileCoord{1, 0},
+            AnimationAPP::RasterTileCoord{1, 0},
+            AnimationAPP::RasterTileCoord{1, 1},
+        },
+        &manifest,
+        &tiles));
+    EXPECT_EQ(manifest.tile_record_count, 2u);
+    ASSERT_EQ(tiles.size(), 1u);
+    EXPECT_EQ(tiles.front().coord.x, 1);
+    EXPECT_EQ(tiles.front().coord.y, 0);
+    EXPECT_EQ(tiles.front().width, 44u);
+    EXPECT_EQ(tiles.front().height, 256u);
+
+    AnimationAPP::RasterPayloadTilePixels single_tile;
+    ASSERT_TRUE(store.readPayloadTile(
+        drawing_id,
+        AnimationAPP::RasterTileCoord{0, 0},
+        &manifest,
+        &single_tile));
+    EXPECT_EQ(single_tile.coord.x, 0);
+    EXPECT_EQ(single_tile.coord.y, 0);
+    EXPECT_EQ(single_tile.width, 256u);
+    EXPECT_EQ(single_tile.height, 256u);
+
+    ASSERT_TRUE(store.readPayloadTileRect(
+        drawing_id,
+        AnimationAPP::RasterIntRect{260, 32, 20, 20},
+        &manifest,
+        &tiles));
+    ASSERT_EQ(tiles.size(), 1u);
+    EXPECT_EQ(tiles.front().coord.x, 1);
+    EXPECT_EQ(tiles.front().coord.y, 0);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(RasterPayloadStoreTest, PatchPayloadTilesReplacesAndRemovesChangedTiles) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+
+    ASSERT_TRUE(store.writePayload(drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    ASSERT_TRUE(store.readPayloadTiles(drawing_id, &manifest, &tiles));
+    ASSERT_EQ(tiles.size(), 2u);
+
+    AnimationAPP::RasterPayloadTilePixels zero_tile = tiles[1];
+    std::fill(
+        zero_tile.pixels_top_to_bottom.begin(),
+        zero_tile.pixels_top_to_bottom.end(),
+        0u);
+
+    ASSERT_TRUE(store.patchPayloadTiles(drawing_id, manifest, {zero_tile}));
+
+    AnimationAPP::LinearRgba16Image expected = source;
+    for (int y = 0; y < 256; ++y) {
+        for (int x = 256; x < 300; ++x) {
+            const std::size_t gl_y = static_cast<std::size_t>(expected.height - 1 - y);
+            const std::size_t index =
+                (gl_y * static_cast<std::size_t>(expected.width) +
+                 static_cast<std::size_t>(x)) * 4u;
+            expected.pixels[index + 0u] = 0u;
+            expected.pixels[index + 1u] = 0u;
+            expected.pixels[index + 2u] = 0u;
+            expected.pixels[index + 3u] = 0u;
+        }
+    }
+
+    AnimationAPP::LinearRgba16Image patched;
+    ASSERT_TRUE(store.readPayload(drawing_id, &patched));
+    EXPECT_EQ(patched.width, expected.width);
+    EXPECT_EQ(patched.height, expected.height);
+    EXPECT_EQ(patched.pixels, expected.pixels);
+
+    AnimationAPP::RasterPayloadManifest patched_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> patched_tiles;
+    ASSERT_TRUE(store.readPayloadTiles(drawing_id, &patched_manifest, &patched_tiles));
+    EXPECT_EQ(patched_manifest.tile_record_count, 1u);
+    ASSERT_EQ(patched_tiles.size(), 1u);
+    EXPECT_EQ(patched_tiles[0].coord.x, 0);
+    EXPECT_EQ(patched_tiles[0].coord.y, 0);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
 TEST(RasterPayloadStoreTest, EncodesSparseTilesWithOmittedEmptyRecordsAndSolidTileRecords) {
     const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
 

@@ -19,7 +19,7 @@ bool load_project_runtime_payloads(
     ProjectDocument* out_document,
     RasterPayloadStore* session_store = nullptr);
 
-bool import_project_runtime_payloads(
+bool hydrate_all_project_runtime_payloads(
     ProjectDocument& document,
     RasterLayerRuntimeTable& runtimes,
     const RasterPayloadStore& payload_store);

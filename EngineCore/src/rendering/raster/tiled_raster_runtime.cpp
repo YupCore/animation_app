@@ -85,6 +85,25 @@ FramebufferDesc make_linear_half_canvas_desc(int width, int height) {
         ResourceUsageIntent::WorkspaceScratch));
 }
 
+void flip_linear_rgba16_rows(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::vector<std::uint16_t>* pixels) {
+    if (!pixels || width == 0u || height <= 1u) {
+        return;
+    }
+    const std::size_t row_words = static_cast<std::size_t>(width) * 4u;
+    std::vector<std::uint16_t> scratch(row_words, 0u);
+    for (std::uint32_t row = 0u; row < height / 2u; ++row) {
+        const std::size_t top_offset = static_cast<std::size_t>(row) * row_words;
+        const std::size_t bottom_offset =
+            static_cast<std::size_t>(height - 1u - row) * row_words;
+        std::copy_n(pixels->data() + top_offset, row_words, scratch.data());
+        std::copy_n(pixels->data() + bottom_offset, row_words, pixels->data() + top_offset);
+        std::copy_n(scratch.data(), row_words, pixels->data() + bottom_offset);
+    }
+}
+
 } // namespace
 
 TiledRasterRuntime::TiledRasterRuntime()
@@ -421,6 +440,63 @@ bool TiledRasterRuntime::exportTileLinearRgba16(
         out_pixels->data());
 }
 
+bool TiledRasterRuntime::exportTilesLinearRgba16(
+    const std::vector<RasterTileCoord>& coords,
+    bool pixels_top_to_bottom,
+    std::vector<RasterTileLinearRgba16Payload>* out_tiles) const {
+    if (!out_tiles || !isInitialized()) {
+        return false;
+    }
+    out_tiles->clear();
+    out_tiles->reserve(coords.size());
+    for (RasterTileCoord coord : coords) {
+        const RasterIntRect bounds = raster_tile_bounds(coord, m_width, m_height);
+        if (raster_rect_empty(bounds)) {
+            return false;
+        }
+        RasterTileLinearRgba16Payload tile;
+        tile.coord = coord;
+        tile.width = static_cast<std::uint32_t>(bounds.width);
+        tile.height = static_cast<std::uint32_t>(bounds.height);
+        if (!exportTileLinearRgba16(coord, &tile.pixels)) {
+            return false;
+        }
+        const std::size_t expected_words =
+            static_cast<std::size_t>(tile.width) *
+            static_cast<std::size_t>(tile.height) * 4u;
+        if (tile.pixels.empty()) {
+            tile.pixels.assign(expected_words, 0u);
+        } else if (tile.pixels.size() != expected_words) {
+            return false;
+        } else if (pixels_top_to_bottom) {
+            flip_linear_rgba16_rows(tile.width, tile.height, &tile.pixels);
+        }
+        out_tiles->push_back(std::move(tile));
+    }
+    return true;
+}
+
+std::vector<RasterTileCoord> TiledRasterRuntime::exportTileCoords() const {
+    std::vector<RasterTileCoord> coords;
+    coords.reserve(m_tiles.size());
+    for (const RasterTileRuntime& tile : m_tiles) {
+        coords.push_back(tile.coord);
+    }
+    return coords;
+}
+
+std::vector<RasterTileCoord> TiledRasterRuntime::exportDirtyTileCoordsSince(
+    std::uint64_t revision) const {
+    std::vector<RasterTileCoord> coords;
+    coords.reserve(m_tiles.size());
+    for (const RasterTileRuntime& tile : m_tiles) {
+        if (tile.revision > revision) {
+            coords.push_back(tile.coord);
+        }
+    }
+    return coords;
+}
+
 bool TiledRasterRuntime::exportLinearRgba16(std::vector<std::uint16_t>* out_pixels) const {
     if (!out_pixels || !isInitialized()) {
         return false;
@@ -715,6 +791,25 @@ bool TiledRasterRuntime::importTileLinearRgba16(
         return false;
     }
     markTileModified(*tile, bounds);
+    return true;
+}
+
+bool TiledRasterRuntime::importTilesLinearRgba16(
+    const std::vector<RasterTileLinearRgba16Payload>& tiles,
+    bool pixels_top_to_bottom) {
+    if (!isInitialized()) {
+        return false;
+    }
+    for (const RasterTileLinearRgba16Payload& tile : tiles) {
+        if (!importTileLinearRgba16(
+                tile.coord,
+                tile.pixels.data(),
+                static_cast<int>(tile.width),
+                static_cast<int>(tile.height),
+                pixels_top_to_bottom)) {
+            return false;
+        }
+    }
     return true;
 }
 

@@ -623,9 +623,12 @@ bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
 
 bool Renderer::ensureActivePaintLayerRuntime()
 {
-    return m_projectSession.m_rasterLayerRuntimes.ensureActive(
-        m_projectSession.m_projectDocument,
-        &m_projectSession.m_brushToolState);
+    if (!m_projectSession.m_rasterLayerRuntimes.ensureActive(
+            m_projectSession.m_projectDocument,
+            &m_projectSession.m_brushToolState)) {
+        return false;
+    }
+    return m_projectSession.hydrateActiveWorkspacePayloadNeighborhood();
 }
 
 bool Renderer::ensureActivePaintLayerRuntimeForEdit()

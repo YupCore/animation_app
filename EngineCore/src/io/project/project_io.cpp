@@ -530,6 +530,7 @@ bool save_project(
         return false;
     }
 
+    const RasterPayloadStore payload_store;
     for (const RasterPayloadRef& payload_ref : payload_refs) {
         LinearRgba16Image image;
         if (!raster_source.read_layer_linear_rgba16f(
@@ -551,7 +552,7 @@ bool save_project(
         }
 
         std::vector<std::uint8_t> payload_blob;
-        if (!encode_raster_payload_blob(image, &payload_blob) ||
+        if (!payload_store.buildPayloadBlob(image, &payload_blob) ||
             payload_blob.size() >
                 static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
@@ -647,6 +648,7 @@ bool load_project(
     std::vector<std::tuple<std::uint32_t, std::uint32_t, DrawingId>> seen_payloads;
     seen_payloads.reserve(raster_count);
 
+    const RasterPayloadStore payload_store;
     for (std::uint32_t i = 0u; i < raster_count; ++i) {
         RasterChunkHeader chunk;
         if (!read_u32(bytes, &cursor, &chunk.composition_id) ||
@@ -682,7 +684,7 @@ bool load_project(
             return false;
         }
         LinearRgba16Image image;
-        if (!decode_raster_payload_blob(
+        if (!payload_store.parsePayloadBlob(
                 bytes.data() + cursor,
                 static_cast<std::size_t>(chunk.payload_blob_bytes),
                 &image)) {

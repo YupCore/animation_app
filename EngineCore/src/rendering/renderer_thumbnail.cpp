@@ -25,6 +25,9 @@ bool Renderer::renderRasterPayloadThumbnailRgba8(
     if (drawing_id == kInvalidDrawingId) {
         return false;
     }
+    if (!m_projectSession.hydrateThumbnailPayload(drawing_id)) {
+        return false;
+    }
     const RasterLayerRuntimeState* source_state =
         m_projectSession.m_rasterLayerRuntimes.findByDrawingId(drawing_id);
     if (!source_state) {

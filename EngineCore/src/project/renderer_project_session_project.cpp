@@ -820,16 +820,22 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
 
   std::vector<PaintStrokeTileChange> &stroke_changes =
       active_runtime.committedStrokeTileChanges();
+  std::vector<RasterTileCoord> changed_tiles;
+  changed_tiles.reserve(stroke_changes.size());
+  for (const PaintStrokeTileChange &change : stroke_changes) {
+    changed_tiles.push_back(change.coord);
+  }
   if (!captureCommittedBrushStrokeUndo(
           renderer, m_projectDocument.active_composition_id,
           composition->active_layer_id, committed_drawing_id, stroke_changes)) {
     return false;
   }
   active_runtime.clearCommittedStrokeTileChanges();
-  if (!this->syncRuntimePayloadToSessionStore(
+  if (!this->syncRuntimePayloadTilesToSessionStore(
           committed_drawing_id,
           raster->width,
-          raster->height)) {
+          raster->height,
+          changed_tiles)) {
     return false;
   }
 

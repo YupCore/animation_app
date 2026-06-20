@@ -303,6 +303,8 @@ bool RasterLayerRuntimeTable::transferRuntimeFrom(
     destination->drawing_id = destination_key.drawing_id;
     destination->width = source_state->width;
     destination->height = source_state->height;
+    destination->has_cold_store_backing = source_state->has_cold_store_backing;
+    destination->payload_fully_hydrated = source_state->payload_fully_hydrated;
     destination->tiled_runtime = std::move(source_state->tiled_runtime);
     destination->paint_workspace = std::move(source_state->paint_workspace);
     if (destination->paint_workspace) {
@@ -324,6 +326,8 @@ void RasterLayerRuntimeTable::transferMatchingRuntimesFrom(
         }
         destination.width = source_state->width;
         destination.height = source_state->height;
+        destination.has_cold_store_backing = source_state->has_cold_store_backing;
+        destination.payload_fully_hydrated = source_state->payload_fully_hydrated;
         destination.tiled_runtime = std::move(source_state->tiled_runtime);
         destination.paint_workspace = std::move(source_state->paint_workspace);
         if (destination.paint_workspace) {
@@ -385,6 +389,8 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
         if (old_state && (old_state->paint_workspace || old_state->tiled_runtime)) {
             runtime_state.width = old_state->width;
             runtime_state.height = old_state->height;
+            runtime_state.has_cold_store_backing = old_state->has_cold_store_backing;
+            runtime_state.payload_fully_hydrated = old_state->payload_fully_hydrated;
             runtime_state.tiled_runtime = std::move(old_state->tiled_runtime);
             runtime_state.paint_workspace = std::move(old_state->paint_workspace);
         } else {

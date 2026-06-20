@@ -122,6 +122,26 @@ private:
   bool syncRuntimePayloadToSessionStore(DrawingId drawing_id,
                                         std::uint32_t width,
                                         std::uint32_t height);
+  bool syncRuntimePayloadTilesToSessionStore(
+      DrawingId drawing_id,
+      std::uint32_t width,
+      std::uint32_t height,
+      const std::vector<RasterTileCoord> &changed_tiles);
+  bool ensureRuntimePayloadHydratedFromSessionStore(
+      DrawingId drawing_id,
+      std::uint32_t width,
+      std::uint32_t height);
+  bool ensureRuntimePayloadRectHydratedFromSessionStore(
+      DrawingId drawing_id,
+      std::uint32_t width,
+      std::uint32_t height,
+      RasterIntRect layer_rect);
+  bool hydrateCompositionFramePayloads(
+      std::uint32_t composition_id,
+      FrameTime frame);
+  bool hydrateActiveWorkspacePayloadNeighborhood();
+  bool hydrateThumbnailPayload(DrawingId drawing_id);
+  void primeRuntimePayloadResidencyFromSessionStore();
   bool deleteRuntimePayloadFromSessionStore(DrawingId drawing_id);
   bool rebuildRuntimeViewForDocument(
       Renderer &renderer, RasterLayerRuntimeTable *transfer_source = nullptr);

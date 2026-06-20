@@ -100,6 +100,16 @@ bool apply_brush_stroke_history_entry(RasterLayerRuntimeState &state,
   return sync_paint_workspace_from_tiled_runtime(state);
 }
 
+std::vector<RasterTileCoord> brush_history_tile_coords(
+    const BrushStrokeHistoryEntry &entry) {
+  std::vector<RasterTileCoord> coords;
+  coords.reserve(entry.tiles.size());
+  for (const PaintStrokeTileChange &tile : entry.tiles) {
+    coords.push_back(tile.coord);
+  }
+  return coords;
+}
+
 void clear_pending_brush_consumes(
     std::unordered_map<std::uint64_t, RendererUndoEntry> &entries) {
   for (auto &[_, entry] : entries) {
@@ -259,10 +269,11 @@ bool RendererProjectSession::undoBrushStroke(
   if (!state || !apply_brush_stroke_history_entry(*state, entry, false)) {
     return false;
   }
-  if (!this->syncRuntimePayloadToSessionStore(
+  if (!this->syncRuntimePayloadTilesToSessionStore(
           entry.drawing_id,
           entry.layer_width,
-          entry.layer_height)) {
+          entry.layer_height,
+          brush_history_tile_coords(entry))) {
     return false;
   }
   markLayerPixelsChanged(*composition, *layer);
@@ -305,10 +316,11 @@ bool RendererProjectSession::redoBrushStroke(
   if (!state || !apply_brush_stroke_history_entry(*state, entry, true)) {
     return false;
   }
-  if (!this->syncRuntimePayloadToSessionStore(
+  if (!this->syncRuntimePayloadTilesToSessionStore(
           entry.drawing_id,
           entry.layer_width,
-          entry.layer_height)) {
+          entry.layer_height,
+          brush_history_tile_coords(entry))) {
     return false;
   }
   markLayerPixelsChanged(*composition, *layer);

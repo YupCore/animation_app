@@ -240,12 +240,17 @@ namespace AnimationAPP
             std::move(renderer.m_brushInput.editSession()),
             renderer.m_contentDirty,
         };
+        RasterPayloadStore restore_payload_store = std::move(m_payloadSessionStore);
+        std::string restore_payload_session_identity =
+            std::move(m_payloadSessionIdentity);
 
         m_projectDocument = std::move(loaded_document);
         if (!find_default_composition(m_projectDocument) ||
             !find_composition_by_id(
                 m_projectDocument,
                 m_projectDocument.active_composition_id)) {
+            m_payloadSessionStore = std::move(restore_payload_store);
+            m_payloadSessionIdentity = std::move(restore_payload_session_identity);
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
@@ -253,19 +258,38 @@ namespace AnimationAPP
         renderer.resetEditPreviewState();
         renderer.m_contentDirty = true;
 
-        if (!import_project_runtime_payloads(
-                m_projectDocument,
-                m_rasterLayerRuntimes,
-                loaded_payload_store) ||
-            !renderer.ensureActivePaintLayerRuntime()) {
-            (void)loaded_payload_store.clear();
-            std::move(restore_point).restore(*this, renderer);
-            return false;
-        }
-
         clearPayloadSessionStore();
         m_payloadSessionStore = std::move(loaded_payload_store);
         m_payloadSessionIdentity = std::move(loaded_payload_session_identity);
+        if (!m_rasterLayerRuntimes.rebuild(m_projectDocument)) {
+            clearPayloadSessionStore();
+            m_payloadSessionStore = std::move(restore_payload_store);
+            m_payloadSessionIdentity = std::move(restore_payload_session_identity);
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        const Composition* active_composition = find_composition_by_id(
+            m_projectDocument,
+            m_projectDocument.active_composition_id);
+        if (!active_composition) {
+            clearPayloadSessionStore();
+            m_payloadSessionStore = std::move(restore_payload_store);
+            m_payloadSessionIdentity = std::move(restore_payload_session_identity);
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
+        primeRuntimePayloadResidencyFromSessionStore();
+
+        if (!hydrateCompositionFramePayloads(
+                m_projectDocument.active_composition_id,
+                active_composition->active_frame) ||
+            !renderer.ensureActivePaintLayerRuntime()) {
+            clearPayloadSessionStore();
+            m_payloadSessionStore = std::move(restore_payload_store);
+            m_payloadSessionIdentity = std::move(restore_payload_session_identity);
+            std::move(restore_point).restore(*this, renderer);
+            return false;
+        }
         clearUndoStore();
         renderer.m_frameCache.invalidateAll();
         renderer.requestCompositionRender();

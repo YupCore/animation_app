@@ -36,6 +36,97 @@ std::string payload_sessions_root_path() {
         "sessions");
 }
 
+RasterPayloadManifest make_payload_manifest(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height) {
+    return RasterPayloadManifest{
+        drawing_id,
+        width,
+        height,
+        static_cast<std::uint32_t>(kRasterTileSize),
+        width == 0u ? 0u
+            : (width + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
+                static_cast<std::uint32_t>(kRasterTileSize),
+        height == 0u ? 0u
+            : (height + static_cast<std::uint32_t>(kRasterTileSize) - 1u) /
+                static_cast<std::uint32_t>(kRasterTileSize),
+        0u,
+    };
+}
+
+std::vector<RasterTileCoord> unique_tile_coords(const std::vector<RasterTileCoord>& coords) {
+    std::vector<RasterTileCoord> unique = coords;
+    std::sort(
+        unique.begin(),
+        unique.end(),
+        [](RasterTileCoord left, RasterTileCoord right) {
+            if (left.y != right.y) {
+                return left.y < right.y;
+            }
+            return left.x < right.x;
+        });
+    unique.erase(
+        std::unique(
+            unique.begin(),
+            unique.end(),
+            [](RasterTileCoord left, RasterTileCoord right) {
+                return left == right;
+            }),
+        unique.end());
+    return unique;
+}
+
+bool find_payload_dimensions(
+    const ProjectDocument& document,
+    DrawingId drawing_id,
+    std::uint32_t* out_width,
+    std::uint32_t* out_height) {
+    if (drawing_id == kInvalidDrawingId || !out_width || !out_height) {
+        return false;
+    }
+    for (const RasterPayloadDescriptor& descriptor : document.raster_payloads) {
+        if (descriptor.drawing_id != drawing_id) {
+            continue;
+        }
+        *out_width = descriptor.width;
+        *out_height = descriptor.height;
+        return descriptor.width > 0u && descriptor.height > 0u;
+    }
+    return false;
+}
+
+RasterIntRect expanded_layer_rect(
+    RasterIntRect rect,
+    std::uint32_t layer_width,
+    std::uint32_t layer_height,
+    int padding) {
+    rect = raster_rect_intersection(
+        rect,
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(layer_width),
+            static_cast<int>(layer_height),
+        });
+    if (raster_rect_empty(rect)) {
+        return rect;
+    }
+    return raster_rect_intersection(
+        RasterIntRect{
+            rect.x - padding,
+            rect.y - padding,
+            rect.width + padding * 2,
+            rect.height + padding * 2,
+        },
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(layer_width),
+            static_cast<int>(layer_height),
+        });
+}
+
 } // namespace
 
 RendererProjectSession::~RendererProjectSession()
@@ -111,19 +202,323 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
     if (!runtime) {
         return false;
     }
+    const RasterPayloadManifest manifest = make_payload_manifest(drawing_id, width, height);
+    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
+    if (!runtime->tiled_runtime ||
+        !runtime->tiled_runtime->exportTilesLinearRgba16(
+            runtime->tiled_runtime->exportTileCoords(),
+            /*pixels_top_to_bottom=*/true,
+            &runtime_tiles)) {
+        return false;
+    }
+    std::vector<RasterPayloadTilePixels> tiles;
+    tiles.reserve(runtime_tiles.size());
+    for (RasterTileLinearRgba16Payload& runtime_tile : runtime_tiles) {
+        tiles.push_back(RasterPayloadTilePixels{
+            runtime_tile.coord,
+            runtime_tile.width,
+            runtime_tile.height,
+            std::move(runtime_tile.pixels),
+        });
+    }
+    const bool wrote =
+        m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, tiles);
+    if (wrote) {
+        runtime->has_cold_store_backing = true;
+        runtime->payload_fully_hydrated = true;
+    }
+    return wrote;
+}
 
-    LinearRgba16Image image;
-    image.width = static_cast<int>(width);
-    image.height = static_cast<int>(height);
-    return export_raster_runtime_linear_rgba16f(*runtime, &image.pixels) &&
-        m_payloadSessionStore.writePayload(drawing_id, image);
+bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height,
+    const std::vector<RasterTileCoord> &changed_tiles) {
+    if (!m_hasActiveProject ||
+        drawing_id == kInvalidDrawingId ||
+        width == 0u ||
+        height == 0u ||
+        !ensurePayloadSessionStore() ||
+        !m_rasterLayerRuntimes.ensurePayloadRuntime(drawing_id, width, height)) {
+        return false;
+    }
+
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime) {
+        return false;
+    }
+    const RasterPayloadManifest manifest = make_payload_manifest(drawing_id, width, height);
+    const std::vector<RasterTileCoord> unique_tiles = unique_tile_coords(changed_tiles);
+    if (unique_tiles.empty()) {
+        return m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, {});
+    }
+    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
+    if (!runtime->tiled_runtime ||
+        !runtime->tiled_runtime->exportTilesLinearRgba16(
+            unique_tiles,
+            /*pixels_top_to_bottom=*/true,
+            &runtime_tiles)) {
+        return false;
+    }
+    std::vector<RasterPayloadTilePixels> tiles;
+    tiles.reserve(runtime_tiles.size());
+    for (RasterTileLinearRgba16Payload& runtime_tile : runtime_tiles) {
+        tiles.push_back(RasterPayloadTilePixels{
+            runtime_tile.coord,
+            runtime_tile.width,
+            runtime_tile.height,
+            std::move(runtime_tile.pixels),
+        });
+    }
+    const bool wrote =
+        m_payloadSessionStore.patchPayloadTiles(drawing_id, manifest, tiles);
+    if (wrote) {
+        runtime->has_cold_store_backing = true;
+        runtime->payload_fully_hydrated = true;
+    }
+    return wrote;
+}
+
+bool RendererProjectSession::ensureRuntimePayloadHydratedFromSessionStore(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height) {
+    if (drawing_id == kInvalidDrawingId ||
+        width == 0u ||
+        height == 0u ||
+        !m_rasterLayerRuntimes.ensurePayloadRuntime(drawing_id, width, height)) {
+        return false;
+    }
+
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime) {
+        return false;
+    }
+    if (!runtime->has_cold_store_backing || runtime->payload_fully_hydrated) {
+        return true;
+    }
+
+    RasterPayloadManifest manifest;
+    std::vector<RasterPayloadTilePixels> tiles;
+    if (!m_payloadSessionStore.readPayloadTiles(drawing_id, &manifest, &tiles) ||
+        manifest.width != width ||
+        manifest.height != height) {
+        return false;
+    }
+    if (runtime->tiled_runtime) {
+        runtime->tiled_runtime->clear();
+    }
+    if (!runtime->tiled_runtime ||
+        !runtime->tiled_runtime->importTilesLinearRgba16(
+            [&tiles]() {
+                std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
+                runtime_tiles.reserve(tiles.size());
+                for (const RasterPayloadTilePixels& tile : tiles) {
+                    runtime_tiles.push_back(RasterTileLinearRgba16Payload{
+                        tile.coord,
+                        tile.width,
+                        tile.height,
+                        tile.pixels_top_to_bottom,
+                    });
+                }
+                return runtime_tiles;
+            }(),
+            /*pixels_top_to_bottom=*/true)) {
+        return false;
+    }
+    runtime->payload_fully_hydrated = true;
+    return true;
+}
+
+bool RendererProjectSession::ensureRuntimePayloadRectHydratedFromSessionStore(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height,
+    RasterIntRect layer_rect) {
+    if (drawing_id == kInvalidDrawingId ||
+        width == 0u ||
+        height == 0u ||
+        !m_rasterLayerRuntimes.ensurePayloadRuntime(drawing_id, width, height)) {
+        return false;
+    }
+
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime) {
+        return false;
+    }
+    if (!runtime->has_cold_store_backing) {
+        return true;
+    }
+    layer_rect = raster_rect_intersection(
+        layer_rect,
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(width),
+            static_cast<int>(height),
+        });
+    if (raster_rect_empty(layer_rect)) {
+        return true;
+    }
+
+    RasterPayloadManifest manifest;
+    std::vector<RasterPayloadTilePixels> tiles;
+    if (!m_payloadSessionStore.readPayloadTileRect(
+            drawing_id,
+            layer_rect,
+            &manifest,
+            &tiles) ||
+        manifest.width != width ||
+        manifest.height != height) {
+        return false;
+    }
+
+    std::vector<RasterTileLinearRgba16Payload> runtime_tiles;
+    runtime_tiles.reserve(tiles.size());
+    for (const RasterPayloadTilePixels& tile : tiles) {
+        if (runtime->tiled_runtime && runtime->tiled_runtime->findTile(tile.coord)) {
+            continue;
+        }
+        runtime_tiles.push_back(RasterTileLinearRgba16Payload{
+            tile.coord,
+            tile.width,
+            tile.height,
+            tile.pixels_top_to_bottom,
+        });
+    }
+    if (runtime_tiles.empty()) {
+        return true;
+    }
+    return runtime->tiled_runtime &&
+        runtime->tiled_runtime->importTilesLinearRgba16(
+            runtime_tiles,
+            /*pixels_top_to_bottom=*/true);
+}
+
+bool RendererProjectSession::hydrateCompositionFramePayloads(
+    std::uint32_t composition_id,
+    FrameTime frame) {
+    const Composition* composition =
+        find_composition_by_id(m_projectDocument, composition_id);
+    if (!composition) {
+        return false;
+    }
+    for (const Layer& layer : composition->layers) {
+        const RasterLayer* raster = raster_content(layer);
+        if (!raster ||
+            !layer.visible ||
+            !layer.frame_range.contains(frame) ||
+            raster->width == 0u ||
+            raster->height == 0u) {
+            continue;
+        }
+        DrawingId drawing_id = kInvalidDrawingId;
+        if (!resolve_raster_drawing_for_frame(*raster, frame, &drawing_id) ||
+            drawing_id == kInvalidDrawingId) {
+            continue;
+        }
+        if (!ensureRuntimePayloadHydratedFromSessionStore(
+                drawing_id,
+                raster->width,
+                raster->height)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool RendererProjectSession::hydrateActiveWorkspacePayloadNeighborhood() {
+    DrawingId drawing_id = kInvalidDrawingId;
+    if (!resolve_active_raster_drawing_id(m_projectDocument, &drawing_id)) {
+        return true;
+    }
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime) {
+        return false;
+    }
+    if (!runtime->has_cold_store_backing) {
+        return true;
+    }
+    if (!runtime->paint_workspace ||
+        !runtime->paint_workspace->usesBoundedWorkspace()) {
+        return ensureRuntimePayloadHydratedFromSessionStore(
+            drawing_id,
+            runtime->width,
+            runtime->height);
+    }
+
+    const RasterIntRect neighborhood = expanded_layer_rect(
+        runtime->paint_workspace->getWorkspaceRect(),
+        runtime->width,
+        runtime->height,
+        kRasterTileSize);
+    if (!ensureRuntimePayloadRectHydratedFromSessionStore(
+            drawing_id,
+            runtime->width,
+            runtime->height,
+            neighborhood)) {
+        return false;
+    }
+    return sync_paint_workspace_from_tiled_runtime(*runtime);
+}
+
+bool RendererProjectSession::hydrateThumbnailPayload(DrawingId drawing_id) {
+    if (!m_hasActiveProject || drawing_id == kInvalidDrawingId) {
+        return false;
+    }
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    if (!find_payload_dimensions(m_projectDocument, drawing_id, &width, &height)) {
+        return false;
+    }
+    return ensureRuntimePayloadHydratedFromSessionStore(drawing_id, width, height);
+}
+
+void RendererProjectSession::primeRuntimePayloadResidencyFromSessionStore() {
+    std::vector<RasterPayloadDescriptor> payloads;
+    if (!collect_raster_payload_descriptors(m_projectDocument, &payloads)) {
+        return;
+    }
+    for (const RasterPayloadDescriptor& payload : payloads) {
+        RasterLayerRuntimeState* runtime =
+            m_rasterLayerRuntimes.findByDrawingId(payload.drawing_id);
+        if (!runtime) {
+            continue;
+        }
+        runtime->has_cold_store_backing = m_payloadSessionStore.hasPayload(payload.drawing_id);
+        runtime->payload_fully_hydrated = !runtime->has_cold_store_backing;
+        if (!runtime->has_cold_store_backing) {
+            continue;
+        }
+        RasterPayloadManifest manifest;
+        if (m_payloadSessionStore.readPayloadManifest(payload.drawing_id, &manifest) &&
+            manifest.width == payload.width &&
+            manifest.height == payload.height &&
+            manifest.tile_record_count == 0u) {
+            runtime->payload_fully_hydrated = true;
+        }
+    }
 }
 
 bool RendererProjectSession::deleteRuntimePayloadFromSessionStore(
     DrawingId drawing_id) {
-    return drawing_id != kInvalidDrawingId &&
+    const bool deleted =
+        drawing_id != kInvalidDrawingId &&
         ensurePayloadSessionStore() &&
         m_payloadSessionStore.deletePayload(drawing_id);
+    if (deleted) {
+        if (RasterLayerRuntimeState* runtime =
+                m_rasterLayerRuntimes.findByDrawingId(drawing_id)) {
+            runtime->has_cold_store_backing = false;
+            runtime->payload_fully_hydrated = true;
+        }
+    }
+    return deleted;
 }
 
 void RendererProjectSession::shutdown()

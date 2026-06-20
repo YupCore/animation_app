@@ -81,6 +81,65 @@ std::size_t count_payload_store_files(const std::string& docs_base) {
     return count;
 }
 
+AnimationAPP::LinearRgba16Image make_linear_payload_image(
+    int width,
+    int height,
+    std::uint16_t seed) {
+    AnimationAPP::LinearRgba16Image image;
+    image.width = width;
+    image.height = height;
+    image.pixels.assign(
+        static_cast<std::size_t>(width) *
+            static_cast<std::size_t>(height) * 4u,
+        0u);
+    for (int y = 0; y < height; ++y) {
+        const int gl_y = height - 1 - y;
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(gl_y) *
+                     static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(x)) *
+                4u;
+            image.pixels[index + 0u] =
+                static_cast<std::uint16_t>(seed + x + y * 3);
+            image.pixels[index + 1u] =
+                static_cast<std::uint16_t>(seed + 0x0100u + x * 5 + y);
+            image.pixels[index + 2u] =
+                static_cast<std::uint16_t>(seed + 0x0200u + x * 7 + y * 11);
+            image.pixels[index + 3u] = 0x3C00u;
+        }
+    }
+    return image;
+}
+
+struct RawRasterSourceContext {
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::vector<std::pair<AnimationAPP::DrawingId, AnimationAPP::LinearRgba16Image>>
+        payload_images;
+};
+
+bool read_linear_raster_payload(
+    void* user_context,
+    std::uint32_t composition_id,
+    std::uint32_t layer_id,
+    AnimationAPP::DrawingId drawing_id,
+    AnimationAPP::LinearRgba16Image* out_image) {
+    auto* context = static_cast<RawRasterSourceContext*>(user_context);
+    if (!context || !out_image ||
+        context->composition_id != composition_id ||
+        context->layer_id != layer_id) {
+        return false;
+    }
+    for (const auto& payload : context->payload_images) {
+        if (payload.first == drawing_id) {
+            *out_image = payload.second;
+            return true;
+        }
+    }
+    return false;
+}
+
 AnimationAPP::ImageRgba8 make_solid_image(
     int width,
     int height,
@@ -1647,6 +1706,103 @@ TEST_F(EngineCommandFixture, CreateBlankFrameWritesSessionPayloadFile) {
         AnimationAPP::FrameTime{0}));
 
     EXPECT_EQ(count_payload_store_files(docs_base), 1u);
+}
+
+TEST_F(EngineCommandFixture, LoadProjectKeepsNonVisibleRasterPayloadsColdUntilDemanded) {
+    create_engine();
+
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document,
+        source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(
+        AnimationAPP::create_raster_layer(
+            source_document,
+            composition->id,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext),
+        nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->width = 16u;
+    raster->height = 16u;
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 1, 101u});
+    raster->exposures.push_back({1, 1, 202u});
+    composition->width = raster->width;
+    composition->height = raster->height;
+    composition->duration_frames = 2u;
+    composition->active_frame = AnimationAPP::FrameTime{0};
+    layer->frame_range.end_frame_exclusive = 2;
+    source_document.raster_payloads.clear();
+    source_document.raster_payloads.push_back({101u, raster->width, raster->height});
+    source_document.raster_payloads.push_back({202u, raster->width, raster->height});
+
+    RawRasterSourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.payload_images.push_back(
+        {101u, make_linear_payload_image(16, 16, 0x1100u)});
+    source_context.payload_images.push_back(
+        {202u, make_linear_payload_image(16, 16, 0x2200u)});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_linear_rgba16f = read_linear_raster_payload;
+
+    const std::filesystem::path save_path =
+        std::filesystem::path(m_docs_path) / "lazy_payload_load.aapp";
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        save_path.string().c_str()));
+
+    ASSERT_EQ(engine_load_project(m_handle, save_path.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+    AnimationAPP::RasterLayerRuntimeState* first_runtime =
+        session.rasterLayerRuntimes().findByDrawingId(101u);
+    AnimationAPP::RasterLayerRuntimeState* second_runtime =
+        session.rasterLayerRuntimes().findByDrawingId(202u);
+    ASSERT_NE(first_runtime, nullptr);
+    ASSERT_NE(second_runtime, nullptr);
+
+    EXPECT_TRUE(first_runtime->has_cold_store_backing);
+    EXPECT_TRUE(first_runtime->payload_fully_hydrated);
+    ASSERT_NE(first_runtime->tiled_runtime, nullptr);
+    EXPECT_GT(first_runtime->tiled_runtime->tileCount(), 0u);
+
+    EXPECT_TRUE(second_runtime->has_cold_store_backing);
+    EXPECT_FALSE(second_runtime->payload_fully_hydrated);
+    EXPECT_EQ(second_runtime->tiled_runtime, nullptr);
+
+    EngineRasterPayloadThumbnailRequest request =
+        engine_raster_payload_thumbnail_request_defaults_v1();
+    request.payload_id = 202u;
+    request.output_size = 32u;
+    std::vector<std::uint8_t> pixels(32u * 32u * 4u, 0u);
+    EngineRasterPayloadThumbnailResult result =
+        engine_raster_payload_thumbnail_result_defaults_v1();
+    ASSERT_EQ(
+        engine_render_raster_payload_thumbnail_rgba8(
+            m_handle,
+            &request,
+            pixels.data(),
+            pixels.size(),
+            &result),
+        ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    EXPECT_TRUE(second_runtime->payload_fully_hydrated);
+    ASSERT_NE(second_runtime->tiled_runtime, nullptr);
+    EXPECT_GT(second_runtime->tiled_runtime->tileCount(), 0u);
 }
 
 TEST_F(EngineCommandFixture, AnimatedLayerFrameAdvanceStillDirtiesRenderer) {

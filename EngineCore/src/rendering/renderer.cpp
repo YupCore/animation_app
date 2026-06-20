@@ -364,6 +364,14 @@ bool Renderer::renderActiveCompositionFrame()
             active_composition ? active_composition->active_layer_id : 0u);
     }
 
+    if (!m_projectSession.hydrateCompositionFramePayloads(
+            active_composition->id,
+            active_composition->active_frame)) {
+        ENGINE_LOG_ERROR(
+            "Renderer::renderActiveCompositionFrame - failed to hydrate visible raster payloads");
+        return false;
+    }
+
     m_frameCache.beginFrameTick();
     const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
     const FrameTime render_frame = active_composition->active_frame;

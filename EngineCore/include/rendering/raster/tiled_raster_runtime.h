@@ -21,6 +21,13 @@ struct RasterTileRuntime {
     std::vector<RasterTileDirtyRecord> dirty_history;
 };
 
+struct RasterTileLinearRgba16Payload {
+    RasterTileCoord coord;
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::vector<std::uint16_t> pixels;
+};
+
 class TiledRasterRuntime {
 public:
     TiledRasterRuntime();
@@ -75,6 +82,12 @@ public:
     bool exportTileLinearRgba16(
         RasterTileCoord coord,
         std::vector<std::uint16_t>* out_pixels) const;
+    bool exportTilesLinearRgba16(
+        const std::vector<RasterTileCoord>& coords,
+        bool pixels_top_to_bottom,
+        std::vector<RasterTileLinearRgba16Payload>* out_tiles) const;
+    std::vector<RasterTileCoord> exportTileCoords() const;
+    std::vector<RasterTileCoord> exportDirtyTileCoordsSince(std::uint64_t revision) const;
     bool copyRectToFramebuffer(
         RasterIntRect source_rect,
         Framebuffer& target,
@@ -100,6 +113,9 @@ public:
         const std::uint16_t* pixels,
         int width,
         int height,
+        bool pixels_top_to_bottom);
+    bool importTilesLinearRgba16(
+        const std::vector<RasterTileLinearRgba16Payload>& tiles,
         bool pixels_top_to_bottom);
 
     void backupAndReleaseGpuResourcesForPlatformBackup();
