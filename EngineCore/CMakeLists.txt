@@ -20,6 +20,14 @@ set(ASSETS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 set(JSON_BuildTests OFF CACHE INTERNAL "" FORCE)
 add_subdirectory(vendor/json EXCLUDE_FROM_ALL)
 
+# lz4 setup
+add_library(lz4_vendor OBJECT
+    vendor/lz4/lib/lz4.c
+)
+target_include_directories(lz4_vendor PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lz4/lib
+)
+
 # ffmpeg setup (Windows prebuilt, dynamic link)
 # Vendored prebuilt at vendor/ffmpeg-win64-lgpl/. MSVC-style .lib import
 # libraries live in bin/ alongside the versioned runtime DLLs. Other platforms
@@ -157,6 +165,7 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/miniaudio
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/json/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lz4/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/serializer
         ${FFMPEG_INCLUDE_DIR}
 )
@@ -230,6 +239,7 @@ else() # Desktop
     target_link_libraries(${PROJECT_NAME} PRIVATE
         OpenGL::GL
         glad
+        lz4_vendor
         nlohmann_json::nlohmann_json
         ${FFMPEG_IMPORT_LIBS}
     )

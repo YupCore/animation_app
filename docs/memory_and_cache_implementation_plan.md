@@ -153,7 +153,7 @@ Stop allocating full edit workspaces for payloads that are not actively being ed
   - flush dirty workspace rects into `TiledRasterRuntime`;
   - write dirty tiles into session backing store;
   - release the workspace unless still actively needed.
-- Remove "backup whole frame into RAM" as normal residency policy. Keep only narrowly scoped context-loss handling if still required by platform rules.
+- Remove "backup whole frame into RAM" as normal residency policy.
 
 ### Required Code Changes
 

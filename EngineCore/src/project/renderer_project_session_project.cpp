@@ -7,6 +7,7 @@
 #include "io/media/image_sequence_source.h"
 #include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
+#include "io/project/project_runtime_payload_io.h"
 #include "project/composition_time_mapping.h"
 #include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/media/rgba_to_linear_pass.h"
@@ -796,7 +797,8 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
     return false;
   }
   Layer *layer = find_layer_by_id(*composition, composition->active_layer_id);
-  if (!layer) {
+  RasterLayer *raster = layer ? raster_content(*layer) : nullptr;
+  if (!layer || !raster) {
     return false;
   }
 
@@ -824,6 +826,12 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
     return false;
   }
   active_runtime.clearCommittedStrokeTileChanges();
+  if (!this->syncRuntimePayloadToSessionStore(
+          committed_drawing_id,
+          raster->width,
+          raster->height)) {
+    return false;
+  }
 
   renderer.m_frameCache.invalidateLayer(
       m_projectDocument.active_composition_id, composition->active_layer_id);
@@ -878,8 +886,24 @@ bool RendererProjectSession::createProject(
     return false;
   }
 
+  RasterPayloadStore payload_store;
+  std::string payload_session_identity;
+  if (!prepareFreshPayloadSessionStore(
+          &payload_store,
+          &payload_session_identity) ||
+      !seed_project_runtime_payload_store(
+          document,
+          runtimes,
+          payload_store)) {
+    (void)payload_store.clear();
+    return false;
+  }
+
+  clearPayloadSessionStore();
   m_projectDocument = std::move(document);
   m_rasterLayerRuntimes = std::move(runtimes);
+  m_payloadSessionStore = std::move(payload_store);
+  m_payloadSessionIdentity = std::move(payload_session_identity);
   clearUndoStore();
   renderer.resetEditPreviewState();
   renderer.requestCompositionRender();
@@ -1441,7 +1465,11 @@ bool RendererProjectSession::importStillAsPaintLayer(
       !import_encoded_rgba8_canvas(
           *runtime, import_scratch, centered_pixels.data(),
           static_cast<int>(composition->width),
-          static_cast<int>(composition->height), true)) {
+          static_cast<int>(composition->height), true) ||
+      !this->syncRuntimePayloadToSessionStore(
+          drawing_id,
+          composition->width,
+          composition->height)) {
     std::move(restore_point).restore(*this, renderer);
     return false;
   }
@@ -1523,6 +1551,8 @@ bool RendererProjectSession::importSequenceFolderAsPaintLayer(
   }
 
   EncodedRgbaImportScratch import_scratch;
+  std::vector<DrawingId> synced_drawing_ids;
+  synced_drawing_ids.reserve(drawing_ids.size());
   for (std::size_t index = 0u; index < drawing_ids.size(); ++index) {
     ImageRgba8 decoded;
     if (!read_image_rgba8(sequence.entries[index].path.c_str(), &decoded) ||
@@ -1552,10 +1582,18 @@ bool RendererProjectSession::importSequenceFolderAsPaintLayer(
     if (!runtime || !import_encoded_rgba8_canvas(
                         *runtime, import_scratch, centered_pixels.data(),
                         static_cast<int>(composition->width),
-                        static_cast<int>(composition->height), true)) {
+                        static_cast<int>(composition->height), true) ||
+        !this->syncRuntimePayloadToSessionStore(
+            drawing_ids[index],
+            composition->width,
+            composition->height)) {
+      for (DrawingId synced_drawing_id : synced_drawing_ids) {
+        (void)this->deleteRuntimePayloadFromSessionStore(synced_drawing_id);
+      }
       std::move(restore_point).restore(*this, renderer);
       return false;
     }
+    synced_drawing_ids.push_back(drawing_ids[index]);
   }
 
   composition = find_composition_by_id(m_projectDocument, composition_id);

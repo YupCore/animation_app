@@ -24,7 +24,9 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_decode_session.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_importer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/media/media_probe.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/project/raster_payload_store.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/utilities.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/lz4_compression.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/brush_preset_store.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/parameter_curve.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/stamp_extents.cpp
@@ -72,6 +74,7 @@ target_include_directories(engine_core_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/../include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lz4/lib
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
@@ -82,6 +85,7 @@ target_compile_definitions(engine_core_tests PRIVATE ANIMATIONAPP_AUDIO_TESTING=
 target_link_libraries(engine_core_tests
     PRIVATE
         GTest::gtest_main
+        lz4_vendor
         ${FFMPEG_IMPORT_LIBS}
 )
 
@@ -117,6 +121,7 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lz4/lib
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${IMGUIZMO_DIR}
@@ -129,6 +134,7 @@ if(WIN32)
             GTest::gtest_main
             glad
             opengl32
+            lz4_vendor
             ${FFMPEG_IMPORT_LIBS}
     )
 
@@ -157,6 +163,7 @@ if(WIN32)
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/miniaudio
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/serializer
+            ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/lz4/lib
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui
             ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/imgui/backends
             ${IMGUIZMO_DIR}
@@ -169,6 +176,7 @@ if(WIN32)
             GTest::gtest_main
             glad
             opengl32
+            lz4_vendor
             ${FFMPEG_IMPORT_LIBS}
     )
 

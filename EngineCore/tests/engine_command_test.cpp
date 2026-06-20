@@ -56,6 +56,31 @@ std::string unique_docs_path() {
     return result;
 }
 
+std::filesystem::path payload_sessions_root(const std::string& docs_base) {
+    return std::filesystem::path(docs_base) /
+        "AnimationAPP" /
+        "sessions";
+}
+
+std::size_t count_payload_store_files(const std::string& docs_base) {
+    const std::filesystem::path sessions_root = payload_sessions_root(docs_base);
+    if (!std::filesystem::exists(sessions_root)) {
+        return 0u;
+    }
+
+    std::size_t count = 0u;
+    for (const auto& entry :
+         std::filesystem::recursive_directory_iterator(sessions_root)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        if (entry.path().extension() == ".arpayload") {
+            ++count;
+        }
+    }
+    return count;
+}
+
 AnimationAPP::ImageRgba8 make_solid_image(
     int width,
     int height,
@@ -153,8 +178,7 @@ bool decode_payload(
 bool load_saved_project_document(
     const std::string& path,
     AnimationAPP::ProjectDocument* out_document) {
-    std::vector<AnimationAPP::LoadedPaintPayload> payloads;
-    return AnimationAPP::load_project_runtime_payloads(path, out_document, &payloads);
+    return AnimationAPP::load_project_runtime_payloads(path, out_document, nullptr);
 }
 
 bool read_unexpected_raster_layer(
@@ -1561,6 +1585,68 @@ TEST_F(EngineCommandFixture, StaticRasterHoldFrameAdvanceDoesNotDirtyRenderer) {
     EXPECT_EQ(
         renderer.renderFrame(false),
         AnimationAPP::RenderFrameResult::kUnchanged);
+}
+
+TEST_F(EngineCommandFixture, CreateProjectCreatesWritableSessionPayloadStoreRoot) {
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = engine_assets_path();
+    m_docs_path = unique_docs_path();
+    const std::string& docs_base = m_docs_path;
+
+    EngineInitParams params{};
+    params.viewport_width = 32;
+    params.viewport_height = 32;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 64u;
+    settings.height = 64u;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+
+    EXPECT_TRUE(std::filesystem::exists(payload_sessions_root(docs_base)));
+}
+
+TEST_F(EngineCommandFixture, CreateBlankFrameWritesSessionPayloadFile) {
+    AnimationAPP::EngineInstance renderer;
+    const std::string assets_base = engine_assets_path();
+    m_docs_path = unique_docs_path();
+    const std::string& docs_base = m_docs_path;
+
+    EngineInitParams params{};
+    params.viewport_width = 32;
+    params.viewport_height = 32;
+    params.assets_path = assets_base.c_str();
+    params.docs_path = docs_base.c_str();
+    ASSERT_TRUE(renderer.initEngine(&params));
+
+    AnimationAPP::CompositionCreateParams settings{};
+    settings.width = 64u;
+    settings.height = 64u;
+    settings.fps_num = 24u;
+    settings.fps_den = 1u;
+    settings.duration_frames = 24u;
+    settings.bg_rgba = {0.0f, 0.0f, 0.0f, 0.0f};
+    ASSERT_TRUE(renderer.createProject(settings));
+    EXPECT_EQ(count_payload_store_files(docs_base), 0u);
+
+    std::uint32_t layer_id = 0u;
+    ASSERT_TRUE(renderer.createRasterLayer(
+        1u,
+        AnimationAPP::ExposureCreationMode::HoldUntilNext,
+        0u,
+        &layer_id));
+    ASSERT_TRUE(renderer.createBlankFrame(
+        1u,
+        layer_id,
+        AnimationAPP::FrameTime{0}));
+
+    EXPECT_EQ(count_payload_store_files(docs_base), 1u);
 }
 
 TEST_F(EngineCommandFixture, AnimatedLayerFrameAdvanceStillDirtiesRenderer) {

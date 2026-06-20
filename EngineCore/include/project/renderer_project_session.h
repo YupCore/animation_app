@@ -3,6 +3,7 @@
 #include "audio/audio_mixer.h"
 #include "common/linear_rgba_image.h"
 #include "engine_api.h"
+#include "io/project/raster_payload_store.h"
 #include "project/project_document.h"
 #include "rendering/raster/brush_tool_state.h"
 #include "rendering/raster/paint_edit_session.h"
@@ -94,6 +95,9 @@ public:
   }
   BrushToolState &brushToolState() { return m_brushToolState; }
   const BrushToolState &brushToolState() const { return m_brushToolState; }
+  const std::string &payloadSessionIdentity() const {
+    return m_payloadSessionIdentity;
+  }
 
 private:
   friend class EngineInstance;
@@ -110,6 +114,15 @@ private:
   };
 
   void clearUndoStore();
+  bool prepareFreshPayloadSessionStore(
+      RasterPayloadStore* out_store,
+      std::string* out_session_identity) const;
+  bool ensurePayloadSessionStore();
+  void clearPayloadSessionStore();
+  bool syncRuntimePayloadToSessionStore(DrawingId drawing_id,
+                                        std::uint32_t width,
+                                        std::uint32_t height);
+  bool deleteRuntimePayloadFromSessionStore(DrawingId drawing_id);
   bool rebuildRuntimeViewForDocument(
       Renderer &renderer, RasterLayerRuntimeTable *transfer_source = nullptr);
   bool finalizeCommittedBrushStroke(Renderer &renderer,
@@ -435,9 +448,11 @@ public:
 
 private:
   RasterLayerRuntimeTable m_rasterLayerRuntimes;
+  RasterPayloadStore m_payloadSessionStore;
   ProjectDocument m_projectDocument;
   BrushToolState m_brushToolState;
   bool m_hasActiveProject = false;
+  std::string m_payloadSessionIdentity;
   std::unordered_map<std::uint64_t, RendererUndoEntry> m_undoEntries;
   std::uint64_t m_nextUndoEntryId = 1u;
   std::uint64_t m_nextUndoEntryGeneration = 1u;

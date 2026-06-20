@@ -288,7 +288,11 @@ bool active_composition_output_changes_for_frame(
             !m_rasterLayerRuntimes.ensureDrawingRuntime(
                 RasterLayerRuntimeKey{composition_id, layer_id, drawing_id},
                 raster->width,
-                raster->height, &m_brushToolState)) {
+                raster->height, &m_brushToolState) ||
+            !syncRuntimePayloadToSessionStore(
+                drawing_id,
+                raster->width,
+                raster->height)) {
             ENGINE_LOG_ERROR(
                 "RendererProjectSession::createBlankFrame - runtime bind failed compositionFound=%d rasterFound=%d drawing=%llu rasterSize=%ux%u",
                 composition ? 1 : 0,
@@ -381,7 +385,11 @@ bool active_composition_output_changes_for_frame(
                 pixels.data(),
                 static_cast<int>(updated_raster->width),
                 static_cast<int>(updated_raster->height),
-                false)) {
+                false) ||
+            !syncRuntimePayloadToSessionStore(
+                new_drawing_id,
+                updated_raster->width,
+                updated_raster->height)) {
             std::move(restore_point).restore(*this, renderer);
             return false;
         }

@@ -285,6 +285,12 @@ namespace AnimationAPP
             std::move(renderer.m_brushInput.editSession()),
             renderer.m_contentDirty,
         };
+        std::vector<RasterPayloadDescriptor> previous_descriptors;
+        if (!collect_raster_payload_descriptors(
+                restore_point.document,
+                &previous_descriptors)) {
+            return false;
+        }
 
         m_projectDocument = document;
 
@@ -332,6 +338,37 @@ namespace AnimationAPP
                     std::move(restore_point).restore(*this, renderer);
                     return false;
                 }
+            }
+        }
+        std::unordered_set<DrawingId> retained_drawing_ids;
+        retained_drawing_ids.reserve(descriptors.size());
+        for (const RasterPayloadDescriptor& descriptor : descriptors) {
+            if (descriptor.drawing_id == kInvalidDrawingId ||
+                descriptor.width == 0u ||
+                descriptor.height == 0u) {
+                continue;
+            }
+            retained_drawing_ids.insert(descriptor.drawing_id);
+            if (payloads != nullptr &&
+                !this->syncRuntimePayloadToSessionStore(
+                    descriptor.drawing_id,
+                    descriptor.width,
+                    descriptor.height)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
+            }
+        }
+        for (const RasterPayloadDescriptor& descriptor : previous_descriptors) {
+            if (descriptor.drawing_id == kInvalidDrawingId ||
+                descriptor.width == 0u ||
+                descriptor.height == 0u ||
+                retained_drawing_ids.find(descriptor.drawing_id) !=
+                    retained_drawing_ids.end()) {
+                continue;
+            }
+            if (!this->deleteRuntimePayloadFromSessionStore(descriptor.drawing_id)) {
+                std::move(restore_point).restore(*this, renderer);
+                return false;
             }
         }
         renderer.resetEditPreviewState();

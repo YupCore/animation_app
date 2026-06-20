@@ -192,15 +192,22 @@ namespace AnimationAPP
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
+        for (DrawingId deleted_payload : deleted_payloads) {
+            (void)deleteRuntimePayloadFromSessionStore(deleted_payload);
+        }
         return true;
     }
 
     bool RendererProjectSession::saveProjectToFile(const std::string& path)
     {
+        if (!m_hasActiveProject || !ensurePayloadSessionStore()) {
+            return false;
+        }
         return save_project_runtime_payloads(
             m_projectDocument,
             m_rasterLayerRuntimes,
-            path);
+            path,
+            &m_payloadSessionStore);
     }
 
     bool RendererProjectSession::loadProjectFromFile(
@@ -209,11 +216,18 @@ namespace AnimationAPP
         const EffectPackageIndex& effect_package_index)
     {
         ProjectDocument loaded_document;
-        std::vector<LoadedPaintPayload> loaded_payloads;
+        RasterPayloadStore loaded_payload_store;
+        std::string loaded_payload_session_identity;
+        if (!prepareFreshPayloadSessionStore(
+                &loaded_payload_store,
+                &loaded_payload_session_identity)) {
+            return false;
+        }
         if (!load_project_runtime_payloads(
                 path,
                 &loaded_document,
-                &loaded_payloads)) {
+                &loaded_payload_store)) {
+            (void)loaded_payload_store.clear();
             return false;
         }
         reconcile_loaded_effect_instances(
@@ -242,12 +256,16 @@ namespace AnimationAPP
         if (!import_project_runtime_payloads(
                 m_projectDocument,
                 m_rasterLayerRuntimes,
-                loaded_payloads) ||
+                loaded_payload_store) ||
             !renderer.ensureActivePaintLayerRuntime()) {
+            (void)loaded_payload_store.clear();
             std::move(restore_point).restore(*this, renderer);
             return false;
         }
 
+        clearPayloadSessionStore();
+        m_payloadSessionStore = std::move(loaded_payload_store);
+        m_payloadSessionIdentity = std::move(loaded_payload_session_identity);
         clearUndoStore();
         renderer.m_frameCache.invalidateAll();
         renderer.requestCompositionRender();

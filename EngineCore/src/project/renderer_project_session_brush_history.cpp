@@ -259,6 +259,12 @@ bool RendererProjectSession::undoBrushStroke(
   if (!state || !apply_brush_stroke_history_entry(*state, entry, false)) {
     return false;
   }
+  if (!this->syncRuntimePayloadToSessionStore(
+          entry.drawing_id,
+          entry.layer_width,
+          entry.layer_height)) {
+    return false;
+  }
   markLayerPixelsChanged(*composition, *layer);
   renderer.resetEditPreviewState();
   renderer.requestCompositionRender();
@@ -297,6 +303,12 @@ bool RendererProjectSession::redoBrushStroke(
   RasterLayerRuntimeState *state =
       m_rasterLayerRuntimes.findByDrawingId(entry.drawing_id);
   if (!state || !apply_brush_stroke_history_entry(*state, entry, true)) {
+    return false;
+  }
+  if (!this->syncRuntimePayloadToSessionStore(
+          entry.drawing_id,
+          entry.layer_width,
+          entry.layer_height)) {
     return false;
   }
   markLayerPixelsChanged(*composition, *layer);

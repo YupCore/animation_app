@@ -1,4 +1,5 @@
 #include "io/project/project_io.h"
+#include "io/project/raster_payload_store.h"
 #include "io/media/media_importer.h"
 
 #include "common/linear_rgba_image.h"
@@ -785,7 +786,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesHeldReusedAndBlankExposureDrawings
     std::filesystem::remove(file_path, ec);
 }
 
-TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadAndChunkWords) {
+TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughCompressedBlobChunk) {
     AnimationAPP::ProjectDocument source_document =
         AnimationAPP::make_default_project_document();
     AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
@@ -851,9 +852,7 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadAndChunkWo
     std::size_t cursor = 16u + static_cast<std::size_t>(document_size);
     std::uint32_t chunk_composition_id = 0u;
     std::uint32_t chunk_layer_id = 0u;
-    std::uint32_t chunk_width = 0u;
-    std::uint32_t chunk_height = 0u;
-    std::uint32_t chunk_pixel_words = 0u;
+    std::uint32_t chunk_payload_blob_bytes = 0u;
     AnimationAPP::DrawingId chunk_drawing_id = 0u;
     ASSERT_TRUE(read_u32_le(file_bytes, cursor, &chunk_composition_id));
     cursor += 4u;
@@ -868,32 +867,26 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadAndChunkWo
     chunk_drawing_id =
         static_cast<AnimationAPP::DrawingId>(drawing_lo) |
         (static_cast<AnimationAPP::DrawingId>(drawing_hi) << 32u);
-    ASSERT_TRUE(read_u32_le(file_bytes, cursor, &chunk_width));
-    cursor += 4u;
-    ASSERT_TRUE(read_u32_le(file_bytes, cursor, &chunk_height));
-    cursor += 4u;
-    ASSERT_TRUE(read_u32_le(file_bytes, cursor, &chunk_pixel_words));
+    ASSERT_TRUE(read_u32_le(file_bytes, cursor, &chunk_payload_blob_bytes));
     cursor += 4u;
 
     EXPECT_EQ(chunk_composition_id, composition->id);
     EXPECT_EQ(chunk_layer_id, layer->id);
     EXPECT_EQ(chunk_drawing_id, payload_id);
-    EXPECT_EQ(chunk_width, static_cast<std::uint32_t>(source_image.width));
-    EXPECT_EQ(chunk_height, static_cast<std::uint32_t>(source_image.height));
-    EXPECT_EQ(chunk_pixel_words, source_image.pixels.size());
-
-    const std::size_t payload_bytes =
-        source_image.pixels.size() * sizeof(std::uint16_t);
-    ASSERT_GE(file_bytes.size() - cursor, payload_bytes);
-    std::vector<std::uint8_t> expected_bytes(payload_bytes);
-    std::memcpy(
-        expected_bytes.data(),
-        source_image.pixels.data(),
-        payload_bytes);
-    const std::vector<std::uint8_t> actual_bytes(
+    ASSERT_GT(chunk_payload_blob_bytes, 0u);
+    ASSERT_GE(file_bytes.size() - cursor, chunk_payload_blob_bytes);
+    const std::vector<std::uint8_t> payload_blob_bytes(
         file_bytes.begin() + static_cast<std::ptrdiff_t>(cursor),
-        file_bytes.begin() + static_cast<std::ptrdiff_t>(cursor + payload_bytes));
-    EXPECT_EQ(actual_bytes, expected_bytes);
+        file_bytes.begin() + static_cast<std::ptrdiff_t>(
+            cursor + static_cast<std::size_t>(chunk_payload_blob_bytes)));
+    AnimationAPP::LinearRgba16Image decoded_chunk_image;
+    ASSERT_TRUE(AnimationAPP::decode_raster_payload_blob(
+        payload_blob_bytes.data(),
+        payload_blob_bytes.size(),
+        &decoded_chunk_image));
+    EXPECT_EQ(decoded_chunk_image.width, source_image.width);
+    EXPECT_EQ(decoded_chunk_image.height, source_image.height);
+    EXPECT_EQ(decoded_chunk_image.pixels, source_image.pixels);
 
     AnimationAPP::ProjectDocument loaded_document;
     RawSinkContext sink_context;
@@ -1048,7 +1041,7 @@ TEST(ProjectIoTest, SaveWritesCurrentProjectVersionAndLoadRejectsPreviousVersion
     ASSERT_GE(bytes.size(), 16u);
     std::uint32_t version = 0u;
     ASSERT_TRUE(read_u32_le(bytes, 4u, &version));
-    EXPECT_EQ(version, 17u);
+    EXPECT_EQ(version, 18u);
 
     bytes[4] = 15u;
     bytes[5] = 0u;
