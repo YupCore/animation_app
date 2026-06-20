@@ -8,13 +8,12 @@
 //                                         frame_cache.h. This is the "hot"
 //                                         cache that all renderers consult.
 //
-//   2. DiskFrameCache (on disk)       -> persistent .rgba files under
-//                                         %APPDATA%/AnimationAPP/frame_cache/.
-//                                         Backed by LayerPostProcessor for
-//                                         post-effect layer tier results.
+//   2. EffectResultStore (on disk)    -> session-scoped compressed effect
+//                                         result files under the app support
+//                                         area. Backed by LayerPostProcessor
+//                                         for post-effect layer tier results.
 //                                         See rendering/composition/
-//                                         disk_frame_cache.h. Survives
-//                                         process restarts.
+//                                         effect_result_store.h.
 //
 //   3. MediaFrameUploadCache (this)   -> decoded media frames after they have
 //                                         been decoded by MediaDecodeSession
@@ -26,8 +25,8 @@
 //
 // Why three caches? The LRU + byte budget policies differ for each tier:
 // - FrameCache cares about GL resources (FBOs, restore on context loss).
-// - DiskFrameCache cares about .rgba file IO, sharding, and budget eviction
-//   on disk.
+// - EffectResultStore cares about compressed result-file IO, async worker
+//   scheduling, and budget eviction on disk.
 // - MediaFrameUploadCache cares about per-source decode amortization and
 //   the small per-key size of decoded uploads.
 //

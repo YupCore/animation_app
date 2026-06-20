@@ -14,8 +14,8 @@
  * - uid:// checks local cache only (remote fetch/upload deferred)
  *
  * The resolver also owns the app-support cache roots used by media import:
- * brush UID cache, media metadata cache, and raw RGBA disk frame cache.
- * Roots are kept distinct so cleanup of one cannot scrub the others.
+ * brush UID cache and media metadata cache. Roots are kept distinct so
+ * cleanup of one cannot scrub the others.
  */
 
 namespace AnimationAPP {
@@ -83,8 +83,8 @@ public:
     /**
      * @brief Get the brush UID cache directory path.
      *
-     * Used exclusively by the brush asset uid:// scheme. The media cache and
-     * disk frame cache live under their own roots and never reuse this dir.
+     * Used exclusively by the brush asset uid:// scheme. The media cache lives
+     * under its own root and never reuses this dir.
      */
     std::string getCacheDir() const { return m_cacheDir; }
 
@@ -96,15 +96,6 @@ public:
      * `makeDisposableCachePath` so contents stay scrubbable.
      */
     std::string getMediaCacheRoot() const;
-
-    /**
-     * @brief Root directory for raw RGBA post-effect disk frame cache.
-     *
-     * Separate from the media cache so disk frame cleanup can scrub only
-     * frame data without touching media metadata. Always under the app
-     * support area; never reuses the brush UID cache directory.
-     */
-    std::string getDiskFrameCacheRoot() const;
 
     /**
      * @brief Build a disposable cache file path under the given cache root.

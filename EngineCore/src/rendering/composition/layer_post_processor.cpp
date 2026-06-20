@@ -91,6 +91,19 @@ bool raster_source_is_being_drawn(const LayerPostProcessRequest& request) {
   return runtime->paint_workspace->isDrawing();
 }
 
+bool raster_source_uses_live_edit_workspace(
+    const LayerPostProcessRequest& request) {
+  if (!request.raster_source) {
+    return false;
+  }
+  const RasterLayerRuntimeState* runtime = request.raster_source->runtime_state;
+  if (!runtime || !runtime->paint_workspace) {
+    return false;
+  }
+  return runtime->paint_workspace->isDrawing() ||
+         runtime->paint_workspace->needsContinuousRendering();
+}
+
 [[nodiscard]] bool effect_chain_has_temporal_dependency(
     const Layer& layer,
     const EffectPackageIndex* effect_package_index) {
@@ -159,10 +172,17 @@ LayerPostProcessor::LayerPostProcessor(
     EvaluatedEffectsCache* evaluated_effects_cache)
     : m_effect_executor(effect_executor),
       m_effect_package_index(effect_package_index),
-      m_disk_cache(),
+      m_effect_result_store(),
       m_evaluated_effects_cache(evaluated_effects_cache) {}
 
 LayerPostProcessor::~LayerPostProcessor() = default;
+
+void LayerPostProcessor::setEffectResultSessionIdentity(
+    const std::string& session_identity) {
+  EffectResultStoreConfig config;
+  config.session_identity = session_identity;
+  m_effect_result_store.setConfig(std::move(config));
+}
 
 bool LayerPostProcessor::buildLayerContent(
     const LayerPostProcessRequest& request,
@@ -298,11 +318,11 @@ bool LayerPostProcessor::process(
 
 void LayerPostProcessor::shutdown() {
   invalidateEffectRuntimes();
-  m_disk_cache.shutdown();
+  m_effect_result_store.shutdown();
   m_backdrop_capture.destroy();
   m_mask_output.destroy();
   m_mask_scratch.destroy();
-  m_disk_cache_readback.destroy();
+  m_effect_result_readback.destroy();
   m_mask_pass.shutdown();
 }
 
@@ -430,7 +450,7 @@ bool LayerPostProcessor::buildMaskCoverage(
   return true;
 }
 
-bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
+bool LayerPostProcessor::tryLoadEffectResultFromStoreOrLocal(
     const LayerPostProcessRequest& request,
     const Framebuffer* input_framebuffer,
     Framebuffer* cache_write_target,
@@ -445,16 +465,16 @@ bool LayerPostProcessor::tryLoadEffectResultFromDiskCacheOrLocal(
   Framebuffer* disk_target = cache_write_target;
   if (!disk_target) {
     if (!ensure_effect_output_target(
-            m_disk_cache_readback,
-            "LayerEffectDiskCacheReadback",
+            m_effect_result_readback,
+            "LayerEffectResultReadback",
             input_framebuffer->getWidth(),
             input_framebuffer->getHeight())) {
       return false;
     }
-    disk_target = &m_disk_cache_readback;
+    disk_target = &m_effect_result_readback;
   }
 
-  if (!m_disk_cache.loadInto(*request.cache_key, *disk_target)) {
+  if (!m_effect_result_store.tryLoadInto(*request.cache_key, *disk_target)) {
     return false;
   }
   if (request.cache) {
@@ -489,8 +509,11 @@ bool LayerPostProcessor::executeEffectStage(
       effect_chain_has_temporal_dependency(
           *request.layer,
           m_effect_package_index);
+  const bool live_edit_source =
+      raster_source_uses_live_edit_workspace(request);
   const bool force_full_render =
-      disable_cache || debug_force_render_enabled() || temporal_chain;
+      disable_cache || debug_force_render_enabled() || temporal_chain ||
+      live_edit_source;
   Framebuffer* cache_write_target = nullptr;
   if (!force_full_render && request.cache && request.cache_key) {
     if (Framebuffer* cached = request.cache->find(*request.cache_key)) {
@@ -505,7 +528,7 @@ bool LayerPostProcessor::executeEffectStage(
   }
   if (!force_full_render &&
       request.cache_key &&
-      tryLoadEffectResultFromDiskCacheOrLocal(
+      tryLoadEffectResultFromStoreOrLocal(
           request,
           input_framebuffer,
           cache_write_target,
@@ -535,7 +558,10 @@ bool LayerPostProcessor::executeEffectStage(
   }
 
   const Framebuffer* stage_output = effect_result;
-  if (!force_full_render && request.cache_key && cache_write_target) {
+  if (!force_full_render &&
+      applied_effect &&
+      request.cache_key &&
+      cache_write_target) {
     if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
       request.cache->markFilled(*request.cache_key);
       stage_output = cache_write_target;
@@ -546,8 +572,8 @@ bool LayerPostProcessor::executeEffectStage(
       applied_effect &&
       request.cache &&
       request.cache_key &&
-      !raster_source_is_being_drawn(request)) {
-    m_disk_cache.store(*request.cache_key, *stage_output);
+      !live_edit_source) {
+    m_effect_result_store.store(*request.cache_key, *stage_output);
   }
 
   out_stage->output_framebuffer = stage_output;

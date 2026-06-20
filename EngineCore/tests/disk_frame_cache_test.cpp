@@ -3,18 +3,18 @@
 #include "gl_test_fixture.h"
 
 #include "effect_test_packages.h"
-#include "assets/asset_resolver.h"
 #include "project/composition.h"
 #include "project/effect.h"
 #include "project/layer.h"
 #include "project/project_document.h"
-#include "rendering/composition/disk_frame_cache.h"
+#include "rendering/composition/effect_result_store.h"
 #include "rendering/composition/frame_cache.h"
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/effects/effect_executor.h"
 #include "gpu/gl_helpers.h"
 #include "rendering/render_target_desc.h"
 #include "common/utilities.h"
+#include "rendering/raster/paint_layer_runtime.h"
 
 #include <gtest/gtest.h>
 
@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -127,6 +128,51 @@ AnimationAPP::LayerPostProcessRequest make_post_process_request(
     return request;
 }
 
+std::unique_ptr<AnimationAPP::PaintLayerRuntime> make_drawing_workspace(
+    int width,
+    int height) {
+    auto workspace = std::make_unique<AnimationAPP::PaintLayerRuntime>();
+    if (!workspace->initialize(width, height)) {
+        return nullptr;
+    }
+    AnimationAPP::BrushSettings brush;
+    brush.name = "Effect Result Store Test Brush";
+    brush.type = AnimationAPP::BrushType::Standard;
+    brush.blendMode = AnimationAPP::BlendMode::Normal;
+    brush.size = AnimationAPP::ParameterSettings(
+        8.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.opacity = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.flow = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.hardness = AnimationAPP::ParameterSettings(
+        1.0f,
+        AnimationAPP::InputSource::Constant);
+    brush.spacing = AnimationAPP::ParameterSettings(
+        0.05f,
+        AnimationAPP::InputSource::Constant);
+    brush.rotationMode = AnimationAPP::RotationMode::Fixed;
+    brush.color = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+    if (workspace->applyBrushSettings(brush) != 0) {
+        return nullptr;
+    }
+    workspace->beginStroke(AnimationAPP::StrokePoint(
+        glm::vec2(1.0f, 1.0f),
+        0.5f,
+        glm::vec2(0.0f, 0.0f),
+        0.0f,
+        0.0f,
+        0u,
+        0.0));
+    if (!workspace->isDrawing()) {
+        return nullptr;
+    }
+    return workspace;
+}
+
 void upload_top_to_bottom_rgba8(
     AnimationAPP::Framebuffer* framebuffer,
     const std::vector<std::uint8_t>& top_to_bottom_pixels) {
@@ -184,18 +230,32 @@ std::uint64_t total_cache_bytes(const fs::path& root) {
     return total;
 }
 
-fs::path disk_cache_file_path(
-    const fs::path& root,
+fs::path effect_result_file_path(
+    const fs::path& namespaced_root,
     const AnimationAPP::FrameCacheKey& key) {
     const std::string hash = AnimationAPP::frame_cache_key_hash_hex(key);
-    return root / hash.substr(0u, 2u) / (hash + ".rgba");
+    return namespaced_root / hash.substr(0u, 2u) / (hash + ".afxcache");
 }
 
-class DiskFrameCacheGlFixture : public animationapp_test::GlTestFixture {
+bool wait_until(
+    const std::function<bool()>& condition,
+    std::chrono::milliseconds timeout = std::chrono::milliseconds(2000)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (condition()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return condition();
+}
+
+class EffectResultStoreGlFixture : public animationapp_test::GlTestFixture {
 protected:
     void SetUp() override {
         GlTestFixture::SetUp();
-        m_docs_root = unique_folder("disk_frame_cache_test");
+        m_docs_root = unique_folder("effect_result_store_test");
+        m_store_root = m_docs_root / "effect_result_store";
         fs::remove_all(m_docs_root);
         fs::create_directories(m_docs_root);
         AnimationAPP::Utilities::setBasePaths(
@@ -209,16 +269,43 @@ protected:
         GlTestFixture::TearDown();
     }
 
-    fs::path disk_cache_root() const {
-        return fs::path(AnimationAPP::AssetResolver::instance().getDiskFrameCacheRoot());
+    AnimationAPP::EffectResultStoreConfig make_store_config(
+        const std::string& session_identity = "test_session") const {
+        AnimationAPP::EffectResultStoreConfig config;
+        config.root_path = m_store_root.string();
+        config.session_identity = session_identity;
+        return config;
+    }
+
+    fs::path namespaced_root(
+        const std::string& session_identity = "test_session") const {
+        return m_store_root / ("session_" + session_identity);
+    }
+
+    bool wait_for_store_file(
+        const AnimationAPP::FrameCacheKey& key,
+        const std::string& session_identity = "test_session") const {
+        return wait_until([&]() {
+            return fs::exists(effect_result_file_path(namespaced_root(session_identity), key));
+        });
+    }
+
+    bool wait_for_async_load(
+        AnimationAPP::EffectResultStore& store,
+        const AnimationAPP::FrameCacheKey& key,
+        AnimationAPP::Framebuffer* target) {
+        return wait_until([&]() {
+            return target != nullptr && store.tryLoadInto(key, *target);
+        });
     }
 
     fs::path m_docs_root;
+    fs::path m_store_root;
 };
 
-TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {
-    AnimationAPP::DiskFrameCache cache;
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, RoundTripPreservesTopToBottomPixels) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultSource", 4, 3);
     const std::vector<std::uint8_t> expected = {
         255u,  0u,  0u, 255u,   0u, 255u,  0u, 255u,   0u,  0u, 255u, 255u, 255u, 255u, 255u, 255u,
          32u, 64u, 96u, 255u, 128u, 32u, 16u, 255u, 200u, 10u, 90u, 255u,  20u, 40u, 60u, 255u,
@@ -227,36 +314,40 @@ TEST_F(DiskFrameCacheGlFixture, RoundTripPreservesTopToBottomPixels) {
     upload_top_to_bottom_rgba8(&source, expected);
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(11u);
-    ASSERT_TRUE(cache.store(key, source));
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(key));
 
-    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("DiskCacheTarget", 4, 3);
-    ASSERT_TRUE(cache.loadInto(key, target));
+    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("EffectResultTarget", 4, 3);
+    ASSERT_TRUE(wait_for_async_load(store, key, &target));
     EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
-    EXPECT_TRUE(fs::exists(disk_cache_file_path(disk_cache_root(), key)));
+    EXPECT_TRUE(fs::exists(effect_result_file_path(namespaced_root(), key)));
 }
 
-TEST_F(DiskFrameCacheGlFixture, RevisionChangeMissesExistingEntry) {
-    AnimationAPP::DiskFrameCache cache;
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheRevisionSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, RevisionChangeMissesExistingEntry) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultRevisionSource", 4, 3);
     upload_top_to_bottom_rgba8(
         &source,
         std::vector<std::uint8_t>(4u * 3u * 4u, 77u));
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(12u);
-    ASSERT_TRUE(cache.store(key, source));
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(key));
 
     AnimationAPP::FrameCacheKey stale = key;
     stale.effect_revision += 1u;
 
-    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("DiskCacheRevisionTarget", 4, 3);
-    EXPECT_FALSE(cache.loadInto(stale, target));
+    AnimationAPP::Framebuffer target = make_rgba8_framebuffer("EffectResultRevisionTarget", 4, 3);
+    EXPECT_FALSE(store.tryLoadInto(stale, target));
 }
 
-TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
-    const fs::path root = disk_cache_root();
-    AnimationAPP::DiskFrameCache cache(
-        AnimationAPP::DiskFrameCacheConfig{260u, root.string()});
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheBudgetSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, CleanupKeepsDiskUsageWithinBudget) {
+    const std::string session_identity = "budget_session";
+    const fs::path root = namespaced_root(session_identity);
+    AnimationAPP::EffectResultStoreConfig config = make_store_config(session_identity);
+    config.max_bytes = 260u;
+    AnimationAPP::EffectResultStore store(config);
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultBudgetSource", 4, 3);
     upload_top_to_bottom_rgba8(
         &source,
         std::vector<std::uint8_t>(4u * 3u * 4u, 99u));
@@ -265,15 +356,18 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
     AnimationAPP::FrameCacheKey key_b = make_post_effect_key(22u);
     AnimationAPP::FrameCacheKey key_c = make_post_effect_key(23u);
 
-    ASSERT_TRUE(cache.store(key_a, source));
+    ASSERT_TRUE(store.store(key_a, source));
+    ASSERT_TRUE(wait_for_store_file(key_a, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    ASSERT_TRUE(cache.store(key_b, source));
+    ASSERT_TRUE(store.store(key_b, source));
+    ASSERT_TRUE(wait_for_store_file(key_b, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    ASSERT_TRUE(cache.store(key_c, source));
+    ASSERT_TRUE(store.store(key_c, source));
+    ASSERT_TRUE(wait_for_store_file(key_c, session_identity));
 
-    const fs::path path_a = disk_cache_file_path(root, key_a);
-    const fs::path path_b = disk_cache_file_path(root, key_b);
-    const fs::path path_c = disk_cache_file_path(root, key_c);
+    const fs::path path_a = effect_result_file_path(root, key_a);
+    const fs::path path_b = effect_result_file_path(root, key_b);
+    const fs::path path_c = effect_result_file_path(root, key_c);
 
     EXPECT_FALSE(fs::exists(path_a));
     EXPECT_TRUE(fs::exists(path_b));
@@ -282,25 +376,26 @@ TEST_F(DiskFrameCacheGlFixture, CleanupKeepsDiskUsageWithinBudget) {
 }
 
 
-TEST_F(DiskFrameCacheGlFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
-    AnimationAPP::DiskFrameCache cache;
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheFloatSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultFloatSource", 4, 3);
     upload_top_to_bottom_rgba8(
         &source,
         std::vector<std::uint8_t>(4u * 3u * 4u, 44u));
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(24u);
-    ASSERT_TRUE(cache.store(key, source));
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(key));
 
     AnimationAPP::Framebuffer red_target;
     ASSERT_TRUE(red_target.create(
-        "DiskCacheRedTarget",
+        "EffectResultRedTarget",
         AnimationAPP::make_scratch_desc(4, 3, false)));
-    EXPECT_FALSE(cache.loadInto(key, red_target));
+    EXPECT_FALSE(store.tryLoadInto(key, red_target));
 }
 
-TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCacheMiss) {
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCachePostProcessSource", 5, 5);
+TEST_F(EffectResultStoreGlFixture, StoreReloadsIntoRuntimeCacheAfterMemoryMiss) {
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultPostProcessSource", 5, 5);
     upload_top_to_bottom_rgba8(
         &source,
         {
@@ -316,10 +411,6 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     AnimationAPP::Effect effect = make_fast_blur_effect(2.0f, 2.0f, true, 1.0f);
     layer.effect_stack.add(effect);
 
-    AnimationAPP::FrameCache cache_a;
-    ASSERT_TRUE(cache_a.initialize(make_cache_config()));
-    cache_a.beginFrameTick();
-
     AnimationAPP::EffectPackageIndex effect_package_index =
         animationapp_test::make_effect_package_index();
     AnimationAPP::EffectExecutor effect_executor;
@@ -327,6 +418,11 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
     AnimationAPP::LayerPostProcessor processor_a(
         &effect_executor,
         &effect_package_index);
+    processor_a.effectResultStore().setConfig(make_store_config());
+
+    AnimationAPP::FrameCache cache_a;
+    ASSERT_TRUE(cache_a.initialize(make_cache_config()));
+    cache_a.beginFrameTick();
 
     AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
     key.output_width = 5u;
@@ -338,27 +434,29 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskAfterMemoryCach
         nullptr));
     ASSERT_NE(output_a, nullptr);
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*output_a);
+    ASSERT_TRUE(wait_for_store_file(key));
 
     processor_a.shutdown();
     effect_executor.shutdown();
 
+    AnimationAPP::EffectResultStore store(make_store_config());
     AnimationAPP::FrameCache cache_b;
     ASSERT_TRUE(cache_b.initialize(make_cache_config()));
     cache_b.beginFrameTick();
 
-    AnimationAPP::LayerPostProcessor processor_b;
-    const AnimationAPP::Framebuffer* output_b = nullptr;
-    ASSERT_TRUE(processor_b.process(
-        make_post_process_request(&layer, &source, &cache_b, &key),
-        &output_b,
-        nullptr));
-    ASSERT_NE(output_b, nullptr);
-    EXPECT_EQ(read_top_to_bottom_rgba8(*output_b), expected);
-    ASSERT_NE(cache_b.find(key), nullptr);
+    AnimationAPP::Framebuffer* write_target =
+        cache_b.acquireWriteTarget(key, 5, 5);
+    ASSERT_NE(write_target, nullptr);
+    ASSERT_TRUE(wait_for_async_load(store, key, write_target));
+    ASSERT_TRUE(cache_b.markFilled(key));
+
+    AnimationAPP::Framebuffer* cached = cache_b.find(key);
+    ASSERT_NE(cached, nullptr);
+    EXPECT_EQ(read_top_to_bottom_rgba8(*cached), expected);
 }
 
-TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeCache) {
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheNoRamCacheSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, LayerPostProcessorReloadsFromStoreWithoutRuntimeCache) {
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultNoRamCacheSource", 4, 3);
     upload_top_to_bottom_rgba8(
         &source,
         {
@@ -384,6 +482,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
     AnimationAPP::LayerPostProcessor writer(
         &effect_executor,
         &effect_package_index);
+    writer.effectResultStore().setConfig(make_store_config());
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
     const AnimationAPP::Framebuffer* written_output = nullptr;
@@ -393,23 +492,32 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorReloadsFromDiskWithoutRuntimeC
         nullptr));
     ASSERT_NE(written_output, nullptr);
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*written_output);
+    ASSERT_TRUE(wait_for_store_file(key));
 
+    AnimationAPP::LayerPostProcessor reader_without_cache(
+        &effect_executor,
+        &effect_package_index);
+    reader_without_cache.effectResultStore().setConfig(make_store_config());
+    const AnimationAPP::Framebuffer* disk_output = nullptr;
+    ASSERT_TRUE(wait_until([&]() {
+        if (!reader_without_cache.process(
+                make_post_process_request(&layer, &source, nullptr, &key),
+                &disk_output,
+                nullptr) ||
+            disk_output == nullptr) {
+            return false;
+        }
+        return read_top_to_bottom_rgba8(*disk_output) == expected;
+    }));
+    ASSERT_NE(disk_output, nullptr);
+    reader_without_cache.shutdown();
     writer.shutdown();
     effect_executor.shutdown();
-
-    AnimationAPP::LayerPostProcessor reader_without_cache;
-    const AnimationAPP::Framebuffer* disk_output = nullptr;
-    ASSERT_TRUE(reader_without_cache.process(
-        make_post_process_request(&layer, &source, nullptr, &key),
-        &disk_output,
-        nullptr));
-    ASSERT_NE(disk_output, nullptr);
-    EXPECT_EQ(read_top_to_bottom_rgba8(*disk_output), expected);
 }
 
-TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRuntimeCache) {
-    const fs::path root = disk_cache_root();
-    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("DiskCacheWriteGateSource", 4, 3);
+TEST_F(EffectResultStoreGlFixture, LayerPostProcessorDoesNotWriteStoreWithoutRuntimeCache) {
+    const fs::path root = namespaced_root();
+    AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultWriteGateSource", 4, 3);
     upload_top_to_bottom_rgba8(
         &source,
         std::vector<std::uint8_t>(4u * 3u * 4u, 180u));
@@ -421,7 +529,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
     layer.effect_stack.add(effect);
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
-    const fs::path path = disk_cache_file_path(root, key);
+    const fs::path path = effect_result_file_path(root, key);
     std::error_code ec;
     fs::remove(path, ec);
 
@@ -432,6 +540,7 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
     AnimationAPP::LayerPostProcessor processor(
         &effect_executor,
         &effect_package_index);
+    processor.effectResultStore().setConfig(make_store_config());
 
     const AnimationAPP::Framebuffer* output = nullptr;
     ASSERT_TRUE(processor.process(
@@ -439,10 +548,90 @@ TEST_F(DiskFrameCacheGlFixture, LayerPostProcessorDoesNotWriteDiskCacheWithoutRu
         &output,
         nullptr));
     ASSERT_NE(output, nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_FALSE(fs::exists(path));
 }
 
-TEST_F(DiskFrameCacheGlFixture, FlippedReadbackTwiceKeepsReturningSamePixels) {
+TEST_F(EffectResultStoreGlFixture, LayerPostProcessorBypassesStoreWhileRasterSourceIsBeingDrawn) {
+    AnimationAPP::Framebuffer stored_source = make_rgba8_framebuffer("EffectResultStoredSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &stored_source,
+        std::vector<std::uint8_t>{
+            255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u,
+            255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u,
+            255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u, 255u, 0u, 0u, 255u,
+        });
+    AnimationAPP::Framebuffer live_source = make_rgba8_framebuffer("EffectResultLiveSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &live_source,
+        std::vector<std::uint8_t>{
+            0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u,
+            0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u,
+            0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u, 0u, 255u,
+        });
+
+    AnimationAPP::Layer layer;
+    layer.id = 81u;
+    layer.kind = AnimationAPP::LayerKind::Raster;
+    layer.effect_stack.add(make_color_multiply_effect(0.0f, 1.0f, 0.0f, 1.0f));
+
+    AnimationAPP::EffectPackageIndex effect_package_index =
+        animationapp_test::make_effect_package_index();
+    AnimationAPP::EffectExecutor effect_executor;
+    ASSERT_TRUE(effect_executor.initialize());
+
+    AnimationAPP::LayerPostProcessor writer(
+        &effect_executor,
+        &effect_package_index);
+    writer.effectResultStore().setConfig(make_store_config());
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(layer.id);
+    const AnimationAPP::Framebuffer* written_output = nullptr;
+    ASSERT_TRUE(writer.process(
+        make_post_process_request(&layer, &stored_source, nullptr, &key),
+        &written_output,
+        nullptr));
+    ASSERT_NE(written_output, nullptr);
+    ASSERT_TRUE(writer.effectResultStore().store(key, *written_output));
+    ASSERT_TRUE(wait_for_store_file(key));
+
+    AnimationAPP::RasterLayerRuntimeState runtime_state;
+    runtime_state.paint_workspace = make_drawing_workspace(4, 3);
+    ASSERT_NE(runtime_state.paint_workspace, nullptr);
+
+    AnimationAPP::RasterLayerSourceResult raster_source;
+    raster_source.layer = &layer;
+    raster_source.runtime_state = &runtime_state;
+    raster_source.identity.layer_id = layer.id;
+    raster_source.identity.drawing_id = 910u;
+
+    AnimationAPP::LayerPostProcessRequest request =
+        make_post_process_request(&layer, &live_source, nullptr, &key);
+    request.raster_source = &raster_source;
+
+    AnimationAPP::LayerPostProcessor reader(
+        &effect_executor,
+        &effect_package_index);
+    reader.effectResultStore().setConfig(make_store_config());
+
+    const AnimationAPP::Framebuffer* output = nullptr;
+    ASSERT_TRUE(reader.process(request, &output, nullptr));
+    ASSERT_NE(output, nullptr);
+
+    const std::vector<std::uint8_t> pixels = read_top_to_bottom_rgba8(*output);
+    for (std::size_t i = 0; i < pixels.size(); i += 4u) {
+        EXPECT_EQ(pixels[i + 0u], 0u);
+        EXPECT_EQ(pixels[i + 1u], 255u);
+        EXPECT_EQ(pixels[i + 2u], 0u);
+        EXPECT_EQ(pixels[i + 3u], 255u);
+    }
+
+    reader.shutdown();
+    writer.shutdown();
+    effect_executor.shutdown();
+}
+
+TEST_F(EffectResultStoreGlFixture, FlippedReadbackTwiceKeepsReturningSamePixels) {
     // Calls the flipped-blit helper twice on the same source/dst FBOs
     // and checks that the second call still returns the source pixels.
     // This guards against state leaks in the helper when readback
@@ -471,7 +660,7 @@ TEST_F(DiskFrameCacheGlFixture, FlippedReadbackTwiceKeepsReturningSamePixels) {
     EXPECT_EQ(second, pixels);
 }
 
-TEST_F(DiskFrameCacheGlFixture, FlippedReadbackReturnsDisplayTopToBottom) {
+TEST_F(EffectResultStoreGlFixture, FlippedReadbackReturnsDisplayTopToBottom) {
     // Render four distinct colors top-to-bottom into a 4x1 source FBO,
     // then read it back through the flipped-blit helper. The result
     // should be the same top-to-bottom order with a single readback

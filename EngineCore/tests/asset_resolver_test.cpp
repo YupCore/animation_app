@@ -50,7 +50,7 @@ void writeBytes(const fs::path& file, const std::string& data) {
 
 }  // namespace
 
-TEST(AssetResolverTest, MediaAndFrameCacheRootsLiveUnderInjectedDocsBaseAndStayDistinct) {
+TEST(AssetResolverTest, MediaCacheRootLivesUnderInjectedDocsBase) {
     const fs::path root =
         fs::temp_directory_path() / "animation_app_asset_resolver_test_cache_roots";
     fs::remove_all(root);
@@ -59,18 +59,14 @@ TEST(AssetResolverTest, MediaAndFrameCacheRootsLiveUnderInjectedDocsBaseAndStayD
 
     auto& resolver = AssetResolver::instance();
     const std::string mediaRoot = resolver.getMediaCacheRoot();
-    const std::string frameRoot = resolver.getDiskFrameCacheRoot();
 
     EXPECT_EQ(mediaRoot, normalizedExpected(root, "media_cache"));
-    EXPECT_EQ(frameRoot, normalizedExpected(root, "frame_cache"));
     EXPECT_TRUE(fs::exists(root / "AnimationAPP" / "media_cache"));
-    EXPECT_TRUE(fs::exists(root / "AnimationAPP" / "frame_cache"));
-    EXPECT_NE(mediaRoot, frameRoot);
 
     fs::remove_all(root);
 }
 
-TEST(AssetResolverTest, MediaAndFrameCacheRootsDoNotReuseBrushCacheDir) {
+TEST(AssetResolverTest, MediaCacheRootDoesNotReuseBrushCacheDir) {
     const fs::path root =
         fs::temp_directory_path() / "animation_app_asset_resolver_test_distinct";
     fs::remove_all(root);
@@ -84,17 +80,12 @@ TEST(AssetResolverTest, MediaAndFrameCacheRootsDoNotReuseBrushCacheDir) {
     const std::string brushRootExpected =
         AnimationAPP::Utilities::getPrefDir("brush_cache/");
     const std::string mediaRoot = resolver.getMediaCacheRoot();
-    const std::string frameRoot = resolver.getDiskFrameCacheRoot();
 
     EXPECT_FALSE(brushRootExpected.empty());
     EXPECT_FALSE(mediaRoot.empty());
-    EXPECT_FALSE(frameRoot.empty());
     EXPECT_NE(brushRootExpected, mediaRoot);
-    EXPECT_NE(brushRootExpected, frameRoot);
-    EXPECT_NE(mediaRoot, frameRoot);
 
     EXPECT_NE(mediaRoot.find("media_cache"), std::string::npos);
-    EXPECT_NE(frameRoot.find("frame_cache"), std::string::npos);
     EXPECT_NE(brushRootExpected.find("brush_cache"), std::string::npos);
 
     fs::remove_all(root);

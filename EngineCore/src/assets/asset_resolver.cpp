@@ -14,7 +14,6 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kMediaCacheSubdir[] = "media_cache/";
-constexpr char kDiskFrameCacheSubdir[] = "frame_cache/";
 
 bool isHexCharOnly(const std::string& s) {
     if (s.empty()) return false;
@@ -48,9 +47,9 @@ AssetResolver& AssetResolver::instance() {
 }
 
 AssetResolver::AssetResolver() {
-    // Initialize brush UID cache directory; media cache and disk frame cache
-    // roots resolve on demand so test fixtures can swap docs base path between
-    // calls without needing to rebuild the singleton.
+    // Initialize brush UID cache directory; media cache roots resolve on
+    // demand so test fixtures can swap docs base path between calls without
+    // needing to rebuild the singleton.
     m_cacheDir = Utilities::getPrefDir("cache/");
 
     // Build initial cache index from disk
@@ -97,10 +96,6 @@ std::string AssetResolver::getCachePath(const std::string& uid) const {
 
 std::string AssetResolver::getMediaCacheRoot() const {
     return Utilities::getPrefDir(kMediaCacheSubdir);
-}
-
-std::string AssetResolver::getDiskFrameCacheRoot() const {
-    return Utilities::getPrefDir(kDiskFrameCacheSubdir);
 }
 
 std::string AssetResolver::makeDisposableCachePath(

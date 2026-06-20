@@ -1,0 +1,112 @@
+#pragma once
+
+#include "gpu/framebuffer.h"
+#include "rendering/composition/frame_cache.h"
+#include "rendering/presentation/readback_buffer.h"
+
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace AnimationAPP {
+
+struct EffectResultStoreConfig {
+    std::uint64_t max_bytes = 1024ull * 1024ull * 1024ull;
+    std::string root_path;
+    std::string session_identity;
+};
+
+class EffectResultStore {
+public:
+    explicit EffectResultStore(EffectResultStoreConfig config = {});
+    ~EffectResultStore();
+
+    void setConfig(EffectResultStoreConfig config);
+
+    bool tryLoadInto(const FrameCacheKey& key, Framebuffer& target);
+    bool store(const FrameCacheKey& key, const Framebuffer& source);
+
+    void trimToBudget();
+    void shutdown();
+
+private:
+    struct CacheFileEntry {
+        std::string path;
+        std::uint64_t size_bytes = 0u;
+        std::int64_t last_write_ns = 0;
+    };
+
+    struct CompletedRead {
+        FrameCacheKey key;
+        std::uint32_t width = 0u;
+        std::uint32_t height = 0u;
+        std::vector<std::uint8_t> pixels_top_to_bottom;
+    };
+
+    enum class JobKind : std::uint8_t {
+        Load = 0u,
+        Store = 1u,
+        Trim = 2u,
+    };
+
+    struct Job {
+        JobKind kind = JobKind::Load;
+        FrameCacheKey key;
+        std::uint32_t width = 0u;
+        std::uint32_t height = 0u;
+        std::vector<std::uint8_t> pixels_top_to_bottom;
+    };
+
+    void startWorkerIfNeeded();
+    void stopWorker();
+    void workerMain();
+    bool tryPopJob(Job* out_job);
+    void enqueueJob(Job job);
+
+    std::string resolveRootPath() const;
+    std::string cachePathForKey(const FrameCacheKey& key) const;
+    std::vector<CacheFileEntry> scanEntries(const std::string& root) const;
+    void cleanupForBudget(
+        const std::string& root,
+        std::uint64_t incoming_bytes,
+        const std::string& keep_path) const;
+    void processLoadJob(const Job& job);
+    void processStoreJob(const Job& job);
+    void processTrimJob();
+
+    bool writeFile(
+        const std::string& path,
+        const void* header_bytes,
+        std::size_t header_byte_count,
+        const std::uint8_t* payload_bytes,
+        std::size_t payload_byte_count) const;
+    bool uploadTopToBottomRgba8(
+        const std::vector<std::uint8_t>& pixels,
+        int width,
+        int height,
+        Framebuffer& target);
+    void releaseScratchStorage();
+
+    EffectResultStoreConfig m_config;
+    ReadbackBuffer m_readback_scratch;
+    std::vector<std::uint8_t> m_readback_byte_scratch;
+    std::vector<std::uint8_t> m_upload_byte_scratch;
+    std::vector<float> m_upload_float_scratch;
+
+    mutable std::mutex m_mutex;
+    std::condition_variable m_cv;
+    std::thread m_worker;
+    std::deque<Job> m_jobs;
+    std::unordered_set<std::uint64_t> m_pending_reads;
+    std::unordered_set<std::uint64_t> m_pending_writes;
+    std::unordered_map<std::uint64_t, CompletedRead> m_completed_reads;
+    bool m_stop_worker = false;
+};
+
+} // namespace AnimationAPP

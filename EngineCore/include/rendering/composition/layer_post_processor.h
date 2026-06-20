@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rendering/composition/disk_frame_cache.h"
+#include "rendering/composition/effect_result_store.h"
 #include "rendering/composition/layer_mask_pass.h"
 #include "project/effect_package_index.h"
 #include "project/layer.h"
@@ -11,6 +11,7 @@
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -90,7 +91,7 @@ private:
         int width,
         int height,
         PreparedMaskCoverage* out_coverage);
-    bool tryLoadEffectResultFromDiskCacheOrLocal(
+    bool tryLoadEffectResultFromStoreOrLocal(
         const LayerPostProcessRequest& request,
         const Framebuffer* input_framebuffer,
         Framebuffer* cache_write_target,
@@ -142,18 +143,19 @@ private:
     void pruneLayerEffectInstances(const Layer& layer);
 
 public:
-    DiskFrameCache& diskCache() { return m_disk_cache; }
-    const DiskFrameCache& diskCache() const { return m_disk_cache; }
+    void setEffectResultSessionIdentity(const std::string& session_identity);
+    EffectResultStore& effectResultStore() { return m_effect_result_store; }
+    const EffectResultStore& effectResultStore() const { return m_effect_result_store; }
 
 private:
     EffectExecutor* m_effect_executor = nullptr;
     const EffectPackageIndex* m_effect_package_index = nullptr;
-    DiskFrameCache m_disk_cache;
+    EffectResultStore m_effect_result_store;
     LayerMaskPass m_mask_pass;
     Framebuffer m_backdrop_capture;
     Framebuffer m_mask_output;
     Framebuffer m_mask_scratch;
-    Framebuffer m_disk_cache_readback;
+    Framebuffer m_effect_result_readback;
     // Non-owning. When set, evaluate_layer_effects() lookups inside
     // executeEffectChain() are routed through this cache instead of
     // allocating a fresh vector per layer per frame.

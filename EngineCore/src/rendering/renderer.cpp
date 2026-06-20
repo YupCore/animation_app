@@ -412,6 +412,8 @@ bool Renderer::renderActiveCompositionFrame()
             bypass_cache_for_live_edit ? RasterProxyLevel::Full : m_viewportProxyLevel);
     std::uint64_t frame_budget_us = 0u;
     activeCompositionFrameIntervalUs(&frame_budget_us);
+    m_compositionRenderer.setEffectResultSessionIdentity(
+        m_projectSession.payloadSessionIdentity());
 
     CompositionRenderRequest request;
     request.document = &m_projectSession.m_projectDocument;

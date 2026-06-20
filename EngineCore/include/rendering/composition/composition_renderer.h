@@ -15,6 +15,7 @@
 #include "rendering/raster/raster_layer_renderer.h"
 #include "rendering/raster/raster_layer_source_resolver.h"
 
+#include <string>
 #include <vector>
 
 namespace AnimationAPP {
@@ -94,6 +95,7 @@ public:
     MediaSourceResolver& mediaSourceResolver() { return m_media_source_resolver; }
     void reloadMediaShaders();
     void invalidateEffectRuntimes();
+    void setEffectResultSessionIdentity(const std::string& session_identity);
     void setPreviewFrameDropPolicy(bool allow_frame_drop);
     void setPreviewPlaybackActive(bool active);
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);

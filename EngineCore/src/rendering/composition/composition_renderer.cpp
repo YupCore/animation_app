@@ -897,6 +897,11 @@ void CompositionRenderer::invalidateEffectRuntimes() {
     m_layer_post_processor.invalidateEffectRuntimes();
 }
 
+void CompositionRenderer::setEffectResultSessionIdentity(
+    const std::string& session_identity) {
+    m_layer_post_processor.setEffectResultSessionIdentity(session_identity);
+}
+
 void CompositionRenderer::setPreviewFrameDropPolicy(bool allow_frame_drop) {
     m_media_source_resolver.setPreviewFrameDropPolicy(allow_frame_drop);
 }
