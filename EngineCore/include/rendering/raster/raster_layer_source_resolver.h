@@ -39,6 +39,7 @@ public:
     bool resolveCurrentFramebuffer(
         std::size_t render_depth,
         const RasterLayerSourceResult& source,
+        std::uint32_t quality_tier,
         bool allow_invalid_workspace_source,
         const Framebuffer** out_source_framebuffer);
     bool resolveDrawingFramebuffer(
@@ -47,6 +48,7 @@ public:
         std::uint32_t composition_id,
         std::uint32_t layer_id,
         DrawingId drawing_id,
+        std::uint32_t quality_tier,
         bool allow_invalid_workspace_source,
         const Framebuffer** out_source_framebuffer);
 
@@ -58,6 +60,7 @@ private:
         const RasterLayerRuntimeState& runtime,
         std::uint32_t layer_id,
         DrawingId drawing_id,
+        std::uint32_t quality_tier,
         bool allow_invalid_workspace_source,
         const Framebuffer** out_source_framebuffer);
 

@@ -84,6 +84,16 @@ bool Renderer::setViewportSamplingMode(ViewportSamplingMode mode)
     return true;
 }
 
+bool Renderer::setViewportProxyLevel(RasterProxyLevel level)
+{
+    if (m_viewportProxyLevel == level) {
+        return true;
+    }
+    m_viewportProxyLevel = level;
+    requestCompositionRender();
+    return true;
+}
+
 bool Renderer::setTransformOverlaySettings(
     const EngineTransformOverlaySettings& settings)
 {

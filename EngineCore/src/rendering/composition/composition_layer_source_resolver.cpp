@@ -1,12 +1,10 @@
 #include "rendering/composition/composition_layer_source_resolver.h"
 
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
 #include "rendering/visual_transform.h"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
 #include <utility>
 
 namespace AnimationAPP {
@@ -91,14 +89,23 @@ bool CompositionLayerSourceResolver::resolveLayer(
 
 Framebuffer* CompositionLayerSourceResolver::acquireRenderTarget(
     std::size_t recursion_depth,
-    const Composition& source_composition) {
+    const Composition& source_composition,
+    std::uint32_t quality_tier) {
+    const RasterProxyLevel proxy_level =
+        raster_proxy_level_from_quality_tier(quality_tier);
+    const int target_width = static_cast<int>(raster_proxy_dimension(
+        source_composition.width,
+        proxy_level));
+    const int target_height = static_cast<int>(raster_proxy_dimension(
+        source_composition.height,
+        proxy_level));
     return ensure_depth_framebuffer(
         m_output_by_depth,
         recursion_depth,
         "CompositionLayerOutput",
         make_composition_output_desc(
-            static_cast<int>(source_composition.width),
-            static_cast<int>(source_composition.height)));
+            target_width,
+            target_height));
 }
 
 void CompositionLayerSourceResolver::reserveDepth(std::size_t depth_count) {

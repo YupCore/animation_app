@@ -111,6 +111,7 @@ bool resolve_layer_mask_source_inputs(
         if (!source_resolver.resolveCurrentFramebuffer(
                 render_depth,
                 mask_source,
+                quality_tier,
                 false,
                 &resolved_mask_framebuffer)) {
             continue;

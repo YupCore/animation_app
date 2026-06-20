@@ -146,6 +146,7 @@ bool RasterLayerRenderer::renderLayer(
     if (!m_source_resolver->resolveCurrentFramebuffer(
             request.render_depth,
             source,
+            request.quality_tier,
             false,
             &resolved_source)) {
         return false;
@@ -264,6 +265,7 @@ bool RasterLayerRenderer::buildOverlayOutput(
             source.identity.composition_id,
             source.identity.layer_id,
             overlay.drawing_id,
+            0u,
             true,
             &overlay_source)) {
         if (onion_skin_debug_enabled()) {

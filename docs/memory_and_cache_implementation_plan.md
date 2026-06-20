@@ -90,9 +90,12 @@ After this plan, the intended contract should be:
 ### Proxy contract
 
 - Preview fidelity is explicit: full, half, third, quarter.
-- Proxy identity is part of cache keys and render requests.
-- Proxy data is derived from full-res payload truth, not independently editable.
-- Proxy persistence should extend the same raster payload container namespace, not invent a second proxy-only file format.
+- `quality_tier` is the cross-render contract for those preview fidelity levels.
+- Proxy identity is part of render requests and cache keys, but not every layer kind needs a stored proxy payload.
+- Raster payload proxies are one source-specific optimization for raster layers only.
+- Adjustment layers, nested compositions, and other non-raster layer kinds participate by rendering and caching at the requested `quality_tier`, not by inventing fake payload-proxy storage.
+- Proxy data is derived from full-res raster payload truth and is never independently editable.
+- Raster proxy persistence should extend the same raster payload container namespace, not invent a second proxy-only file format.
 
 ### Cache contract
 
@@ -255,7 +258,7 @@ Implement the fixed bit-depth contract before proxies and caches build on the wr
 
 ### Objective
 
-Implement real half/third/quarter proxies as first-class runtime and persistence concepts.
+Make preview quality explicit across the whole composition renderer, and implement raster payload proxies only where raster sources actually benefit.
 
 ### Scope
 
@@ -268,39 +271,54 @@ Implement real half/third/quarter proxies as first-class runtime and persistence
 - Keep proxy selection and sampling selection as separate controls:
   - proxy level chooses render resolution contract;
   - sampling mode chooses how that resolved image is presented.
-- Add proxy storage to `RasterPayloadStore` using the same tile-aware compressed payload contract as full-res data:
+- Make `quality_tier` the real cross-render contract:
+  - composition render requests carry it explicitly;
+  - nested composition renders inherit it explicitly;
+  - raster, media, composition, and adjustment layer renderers all receive it explicitly;
+  - thumbnail and scaled-preview paths resolve against it explicitly.
+- Add raster proxy storage to `RasterPayloadStore` using the same tile-aware compressed payload contract as full-res raster data:
   - same container namespace;
   - same top-to-bottom row order;
   - same tile-native addressing;
   - same byte-shuffled + LZ4-aware encoding discipline, using `RGBA8`.
-- Add proxy residency to runtime:
+- Add raster proxy residency to runtime:
   - proxy tile sets or full proxy images;
   - dirty propagation from full-res payload changes.
-- Build proxies from dirty full-res tiles only.
-- Add viewport/render request proxy selection based on visible scale and preview mode.
-- Add thumbnail and media-panel consumers to prefer quarter/third proxies instead of asking full-res paths to downscale every time.
+- Build raster proxies from dirty full-res tiles only.
+- Keep non-raster layer kinds out of payload-proxy storage:
+  - adjustment layers do not get proxy payloads;
+  - nested compositions do not get proxy payloads;
+  - media layers do not get shoehorned into raster payload proxies.
+- For non-raster layer kinds, the phase-3 requirement is quality-aware rendering, not proxy-payload persistence:
+  - adjustment/effect stages render against the requested preview fidelity;
+  - nested compositions render at the requested preview fidelity;
+  - media sources later may add their own source-side scaling/caching, but not through `RasterPayloadStore`.
+- Add viewport/render request quality-tier selection based on visible scale and preview mode.
+- Add thumbnail and media-panel consumers to prefer raster quarter/third proxies where the source is a raster payload instead of asking full-res paths to downscale every time.
 
 ### Required Code Changes
 
-- `FrameCacheKey.quality_tier` in [frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/composition/frame_cache.h:17) must stop being passive metadata and become real proxy identity.
-- Composition render requests must carry selected proxy level explicitly.
-- `RasterLayerSourceResolver` and any source renderers touching raster payloads must resolve the requested proxy contract directly.
-- Proxy payload sections must reuse the existing raster payload container extension seam rather than adding a parallel proxy blob format.
-- Proxy payload implementation should use `RGBA8`.
+- `FrameCacheKey.quality_tier` in [frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/composition/frame_cache.h:17) must stop being passive metadata and become the real preview-fidelity key across the renderer.
+- Composition render requests and nested composition requests must carry selected preview fidelity explicitly.
+- `RasterLayerSourceResolver` and raster thumbnail/presentation paths must resolve raster proxy payloads directly when the requested `quality_tier` allows it.
+- Composition-layer, media-layer, mask, and adjustment/effect paths must honor `quality_tier` directly even when they do not use raster proxy payloads.
+- Raster proxy payload sections must reuse the existing raster payload container extension seam rather than adding a parallel proxy blob format.
+- Raster proxy payload implementation should use `RGBA8`.
 
 ### Exit Criteria
 
-- Viewport preview can render at full, half, third, and quarter fidelity without inventing ad hoc scale paths.
-- Proxy selection is deterministic and part of render/cache keys.
-- Dirty edits invalidate and rebuild only affected proxy regions.
-- Thumbnail and scaled-preview paths stop depending on full-res payload data for every request.
+- Viewport preview can render at full, half, third, and quarter fidelity across mixed layer stacks without inventing ad hoc scale paths.
+- Preview fidelity selection is deterministic and part of render/cache keys.
+- Dirty raster edits invalidate and rebuild only affected raster proxy regions.
+- Thumbnail and raster scaled-preview paths stop depending on full-res raster payload data for every request.
+- Non-raster layers participate through the same `quality_tier` render contract rather than through disconnected proxy-specific code paths.
 - Old "responsive preview but still conceptually full-res only" behavior is removed.
 
 ## Phase 4 — Preview Cache Rewrite
 
 ### Objective
 
-Replace the current fragmented preview-cache behavior with one cost-aware preview cache contract.
+Replace the current fragmented preview behavior with one quality-tier-aware composition preview cache contract.
 
 ### Scope
 
@@ -327,16 +345,23 @@ Replace the current fragmented preview-cache behavior with one cost-aware previe
   - structural/content/effect revisions.
 - Any disk-backed preview payloads introduced later must not regress to raw interleaved frame dumps; they should reuse the established LZ4-aware storage conventions where persistence is needed.
 - Preview cache entries should default to `RGBA8`; do not promote them to high precision unless a measured artifact forces it.
+- Treat composition preview cache as the primary reuse mechanism for non-raster preview work:
+  - nested composition results;
+  - adjustment-layer/effect-heavy preview results;
+  - mixed-layer preview frames that do not map to any durable raster payload proxy.
+- Do not try to force adjustment layers or nested compositions into payload-proxy storage just to satisfy preview reuse. Their reusable unit is the rendered frame/result at a given `quality_tier`.
 
 ### Required Code Changes
 
 - Rewrite `FrameCacheConfig` and default policy in [frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/composition/frame_cache.h:68) and [renderer.h](/D:/source/animation_app/EngineCore/include/rendering/renderer.h:199).
 - Rewrite preview render flow in `Renderer::renderActiveCompositionFrame` in [renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer.cpp:367).
+- Ensure composition renderer, nested-composition renderer, layer post-processing, and cache-key builders all agree on the same `quality_tier` contract.
 - Remove any cache behavior that exists only because composition preview entries were disabled by default.
 
 ### Exit Criteria
 
 - Composition preview caching is enabled and used under the new policy.
+- Composition preview cache is the canonical reuse path for non-raster preview work, rather than a collection of layer-kind-specific ad hoc caches.
 - Live stroke rendering has exactly one explicit fast path and does not silently redefine the whole preview pipeline.
 - Cache hits/misses/admission decisions are measurable in diagnostics.
 - Preview cache no longer stores entries blindly by tier enablement alone.
@@ -361,11 +386,14 @@ Replace the current raw, synchronous, global disk frame cache with a compressed,
 - Keep effect-result storage scoped to stable cacheable stages only.
 - No global hash-only cross-project cache directory.
 - Reads/writes must not block the interactive render path on file IO.
+- Effect-result storage is not a replacement for composition preview cache and is not a payload-proxy system.
+- Its role is stage/result reuse for stable expensive processing, keyed by the same preview fidelity contract when preview quality affects the result.
 
 ### Required Code Changes
 
 - Rewrite `LayerPostProcessor` cache path in [layer_post_processor.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition/layer_post_processor.cpp:457).
 - Reuse the same compression/job infrastructure as raster payload backing store where practical.
+- Include `quality_tier` in effect-result identity anywhere preview fidelity changes the produced result.
 - Delete old raw `.rgba` cache files and root helpers.
 
 ### Exit Criteria
@@ -374,6 +402,7 @@ Replace the current raw, synchronous, global disk frame cache with a compressed,
 - Effect-result persistence is project/session scoped, not global hash-only.
 - Interactive render path no longer performs synchronous cache file IO on the hot path.
 - Temporal chains and live-edited raster sources are excluded by contract, not by accidental caller behavior.
+- Effect-result reuse is clearly separated from raster payload proxies and from composition preview cache responsibility.
 - Old `DiskFrameCache` implementation is deleted.
 
 ## Phase 6 — Cleanup, Budget Enforcement, And Dead-Code Removal

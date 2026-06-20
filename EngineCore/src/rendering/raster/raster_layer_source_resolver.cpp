@@ -1,6 +1,7 @@
 #include "rendering/raster/raster_layer_source_resolver.h"
 
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/visual_transform.h"
 
 #include <utility>
@@ -13,6 +14,26 @@ bool has_tiled_runtime_source(const RasterLayerRuntimeState& runtime) {
     return runtime.tiled_runtime &&
            runtime.tiled_runtime->isInitialized() &&
            runtime.tiled_runtime->tileCount() > 0u;
+}
+
+const TiledRasterRuntime* resolve_proxy_runtime(
+    const RasterLayerRuntimeState& runtime,
+    std::uint32_t quality_tier) {
+    const RasterProxyLevel proxy_level =
+        raster_proxy_level_from_quality_tier(quality_tier);
+    if (raster_proxy_level_is_full(proxy_level)) {
+        return runtime.tiled_runtime.get();
+    }
+    const int proxy_index = raster_proxy_storage_index(proxy_level);
+    if (proxy_index < 0) {
+        return runtime.tiled_runtime.get();
+    }
+    const TiledRasterRuntime* proxy =
+        runtime.proxy_runtimes[static_cast<std::size_t>(proxy_index)].get();
+    if (proxy && proxy->isInitialized() && proxy->tileCount() > 0u) {
+        return proxy;
+    }
+    return runtime.tiled_runtime.get();
 }
 
 enum class WorkspaceFramebufferStatus : std::uint8_t {
@@ -138,6 +159,7 @@ bool RasterLayerSourceResolver::resolveLayer(
 bool RasterLayerSourceResolver::resolveCurrentFramebuffer(
     std::size_t render_depth,
     const RasterLayerSourceResult& source,
+    std::uint32_t quality_tier,
     bool allow_invalid_workspace_source,
     const Framebuffer** out_source_framebuffer) {
     if (!source.runtime_state) {
@@ -151,6 +173,7 @@ bool RasterLayerSourceResolver::resolveCurrentFramebuffer(
         *source.runtime_state,
         source.identity.layer_id,
         source.identity.drawing_id,
+        quality_tier,
         allow_invalid_workspace_source,
         out_source_framebuffer);
 }
@@ -161,6 +184,7 @@ bool RasterLayerSourceResolver::resolveDrawingFramebuffer(
     std::uint32_t composition_id,
     std::uint32_t layer_id,
     DrawingId drawing_id,
+    std::uint32_t quality_tier,
     bool allow_invalid_workspace_source,
     const Framebuffer** out_source_framebuffer) {
     const RasterLayerRuntimeState* runtime =
@@ -176,6 +200,7 @@ bool RasterLayerSourceResolver::resolveDrawingFramebuffer(
         *runtime,
         layer_id,
         drawing_id,
+        quality_tier,
         allow_invalid_workspace_source,
         out_source_framebuffer);
 }
@@ -185,6 +210,7 @@ bool RasterLayerSourceResolver::resolveRuntimeFramebuffer(
     const RasterLayerRuntimeState& runtime,
     std::uint32_t layer_id,
     DrawingId drawing_id,
+    std::uint32_t quality_tier,
     bool allow_invalid_workspace_source,
     const Framebuffer** out_source_framebuffer) {
     if (!out_source_framebuffer) {
@@ -203,15 +229,33 @@ bool RasterLayerSourceResolver::resolveRuntimeFramebuffer(
         return allow_invalid_workspace_source;
     }
 
-    if (has_tiled_runtime_source(runtime)) {
+    const TiledRasterRuntime* selected_runtime =
+        resolve_proxy_runtime(runtime, quality_tier);
+    if (selected_runtime &&
+        selected_runtime->isInitialized() &&
+        selected_runtime->tileCount() > 0u) {
+        RasterLayerRuntimeState selected_view;
+        selected_view.drawing_id = runtime.drawing_id;
+        selected_view.loaded_tile_count = runtime.loaded_tile_count;
+        if (selected_runtime != runtime.tiled_runtime.get()) {
+            selected_view.width = static_cast<std::uint32_t>(selected_runtime->width());
+            selected_view.height = static_cast<std::uint32_t>(selected_runtime->height());
+        } else {
+            selected_view.width = runtime.width;
+            selected_view.height = runtime.height;
+        }
+        selected_view.tiled_runtime =
+            std::unique_ptr<TiledRasterRuntime>(
+                const_cast<TiledRasterRuntime*>(selected_runtime));
         if (!m_tiled_layer_assembler.assembleSource(
                 render_depth,
-                runtime,
+                selected_view,
                 layer_id,
                 drawing_id,
                 out_source_framebuffer)) {
             return false;
         }
+        selected_view.tiled_runtime.release();
         return true;
     }
 

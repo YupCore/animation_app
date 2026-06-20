@@ -52,6 +52,7 @@ public:
   bool resetViewportCamera();
   bool setViewportActualSize();
   bool setViewportSamplingMode(ViewportSamplingMode mode);
+  bool setViewportProxyLevel(RasterProxyLevel level);
   void setTransparencyBackground(TransparencyBackgroundMode mode, float r,
                                  float g, float b);
   bool

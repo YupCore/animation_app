@@ -21,7 +21,8 @@ public:
 
     const Framebuffer* renderRasterPayloadSource(
         const RasterLayerRuntimeState& source_state,
-        LayerCompositePass* layer_composite_pass);
+        LayerCompositePass* layer_composite_pass,
+        std::uint32_t quality_tier = 0u);
     bool updateVisibleSourceGeometry(
         std::uint64_t source_revision,
         const Framebuffer& source_framebuffer,

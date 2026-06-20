@@ -6,6 +6,7 @@
 #include "project/project_document.h"
 #include "rendering/raster/brush_tool_state.h"
 #include "rendering/raster/paint_edit_session.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/raster/raster_layer_runtime.h"
 #include "rendering/visual_transform.h"
 
@@ -135,13 +136,26 @@ private:
       std::uint32_t width,
       std::uint32_t height,
       RasterIntRect layer_rect);
+  bool ensureRuntimeProxyHydratedFromSessionStore(
+      DrawingId drawing_id,
+      std::uint32_t width,
+      std::uint32_t height,
+      RasterProxyLevel proxy_level);
   bool hydrateCompositionFramePayloads(
       std::uint32_t composition_id,
-      FrameTime frame);
+      FrameTime frame,
+      RasterProxyLevel proxy_level = RasterProxyLevel::Full);
   bool hydrateActiveWorkspacePayloadNeighborhood();
-  bool hydrateThumbnailPayload(DrawingId drawing_id);
+  bool hydrateThumbnailPayload(
+      DrawingId drawing_id,
+      RasterProxyLevel proxy_level);
   void primeRuntimePayloadResidencyFromSessionStore();
   bool deleteRuntimePayloadFromSessionStore(DrawingId drawing_id);
+  bool syncRuntimePayloadProxiesToSessionStore(
+      DrawingId drawing_id,
+      std::uint32_t width,
+      std::uint32_t height,
+      const std::vector<RasterTileCoord>* changed_tiles = nullptr);
   bool flushAndReleaseEditWorkspace(DrawingId drawing_id);
   bool releaseInactiveEditWorkspaces();
   bool rebuildRuntimeViewForDocument(

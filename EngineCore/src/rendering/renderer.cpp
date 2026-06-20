@@ -366,9 +366,16 @@ bool Renderer::renderActiveCompositionFrame()
             active_composition ? active_composition->active_layer_id : 0u);
     }
 
+    const PaintLayerRuntime* active_canvas =
+        m_projectSession.m_rasterLayerRuntimes.active(
+            m_projectSession.m_projectDocument);
+    const bool bypass_cache_for_live_edit =
+        active_canvas &&
+        (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
     if (!m_projectSession.hydrateCompositionFramePayloads(
             active_composition->id,
-            active_composition->active_frame)) {
+            active_composition->active_frame,
+            bypass_cache_for_live_edit ? RasterProxyLevel::Full : m_viewportProxyLevel)) {
         ENGINE_LOG_ERROR(
             "Renderer::renderActiveCompositionFrame - failed to hydrate visible raster payloads");
         return false;
@@ -378,12 +385,10 @@ bool Renderer::renderActiveCompositionFrame()
     const RasterLayerRuntimeLookup lookup = m_projectSession.m_rasterLayerRuntimes.lookup();
     const FrameTime render_frame = active_composition->active_frame;
     const bool force_full_render = debug_force_render_enabled();
-    const PaintLayerRuntime* active_canvas =
-        m_projectSession.m_rasterLayerRuntimes.active(
-            m_projectSession.m_projectDocument);
-    const bool bypass_cache_for_live_edit =
-        active_canvas &&
-        (active_canvas->isDrawing() || active_canvas->needsContinuousRendering());
+
+    const std::uint32_t quality_tier =
+        raster_proxy_quality_tier(
+            bypass_cache_for_live_edit ? RasterProxyLevel::Full : m_viewportProxyLevel);
 
     if (force_full_render || bypass_cache_for_live_edit) {
         m_frameCache.noteLiveEditBypass();
@@ -406,7 +411,7 @@ bool Renderer::renderActiveCompositionFrame()
         request.composition_id = m_projectSession.m_projectDocument.active_composition_id;
         request.frame = render_frame;
         request.runtime_lookup = &lookup;
-        request.quality_tier = 0u;
+        request.quality_tier = quality_tier;
         request.preview_pump_bypass = true;
         if (m_previewPlaybackActive && m_previewFrameDropAllowed) {
             int preview_width = 0;

@@ -30,7 +30,8 @@ public:
         CompositionLayerSourceResult* out_source) const;
     Framebuffer* acquireRenderTarget(
         std::size_t recursion_depth,
-        const Composition& source_composition);
+        const Composition& source_composition,
+        std::uint32_t quality_tier);
     void reserveDepth(std::size_t depth_count);
 
     void shutdown();

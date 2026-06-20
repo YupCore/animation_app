@@ -7,6 +7,7 @@ import 'package:animation_app/features/viewport/domain/viewport_output_size.dart
 import 'package:animation_app/features/viewport/domain/viewport_transform_tool.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
+import 'package:animation_app/shared/engine/engine_viewport_proxy_level.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -182,6 +183,18 @@ class ViewportPanelController extends _$ViewportPanelController {
       action: () => ref
           .read(engineServiceProvider.notifier)
           .setViewportSamplingMode(mode),
+    );
+  }
+
+  void setProxyLevel(EngineViewportProxyLevel level) {
+    if (state.proxyLevel == level) {
+      return;
+    }
+    state = state.copyWith(proxyLevel: level);
+    _dispatchCameraCommand(
+      operation: 'set viewport proxy level',
+      action: () =>
+          ref.read(engineServiceProvider.notifier).setViewportProxyLevel(level),
     );
   }
 

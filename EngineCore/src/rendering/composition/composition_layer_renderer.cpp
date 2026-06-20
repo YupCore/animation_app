@@ -89,7 +89,8 @@ bool CompositionLayerRenderer::renderLayer(
     Framebuffer* composition_layer_output =
         m_source_resolver->acquireRenderTarget(
             request.recursion_depth,
-            *source.source_composition);
+            *source.source_composition,
+            request.quality_tier);
     if (!composition_layer_output) {
         ENGINE_LOG_ERROR(
             "CompositionLayerRenderer::renderLayer - failed to acquire child target for layer %u",

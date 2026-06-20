@@ -2,6 +2,7 @@
 
 #include "common/image_rgba8.h"
 #include "project/project_document.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/raster/raster_tile.h"
 
 #include <cstddef>
@@ -13,8 +14,6 @@
 
 namespace AnimationAPP {
 
-// Reserve blob section ids here so future payload extensions, such as proxies,
-// stay inside the same container namespace instead of inventing a new format.
 enum class RasterPayloadBlobSectionKind : std::uint32_t {
     TileRecords = 1u,
     ProxyPayloads = 2u,
@@ -108,6 +107,31 @@ public:
     bool readPayloadDiagnostics(
         DrawingId drawing_id,
         RasterPayloadStorageDiagnostics* out_diagnostics) const;
+    bool writeProxyPayloadTiles(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level,
+        const RasterPayloadManifest& manifest,
+        const std::vector<RasterPayloadTilePixels>& tiles) const;
+    bool patchProxyPayloadTiles(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level,
+        const RasterPayloadManifest& manifest,
+        const std::vector<RasterPayloadTilePixels>& tiles) const;
+    bool readProxyPayloadTiles(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level,
+        RasterPayloadManifest* out_manifest,
+        std::vector<RasterPayloadTilePixels>* out_tiles) const;
+    bool readProxyPayloadManifest(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level,
+        RasterPayloadManifest* out_manifest) const;
+    bool hasProxyPayload(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level) const;
+    bool deleteProxyPayload(
+        DrawingId drawing_id,
+        RasterProxyLevel proxy_level) const;
     const RasterPayloadStorageDiagnostics* lastWriteDiagnostics() const;
     bool hasPayload(DrawingId drawing_id) const;
     bool deletePayload(DrawingId drawing_id) const;

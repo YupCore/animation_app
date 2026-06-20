@@ -20,6 +20,70 @@ namespace AnimationAPP {
 
 namespace {
 
+struct RenderTargetSelection {
+    int width = 0;
+    int height = 0;
+    glm::mat3 target_to_composition = glm::mat3(1.0f);
+};
+
+RenderTargetSelection select_render_target(
+    const Composition& composition,
+    const CompositionRenderRequest& request) {
+    RenderTargetSelection selection;
+    const RasterProxyLevel proxy_level =
+        raster_proxy_level_from_quality_tier(request.quality_tier);
+    selection.width = static_cast<int>(
+        raster_proxy_dimension(composition.width, proxy_level));
+    selection.height = static_cast<int>(
+        raster_proxy_dimension(composition.height, proxy_level));
+
+    if (request.responsive_preview &&
+        request.preview_target_width > 0u &&
+        request.preview_target_height > 0u &&
+        request.preview_target_width <= composition.width &&
+        request.preview_target_height <= composition.height) {
+        selection.width = (std::min)(
+            selection.width,
+            static_cast<int>(request.preview_target_width));
+        selection.height = (std::min)(
+            selection.height,
+            static_cast<int>(request.preview_target_height));
+    }
+
+    selection.width = (std::max)(1, selection.width);
+    selection.height = (std::max)(1, selection.height);
+    if (selection.width != static_cast<int>(composition.width)) {
+        selection.target_to_composition[0][0] =
+            static_cast<float>(composition.width) /
+            static_cast<float>(selection.width);
+    }
+    if (selection.height != static_cast<int>(composition.height)) {
+        selection.target_to_composition[1][1] =
+            static_cast<float>(composition.height) /
+            static_cast<float>(selection.height);
+    }
+    return selection;
+}
+
+glm::mat3 target_to_composition_for_framebuffer(
+    const Composition& composition,
+    const Framebuffer& output_target) {
+    glm::mat3 matrix(1.0f);
+    if (output_target.getWidth() > 0 &&
+        output_target.getWidth() != static_cast<int>(composition.width)) {
+        matrix[0][0] =
+            static_cast<float>(composition.width) /
+            static_cast<float>(output_target.getWidth());
+    }
+    if (output_target.getHeight() > 0 &&
+        output_target.getHeight() != static_cast<int>(composition.height)) {
+        matrix[1][1] =
+            static_cast<float>(composition.height) /
+            static_cast<float>(output_target.getHeight());
+    }
+    return matrix;
+}
+
 bool should_render_layer_as_mask_source_edit_overlay(
     const Composition& composition,
     const Layer& layer) {
@@ -236,9 +300,9 @@ bool CompositionRenderer::renderDirect(const CompositionRenderRequest& request) 
             request.composition_id);
         return false;
     }
-    if (!ensureOutputSize(
-            static_cast<int>(composition->width),
-            static_cast<int>(composition->height))) {
+    const RenderTargetSelection target_selection =
+        select_render_target(*composition, request);
+    if (!ensureOutputSize(target_selection.width, target_selection.height)) {
         ENGINE_LOG_ERROR("CompositionRenderer::renderComposition - failed to ensure output size");
         return false;
     }
@@ -266,7 +330,7 @@ bool CompositionRenderer::renderDirect(const CompositionRenderRequest& request) 
         composition->layers.size(),
         request.include_onion_skin,
         false,
-        glm::mat3(1.0f),
+        target_selection.target_to_composition,
         nullptr,
         m_recursion_stack);
 }
@@ -296,32 +360,23 @@ bool CompositionRenderer::renderWithCache(
     // Output target and target_to_composition. The preview-pump bypass
     // reuses a private rolling FBO; the cache path goes through
     // acquireWriteTarget. A cache hit short-circuits before any GL work.
+    const RenderTargetSelection target_selection =
+        select_render_target(*composition, request);
     Framebuffer* target = nullptr;
     bool include_onion_skin = request.include_onion_skin;
     bool preserve_output_target = true;
-    glm::mat3 target_to_composition(1.0f);
+    glm::mat3 target_to_composition = target_selection.target_to_composition;
     FrameCacheKey key{};
     bool is_bypass = false;
     FrameCache* layer_cache = cache;
     std::uint32_t layer_cache_quality_tier = request.quality_tier;
 
     if (request.preview_pump_bypass) {
-        int slot_w = static_cast<int>(composition->width);
-        int slot_h = static_cast<int>(composition->height);
-        if (request.responsive_preview &&
-            request.preview_target_width > 0u &&
-            request.preview_target_height > 0u &&
-            request.preview_target_width <= composition->width &&
-            request.preview_target_height <= composition->height) {
-            slot_w = static_cast<int>(request.preview_target_width);
-            slot_h = static_cast<int>(request.preview_target_height);
-            target_to_composition[0][0] =
-                static_cast<float>(composition->width) /
-                static_cast<float>(slot_w);
-            target_to_composition[1][1] =
-                static_cast<float>(composition->height) /
-                static_cast<float>(slot_h);
-            if (playback_trace_enabled()) {
+        const int slot_w = target_selection.width;
+        const int slot_h = target_selection.height;
+        if (request.responsive_preview && playback_trace_enabled()) {
+            if (slot_w != static_cast<int>(composition->width) ||
+                slot_h != static_cast<int>(composition->height)) {
                 ENGINE_LOG(
                     "[playback.trace] responsive_preview comp=%u frame=%lld target=%dx%d full=%ux%u scale=%.4f",
                     composition->id,
@@ -365,8 +420,8 @@ bool CompositionRenderer::renderWithCache(
         key.tier = request.cache_tier;
         key.composition_id = composition->id;
         key.frame_index = request.frame.to_frame_units();
-        key.output_width = composition->width;
-        key.output_height = composition->height;
+        key.output_width = static_cast<std::uint32_t>(target_selection.width);
+        key.output_height = static_cast<std::uint32_t>(target_selection.height);
         key.quality_tier = request.quality_tier;
         key.composition_revision = composition->render_revision;
         key.settings_revision = build_composition_settings_revision(*composition);
@@ -387,8 +442,8 @@ bool CompositionRenderer::renderWithCache(
         }
         target = cache->acquireWriteTarget(
             key,
-            static_cast<int>(composition->width),
-            static_cast<int>(composition->height));
+            target_selection.width,
+            target_selection.height);
         if (!target) {
             return renderDirect(request);
         }
@@ -474,6 +529,8 @@ bool CompositionRenderer::renderChildComposition(
         !request.recursion_stack) {
         return false;
     }
+    const glm::mat3 target_to_composition =
+        target_to_composition_for_framebuffer(*request.composition, output_target);
     return renderCompositionToTarget(
         *request.document,
         *request.composition,
@@ -485,7 +542,7 @@ bool CompositionRenderer::renderChildComposition(
         request.layer_end_exclusive,
         request.include_onion_skin,
         request.preserve_output_target,
-        glm::mat3(1.0f),
+        target_to_composition,
         out_final_output,
         *request.recursion_stack);
 }

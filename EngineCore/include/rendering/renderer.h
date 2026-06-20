@@ -13,6 +13,7 @@
 #include "rendering/viewport_camera_controller.h"
 #include "rendering/overlays/transform_overlay_controller.h"
 #include "rendering/overlays/viewport_overlay.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/raster/raster_tile.h"
 
 #include <chrono>
@@ -151,6 +152,7 @@ public:
     bool resetViewportCamera();
     bool setViewportActualSize();
     bool setViewportSamplingMode(ViewportSamplingMode mode);
+    bool setViewportProxyLevel(RasterProxyLevel level);
     const LastCompositionRenderInfo& lastRenderInfo() const {
         return m_compositionRenderer.lastRenderInfo();
     }
@@ -206,6 +208,7 @@ private:
     bool  m_contentDirty        = false;
     bool m_previewPlaybackActive = false;
     bool m_previewFrameDropAllowed = true;
+    RasterProxyLevel m_viewportProxyLevel = RasterProxyLevel::Full;
 
     bool initializeGLFunctions();
     bool initializeProjectDocumentDefaults();

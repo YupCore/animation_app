@@ -4523,6 +4523,47 @@ void EnginePlugin::HandleLifecycleCall(
     }
     result->Success(StatusOkValue());
 
+  } else if (name == "setViewportProxyLevel") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "setViewportProxyLevel expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("SET_VIEWPORT_PROXY_LEVEL_FAILED",
+                    "missing engine instance");
+      return;
+    }
+    const int level_value = GetArg<int>(*args, "level", -1);
+    if (level_value != static_cast<int>(ENGINE_VIEWPORT_PROXY_FULL) &&
+        level_value != static_cast<int>(ENGINE_VIEWPORT_PROXY_HALF) &&
+        level_value != static_cast<int>(ENGINE_VIEWPORT_PROXY_THIRD) &&
+        level_value != static_cast<int>(ENGINE_VIEWPORT_PROXY_QUARTER)) {
+      result->Error("BAD_ARGS",
+                    "setViewportProxyLevel requires supported level");
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    try {
+      RunEngineTaskSync([this, &status, level_value]() {
+        status = engine_
+                     ? engine_set_viewport_proxy_level(
+                           engine_,
+                           static_cast<EngineViewportProxyLevel>(level_value))
+                     : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("SET_VIEWPORT_PROXY_LEVEL_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "SET_VIEWPORT_PROXY_LEVEL_FAILED",
+                              "engine_set_viewport_proxy_level", status);
+      return;
+    }
+    result->Success(StatusOkValue());
+
   } else if (name == "setTransformOverlaySettings") {
     const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
     if (!args) {

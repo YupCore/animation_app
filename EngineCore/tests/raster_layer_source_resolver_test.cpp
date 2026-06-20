@@ -134,7 +134,7 @@ TEST_F(RasterLayerSourceResolverFixture,
 
   const AnimationAPP::Framebuffer* framebuffer = nullptr;
   ASSERT_TRUE(
-      resolver.resolveCurrentFramebuffer(0u, source, false, &framebuffer));
+      resolver.resolveCurrentFramebuffer(0u, source, 0u, false, &framebuffer));
   ASSERT_NE(framebuffer, nullptr);
   EXPECT_TRUE(framebuffer->isValid());
   EXPECT_EQ(framebuffer->getWidth(), 128);
@@ -153,6 +153,7 @@ TEST_F(RasterLayerSourceResolverFixture,
       5u,
       6u,
       7u,
+      0u,
       false,
       &framebuffer));
   EXPECT_EQ(framebuffer, nullptr);
@@ -232,11 +233,73 @@ TEST_F(RasterLayerSourceResolverFixture,
 
   const AnimationAPP::Framebuffer* framebuffer = nullptr;
   ASSERT_TRUE(
-      resolver.resolveCurrentFramebuffer(0u, source, false, &framebuffer));
+      resolver.resolveCurrentFramebuffer(0u, source, 0u, false, &framebuffer));
   ASSERT_NE(framebuffer, nullptr);
   EXPECT_TRUE(framebuffer->isValid());
   EXPECT_EQ(framebuffer->getWidth(), 64);
   EXPECT_EQ(framebuffer->getHeight(), 64);
+}
+
+TEST_F(RasterLayerSourceResolverFixture,
+       ResolveCurrentFramebufferUsesProxyRuntimeForReducedQualityTier) {
+  constexpr AnimationAPP::DrawingId kDrawingId = 444u;
+
+  AnimationAPP::Composition composition;
+  composition.id = 13u;
+  composition.width = 64u;
+  composition.height = 64u;
+  composition.layers.push_back(makeRasterLayer(45u, 64u, 64u, kDrawingId));
+
+  AnimationAPP::RasterLayerRuntimeState runtime_state;
+  runtime_state.drawing_id = kDrawingId;
+  runtime_state.width = 64u;
+  runtime_state.height = 64u;
+  runtime_state.tiled_runtime =
+      std::make_unique<AnimationAPP::TiledRasterRuntime>();
+  ASSERT_TRUE(runtime_state.tiled_runtime->initialize(64, 64));
+  ASSERT_TRUE(animationapp_test::solidTileRestore(
+      *runtime_state.tiled_runtime, {0, 0}, 255u, 0u, 0u, 255u));
+
+  runtime_state.proxy_runtimes[0] =
+      std::make_unique<AnimationAPP::TiledRasterRuntime>();
+  ASSERT_TRUE(runtime_state.proxy_runtimes[0]->initialize(32, 32));
+  ASSERT_TRUE(animationapp_test::solidTileRestore(
+      *runtime_state.proxy_runtimes[0], {0, 0}, 0u, 255u, 0u, 255u));
+  runtime_state.proxy_source_revisions[0] = 1u;
+
+  std::vector<AnimationAPP::RasterLayerBinding> bindings = {
+      AnimationAPP::RasterLayerBinding{
+          composition.id,
+          composition.layers[0].id,
+          kDrawingId,
+          0u,
+      },
+  };
+  std::vector<AnimationAPP::RasterLayerRuntimeState> runtime_states;
+  runtime_states.push_back(std::move(runtime_state));
+  const AnimationAPP::RasterLayerRuntimeLookup lookup{
+      &bindings,
+      &runtime_states,
+  };
+
+  AnimationAPP::LayerCompositePass composite_pass;
+  ASSERT_TRUE(composite_pass.initialize());
+  AnimationAPP::RasterLayerSourceResolver resolver(&composite_pass);
+  AnimationAPP::RasterLayerSourceResult source;
+  ASSERT_TRUE(resolver.resolveLayer(
+      composition,
+      composition.layers[0],
+      lookup,
+      AnimationAPP::FrameTime{0},
+      &source));
+
+  const AnimationAPP::Framebuffer* framebuffer = nullptr;
+  ASSERT_TRUE(
+      resolver.resolveCurrentFramebuffer(0u, source, 1u, false, &framebuffer));
+  ASSERT_NE(framebuffer, nullptr);
+  EXPECT_TRUE(framebuffer->isValid());
+  EXPECT_EQ(framebuffer->getWidth(), 32);
+  EXPECT_EQ(framebuffer->getHeight(), 32);
 }
 
 }  // namespace

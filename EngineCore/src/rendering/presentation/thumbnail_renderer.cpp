@@ -6,6 +6,7 @@
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/render_target_utils.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "common/utilities.h"
 
 #include <glm.hpp>
@@ -102,16 +103,33 @@ bool ThumbnailRenderer::reloadShaders()
 
 const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
     const RasterLayerRuntimeState& source_state,
-    LayerCompositePass* layer_composite_pass)
+    LayerCompositePass* layer_composite_pass,
+    std::uint32_t quality_tier)
 {
     if (!layer_composite_pass) {
         return nullptr;
     }
 
-    if (source_state.tiled_runtime &&
-        source_state.tiled_runtime->isInitialized()) {
-        const int source_width = static_cast<int>(source_state.width);
-        const int source_height = static_cast<int>(source_state.height);
+    const RasterProxyLevel proxy_level =
+        raster_proxy_level_from_quality_tier(quality_tier);
+    const TiledRasterRuntime* proxy_runtime = nullptr;
+    if (!raster_proxy_level_is_full(proxy_level)) {
+        const int proxy_index = raster_proxy_storage_index(proxy_level);
+        if (proxy_index >= 0) {
+            proxy_runtime =
+                source_state.proxy_runtimes[static_cast<std::size_t>(proxy_index)].get();
+        }
+    }
+    const TiledRasterRuntime* source_runtime =
+        proxy_runtime ? proxy_runtime : source_state.tiled_runtime.get();
+    const int source_width = proxy_runtime
+        ? proxy_runtime->width()
+        : static_cast<int>(source_state.width);
+    const int source_height = proxy_runtime
+        ? proxy_runtime->height()
+        : static_cast<int>(source_state.height);
+
+    if (source_runtime && source_runtime->isInitialized()) {
         if (source_width <= 0 || source_height <= 0) {
             return nullptr;
         }
@@ -138,7 +156,7 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
         tile_state.source_geometry.visible_local_rect =
             tile_state.source_geometry.full_local_rect;
         tile_state.opacity = 1.0f;
-        for (const RasterTileRuntime& tile : source_state.tiled_runtime->tiles()) {
+        for (const RasterTileRuntime& tile : source_runtime->tiles()) {
             if (!tile.framebuffer.isValid()) {
                 continue;
             }
@@ -166,7 +184,8 @@ const Framebuffer* ThumbnailRenderer::renderRasterPayloadSource(
         return &m_sourceFBO;
     }
 
-    if (source_state.paint_workspace &&
+    if (!proxy_runtime &&
+        source_state.paint_workspace &&
         source_state.paint_workspace->isValid() &&
         !source_state.paint_workspace->usesBoundedWorkspace()) {
         return source_state.paint_workspace->getDisplayFramebuffer();

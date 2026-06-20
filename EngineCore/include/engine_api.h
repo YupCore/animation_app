@@ -43,6 +43,13 @@ typedef enum {
   ENGINE_VIEWPORT_SAMPLING_FILTERED = 1,
 } EngineViewportSamplingMode;
 
+typedef enum {
+  ENGINE_VIEWPORT_PROXY_FULL = 0,
+  ENGINE_VIEWPORT_PROXY_HALF = 1,
+  ENGINE_VIEWPORT_PROXY_THIRD = 2,
+  ENGINE_VIEWPORT_PROXY_QUARTER = 3,
+} EngineViewportProxyLevel;
+
 #define ENGINE_POINTER_EVENT_VERSION_2 2u
 #define ENGINE_POINTER_INPUT_FLAG_HAS_ORIENTATION_RADIANS (1u << 0)
 #define ENGINE_POINTER_INPUT_FLAG_HAS_TILT_RADIANS (1u << 1)
@@ -2040,6 +2047,8 @@ EngineStatus engine_reset_viewport_camera(void *handle);
 EngineStatus engine_set_viewport_actual_size(void *handle);
 EngineStatus engine_set_viewport_sampling_mode(void *handle,
                                                EngineViewportSamplingMode mode);
+EngineStatus engine_set_viewport_proxy_level(void *handle,
+                                             EngineViewportProxyLevel level);
 EngineStatus engine_set_present_transparency_background(void *handle, int mode,
                                                         float r, float g,
                                                         float b);

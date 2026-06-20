@@ -257,6 +257,132 @@ TEST(RasterPayloadStoreTest, WriteReadRoundTripsPayload) {
     std::filesystem::remove_all(root, ec);
 }
 
+TEST(RasterPayloadStoreTest, WriteReadRoundTripsProxyPayload) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::ImageRgba8 source = make_test_image(9, 7);
+
+    ASSERT_TRUE(write_payload_image(&store, drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    ASSERT_TRUE(AnimationAPP::build_raster_proxy_payload_tiles_rgba8(
+        drawing_id,
+        source,
+        AnimationAPP::RasterProxyLevel::Half,
+        &manifest,
+        &tiles));
+    ASSERT_TRUE(store.writeProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        manifest,
+        tiles));
+    ASSERT_TRUE(store.hasProxyPayload(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half));
+    EXPECT_FALSE(std::filesystem::exists(root / "drawing_42.proxy_half.arpayload"));
+    EXPECT_EQ(
+        static_cast<int>(std::distance(
+            std::filesystem::directory_iterator(root),
+            std::filesystem::directory_iterator{})),
+        1);
+
+    AnimationAPP::RasterPayloadManifest loaded_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> loaded_tiles;
+    ASSERT_TRUE(store.readProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        &loaded_manifest,
+        &loaded_tiles));
+    EXPECT_EQ(loaded_manifest.width, 5u);
+    EXPECT_EQ(loaded_manifest.height, 4u);
+
+    AnimationAPP::ImageRgba8 loaded;
+    ASSERT_TRUE(AnimationAPP::compose_raster_payload_image(
+        loaded_manifest,
+        loaded_tiles,
+        &loaded));
+    EXPECT_EQ(loaded.width, 5);
+    EXPECT_EQ(loaded.height, 4);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(RasterPayloadStoreTest, PatchProxyPayloadTilesUpdatesOnlyTargetedProxyTiles) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::ImageRgba8 source = make_test_image(600, 600);
+
+    ASSERT_TRUE(write_payload_image(&store, drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest proxy_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> proxy_tiles;
+    ASSERT_TRUE(AnimationAPP::build_raster_proxy_payload_tiles_rgba8(
+        drawing_id,
+        source,
+        AnimationAPP::RasterProxyLevel::Half,
+        &proxy_manifest,
+        &proxy_tiles));
+    ASSERT_TRUE(store.writeProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        proxy_manifest,
+        proxy_tiles));
+    ASSERT_EQ(proxy_tiles.size(), 4u);
+
+    AnimationAPP::RasterPayloadTilePixels patched_tile = proxy_tiles.back();
+    std::fill(
+        patched_tile.pixels_top_to_bottom.begin(),
+        patched_tile.pixels_top_to_bottom.end(),
+        0u);
+    ASSERT_TRUE(store.patchProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        proxy_manifest,
+        {patched_tile}));
+
+    AnimationAPP::RasterPayloadManifest loaded_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> loaded_tiles;
+    ASSERT_TRUE(store.readProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        &loaded_manifest,
+        &loaded_tiles));
+    ASSERT_EQ(loaded_tiles.size(), 3u);
+    EXPECT_TRUE(std::find_if(
+                    loaded_tiles.begin(),
+                    loaded_tiles.end(),
+                    [&patched_tile](const AnimationAPP::RasterPayloadTilePixels& tile) {
+                        return tile.coord == patched_tile.coord;
+                    }) == loaded_tiles.end());
+
+    AnimationAPP::ImageRgba8 loaded;
+    ASSERT_TRUE(AnimationAPP::compose_raster_payload_image(
+        loaded_manifest,
+        loaded_tiles,
+        &loaded));
+    const int zero_x0 = patched_tile.coord.x * AnimationAPP::kRasterTileSize;
+    const int zero_y0 = patched_tile.coord.y * AnimationAPP::kRasterTileSize;
+    for (int y = zero_y0; y < loaded.height && y < zero_y0 + static_cast<int>(patched_tile.height); ++y) {
+        for (int x = zero_x0; x < loaded.width && x < zero_x0 + static_cast<int>(patched_tile.width); ++x) {
+            const std::size_t index =
+                (static_cast<std::size_t>(y) *
+                     static_cast<std::size_t>(loaded.width) +
+                 static_cast<std::size_t>(x)) * 4u;
+            EXPECT_EQ(loaded.pixels[index + 0u], 0u);
+            EXPECT_EQ(loaded.pixels[index + 1u], 0u);
+            EXPECT_EQ(loaded.pixels[index + 2u], 0u);
+            EXPECT_EQ(loaded.pixels[index + 3u], 0u);
+        }
+    }
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
 TEST(RasterPayloadStoreTest, ReadPayloadManifestReturnsTileMetadata) {
     const std::filesystem::path root = unique_payload_store_root();
     AnimationAPP::RasterPayloadStore store(root.string());

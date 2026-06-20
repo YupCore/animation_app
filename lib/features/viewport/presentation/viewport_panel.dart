@@ -23,6 +23,7 @@ import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:animation_app/shared/engine/engine_viewport_debug_state.dart';
+import 'package:animation_app/shared/engine/engine_viewport_proxy_level.dart';
 import 'package:animation_app/shared/engine/engine_viewport_sampling_mode.dart';
 import 'package:animation_app/shared/engine/viewport_debug_config.dart';
 import 'package:animation_app/shared/theme/app_colors.dart';
@@ -129,6 +130,8 @@ class _ViewportControlBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: const Row(
         children: [
+          _ViewportProxySelect(),
+          SizedBox(width: 12),
           _ViewportSamplingSelect(),
           SizedBox(width: 12),
           _ViewportFrameDropToggle(),
@@ -238,10 +241,73 @@ class _ViewportSamplingSelect extends ConsumerWidget {
   }
 }
 
+class _ViewportProxySelect extends ConsumerWidget {
+  const _ViewportProxySelect();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(
+      viewportPanelControllerProvider.select((state) => state.proxyLevel),
+    );
+    final colors = ColorScheme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Proxy',
+          style: TextStyle(
+            color: colors.mutedForeground,
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          width: 92,
+          child: Select<EngineViewportProxyLevel>(
+            key: const ValueKey('viewport-proxy-select'),
+            value: level,
+            itemBuilder: (context, item) =>
+                Text(_viewportProxyLevelLabel(item)),
+            onChanged: (next) {
+              if (next != null) {
+                ref
+                    .read(viewportPanelControllerProvider.notifier)
+                    .setProxyLevel(next);
+              }
+            },
+            popup: SelectPopup(
+              items: SelectItemList(
+                children: [
+                  for (final item in EngineViewportProxyLevel.values)
+                    SelectItemButton(
+                      value: item,
+                      child: Text(_viewportProxyLevelLabel(item)),
+                    ),
+                ],
+              ),
+            ).call,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 String _viewportSamplingModeLabel(EngineViewportSamplingMode mode) {
   return switch (mode) {
     EngineViewportSamplingMode.pixelated => 'Pixelated',
     EngineViewportSamplingMode.filtered => 'Filtered',
+  };
+}
+
+String _viewportProxyLevelLabel(EngineViewportProxyLevel level) {
+  return switch (level) {
+    EngineViewportProxyLevel.full => 'Full',
+    EngineViewportProxyLevel.half => 'Half',
+    EngineViewportProxyLevel.third => 'Third',
+    EngineViewportProxyLevel.quarter => 'Quarter',
   };
 }
 

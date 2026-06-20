@@ -5,6 +5,49 @@
 namespace AnimationAPP
 {
 
+namespace {
+
+RasterProxyLevel choose_thumbnail_proxy_level(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t output_size) {
+    if (width == 0u || height == 0u || output_size == 0u) {
+        return RasterProxyLevel::Full;
+    }
+    const std::uint32_t max_dimension = (std::max)(width, height);
+    if (max_dimension >= output_size * 4u) {
+        return RasterProxyLevel::Quarter;
+    }
+    if (max_dimension >= output_size * 3u) {
+        return RasterProxyLevel::Third;
+    }
+    if (max_dimension >= output_size * 2u) {
+        return RasterProxyLevel::Half;
+    }
+    return RasterProxyLevel::Full;
+}
+
+bool find_payload_dimensions(
+    const ProjectDocument& document,
+    DrawingId drawing_id,
+    std::uint32_t* out_width,
+    std::uint32_t* out_height) {
+    if (drawing_id == kInvalidDrawingId || !out_width || !out_height) {
+        return false;
+    }
+    for (const RasterPayloadDescriptor& descriptor : document.raster_payloads) {
+        if (descriptor.drawing_id != drawing_id) {
+            continue;
+        }
+        *out_width = descriptor.width;
+        *out_height = descriptor.height;
+        return descriptor.width > 0u && descriptor.height > 0u;
+    }
+    return false;
+}
+
+} // namespace
+
 bool Renderer::renderRasterPayloadThumbnailRgba8(
     const EngineRasterPayloadThumbnailRequest& request,
     std::uint8_t* out_pixels,
@@ -25,7 +68,20 @@ bool Renderer::renderRasterPayloadThumbnailRgba8(
     if (drawing_id == kInvalidDrawingId) {
         return false;
     }
-    if (!m_projectSession.hydrateThumbnailPayload(drawing_id)) {
+    std::uint32_t payload_width = 0u;
+    std::uint32_t payload_height = 0u;
+    if (!find_payload_dimensions(
+            m_projectSession.m_projectDocument,
+            drawing_id,
+            &payload_width,
+            &payload_height)) {
+        return false;
+    }
+    const RasterProxyLevel proxy_level = choose_thumbnail_proxy_level(
+        payload_width,
+        payload_height,
+        request.output_size);
+    if (!m_projectSession.hydrateThumbnailPayload(drawing_id, proxy_level)) {
         return false;
     }
     const RasterLayerRuntimeState* source_state =
@@ -35,7 +91,8 @@ bool Renderer::renderRasterPayloadThumbnailRgba8(
     }
     const Framebuffer* source_framebuffer = m_thumbnailRenderer.renderRasterPayloadSource(
         *source_state,
-        &m_layerCompositePass);
+        &m_layerCompositePass,
+        raster_proxy_quality_tier(proxy_level));
     if (!source_framebuffer) {
         return false;
     }

@@ -84,6 +84,27 @@ std::size_t count_payload_store_files(const std::string& docs_base) {
     return count;
 }
 
+std::size_t count_proxy_payload_sidecar_files(const std::string& docs_base) {
+    const std::filesystem::path sessions_root = payload_sessions_root(docs_base);
+    if (!std::filesystem::exists(sessions_root)) {
+        return 0u;
+    }
+
+    std::size_t count = 0u;
+    for (const auto& entry :
+         std::filesystem::recursive_directory_iterator(sessions_root)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        const std::string name = entry.path().filename().string();
+        if (name.find(".proxy_") != std::string::npos &&
+            entry.path().extension() == ".arpayload") {
+            ++count;
+        }
+    }
+    return count;
+}
+
 struct RuntimeResidencySnapshot {
     std::size_t payload_count = 0u;
     std::size_t tiled_runtime_count = 0u;
@@ -1784,6 +1805,7 @@ TEST_F(EngineCommandFixture, CreateBlankFrameWritesSessionPayloadFile) {
         AnimationAPP::FrameTime{0}));
 
     EXPECT_EQ(count_payload_store_files(docs_base), 1u);
+    EXPECT_EQ(count_proxy_payload_sidecar_files(docs_base), 0u);
 }
 
 TEST_F(EngineCommandFixture, LoadProjectKeepsNonVisibleRasterPayloadsColdUntilDemanded) {

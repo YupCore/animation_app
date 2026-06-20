@@ -333,6 +333,49 @@ engine_set_viewport_sampling_mode(void *handle,
   return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_set_viewport_proxy_level(void *handle,
+                                             EngineViewportProxyLevel level) {
+  if (!handle) {
+    SetLastError("engine_set_viewport_proxy_level: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (level != ENGINE_VIEWPORT_PROXY_FULL &&
+      level != ENGINE_VIEWPORT_PROXY_HALF &&
+      level != ENGINE_VIEWPORT_PROXY_THIRD &&
+      level != ENGINE_VIEWPORT_PROXY_QUARTER) {
+    SetLastError("engine_set_viewport_proxy_level: unsupported proxy level");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  if (!engine) {
+    SetLastError("engine_set_viewport_proxy_level: invalid renderer handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  AnimationAPP::RasterProxyLevel renderer_level = AnimationAPP::RasterProxyLevel::Full;
+  switch (level) {
+  case ENGINE_VIEWPORT_PROXY_HALF:
+    renderer_level = AnimationAPP::RasterProxyLevel::Half;
+    break;
+  case ENGINE_VIEWPORT_PROXY_THIRD:
+    renderer_level = AnimationAPP::RasterProxyLevel::Third;
+    break;
+  case ENGINE_VIEWPORT_PROXY_QUARTER:
+    renderer_level = AnimationAPP::RasterProxyLevel::Quarter;
+    break;
+  case ENGINE_VIEWPORT_PROXY_FULL:
+  default:
+    renderer_level = AnimationAPP::RasterProxyLevel::Full;
+    break;
+  }
+  if (!engine->setViewportProxyLevel(renderer_level)) {
+    SetLastError("engine_set_viewport_proxy_level: renderer rejected proxy level");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_set_present_transparency_background(void *handle, int mode,
                                                         float r, float g,
                                                         float b) {

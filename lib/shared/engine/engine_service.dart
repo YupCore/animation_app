@@ -24,6 +24,7 @@ import 'engine_project_snapshot.dart';
 import 'engine_composition_settings.dart';
 import 'engine_timeline_snapshot.dart';
 import 'engine_viewport_debug_state.dart';
+import 'engine_viewport_proxy_level.dart';
 import 'engine_viewport_sampling_mode.dart';
 
 export 'engine_media_models.dart';
@@ -1079,6 +1080,15 @@ class EngineService extends _$EngineService {
     }
     await _invokeLifecycleStatus('setViewportSamplingMode', {
       'mode': mode.value,
+    });
+  }
+
+  Future<void> setViewportProxyLevel(EngineViewportProxyLevel level) async {
+    if (!state.initialized) {
+      return;
+    }
+    await _invokeLifecycleStatus('setViewportProxyLevel', {
+      'level': level.value,
     });
   }
 

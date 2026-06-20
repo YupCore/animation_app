@@ -148,6 +148,260 @@ void log_payload_write_diagnostics(
         static_cast<unsigned long long>(diagnostics->bytes_after_compression));
 }
 
+void invalidate_runtime_payload_proxies(RasterLayerRuntimeState* runtime) {
+    if (!runtime) {
+        return;
+    }
+    for (std::size_t index = 0u; index < runtime->proxy_runtimes.size(); ++index) {
+        if (runtime->proxy_runtimes[index]) {
+            runtime->proxy_runtimes[index]->shutdown();
+            runtime->proxy_runtimes[index].reset();
+        }
+        runtime->proxy_source_revisions[index] = 0u;
+    }
+}
+
+bool build_runtime_proxy_payload_tiles_rgba8(
+    const RasterLayerRuntimeState& runtime,
+    RasterProxyLevel proxy_level,
+    RasterPayloadManifest* out_manifest,
+    std::vector<RasterPayloadTilePixels>* out_tiles) {
+    if (!out_manifest || !out_tiles) {
+        return false;
+    }
+    std::vector<RasterPayloadTilePixels> source_tiles;
+    RasterPayloadManifest source_manifest;
+    if (!make_raster_payload_manifest(
+            runtime.drawing_id,
+            runtime.width,
+            runtime.height,
+            &source_manifest) ||
+        !export_all_raster_runtime_payload_tiles_rgba8(runtime, &source_tiles)) {
+        return false;
+    }
+    ImageRgba8 source_image;
+    if (!compose_raster_payload_image(source_manifest, source_tiles, &source_image)) {
+        return false;
+    }
+    return build_raster_proxy_payload_tiles_rgba8(
+        runtime.drawing_id,
+        source_image,
+        proxy_level,
+        out_manifest,
+        out_tiles);
+}
+
+std::vector<RasterTileCoord> affected_proxy_tile_coords(
+    const std::vector<RasterTileCoord>& source_tiles,
+    std::uint32_t full_width,
+    std::uint32_t full_height,
+    RasterProxyLevel proxy_level) {
+    if (source_tiles.empty() ||
+        full_width == 0u ||
+        full_height == 0u ||
+        raster_proxy_level_is_full(proxy_level)) {
+        return {};
+    }
+
+    const std::uint32_t divisor = raster_proxy_divisor(proxy_level);
+    const std::uint32_t proxy_width = raster_proxy_dimension(full_width, proxy_level);
+    const std::uint32_t proxy_height = raster_proxy_dimension(full_height, proxy_level);
+    if (proxy_width == 0u || proxy_height == 0u) {
+        return {};
+    }
+
+    std::vector<RasterTileCoord> proxy_tiles;
+    for (const RasterTileCoord source_tile : source_tiles) {
+        const RasterIntRect source_rect = raster_tile_bounds(
+            source_tile,
+            static_cast<int>(full_width),
+            static_cast<int>(full_height));
+        if (raster_rect_empty(source_rect)) {
+            continue;
+        }
+        const std::uint32_t proxy_pixel_x0 =
+            static_cast<std::uint32_t>(source_rect.x) / divisor;
+        const std::uint32_t proxy_pixel_y0 =
+            static_cast<std::uint32_t>(source_rect.y) / divisor;
+        const std::uint32_t proxy_pixel_x1 =
+            static_cast<std::uint32_t>(source_rect.x + source_rect.width - 1) / divisor;
+        const std::uint32_t proxy_pixel_y1 =
+            static_cast<std::uint32_t>(source_rect.y + source_rect.height - 1) / divisor;
+        const std::uint32_t proxy_tile_x0 =
+            proxy_pixel_x0 / static_cast<std::uint32_t>(kRasterTileSize);
+        const std::uint32_t proxy_tile_y0 =
+            proxy_pixel_y0 / static_cast<std::uint32_t>(kRasterTileSize);
+        const std::uint32_t proxy_tile_x1 =
+            proxy_pixel_x1 / static_cast<std::uint32_t>(kRasterTileSize);
+        const std::uint32_t proxy_tile_y1 =
+            proxy_pixel_y1 / static_cast<std::uint32_t>(kRasterTileSize);
+        for (std::uint32_t tile_y = proxy_tile_y0; tile_y <= proxy_tile_y1; ++tile_y) {
+            for (std::uint32_t tile_x = proxy_tile_x0; tile_x <= proxy_tile_x1; ++tile_x) {
+                if (tile_x * static_cast<std::uint32_t>(kRasterTileSize) >= proxy_width ||
+                    tile_y * static_cast<std::uint32_t>(kRasterTileSize) >= proxy_height) {
+                    continue;
+                }
+                proxy_tiles.push_back(RasterTileCoord{
+                    static_cast<int>(tile_x),
+                    static_cast<int>(tile_y),
+                });
+            }
+        }
+    }
+    return unique_tile_coords(proxy_tiles);
+}
+
+RasterIntRect source_rect_for_proxy_tiles(
+    const std::vector<RasterTileCoord>& proxy_tiles,
+    std::uint32_t full_width,
+    std::uint32_t full_height,
+    RasterProxyLevel proxy_level) {
+    if (proxy_tiles.empty() ||
+        full_width == 0u ||
+        full_height == 0u ||
+        raster_proxy_level_is_full(proxy_level)) {
+        return RasterIntRect{};
+    }
+    const std::uint32_t divisor = raster_proxy_divisor(proxy_level);
+    int min_tile_x = proxy_tiles.front().x;
+    int min_tile_y = proxy_tiles.front().y;
+    int max_tile_x = proxy_tiles.front().x;
+    int max_tile_y = proxy_tiles.front().y;
+    for (const RasterTileCoord coord : proxy_tiles) {
+        min_tile_x = (std::min)(min_tile_x, coord.x);
+        min_tile_y = (std::min)(min_tile_y, coord.y);
+        max_tile_x = (std::max)(max_tile_x, coord.x);
+        max_tile_y = (std::max)(max_tile_y, coord.y);
+    }
+
+    const int source_tile_span = static_cast<int>(kRasterTileSize * divisor);
+    return raster_rect_intersection(
+        RasterIntRect{
+            min_tile_x * source_tile_span,
+            min_tile_y * source_tile_span,
+            (max_tile_x - min_tile_x + 1) * source_tile_span,
+            (max_tile_y - min_tile_y + 1) * source_tile_span,
+        },
+        RasterIntRect{
+            0,
+            0,
+            static_cast<int>(full_width),
+            static_cast<int>(full_height),
+        });
+}
+
+bool build_proxy_patch_payload_tiles_from_session_store(
+    const RasterPayloadStore& store,
+    DrawingId drawing_id,
+    std::uint32_t full_width,
+    std::uint32_t full_height,
+    RasterProxyLevel proxy_level,
+    const std::vector<RasterTileCoord>& changed_source_tiles,
+    RasterPayloadManifest* out_manifest,
+    std::vector<RasterPayloadTilePixels>* out_tiles) {
+    if (!out_manifest || !out_tiles || drawing_id == kInvalidDrawingId) {
+        return false;
+    }
+    const std::vector<RasterTileCoord> proxy_tiles = affected_proxy_tile_coords(
+        changed_source_tiles,
+        full_width,
+        full_height,
+        proxy_level);
+    if (proxy_tiles.empty()) {
+        return make_raster_payload_manifest(
+            drawing_id,
+            raster_proxy_dimension(full_width, proxy_level),
+            raster_proxy_dimension(full_height, proxy_level),
+            out_manifest) && (out_tiles->clear(), true);
+    }
+
+    const RasterIntRect source_rect = source_rect_for_proxy_tiles(
+        proxy_tiles,
+        full_width,
+        full_height,
+        proxy_level);
+    if (raster_rect_empty(source_rect)) {
+        return false;
+    }
+
+    RasterPayloadManifest source_manifest;
+    std::vector<RasterPayloadTilePixels> source_tiles;
+    if (!store.readPayloadTileRect(drawing_id, source_rect, &source_manifest, &source_tiles)) {
+        return false;
+    }
+
+    ImageRgba8 source_image;
+    if (!compose_raster_payload_image_region(
+            source_manifest,
+            source_tiles,
+            source_rect,
+            &source_image)) {
+        return false;
+    }
+
+    ImageRgba8 proxy_patch_image;
+    if (!build_raster_proxy_image_rgba8(
+            source_image,
+            proxy_level,
+            &proxy_patch_image)) {
+        return false;
+    }
+
+    RasterPayloadManifest local_manifest;
+    if (!build_raster_payload_tiles_from_image(
+            drawing_id,
+            proxy_patch_image,
+            &local_manifest,
+            out_tiles) ||
+        !make_raster_payload_manifest(
+            drawing_id,
+            raster_proxy_dimension(full_width, proxy_level),
+            raster_proxy_dimension(full_height, proxy_level),
+            out_manifest)) {
+        return false;
+    }
+
+    const int origin_divisor =
+        static_cast<int>(kRasterTileSize * raster_proxy_divisor(proxy_level));
+    if (!offset_raster_payload_tiles(
+        RasterTileCoord{
+            source_rect.x / origin_divisor,
+            source_rect.y / origin_divisor,
+        },
+        out_tiles)) {
+        return false;
+    }
+
+    for (const RasterTileCoord coord : proxy_tiles) {
+        const bool present = std::find_if(
+                                 out_tiles->begin(),
+                                 out_tiles->end(),
+                                 [coord](const RasterPayloadTilePixels& tile) {
+                                     return tile.coord == coord;
+                                 }) != out_tiles->end();
+        if (present) {
+            continue;
+        }
+        const RasterIntRect tile_rect = raster_tile_bounds(
+            coord,
+            static_cast<int>(out_manifest->width),
+            static_cast<int>(out_manifest->height));
+        if (raster_rect_empty(tile_rect)) {
+            return false;
+        }
+        out_tiles->push_back(RasterPayloadTilePixels{
+            coord,
+            static_cast<std::uint32_t>(tile_rect.width),
+            static_cast<std::uint32_t>(tile_rect.height),
+            std::vector<std::uint8_t>(
+                static_cast<std::size_t>(tile_rect.width) *
+                    static_cast<std::size_t>(tile_rect.height) * 4u,
+                0u),
+        });
+    }
+    return true;
+}
+
 } // namespace
 
 RendererProjectSession::~RendererProjectSession()
@@ -232,6 +486,8 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
     const bool wrote =
         m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, tiles);
     if (wrote) {
+        (void)syncRuntimePayloadProxiesToSessionStore(drawing_id, width, height);
+        invalidate_runtime_payload_proxies(runtime);
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
         runtime->workspace_dirty = false;
@@ -276,6 +532,12 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
     const bool wrote =
         m_payloadSessionStore.patchPayloadTiles(drawing_id, manifest, tiles);
     if (wrote) {
+        (void)syncRuntimePayloadProxiesToSessionStore(
+            drawing_id,
+            width,
+            height,
+            &unique_tiles);
+        invalidate_runtime_payload_proxies(runtime);
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
         runtime->workspace_dirty = false;
@@ -389,9 +651,82 @@ bool RendererProjectSession::ensureRuntimePayloadRectHydratedFromSessionStore(
         /*sync_workspace=*/false);
 }
 
+bool RendererProjectSession::ensureRuntimeProxyHydratedFromSessionStore(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height,
+    RasterProxyLevel proxy_level) {
+    if (raster_proxy_level_is_full(proxy_level)) {
+        return ensureRuntimePayloadHydratedFromSessionStore(drawing_id, width, height);
+    }
+    if (drawing_id == kInvalidDrawingId ||
+        width == 0u ||
+        height == 0u ||
+        !m_rasterLayerRuntimes.ensurePayloadRuntime(drawing_id, width, height)) {
+        return false;
+    }
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime || !runtime->tiled_runtime) {
+        return false;
+    }
+
+    const int storage_index = raster_proxy_storage_index(proxy_level);
+    if (storage_index < 0) {
+        return false;
+    }
+    const std::size_t proxy_index = static_cast<std::size_t>(storage_index);
+    const std::uint64_t source_revision = runtime->tiled_runtime->revision();
+    if (runtime->proxy_runtimes[proxy_index] &&
+        runtime->proxy_source_revisions[proxy_index] == source_revision) {
+        return true;
+    }
+
+    RasterPayloadManifest manifest;
+    std::vector<RasterPayloadTilePixels> tiles;
+    if (!m_payloadSessionStore.readProxyPayloadTiles(
+            drawing_id,
+            proxy_level,
+            &manifest,
+            &tiles)) {
+        if (!ensureRuntimePayloadHydratedFromSessionStore(drawing_id, width, height) ||
+            !build_runtime_proxy_payload_tiles_rgba8(
+                *runtime,
+                proxy_level,
+                &manifest,
+                &tiles)) {
+            return false;
+        }
+    }
+
+    auto proxy_runtime = std::make_unique<TiledRasterRuntime>();
+    if (!proxy_runtime->initialize(
+            static_cast<int>(manifest.width),
+            static_cast<int>(manifest.height))) {
+        return false;
+    }
+    RasterLayerRuntimeState proxy_state;
+    proxy_state.drawing_id = drawing_id;
+    proxy_state.width = manifest.width;
+    proxy_state.height = manifest.height;
+    proxy_state.tiled_runtime = std::move(proxy_runtime);
+    if (!import_raster_runtime_payload_tiles_rgba8(
+            proxy_state,
+            manifest,
+            tiles,
+            /*sync_workspace=*/false)) {
+        return false;
+    }
+
+    runtime->proxy_runtimes[proxy_index] = std::move(proxy_state.tiled_runtime);
+    runtime->proxy_source_revisions[proxy_index] = source_revision;
+    return true;
+}
+
 bool RendererProjectSession::hydrateCompositionFramePayloads(
     std::uint32_t composition_id,
-    FrameTime frame) {
+    FrameTime frame,
+    RasterProxyLevel proxy_level) {
     const Composition* composition =
         find_composition_by_id(m_projectDocument, composition_id);
     if (!composition) {
@@ -411,10 +746,11 @@ bool RendererProjectSession::hydrateCompositionFramePayloads(
             drawing_id == kInvalidDrawingId) {
             continue;
         }
-        if (!ensureRuntimePayloadHydratedFromSessionStore(
+        if (!ensureRuntimeProxyHydratedFromSessionStore(
                 drawing_id,
                 raster->width,
-                raster->height)) {
+                raster->height,
+                proxy_level)) {
             return false;
         }
     }
@@ -457,7 +793,9 @@ bool RendererProjectSession::hydrateActiveWorkspacePayloadNeighborhood() {
     return sync_paint_workspace_from_tiled_runtime(*runtime);
 }
 
-bool RendererProjectSession::hydrateThumbnailPayload(DrawingId drawing_id) {
+bool RendererProjectSession::hydrateThumbnailPayload(
+    DrawingId drawing_id,
+    RasterProxyLevel proxy_level) {
     if (!m_hasActiveProject || drawing_id == kInvalidDrawingId) {
         return false;
     }
@@ -466,7 +804,11 @@ bool RendererProjectSession::hydrateThumbnailPayload(DrawingId drawing_id) {
     if (!find_payload_dimensions(m_projectDocument, drawing_id, &width, &height)) {
         return false;
     }
-    return ensureRuntimePayloadHydratedFromSessionStore(drawing_id, width, height);
+    return ensureRuntimeProxyHydratedFromSessionStore(
+        drawing_id,
+        width,
+        height,
+        proxy_level);
 }
 
 void RendererProjectSession::primeRuntimePayloadResidencyFromSessionStore() {
@@ -506,9 +848,66 @@ bool RendererProjectSession::deleteRuntimePayloadFromSessionStore(
                 m_rasterLayerRuntimes.findByDrawingId(drawing_id)) {
             runtime->has_cold_store_backing = false;
             runtime->payload_fully_hydrated = true;
+            invalidate_runtime_payload_proxies(runtime);
         }
     }
     return deleted;
+}
+
+bool RendererProjectSession::syncRuntimePayloadProxiesToSessionStore(
+    DrawingId drawing_id,
+    std::uint32_t width,
+    std::uint32_t height,
+    const std::vector<RasterTileCoord>* changed_tiles) {
+    if (!m_hasActiveProject ||
+        drawing_id == kInvalidDrawingId ||
+        width == 0u ||
+        height == 0u ||
+        !ensurePayloadSessionStore() ||
+        !m_rasterLayerRuntimes.ensurePayloadRuntime(drawing_id, width, height)) {
+        return false;
+    }
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime) {
+        return false;
+    }
+    for (RasterProxyLevel level : {
+             RasterProxyLevel::Half,
+             RasterProxyLevel::Third,
+             RasterProxyLevel::Quarter}) {
+        RasterPayloadManifest proxy_manifest;
+        std::vector<RasterPayloadTilePixels> proxy_tiles;
+        const bool wrote = changed_tiles
+            ? build_proxy_patch_payload_tiles_from_session_store(
+                  m_payloadSessionStore,
+                  drawing_id,
+                  width,
+                  height,
+                  level,
+                  *changed_tiles,
+                  &proxy_manifest,
+                  &proxy_tiles) &&
+                  m_payloadSessionStore.patchProxyPayloadTiles(
+                      drawing_id,
+                      level,
+                      proxy_manifest,
+                      proxy_tiles)
+            : build_runtime_proxy_payload_tiles_rgba8(
+                  *runtime,
+                  level,
+                  &proxy_manifest,
+                  &proxy_tiles) &&
+                  m_payloadSessionStore.writeProxyPayloadTiles(
+                      drawing_id,
+                      level,
+                      proxy_manifest,
+                      proxy_tiles);
+        if (!wrote) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool RendererProjectSession::flushAndReleaseEditWorkspace(DrawingId drawing_id) {

@@ -3,8 +3,10 @@
 #include "project/project_document.h"
 #include "rendering/raster/brush_tool_state.h"
 #include "rendering/raster/paint_layer_runtime.h"
+#include "rendering/raster/raster_proxy_level.h"
 #include "rendering/raster/tiled_raster_runtime.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -22,6 +24,8 @@ struct RasterLayerRuntimeState {
     std::uint32_t loaded_tile_count = 0u;
     std::uint64_t last_use_tick = 0u;
     RasterIntRect last_dirty_rect;
+    std::array<std::unique_ptr<TiledRasterRuntime>, 3u> proxy_runtimes;
+    std::array<std::uint64_t, 3u> proxy_source_revisions{};
     std::unique_ptr<TiledRasterRuntime> tiled_runtime;
     std::unique_ptr<PaintLayerRuntime> paint_workspace;
 };
