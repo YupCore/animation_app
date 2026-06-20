@@ -17,6 +17,15 @@ This plan is intentionally cleanup-biased:
 - bump file format versions when needed and rewrite load/save directly;
 - do not preserve old cache formats, old payload layouts, or old preview-cache behavior.
 
+Status note:
+
+- Phase 1 no longer means "introduce some compressed backing store." That branch was completed as the tile-aware payload rewrite in [tile_aware_raster_payload_plan.md](/D:/source/animation_app/docs/tile_aware_raster_payload_plan.md).
+- All remaining phases in this plan must treat that tile-aware payload contract as the starting point:
+  - top-to-bottom storage row order;
+  - tile-native payload manifests and tile records;
+  - per-tile `Empty` / `Solid` / `RawShuffled` / `Lz4Shuffled` encodings;
+  - byte-shuffled `RGBA16F` tile payload bytes for real LZ4 gains, not interleaved `RGBARGBA...` dumps.
+
 ## Non-Negotiable Rewrite Rules
 
 These rules apply to every phase.
@@ -37,7 +46,8 @@ Current architecture facts that matter:
 - The hot GL cache exists but is narrowly enabled. `FrameCacheConfig` currently enables only post-effect layer entries by default in [EngineCore/include/rendering/composition/frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/composition/frame_cache.h:68) and [EngineCore/include/rendering/renderer.h](/D:/source/animation_app/EngineCore/include/rendering/renderer.h:199).
 - Composition preview mostly bypasses keyed caching through the rolling preview slot in [EngineCore/src/rendering/renderer.cpp](/D:/source/animation_app/EngineCore/src/rendering/renderer.cpp:390).
 - Disk effect caching is synchronous, raw RGBA8, and global under `%APPDATA%/AnimationAPP/frame_cache/` in [EngineCore/src/rendering/composition/disk_frame_cache.cpp](/D:/source/animation_app/EngineCore/src/rendering/composition/disk_frame_cache.cpp:25) and [EngineCore/src/assets/asset_resolver.cpp](/D:/source/animation_app/EngineCore/src/assets/asset_resolver.cpp:17).
-- Project save/load already serializes raster payloads outside the `ProjectDocument` serializer in [EngineCore/src/io/project/project_io.cpp](/D:/source/animation_app/EngineCore/src/io/project/project_io.cpp:483). That is the right seam for a format rewrite.
+- Raster payload persistence is already tile-aware and shared across session store and project file through `RasterPayloadStore`; later phases must extend that contract instead of replacing it.
+- Project save/load already serializes raster payloads outside the `ProjectDocument` serializer in [EngineCore/src/io/project/project_io.cpp](/D:/source/animation_app/EngineCore/src/io/project/project_io.cpp:483). That remains the right seam for later residency, proxy, and cache work.
 
 ## Target Contract
 
@@ -47,6 +57,11 @@ After this plan, the intended contract should be:
 
 - `ProjectDocument.raster_payloads` stays metadata-only: `drawing_id`, dimensions, and later lightweight storage metadata if needed.
 - Actual raster pixels live in a `RasterPayloadStore`.
+- `RasterPayloadStore` payload truth is already tile-aware:
+  - canonical storage unit is one raster tile using the renderer tile contract;
+  - storage row order is top-to-bottom;
+  - non-trivial stored tile bytes are byte-shuffled `RGBA16F`, not interleaved pixels;
+  - LZ4 works on those shuffled tile payload bytes, not on old full-frame interleaved dumps.
 - `RasterPayloadStore` has two concrete roots:
   - project store: durable payload data saved with the project file format;
   - session store: writable temp/app-support payload data for unsaved or dirty sessions.
@@ -66,6 +81,7 @@ After this plan, the intended contract should be:
 - Preview fidelity is explicit: full, half, third, quarter.
 - Proxy identity is part of cache keys and render requests.
 - Proxy data is derived from full-res payload truth, not independently editable.
+- Proxy persistence should extend the same raster payload container namespace, not invent a second proxy-only file format.
 
 ### Cache contract
 
@@ -142,6 +158,10 @@ Stop allocating full edit workspaces for payloads that are not actively being ed
   - canonical resident payload owner: `TiledRasterRuntime`;
   - optional active `PaintLayerRuntime` lease;
   - residency metadata: dirty, loaded tile count, proxy status, last-use tick, pending flush state.
+- Treat the session/project backing store as tile-addressable cold truth:
+  - dirty workspace flushes write changed tiles, not full payload rewrites;
+  - hydrate paths should prefer tile lists / tile rects / manifests instead of eager whole-payload restore;
+  - do not reintroduce a second "compressed full-frame backup" concept now that the tile-aware payload contract exists.
 - Rewrite `RasterLayerRuntimeTable::ensureDrawingRuntime` and `ensurePayloadRuntime` in [raster_layer_runtime.cpp](/D:/source/animation_app/EngineCore/src/rendering/raster/raster_layer_runtime.cpp:45):
   - `ensurePayloadRuntime` must not allocate a `PaintLayerRuntime`;
   - only active edit acquisition allocates a workspace.
@@ -166,6 +186,7 @@ Stop allocating full edit workspaces for payloads that are not actively being ed
 - Non-active paint cels do not keep a live `PaintLayerRuntime`.
 - Opening a large project no longer allocates full-frame edit workspaces for every referenced payload.
 - Switching active cels flushes dirty tiles and releases the old workspace.
+- Runtime hydration and writeback are expressed in tile-native terms, not hidden full-frame session backups.
 - Memory snapshots show payload RAM scaling with active/hot residency, not total project payload count.
 - Old "full-frame payload truth lives in `PaintLayerRuntime`" code path is deleted.
 
@@ -186,7 +207,11 @@ Implement real half/third/quarter proxies as first-class runtime and persistence
 - Keep proxy selection and sampling selection as separate controls:
   - proxy level chooses render resolution contract;
   - sampling mode chooses how that resolved image is presented.
-- Add proxy storage to `RasterPayloadStore` using the same compressed payload contract as full-res data.
+- Add proxy storage to `RasterPayloadStore` using the same tile-aware compressed payload contract as full-res data:
+  - same container namespace;
+  - same top-to-bottom row order;
+  - same tile-native addressing;
+  - same byte-shuffled `RGBA16F` + LZ4-aware encoding rules where proxy payloads stay `RGBA16F`.
 - Add proxy residency to runtime:
   - proxy tile sets or full proxy images;
   - dirty propagation from full-res payload changes.
@@ -199,6 +224,7 @@ Implement real half/third/quarter proxies as first-class runtime and persistence
 - `FrameCacheKey.quality_tier` in [frame_cache.h](/D:/source/animation_app/EngineCore/include/rendering/composition/frame_cache.h:17) must stop being passive metadata and become real proxy identity.
 - Composition render requests must carry selected proxy level explicitly.
 - `RasterLayerSourceResolver` and any source renderers touching raster payloads must resolve the requested proxy contract directly.
+- Proxy payload sections must reuse the existing raster payload container extension seam rather than adding a parallel proxy blob format.
 
 ### Exit Criteria
 
@@ -237,6 +263,7 @@ Replace the current fragmented preview-cache behavior with one cost-aware previe
   - proxy level;
   - output dimensions;
   - structural/content/effect revisions.
+- Any disk-backed preview payloads introduced later must not regress to raw interleaved frame dumps; they should reuse the established LZ4-aware storage conventions where persistence is needed.
 
 ### Required Code Changes
 
@@ -266,6 +293,7 @@ Replace the current raw, synchronous, global disk frame cache with a compressed,
   - project/session namespaced;
   - async read/write worker;
   - explicit result metadata including proxy/fidelity and render revisions.
+- If effect-result storage persists raster-like image payloads, prefer the same preconditioned byte layout discipline as raster payload storage rather than compressing interleaved `RGBA` blindly.
 - Keep effect-result storage scoped to stable cacheable stages only.
 - No global hash-only cross-project cache directory.
 - Reads/writes must not block the interactive render path on file IO.
@@ -297,6 +325,7 @@ Finish the rewrite by deleting obsolete contracts and locking the new one.
   - old raw disk-cache constants;
   - old full-frame backup assumptions;
   - old helper comments implying RAM-owned payload truth.
+- Remove stale wording that still describes payload persistence as generic compressed blobs or interleaved full-frame dumps; the surviving contract should describe tile-aware shuffled payload storage consistently.
 - Add hard memory budgets:
   - active workspace budget;
   - full-res tile residency budget;
@@ -322,7 +351,12 @@ Finish the rewrite by deleting obsolete contracts and locking the new one.
 
 ## Recommended Execution Order
 
-Do phases in this order:
+Execution status:
+
+- Phase 1 is complete through the tile-aware payload rewrite in [tile_aware_raster_payload_plan.md](/D:/source/animation_app/docs/tile_aware_raster_payload_plan.md).
+- Continuing work should start from Phase 2 of this plan.
+
+Overall phase order remains:
 
 1. Phase 1 — backing store contract
 2. Phase 2 — residency rewrite

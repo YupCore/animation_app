@@ -397,6 +397,11 @@ TEST(RasterPayloadStoreTest, PatchPayloadTilesReplacesAndRemovesChangedTiles) {
     ASSERT_EQ(patched_tiles.size(), 1u);
     EXPECT_EQ(patched_tiles[0].coord.x, 0);
     EXPECT_EQ(patched_tiles[0].coord.y, 0);
+    const AnimationAPP::RasterPayloadStorageDiagnostics* last_write =
+        store.lastWriteDiagnostics();
+    ASSERT_NE(last_write, nullptr);
+    EXPECT_EQ(last_write->drawing_id, drawing_id);
+    EXPECT_EQ(last_write->dirty_tiles_written, 1u);
 
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
@@ -404,9 +409,10 @@ TEST(RasterPayloadStoreTest, PatchPayloadTilesReplacesAndRemovesChangedTiles) {
 
 TEST(RasterPayloadStoreTest, EncodesSparseTilesWithOmittedEmptyRecordsAndSolidTileRecords) {
     const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+    const AnimationAPP::RasterPayloadStore store;
 
     std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(AnimationAPP::encode_raster_payload_blob(source, &bytes));
+    ASSERT_TRUE(store.buildTilePayloadBlob(source, &bytes));
 
     BlobHeader header;
     std::vector<BlobTileRecord> records;
@@ -443,7 +449,7 @@ TEST(RasterPayloadStoreTest, EncodesSparseTilesWithOmittedEmptyRecordsAndSolidTi
     EXPECT_EQ(solid_pixel[3u], 0x3C00u);
 
     AnimationAPP::LinearRgba16Image decoded;
-    ASSERT_TRUE(AnimationAPP::decode_raster_payload_blob(
+    ASSERT_TRUE(store.parseTilePayloadBlob(
         bytes.data(),
         bytes.size(),
         &decoded));
@@ -454,9 +460,10 @@ TEST(RasterPayloadStoreTest, EncodesSparseTilesWithOmittedEmptyRecordsAndSolidTi
 
 TEST(RasterPayloadStoreTest, ChoosesRawShuffledTileWhenLz4IsNotSmaller) {
     const AnimationAPP::LinearRgba16Image source = make_small_raw_tile_image();
+    const AnimationAPP::RasterPayloadStore store;
 
     std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(AnimationAPP::encode_raster_payload_blob(source, &bytes));
+    ASSERT_TRUE(store.buildTilePayloadBlob(source, &bytes));
 
     BlobHeader header;
     std::vector<BlobTileRecord> records;
@@ -467,15 +474,51 @@ TEST(RasterPayloadStoreTest, ChoosesRawShuffledTileWhenLz4IsNotSmaller) {
 
 TEST(RasterPayloadStoreTest, ChoosesLz4ShuffledTileWhenCompressedPayloadIsSmaller) {
     const AnimationAPP::LinearRgba16Image source = make_lz4_friendly_tile_image();
+    const AnimationAPP::RasterPayloadStore store;
 
     std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(AnimationAPP::encode_raster_payload_blob(source, &bytes));
+    ASSERT_TRUE(store.buildTilePayloadBlob(source, &bytes));
 
     BlobHeader header;
     std::vector<BlobTileRecord> records;
     ASSERT_TRUE(parse_blob(bytes, &header, &records));
     ASSERT_EQ(records.size(), 1u);
     EXPECT_EQ(records[0].encoding, kTileEncodingLz4Shuffled);
+}
+
+TEST(RasterPayloadStoreTest, ReadPayloadDiagnosticsSummarizesTileEncodingAndSizes) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 42u;
+    const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+
+    ASSERT_TRUE(store.writePayload(drawing_id, source));
+
+    AnimationAPP::RasterPayloadStorageDiagnostics diagnostics;
+    ASSERT_TRUE(store.readPayloadDiagnostics(drawing_id, &diagnostics));
+    EXPECT_EQ(diagnostics.drawing_id, drawing_id);
+    EXPECT_EQ(diagnostics.payload_tile_count, 4u);
+    EXPECT_EQ(diagnostics.empty_tile_count, 2u);
+    EXPECT_EQ(diagnostics.solid_tile_count, 1u);
+    EXPECT_EQ(
+        diagnostics.raw_tile_count + diagnostics.lz4_tile_count,
+        1u);
+    EXPECT_EQ(diagnostics.dirty_tiles_written, 0u);
+    EXPECT_GT(diagnostics.bytes_before_shuffle, 0u);
+    EXPECT_GT(diagnostics.bytes_after_preconditioning, 0u);
+    EXPECT_GT(diagnostics.bytes_after_compression, 0u);
+    EXPECT_LE(diagnostics.bytes_after_preconditioning, diagnostics.bytes_before_shuffle);
+    EXPECT_LE(diagnostics.bytes_after_compression, diagnostics.bytes_after_preconditioning);
+
+    const AnimationAPP::RasterPayloadStorageDiagnostics* last_write =
+        store.lastWriteDiagnostics();
+    ASSERT_NE(last_write, nullptr);
+    EXPECT_EQ(last_write->drawing_id, drawing_id);
+    EXPECT_EQ(last_write->payload_tile_count, diagnostics.payload_tile_count);
+    EXPECT_EQ(last_write->dirty_tiles_written, diagnostics.payload_tile_count);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
 }
 
 TEST(RasterPayloadStoreTest, ClearRemovesRoot) {
@@ -513,9 +556,10 @@ TEST(RasterPayloadStoreTest, ReadRejectsCorruptPayloadFile) {
 
 TEST(RasterPayloadStoreTest, DecodeRejectsCorruptHeader) {
     const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+    const AnimationAPP::RasterPayloadStore store;
 
     std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(AnimationAPP::encode_raster_payload_blob(source, &bytes));
+    ASSERT_TRUE(store.buildTilePayloadBlob(source, &bytes));
     ASSERT_GE(bytes.size(), 32u + 16u);
 
     bytes[8u] = 0x2Cu;  // width low byte = 300 still
@@ -536,7 +580,7 @@ TEST(RasterPayloadStoreTest, DecodeRejectsCorruptHeader) {
     bytes[27u] = 0x00u;
 
     AnimationAPP::LinearRgba16Image decoded;
-    EXPECT_FALSE(AnimationAPP::decode_raster_payload_blob(
+    EXPECT_FALSE(store.parseTilePayloadBlob(
         bytes.data(),
         bytes.size(),
         &decoded));
@@ -544,9 +588,10 @@ TEST(RasterPayloadStoreTest, DecodeRejectsCorruptHeader) {
 
 TEST(RasterPayloadStoreTest, DecodeRejectsCorruptTileRecord) {
     const AnimationAPP::LinearRgba16Image source = make_sparse_tile_image();
+    const AnimationAPP::RasterPayloadStore store;
 
     std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(AnimationAPP::encode_raster_payload_blob(source, &bytes));
+    ASSERT_TRUE(store.buildTilePayloadBlob(source, &bytes));
     ASSERT_GE(bytes.size(), 32u + 16u);
 
     // First record encoded byte count low word. Force a truncated payload claim.
@@ -556,7 +601,7 @@ TEST(RasterPayloadStoreTest, DecodeRejectsCorruptTileRecord) {
     bytes[47u] = 0x7Fu;
 
     AnimationAPP::LinearRgba16Image decoded;
-    EXPECT_FALSE(AnimationAPP::decode_raster_payload_blob(
+    EXPECT_FALSE(store.parseTilePayloadBlob(
         bytes.data(),
         bytes.size(),
         &decoded));

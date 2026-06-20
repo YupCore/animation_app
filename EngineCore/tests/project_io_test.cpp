@@ -880,7 +880,8 @@ TEST(ProjectIoTest, SaveLoadRoundTripPreservesExactLinearRgba16PayloadThroughTil
         file_bytes.begin() + static_cast<std::ptrdiff_t>(
             cursor + static_cast<std::size_t>(chunk_payload_blob_bytes)));
     AnimationAPP::LinearRgba16Image decoded_chunk_image;
-    ASSERT_TRUE(AnimationAPP::decode_raster_payload_blob(
+    const AnimationAPP::RasterPayloadStore payload_store;
+    ASSERT_TRUE(payload_store.parseTilePayloadBlob(
         payload_blob_bytes.data(),
         payload_blob_bytes.size(),
         &decoded_chunk_image));

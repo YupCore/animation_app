@@ -7,19 +7,31 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace AnimationAPP {
 
-bool encode_raster_payload_blob(
-    const LinearRgba16Image& image,
-    std::vector<std::uint8_t>* out_bytes);
+// Reserve blob section ids here so future payload extensions, such as proxies,
+// stay inside the same container namespace instead of inventing a new format.
+enum class RasterPayloadBlobSectionKind : std::uint32_t {
+    TileRecords = 1u,
+    ProxyPayloads = 2u,
+};
 
-bool decode_raster_payload_blob(
-    const std::uint8_t* bytes,
-    std::size_t size,
-    LinearRgba16Image* out_image);
+struct RasterPayloadStorageDiagnostics {
+    DrawingId drawing_id = kInvalidDrawingId;
+    std::uint32_t payload_tile_count = 0u;
+    std::uint32_t empty_tile_count = 0u;
+    std::uint32_t solid_tile_count = 0u;
+    std::uint32_t raw_tile_count = 0u;
+    std::uint32_t lz4_tile_count = 0u;
+    std::uint32_t dirty_tiles_written = 0u;
+    std::uint64_t bytes_before_shuffle = 0u;
+    std::uint64_t bytes_after_preconditioning = 0u;
+    std::uint64_t bytes_after_compression = 0u;
+};
 
 struct RasterPayloadManifest {
     DrawingId drawing_id = kInvalidDrawingId;
@@ -49,10 +61,10 @@ public:
     bool ensureRootExists() const;
     bool clear() const;
 
-    bool buildPayloadBlob(
+    bool buildTilePayloadBlob(
         const LinearRgba16Image& image,
         std::vector<std::uint8_t>* out_bytes) const;
-    bool parsePayloadBlob(
+    bool parseTilePayloadBlob(
         const std::uint8_t* bytes,
         std::size_t size,
         LinearRgba16Image* out_image) const;
@@ -88,6 +100,10 @@ public:
     bool readPayloadManifest(
         DrawingId drawing_id,
         RasterPayloadManifest* out_manifest) const;
+    bool readPayloadDiagnostics(
+        DrawingId drawing_id,
+        RasterPayloadStorageDiagnostics* out_diagnostics) const;
+    const RasterPayloadStorageDiagnostics* lastWriteDiagnostics() const;
     bool hasPayload(DrawingId drawing_id) const;
     bool deletePayload(DrawingId drawing_id) const;
 
@@ -95,6 +111,7 @@ private:
     std::filesystem::path payloadPath(DrawingId drawing_id) const;
 
     std::string m_rootPath;
+    mutable std::optional<RasterPayloadStorageDiagnostics> m_lastWriteDiagnostics;
 };
 
 } // namespace AnimationAPP

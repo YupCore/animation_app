@@ -1,6 +1,7 @@
 #include "project/renderer_project_session.h"
 
 #include "common/utilities.h"
+#include "rendering/render_debug.h"
 
 #include <algorithm>
 #include <atomic>
@@ -127,6 +128,31 @@ RasterIntRect expanded_layer_rect(
         });
 }
 
+void log_payload_write_diagnostics(
+    const RasterPayloadStore& store,
+    DrawingId drawing_id) {
+    if (!render_debug_enabled()) {
+        return;
+    }
+    const RasterPayloadStorageDiagnostics* diagnostics =
+        store.lastWriteDiagnostics();
+    if (!diagnostics || diagnostics->drawing_id != drawing_id) {
+        return;
+    }
+    ENGINE_LOG(
+        "[payload.store] drawing=%llu tiles=%u empty=%u solid=%u raw=%u lz4=%u dirty=%u bytes_before=%llu bytes_preconditioned=%llu bytes_compressed=%llu",
+        static_cast<unsigned long long>(diagnostics->drawing_id),
+        diagnostics->payload_tile_count,
+        diagnostics->empty_tile_count,
+        diagnostics->solid_tile_count,
+        diagnostics->raw_tile_count,
+        diagnostics->lz4_tile_count,
+        diagnostics->dirty_tiles_written,
+        static_cast<unsigned long long>(diagnostics->bytes_before_shuffle),
+        static_cast<unsigned long long>(diagnostics->bytes_after_preconditioning),
+        static_cast<unsigned long long>(diagnostics->bytes_after_compression));
+}
+
 } // namespace
 
 RendererProjectSession::~RendererProjectSession()
@@ -226,6 +252,7 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
     if (wrote) {
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
+        log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
     }
     return wrote;
 }
@@ -277,6 +304,7 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
     if (wrote) {
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
+        log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
     }
     return wrote;
 }

@@ -36,6 +36,22 @@ struct TilePackAnalysis {
     bool all_same = true;
 };
 
+struct RasterPayloadBlobDiagnosticsAccumulator {
+    std::uint32_t payload_tile_count = 0u;
+    std::uint32_t empty_tile_count = 0u;
+    std::uint32_t solid_tile_count = 0u;
+    std::uint32_t raw_tile_count = 0u;
+    std::uint32_t lz4_tile_count = 0u;
+    std::uint64_t bytes_before_shuffle = 0u;
+    std::uint64_t bytes_after_preconditioning = 0u;
+    std::uint64_t bytes_after_compression = 0u;
+};
+
+bool read_raster_payload_manifest(
+    const std::uint8_t* bytes,
+    std::size_t size,
+    RasterPayloadManifest* out_manifest);
+
 bool write_u16_le(std::vector<std::uint8_t>* out_bytes, std::uint16_t value) {
     if (!out_bytes) {
         return false;
@@ -105,6 +121,17 @@ bool checked_mul_size(
         return false;
     }
     *out_value = left * right;
+    return true;
+}
+
+bool checked_add_u64(
+    std::uint64_t left,
+    std::uint64_t right,
+    std::uint64_t* out_value) {
+    if (!out_value || right > (std::numeric_limits<std::uint64_t>::max)() - left) {
+        return false;
+    }
+    *out_value = left + right;
     return true;
 }
 
@@ -596,6 +623,182 @@ bool write_tile_record_header(
         write_u32_le(out_bytes, payload_bytes);
 }
 
+bool accumulate_tile_diagnostic_bytes(
+    std::uint32_t tile_width,
+    std::uint32_t tile_height,
+    RasterPayloadTileEncoding encoding,
+    std::uint32_t payload_bytes,
+    RasterPayloadBlobDiagnosticsAccumulator* out_diagnostics) {
+    if (!out_diagnostics || tile_width == 0u || tile_height == 0u) {
+        return false;
+    }
+    std::size_t pixel_count = 0u;
+    std::size_t raw_tile_bytes = 0u;
+    if (!checked_mul_size(
+            static_cast<std::size_t>(tile_width),
+            static_cast<std::size_t>(tile_height),
+            &pixel_count) ||
+        !checked_mul_size(pixel_count, kRgba16BytesPerPixel, &raw_tile_bytes)) {
+        return false;
+    }
+    if (!checked_add_u64(
+            out_diagnostics->bytes_before_shuffle,
+            static_cast<std::uint64_t>(raw_tile_bytes),
+            &out_diagnostics->bytes_before_shuffle)) {
+        return false;
+    }
+
+    switch (encoding) {
+        case RasterPayloadTileEncoding::Empty:
+            ++out_diagnostics->empty_tile_count;
+            return true;
+        case RasterPayloadTileEncoding::Solid:
+            ++out_diagnostics->solid_tile_count;
+            return checked_add_u64(
+                out_diagnostics->bytes_after_preconditioning,
+                static_cast<std::uint64_t>(kTileSolidPixelBytes),
+                &out_diagnostics->bytes_after_preconditioning) &&
+                checked_add_u64(
+                    out_diagnostics->bytes_after_compression,
+                    static_cast<std::uint64_t>(payload_bytes),
+                    &out_diagnostics->bytes_after_compression);
+        case RasterPayloadTileEncoding::RawShuffled:
+            ++out_diagnostics->raw_tile_count;
+            return checked_add_u64(
+                out_diagnostics->bytes_after_preconditioning,
+                static_cast<std::uint64_t>(raw_tile_bytes),
+                &out_diagnostics->bytes_after_preconditioning) &&
+                checked_add_u64(
+                    out_diagnostics->bytes_after_compression,
+                    static_cast<std::uint64_t>(payload_bytes),
+                    &out_diagnostics->bytes_after_compression);
+        case RasterPayloadTileEncoding::Lz4Shuffled:
+            ++out_diagnostics->lz4_tile_count;
+            return checked_add_u64(
+                out_diagnostics->bytes_after_preconditioning,
+                static_cast<std::uint64_t>(raw_tile_bytes),
+                &out_diagnostics->bytes_after_preconditioning) &&
+                checked_add_u64(
+                    out_diagnostics->bytes_after_compression,
+                    static_cast<std::uint64_t>(payload_bytes),
+                    &out_diagnostics->bytes_after_compression);
+    }
+    return false;
+}
+
+bool read_blob_diagnostics(
+    DrawingId drawing_id,
+    const std::uint8_t* bytes,
+    std::size_t size,
+    RasterPayloadStorageDiagnostics* out_diagnostics) {
+    if (!bytes || !out_diagnostics) {
+        return false;
+    }
+    RasterPayloadManifest manifest;
+    if (!read_raster_payload_manifest(bytes, size, &manifest)) {
+        return false;
+    }
+    manifest.drawing_id = drawing_id;
+
+    RasterPayloadBlobDiagnosticsAccumulator accumulated;
+    accumulated.payload_tile_count = manifest.tile_grid_width * manifest.tile_grid_height;
+
+    std::size_t cursor = kRasterPayloadBlobHeaderBytes;
+    std::size_t tile_slot_count = 0u;
+    if (!checked_mul_size(
+            static_cast<std::size_t>(manifest.tile_grid_width),
+            static_cast<std::size_t>(manifest.tile_grid_height),
+            &tile_slot_count)) {
+        return false;
+    }
+    std::vector<std::uint8_t> seen_tiles(tile_slot_count, 0u);
+    for (std::uint32_t record_index = 0u;
+         record_index < manifest.tile_record_count;
+         ++record_index) {
+        std::uint32_t tile_x = 0u;
+        std::uint32_t tile_y = 0u;
+        std::uint32_t raw_encoding = 0u;
+        std::uint32_t payload_bytes = 0u;
+        if (!read_u32_le(bytes, size, &cursor, &tile_x) ||
+            !read_u32_le(bytes, size, &cursor, &tile_y) ||
+            !read_u32_le(bytes, size, &cursor, &raw_encoding) ||
+            !read_u32_le(bytes, size, &cursor, &payload_bytes)) {
+            return false;
+        }
+        if (tile_x >= manifest.tile_grid_width || tile_y >= manifest.tile_grid_height) {
+            return false;
+        }
+        const std::size_t tile_slot_index =
+            static_cast<std::size_t>(tile_y) * static_cast<std::size_t>(manifest.tile_grid_width) +
+            static_cast<std::size_t>(tile_x);
+        if (seen_tiles[tile_slot_index] != 0u) {
+            return false;
+        }
+        seen_tiles[tile_slot_index] = 1u;
+
+        std::uint32_t bounds_x = 0u;
+        std::uint32_t bounds_y = 0u;
+        std::uint32_t bounds_width = 0u;
+        std::uint32_t bounds_height = 0u;
+        if (!raster_payload_tile_bounds(
+                manifest.width,
+                manifest.height,
+                tile_x,
+                tile_y,
+                &bounds_x,
+                &bounds_y,
+                &bounds_width,
+                &bounds_height)) {
+            return false;
+        }
+        const RasterPayloadTileEncoding encoding =
+            static_cast<RasterPayloadTileEncoding>(raw_encoding);
+        if (encoding == RasterPayloadTileEncoding::Empty) {
+            return false;
+        }
+        if (!accumulate_tile_diagnostic_bytes(
+                bounds_width,
+                bounds_height,
+                encoding,
+                payload_bytes,
+                &accumulated)) {
+            return false;
+        }
+        if (cursor > size || size - cursor < static_cast<std::size_t>(payload_bytes)) {
+            return false;
+        }
+        cursor += static_cast<std::size_t>(payload_bytes);
+    }
+    if (cursor != size) {
+        return false;
+    }
+
+    if (accumulated.payload_tile_count <
+        accumulated.solid_tile_count +
+            accumulated.raw_tile_count +
+            accumulated.lz4_tile_count) {
+        return false;
+    }
+    accumulated.empty_tile_count =
+        accumulated.payload_tile_count -
+        (accumulated.solid_tile_count +
+         accumulated.raw_tile_count +
+         accumulated.lz4_tile_count);
+    *out_diagnostics = RasterPayloadStorageDiagnostics{
+        drawing_id,
+        accumulated.payload_tile_count,
+        accumulated.empty_tile_count,
+        accumulated.solid_tile_count,
+        accumulated.raw_tile_count,
+        accumulated.lz4_tile_count,
+        0u,
+        accumulated.bytes_before_shuffle,
+        accumulated.bytes_after_preconditioning,
+        accumulated.bytes_after_compression,
+    };
+    return true;
+}
+
 bool file_to_bytes(const std::filesystem::path& path, std::vector<std::uint8_t>* out_bytes) {
     if (!out_bytes || path.empty()) {
         return false;
@@ -652,7 +855,7 @@ bool read_raster_payload_manifest(
     return true;
 }
 
-bool encode_raster_payload_blob_from_tiles(
+bool encode_tile_payload_blob_from_tiles(
     const RasterPayloadManifest& manifest,
     const std::vector<RasterPayloadTilePixels>& tiles,
     std::vector<std::uint8_t>* out_bytes) {
@@ -802,7 +1005,7 @@ bool encode_raster_payload_blob_from_tiles(
 
 } // namespace
 
-bool encode_raster_payload_blob(
+bool encode_tile_payload_blob(
     const LinearRgba16Image& image,
     std::vector<std::uint8_t>* out_bytes) {
     if (!out_bytes) {
@@ -904,7 +1107,7 @@ bool encode_raster_payload_blob(
     return true;
 }
 
-bool decode_raster_payload_blob(
+bool decode_tile_payload_blob(
     const std::uint8_t* bytes,
     std::size_t size,
     LinearRgba16Image* out_image) {
@@ -1122,17 +1325,17 @@ bool RasterPayloadStore::clear() const {
     return !ec;
 }
 
-bool RasterPayloadStore::buildPayloadBlob(
+bool RasterPayloadStore::buildTilePayloadBlob(
     const LinearRgba16Image& image,
     std::vector<std::uint8_t>* out_bytes) const {
-    return encode_raster_payload_blob(image, out_bytes);
+    return encode_tile_payload_blob(image, out_bytes);
 }
 
-bool RasterPayloadStore::parsePayloadBlob(
+bool RasterPayloadStore::parseTilePayloadBlob(
     const std::uint8_t* bytes,
     std::size_t size,
     LinearRgba16Image* out_image) const {
-    return decode_raster_payload_blob(bytes, size, out_image);
+    return decode_tile_payload_blob(bytes, size, out_image);
 }
 
 bool RasterPayloadStore::writePayload(
@@ -1143,7 +1346,7 @@ bool RasterPayloadStore::writePayload(
     }
 
     std::vector<std::uint8_t> payload_bytes;
-    if (!buildPayloadBlob(image, &payload_bytes)) {
+    if (!buildTilePayloadBlob(image, &payload_bytes)) {
         return false;
     }
 
@@ -1157,7 +1360,20 @@ bool RasterPayloadStore::writePayload(
             reinterpret_cast<const char*>(payload_bytes.data()),
             static_cast<std::streamsize>(payload_bytes.size()));
     }
-    return static_cast<bool>(stream);
+    if (!static_cast<bool>(stream)) {
+        return false;
+    }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            payload_bytes.data(),
+            payload_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    diagnostics.dirty_tiles_written = diagnostics.payload_tile_count;
+    m_lastWriteDiagnostics = diagnostics;
+    return true;
 }
 
 bool RasterPayloadStore::readPayload(
@@ -1170,7 +1386,7 @@ bool RasterPayloadStore::readPayload(
     if (!file_to_bytes(payloadPath(drawing_id), &bytes)) {
         return false;
     }
-    return parsePayloadBlob(bytes.data(), bytes.size(), out_image);
+    return parseTilePayloadBlob(bytes.data(), bytes.size(), out_image);
 }
 
 bool RasterPayloadStore::writePayloadTiles(
@@ -1188,7 +1404,7 @@ bool RasterPayloadStore::writePayloadTiles(
     }
 
     std::vector<std::uint8_t> payload_bytes;
-    if (!encode_raster_payload_blob_from_tiles(
+    if (!encode_tile_payload_blob_from_tiles(
             normalized_manifest,
             tiles,
             &payload_bytes)) {
@@ -1205,7 +1421,21 @@ bool RasterPayloadStore::writePayloadTiles(
             reinterpret_cast<const char*>(payload_bytes.data()),
             static_cast<std::streamsize>(payload_bytes.size()));
     }
-    return static_cast<bool>(stream);
+    if (!static_cast<bool>(stream)) {
+        return false;
+    }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            payload_bytes.data(),
+            payload_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    diagnostics.dirty_tiles_written =
+        static_cast<std::uint32_t>(tiles.size());
+    m_lastWriteDiagnostics = diagnostics;
+    return true;
 }
 
 bool RasterPayloadStore::patchPayloadTiles(
@@ -1266,7 +1496,13 @@ bool RasterPayloadStore::patchPayloadTiles(
             merged_tiles.push_back(std::move(tile));
         }
     }
-    return writePayloadTiles(drawing_id, normalized_manifest, merged_tiles);
+    const bool wrote =
+        writePayloadTiles(drawing_id, normalized_manifest, merged_tiles);
+    if (wrote && m_lastWriteDiagnostics.has_value()) {
+        m_lastWriteDiagnostics->dirty_tiles_written =
+            static_cast<std::uint32_t>(tiles.size());
+    }
+    return wrote;
 }
 
 namespace {
@@ -1517,6 +1753,27 @@ bool RasterPayloadStore::readPayloadManifest(
     }
     out_manifest->drawing_id = drawing_id;
     return true;
+}
+
+bool RasterPayloadStore::readPayloadDiagnostics(
+    DrawingId drawing_id,
+    RasterPayloadStorageDiagnostics* out_diagnostics) const {
+    if (drawing_id == kInvalidDrawingId || !out_diagnostics) {
+        return false;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!file_to_bytes(payloadPath(drawing_id), &bytes)) {
+        return false;
+    }
+    return read_blob_diagnostics(
+        drawing_id,
+        bytes.data(),
+        bytes.size(),
+        out_diagnostics);
+}
+
+const RasterPayloadStorageDiagnostics* RasterPayloadStore::lastWriteDiagnostics() const {
+    return m_lastWriteDiagnostics ? &*m_lastWriteDiagnostics : nullptr;
 }
 
 bool RasterPayloadStore::hasPayload(DrawingId drawing_id) const {

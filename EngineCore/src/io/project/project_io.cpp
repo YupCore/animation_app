@@ -552,7 +552,7 @@ bool save_project(
         }
 
         std::vector<std::uint8_t> payload_blob;
-        if (!payload_store.buildPayloadBlob(image, &payload_blob) ||
+        if (!payload_store.buildTilePayloadBlob(image, &payload_blob) ||
             payload_blob.size() >
                 static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
             return false;
@@ -684,7 +684,7 @@ bool load_project(
             return false;
         }
         LinearRgba16Image image;
-        if (!payload_store.parsePayloadBlob(
+        if (!payload_store.parseTilePayloadBlob(
                 bytes.data() + cursor,
                 static_cast<std::size_t>(chunk.payload_blob_bytes),
                 &image)) {
