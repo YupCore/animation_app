@@ -81,6 +81,41 @@ std::size_t count_payload_store_files(const std::string& docs_base) {
     return count;
 }
 
+struct RuntimeResidencySnapshot {
+    std::size_t payload_count = 0u;
+    std::size_t tiled_runtime_count = 0u;
+    std::size_t workspace_count = 0u;
+    std::size_t cold_store_backed_count = 0u;
+    std::size_t fully_hydrated_count = 0u;
+    std::uint32_t total_loaded_tiles = 0u;
+};
+
+RuntimeResidencySnapshot snapshot_runtime_residency(
+    const AnimationAPP::RasterLayerRuntimeTable& runtimes) {
+    RuntimeResidencySnapshot snapshot;
+    const AnimationAPP::RasterLayerRuntimeLookup lookup = runtimes.lookup();
+    if (!lookup.runtime_states) {
+        return snapshot;
+    }
+    snapshot.payload_count = lookup.runtime_states->size();
+    for (const AnimationAPP::RasterLayerRuntimeState& state : *lookup.runtime_states) {
+        if (state.tiled_runtime) {
+            ++snapshot.tiled_runtime_count;
+        }
+        if (state.paint_workspace) {
+            ++snapshot.workspace_count;
+        }
+        if (state.has_cold_store_backing) {
+            ++snapshot.cold_store_backed_count;
+        }
+        if (state.payload_fully_hydrated) {
+            ++snapshot.fully_hydrated_count;
+        }
+        snapshot.total_loaded_tiles += state.loaded_tile_count;
+    }
+    return snapshot;
+}
+
 AnimationAPP::LinearRgba16Image make_linear_payload_image(
     int width,
     int height,
@@ -1803,6 +1838,104 @@ TEST_F(EngineCommandFixture, LoadProjectKeepsNonVisibleRasterPayloadsColdUntilDe
     EXPECT_TRUE(second_runtime->payload_fully_hydrated);
     ASSERT_NE(second_runtime->tiled_runtime, nullptr);
     EXPECT_GT(second_runtime->tiled_runtime->tileCount(), 0u);
+}
+
+TEST_F(EngineCommandFixture, ResidencySnapshotTracksHotWorkspaceNotPayloadCount) {
+    create_engine();
+
+    AnimationAPP::ProjectDocument source_document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        source_document,
+        source_document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    ASSERT_NE(
+        AnimationAPP::create_raster_layer(
+            source_document,
+            composition->id,
+            AnimationAPP::ExposureCreationMode::HoldUntilNext),
+        nullptr);
+    AnimationAPP::Layer* layer = AnimationAPP::find_layer_by_id(
+        *composition,
+        composition->active_layer_id);
+    ASSERT_NE(layer, nullptr);
+    AnimationAPP::RasterLayer* raster = AnimationAPP::raster_content(*layer);
+    ASSERT_NE(raster, nullptr);
+    raster->width = 16u;
+    raster->height = 16u;
+    raster->exposures.clear();
+    raster->exposures.push_back({0, 1, 101u});
+    raster->exposures.push_back({1, 1, 202u});
+    raster->exposures.push_back({2, 1, 303u});
+    composition->width = raster->width;
+    composition->height = raster->height;
+    composition->duration_frames = 3u;
+    composition->active_frame = AnimationAPP::FrameTime{0};
+    layer->frame_range.end_frame_exclusive = 3;
+    source_document.raster_payloads.clear();
+    source_document.raster_payloads.push_back({101u, raster->width, raster->height});
+    source_document.raster_payloads.push_back({202u, raster->width, raster->height});
+    source_document.raster_payloads.push_back({303u, raster->width, raster->height});
+
+    RawRasterSourceContext source_context;
+    source_context.composition_id = composition->id;
+    source_context.layer_id = layer->id;
+    source_context.payload_images.push_back(
+        {101u, make_linear_payload_image(16, 16, 0x1100u)});
+    source_context.payload_images.push_back(
+        {202u, make_linear_payload_image(16, 16, 0x2200u)});
+    source_context.payload_images.push_back(
+        {303u, make_linear_payload_image(16, 16, 0x3300u)});
+
+    AnimationAPP::ProjectRuntimeRasterSource source;
+    source.user_context = &source_context;
+    source.read_layer_linear_rgba16f = read_linear_raster_payload;
+
+    const std::filesystem::path save_path =
+        std::filesystem::path(m_docs_path) / "residency_snapshot_load.aapp";
+    ASSERT_TRUE(AnimationAPP::save_project(
+        source_document,
+        source,
+        save_path.string().c_str()));
+
+    ASSERT_EQ(engine_load_project(m_handle, save_path.string().c_str()), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+
+    auto* instance = static_cast<AnimationAPP::EngineInstance*>(m_handle);
+    AnimationAPP::RendererProjectSession& session = instance->projectSession();
+
+    const RuntimeResidencySnapshot after_load =
+        snapshot_runtime_residency(session.rasterLayerRuntimes());
+    EXPECT_EQ(after_load.payload_count, 3u);
+    EXPECT_EQ(after_load.workspace_count, 0u);
+    EXPECT_EQ(after_load.tiled_runtime_count, 1u);
+    EXPECT_EQ(after_load.cold_store_backed_count, 3u);
+    EXPECT_EQ(after_load.fully_hydrated_count, 1u);
+    EXPECT_GT(after_load.total_loaded_tiles, 0u);
+
+    ASSERT_NE(instance->renderer().getActivePaintLayerRuntime(), nullptr);
+    const RuntimeResidencySnapshot with_first_workspace =
+        snapshot_runtime_residency(session.rasterLayerRuntimes());
+    EXPECT_EQ(with_first_workspace.payload_count, 3u);
+    EXPECT_EQ(with_first_workspace.workspace_count, 1u);
+    EXPECT_EQ(with_first_workspace.tiled_runtime_count, 1u);
+
+    ASSERT_EQ(engine_set_active_frame(m_handle, 1u, 1), ENGINE_STATUS_OK)
+        << (engine_last_error() ? engine_last_error() : "");
+    const RuntimeResidencySnapshot after_frame_switch =
+        snapshot_runtime_residency(session.rasterLayerRuntimes());
+    EXPECT_EQ(after_frame_switch.payload_count, 3u);
+    EXPECT_EQ(after_frame_switch.workspace_count, 0u);
+    EXPECT_EQ(after_frame_switch.tiled_runtime_count, 1u);
+    EXPECT_EQ(after_frame_switch.fully_hydrated_count, 1u);
+
+    ASSERT_NE(instance->renderer().getActivePaintLayerRuntime(), nullptr);
+    const RuntimeResidencySnapshot with_second_workspace =
+        snapshot_runtime_residency(session.rasterLayerRuntimes());
+    EXPECT_EQ(with_second_workspace.payload_count, 3u);
+    EXPECT_EQ(with_second_workspace.workspace_count, 1u);
+    EXPECT_EQ(with_second_workspace.tiled_runtime_count, 2u);
+    EXPECT_EQ(with_second_workspace.fully_hydrated_count, 2u);
 }
 
 TEST_F(EngineCommandFixture, AnimatedLayerFrameAdvanceStillDirtiesRenderer) {

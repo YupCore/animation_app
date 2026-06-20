@@ -85,6 +85,15 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     ASSERT_TRUE(runtimes.ensureDrawingRuntime(key, 16u, 16u));
     AnimationAPP::RasterLayerRuntimeState* runtime = runtimes.find(key);
     ASSERT_NE(runtime, nullptr);
+    ASSERT_NE(runtime->tiled_runtime, nullptr);
+    ASSERT_TRUE(runtime->tiled_runtime->isInitialized());
+    EXPECT_EQ(runtime->paint_workspace, nullptr);
+
+    ASSERT_TRUE(runtimes.acquireEditWorkspace(
+        key,
+        16u,
+        16u,
+        nullptr));
     ASSERT_NE(runtime->paint_workspace, nullptr);
     ASSERT_TRUE(runtime->paint_workspace->isValid());
 
@@ -95,6 +104,8 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     ASSERT_NE(runtime, nullptr);
     ASSERT_NE(runtime->paint_workspace, nullptr);
     EXPECT_TRUE(runtime->paint_workspace->isValid());
+    ASSERT_TRUE(runtimes.releaseEditWorkspace(11u));
+    EXPECT_EQ(runtime->paint_workspace, nullptr);
 }
 
 #endif

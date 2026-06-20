@@ -23,16 +23,21 @@ bool runtime_ready_for_request(
     const RasterLayerRuntimeState* runtime,
     std::uint32_t width,
     std::uint32_t height,
-    BrushToolState* brush_tool_state) {
+    BrushToolState* brush_tool_state,
+    bool require_workspace) {
     if (!runtime ||
         runtime->width != width ||
         runtime->height != height ||
         !runtime->tiled_runtime ||
         !runtime->tiled_runtime->isInitialized() ||
         runtime->tiled_runtime->width() != static_cast<int>(width) ||
-        runtime->tiled_runtime->height() != static_cast<int>(height) ||
-        !runtime->paint_workspace ||
-        !runtime->paint_workspace->isValid()) {
+        runtime->tiled_runtime->height() != static_cast<int>(height)) {
+        return false;
+    }
+    if (!require_workspace) {
+        return true;
+    }
+    if (!runtime->paint_workspace || !runtime->paint_workspace->isValid()) {
         return false;
     }
     if (brush_tool_state &&
@@ -42,45 +47,48 @@ bool runtime_ready_for_request(
     return true;
 }
 
-bool ensure_runtime_dimensions(
+void refresh_runtime_metadata(RasterLayerRuntimeState* runtime) {
+    if (!runtime) {
+        return;
+    }
+    runtime->loaded_tile_count =
+        runtime->tiled_runtime ? static_cast<std::uint32_t>(runtime->tiled_runtime->tileCount()) : 0u;
+}
+
+bool ensure_payload_runtime_dimensions(
     RasterLayerRuntimeState* runtime,
     std::uint32_t width,
-    std::uint32_t height,
-    BrushToolState* brush_tool_state) {
+    std::uint32_t height) {
     if (!runtime) {
         ENGINE_LOG_ERROR(
-            "RasterLayerRuntimeTable - ensure_runtime_dimensions missing runtime width=%u height=%u brushState=%p",
+            "RasterLayerRuntimeTable - ensure_payload_runtime_dimensions missing runtime width=%u height=%u",
             width,
-            height,
-            static_cast<void*>(brush_tool_state));
+            height);
         return false;
     }
     if (width > static_cast<std::uint32_t>((std::numeric_limits<int>::max)()) ||
         height > static_cast<std::uint32_t>((std::numeric_limits<int>::max)())) {
-        ENGINE_LOG_ERROR("RasterLayerRuntimeTable - layer size too large for paint runtime");
+        ENGINE_LOG_ERROR("RasterLayerRuntimeTable - layer size too large for tiled runtime");
         return false;
     }
 
     const bool needs_init =
         !runtime->tiled_runtime ||
-        !runtime->paint_workspace ||
         runtime->width != width ||
         runtime->height != height;
     if (render_debug_enabled()) {
         ENGINE_LOG(
-            "RasterLayerRuntimeTable - ensure_runtime_dimensions begin width=%u height=%u needsInit=%d tiled=%p workspace=%p brushState=%p existing=%ux%u",
+            "RasterLayerRuntimeTable - ensure_payload_runtime_dimensions begin width=%u height=%u needsInit=%d tiled=%p existing=%ux%u",
             width,
             height,
             needs_init ? 1 : 0,
             static_cast<void*>(runtime->tiled_runtime.get()),
-            static_cast<void*>(runtime->paint_workspace.get()),
-            static_cast<void*>(brush_tool_state),
             runtime->width,
             runtime->height);
     }
     if (!needs_init) {
-        if (runtime_ready_for_request(runtime, width, height, brush_tool_state)) {
-            runtime->paint_workspace->setCanonicalRuntime(runtime->tiled_runtime.get());
+        if (runtime_ready_for_request(runtime, width, height, nullptr, false)) {
+            refresh_runtime_metadata(runtime);
             return true;
         }
         if (!runtime->tiled_runtime->isInitialized() &&
@@ -90,15 +98,8 @@ bool ensure_runtime_dimensions(
             ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to initialize existing tiled runtime");
             return false;
         }
-        if (runtime->paint_workspace && brush_tool_state &&
-            !runtime->paint_workspace->setBrushToolState(brush_tool_state)) {
-            ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to rebind existing paint workspace brush state");
-            return false;
-        }
-        if (runtime->paint_workspace) {
-            runtime->paint_workspace->setCanonicalRuntime(runtime->tiled_runtime.get());
-        }
-        return runtime->paint_workspace && runtime->paint_workspace->isValid();
+        refresh_runtime_metadata(runtime);
+        return true;
     }
 
     if (!runtime->tiled_runtime) {
@@ -116,7 +117,25 @@ bool ensure_runtime_dimensions(
         ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to initialize tiled runtime");
         return false;
     }
+    runtime->width = width;
+    runtime->height = height;
+    refresh_runtime_metadata(runtime);
+    return true;
+}
 
+bool ensure_edit_workspace(
+    RasterLayerRuntimeState* runtime,
+    std::uint32_t width,
+    std::uint32_t height,
+    BrushToolState* brush_tool_state) {
+    if (!ensure_payload_runtime_dimensions(runtime, width, height)) {
+        return false;
+    }
+    if (runtime_ready_for_request(runtime, width, height, brush_tool_state, true)) {
+        runtime->paint_workspace->setCanonicalRuntime(runtime->tiled_runtime.get());
+        refresh_runtime_metadata(runtime);
+        return true;
+    }
     if (!runtime->paint_workspace) {
         runtime->paint_workspace = std::make_unique<PaintLayerRuntime>();
     } else {
@@ -133,9 +152,12 @@ bool ensure_runtime_dimensions(
         ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to bind brush tool state");
         return false;
     }
-    runtime->width = width;
-    runtime->height = height;
-    return runtime->paint_workspace->isValid();
+    if (!sync_paint_workspace_from_tiled_runtime(*runtime)) {
+        ENGINE_LOG_ERROR("RasterLayerRuntimeTable - failed to hydrate paint workspace from tiled runtime");
+        return false;
+    }
+    refresh_runtime_metadata(runtime);
+    return true;
 }
 
 } // namespace
@@ -310,6 +332,7 @@ bool RasterLayerRuntimeTable::transferRuntimeFrom(
     if (destination->paint_workspace) {
         destination->paint_workspace->setCanonicalRuntime(destination->tiled_runtime.get());
     }
+    refresh_runtime_metadata(destination);
     return true;
 }
 
@@ -333,6 +356,7 @@ void RasterLayerRuntimeTable::transferMatchingRuntimesFrom(
         if (destination.paint_workspace) {
             destination.paint_workspace->setCanonicalRuntime(destination.tiled_runtime.get());
         }
+        refresh_runtime_metadata(&destination);
     }
     for (const RasterLayerBinding& source_binding : source.m_bindings) {
         const RasterLayerRuntimeKey key{
@@ -480,6 +504,7 @@ bool RasterLayerRuntimeTable::rebuild(ProjectDocument& document) {
         if (state.paint_workspace) {
             state.paint_workspace->setCanonicalRuntime(state.tiled_runtime.get());
         }
+        refresh_runtime_metadata(&state);
     }
     return true;
 }
@@ -507,7 +532,10 @@ bool RasterLayerRuntimeTable::ensureDrawingRuntime(
             static_cast<void*>(brush_tool_state));
     }
     RasterLayerRuntimeState* runtime = find(key);
-    const bool ok = ensure_runtime_dimensions(runtime, width, height, brush_tool_state);
+    const bool ok = ensure_payload_runtime_dimensions(runtime, width, height);
+    if (ok && runtime) {
+        runtime->last_use_tick += 1u;
+    }
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "RasterLayerRuntimeTable::ensureDrawingRuntime - result=%d key composition=%u layer=%u drawing=%llu",
@@ -524,7 +552,54 @@ bool RasterLayerRuntimeTable::ensurePayloadRuntime(
     std::uint32_t width,
     std::uint32_t height) {
     RasterLayerRuntimeState* runtime = findByDrawingId(drawing_id);
-    return ensure_runtime_dimensions(runtime, width, height, nullptr);
+    const bool ok = ensure_payload_runtime_dimensions(runtime, width, height);
+    if (ok && runtime) {
+        runtime->last_use_tick += 1u;
+    }
+    return ok;
+}
+
+bool RasterLayerRuntimeTable::acquireEditWorkspace(
+    const RasterLayerRuntimeKey& key,
+    std::uint32_t width,
+    std::uint32_t height,
+    BrushToolState* brush_tool_state) {
+    RasterLayerRuntimeState* runtime = find(key);
+    if (!runtime) {
+        return false;
+    }
+    const bool ok = ensure_edit_workspace(runtime, width, height, brush_tool_state);
+    if (ok) {
+        runtime->last_use_tick += 1u;
+    }
+    return ok;
+}
+
+bool RasterLayerRuntimeTable::flushEditWorkspace(DrawingId drawing_id) {
+    RasterLayerRuntimeState* runtime = findByDrawingId(drawing_id);
+    if (!runtime || !runtime->paint_workspace) {
+        return true;
+    }
+    if (!flush_paint_workspace_to_tiled_runtime(*runtime)) {
+        return false;
+    }
+    runtime->workspace_pending_flush = false;
+    refresh_runtime_metadata(runtime);
+    return true;
+}
+
+bool RasterLayerRuntimeTable::releaseEditWorkspace(DrawingId drawing_id) {
+    RasterLayerRuntimeState* runtime = findByDrawingId(drawing_id);
+    if (!runtime || !runtime->paint_workspace) {
+        return true;
+    }
+    runtime->paint_workspace->shutdown();
+    runtime->paint_workspace.reset();
+    runtime->workspace_dirty = false;
+    runtime->workspace_pending_flush = false;
+    runtime->last_dirty_rect = RasterIntRect{};
+    refresh_runtime_metadata(runtime);
+    return true;
 }
 
 bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
@@ -704,6 +779,7 @@ bool import_raster_runtime_linear_rgba16f(
     }
     runtime.width = static_cast<std::uint32_t>(width);
     runtime.height = static_cast<std::uint32_t>(height);
+    refresh_runtime_metadata(&runtime);
     return true;
 }
 

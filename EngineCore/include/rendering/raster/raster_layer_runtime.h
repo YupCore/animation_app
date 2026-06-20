@@ -17,6 +17,10 @@ struct RasterLayerRuntimeState {
     std::uint32_t height = 0u;
     bool has_cold_store_backing = false;
     bool payload_fully_hydrated = true;
+    bool workspace_dirty = false;
+    bool workspace_pending_flush = false;
+    std::uint32_t loaded_tile_count = 0u;
+    std::uint64_t last_use_tick = 0u;
     RasterIntRect last_dirty_rect;
     std::unique_ptr<TiledRasterRuntime> tiled_runtime;
     std::unique_ptr<PaintLayerRuntime> paint_workspace;
@@ -121,6 +125,13 @@ public:
         DrawingId drawing_id,
         std::uint32_t width,
         std::uint32_t height);
+    bool acquireEditWorkspace(
+        const RasterLayerRuntimeKey& key,
+        std::uint32_t width,
+        std::uint32_t height,
+        BrushToolState* brush_tool_state);
+    bool flushEditWorkspace(DrawingId drawing_id);
+    bool releaseEditWorkspace(DrawingId drawing_id);
 
     PaintLayerRuntime* active(ProjectDocument& document);
     const PaintLayerRuntime* active(const ProjectDocument& document) const;

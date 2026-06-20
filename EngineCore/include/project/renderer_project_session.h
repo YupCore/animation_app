@@ -143,6 +143,8 @@ private:
   bool hydrateThumbnailPayload(DrawingId drawing_id);
   void primeRuntimePayloadResidencyFromSessionStore();
   bool deleteRuntimePayloadFromSessionStore(DrawingId drawing_id);
+  bool flushAndReleaseEditWorkspace(DrawingId drawing_id);
+  bool releaseInactiveEditWorkspaces();
   bool rebuildRuntimeViewForDocument(
       Renderer &renderer, RasterLayerRuntimeTable *transfer_source = nullptr);
   bool finalizeCommittedBrushStroke(Renderer &renderer,

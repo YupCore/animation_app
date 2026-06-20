@@ -516,7 +516,7 @@ bool RendererBrushInput::prepareActiveLayerBrushUnderlay(
 
 PaintLayerRuntime* Renderer::getActivePaintLayerRuntime()
 {
-    if (!ensureActivePaintLayerRuntime()) {
+    if (!ensureActivePaintLayerRuntimeForEdit()) {
         return nullptr;
     }
     return m_projectSession.m_rasterLayerRuntimes.active(
@@ -625,7 +625,7 @@ bool Renderer::ensureActivePaintLayerRuntime()
 {
     if (!m_projectSession.m_rasterLayerRuntimes.ensureActive(
             m_projectSession.m_projectDocument,
-            &m_projectSession.m_brushToolState)) {
+            nullptr)) {
         return false;
     }
     return m_projectSession.hydrateActiveWorkspacePayloadNeighborhood();
@@ -653,7 +653,24 @@ bool Renderer::ensureActivePaintLayerRuntimeForEdit()
             &drawing_id)) {
         return true;
     }
-    return ensureActivePaintLayerRuntime();
+    if (!ensureActivePaintLayerRuntime()) {
+        return false;
+    }
+    const RasterLayerRuntimeState* active_state =
+        m_projectSession.m_rasterLayerRuntimes.activeState(
+            m_projectSession.m_projectDocument);
+    if (!active_state) {
+        return false;
+    }
+    return m_projectSession.m_rasterLayerRuntimes.acquireEditWorkspace(
+        RasterLayerRuntimeKey{
+            m_projectSession.m_projectDocument.active_composition_id,
+            composition->active_layer_id,
+            drawing_id,
+        },
+        active_state->width,
+        active_state->height,
+        &m_projectSession.m_brushToolState);
 }
 
 } // namespace AnimationAPP

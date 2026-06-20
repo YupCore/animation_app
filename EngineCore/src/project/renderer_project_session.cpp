@@ -78,6 +78,19 @@ std::vector<RasterTileCoord> unique_tile_coords(const std::vector<RasterTileCoor
     return unique;
 }
 
+std::vector<RasterTileCoord> dirty_rect_tiles(
+    const RasterIntRect& rect,
+    std::uint32_t width,
+    std::uint32_t height) {
+    if (raster_rect_empty(rect) || width == 0u || height == 0u) {
+        return {};
+    }
+    return raster_tiles_for_rect(
+        rect,
+        static_cast<int>(width),
+        static_cast<int>(height));
+}
+
 bool find_payload_dimensions(
     const ProjectDocument& document,
     DrawingId drawing_id,
@@ -252,6 +265,9 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
     if (wrote) {
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
+        runtime->workspace_dirty = false;
+        runtime->workspace_pending_flush = false;
+        runtime->last_dirty_rect = RasterIntRect{};
         log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
     }
     return wrote;
@@ -304,6 +320,9 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
     if (wrote) {
         runtime->has_cold_store_backing = true;
         runtime->payload_fully_hydrated = true;
+        runtime->workspace_dirty = false;
+        runtime->workspace_pending_flush = false;
+        runtime->last_dirty_rect = RasterIntRect{};
         log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
     }
     return wrote;
@@ -547,6 +566,55 @@ bool RendererProjectSession::deleteRuntimePayloadFromSessionStore(
         }
     }
     return deleted;
+}
+
+bool RendererProjectSession::flushAndReleaseEditWorkspace(DrawingId drawing_id) {
+    RasterLayerRuntimeState* runtime =
+        m_rasterLayerRuntimes.findByDrawingId(drawing_id);
+    if (!runtime || !runtime->paint_workspace) {
+        return true;
+    }
+    if (!m_rasterLayerRuntimes.flushEditWorkspace(drawing_id)) {
+        return false;
+    }
+    if (runtime->workspace_dirty || runtime->workspace_pending_flush) {
+        const std::vector<RasterTileCoord> changed_tiles =
+            dirty_rect_tiles(runtime->last_dirty_rect, runtime->width, runtime->height);
+        const bool synced = changed_tiles.empty()
+            ? syncRuntimePayloadToSessionStore(drawing_id, runtime->width, runtime->height)
+            : syncRuntimePayloadTilesToSessionStore(
+                  drawing_id,
+                  runtime->width,
+                  runtime->height,
+                  changed_tiles);
+        if (!synced) {
+            return false;
+        }
+    }
+    return m_rasterLayerRuntimes.releaseEditWorkspace(drawing_id);
+}
+
+bool RendererProjectSession::releaseInactiveEditWorkspaces() {
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    (void)resolve_active_raster_drawing_id(m_projectDocument, &active_drawing_id);
+    const RasterLayerRuntimeLookup lookup = m_rasterLayerRuntimes.lookup();
+    if (!lookup.runtime_states) {
+        return true;
+    }
+    std::vector<DrawingId> stale_drawings;
+    stale_drawings.reserve(lookup.runtime_states->size());
+    for (const RasterLayerRuntimeState& state : *lookup.runtime_states) {
+        if (!state.paint_workspace || state.drawing_id == active_drawing_id) {
+            continue;
+        }
+        stale_drawings.push_back(state.drawing_id);
+    }
+    for (DrawingId drawing_id : stale_drawings) {
+        if (!flushAndReleaseEditWorkspace(drawing_id)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void RendererProjectSession::shutdown()

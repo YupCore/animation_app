@@ -122,6 +122,8 @@ RenderFrameResult Renderer::renderFrame(bool force_present)
         if (active_state) {
             active_state->last_dirty_rect =
                 paint_update.painted ? paint_update.dirty_rect : RasterIntRect{};
+            active_state->workspace_dirty = paint_update.painted;
+            active_state->workspace_pending_flush = paint_update.painted;
         }
         if (paint_update.painted &&
             !paint_update.stroke_active &&

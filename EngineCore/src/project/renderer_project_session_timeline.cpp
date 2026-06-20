@@ -235,6 +235,14 @@ bool active_composition_output_changes_for_frame(
 
     bool RendererProjectSession::setActiveFrame(Renderer& renderer, std::uint32_t composition_id, FrameTime frame)
     {
+        DrawingId previous_active_drawing_id = kInvalidDrawingId;
+        const bool active_composition_frame_change =
+            composition_id == m_projectDocument.active_composition_id;
+        if (active_composition_frame_change) {
+            (void)resolve_active_raster_drawing_id(
+                m_projectDocument,
+                &previous_active_drawing_id);
+        }
         Composition* composition = find_composition_by_id(
             m_projectDocument,
             composition_id);
@@ -249,6 +257,15 @@ bool active_composition_output_changes_for_frame(
         }
         if (frame_changed) {
             if (composition_id == m_projectDocument.active_composition_id) {
+                DrawingId next_active_drawing_id = kInvalidDrawingId;
+                (void)resolve_active_raster_drawing_id(
+                    m_projectDocument,
+                    &next_active_drawing_id);
+                if (previous_active_drawing_id != kInvalidDrawingId &&
+                    previous_active_drawing_id != next_active_drawing_id &&
+                    !flushAndReleaseEditWorkspace(previous_active_drawing_id)) {
+                    return false;
+                }
                 renderer.resetEditPreviewState();
                 if (active_composition_output_changes_for_frame(
                         *composition,

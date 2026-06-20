@@ -24,8 +24,11 @@ namespace AnimationAPP {
 struct PaintEditSessionContext;
 
 /**
- * @brief PaintLayerRuntime for 2D painting operations
- * Manages a paintable surface with brush tools
+ * @brief Leased active-edit workspace for one raster payload.
+ *
+ * PaintLayerRuntime is not canonical payload truth. Tiled/session-backed
+ * payload storage owns durable pixels; this workspace exists only while an
+ * edit session needs high-precision brush state and scratch surfaces.
  */
 class PaintLayerRuntime {
 public:
@@ -129,7 +132,7 @@ public:
         const PaintEditSessionContext& context,
         BrushTipPreview* out_preview);
 
-    // Context backup (Android)
+    // Context-loss backup for an actively leased workspace.
     void backup();
 
     // Get texture for display
@@ -215,8 +218,8 @@ private:
     const Framebuffer* m_canvasSampleUnderlay = nullptr;
     bool m_canvasSampleCacheValid = false;
 
-    std::vector<std::uint16_t> m_backupPixels; // Raw linear RGBA16F backup for context loss
-    bool m_backupValid = false;          // Whether backup contains valid data
+    std::vector<std::uint16_t> m_backupPixels; // Context-loss backup for one leased workspace.
+    bool m_backupValid = false;          // Whether the context-loss backup contains valid data.
     BrushStrokeState m_strokeState;
 
     // Pre-stroke velocity tracking for accurate first stamp direction

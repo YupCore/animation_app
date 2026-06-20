@@ -786,7 +786,7 @@ bool RendererProjectSession::rebuildRuntimeViewForDocument(
   if (!active_composition || active_composition->active_layer_id == 0u) {
     return true;
   }
-  return renderer.ensureActivePaintLayerRuntimeForEdit();
+  return renderer.ensureActivePaintLayerRuntime();
 }
 
 bool RendererProjectSession::finalizeCommittedBrushStroke(
@@ -836,6 +836,9 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
           raster->width,
           raster->height,
           changed_tiles)) {
+    return false;
+  }
+  if (!flushAndReleaseEditWorkspace(committed_drawing_id)) {
     return false;
   }
 
@@ -1887,9 +1890,19 @@ bool RendererProjectSession::setActiveComposition(
   if (!m_hasActiveProject) {
     return false;
   }
+  DrawingId previous_active_drawing_id = kInvalidDrawingId;
+  (void)resolve_active_raster_drawing_id(
+      m_projectDocument, &previous_active_drawing_id);
   Composition *composition =
       find_composition_by_id(m_projectDocument, composition_id);
   if (!composition) {
+    return false;
+  }
+  if (previous_active_drawing_id != kInvalidDrawingId &&
+      !flushAndReleaseEditWorkspace(previous_active_drawing_id)) {
+    return false;
+  }
+  if (!releaseInactiveEditWorkspaces()) {
     return false;
   }
 
@@ -1937,6 +1950,9 @@ bool RendererProjectSession::setActiveComposition(
 bool RendererProjectSession::setActiveLayer(Renderer &renderer,
                                             std::uint32_t composition_id,
                                             std::uint32_t layer_id) {
+  DrawingId previous_active_drawing_id = kInvalidDrawingId;
+  (void)resolve_active_raster_drawing_id(
+      m_projectDocument, &previous_active_drawing_id);
   Composition *composition =
       find_composition_by_id(m_projectDocument, composition_id);
   Layer *layer = (composition && layer_id != 0u)
@@ -1946,6 +1962,13 @@ bool RendererProjectSession::setActiveLayer(Renderer &renderer,
     return false;
   }
   if (layer_id != 0u && !layer) {
+    return false;
+  }
+  if (previous_active_drawing_id != kInvalidDrawingId &&
+      !flushAndReleaseEditWorkspace(previous_active_drawing_id)) {
+    return false;
+  }
+  if (!releaseInactiveEditWorkspaces()) {
     return false;
   }
 
