@@ -56,7 +56,6 @@
   ],
   "programs": {
     "curl": {
-      "vertex": "shaders/curl.vert.glsl",
       "fragment": "shaders/curl.frag.glsl"
     }
   },
@@ -66,11 +65,6 @@
         "id": "curl",
         "op": "draw",
         "program": "curl",
-        "geometry": "builtin.grid",
-        "geometrySettings": {
-          "columns": 48,
-          "rows": 48
-        },
         "samples": {
           "source": "input"
         },
