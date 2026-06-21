@@ -201,16 +201,16 @@ class _SolidLayerSettingsBodyState
                 child: _SolidOpacityControl(
                   value: effectiveOpacity,
                   percentLabel: '$opacityPercent%',
-                  onChangeStart: () {
+                  onChangeStart: (_) {
                     _draftOpacity = effectiveOpacity;
                   },
-                  onChanged: (value) {
+                  onChanged: (v) {
                     setState(() {
-                      _draftOpacity = value.clamp(0.0, 1.0).toDouble();
+                      _draftOpacity = v.value.clamp(0.0, 1.0).toDouble();
                     });
                   },
-                  onChangeEnd: (value) {
-                    final committed = value.clamp(0.0, 1.0).toDouble();
+                  onChangeEnd: (v) {
+                    final committed = v.value.clamp(0.0, 1.0).toDouble();
                     _draftOpacity = null;
                     _commitOpacity(layer, committed);
                   },
@@ -300,109 +300,23 @@ class _SolidOpacityControl extends StatelessWidget {
 
   final double value;
   final String percentLabel;
-  final VoidCallback onChangeStart;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
+  final ValueChanged<SliderValue> onChangeStart;
+  final ValueChanged<SliderValue> onChanged;
+  final ValueChanged<SliderValue> onChangeEnd;
 
   @override
   widgets.Widget build(widgets.BuildContext context) {
     final colors = ColorScheme.of(context);
-    const thumbSize = 10.0;
-    const trackHeight = 4.0;
     return widgets.Row(
       children: [
         widgets.Expanded(
-          child: widgets.LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final usableWidth =
-                  (width - thumbSize).clamp(1.0, double.infinity);
-              final normalized = value.clamp(0.0, 1.0);
-              final thumbLeft = normalized * usableWidth;
-              void setFromX(double x) {
-                final next = ((x - thumbSize / 2) / usableWidth)
-                    .clamp(0.0, 1.0)
-                    .toDouble();
-                onChanged(next);
-              }
-
-              return widgets.SizedBox(
-                height: 22,
-                child: widgets.GestureDetector(
-                  key: const widgets.ValueKey('solid-settings-opacity-slider'),
-                  behavior: widgets.HitTestBehavior.opaque,
-                  onTapDown: (details) {
-                    onChangeStart();
-                    setFromX(details.localPosition.dx);
-                    onChangeEnd(
-                      ((details.localPosition.dx - thumbSize / 2) /
-                              usableWidth)
-                          .clamp(0.0, 1.0)
-                          .toDouble(),
-                    );
-                  },
-                  onHorizontalDragStart: (_) => onChangeStart(),
-                  onHorizontalDragUpdate: (details) =>
-                      setFromX(details.localPosition.dx),
-                  onHorizontalDragEnd: (_) => onChangeEnd(value),
-                  onHorizontalDragCancel: () => onChangeEnd(value),
-                  child: widgets.MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: widgets.Stack(
-                      alignment: widgets.Alignment.centerLeft,
-                      children: [
-                        widgets.Positioned(
-                          left: thumbSize / 2,
-                          right: thumbSize / 2,
-                          child: widgets.Container(
-                            height: trackHeight,
-                            decoration: widgets.BoxDecoration(
-                              color: colors.editorSliderTrack,
-                              borderRadius:
-                                  widgets.BorderRadius.circular(999),
-                            ),
-                          ),
-                        ),
-                        widgets.Positioned(
-                          left: thumbSize / 2,
-                          right: thumbSize / 2,
-                          child: widgets.FractionallySizedBox(
-                            widthFactor: normalized,
-                            child: widgets.Container(
-                              height: trackHeight,
-                              decoration: widgets.BoxDecoration(
-                                color: colors.primary,
-                                borderRadius:
-                                    widgets.BorderRadius.circular(999),
-                              ),
-                            ),
-                          ),
-                        ),
-                        widgets.Positioned(
-                          left: thumbLeft,
-                          child: widgets.SizedBox.square(
-                            key: const widgets.ValueKey(
-                              'solid-settings-opacity-thumb',
-                            ),
-                            dimension: thumbSize,
-                            child: widgets.DecoratedBox(
-                              decoration: widgets.BoxDecoration(
-                                color: colors.editorSliderThumb,
-                                borderRadius:
-                                    widgets.BorderRadius.circular(8),
-                                border: widgets.Border.all(
-                                  color: colors.editorControlBorder,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
+          child: Slider(
+            value: SliderValue.single(value),
+            min: 0,
+            max: 1,
+            onChangeStart: onChangeStart,
+            onChanged: onChanged,
+            onChangeEnd: onChangeEnd,
           ),
         ),
         const widgets.SizedBox(width: 8),
