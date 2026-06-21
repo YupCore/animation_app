@@ -10,15 +10,15 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (690): native renderer, brush engine, bridge ABI, tests, shaders, scripts
-- `lib/` (209): Flutter editor shell, feature modules, shared engine service, UI tokens
+- `EngineCore/` (704): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `lib/` (210): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
-- `test/` (75): Flutter widget and controller tests
+- `test/` (76): Flutter widget and controller tests
 - `docs/` (57): repo guidance and generated project index
 - `assets/` (29): Flutter app assets
 - `windows/` (26): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
-- `tools/` (4)
+- `tools/` (5)
 - `.codex/` (2)
 - `.vscode/` (2)
 - `.gitattributes` (1)
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (690)
+- `EngineCore/` (704)
   - `vendor/` (261)
     - `ffmpeg-win64-lgpl/` (243)
       - `include/` (144)
@@ -363,34 +363,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `assets/` (1)
       - `asset_resolver.cpp`
     - `engine_api.cpp`
-  - `tests/` (91)
-    - `test_assets/` (15)
-      - `effect_packages/` (14)
-        - `valid_grunge/` (5)
-          - `...` (3 dirs, 1 files)
-        - `app.effects.mesh_warp/` (3)
-          - `...` (1 dirs, 1 files)
-        - `app.effects.color_multiply/` (2)
-          - `...` (1 dirs, 1 files)
-        - `app.effects.fast_blur/` (2)
-          - `...` (1 dirs, 1 files)
-        - `valid_minimal/` (2)
-          - `...` (1 dirs, 1 files)
-      - `out.mp4`
-    - `CMakeLists.txt`
-    - `animated_brush_tip_loader_test.cpp`
-    - `asset_resolver_test.cpp`
-    - `asset_uri_test.cpp`
-    - `audio_mixer_test.cpp`
-    - `audio_preview_player_test.cpp`
-    - `blend_mode_reference_test.cpp`
-    - `bridge_serialization_test.cpp`
-    - `brush_preset_store_test.cpp`
-    - `brush_stamp_packing_test.cpp`
-    - `brush_stroke_sampler_test.cpp`
-    - `codec_capability_fingerprint_test.cpp`
-    - `...` (+0 dirs, +64 files)
-  - `assets/` (81)
+  - `assets/` (94)
     - `brush_resources/` (37)
     - `shaders/` (25)
       - `app/` (9)
@@ -416,12 +389,16 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `rgba_to_linear.frag`
       - `source_over.frag`
       - `...` (+0 dirs, +4 files)
-    - `effects/` (10)
+    - `effects/` (23)
       - `app.effects.soft_glow/` (4)
         - `shaders/` (2)
           - `...` (0 dirs, 2 files)
         - `assets/` (1)
           - `...` (0 dirs, 1 files)
+        - `effect.json`
+      - `app.effects.card_flip/` (3)
+        - `shaders/` (2)
+          - `...` (0 dirs, 2 files)
         - `effect.json`
       - `app.effects.fast_blur/` (3)
         - `assets/` (1)
@@ -432,6 +409,22 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `app.effects.invert/` (3)
         - `assets/` (1)
           - `...` (0 dirs, 1 files)
+        - `shaders/` (1)
+          - `...` (0 dirs, 1 files)
+        - `effect.json`
+      - `app.effects.page_curl/` (3)
+        - `shaders/` (2)
+          - `...` (0 dirs, 2 files)
+        - `effect.json`
+      - `app.effects.wave_ripple/` (3)
+        - `shaders/` (2)
+          - `...` (0 dirs, 2 files)
+        - `effect.json`
+      - `app.effects.chromatic_aberration/` (2)
+        - `shaders/` (1)
+          - `...` (0 dirs, 1 files)
+        - `effect.json`
+      - `app.effects.vhs_glitch/` (2)
         - `shaders/` (1)
           - `...` (0 dirs, 1 files)
         - `effect.json`
@@ -446,6 +439,33 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `probe_vp9_profile2_10bit_420.webm`
     - `textures/` (1)
       - `noise.png`
+  - `tests/` (92)
+    - `test_assets/` (15)
+      - `effect_packages/` (14)
+        - `valid_grunge/` (5)
+          - `...` (3 dirs, 1 files)
+        - `app.effects.mesh_warp/` (3)
+          - `...` (1 dirs, 1 files)
+        - `app.effects.color_multiply/` (2)
+          - `...` (1 dirs, 1 files)
+        - `app.effects.fast_blur/` (2)
+          - `...` (1 dirs, 1 files)
+        - `valid_minimal/` (2)
+          - `...` (1 dirs, 1 files)
+      - `out.mp4`
+    - `CMakeLists.txt`
+    - `animated_brush_tip_loader_test.cpp`
+    - `asset_resolver_test.cpp`
+    - `asset_uri_test.cpp`
+    - `audio_mixer_test.cpp`
+    - `audio_preview_player_test.cpp`
+    - `blend_mode_reference_test.cpp`
+    - `bridge_serialization_test.cpp`
+    - `brush_preset_store_test.cpp`
+    - `brush_stamp_packing_test.cpp`
+    - `brush_stroke_sampler_test.cpp`
+    - `codec_capability_fingerprint_test.cpp`
+    - `...` (+0 dirs, +65 files)
   - `scripts/` (11)
     - `base64-convert.py`
     - `check_brush_resources.py`
@@ -465,14 +485,15 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
-- `lib/` (209)
-  - `features/` (145)
-    - `timeline/` (48)
-      - `presentation/` (23)
+- `lib/` (210)
+  - `features/` (146)
+    - `timeline/` (49)
+      - `presentation/` (24)
         - `timeline_area/` (16)
           - `...` (0 dirs, 16 files)
         - `onion_skin_settings_window.dart`
         - `precompose_dialog.dart`
+        - `solid_layer_settings_dialog.dart`
         - `timeline_area.dart`
         - `timeline_footer_bar.dart`
         - `timeline_panel.dart`
@@ -723,8 +744,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `multi_split_view.dart`
     - `pubspec.yaml`
     - `LICENSE`
-- `test/` (75)
-  - `features/` (52)
+- `test/` (76)
+  - `features/` (53)
     - `editor_shell/` (18)
       - `application/` (12)
         - `editor_color_coordinator_test.dart`
@@ -747,7 +768,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `domain/` (2)
         - `hotkey_models_test.dart`
         - `top_menu_models_test.dart`
-    - `timeline/` (12)
+    - `timeline/` (13)
       - `domain/` (8)
         - `timeline_cel_editing_test.dart`
         - `timeline_metrics_test.dart`
@@ -757,7 +778,8 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
         - `timeline_transform_editing_test.dart`
         - `timeline_virtualization_test.dart`
         - `timeline_zoom_geometry_test.dart`
-      - `presentation/` (3)
+      - `presentation/` (4)
+        - `solid_layer_settings_dialog_test.dart`
         - `timeline_effect_panel_widget_test.dart`
         - `timeline_graph_scroll_test.dart`
         - `timeline_panel_widget_test.dart`
@@ -901,11 +923,12 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `CMakeLists.txt`
   - `.gitignore`
 - `android/` (19)
-- `tools/` (4)
+- `tools/` (5)
   - `backup_repo.py`
   - `collect_listings.py`
   - `extract_icons.py`
   - `rebuild_project_structure.py`
+  - `report_gl_state_calls.py`
 - `.codex/` (2)
   - `config.toml`
   - `hooks.json`

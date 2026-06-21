@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.chromatic_aberration",
+  "version": "1.0.0",
+  "name": "Chromatic Aberration",
+  "description": "Simulates camera lens chromatic aberration with per-channel displacement.",
+  "category": "distortion",
+  "tags": ["lens", "color", "distort"],
+  "boundsExpansionPx": 8,
+  "parameterGroups": [
+    {
+      "label": "Aberration",
+      "parameters": [
+        {
+          "id": "strength",
+          "type": "percent",
+          "label": "Strength",
+          "default": 0.005,
+          "min": 0.0,
+          "max": 0.05,
+          "step": 0.001
+        },
+        {
+          "id": "mode",
+          "type": "enum",
+          "label": "Mode",
+          "default": "radial",
+          "choices": [
+            { "label": "Radial", "value": "radial" },
+            { "label": "Horizontal", "value": "horizontal" },
+            { "label": "Vertical", "value": "vertical" }
+          ],
+          "animatable": false
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag.glsl"
+    }
+  },
+    "implementation": {
+    "operations": [
+      {
+        "id": "main",
+        "op": "draw",
+        "program": "main",
+        "samples": {
+          "source": "input"
+        },
+        "output": "output",
+        "clear": "transparent"
+      }
+    ]
+  }
+}

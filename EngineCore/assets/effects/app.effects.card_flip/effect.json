@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.card_flip",
+  "version": "1.0.0",
+  "name": "3D Card Flip",
+  "description": "Rotates the layer in 3D space around the Y-axis with perspective projection for a card-flip effect.",
+  "category": "distortion",
+  "tags": ["3d", "flip", "rotate", "perspective"],
+  "timeDependent": true,
+  "boundsExpansionPx": 32,
+  "parameterGroups": [
+    {
+      "label": "Flip",
+      "parameters": [
+        {
+          "id": "angle",
+          "type": "angle",
+          "label": "Angle",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 1.0
+        },
+        {
+          "id": "autoRotate",
+          "type": "bool",
+          "label": "Auto Rotate",
+          "default": true
+        },
+        {
+          "id": "autoSpeed",
+          "type": "float",
+          "label": "Auto Speed",
+          "default": 60.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 5.0
+        },
+        {
+          "id": "perspective",
+          "type": "float",
+          "label": "Perspective",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "step": 0.1
+        },
+        {
+          "id": "backColor",
+          "type": "color",
+          "label": "Back Color",
+          "default": [0.2, 0.2, 0.25, 1.0]
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "flip": {
+      "vertex": "shaders/flip.vert.glsl",
+      "fragment": "shaders/flip.frag.glsl"
+    }
+  },
+    "implementation": {
+    "operations": [
+      {
+        "id": "flip",
+        "op": "draw",
+        "program": "flip",
+        "geometry": "builtin.grid",
+        "geometrySettings": {
+          "columns": 1,
+          "rows": 1
+        },
+        "samples": {
+          "source": "input"
+        },
+        "output": "output",
+        "clear": "transparent"
+      }
+    ]
+  }
+}

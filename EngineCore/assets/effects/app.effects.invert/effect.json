@@ -28,7 +28,7 @@
       "fragment": "shaders/main.frag.glsl"
     }
   },
-  "implementation": {
+    "implementation": {
     "operations": [
       {
         "id": "main",
@@ -37,7 +37,8 @@
         "samples": {
           "source": "input"
         },
-        "output": "output"
+        "output": "output",
+        "clear": "transparent"
       }
     ]
   }

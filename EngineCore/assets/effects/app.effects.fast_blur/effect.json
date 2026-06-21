@@ -61,7 +61,7 @@
       ]
     }
   ],
-  "implementation": {
+    "implementation": {
     "operations": [
       {
         "id": "blurX",
@@ -78,7 +78,8 @@
           "blendOpacity": 1.0,
           "applyBlend": false
         },
-        "output": "scratch.blurX"
+        "output": "scratch.blurX",
+        "clear": "transparent"
       },
       {
         "id": "blurY",
@@ -95,7 +96,8 @@
           "blendOpacity": "$blendOpacity",
           "applyBlend": true
         },
-        "output": "output"
+        "output": "output",
+        "clear": "transparent"
       }
     ]
   }

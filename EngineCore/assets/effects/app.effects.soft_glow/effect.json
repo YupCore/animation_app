@@ -55,7 +55,7 @@
       "fragment": "shaders/composite.frag.glsl"
     }
   },
-  "implementation": {
+    "implementation": {
     "operations": [
       {
         "id": "blurX",
@@ -72,7 +72,8 @@
           "blendOpacity": 1.0,
           "applyBlend": false
         },
-        "output": "scratch.blurX"
+        "output": "scratch.blurX",
+        "clear": "transparent"
       },
       {
         "id": "blurY",
@@ -89,7 +90,8 @@
           "blendOpacity": 1.0,
           "applyBlend": false
         },
-        "output": "scratch.blur"
+        "output": "scratch.blur",
+        "clear": "transparent"
       },
       {
         "id": "composite",
@@ -99,7 +101,8 @@
           "source": "input",
           "glow": "scratch.blur"
         },
-        "output": "output"
+        "output": "output",
+        "clear": "transparent"
       }
     ]
   }

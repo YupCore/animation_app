@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.page_curl",
+  "version": "1.0.0",
+  "name": "Page Curl",
+  "description": "3D-style corner page curl with smooth vertex deformation, shadow, and revealed backside.",
+  "category": "distortion",
+  "tags": ["curl", "3d", "page", "fold", "corner"],
+  "boundsExpansionPx": 4,
+  "parameterGroups": [
+    {
+      "label": "Curl",
+      "parameters": [
+        {
+          "id": "curlAmount",
+          "type": "percent",
+          "label": "Curl Amount",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.95,
+          "step": 0.01
+        },
+        {
+          "id": "curlRadius",
+          "type": "percent",
+          "label": "Curl Radius",
+          "default": 0.12,
+          "min": 0.01,
+          "max": 0.4,
+          "step": 0.01
+        },
+        {
+          "id": "corner",
+          "type": "enum",
+          "label": "Corner",
+          "default": "topRight",
+          "choices": [
+            { "label": "Top-Right", "value": "topRight" },
+            { "label": "Top-Left", "value": "topLeft" },
+            { "label": "Bottom-Right", "value": "bottomRight" },
+            { "label": "Bottom-Left", "value": "bottomLeft" }
+          ],
+          "animatable": false
+        },
+        {
+          "id": "shadowStrength",
+          "type": "percent",
+          "label": "Shadow Strength",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "curl": {
+      "vertex": "shaders/curl.vert.glsl",
+      "fragment": "shaders/curl.frag.glsl"
+    }
+  },
+    "implementation": {
+    "operations": [
+      {
+        "id": "curl",
+        "op": "draw",
+        "program": "curl",
+        "geometry": "builtin.grid",
+        "geometrySettings": {
+          "columns": 48,
+          "rows": 48
+        },
+        "samples": {
+          "source": "input"
+        },
+        "output": "output",
+        "clear": "transparent"
+      }
+    ]
+  }
+}

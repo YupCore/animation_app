@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.wave_ripple",
+  "version": "1.0.0",
+  "name": "Wave / Ripple",
+  "description": "Vertex-displaced grid wave with directional or radial modes. Shows real-time vertex animation.",
+  "category": "distortion",
+  "tags": ["wave", "ripple", "vertex", "3d", "displace"],
+  "timeDependent": true,
+  "boundsExpansionPx": 4,
+  "parameterGroups": [
+    {
+      "label": "Wave",
+      "parameters": [
+        {
+          "id": "amplitude",
+          "type": "percent",
+          "label": "Amplitude",
+          "default": 0.04,
+          "min": 0.0,
+          "max": 0.2,
+          "step": 0.005
+        },
+        {
+          "id": "frequency",
+          "type": "float",
+          "label": "Frequency",
+          "default": 8.0,
+          "min": 0.0,
+          "max": 30.0,
+          "step": 0.5
+        },
+        {
+          "id": "speed",
+          "type": "float",
+          "label": "Speed",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 10.0,
+          "step": 0.1
+        },
+        {
+          "id": "mode",
+          "type": "enum",
+          "label": "Mode",
+          "default": "directional",
+          "choices": [
+            { "label": "Directional", "value": "directional" },
+            { "label": "Radial", "value": "radial" }
+          ],
+          "animatable": false
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "wave": {
+      "vertex": "shaders/wave.vert.glsl",
+      "fragment": "shaders/wave.frag.glsl"
+    }
+  },
+    "implementation": {
+    "operations": [
+      {
+        "id": "wave",
+        "op": "draw",
+        "program": "wave",
+        "geometry": "builtin.grid",
+        "geometrySettings": {
+          "columns": 56,
+          "rows": 56
+        },
+        "samples": {
+          "source": "input"
+        },
+        "output": "output",
+        "clear": "transparent"
+      }
+    ]
+  }
+}

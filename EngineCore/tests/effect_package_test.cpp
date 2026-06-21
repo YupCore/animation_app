@@ -476,3 +476,5 @@ TEST(EffectPackageTest, LoadCopyOperationWithoutSourceSampleFails) {
       ".samples",
       "require samples.source"));
 }
+
+
